@@ -1,0 +1,133 @@
+/* =============================================================================
+ * Chrono-Rift play statistics (Cloudflare D1, free plan) + a private dashboard
+ *
+ *  POST /t      anonymous session beacon (sendBeacon, text body JSON):
+ *               { sid, pid, dev: 'm'|'d', ret: 0|1, host, stage, play, mp, lvl, ver }
+ *               sid = one play session (survives the hero-creation reload), pid = random anonymous
+ *               player id kept with the save. One row per session (upsert on sid): no duplicates.
+ *  GET  /dash?key=DASH_KEY[&day=YYYY-MM-DD|7d]
+ *               online now, today's sessions / unique players / returning, rooms & relay, the new
+ *               player funnel with drop-off between stages, playtime milestones, where players quit.
+ *  No personal data: random ids, device type, furthest stage, seconds played, level.
+ * ============================================================================= */
+export const STAGES = ['Opened page', 'Loaded', 'In the world', 'Prologue started', 'Prologue done (call)', 'Hero chosen',
+  'First hunt started', 'First hunt done', 'Alpha slain', 'Opening complete'];
+const PLAY_MARKS = [[60, '1 min'], [180, '3 min'], [300, '5 min'], [600, '10 min'], [1200, '20 min'], [1800, '30 min'], [3600, '60 min']];
+const ID = /^[a-z0-9]{8,32}$/;
+const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS sessions (sid TEXT PRIMARY KEY, pid TEXT, day TEXT, t0 INTEGER, last INTEGER, dev TEXT, ret INTEGER,
+    host TEXT, stage INTEGER, play INTEGER, mp INTEGER, lvl INTEGER, ver TEXT)`,
+  'CREATE INDEX IF NOT EXISTS s_day ON sessions(day)',
+  'CREATE INDEX IF NOT EXISTS s_last ON sessions(last)'
+];
+let schemaReady = false;
+async function ensureSchema(db) { if (schemaReady) return; await db.batch(SCHEMA.map((q) => db.prepare(q))); schemaReady = true; }
+
+const int = (v, lo, hi) => { v = Math.round(Number(v) || 0); return Math.max(lo, Math.min(hi, v)); };
+const sgDay = (ms) => new Date(ms + 8 * 3600 * 1000).toISOString().slice(0, 10);     // days in Singapore time
+
+export async function track(req, env, cors) {
+  const ok = new Response('ok', { headers: cors });
+  if (!env.STATS) return ok;
+  let b; try { const t = await req.text(); if (t.length > 1500) return ok; b = JSON.parse(t); } catch (e) { return ok; }
+  if (!b || !ID.test(b.sid || '') || !ID.test(b.pid || '')) return ok;
+  const now = Date.now();
+  const host = String(b.host || '').toLowerCase().replace(/[^a-z0-9.-]/g, '').slice(0, 40);
+  try {
+    await ensureSchema(env.STATS);
+    await env.STATS.prepare(
+      `INSERT INTO sessions (sid, pid, day, t0, last, dev, ret, host, stage, play, mp, lvl, ver) VALUES (?1,?2,?3,?4,?4,?5,?6,?7,?8,?9,?10,?11,?12)
+       ON CONFLICT(sid) DO UPDATE SET last = excluded.last, stage = MAX(stage, excluded.stage), play = MAX(play, excluded.play),
+         mp = MAX(mp, excluded.mp), lvl = MAX(lvl, excluded.lvl)`
+    ).bind(b.sid, b.pid, sgDay(now), now, b.dev === 'm' ? 'm' : 'd', b.ret ? 1 : 0, host, int(b.stage, 0, STAGES.length - 1),
+      int(b.play, 0, 86400), b.mp ? 1 : 0, int(b.lvl, 0, 200), String(b.ver || '').slice(0, 24)).run();
+  } catch (e) { /* stats are best effort; free-plan limits just drop rows */ }
+  return ok;
+}
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 + '%' : '–');
+
+export async function dashboard(req, env, lobbyStats) {
+  const u = new URL(req.url);
+  if (!env.DASH_KEY || u.searchParams.get('key') !== env.DASH_KEY) return new Response('Not found', { status: 404 });
+  if (!env.STATS) return new Response('Stats database not configured', { status: 500 });
+  await ensureSchema(env.STATS);
+  const db = env.STATS, now = Date.now(), today = sgDay(now);
+  const sel = u.searchParams.get('day') || today;
+  const week = sel === '7d';
+  const days = week ? Array.from({ length: 7 }, (_, i) => sgDay(now - i * 86400000)) : [sel];
+  const inDays = `day IN (${days.map(() => '?').join(',')})`;
+  const hostFilter = u.searchParams.get('all') ? '' : " AND host NOT LIKE 'localhost%' AND host NOT LIKE '127.%'";
+  const q = (sql, ...args) => db.prepare(sql).bind(...args);
+
+  const [online, totals, funnelRows, playRows, quitRows, lvlRow] = await db.batch([
+    q(`SELECT COUNT(DISTINCT pid) AS n FROM sessions WHERE last > ?1${hostFilter}`, now - 120000),
+    q(`SELECT COUNT(*) AS sessions, COUNT(DISTINCT pid) AS players, SUM(ret) AS ret, SUM(mp) AS mp, SUM(CASE WHEN dev='m' THEN 1 ELSE 0 END) AS mob,
+        ROUND(AVG(play)) AS avgplay FROM sessions WHERE ${inDays}${hostFilter}`, ...days),
+    q(`SELECT dev, stage, COUNT(*) AS n FROM sessions WHERE ${inDays} AND ret = 0${hostFilter} GROUP BY dev, stage`, ...days),
+    q(`SELECT dev, ${PLAY_MARKS.map(([s], i) => `SUM(CASE WHEN play >= ${s} THEN 1 ELSE 0 END) AS p${i}`).join(', ')}, COUNT(*) AS n
+        FROM sessions WHERE ${inDays}${hostFilter} GROUP BY dev`, ...days),
+    q(`SELECT ret, stage, COUNT(*) AS n FROM sessions WHERE ${inDays} AND last < ?${days.length + 1}${hostFilter} GROUP BY ret, stage`, ...days, now - 300000),
+    q(`SELECT MAX(lvl) AS maxlvl, ROUND(AVG(CASE WHEN ret=1 THEN lvl END)) AS retlvl FROM sessions WHERE ${inDays}${hostFilter}`, ...days)
+  ]);
+  const T = totals.results[0] || {};
+  // funnel: sessions that reached at least stage k, per device (new players only)
+  const reach = { m: Array(STAGES.length).fill(0), d: Array(STAGES.length).fill(0) };
+  funnelRows.results.forEach((r) => { for (let k = 0; k <= r.stage; k++) reach[r.dev === 'm' ? 'm' : 'd'][k] += r.n; });
+  const all = reach.m.map((v, i) => v + reach.d[i]);
+  const funnelHtml = STAGES.map((name, k) => {
+    const cell = (arr) => `<td>${arr[k]}</td><td class="p">${pct(arr[k], arr[0])}</td><td class="drop">${k ? (arr[k - 1] ? (arr[k - 1] - arr[k] ? '−' + pct(arr[k - 1] - arr[k], arr[k - 1]) : '0%') : '–') : ''}</td>`;
+    return `<tr><th>${k}. ${esc(name)}</th>${cell(all)}${cell(reach.m)}${cell(reach.d)}</tr>`;
+  }).join('');
+  const playBy = { m: null, d: null }; playRows.results.forEach((r) => { playBy[r.dev === 'm' ? 'm' : 'd'] = r; });
+  const playHtml = PLAY_MARKS.map(([, label], i) => {
+    const c = (r) => (r ? `<td>${r['p' + i]}</td><td class="p">${pct(r['p' + i], r.n)}</td>` : '<td>0</td><td class="p">–</td>');
+    const sum = { n: (playBy.m ? playBy.m.n : 0) + (playBy.d ? playBy.d.n : 0) }; sum['p' + i] = (playBy.m ? playBy.m['p' + i] : 0) + (playBy.d ? playBy.d['p' + i] : 0);
+    return `<tr><th>Played ${label}+</th>${c(sum)}${c(playBy.m)}${c(playBy.d)}</tr>`;
+  }).join('');
+  const quitNew = Array(STAGES.length).fill(0); let quitNewN = 0;
+  quitRows.results.forEach((r) => { if (!r.ret) { quitNew[r.stage] += r.n; quitNewN += r.n; } });
+  const quitHtml = STAGES.map((name, k) => `<tr><th>${esc(name)}</th><td>${quitNew[k]}</td><td class="p">${pct(quitNew[k], quitNewN)}</td><td><i style="width:${quitNewN ? Math.round(quitNew[k] / quitNewN * 100) : 0}%"></i></td></tr>`).join('');
+  const L = lobbyStats || {};
+  const opts = [today, sgDay(now - 86400000), sgDay(now - 2 * 86400000), '7d'].map((d) => `<a class="${d === sel ? 'on' : ''}" href="?key=${encodeURIComponent(env.DASH_KEY)}&day=${d}">${d === today ? 'Today' : d === '7d' ? 'Last 7 days' : d}</a>`).join('');
+  const mins = (s) => (s ? `${Math.floor(s / 60)}m ${String(Math.round(s % 60)).padStart(2, '0')}s` : '–');
+
+  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="refresh" content="60"><title>Chrono-Rift Live</title><style>
+:root{color-scheme:dark}body{margin:0;background:#0f1117;color:#e8e6e1;font:14px/1.45 system-ui,Segoe UI,Roboto,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:18px 16px 40px}h1{font-size:20px;margin:0 0 4px}h2{font-size:15px;margin:26px 0 8px;color:#ffd56b;letter-spacing:.04em}
+.sub{color:#8f93a3;font-size:12.5px}.tabs{margin:12px 0 4px;display:flex;gap:6px;flex-wrap:wrap}.tabs a{color:#c9ccd6;text-decoration:none;padding:5px 11px;border:1px solid #2a2e3b;border-radius:999px;font-size:12.5px}
+.tabs a.on{background:#ffd56b;color:#1a1406;border-color:#ffd56b}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}
+.card{background:#171a23;border:1px solid #262a37;border-radius:12px;padding:12px 14px}.card b{display:block;font-size:24px;font-variant-numeric:tabular-nums}.card span{color:#8f93a3;font-size:12px}
+.card.live b{color:#5be39b}table{width:100%;border-collapse:collapse;background:#171a23;border:1px solid #262a37;border-radius:12px;overflow:hidden;font-variant-numeric:tabular-nums}
+th,td{padding:7px 10px;text-align:right;border-bottom:1px solid #222634;font-size:13px}th{text-align:left;font-weight:600}thead th{color:#8f93a3;font-weight:600;font-size:12px;text-align:right}
+thead th:first-child{text-align:left}td.p{color:#9fd7ff}td.drop{color:#ff9c8a}td i{display:block;height:8px;border-radius:4px;background:#ff9c8a;min-width:2px}
+.note{color:#8f93a3;font-size:12px;margin-top:6px}@media(max-width:640px){th,td{padding:6px 6px;font-size:12px}}
+</style></head><body><main>
+<h1>Chrono-Rift · Live player dashboard</h1><div class="sub">Anonymous play sessions from the portal build${hostFilter ? ' (local test sessions hidden)' : ''}. Refreshes every minute. Days are Singapore time.</div>
+<div class="tabs">${opts}</div>
+<div class="cards">
+<div class="card live"><b>${online.results[0].n}</b><span>online now (last 2 min)</span></div>
+<div class="card"><b>${L.roomsOpen ?? '–'}</b><span>multiplayer rooms open</span></div>
+<div class="card"><b>${T.sessions || 0}</b><span>sessions ${week ? '(7 days)' : ''}</span></div>
+<div class="card"><b>${T.players || 0}</b><span>unique players</span></div>
+<div class="card"><b>${pct(T.ret || 0, T.sessions || 0)}</b><span>sessions by returning players</span></div>
+<div class="card"><b>${pct(T.mob || 0, T.sessions || 0)}</b><span>on mobile</span></div>
+<div class="card"><b>${mins(T.avgplay)}</b><span>avg time in world</span></div>
+<div class="card"><b>${T.mp || 0}</b><span>sessions that played together</span></div>
+<div class="card"><b>${L.roomMinutesToday ?? '–'}</b><span>room-minutes today / ${L.roomMinutesDailyCap ?? '–'}</span></div>
+<div class="card"><b>${L.relayUsedToday ?? '–'}</b><span>relay passes today / ${L.relayDailyCap ?? '–'}</span></div>
+<div class="card"><b>${(lvlRow.results[0] || {}).maxlvl ?? '–'}</b><span>highest level seen</span></div>
+</div>
+<h2>NEW PLAYER FUNNEL: where do first-time players get to?</h2>
+<table><thead><tr><th>Stage reached</th><th>All</th><th>% of opened</th><th>drop</th><th>Mobile</th><th>%</th><th>drop</th><th>Desktop</th><th>%</th><th>drop</th></tr></thead><tbody>${funnelHtml}</tbody></table>
+<div class="note">"drop" = share of players lost since the previous stage. Big drops show where to improve first.</div>
+<h2>WHERE NEW PLAYERS QUIT (sessions that ended)</h2>
+<table><thead><tr><th>Last stage reached</th><th>Sessions</th><th>%</th><th style="width:40%"></th></tr></thead><tbody>${quitHtml}</tbody></table>
+<h2>HOW LONG PLAYERS STAY (time in the world, all players)</h2>
+<table><thead><tr><th>Milestone</th><th>All</th><th>%</th><th>Mobile</th><th>%</th><th>Desktop</th><th>%</th></tr></thead><tbody>${playHtml}</tbody></table>
+<div class="note">Returning players skip the opening, so they appear only in the time table. Avg level of returning players: ${(lvlRow.results[0] || {}).retlvl ?? '–'}.</div>
+</main></body></html>`;
+  return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' } });
+}

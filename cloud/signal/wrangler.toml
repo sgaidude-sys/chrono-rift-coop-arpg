@@ -14,6 +14,12 @@ ROOMS_CONCURRENT_CAP = "25"
 # ... or when today's open-room time reaches this many minutes (~100 room-hours, inside the free plan)
 ROOM_MINUTES_DAILY_CAP = "6000"
 
+# anonymous play-session stats + dashboard (/dash?key=...), Cloudflare D1 free plan
+[[d1_databases]]
+binding = "STATS"
+database_name = "chrono-stats"
+database_id = "3f30171e-711e-488a-99cb-0a5feaf4d7f1"
+
 [[durable_objects.bindings]]
 name = "ROOMS"
 class_name = "Room"

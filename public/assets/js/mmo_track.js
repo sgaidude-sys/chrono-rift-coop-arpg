@@ -1,0 +1,84 @@
+/* =============================================================================
+ * Chrono-Rift — anonymous play-session beacons (portal builds) for the live dashboard
+ *
+ *  Sends to the free Cloudflare service (cloud/signal, POST /t):
+ *   sid   one play session (sessionStorage, so the hero-creation reload stays the same session)
+ *   pid   a random anonymous player id kept with the save (cr_ key: mirrored to the CrazyGames
+ *         Data module, so it follows the player's account) -> unique & returning players
+ *   dev   'm' phone/tablet or 'd' desktop · ret: had a hero before this session
+ *   stage furthest step reached (0 opened … 9 opening complete) · play: seconds in the world
+ *   mp    played together this session · lvl: hero level
+ *  No names, no personal data. A beacon on every new stage, every 45 s while playing, and when the
+ *  page is hidden or closed. Nothing is sent when MP_ENABLED-style switches are irrelevant: this is
+ *  stats only, and failures are silent.
+ * ============================================================================= */
+(function () {
+  'use strict';
+  if (!window.CR_OFFLINE || !window.fetch) return;
+  const URL_T = ((window.CR_NET && CR_NET.SIGNAL_URL) || 'https://chrono-rift-signal.sgaidude.workers.dev').replace(/\/$/, '') + '/t';
+  const host = location.hostname || 'file';
+  if (/[?&]notrack\b/.test(location.search)) return;
+  const rid = () => { const a = new Uint32Array(3); try { crypto.getRandomValues(a); } catch (e) { for (let i = 0; i < 3; i++) a[i] = Math.random() * 4294967295; } return Array.from(a, (n) => n.toString(36)).join('').slice(0, 20); };
+  const ss = { get(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { sessionStorage.setItem(k, v); } catch (e) { /* blocked */ } } };
+  const ls = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* blocked */ } } };
+
+  let pid = ls.get('cr_anon_id'); if (!/^[a-z0-9]{8,32}$/.test(pid || '')) { pid = rid(); ls.set('cr_anon_id', pid); }
+  let sid = ss.get('cr_sid'); if (!/^[a-z0-9]{8,32}$/.test(sid || '')) { sid = rid(); ss.set('cr_sid', sid); }
+  // returning = had a real hero when this session began (decided once per session)
+  let ret = ss.get('cr_sid_ret');
+  if (ret === null) {
+    let chars = []; try { chars = JSON.parse(ls.get('cr_guest_chars') || '[]'); } catch (e) { chars = []; }
+    ret = chars.some((c) => c && !c.prologue) ? '1' : '0';
+    ss.set('cr_sid_ret', ret);
+  }
+  // phone / tablet = touch input (same test as the game's touch controls); laptops with small screens stay desktop
+  let dev = (window.matchMedia && matchMedia('(pointer: coarse)').matches) ? 'm' : 'd';
+  const S = { stage: +(ss.get('cr_sid_stage') || 0), play: +(ss.get('cr_sid_play') || 0), mp: 0, lvl: 0, sentStage: -1, lastSend: 0 };
+
+  function payload() { return JSON.stringify({ sid, pid, dev, ret: ret === '1' ? 1 : 0, host, stage: S.stage, play: Math.round(S.play), mp: S.mp, lvl: S.lvl, ver: 'cg-' + (window.CR_NET && CR_NET.VERSION || 0) }); }
+  function send(final) {
+    S.lastSend = Date.now(); S.sentStage = S.stage;
+    const body = payload();
+    try {
+      if (final && navigator.sendBeacon) { navigator.sendBeacon(URL_T, new Blob([body], { type: 'text/plain' })); return; }
+      fetch(URL_T, { method: 'POST', body, headers: { 'Content-Type': 'text/plain' }, keepalive: true, mode: 'cors' }).catch(() => {});
+    } catch (e) { /* stats are best effort */ }
+  }
+
+  // furthest step of the opening reached (returning players stop at "in the world")
+  function stageNow() {
+    const g = window.game, b = document.body && document.body.classList;
+    if (!g || !b) return 0;
+    let k = 1;                                                                // the game exists: loaded
+    const marks = (window.CR_PERF && CR_PERF.marks) || {};
+    if (g.isInWorld && (marks.gameplay_start || marks.first_frame || marks.world_enter)) k = 2;
+    const st = g.mmoState && g.mmoState.opening;
+    const lyra = !!(window.CR_ACCOUNT && CR_ACCOUNT.playing && CR_ACCOUNT.playing.prologue);
+    if (b.contains('cr-prologue') || (st && st.stage >= 1)) k = Math.max(k, 3);
+    if (b.contains('cr-lyra-call') || (lyra && st && st.stage >= 2)) k = Math.max(k, 4);
+    if (!lyra && st && st.stage >= 2 && g.isInWorld) k = Math.max(k, 5);
+    if (st && st.stage >= 3) k = Math.max(k, 6);
+    if (st && st.stage >= 4) k = Math.max(k, 7);
+    if (st && st.stage >= 6) k = Math.max(k, 8);
+    if (st && st.stage >= 7) k = Math.max(k, 9);
+    return k;
+  }
+
+  let last = performance.now();
+  send(false);                                                                 // "opened" (or resumed after the reload)
+  setInterval(() => {
+    const now = performance.now(), dt = Math.min(5, (now - last) / 1000); last = now;
+    const g = window.game;
+    if (g && g.isInWorld && document.visibilityState === 'visible') { S.play += dt; ss.set('cr_sid_play', String(Math.round(S.play))); }
+    if (g && g.player) S.lvl = g.player.level || S.lvl;
+    if (document.body && document.body.classList.contains('touch-ui')) dev = 'm';
+    if (g && g._mp && g.remotePeers && g.remotePeers.size) S.mp = 1;
+    const k = stageNow();
+    if (k > S.stage) { S.stage = k; ss.set('cr_sid_stage', String(k)); }
+    if (S.stage !== S.sentStage) send(false);                                 // every new step, right away
+    else if (Date.now() - S.lastSend > 45000 && document.visibilityState === 'visible') send(false);   // heartbeat -> "online now"
+  }, 2000);
+  const bye = () => send(true);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') bye(); });
+  window.addEventListener('pagehide', bye);
+})();

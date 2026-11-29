@@ -27,3 +27,4 @@ node_modules/
 dist/
 tools/vendor_cache/
 .wrangler/
+.dev.vars

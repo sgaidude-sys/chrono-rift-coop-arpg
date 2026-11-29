@@ -1,3 +1,5 @@
+import { track, dashboard } from './stats.js';
+
 /* =============================================================================
  * Chrono-Rift matchmaking / signaling (Cloudflare Worker + Durable Object, free tier)
  *
@@ -47,7 +49,7 @@ const STALE_MS = 2 * 60 * 60 * 1000;      // a room that stopped reporting for 2
 const BAD = /(fuck|shit|cunt|nigg|fag|rape|nazi|hitler|porn|sex|dick|pussy|whore|slut|bitch|kill\s*your)/i;
 const cleanTitle = (t) => { t = String(t || '').replace(/[^\p{L}\p{N} '!.,:-]/gu, '').trim().slice(0, 28); return !t || BAD.test(t) ? "A Hero's Realm" : t; };
 
-const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, OPTIONS' };
+const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json', ...cors } });
 const enabled = (env) => String(env.MP_ENABLED ?? 'true').toLowerCase() !== 'false';
 
@@ -65,6 +67,14 @@ export default {
         turn: !!(env.TURN_KEY_ID && env.TURN_KEY_API_TOKEN), turnUsedToday: t.used || 0, turnDailyCap: parseInt(env.TURN_DAILY_CAP || '300', 10) });
     }
     const lobby = () => env.LOBBY.get(env.LOBBY.idFromName('lobby'));
+    if (url.pathname === '/t' && req.method === 'POST') return track(req, env, cors);
+    if (url.pathname === '/dash') {
+      const L = env.LOBBY.get(env.LOBBY.idFromName('lobby'));
+      const cs = await (await L.fetch('https://lobby/capstats')).json().catch(() => ({}));
+      const rl = await (await L.fetch('https://lobby/relaystats')).json().catch(() => ({}));
+      return dashboard(req, env, { roomsOpen: cs.roomsOpen, roomMinutesToday: cs.roomMinutesToday, roomMinutesDailyCap: parseInt(env.ROOM_MINUTES_DAILY_CAP || '6000', 10),
+        relayUsedToday: rl.used, relayDailyCap: parseInt(env.RELAY_DAILY_CAP || '30', 10) });
+    }
     if (url.pathname === '/turn') return turnServers(env, lobby);
     if (url.pathname === '/rooms' || url.pathname === '/quick') {
       if (!enabled(env)) return json(url.pathname === '/rooms' ? { rooms: [], off: true } : { code: null, off: true });
