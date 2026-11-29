@@ -8,6 +8,7 @@
  *   dev   'm' phone/tablet or 'd' desktop · ret: had a hero before this session
  *   stage furthest step reached (0 opened … 9 opening complete) · play: seconds in the world
  *   mp    played together this session · lvl: hero level
+ *   pk/fl prologue fight: kills 0-6 · flags 1 moved, 2 attacked, 4 tapped the world, 8 auto-attack helped
  *  No names, no personal data. A beacon on every new stage, every 45 s while playing, and when the
  *  page is hidden or closed. Nothing is sent when MP_ENABLED-style switches are irrelevant: this is
  *  stats only, and failures are silent.
@@ -33,11 +34,11 @@
   }
   // phone / tablet = touch input (same test as the game's touch controls); laptops with small screens stay desktop
   let dev = (window.matchMedia && matchMedia('(pointer: coarse)').matches) ? 'm' : 'd';
-  const S = { stage: +(ss.get('cr_sid_stage') || 0), play: +(ss.get('cr_sid_play') || 0), mp: 0, lvl: 0, sentStage: -1, lastSend: 0 };
+  const S = { stage: +(ss.get('cr_sid_stage') || 0), play: +(ss.get('cr_sid_play') || 0), mp: 0, lvl: 0, pk: +(ss.get('cr_sid_pk') || 0), fl: +(ss.get('cr_sid_fl') || 0), sentStage: -1, sentPk: -1, lastSend: 0 };
 
-  function payload() { return JSON.stringify({ sid, pid, dev, ret: ret === '1' ? 1 : 0, host, stage: S.stage, play: Math.round(S.play), mp: S.mp, lvl: S.lvl, ver: 'cg-' + (window.CR_NET && CR_NET.VERSION || 0) }); }
+  function payload() { return JSON.stringify({ sid, pid, dev, ret: ret === '1' ? 1 : 0, host, stage: S.stage, play: Math.round(S.play), mp: S.mp, lvl: S.lvl, pk: S.pk, fl: S.fl, ver: 'cg-' + (window.CR_NET && CR_NET.VERSION || 0) }); }
   function send(final) {
-    S.lastSend = Date.now(); S.sentStage = S.stage;
+    S.lastSend = Date.now(); S.sentStage = S.stage; S.sentPk = S.pk;
     const body = payload();
     try {
       if (final && navigator.sendBeacon) { navigator.sendBeacon(URL_T, new Blob([body], { type: 'text/plain' })); return; }
@@ -73,9 +74,16 @@
     if (g && g.player) S.lvl = g.player.level || S.lvl;
     if (document.body && document.body.classList.contains('touch-ui')) dev = 'm';
     if (g && g._mp && g.remotePeers && g.remotePeers.size) S.mp = 1;
+    // inside the prologue fight: kills (0-6) and what the player did (1 moved, 2 attacked, 4 tapped the world, 8 needed the auto-attack)
+    const O = g && g._opStat;
+    if (O) {
+      const f = (O.mv ? 1 : 0) | (O.atk ? 2 : 0) | (O.tap ? 4 : 0) | (O.assist ? 8 : 0);
+      if ((O.kills || 0) > S.pk) { S.pk = Math.min(6, O.kills || 0); ss.set('cr_sid_pk', String(S.pk)); }
+      if ((S.fl | f) !== S.fl) { S.fl |= f; ss.set('cr_sid_fl', String(S.fl)); }
+    }
     const k = stageNow();
     if (k > S.stage) { S.stage = k; ss.set('cr_sid_stage', String(k)); }
-    if (S.stage !== S.sentStage) send(false);                                 // every new step, right away
+    if (S.stage !== S.sentStage || S.pk !== S.sentPk) send(false);                                 // every new step, right away
     else if (Date.now() - S.lastSend > 45000 && document.visibilityState === 'visible') send(false);   // heartbeat -> "online now"
   }, 2000);
   const bye = () => send(true);

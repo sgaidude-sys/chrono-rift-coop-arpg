@@ -211,7 +211,11 @@ async function cached(url, name, binary) {
 }
 
 (async () => {
-  fs.rmSync(OUT, { recursive: true, force: true });
+  // Windows (OneDrive, an open Explorer window) can lock the folder itself: empty it instead
+  try { fs.rmSync(OUT, { recursive: true, force: true }); } catch (e) {
+    if (e.code !== 'EPERM' && e.code !== 'EBUSY') throw e;
+    fs.readdirSync(OUT).forEach((f) => fs.rmSync(path.join(OUT, f), { recursive: true, force: true, maxRetries: 5 }));
+  }
   fs.mkdirSync(OUT, { recursive: true });
   fs.cpSync(SRC, OUT, { recursive: true });
   const V = path.join(OUT, 'vendor');

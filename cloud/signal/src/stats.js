@@ -21,7 +21,15 @@ const SCHEMA = [
   'CREATE INDEX IF NOT EXISTS s_last ON sessions(last)'
 ];
 let schemaReady = false;
-async function ensureSchema(db) { if (schemaReady) return; await db.batch(SCHEMA.map((q) => db.prepare(q))); schemaReady = true; }
+// columns added later (prologue fight details); NULL on older rows, so their stats only count new sessions
+const ADDED = ['ALTER TABLE sessions ADD COLUMN pk INTEGER', 'ALTER TABLE sessions ADD COLUMN fl INTEGER'];
+async function ensureSchema(db) {
+  if (schemaReady) return;
+  await db.batch(SCHEMA.map((q) => db.prepare(q)));
+  const cols = (await db.prepare('PRAGMA table_info(sessions)').all()).results.map((c) => c.name);
+  for (const q of ADDED) { const c = q.split(' ')[5]; if (!cols.includes(c)) { try { await db.prepare(q).run(); } catch (e) { /* added by a parallel request */ } } }
+  schemaReady = true;
+}
 
 const int = (v, lo, hi) => { v = Math.round(Number(v) || 0); return Math.max(lo, Math.min(hi, v)); };
 const sgDay = (ms) => new Date(ms + 8 * 3600 * 1000).toISOString().slice(0, 10);     // days in Singapore time
@@ -36,11 +44,14 @@ export async function track(req, env, cors) {
   try {
     await ensureSchema(env.STATS);
     await env.STATS.prepare(
-      `INSERT INTO sessions (sid, pid, day, t0, last, dev, ret, host, stage, play, mp, lvl, ver) VALUES (?1,?2,?3,?4,?4,?5,?6,?7,?8,?9,?10,?11,?12)
+      `INSERT INTO sessions (sid, pid, day, t0, last, dev, ret, host, stage, play, mp, lvl, ver, pk, fl) VALUES (?1,?2,?3,?4,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)
        ON CONFLICT(sid) DO UPDATE SET last = excluded.last, stage = MAX(stage, excluded.stage), play = MAX(play, excluded.play),
-         mp = MAX(mp, excluded.mp), lvl = MAX(lvl, excluded.lvl)`
+         mp = MAX(mp, excluded.mp), lvl = MAX(lvl, excluded.lvl),
+         pk = CASE WHEN excluded.pk IS NULL THEN pk ELSE MAX(COALESCE(pk, 0), excluded.pk) END,
+         fl = CASE WHEN excluded.fl IS NULL THEN fl ELSE (COALESCE(fl, 0) | excluded.fl) END`
     ).bind(b.sid, b.pid, sgDay(now), now, b.dev === 'm' ? 'm' : 'd', b.ret ? 1 : 0, host, int(b.stage, 0, STAGES.length - 1),
-      int(b.play, 0, 86400), b.mp ? 1 : 0, int(b.lvl, 0, 200), String(b.ver || '').slice(0, 24)).run();
+      int(b.play, 0, 86400), b.mp ? 1 : 0, int(b.lvl, 0, 200), String(b.ver || '').slice(0, 24),
+      b.pk === undefined ? null : int(b.pk, 0, 6), b.fl === undefined ? null : int(b.fl, 0, 255)).run();
   } catch (e) { /* stats are best effort; free-plan limits just drop rows */ }
   return ok;
 }
@@ -61,7 +72,7 @@ export async function dashboard(req, env, lobbyStats) {
   const hostFilter = u.searchParams.get('all') ? '' : " AND host NOT LIKE 'localhost%' AND host NOT LIKE '127.%'";
   const q = (sql, ...args) => db.prepare(sql).bind(...args);
 
-  const [online, totals, funnelRows, playRows, quitRows, lvlRow] = await db.batch([
+  const [online, totals, funnelRows, playRows, quitRows, lvlRow, fightRows] = await db.batch([
     q(`SELECT COUNT(DISTINCT pid) AS n FROM sessions WHERE last > ?1${hostFilter}`, now - 120000),
     q(`SELECT COUNT(*) AS sessions, COUNT(DISTINCT pid) AS players, SUM(ret) AS ret, SUM(mp) AS mp, SUM(CASE WHEN dev='m' THEN 1 ELSE 0 END) AS mob,
         ROUND(AVG(play)) AS avgplay FROM sessions WHERE ${inDays}${hostFilter}`, ...days),
@@ -69,7 +80,12 @@ export async function dashboard(req, env, lobbyStats) {
     q(`SELECT dev, ${PLAY_MARKS.map(([s], i) => `SUM(CASE WHEN play >= ${s} THEN 1 ELSE 0 END) AS p${i}`).join(', ')}, COUNT(*) AS n
         FROM sessions WHERE ${inDays}${hostFilter} GROUP BY dev`, ...days),
     q(`SELECT ret, stage, COUNT(*) AS n FROM sessions WHERE ${inDays} AND last < ?${days.length + 1}${hostFilter} GROUP BY ret, stage`, ...days, now - 300000),
-    q(`SELECT MAX(lvl) AS maxlvl, ROUND(AVG(CASE WHEN ret=1 THEN lvl END)) AS retlvl FROM sessions WHERE ${inDays}${hostFilter}`, ...days)
+    q(`SELECT MAX(lvl) AS maxlvl, ROUND(AVG(CASE WHEN ret=1 THEN lvl END)) AS retlvl FROM sessions WHERE ${inDays}${hostFilter}`, ...days),
+    // Lyra's prologue fight (new players who reached it, sessions with the fight details only)
+    q(`SELECT dev, CASE WHEN stage = 3 AND last < ${now - 300000} THEN 1 ELSE 0 END AS quit, COUNT(*) AS n,
+        SUM(fl & 1 > 0) AS mv, SUM(fl & 2 > 0) AS atk, SUM(fl & 4 > 0) AS tap, SUM(fl & 8 > 0) AS asst,
+        SUM(pk = 0) AS k0, SUM(pk BETWEEN 1 AND 2) AS k1, SUM(pk BETWEEN 3 AND 5) AS k3, SUM(pk >= 6) AS k6
+        FROM sessions WHERE ${inDays} AND ret = 0 AND stage >= 3 AND fl IS NOT NULL${hostFilter} GROUP BY dev, quit`, ...days)
   ]);
   const T = totals.results[0] || {};
   // funnel: sessions that reached at least stage k, per device (new players only)
@@ -89,6 +105,14 @@ export async function dashboard(req, env, lobbyStats) {
   const quitNew = Array(STAGES.length).fill(0); let quitNewN = 0;
   quitRows.results.forEach((r) => { if (!r.ret) { quitNew[r.stage] += r.n; quitNewN += r.n; } });
   const quitHtml = STAGES.map((name, k) => `<tr><th>${esc(name)}</th><td>${quitNew[k]}</td><td class="p">${pct(quitNew[k], quitNewN)}</td><td><i style="width:${quitNewN ? Math.round(quitNew[k] / quitNewN * 100) : 0}%"></i></td></tr>`).join('');
+  // prologue fight table: columns = mobile (all / quit there), desktop (all / quit there)
+  const F = {}; fightRows.results.forEach((r) => { F[(r.dev === 'm' ? 'm' : 'd') + r.quit] = r; });
+  const fsum = (dev, key) => ((F[dev + '0'] || {})[key] || 0) + ((F[dev + '1'] || {})[key] || 0);
+  const fcols = [['m', null], ['m', 1], ['d', null], ['d', 1]];
+  const fval = ([dev, quit], key) => (quit ? ((F[dev + '1'] || {})[key] || 0) : fsum(dev, key));
+  const FIGHT = [['n', 'Sessions that reached the fight'], ['mv', 'Moved'], ['atk', 'Attacked (button / key / click)'], ['tap', 'Tapped the world'],
+    ['asst', 'Needed the auto-attack (mobile)'], ['k0', 'Killed 0 of 6'], ['k1', 'Killed 1–2'], ['k3', 'Killed 3–5'], ['k6', 'Killed all 6']];
+  const fightHtml = FIGHT.map(([key, label]) => `<tr><th>${label}</th>${fcols.map((c) => { const v = fval(c, key), n = fval(c, 'n'); return key === 'n' ? `<td>${v}</td><td></td>` : `<td>${v}</td><td class="p">${pct(v, n)}</td>`; }).join('')}</tr>`).join('');
   const L = lobbyStats || {};
   const opts = [today, sgDay(now - 86400000), sgDay(now - 2 * 86400000), '7d'].map((d) => `<a class="${d === sel ? 'on' : ''}" href="?key=${encodeURIComponent(env.DASH_KEY)}&day=${d}">${d === today ? 'Today' : d === '7d' ? 'Last 7 days' : d}</a>`).join('');
   const mins = (s) => (s ? `${Math.floor(s / 60)}m ${String(Math.round(s % 60)).padStart(2, '0')}s` : '–');
@@ -125,6 +149,9 @@ thead th:first-child{text-align:left}td.p{color:#9fd7ff}td.drop{color:#ff9c8a}td
 <div class="note">"drop" = share of players lost since the previous stage. Big drops show where to improve first.</div>
 <h2>WHERE NEW PLAYERS QUIT (sessions that ended)</h2>
 <table><thead><tr><th>Last stage reached</th><th>Sessions</th><th>%</th><th style="width:40%"></th></tr></thead><tbody>${quitHtml}</tbody></table>
+<h2>INSIDE LYRA'S PROLOGUE FIGHT (stage 3, new players)</h2>
+<table><thead><tr><th></th><th>Mobile</th><th>%</th><th>Mobile, quit there</th><th>%</th><th>Desktop</th><th>%</th><th>Desktop, quit there</th><th>%</th></tr></thead><tbody>${fightHtml}</tbody></table>
+<div class="note">Counts only sessions from the build that records the fight. "Quit there" = the session ended during the fight.</div>
 <h2>HOW LONG PLAYERS STAY (time in the world, all players)</h2>
 <table><thead><tr><th>Milestone</th><th>All</th><th>%</th><th>Mobile</th><th>%</th><th>Desktop</th><th>%</th></tr></thead><tbody>${playHtml}</tbody></table>
 <div class="note">Returning players skip the opening, so they appear only in the time table. Avg level of returning players: ${(lvlRow.results[0] || {}).retlvl ?? '–'}.</div>

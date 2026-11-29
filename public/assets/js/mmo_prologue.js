@@ -95,6 +95,17 @@
   #cr-op-banner.gold { border-color: rgba(255,213,107,.7); box-shadow: 0 6px 24px rgba(0,0,0,.45), 0 0 26px rgba(255,200,90,.35); }
   #cr-op-banner.done .t { color: #ffd56b; }
   #cr-op-banner.pop { animation: crOpPop .35s ease; }
+  /* touch coaching in the prologue: a pulsing ring + label over the attack button and the joystick */
+  .cr-coach { position: fixed; z-index: 45; pointer-events: none; border-radius: 50%; border: 3px solid #ffd56b; display: none;
+    box-shadow: 0 0 18px rgba(255,213,107,.75), inset 0 0 12px rgba(255,213,107,.35); }
+  .cr-coach.on { display: block; }
+  .cr-coach::before { content: ''; position: absolute; inset: -3px; border-radius: 50%; border: 3px solid #ffd56b; animation: crCoach 1.1s ease-out infinite; }
+  .cr-coach .l { position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); white-space: nowrap; padding: 4px 10px; border-radius: 999px;
+    background: linear-gradient(180deg, #ffe7a3, #ffd56b); color: #1a1406; font: 900 11.5px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .04em;
+    box-shadow: 0 4px 14px rgba(0,0,0,.45); animation: crCoachL 1.1s ease-in-out infinite; }
+  .cr-coach.dashed { border-style: dashed; border-color: rgba(255,213,107,.8); }
+  @keyframes crCoach { from { transform: scale(1); opacity: .9; } to { transform: scale(1.45); opacity: 0; } }
+  @keyframes crCoachL { 50% { transform: translateX(-50%) translateY(-3px); } }
   @keyframes crOpIn { from { opacity: 0; transform: translate(-50%, -10px); } }
   @keyframes crOpPop { 50% { transform: translateX(-50%) scale(1.07); } }
   #cr-op-hints { position: fixed; left: 50%; bottom: calc(22% + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 44; pointer-events: none;
@@ -199,14 +210,14 @@
   function hideTalk() { clearInterval(typeTimer); clearTimeout(talkTimer); const el = document.getElementById('cr-op-talk'); if (el) el.classList.remove('on'); }
   const LYRA = ['Rift Gatekeeper Lyra', '🌀'];
   // a large centred caption ("PROLOGUE · You are Lyra…") that fades in and out
-  function caption(small, big, secs) {
+  function caption(small, big, secs, sub) {
     let el = document.getElementById('cr-op-cap');
     if (!el) {
       el = document.createElement('div'); el.id = 'cr-op-cap';
       el.style.cssText = "position:fixed;left:50%;top:26%;transform:translateX(-50%);z-index:46;pointer-events:none;text-align:center;color:#F5F2EB;text-shadow:0 2px 16px rgba(0,0,0,.9);opacity:0;transition:opacity .8s;width:min(92vw,680px);";
       document.body.appendChild(el);
     }
-    el.innerHTML = `<div style="font:800 12px 'Plus Jakarta Sans',Inter,sans-serif;letter-spacing:.42em;color:#ffd56b">${small}</div><div style="font:900 clamp(20px,3vw,34px) 'Cinzel',serif;letter-spacing:.08em;margin-top:8px">${big}</div>`;
+    el.innerHTML = `<div style="font:800 12px 'Plus Jakarta Sans',Inter,sans-serif;letter-spacing:.42em;color:#ffd56b">${small}</div><div style="font:900 clamp(20px,3vw,34px) 'Cinzel',serif;letter-spacing:.08em;margin-top:8px">${big}</div>` + (sub ? `<div style="font:700 13px 'Plus Jakarta Sans',Inter,sans-serif;color:#d8c2ff;margin-top:8px;letter-spacing:.02em">${sub}</div>` : '');
     setTimeout(() => { el.style.opacity = '1'; }, 30);
     setTimeout(() => { el.style.opacity = '0'; }, (secs || 4) * 1000);
   }
@@ -242,6 +253,22 @@
     h.innerHTML = list.map(x => `<div class="h" data-k="${x.k}">${x.html}</div>`).join('');
   }
   function clearHint(k) { const el = document.querySelector(`#cr-op-hints .h[data-k="${k}"]`); if (el && !el.classList.contains('gone')) { el.classList.add('gone'); setTimeout(() => el.remove(), 700); } }
+  // pulsing ring + label over an on-screen control (touch prologue); follows the control each call
+  function coach(id, target, label, dashed) {
+    let el = document.getElementById(id);
+    if (!target || !target.offsetParent) { if (el) el.classList.remove('on'); return; }
+    if (!el) { el = document.createElement('div'); el.id = id; el.className = 'cr-coach' + (dashed ? ' dashed' : ''); el.innerHTML = '<div class="l"></div>'; document.body.appendChild(el); }
+    const r = target.getBoundingClientRect(), pad = 6, s = Math.max(r.width, r.height) + pad * 2;
+    el.style.left = Math.round(r.left + r.width / 2 - s / 2) + 'px'; el.style.top = Math.round(r.top + r.height / 2 - s / 2) + 'px';
+    el.style.width = el.style.height = Math.round(s) + 'px';
+    const l = el.querySelector('.l'); if (l.textContent !== label) l.textContent = label;
+    el.classList.add('on');
+    // keep the label on screen (the attack button sits against the right edge)
+    const cx = r.left + r.width / 2, half = (l.offsetWidth || 120) / 2, vw = window.innerWidth;
+    const shift = Math.min(0, vw - 6 - (cx + half)) + Math.max(0, 6 - (cx - half));
+    l.style.marginLeft = Math.round(shift) + 'px';
+  }
+  function hideCoach(id) { const el = document.getElementById(id); if (el) el.classList.remove('on'); }
   let tipTimer = 0;
   function tip(text, secs) { if (isTouch()) return; ensureUi(); const t = document.getElementById('cr-op-tip'); t.textContent = text; t.classList.add('on'); clearTimeout(tipTimer); tipTimer = setTimeout(() => t.classList.remove('on'), (secs || 6) * 1000); }
 
@@ -368,9 +395,18 @@
         if (this.skipCutscene) this.skipCutscene();
       }, true);
       // prompts fade as soon as the player does the thing
-      const moved = (e) => { if (!this._op) return; const k = (e.key || '').toLowerCase(); if ('wasd'.includes(k) && k) clearHint('move'); if (k === '1' || k === 'j') clearHint('attack'); };
+      // (and the opening records what the player actually did, for the stats beacon)
+      const moved = (e) => {
+        const O = this._op; if (!O) return; const k = (e.key || '').toLowerCase();
+        if (k && 'wasd'.includes(k)) clearHint('move');
+        if (k === '1' || k === 'j' || k === '2') { clearHint('attack'); O.atk = 1; }
+      };
       window.addEventListener('keydown', moved, true);
-      window.addEventListener('pointerdown', (e) => { if (this._op && e.button === 0 && e.target && e.target.tagName === 'CANVAS') clearHint('attack'); }, true);
+      window.addEventListener('pointerdown', (e) => {
+        const O = this._op; if (!O || !e.target) return;
+        if (e.button === 0 && e.target.tagName === 'CANVAS' && e.pointerType !== 'touch') { clearHint('attack'); O.atk = 1; }
+        if (e.target.closest && e.target.closest('#skill-bar .skill-slot, #touch-moves')) { O.atk = 1; hideCoach('cr-coach-atk'); }
+      }, true);
       return r;
     },
 
@@ -436,7 +472,8 @@
       this.scene.add(g);
       setTimeout(() => this.releaseDeferredLoads && this.releaseDeferredLoads(false), 4500);
 
-      this._op = { t: 0, kills: 0, wave: 1, mobs: [], g, ring, light, C, P, vfxT: 0, done: false };
+      this._op = { t: 0, kills: 0, wave: 1, mobs: [], g, ring, light, C, P, vfxT: 0, done: false, mv: 0, atk: 0, tap: 0, assist: 0, idle: 0 };
+      this._opStat = this._op;                                              // kept after the fight for the stats beacon (mmo_track.js)
       // wave 1: three right in front of the hero
       this.prologueWave([['meadow_slime', 1], ['field_rat', 1], ['meadow_slime', 1]], 2.4);
       banner('HOLD THE RIFT BREACH', `0 / ${KILLS} defeated`, 0);
@@ -452,7 +489,7 @@
       if (this._opLyra) {
         // make it clear up front: this is a prologue, and you are Lyra (your own hero comes later)
         ensureUi(); document.body.classList.add('cr-prologue');
-        caption('PROLOGUE', 'You are Lyra, keeper of the Rift Gate', 5);
+        caption('PROLOGUE', 'You are Lyra, keeper of the Rift Gate', 5, 'Hold the breach. Your own hero joins right after this fight.');
         const A = this.audio;
         if (A && A.preloadVoice) A.preloadVoice(['pro_open', 'pro_lyra_0', 'pro_lyra_1', 'pro_lyra_surge', 'call_0', 'call_1', 'call_2', 'answer_0']);
         voiced(this, 'pro_open', 'Lorekeeper Aldous', '📜', 'Ashenvale. The night the sky tore open… and the Rift Gatekeeper stood alone.');
@@ -855,8 +892,27 @@
         O.light.material.opacity = 0.14 + Math.sin(O.t * 3) * 0.06;
         if (O.vfxT <= 0 && this.spawnVFXFlipbook) { O.vfxT = 1.6; this.spawnVFXFlipbook('vortex', O.C, 4, 0.6, 0x9a6bff); }
         O.mobs.forEach((m) => { if (!m.dead) m.aggroTimer = Math.max(m.aggroTimer || 0, 5); });
+        const p = this.player, tv = this.touchVec;
+        if (!O.mv && ((tv && Math.hypot(tv.x, tv.y) > 0.3) || Math.hypot(p.pos.x - O.P.x, p.pos.z - O.P.z) > 2)) O.mv = 1;
+        if (isTouch() && !O.done) {
+          // coach the two controls until the player has used them
+          if (!O.atk && !O.tap) coach('cr-coach-atk', document.getElementById('slot-1'), O.t > 8 ? 'HOLD TO ATTACK!' : 'HOLD TO ATTACK');
+          else hideCoach('cr-coach-atk');
+          if (!O.mv && O.t > 3) coach('cr-coach-move', document.getElementById('touch-joystick'), 'DRAG TO MOVE', true);
+          else hideCoach('cr-coach-move');
+          // still no attack after 8 s: Lyra fights on her own (the coach stays up) so nobody stands
+          // stuck taking hits; the first real tap or hold hands control back
+          const near = O.mobs.some((m) => !m.dead && Math.hypot(m.pos.x - p.pos.x, m.pos.z - p.pos.z) < 9);
+          const want = O.t > 8 && !O.atk && !O.tap && near;
+          if (want) { O.assist = 1; this._opAssisting = true; this._touchAttack = true; this.mouseDownLeft = true; }
+          else if (this._opAssisting) { this._opAssisting = false; if (!O.atk && !O.tap) { this._touchAttack = false; this.mouseDownLeft = false; } }
+        }
         // safety net: never get stuck in the prologue
         if (O.t > 75 && !O.done) this.finishPrologue();
+      }
+      if (!O || O.done) {
+        hideCoach('cr-coach-atk'); hideCoach('cr-coach-move');
+        if (this._opAssisting) { this._opAssisting = false; this._touchAttack = false; this.mouseDownLeft = false; }
       }
       // safety net for the deferred downloads (e.g. returning mobile session or skipped prologue)
       if ((this._deferredLoads || (this._envm && !this._envmStarted)) && this.isInWorld) {

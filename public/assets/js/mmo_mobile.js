@@ -422,7 +422,14 @@
         if (t.role === 'joy' && e.pointerId === joyPid) resetJoystick();
         else if (t.role === 'cam') {
           syncPinch();
-          if (wasSingleCamTap) this.tryTouchTapNPC(e.clientX, e.clientY);
+          // a tap on the world talks to an NPC, otherwise it swings at the nearest enemy (players expect
+          // tapping a monster to attack it; the hold-to-attack button still does the same for longer)
+          if (wasSingleCamTap && !this.tryTouchTapNPC(e.clientX, e.clientY) && !this.isAnyModalOpen && !this.cutsceneActive && this.isInWorld) {
+            if (this._op) this._op.tap = 1;
+            this._touchAttack = true; this.mouseDownLeft = true;
+            clearTimeout(this._tapAtkT);
+            this._tapAtkT = setTimeout(() => { if (atkPid === null) { this._touchAttack = false; this.mouseDownLeft = false; } }, 520);
+          }
         }
       };
       window.addEventListener('pointerup', endTouch);
