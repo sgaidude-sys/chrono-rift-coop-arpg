@@ -372,13 +372,16 @@
     if (blocking) {
       const b = document.createElement('button');
       // visible from the first frame, top-right, high contrast; SPACE or ESC also skip
-      b.textContent = 'SKIP ⏭  [SPACE / ESC]'; b.setAttribute('aria-label', 'Skip cinematic');
-      b.style.cssText = 'all:unset;position:absolute;right:max(14px, env(safe-area-inset-right));top:max(14px, env(safe-area-inset-top));padding:10px 18px;border-radius:999px;cursor:pointer;z-index:2;background:#22201E;color:#F6EFE2;font:800 13px Georgia,serif;letter-spacing:1.5px;border:2px solid #F6EFE2;box-shadow:0 2px 12px rgba(0,0,0,.45);';
+      const touch = document.body.classList.contains('touch-ui');
+      b.textContent = touch ? 'SKIP ⏭' : 'SKIP ⏭  [SPACE]'; b.setAttribute('aria-label', 'Skip cinematic');
+      // big, gold and pulsing: impatient players must find it at once
+      b.style.cssText = 'all:unset;position:absolute;right:max(14px, env(safe-area-inset-right));top:max(14px, env(safe-area-inset-top));padding:13px 26px;border-radius:999px;cursor:pointer;z-index:2;background:linear-gradient(180deg,#ffe7a3,#ffc94a);color:#1a1406;font:900 16px Georgia,serif;letter-spacing:2px;border:2px solid #fff3c4;box-shadow:0 4px 16px rgba(0,0,0,.5);animation:crInkSkip 1.6s ease-out infinite;';
+      if (!document.getElementById('cr-ink-skip-css')) { const st = document.createElement('style'); st.id = 'cr-ink-skip-css'; st.textContent = '@keyframes crInkSkip{0%{box-shadow:0 4px 16px rgba(0,0,0,.5),0 0 0 0 rgba(255,201,74,.8)}100%{box-shadow:0 4px 16px rgba(0,0,0,.5),0 0 0 18px rgba(255,201,74,0)}}'; document.head.appendChild(st); }
       b.onclick = (e) => { e.stopPropagation(); window.game && window.game.skipCutscene(); };
       el.appendChild(b);
       const h = document.createElement('div');
       h.textContent = document.body.classList.contains('touch-ui') ? 'Tap SKIP to jump into the game' : 'Press SPACE to skip';
-      h.style.cssText = 'position:absolute;right:max(18px, env(safe-area-inset-right));top:calc(max(14px, env(safe-area-inset-top)) + 46px);color:rgba(246,239,226,.75);font:600 11px Georgia,serif;letter-spacing:1px;text-shadow:0 1px 4px #000;pointer-events:none;';
+      h.style.cssText = 'position:absolute;right:max(18px, env(safe-area-inset-right));top:calc(max(14px, env(safe-area-inset-top)) + 56px);color:rgba(246,239,226,.75);font:600 11px Georgia,serif;letter-spacing:1px;text-shadow:0 1px 4px #000;pointer-events:none;';
       el.appendChild(h);
     }
     document.body.appendChild(el);

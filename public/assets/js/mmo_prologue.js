@@ -17,7 +17,7 @@
  *  Rare weapon on the last kill, then the intro.
  *   4. First mission: the hero arrives at the Rift Gate in town (Lyra greets the champion who
  *      answered her and gives a Rare weapon) with a pulsing ring, a gold
- *      beacon over the nearest Meadows pack and a tracker "Defeat 10 monsters (0/10)",
+ *      beacon over a pack just outside the gate and a tracker "Defeat 6 monsters (0/6)" (rare loot at 3),
  *      rewarded with an Epic item. Levels 1-2 need less XP (mmo_data.js), so the first
  *      level-up and talent point land in the first minute or two.
  *   5. Rewards are equipped automatically (no trip to the gear menu). A "Rift-Touched Alpha" elite
@@ -80,7 +80,7 @@
   const GP = ChronoRiftCoOpGame.prototype;
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   const isTouch = () => document.body.classList.contains('touch-ui');
-  const KILLS = 4, MISSION = 10;                                   // prologue kills: short, the hero screen is the goal
+  const KILLS = 4, MISSION = 6;                                   // prologue kills: short, the hero screen is the goal
 
   const CSS = `
   #cr-op-banner { position: fixed; top: calc(14px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 45; pointer-events: none;
@@ -268,15 +268,23 @@
     const shift = Math.min(0, vw - 6 - (cx + half)) + Math.max(0, 6 - (cx - half));
     l.style.marginLeft = Math.round(shift) + 'px';
   }
-  // "Skip prologue" button (desktop: right edge, mid-height; touch: under the minimap)
+  // "Skip prologue": a big gold pill under the objective banner, gently pulsing, can't be missed
   function showSkip(onSkip) {
     let b = document.getElementById('cr-op-skip');
     if (!b) {
+      if (!document.getElementById('cr-op-skip-css')) {
+        const st = document.createElement('style'); st.id = 'cr-op-skip-css';
+        st.textContent = `#cr-op-skip { position: fixed; left: 50%; top: calc(118px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 47; cursor: pointer;
+            padding: 11px 22px; border-radius: 999px; border: 2px solid #fff3c4; background: linear-gradient(180deg, #ffe7a3, #ffc94a); color: #1a1406;
+            font: 900 14px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .06em; white-space: nowrap;
+            box-shadow: 0 6px 20px rgba(0,0,0,.5), 0 0 0 0 rgba(255,213,107,.7); animation: crSkipPulse 1.6s ease-out infinite; }
+          #cr-op-skip:active { transform: translateX(-50%) scale(.96); }
+          body.touch-ui #cr-op-skip { top: calc(150px + env(safe-area-inset-top)); font-size: 13px; padding: 10px 18px; }
+          @keyframes crSkipPulse { 0% { box-shadow: 0 6px 20px rgba(0,0,0,.5), 0 0 0 0 rgba(255,213,107,.75); } 100% { box-shadow: 0 6px 20px rgba(0,0,0,.5), 0 0 0 16px rgba(255,213,107,0); } }`;
+        document.head.appendChild(st);
+      }
       b = document.createElement('button'); b.id = 'cr-op-skip'; b.type = 'button';
-      b.textContent = 'SKIP ⏭  Choose your hero';
-      b.style.cssText = "position:fixed;right:calc(12px + env(safe-area-inset-right));top:calc(50% - 20px);z-index:47;padding:8px 14px;border-radius:999px;cursor:pointer;" +
-        "background:rgba(12,14,22,.82);color:#ffd56b;border:1.5px solid rgba(255,213,107,.6);font:800 12px 'Plus Jakarta Sans',Inter,sans-serif;letter-spacing:.06em;box-shadow:0 4px 14px rgba(0,0,0,.45)";
-      if (isTouch()) { b.style.top = 'calc(150px + env(safe-area-inset-top))'; b.style.right = '8px'; b.style.fontSize = '11px'; b.style.padding = '6px 11px'; }
+      b.textContent = '⏭  SKIP · CHOOSE YOUR HERO';
       ['pointerdown', 'touchstart'].forEach((ev) => b.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }));
       document.body.appendChild(b);
     }
@@ -458,7 +466,14 @@
         O.stage = 2; O.fromLyra = true;
         this._opResumed = true; this._opAfterIntro = true;
         this.saveMMOState && this.saveMMOState();
-        return orig.triggerStoryChapter.apply(this, arguments);
+        // they have just watched Lyra's call: a short chapter title card instead of the full intro
+        // cinematic, then straight into the first hunt
+        if (this.storyState) {
+          this.storyState.seen.add('ch1'); this.storyState.activeChapter = 'ch1';
+          this.saveStoryState && this.saveStoryState(); this.updateStoryTrackerUI && this.updateStoryTrackerUI();
+        }
+        caption('CHAPTER I', 'The Shattered Dawn', 2.8, 'The rift has opened over Ashenvale. Clear the Meadows!');
+        return;
       }
       if (chapterId === 'ch1' && O && O.stage <= 1 && !this._op && this.storyState && !this.storyState.seen.has('ch1') && (this.player.level || 1) <= 1) {
         O.stage = 1;
@@ -668,6 +683,7 @@
       const ring = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.5, 40), new THREE.MeshBasicMaterial({ color: 0xffd56b, transparent: true, opacity: 0.9, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
       ring.rotation.x = -Math.PI / 2; ring.position.set(p.pos.x, 0.06, p.pos.z); this.scene.add(ring);
       this._opRing = { mesh: ring, t: 0 };
+      this.spawnHuntPack(4);
       this.placeMissionBeacon();
       this.updateMissionBanner(true);
       if (st.fromLyra && !st.gifted) {
@@ -687,6 +703,42 @@
       } else {
         tip(isTouch() ? 'Follow the gold beacon into the Meadows' : 'Follow the gold beacon into the Meadows  ·  [Shift] sprint', 7);
       }
+    },
+
+    // the first hunt's monsters: just outside the town wall on the road to the Meadows (or near the
+    // hero once they are out there), so the first fight is a few seconds' run away
+    spawnHuntPack(n, nearHero) {
+      const W = (window.MMO && MMO.WORLD) || { townRadius: 46 };
+      const p = this.player, toward = V(40, 0, 330).normalize();
+      let cx = toward.x * (W.townRadius + 14), cz = toward.z * (W.townRadius + 14);
+      if (nearHero && Math.hypot(p.pos.x, p.pos.z) > W.townRadius + 8) {
+        const out = V(p.pos.x, 0, p.pos.z).normalize();
+        cx = p.pos.x + out.x * 9; cz = p.pos.z + out.z * 9;
+      }
+      const types = [['meadow_slime', 1], ['field_rat', 1], ['cluckbeast', 2], ['meadow_slime', 2]];
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2 + Math.random() * 0.6, r = 2.5 + Math.random() * 2.5;
+        const [type, level] = types[i % types.length];
+        try {
+          const m = this.createWorldMob(`hunt_${i}_${Date.now().toString(36)}`, { type, name: this.addDisplayName ? this.addDisplayName(type) : type, level }, cx + Math.sin(a) * r, cz + Math.cos(a) * r, null);
+          if (m) { m._hunt = true; m.isAdd = true; }
+        } catch (e) { /* spawn failed: the zone's own packs still count */ }
+      }
+    },
+    // halfway through the first hunt: a rare drop in a light beam, so the reward comes early
+    huntHalfway() {
+      const st = this.openingState(); st.half = true; this.saveMMOState && this.saveMMOState();
+      const p = this.player;
+      try {
+        const it = this.generateItem({ ilvl: Math.max(2, p.level || 1), rarity: 'rare', cls: p.classId });
+        it.req = 1;
+        if (this.vfxPillar) this.vfxPillar(p.pos.clone(), 10, 1.2, 0x4aa8ff, 0xffffff, 0);
+        else if (this.spawnVFXFlipbook) this.spawnVFXFlipbook('eldenring', p.pos, 4, 0.6, 0x4aa8ff);
+        this.pickupItem(it);
+        const gain = this.opAutoEquip(it);
+        banner('HALFWAY! RARE LOOT', gain ? `Equipped · Power +${gain} ▲` : `${st.kills} / ${MISSION} · keep going!`, st.kills / MISSION, 'gold pop');
+        setTimeout(() => this.updateMissionBanner(false), 2600);
+      } catch (e) { /* bag full */ }
     },
 
     // a tall gold beam over the nearest pack of Meadows monsters (moves on as packs are cleared)
@@ -721,7 +773,7 @@
       const where = this.isInTownSafeZone && this.isInTownSafeZone(p.pos) ? `Head into the Meadows · ${d} m` : (d > 14 ? `Beacon ${d} m away` : 'Monsters nearby!');
       const runHint = isTouch() ? (this._autoRun ? ' · Running… (tap stop)' : ' · Tap to Auto-Run') : '';
       const cls = 'gold' + (fresh ? ' pop' : '') + (isTouch() ? (' runnable' + (this._autoRun ? ' running' : '')) : '');
-      banner('FIRST HUNT: DEFEAT 10 MONSTERS', `${st.kills} / ${MISSION} · ${where}${runHint}`, st.kills / MISSION, cls);
+      banner(`FIRST HUNT: DEFEAT ${MISSION} MONSTERS`, `${st.kills} / ${MISSION} · ${where}${runHint}`, st.kills / MISSION, cls);
     },
 
     finishFirstMission() {
@@ -893,7 +945,13 @@
           st.kills++;
           this.updateMissionBanner(true);
           if (st.kills >= MISSION) this.finishFirstMission();
-          else this.placeMissionBeacon();
+          else {
+            if (st.kills === Math.ceil(MISSION / 2) && !st.half) this.huntHalfway();
+            // keep a few monsters close: the hunt is about fighting, not searching
+            const near = (this.monsters || []).filter((m) => !m.dead && m._hunt).length;
+            if (near < 2) this.spawnHuntPack(3, true);
+            this.placeMissionBeacon();
+          }
         } else if (st && st.stage === 5 && mob && mob._alpha) this.finishAlpha();
       }
       return r;
@@ -921,14 +979,91 @@
       const before = this.player.level;
       const r = orig.gainXP.apply(this, arguments);
       const asLyra = !!(window.CR_ACCOUNT && CR_ACCOUNT.playing && CR_ACCOUNT.playing.prologue);
-      if (this.player.level > before && before === 1 && !asLyra) {
-        tip(isTouch() ? '✦ Talent point earned! Open ☰ → Talents' : '✦ Talent point earned! Press [K] to spend it', 7);
-      }
+      if (this.player.level > before && before === 1 && !asLyra) this.firstLevelMoment();
       return r;
+    },
+
+    // returning hero: what to do right now (next quest / play together), so a visit has a purpose
+    welcomeBack() {
+      ss.set('cr_wb_shown', '1');
+      ensureUi();
+      const esc = (t) => String(t || '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+      const p = this.player;
+      const q = document.querySelector('#story-tracker .mmo-trk-t');
+      const qp = document.querySelector('#story-tracker .mmo-trk-p');
+      // the game's own next objective (active quest, quest giver, ...): "Let's go" auto-runs there
+      let tgt = null; try { tgt = this.getMobileObjectiveTarget ? this.getMobileObjectiveTarget() : null; } catch (e) { tgt = null; }
+      const goal = q ? q.textContent.replace(/^[•✅]\s*/, '').trim() : (tgt && tgt.label) || 'Explore the Meadows and level up';
+      const goalSub = qp ? qp.textContent.trim() : (tgt ? `${Math.round(Math.hypot(tgt.x - p.pos.x, tgt.z - p.pos.z))} m away · tap Let's go to run there` : '');
+      const c = document.createElement('div'); c.id = 'cr-wb-card';
+      c.style.cssText = "position:fixed;left:50%;top:calc(24% + env(safe-area-inset-top));transform:translateX(-50%);z-index:48;padding:14px 18px 14px;border-radius:16px;" +
+        "background:linear-gradient(180deg,rgba(24,20,36,.95),rgba(12,12,20,.95));border:2px solid rgba(255,213,107,.75);box-shadow:0 10px 34px rgba(0,0,0,.55);color:#F5F2EB;width:min(88vw,360px);animation:crOpIn .4s ease;font-family:'Plus Jakarta Sans',Inter,sans-serif";
+      const coop = !!(this.mpQuick && window.CR_NET);
+      c.innerHTML = `<div style="font:900 18px 'Cinzel',serif;letter-spacing:.06em;color:#ffd56b">Welcome back, ${esc(p.name || 'Hero')}!</div>
+        <div style="font-size:12px;color:#a9a3b8;margin-top:2px">Level ${p.level || 1} · today's goal</div>
+        <div style="margin:10px 0 12px;padding:9px 11px;border-radius:10px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12)">
+          <div style="font-weight:800;font-size:13.5px">🎯 ${esc(goal)}</div>${goalSub ? `<div style="font-size:12px;color:#cfc6e4;margin-top:3px">${esc(goalSub)}</div>` : ''}</div>
+        <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+          <button type="button" data-a="go" style="all:unset;cursor:pointer;padding:9px 16px;border-radius:999px;background:linear-gradient(180deg,#ffe7a3,#ffd56b);color:#1a1406;font-weight:900;font-size:13px">▶ LET'S GO</button>
+          ${coop ? '<button type="button" data-a="coop" style="all:unset;cursor:pointer;padding:9px 16px;border-radius:999px;border:1.5px solid rgba(255,213,107,.7);color:#ffd56b;font-weight:800;font-size:13px">👥 Play together</button>' : ''}
+        </div>`;
+      ['pointerdown', 'touchstart'].forEach((ev) => c.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }));
+      c.addEventListener('click', (e) => {
+        const a = e.target.closest('[data-a]'); if (!a) return;
+        c.remove();
+        if (a.dataset.a === 'coop') { if (this.mpOpen) this.mpOpen(); if (this.mpQuick) this.mpQuick(); }
+        else if (a.dataset.a === 'go' && tgt && this.startAutoRun && !this._autoRun) { if (this.audio) this.audio.init(); this.startAutoRun(tgt); }
+      });
+      document.body.appendChild(c);
+      if (this.audio && this.audio.playUI) this.audio.playUI('open');
+      setTimeout(() => { if (c.isConnected) c.remove(); }, 14000);
+    },
+
+    // the first level-up: a card with a one-tap "spend talent point" and a ring on the skill button,
+    // so the player feels the hero grow instead of a line of text going by
+    firstLevelMoment() {
+      ensureUi();
+      let c = document.getElementById('cr-lvl-card');
+      if (!c) {
+        c = document.createElement('div'); c.id = 'cr-lvl-card';
+        c.style.cssText = "position:fixed;left:50%;top:calc(30% + env(safe-area-inset-top));transform:translateX(-50%);z-index:48;text-align:center;padding:14px 20px 16px;border-radius:16px;" +
+          "background:linear-gradient(180deg,rgba(40,28,8,.94),rgba(16,14,22,.94));border:2px solid #ffd56b;box-shadow:0 10px 34px rgba(0,0,0,.55),0 0 30px rgba(255,200,90,.35);color:#F5F2EB;width:min(86vw,340px);animation:crOpIn .4s ease";
+        c.innerHTML = `<div style="font:900 24px 'Cinzel',serif;letter-spacing:.1em;color:#ffd56b">LEVEL 2!</div>
+          <div style="font:700 13px 'Plus Jakarta Sans',Inter,sans-serif;margin:6px 0 12px;color:#e8dcc0">Stronger hero · talent point ready</div>
+          <button type="button" data-a="t" style="all:unset;cursor:pointer;display:inline-block;padding:10px 18px;border-radius:999px;background:linear-gradient(180deg,#ffe7a3,#ffd56b);color:#1a1406;font:900 13px 'Plus Jakarta Sans',Inter,sans-serif;letter-spacing:.05em">✦ SPEND TALENT POINT</button>
+          <button type="button" data-a="x" style="all:unset;cursor:pointer;display:block;margin:10px auto 0;color:#a9a3b8;font:700 12px 'Plus Jakarta Sans',Inter,sans-serif">Later</button>`;
+        ['pointerdown', 'touchstart'].forEach((ev) => c.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }));
+        c.addEventListener('click', (e) => {
+          const a = e.target.closest('[data-a]'); if (!a) return;
+          c.remove();
+          if (a.dataset.a === 't' && this.toggleTalents) this.toggleTalents();
+        });
+        document.body.appendChild(c);
+        setTimeout(() => { if (c.isConnected) c.remove(); }, 10000);
+      }
+      if (this.haptic) this.haptic([18, 30, 26]);
+      // then point at the first skill until it's used (12 s at most)
+      this._skillCoachUntil = -1;                                         // starts once the card is closed
+      const used = (e) => {
+        if ((e.type === 'keydown' && e.key === '2') || (e.type === 'pointerdown' && e.target && e.target.closest && e.target.closest('#slot-2'))) {
+          this._skillCoachUntil = 0; window.removeEventListener('keydown', used, true); window.removeEventListener('pointerdown', used, true);
+        }
+      };
+      window.addEventListener('keydown', used, true); window.addEventListener('pointerdown', used, true);
     },
 
     updateMMOWorld(dt) {
       orig.updateMMOWorld.call(this, dt);
+      if (this._wbWait !== undefined && this._wbWait !== null) {
+        const calm = this.isInWorld && !this.cutsceneActive && !this.isAnyModalOpen && !document.querySelector('#cr-daily.on') && document.visibilityState === 'visible';
+        this._wbWait = calm ? this._wbWait + dt : 0;
+        if (this._wbWait > 2.5) { this._wbWait = null; this.welcomeBack(); }
+      }
+      if (this._skillCoachUntil < 0 && !document.getElementById('cr-lvl-card')) this._skillCoachUntil = performance.now() + 12000;
+      if (this._skillCoachUntil > 0) {
+        if (performance.now() < this._skillCoachUntil && !document.getElementById('cr-lvl-card') && !this.isAnyModalOpen) coach('cr-coach-skill', document.getElementById('slot-2'), isTouch() ? 'TRY YOUR SKILL!' : 'PRESS 2: SKILL');
+        else { hideCoach('cr-coach-skill'); if (performance.now() >= this._skillCoachUntil) this._skillCoachUntil = 0; }
+      }
       const O = this._op;
       if (O) {
         O.t += dt; O.vfxT -= dt;
@@ -983,7 +1118,11 @@
         // stage 4 = finished the hunt (earlier versions ended the opening there: low-level heroes get the Alpha)
         else if (st && ((st.stage === 4 && (this.player.level || 1) <= 5) || st.stage === 5)) this.startAlpha();
         else if (st && st.stage === 6) this.startReturn();
-        else this.checkDailyCache();
+        else {
+          // a returning hero (opening done): a "welcome back" card with a goal, once the world is calm
+          const back = (st && st.stage >= 7) || (this.storyState && this.storyState.seen.has('ch1') && (this.player.level || 1) >= 2);
+          if (back && !ss.get('cr_wb_shown')) this._wbWait = 0;
+        }
       }
       const ost = this._opBeacon || this._opAlpha ? this.openingState() : null;
       // the Alpha: beacon follows it, banner shows its health, rift adds at half health
