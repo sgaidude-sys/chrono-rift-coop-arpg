@@ -8,7 +8,7 @@
  *   dev   'm' phone/tablet or 'd' desktop · ret: had a hero before this session
  *   stage furthest step reached (0 opened … 9 opening complete) · play: seconds in the world
  *   mp    played together this session · lvl: hero level
- *   pk/fl prologue fight: kills 0-6 · flags 1 moved, 2 attacked, 4 tapped the world, 8 auto-attack helped
+ *   pk/fl prologue fight: kills 0-6 · flags 1 moved, 2 attacked, 4 tapped the world, 8 auto-attack helped, 16 skipped, 32 portrait
  *   fps   average frames per second in the world · aq: automatic graphics downgrades · gs: fight speed %
  *  No names, no personal data. A beacon on every new stage, every 45 s while playing, and when the
  *  page is hidden or closed. Nothing is sent when MP_ENABLED-style switches are irrelevant: this is
@@ -78,7 +78,7 @@
     // inside the prologue fight: kills (0-6) and what the player did (1 moved, 2 attacked, 4 tapped the world, 8 needed the auto-attack)
     const O = g && g._opStat;
     if (O) {
-      const f = (O.mv ? 1 : 0) | (O.atk ? 2 : 0) | (O.tap ? 4 : 0) | (O.assist ? 8 : 0);
+      const f = (O.mv ? 1 : 0) | (O.atk ? 2 : 0) | (O.tap ? 4 : 0) | (O.assist ? 8 : 0) | (O.skip ? 16 : 0) | (O.po ? 32 : 0);
       if ((O.kills || 0) > S.pk) { S.pk = Math.min(6, O.kills || 0); ss.set('cr_sid_pk', String(S.pk)); }
       if ((S.fl | f) !== S.fl) { S.fl |= f; ss.set('cr_sid_fl', String(S.fl)); }
       if (O.rt > 3) S.gs = Math.min(150, Math.round(O.t / O.rt * 100));     // how fast the fight really ran (100 = full speed)

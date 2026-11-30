@@ -6,8 +6,8 @@
  *      boots straight into the world with a temporary "Lyra" guest record (Ranger).
  *      Returning players (any hero saved, or a pending character switch) are untouched.
  *   2. Prologue skirmish "Hold the Rift Breach": just outside Ashenvale, two waves of rift
- *      monsters close in around a violet breach. Fading prompts (move / attack), a 0/6
- *      banner, Lyra can't fall here.
+ *      monsters close in around a violet breach. Fading prompts (move / attack), a
+ *      banner (0/4 kills, a Skip button to choose your hero), Lyra can't fall here.
  *   2b. The breach surges, Lyra calls across time ("Answer my call!"), and the hero-select
  *      screen opens as "Lyra's call echoes across time": pick a class, name auto-filled,
  *      ANSWER THE CALL. The champion is created, Lyra's temporary record is deleted.
@@ -80,7 +80,7 @@
   const GP = ChronoRiftCoOpGame.prototype;
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   const isTouch = () => document.body.classList.contains('touch-ui');
-  const KILLS = 6, MISSION = 10;
+  const KILLS = 4, MISSION = 10;                                   // prologue kills: short, the hero screen is the goal
 
   const CSS = `
   #cr-op-banner { position: fixed; top: calc(14px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 45; pointer-events: none;
@@ -268,6 +268,22 @@
     const shift = Math.min(0, vw - 6 - (cx + half)) + Math.max(0, 6 - (cx - half));
     l.style.marginLeft = Math.round(shift) + 'px';
   }
+  // "Skip prologue" button (desktop: right edge, mid-height; touch: under the minimap)
+  function showSkip(onSkip) {
+    let b = document.getElementById('cr-op-skip');
+    if (!b) {
+      b = document.createElement('button'); b.id = 'cr-op-skip'; b.type = 'button';
+      b.textContent = 'SKIP ⏭  Choose your hero';
+      b.style.cssText = "position:fixed;right:calc(12px + env(safe-area-inset-right));top:calc(50% - 20px);z-index:47;padding:8px 14px;border-radius:999px;cursor:pointer;" +
+        "background:rgba(12,14,22,.82);color:#ffd56b;border:1.5px solid rgba(255,213,107,.6);font:800 12px 'Plus Jakarta Sans',Inter,sans-serif;letter-spacing:.06em;box-shadow:0 4px 14px rgba(0,0,0,.45)";
+      if (isTouch()) { b.style.top = 'calc(150px + env(safe-area-inset-top))'; b.style.right = '8px'; b.style.fontSize = '11px'; b.style.padding = '6px 11px'; }
+      ['pointerdown', 'touchstart'].forEach((ev) => b.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }));
+      document.body.appendChild(b);
+    }
+    b.onclick = (e) => { e.stopPropagation(); hideSkip(); onSkip(); };
+    b.style.display = 'block';
+  }
+  function hideSkip() { const b = document.getElementById('cr-op-skip'); if (b) b.style.display = 'none'; }
   function hideCoach(id) { const el = document.getElementById(id); if (el) el.classList.remove('on'); }
   let tipTimer = 0;
   function tip(text, secs) { if (isTouch()) return; ensureUi(); const t = document.getElementById('cr-op-tip'); t.textContent = text; t.classList.add('on'); clearTimeout(tipTimer); tipTimer = setTimeout(() => t.classList.remove('on'), (secs || 6) * 1000); }
@@ -349,6 +365,17 @@
       else this._staggerQueue = null;
     };
     step();
+  };
+
+  // hero models only (the hero-select previews), one every 700 ms or all at once
+  GP.releaseHeroLoads = function (immediate) {
+    const q = this._deferredLoads; if (!q) { if (!immediate && this._startDeferredEnvModels) this._startDeferredEnvModels(); return; }
+    const heroes = []; for (let i = q.length - 1; i >= 0; i--) if (/heroes\//.test(String(q[i][0]))) heroes.unshift(q.splice(i, 1)[0]);
+    if (!heroes.length) return;
+    if (immediate) { heroes.forEach((a) => this.loader.load.apply(this.loader, a)); return; }
+    // the scenery around the fight still comes in (props, NPCs and far-zone monsters wait)
+    if (this._startDeferredEnvModels) setTimeout(() => this._startDeferredEnvModels(), heroes.length * 700 + 400);
+    heroes.forEach((a, i) => setTimeout(() => this.loader.load.apply(this.loader, a), i * 700));
   };
 
   // the hero model is in: release the sounds, effect sheets and scenery that waited for it
@@ -470,7 +497,9 @@
       glow.rotation.x = -Math.PI / 2; glow.position.y = 0.03; g.add(glow);
       const light = glow;
       this.scene.add(g);
-      setTimeout(() => this.releaseDeferredLoads && this.releaseDeferredLoads(false), 4500);
+      // during the fight only the hero models download (one at a time, for the hero screen); the rest of
+      // the world waits until that screen opens, so the fight itself stays smooth on phones
+      setTimeout(() => this.releaseHeroLoads && this.releaseHeroLoads(false), 3000);
 
       this._op = { t: 0, kills: 0, wave: 1, mobs: [], g, ring, light, C, P, vfxT: 0, done: false, mv: 0, atk: 0, tap: 0, assist: 0, idle: 0, rt: 0, last: performance.now() };
       this._opStat = this._op;                                              // kept after the fight for the stats beacon (mmo_track.js)
@@ -489,12 +518,14 @@
       if (this._opLyra) {
         // make it clear up front: this is a prologue, and you are Lyra (your own hero comes later)
         ensureUi(); document.body.classList.add('cr-prologue');
-        caption('PROLOGUE', 'You are Lyra, keeper of the Rift Gate', 5, 'Hold the breach. Your own hero joins right after this fight.');
+        caption('PROLOGUE', 'You are Lyra, keeper of the Rift Gate', 3.2, 'Hold the breach. Your own hero joins right after this fight.');
         const A = this.audio;
         if (A && A.preloadVoice) A.preloadVoice(['pro_open', 'pro_lyra_0', 'pro_lyra_1', 'pro_lyra_surge', 'call_0', 'call_1', 'call_2', 'answer_0']);
-        voiced(this, 'pro_open', 'Lorekeeper Aldous', '📜', 'Ashenvale. The night the sky tore open… and the Rift Gatekeeper stood alone.');
-        const next = () => voiced(this, 'pro_lyra_0', LYRA[0], LYRA[1], 'I\'m Lyra, keeper of the Rift Gate. The breach is right outside the walls. I have to hold it!');
-        setTimeout(next, ((A && A.voiceDuration && A.voiceDuration('pro_open')) || 5.4) * 1000 + 900);
+        // one line at a time: the caption first, then Lyra (the narrator's line is left out of the fight)
+        setTimeout(() => { if (this._op && !this._op.done) voiced(this, 'pro_lyra_0', LYRA[0], LYRA[1], "I'm Lyra, keeper of the Rift Gate. The breach is right outside the walls. I have to hold it!"); }, 3400);
+        // impatient players go straight to choosing their own hero
+        const O = this._op;
+        setTimeout(() => { if (this._op === O && !O.done) showSkip(() => this.skipPrologue()); }, 1500);
       }
     },
 
@@ -522,6 +553,14 @@
       }, 2300);
     },
 
+    // "Skip": straight to the hero screen (no surge, no storybook scene)
+    skipPrologue() {
+      const O = this._op; if (!O || O.done) return;
+      O.done = true; O.skip = 1;
+      hideCoach('cr-coach-atk'); hideCoach('cr-coach-move');
+      paperFade(() => { hideBanner(); hideTalk(); if (this._op === O) this.openChampionCall(); });
+    },
+
     // the hero-select screen, framed as the champions Lyra's call reaches; picks a class + name
     openChampionCall() {
       const O = this._op;
@@ -529,7 +568,9 @@
       this._op = null; this._lyraPick = true;
       hideBanner(); hideTalk();
       const st = this.openingState(); if (st) { st.stage = 2; this.saveMMOState && this.saveMMOState(); }
-      this.releaseDeferredLoads && this.releaseDeferredLoads(true);             // all four hero models for the previews
+      hideSkip();
+      this.releaseHeroLoads && this.releaseHeroLoads(true);                     // any hero model still waiting, now
+      this.releaseDeferredLoads && this.releaseDeferredLoads(false);            // then the rest of the world, staggered
       ensureUi();
       document.body.classList.add('cr-lyra-call');
       this._lockedClass = null;                                             // Lyra's class lock no longer applies
@@ -591,7 +632,7 @@
 
     finishPrologue() {
       const O = this._op; if (!O || O.done) return;
-      O.done = true;
+      O.done = true; hideSkip();
       if (this._opLyra) { this.lyraTurn(); return; }
       const p = this.player;
       banner('BREACH HELD!', 'The rift is collapsing…', 1, 'gold done pop');
@@ -840,11 +881,11 @@
       if (O && mob && mob._prologue && !O.done) {
         O.kills++;
         if (O.kills >= KILLS) { banner('HOLD THE RIFT BREACH', `${O.kills} / ${KILLS} defeated`, 1, 'gold pop'); this.finishPrologue(); }
-        else if (O.wave === 1 && O.kills >= 3) {
+        else if (O.wave === 1 && O.kills >= 2) {                            // no lull: wave 2 comes while wave 1 is still up
           O.wave = 2;
           banner('MORE ARE COMING THROUGH!', `${O.kills} / ${KILLS} defeated`, O.kills / KILLS, 'pop');
           if (this._opLyra) voiced(this, 'pro_lyra_1', LYRA[0], LYRA[1], 'More of them! They\'re pouring through!', 3.5);
-          setTimeout(() => { if (this._op === O && !O.done) this.prologueWave([['field_rat', 1], ['cluckbeast', 2], ['meadow_slime', 1]], 2.8); }, 900);
+          setTimeout(() => { if (this._op === O && !O.done) this.prologueWave([['field_rat', 1], ['cluckbeast', 2]], 2.8); }, 600);
         } else banner('HOLD THE RIFT BREACH', `${O.kills} / ${KILLS} defeated`, O.kills / KILLS, 'pop');
       } else {
         const st = this.openingState();
@@ -901,6 +942,7 @@
         if (O.vfxT <= 0 && this.spawnVFXFlipbook) { O.vfxT = slowFx ? 5 : 1.6; this.spawnVFXFlipbook('vortex', O.C, 4, 0.6, 0x9a6bff); }
         O.mobs.forEach((m) => { if (!m.dead) m.aggroTimer = Math.max(m.aggroTimer || 0, 5); });
         const p = this.player, tv = this.touchVec;
+        if (isTouch() && window.innerHeight > window.innerWidth) O.po = 1;
         if (!O.mv && ((tv && Math.hypot(tv.x, tv.y) > 0.3) || Math.hypot(p.pos.x - O.P.x, p.pos.z - O.P.z) > 2)) O.mv = 1;
         if (isTouch() && !O.done) {
           // coach the two controls until the player has used them
@@ -925,7 +967,7 @@
       // safety net for the deferred downloads (e.g. returning mobile session or skipped prologue)
       if ((this._deferredLoads || (this._envm && !this._envmStarted)) && this.isInWorld) {
         this._deferT = (this._deferT || 0) + dt;
-        if (this._deferT > (this._op ? 10 : 3)) this.releaseDeferredLoads(false);
+        if (this._deferT > (this._op ? 40 : 3)) this.releaseDeferredLoads(false);
       }
       if (this._opAfterIntro && !this.cutsceneActive && !this._op) {
         this._opAfterIntro = false;

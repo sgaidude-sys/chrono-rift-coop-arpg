@@ -86,8 +86,8 @@ export async function dashboard(req, env, lobbyStats) {
     q(`SELECT MAX(lvl) AS maxlvl, ROUND(AVG(CASE WHEN ret=1 THEN lvl END)) AS retlvl FROM sessions WHERE ${inDays}${hostFilter}`, ...days),
     // Lyra's prologue fight (new players who reached it, sessions with the fight details only)
     q(`SELECT dev, CASE WHEN stage = 3 AND last < ${now - 300000} THEN 1 ELSE 0 END AS quit, COUNT(*) AS n,
-        SUM(fl & 1 > 0) AS mv, SUM(fl & 2 > 0) AS atk, SUM(fl & 4 > 0) AS tap, SUM(fl & 8 > 0) AS asst,
-        SUM(pk = 0) AS k0, SUM(pk BETWEEN 1 AND 2) AS k1, SUM(pk BETWEEN 3 AND 5) AS k3, SUM(pk >= 6) AS k6
+        SUM(fl & 1 > 0) AS mv, SUM(fl & 2 > 0) AS atk, SUM(fl & 4 > 0) AS tap, SUM(fl & 8 > 0) AS asst, SUM(fl & 16 > 0) AS sk, SUM(fl & 32 > 0) AS po,
+        SUM(pk = 0) AS k0, SUM(pk BETWEEN 1 AND 2) AS k1, SUM(pk >= 3) AS k3
         FROM sessions WHERE ${inDays} AND ret = 0 AND stage >= 3 AND fl IS NOT NULL${hostFilter} GROUP BY dev, quit`, ...days),
     // frame rate of new players who reached the prologue fight
     q(`SELECT CASE WHEN fps < 10 THEN 0 WHEN fps < 20 THEN 1 WHEN fps < 30 THEN 2 ELSE 3 END AS b, COUNT(*) AS n,
@@ -118,7 +118,8 @@ export async function dashboard(req, env, lobbyStats) {
   const fcols = [['m', null], ['m', 1], ['d', null], ['d', 1]];
   const fval = ([dev, quit], key) => (quit ? ((F[dev + '1'] || {})[key] || 0) : fsum(dev, key));
   const FIGHT = [['n', 'Sessions that reached the fight'], ['mv', 'Moved'], ['atk', 'Attacked (button / key / click)'], ['tap', 'Tapped the world'],
-    ['asst', 'Needed the auto-attack (mobile)'], ['k0', 'Killed 0 of 6'], ['k1', 'Killed 1–2'], ['k3', 'Killed 3–5'], ['k6', 'Killed all 6']];
+    ['asst', 'Needed the auto-attack (mobile)'], ['sk', 'Pressed "Skip: choose your hero"'], ['po', 'Played in portrait (phone upright)'],
+    ['k0', 'Killed 0'], ['k1', 'Killed 1–2'], ['k3', 'Killed 3 or more (the fight needs 4)']];
   const fightHtml = FIGHT.map(([key, label]) => `<tr><th>${label}</th>${fcols.map((c) => { const v = fval(c, key), n = fval(c, 'n'); return key === 'n' ? `<td>${v}</td><td></td>` : `<td>${v}</td><td class="p">${pct(v, n)}</td>`; }).join('')}</tr>`).join('');
   const FPSB = ['Under 10 fps (slow motion)', '10–19 fps', '20–29 fps', '30+ fps'];
   const fpsBy = {}; fpsRows.results.forEach((r) => { fpsBy[r.b] = r; });
