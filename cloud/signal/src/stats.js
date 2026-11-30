@@ -22,7 +22,8 @@ const SCHEMA = [
 ];
 let schemaReady = false;
 // columns added later (prologue fight details); NULL on older rows, so their stats only count new sessions
-const ADDED = ['ALTER TABLE sessions ADD COLUMN pk INTEGER', 'ALTER TABLE sessions ADD COLUMN fl INTEGER'];
+const ADDED = ['ALTER TABLE sessions ADD COLUMN pk INTEGER', 'ALTER TABLE sessions ADD COLUMN fl INTEGER',
+  'ALTER TABLE sessions ADD COLUMN fps INTEGER', 'ALTER TABLE sessions ADD COLUMN aq INTEGER', 'ALTER TABLE sessions ADD COLUMN gs INTEGER'];
 async function ensureSchema(db) {
   if (schemaReady) return;
   await db.batch(SCHEMA.map((q) => db.prepare(q)));
@@ -44,14 +45,16 @@ export async function track(req, env, cors) {
   try {
     await ensureSchema(env.STATS);
     await env.STATS.prepare(
-      `INSERT INTO sessions (sid, pid, day, t0, last, dev, ret, host, stage, play, mp, lvl, ver, pk, fl) VALUES (?1,?2,?3,?4,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)
+      `INSERT INTO sessions (sid, pid, day, t0, last, dev, ret, host, stage, play, mp, lvl, ver, pk, fl, fps, aq, gs) VALUES (?1,?2,?3,?4,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17)
        ON CONFLICT(sid) DO UPDATE SET last = excluded.last, stage = MAX(stage, excluded.stage), play = MAX(play, excluded.play),
          mp = MAX(mp, excluded.mp), lvl = MAX(lvl, excluded.lvl),
          pk = CASE WHEN excluded.pk IS NULL THEN pk ELSE MAX(COALESCE(pk, 0), excluded.pk) END,
-         fl = CASE WHEN excluded.fl IS NULL THEN fl ELSE (COALESCE(fl, 0) | excluded.fl) END`
+         fl = CASE WHEN excluded.fl IS NULL THEN fl ELSE (COALESCE(fl, 0) | excluded.fl) END,
+         fps = COALESCE(excluded.fps, fps), aq = MAX(COALESCE(aq, 0), COALESCE(excluded.aq, 0)), gs = COALESCE(excluded.gs, gs)`
     ).bind(b.sid, b.pid, sgDay(now), now, b.dev === 'm' ? 'm' : 'd', b.ret ? 1 : 0, host, int(b.stage, 0, STAGES.length - 1),
       int(b.play, 0, 86400), b.mp ? 1 : 0, int(b.lvl, 0, 200), String(b.ver || '').slice(0, 24),
-      b.pk === undefined ? null : int(b.pk, 0, 6), b.fl === undefined ? null : int(b.fl, 0, 255)).run();
+      b.pk === undefined ? null : int(b.pk, 0, 6), b.fl === undefined ? null : int(b.fl, 0, 255),
+      b.fps ? int(b.fps, 1, 240) : null, b.aq === undefined ? null : int(b.aq, 0, 9), b.gs ? int(b.gs, 1, 150) : null).run();
   } catch (e) { /* stats are best effort; free-plan limits just drop rows */ }
   return ok;
 }
@@ -72,7 +75,7 @@ export async function dashboard(req, env, lobbyStats) {
   const hostFilter = u.searchParams.get('all') ? '' : " AND host NOT LIKE 'localhost%' AND host NOT LIKE '127.%'";
   const q = (sql, ...args) => db.prepare(sql).bind(...args);
 
-  const [online, totals, funnelRows, playRows, quitRows, lvlRow, fightRows] = await db.batch([
+  const [online, totals, funnelRows, playRows, quitRows, lvlRow, fightRows, fpsRows] = await db.batch([
     q(`SELECT COUNT(DISTINCT pid) AS n FROM sessions WHERE last > ?1${hostFilter}`, now - 120000),
     q(`SELECT COUNT(*) AS sessions, COUNT(DISTINCT pid) AS players, SUM(ret) AS ret, SUM(mp) AS mp, SUM(CASE WHEN dev='m' THEN 1 ELSE 0 END) AS mob,
         ROUND(AVG(play)) AS avgplay FROM sessions WHERE ${inDays}${hostFilter}`, ...days),
@@ -85,7 +88,11 @@ export async function dashboard(req, env, lobbyStats) {
     q(`SELECT dev, CASE WHEN stage = 3 AND last < ${now - 300000} THEN 1 ELSE 0 END AS quit, COUNT(*) AS n,
         SUM(fl & 1 > 0) AS mv, SUM(fl & 2 > 0) AS atk, SUM(fl & 4 > 0) AS tap, SUM(fl & 8 > 0) AS asst,
         SUM(pk = 0) AS k0, SUM(pk BETWEEN 1 AND 2) AS k1, SUM(pk BETWEEN 3 AND 5) AS k3, SUM(pk >= 6) AS k6
-        FROM sessions WHERE ${inDays} AND ret = 0 AND stage >= 3 AND fl IS NOT NULL${hostFilter} GROUP BY dev, quit`, ...days)
+        FROM sessions WHERE ${inDays} AND ret = 0 AND stage >= 3 AND fl IS NOT NULL${hostFilter} GROUP BY dev, quit`, ...days),
+    // frame rate of new players who reached the prologue fight
+    q(`SELECT CASE WHEN fps < 10 THEN 0 WHEN fps < 20 THEN 1 WHEN fps < 30 THEN 2 ELSE 3 END AS b, COUNT(*) AS n,
+        SUM(dev = 'm') AS mob, SUM(stage >= 4) AS past, ROUND(AVG(gs)) AS gs, SUM(aq > 0) AS aq
+        FROM sessions WHERE ${inDays} AND ret = 0 AND stage >= 3 AND fps IS NOT NULL${hostFilter} GROUP BY b`, ...days)
   ]);
   const T = totals.results[0] || {};
   // funnel: sessions that reached at least stage k, per device (new players only)
@@ -113,6 +120,11 @@ export async function dashboard(req, env, lobbyStats) {
   const FIGHT = [['n', 'Sessions that reached the fight'], ['mv', 'Moved'], ['atk', 'Attacked (button / key / click)'], ['tap', 'Tapped the world'],
     ['asst', 'Needed the auto-attack (mobile)'], ['k0', 'Killed 0 of 6'], ['k1', 'Killed 1–2'], ['k3', 'Killed 3–5'], ['k6', 'Killed all 6']];
   const fightHtml = FIGHT.map(([key, label]) => `<tr><th>${label}</th>${fcols.map((c) => { const v = fval(c, key), n = fval(c, 'n'); return key === 'n' ? `<td>${v}</td><td></td>` : `<td>${v}</td><td class="p">${pct(v, n)}</td>`; }).join('')}</tr>`).join('');
+  const FPSB = ['Under 10 fps (slow motion)', '10–19 fps', '20–29 fps', '30+ fps'];
+  const fpsBy = {}; fpsRows.results.forEach((r) => { fpsBy[r.b] = r; });
+  const fpsN = fpsRows.results.reduce((a, r) => a + r.n, 0);
+  const fpsHtml = FPSB.map((label, b) => { const r = fpsBy[b] || { n: 0, mob: 0, past: 0, gs: null, aq: 0 };
+    return `<tr><th>${label}</th><td>${r.n}</td><td class="p">${pct(r.n, fpsN)}</td><td>${r.mob}</td><td>${r.n - r.mob}</td><td class="p">${pct(r.past, r.n)}</td><td>${r.gs != null ? r.gs + '%' : '–'}</td><td>${r.aq}</td></tr>`; }).join('');
   const L = lobbyStats || {};
   const opts = [today, sgDay(now - 86400000), sgDay(now - 2 * 86400000), '7d'].map((d) => `<a class="${d === sel ? 'on' : ''}" href="?key=${encodeURIComponent(env.DASH_KEY)}&day=${d}">${d === today ? 'Today' : d === '7d' ? 'Last 7 days' : d}</a>`).join('');
   const mins = (s) => (s ? `${Math.floor(s / 60)}m ${String(Math.round(s % 60)).padStart(2, '0')}s` : '–');
@@ -152,6 +164,9 @@ thead th:first-child{text-align:left}td.p{color:#9fd7ff}td.drop{color:#ff9c8a}td
 <h2>INSIDE LYRA'S PROLOGUE FIGHT (stage 3, new players)</h2>
 <table><thead><tr><th></th><th>Mobile</th><th>%</th><th>Mobile, quit there</th><th>%</th><th>Desktop</th><th>%</th><th>Desktop, quit there</th><th>%</th></tr></thead><tbody>${fightHtml}</tbody></table>
 <div class="note">Counts only sessions from the build that records the fight. "Quit there" = the session ended during the fight.</div>
+<h2>FRAME RATE (new players who reached the prologue fight)</h2>
+<table><thead><tr><th>Average fps in the world</th><th>Sessions</th><th>%</th><th>Mobile</th><th>Desktop</th><th>Got past the prologue</th><th>Fight speed</th><th>Graphics auto-lowered</th></tr></thead><tbody>${fpsHtml}</tbody></table>
+<div class="note">Below 10 fps the game runs in slow motion. "Fight speed" 100% = full speed. Graphics are lowered automatically when a device can't hold ~22 fps.</div>
 <h2>HOW LONG PLAYERS STAY (time in the world, all players)</h2>
 <table><thead><tr><th>Milestone</th><th>All</th><th>%</th><th>Mobile</th><th>%</th><th>Desktop</th><th>%</th></tr></thead><tbody>${playHtml}</tbody></table>
 <div class="note">Returning players skip the opening, so they appear only in the time table. Avg level of returning players: ${(lvlRow.results[0] || {}).retlvl ?? '–'}.</div>

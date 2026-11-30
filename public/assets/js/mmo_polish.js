@@ -16,6 +16,10 @@
  *     luminous sky-blue haze (derived from the live fog colour).
  *  6) Graphics quality toggle Low / Medium / High (pixel ratio, shadow map,
  *     grass density, ambient particles, bloom). Remembered per browser.
+ *  7) Frame-rate watch: measures real frames per second in the world (window.CR_FPS) and, unless
+ *     the player picked a quality themselves, steps the graphics down when the device can't keep
+ *     ~22 fps (High -> Medium -> Low -> lower resolution). Below 10 fps the whole game runs in slow
+ *     motion (the frame step is capped), so weak phones must never stay there.
  * ============================================================================= */
 (function () {
   'use strict';
@@ -130,6 +134,8 @@
   function defaultQuality() {
     try { const s = localStorage.getItem('cr_gfx_quality_v2'); if (QUALITY[s]) return s; } catch (e) { /* storage blocked */ }
     if (new URLSearchParams(location.search).get('fx') === 'low') return 'low';
+    // a device that was too slow last time starts where the automatic downgrade left it
+    try { const a = localStorage.getItem('cr_gfx_auto_v1'); if (QUALITY[a]) return a; } catch (e) { /* storage blocked */ }
     if (isTouch) return (navigator.deviceMemory && navigator.deviceMemory <= 2) ? 'low' : 'medium';
     return (navigator.hardwareConcurrency || 8) <= 4 ? 'medium' : 'high';
   }
@@ -342,6 +348,43 @@
       if (!silent && this.showLootToast) this.showLootToast(`✦ Graphics quality: ${Q.label}`);
     },
 
+    // ---- 7) frame-rate watch & automatic downgrade -------------------------------------------
+    watchFrameRate() {
+      const now = performance.now();
+      const P = this._perf || (this._perf = { last: now, warm: 0, frames: 0, acc: 0, sumF: 0, sumT: 0, slow: 0, cool: 0, steps: 0, fps: 0 });
+      const raw = (now - P.last) / 1000; P.last = now;
+      const live = raw > 0 && raw < 1 && document.visibilityState === 'visible' && this.isInWorld && !this.cutsceneActive && !this.isAnyModalOpen;
+      if (!live) return;
+      if (P.warm < 4) { P.warm += raw; return; }                            // skip the first seconds in the world (shader compiles)
+      P.frames++; P.acc += raw; P.sumF++; P.sumT += raw;
+      if (P.acc < 2) return;
+      P.fps = P.frames / P.acc; P.frames = 0; P.acc = 0;
+      window.CR_FPS = { now: Math.round(P.fps), avg: Math.round(P.sumF / P.sumT), steps: P.steps };
+      if (P.cool > 0) { P.cool--; return; }                                  // let a change settle (it recompiles shaders)
+      if (P.fps >= 22) { P.slow = 0; return; }
+      if (++P.slow < 2) return;                                             // two slow 2-second windows in a row
+      P.slow = 0;
+      if (this.autoLowerQuality()) { P.steps++; P.cool = 3; window.CR_FPS.steps = P.steps; }
+    },
+    autoLowerQuality() {
+      let manual = null; try { manual = localStorage.getItem('cr_gfx_quality_v2'); } catch (e) { /* storage blocked */ }
+      if (QUALITY[manual]) return false;                                    // the player chose a quality: leave it
+      const i = ORDER.indexOf(this.gfxQuality || 'high');
+      if (i > 0) {
+        const lv = ORDER[i - 1];
+        this.setGraphicsQuality(lv, true);
+        try { localStorage.setItem('cr_gfx_auto_v1', lv); } catch (e) { /* storage blocked */ }
+        return true;
+      }
+      // already Low: render fewer pixels (down to half resolution)
+      const r = this.renderer, pr = r.getPixelRatio();
+      if (pr <= 0.55) return false;
+      const npr = Math.max(0.5, Math.round(pr * 0.75 * 100) / 100);
+      r.setPixelRatio(npr); r.setSize(window.innerWidth, window.innerHeight);
+      if (this.composer) { if (this.composer.setPixelRatio) this.composer.setPixelRatio(npr); this.composer.setSize(window.innerWidth, window.innerHeight); }
+      return true;
+    },
+
     cycleGraphicsQuality() {
       const i = ORDER.indexOf(this.gfxQuality || 'high');
       this.setGraphicsQuality(ORDER[(i + 1) % ORDER.length]);
@@ -363,6 +406,7 @@
 
     updateMMOWorld(dt) {
       orig.updateMMOWorld.call(this, dt);
+      this.watchFrameRate();
       this.updateShards(dt);
       this._wpColorTick = (this._wpColorTick || 0) + dt;
       if (this._wpColorTick > 2) { this._wpColorTick = 0; this.colorizeAllWeapons(); }   // late-loading weapon models

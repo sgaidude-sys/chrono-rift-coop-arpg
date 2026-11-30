@@ -472,7 +472,7 @@
       this.scene.add(g);
       setTimeout(() => this.releaseDeferredLoads && this.releaseDeferredLoads(false), 4500);
 
-      this._op = { t: 0, kills: 0, wave: 1, mobs: [], g, ring, light, C, P, vfxT: 0, done: false, mv: 0, atk: 0, tap: 0, assist: 0, idle: 0 };
+      this._op = { t: 0, kills: 0, wave: 1, mobs: [], g, ring, light, C, P, vfxT: 0, done: false, mv: 0, atk: 0, tap: 0, assist: 0, idle: 0, rt: 0, last: performance.now() };
       this._opStat = this._op;                                              // kept after the fight for the stats beacon (mmo_track.js)
       // wave 1: three right in front of the hero
       this.prologueWave([['meadow_slime', 1], ['field_rat', 1], ['meadow_slime', 1]], 2.4);
@@ -572,6 +572,9 @@
     prologueWave(list, hpMul) {
       const O = this._op; if (!O) return;
       const names = { meadow_slime: 'Rift Slime', field_rat: 'Rift Rat', cluckbeast: 'Rift Cluckbeast' };
+      // a device that can't hold ~22 fps: fewer bodies in the surge and softer monsters, so the fight
+      // still takes seconds rather than minutes
+      if (window.CR_FPS && CR_FPS.now < 22) { hpMul *= 0.6; if (O.wave === 3) list = list.slice(0, 3); }
       const base = Math.atan2(O.P.x - O.C.x, O.P.z - O.C.z);
       list.forEach(([type, level], i) => {
         const a = base + (i - (list.length - 1) / 2) * 0.55;
@@ -888,9 +891,14 @@
       const O = this._op;
       if (O) {
         O.t += dt; O.vfxT -= dt;
+        // real (visible) seconds in the fight: slow phones run the game in slow motion, so the fight
+        // also ends on real time and the stats see how fast the game really ran (O.t / O.rt)
+        const nowMs = performance.now(), rawS = Math.min(0.5, (nowMs - O.last) / 1000); O.last = nowMs;
+        if (document.visibilityState === 'visible') O.rt += rawS;
+        const slowFx = !!(window.CR_FPS && CR_FPS.now < 22);
         O.ring.rotation.z += dt * 0.8; O.ring.material.opacity = 0.55 + Math.sin(O.t * 4) * 0.2;
         O.light.material.opacity = 0.14 + Math.sin(O.t * 3) * 0.06;
-        if (O.vfxT <= 0 && this.spawnVFXFlipbook) { O.vfxT = 1.6; this.spawnVFXFlipbook('vortex', O.C, 4, 0.6, 0x9a6bff); }
+        if (O.vfxT <= 0 && this.spawnVFXFlipbook) { O.vfxT = slowFx ? 5 : 1.6; this.spawnVFXFlipbook('vortex', O.C, 4, 0.6, 0x9a6bff); }
         O.mobs.forEach((m) => { if (!m.dead) m.aggroTimer = Math.max(m.aggroTimer || 0, 5); });
         const p = this.player, tv = this.touchVec;
         if (!O.mv && ((tv && Math.hypot(tv.x, tv.y) > 0.3) || Math.hypot(p.pos.x - O.P.x, p.pos.z - O.P.z) > 2)) O.mv = 1;
@@ -908,7 +916,7 @@
           else if (this._opAssisting) { this._opAssisting = false; if (!O.atk && !O.tap) { this._touchAttack = false; this.mouseDownLeft = false; } }
         }
         // safety net: never get stuck in the prologue
-        if (O.t > 75 && !O.done) this.finishPrologue();
+        if ((O.t > 75 || O.rt > 45) && !O.done) this.finishPrologue();
       }
       if (!O || O.done) {
         hideCoach('cr-coach-atk'); hideCoach('cr-coach-move');
