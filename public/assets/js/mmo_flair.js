@@ -446,7 +446,9 @@
       const right = _r.clone();
       const pt = new THREE.Vector3(), rel = new THREE.Vector3();
       ent.meshRoot.traverse((o) => {
-        if (!o.isSkinnedMesh || o.userData.flairFx || /^(Eyes|Eyebrows|Hair_)/.test(o.name)) return;      // body included: the back sits well behind the shoulder joints
+        // body included (the back sits well behind the shoulder joints); quivers and arrows are worn over
+        // the cloak, so they don't push it out (the Ranger's quiver floated the cape ~0.4 m off her back)
+        if (!o.isSkinnedMesh || o.userData.flairFx || /^(Eyes|Eyebrows|Hair_)|Quiver|Arrow|Fletch/i.test(o.name)) return;
         const pos = o.geometry.attributes.position;
         for (let i = 0; i < pos.count; i += 2) {
           pt.fromBufferAttribute(pos, i); o.boneTransform(i, pt); pt.applyMatrix4(o.matrixWorld);
@@ -459,7 +461,7 @@
           else if (d > waist) waist = d;                          // belt / quiver bottom
         }
       });
-      const top = Math.min(0.5, back + 0.03);
+      const top = Math.min(0.28, back + 0.03);                   // never hang more than a hand's width off the back
       const need = waist + 0.04 - top;                          // how far the hem must swing out at ~0.6 m down
       return { top, tilt: need > 0 ? Math.min(0.5, Math.atan2(need, 0.6)) : 0 };
     },

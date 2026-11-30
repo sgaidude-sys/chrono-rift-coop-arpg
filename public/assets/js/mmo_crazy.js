@@ -56,6 +56,10 @@
   }
   function pushAll() {
     keys = new Set(gameKeys());
+    // drop account entries this device no longer has (old temporary Lyra saves etc.): the Data
+    // module is capped at ~1 MB per player
+    let old = []; try { old = JSON.parse(CG.data.getItem(IDX) || '[]'); } catch (e) { old = []; }
+    old.forEach((k) => { if (!keys.has(k)) safe(() => CG.data.removeItem(k)); });
     keys.forEach((k) => { const v = lsGet(k); if (v != null) CG.data.setItem(k, v); });
     CG.data.setItem(IDX, JSON.stringify([...keys]));
     CG.data.setItem(REV, String(rev));
