@@ -8132,7 +8132,9 @@
           this.renderer.setSize(window.innerWidth, window.innerHeight);
         }
         const rawDt = this.clock.getDelta();
-        let dt = Math.min(rawDt, 0.1);
+        // the frame step is capped so a long hitch can't teleport things; 0.2 s (not 0.1) keeps the game at
+        // real speed down to 5 fps — weak phones were playing the whole opening in slow motion
+        let dt = Math.min(rawDt, 0.2);
 
         // Live FPS Counter readout
         this.fpsFrames++;
@@ -9995,7 +9997,7 @@
   <script src="assets/js/mmo_combatfx.js?v=5"></script>
   <script src="assets/js/mmo_grounding.js?v=4"></script>
   <script src="assets/js/mmo_anime.js?v=5"></script>
-  <script src="assets/js/mmo_polish.js?v=9"></script>
+  <script src="assets/js/mmo_polish.js?v=10"></script>
   <script src="assets/js/mmo_realism.js?v=1"></script>
   <script src="assets/js/mmo_hud.js?v=5"></script>
   <script src="assets/js/mmo_combat.js?v=7"></script>

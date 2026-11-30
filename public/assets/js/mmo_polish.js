@@ -135,8 +135,13 @@
     try { const s = localStorage.getItem('cr_gfx_quality_v2'); if (QUALITY[s]) return s; } catch (e) { /* storage blocked */ }
     if (new URLSearchParams(location.search).get('fx') === 'low') return 'low';
     // a device that was too slow last time starts where the automatic downgrade left it
-    try { const a = localStorage.getItem('cr_gfx_auto_v1'); if (QUALITY[a]) return a; } catch (e) { /* storage blocked */ }
-    if (isTouch) return (navigator.deviceMemory && navigator.deviceMemory <= 2) ? 'low' : 'medium';
+    try { const a = localStorage.getItem('cr_gfx_auto_v1'); if (a === 'ultra') return 'low'; if (QUALITY[a]) return a; } catch (e) { /* storage blocked */ }
+    if (isTouch) {
+      // budget phones (≤3 GB, or ≤4 cores outside iOS) start on Low instead of waiting to be measured
+      const ios = /iP(hone|ad|od)/.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const weak = (navigator.deviceMemory && navigator.deviceMemory <= 3) || (!ios && navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4);
+      return weak ? 'low' : 'medium';
+    }
     return (navigator.hardwareConcurrency || 8) <= 4 ? 'medium' : 'high';
   }
 
@@ -221,6 +226,7 @@
         }
       }
       this.setGraphicsQuality(defaultQuality(), true);
+      try { if (!localStorage.getItem('cr_gfx_quality_v2') && localStorage.getItem('cr_gfx_auto_v1') === 'ultra') this.applyUltraLow(true); } catch (e) { /* storage blocked */ }
       this.buildQualityButton();
       this.colorizeAllWeapons();
     },
@@ -313,6 +319,7 @@
     // =====================================================================
     setGraphicsQuality(level, silent) {
       const Q = QUALITY[level] || QUALITY.high;
+      if (!silent && this._ultraLow) { this._ultraLow = false; if (this.sunLight) this.sunLight.castShadow = true; }
       this.gfxQuality = level;
       this._bloomScale = Q.bloom || 0.5;
       if (!silent) {
@@ -362,7 +369,7 @@
       window.CR_FPS = { now: Math.round(P.fps), avg: Math.round(P.sumF / P.sumT), steps: P.steps };
       if (P.cool > 0) { P.cool--; return; }                                  // let a change settle (it recompiles shaders)
       if (P.fps >= 22) { P.slow = 0; return; }
-      if (++P.slow < 2) return;                                             // two slow 2-second windows in a row
+      if (++P.slow < 2 && P.fps >= 12) return;                              // two slow 2-second windows in a row (one if very slow)
       P.slow = 0;
       if (this.autoLowerQuality()) { P.steps++; P.cool = 3; window.CR_FPS.steps = P.steps; }
     },
@@ -376,13 +383,27 @@
         try { localStorage.setItem('cr_gfx_auto_v1', lv); } catch (e) { /* storage blocked */ }
         return true;
       }
-      // already Low: render fewer pixels (down to half resolution)
+      // already Low: first the ultra-low extras (no shadows, sparse grass, no motes), then fewer pixels
+      if (!this._ultraLow) { this.applyUltraLow(false); return true; }
       const r = this.renderer, pr = r.getPixelRatio();
       if (pr <= 0.55) return false;
       const npr = Math.max(0.5, Math.round(pr * 0.75 * 100) / 100);
       r.setPixelRatio(npr); r.setSize(window.innerWidth, window.innerHeight);
       if (this.composer) { if (this.composer.setPixelRatio) this.composer.setPixelRatio(npr); this.composer.setSize(window.innerWidth, window.innerHeight); }
       return true;
+    },
+
+    // ultra-low: for devices that can't hold ~22 fps even on Low
+    applyUltraLow(boot) {
+      this._ultraLow = true;
+      if (this.sunLight) this.sunLight.castShadow = false;                  // no shadow pass at all
+      if (this.grassMesh && this.grassCount) this.grassMesh.geometry.instanceCount = Math.max(300, Math.round(this.grassCount * 0.18));
+      if (this.moteMesh) this.moteMesh.geometry.setDrawRange(0, 0);
+      const r = this.renderer, npr = Math.min(r.getPixelRatio(), 0.7);
+      r.setPixelRatio(npr); r.setSize(window.innerWidth, window.innerHeight);
+      if (this.composer) { if (this.composer.setPixelRatio) this.composer.setPixelRatio(npr); this.composer.setSize(window.innerWidth, window.innerHeight); }
+      if (this._gfxBtn) this._gfxBtn.textContent = '✦ Graphics: Ultra Low';
+      if (!boot) { try { localStorage.setItem('cr_gfx_auto_v1', 'ultra'); } catch (e) { /* storage blocked */ } }
     },
 
     cycleGraphicsQuality() {
