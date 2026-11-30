@@ -1,0 +1,412 @@
+/* =============================================================================
+ * Chrono-Rift — the first 10 minutes: always a next reward on screen
+ *
+ *  • PLAY-TIME CHEST: a chest on the HUD counts down to a reward at 3, 6 and 10 minutes of play
+ *    each day (gold + potions → rare gear → epic gear + a free Rift Cache pull). Progress is per
+ *    player in localStorage `cr_chest_v1` (cr_* keys follow the CrazyGames account).
+ *  • AUTO-HUNT (touch): one button and the hero walks to the next objective, fights whatever is
+ *    near and drinks a potion when low. The joystick takes over at any time; skills stay manual.
+ *  • NEW SKILLS DURING THE OPENING: a brand-new hero starts with the basic attack and one skill.
+ *    Skill 3 unlocks when the first hunt is done, skill 4 when the Alpha falls, each with a card.
+ *    Heroes made before this (or past the opening) are never locked.
+ *  • A COMPANION: around 9 minutes in (opening done), Lyra joins the hero as an AI ally.
+ *    Kept with the hero's save (mmoState.squad) and changed by the AI Squad button as before.
+ *  window.CR_ENG.bits feeds the dashboard: 1/2/4 chests opened, 8 auto-hunt used, 16 companion,
+ *  32 skill 3 unlocked, 64 skill 4 unlocked.
+ * ============================================================================= */
+(function () {
+  'use strict';
+  if (typeof ChronoRiftCoOpGame === 'undefined') return;
+  const GP = ChronoRiftCoOpGame.prototype;
+  const KEY = 'cr_chest_v1';
+  const TIERS = [180, 360, 600];
+  const ENG = window.CR_ENG = { bits: 0 };
+  const mark = (b) => { ENG.bits |= b; };
+
+  const dayKey = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+  const loadChest = () => {
+    let s = null; try { s = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { s = null; }
+    if (!s || s.day !== dayKey()) s = { day: dayKey(), t: 0, got: 0 };
+    return s;
+  };
+  const saveChest = (s) => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* storage blocked */ } };
+  const lyraGuest = () => !!(window.CR_ACCOUNT && CR_ACCOUNT.playing && CR_ACCOUNT.playing.prologue);
+  const isTouch = () => document.body.classList.contains('touch-ui');
+  const blockedUi = () => { const b = document.body.classList; return b.contains('cr-prologue') || b.contains('cr-lyra-call') || b.contains('cr-acct-on') || b.contains('cr-title-on') || b.contains('hs-open'); };
+  const fmt = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  const stop = (el) => ['pointerdown', 'touchstart', 'mousedown'].forEach((ev) => el.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }));
+
+  const CSS = `
+  #cr-chest { position: fixed; z-index: 15; display: none; align-items: center; gap: 6px; cursor: pointer; user-select: none; -webkit-user-select: none;
+    left: 330px; top: calc(12px + env(safe-area-inset-top)); padding: 5px 11px 5px 7px; border-radius: 999px; touch-action: manipulation;
+    color: #F5F2EB; font: 800 12px/1 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .02em;
+    background: rgba(14,17,23,.78); border: 1px solid rgba(212,175,55,.5); box-shadow: 0 3px 12px rgba(0,0,0,.4); }
+  #cr-chest.on { display: inline-flex; }
+  #cr-chest .ic { font-size: 18px; line-height: 1; display: inline-flex; }
+  #cr-chest .ic .cri { width: 20px; height: 20px; }
+  #cr-chest .lb { display: flex; flex-direction: column; gap: 2px; }
+  #cr-chest .sm { font: 700 9px/1 'Plus Jakarta Sans', Inter, sans-serif; color: #cbbf9f; letter-spacing: .08em; text-transform: uppercase; }
+  #cr-chest .bar { height: 3px; border-radius: 2px; background: rgba(255,255,255,.14); overflow: hidden; }
+  #cr-chest .bar i { display: block; height: 100%; background: linear-gradient(90deg,#ffd56b,#ffb02e); width: 0; }
+  #cr-chest.ready { border-color: #ffd56b; background: linear-gradient(180deg, rgba(70,50,10,.92), rgba(30,22,6,.92)); animation: crChestPulse 1s ease-in-out infinite; }
+  #cr-chest.ready .sm { color: #ffe7a3; }
+  @keyframes crChestPulse { 0%,100% { transform: scale(1); box-shadow: 0 0 10px rgba(255,213,107,.4); } 50% { transform: scale(1.08); box-shadow: 0 0 26px rgba(255,213,107,.85); } }
+  body.touch-ui #cr-chest { left: auto; right: calc(8px + env(safe-area-inset-right)); top: calc(110px + env(safe-area-inset-top)); }
+  body.cr-prologue #cr-chest, body.cr-lyra-call #cr-chest, body.cr-acct-on #cr-chest, body.cr-title-on #cr-chest, body.hs-open #cr-chest, body.epic-cine #cr-chest, body.menu-open #cr-chest { display: none !important; }
+
+  #cr-ah-btn { position: fixed; z-index: 15; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 1px; cursor: pointer;
+    right: calc(16px + env(safe-area-inset-right)); top: calc(110px + 44px + env(safe-area-inset-top)); width: 52px; height: 52px; border-radius: 50%; touch-action: manipulation;
+    color: #F5F2EB; font: 900 9px/1 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .06em; user-select: none; -webkit-user-select: none;
+    background: rgba(14,17,23,.78); border: 2px solid rgba(212,175,55,.55); box-shadow: 0 3px 12px rgba(0,0,0,.45); }
+  #cr-ah-btn .ic { font-size: 20px; line-height: 1; display: inline-flex; }
+  #cr-ah-btn .ic .cri { width: 22px; height: 22px; }
+  #cr-ah-btn.on { border-color: #2ee68a; color: #b9ffd9; background: rgba(10,40,26,.86); box-shadow: 0 0 18px rgba(46,230,138,.55); animation: crAhSpin 2.4s linear infinite; }
+  #cr-ah-btn.hint { animation: crChestPulse 1s ease-in-out infinite; border-color: #ffd56b; }
+  @keyframes crAhSpin { 50% { box-shadow: 0 0 28px rgba(46,230,138,.85); } }
+  body.touch-ui.cr-ah-ok #cr-ah-btn { display: flex; }
+  body.cr-prologue #cr-ah-btn, body.cr-lyra-call #cr-ah-btn, body.cr-acct-on #cr-ah-btn, body.cr-title-on #cr-ah-btn, body.hs-open #cr-ah-btn, body.epic-cine #cr-ah-btn, body.menu-open #cr-ah-btn, body.chat-open #cr-ah-btn { display: none !important; }
+
+  #skill-bar .skill-slot.cr-locked { filter: grayscale(1) brightness(.55); pointer-events: auto; }
+  #skill-bar .skill-slot.cr-locked::after { content: attr(data-lock); position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center;
+    font: 900 8.5px/1.15 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .04em; color: #ffe7a3; text-shadow: 0 1px 3px #000; border-radius: inherit; background: rgba(0,0,0,.35); padding: 2px; }
+  #skill-bar .skill-slot.cr-unlock { animation: crSkUnlock 1.1s ease-in-out 4; }
+  @keyframes crSkUnlock { 50% { box-shadow: 0 0 0 3px #ffd56b, 0 0 30px rgba(255,213,107,.9); transform: scale(1.12); } }
+
+  .cr-eng-card { position: fixed; left: 50%; top: calc(26% + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 48; text-align: center; padding: 14px 20px 16px; border-radius: 16px;
+    background: linear-gradient(180deg, rgba(40,28,8,.95), rgba(16,14,22,.95)); border: 2px solid #ffd56b; box-shadow: 0 10px 34px rgba(0,0,0,.55), 0 0 30px rgba(255,200,90,.35);
+    color: #F5F2EB; width: min(86vw, 340px); animation: crEngIn .4s ease; font-family: 'Plus Jakarta Sans', Inter, sans-serif; }
+  .cr-eng-card .k { font: 800 10.5px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .3em; color: #ffd56b; }
+  .cr-eng-card .h { font: 900 21px 'Cinzel', serif; letter-spacing: .06em; color: #ffe7a3; margin: 4px 0 2px; }
+  .cr-eng-card .big { font-size: 34px; line-height: 1.2; }
+  .cr-eng-card .big .cri { width: 40px; height: 40px; }
+  .cr-eng-card .s { font: 600 12.5px/1.4 'Plus Jakarta Sans', Inter, sans-serif; color: #e8dcc0; margin-top: 4px; }
+  .cr-eng-card .nx { font: 700 11px 'Plus Jakarta Sans', Inter, sans-serif; color: #7fe3ff; margin-top: 8px; }
+  .cr-eng-card button { all: unset; cursor: pointer; display: inline-block; margin-top: 12px; padding: 9px 20px; border-radius: 999px; background: linear-gradient(180deg,#ffe7a3,#ffd56b);
+    color: #1a1406; font: 900 12.5px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .06em; }
+  @keyframes crEngIn { from { opacity: 0; transform: translate(-50%, 12px) scale(.94); } }
+  `;
+
+  function ensureUi(g) {
+    if (document.getElementById('cr-eng-css')) return;
+    const st = document.createElement('style'); st.id = 'cr-eng-css'; st.textContent = CSS; document.head.appendChild(st);
+    const c = document.createElement('div'); c.id = 'cr-chest';
+    c.innerHTML = '<span class="ic">🎁</span><span class="lb"><span class="tx">3:00</span><span class="bar"><i></i></span><span class="sm">Reward</span></span>';
+    stop(c); c.addEventListener('click', () => g.chestClick());
+    document.body.appendChild(c);
+    const b = document.createElement('div'); b.id = 'cr-ah-btn';
+    b.innerHTML = '<span class="ic">⚔️</span><span class="t">AUTO</span>';
+    stop(b); b.addEventListener('click', () => g.toggleAutoHunt());
+    document.body.appendChild(b);
+  }
+
+  // a short reward / unlock card (closes itself)
+  function card(g, html, ms) {
+    document.querySelectorAll('.cr-eng-card').forEach((x) => x.remove());
+    const c = document.createElement('div'); c.className = 'cr-eng-card';
+    c.innerHTML = html + '<div><button type="button">AWESOME!</button></div>';
+    stop(c); c.addEventListener('click', (e) => { if (e.target.closest('button')) c.remove(); });
+    document.body.appendChild(c);
+    if (g.audio && g.audio.playUI) { try { g.audio.playUI('open'); } catch (e) { /* audio not ready */ } }
+    if (g.haptic) g.haptic([18, 30, 26]);
+    setTimeout(() => { if (c.isConnected) c.remove(); }, ms || 6000);
+    return c;
+  }
+
+  const orig = { updateMMOWorld: GP.updateMMOWorld, useSkill: GP.useSkill, spawnAICompanions: GP.spawnAICompanions, finishFirstMission: GP.finishFirstMission, finishAlpha: GP.finishAlpha, saveMMOState: GP.saveMMOState };
+
+  Object.assign(GP, {
+    // ---------------------------------------------------------------------------------------------
+    // play-time chest
+    // ---------------------------------------------------------------------------------------------
+    chestState() { const s = this._chest; if (!s || s.day !== dayKey()) this._chest = loadChest(); return this._chest; },
+
+    chestCounts() {
+      if (!this.isInWorld || !this.player || lyraGuest() || blockedUi() || document.visibilityState !== 'visible') return false;
+      const st = this.mmoState && this.mmoState.opening;
+      return !(st && st.stage < 2 && st.stage > 0);                       // a hero of their own (not the prologue)
+    },
+
+    updateChest(dt) {
+      const s = this.chestState(), el = document.getElementById('cr-chest');
+      if (!el) return;
+      const counting = this.chestCounts();
+      if (counting && s.got < TIERS.length) {
+        s.t += dt;
+        this._chestSave = (this._chestSave || 0) + dt;
+        if (this._chestSave > 5) { this._chestSave = 0; saveChest(s); }
+      }
+      this._chestUi = (this._chestUi || 0) - dt;
+      if (this._chestUi > 0) return;
+      this._chestUi = 0.5;
+      const show = counting && s.got < TIERS.length;
+      el.classList.toggle('on', show);
+      if (!show) return;
+      const goal = TIERS[s.got], prev = s.got ? TIERS[s.got - 1] : 0, left = goal - s.t;
+      const ready = left <= 0;
+      el.classList.toggle('ready', ready);
+      el.querySelector('.tx').textContent = ready ? 'OPEN!' : fmt(left);
+      el.querySelector('.sm').textContent = ready ? 'Tap to claim' : `Chest ${s.got + 1}/${TIERS.length}`;
+      el.querySelector('.bar i').style.width = `${Math.min(100, Math.max(0, (s.t - prev) / (goal - prev) * 100))}%`;
+      if (ready && !this._chestBuzz) { this._chestBuzz = true; if (this.haptic) this.haptic([14, 40, 14]); if (this.audio && this.audio.playLootChime) { try { this.audio.playLootChime(); } catch (e) { /* audio */ } } }
+    },
+
+    chestClick() {
+      const s = this.chestState();
+      if (s.got >= TIERS.length) return;
+      if (s.t < TIERS[s.got]) {
+        if (this.hudToast) this.hudToast(`Keep playing: chest opens in ${fmt(TIERS[s.got] - s.t)}`, 1800);
+        return;
+      }
+      const tier = s.got; s.got++; saveChest(s); this._chestBuzz = false; this._chestUi = 0;
+      mark(1 << tier);
+      const p = this.player, L = p.level || 1;
+      let what = '';
+      try {
+        if (tier === 0) {
+          const n = 60 + L * 15; p.gold += n; p.potions = (p.potions || 0) + 2;
+          const pc = document.getElementById('potion-count'); if (pc) pc.textContent = p.potions;
+          what = `+${n} gold · +2 potions`;
+        } else if (tier === 1) {
+          what = 'Rare gear: ' + (this.dlyItem ? this.dlyItem('rare', L) : '');
+        } else {
+          what = 'Epic gear: ' + (this.dlyItem ? this.dlyItem('epic', L + 1) : '');
+          if (this.grantFreeRiftPull) { this.grantFreeRiftPull('Play-time Chest'); what += ' · +1 free Rift Cache pull'; }
+        }
+      } catch (e) { what = what || 'Bag full! Make some room'; }
+      if (this.saveMMOState) this.saveMMOState();
+      if (this.spawnVFXFlipbook && p.pos) this.spawnVFXFlipbook('eldenring', p.pos, 4, 0.6, tier === 2 ? 0xc07bff : 0xffd56b);
+      const next = s.got < TIERS.length ? `Next chest in ${fmt(TIERS[s.got] - s.t)}` : 'All chests opened today · new ones tomorrow!';
+      card(this, `<div class="k">PLAY-TIME CHEST ${tier + 1}/${TIERS.length}</div><div class="big">${tier === 2 ? '👑' : '🎁'}</div>
+        <div class="h">${tier === 2 ? 'EPIC CHEST!' : 'CHEST OPENED!'}</div><div class="s">${what}</div><div class="nx">${next}</div>`, 5500);
+    },
+
+    // ---------------------------------------------------------------------------------------------
+    // auto-hunt (touch)
+    // ---------------------------------------------------------------------------------------------
+    autoHuntAvailable() {
+      if (!this.touchUI || !this.isInWorld || !this.player || lyraGuest() || this._op) return false;
+      const st = this.mmoState && this.mmoState.opening;
+      return !(st && st.stage > 0 && st.stage < 3);                        // from the first hunt on
+    },
+
+    toggleAutoHunt(force) {
+      const on = typeof force === 'boolean' ? force : !(this._ah && this._ah.on);
+      if (on && !this.autoHuntAvailable()) return;
+      if (!this._ah) this._ah = { on: false, pause: 0, seekT: 0, aimT: 0, potT: 0, npcSaid: '' };
+      this._ah.on = on; this._ah.pause = 0; this._ah.seekT = 0;
+      const b = document.getElementById('cr-ah-btn');
+      if (b) { b.classList.toggle('on', on); b.classList.remove('hint'); b.querySelector('.t').textContent = on ? 'AUTO ON' : 'AUTO'; }
+      if (on) {
+        mark(8); try { localStorage.setItem('cr_ah_used', '1'); } catch (e) { /* blocked */ }
+        if (this.hudToast) this.hudToast('Auto-Hunt ON · use skills yourself, move to take over', 2200);
+        if (this.audio) this.audio.init && this.audio.init();
+      } else {
+        this.ahRelease(true);
+        if (this._autoRun && this.stopAutoRun) this.stopAutoRun();
+        if (this.hudToast) this.hudToast('Auto-Hunt OFF', 1200);
+      }
+      if (this.haptic) this.haptic(12);
+    },
+
+    ahRelease(move) {
+      const H = this._ah;
+      if (H && H.atk) { H.atk = false; this._touchAttack = false; this.mouseDownLeft = false; }
+      if (move && !this._joyActive && !this._autoRun && this.touchVec) this.touchVec.set(0, 0);
+    },
+
+    ahSteer(x, z, dt) {
+      const p = this.player, dx = x - p.pos.x, dz = z - p.pos.z, d = Math.hypot(dx, dz) || 1;
+      const wx = dx / d, wz = dz / d;
+      const cosY = Math.cos(this.cameraYaw), sinY = Math.sin(this.cameraYaw);
+      this.touchVec.set(wx * cosY - wz * sinY, wx * sinY + wz * cosY);
+      if (!this._camTouching) {
+        let delta = Math.atan2(-wx, -wz) - this.cameraYaw;
+        while (delta > Math.PI) delta -= Math.PI * 2;
+        while (delta < -Math.PI) delta += Math.PI * 2;
+        this.cameraYaw += delta * Math.min(1, dt * 0.9);
+      }
+    },
+
+    updateAutoHunt(dt) {
+      const avail = this.autoHuntAvailable();
+      document.body.classList.toggle('cr-ah-ok', avail);
+      const H = this._ah;
+      if (!avail) { if (H && H.on) this.toggleAutoHunt(false); return; }
+      // first time it's offered (from the first hunt), the button pulses until it's tried once
+      const b = document.getElementById('cr-ah-btn');
+      if (b && !(H && H.on) && !this._ahHinted) {
+        this._ahHinted = true;
+        let used = null; try { used = localStorage.getItem('cr_ah_used'); } catch (e) { used = '1'; }
+        if (!used) b.classList.add('hint');
+      }
+      if (!H || !H.on) return;
+      const p = this.player;
+      if (p.dead || this.cutsceneActive || this.isAnyModalOpen) { this.ahRelease(true); return; }
+      if (this._joyActive) { H.pause = 1.5; this.ahRelease(false); if (this._autoRun && this.stopAutoRun) this.stopAutoRun(); return; }
+      if (H.pause > 0) { H.pause -= dt; return; }
+      const now = performance.now();
+      if (p.hp < p.maxHp * 0.35 && (p.potions || 0) > 0 && now - H.potT > 5000 && this.usePotion) { H.potT = now; try { this.usePotion(); } catch (e) { /* no potion */ } }
+
+      // nearest monster close by
+      let best = null, bd = 18 * 18;
+      for (let i = 0; i < this.monsters.length; i++) {
+        const m = this.monsters[i];
+        if (m.dead || (m.meshRoot && !m.meshRoot.visible)) continue;
+        const d = (m.pos.x - p.pos.x) ** 2 + (m.pos.z - p.pos.z) ** 2;
+        if (d < bd) { bd = d; best = m; }
+      }
+      if (best) {
+        if (this._autoRun && this.stopAutoRun) this.stopAutoRun();
+        const d = Math.sqrt(bd);
+        const melee = p.classId === 'vanguard' || p.classId === 'berserker';
+        const reach = melee ? 2.4 : 9;
+        if (d > reach) { this.ahSteer(best.pos.x, best.pos.z, dt); if (H.atk && !melee) { /* ranged keeps shooting while closing in */ } else this.ahRelease(false); }
+        else if (this.touchVec) this.touchVec.set(0, 0);
+        if (d <= reach + (melee ? 0.6 : 3)) {
+          H.atk = true; this._touchAttack = true; this.mouseDownLeft = true;
+          H.aimT -= dt; if (H.aimT <= 0 && this.touchAim) { H.aimT = 0.2; this.touchAim(); }
+        }
+        return;
+      }
+      this.ahRelease(false);
+      // nothing nearby: head for the objective (or the nearest pack)
+      H.seekT -= dt;
+      if (this._autoRun) return;
+      if (H.seekT > 0) { if (H.roam) this.ahSteer(H.roam.x, H.roam.z, dt); return; }
+      H.seekT = 1.2; H.roam = null;
+      let tgt = null; try { tgt = this.getMobileObjectiveTarget ? this.getMobileObjectiveTarget() : null; } catch (e) { tgt = null; }
+      if (tgt) {
+        const d = Math.hypot(tgt.x - p.pos.x, tgt.z - p.pos.z);
+        if (tgt.action === 'npc' && d < 6) {
+          if (H.npcSaid !== tgt.label && this.hudToast) { H.npcSaid = tgt.label; this.hudToast(`Auto-Hunt: talk to ${tgt.label.replace(/^Quest:\s*/, '')} to continue`, 3200); }
+        } else if (d > 5 && this.startAutoRun) { this.startAutoRun(tgt); return; }
+      }
+      // roam to the nearest pack within 90 m
+      let far = null, fd = 90 * 90;
+      for (let i = 0; i < this.monsters.length; i++) {
+        const m = this.monsters[i];
+        if (m.dead || m.isBoss) continue;
+        const d = (m.pos.x - p.pos.x) ** 2 + (m.pos.z - p.pos.z) ** 2;
+        if (d < fd) { fd = d; far = m; }
+      }
+      if (far) H.roam = { x: far.pos.x, z: far.pos.z };
+      else if (this.touchVec && !this._autoRun) this.touchVec.set(0, 0);
+    },
+
+    // ---------------------------------------------------------------------------------------------
+    // skills that unlock during the opening (new heroes only)
+    // ---------------------------------------------------------------------------------------------
+    skillLockedAt(slot) {
+      if (slot !== 3 && slot !== 4) return 0;
+      if (lyraGuest()) return 0;
+      const st = this.mmoState && this.mmoState.opening, L = (this.player && this.player.level) || 1;
+      if (!st || !(st.stage >= 2) || L > 5) return 0;                    // older heroes / past the opening
+      if (slot === 3 && st.stage < 4) return 4;
+      if (slot === 4 && st.stage < 6) return 6;
+      return 0;
+    },
+
+    useSkill(slot, isRemoteOrAI, actor) {
+      if (!isRemoteOrAI && (!actor || actor === this.player) && this.skillLockedAt(slot)) {
+        if (!this._lockSaid || performance.now() - this._lockSaid > 1500) {
+          this._lockSaid = performance.now();
+          if (this.hudToast) this.hudToast(slot === 3 ? 'New skill unlocks when the First Hunt is done' : 'New skill unlocks when the Alpha falls', 1800);
+        }
+        return;
+      }
+      return orig.useSkill.apply(this, arguments);
+    },
+
+    updateSkillLocks() {
+      [3, 4].forEach((s) => {
+        const el = document.getElementById('slot-' + s); if (!el) return;
+        const lock = this.skillLockedAt(s);
+        el.classList.toggle('cr-locked', !!lock);
+        if (lock) el.setAttribute('data-lock', s === 3 ? 'UNLOCKS AFTER HUNT' : 'UNLOCKS AT ALPHA');
+      });
+    },
+
+    skillUnlockCard(slot) {
+      const p = this.player;
+      const cls = (typeof HERO_CLASSES !== 'undefined' && HERO_CLASSES[p.classId]) || null;
+      const sk = cls && cls.skills && cls.skills[slot - 1];
+      if (!sk) return;
+      mark(slot === 3 ? 32 : 64);
+      const el = document.getElementById('slot-' + slot);
+      if (el) { el.classList.remove('cr-locked'); el.classList.add('cr-unlock'); setTimeout(() => el.classList.remove('cr-unlock'), 4600); }
+      const key = isTouch() ? 'Tap the glowing button' : `Press ${slot === 3 ? 'SHIFT' : '4'}`;
+      card(this, `<div class="k">NEW SKILL UNLOCKED</div><div class="big">${sk.icon || '✨'}</div><div class="h">${sk.name}</div>
+        <div class="s">${sk.desc || ''}</div><div class="nx">${key} to use it!</div>`, 6500);
+    },
+
+    finishFirstMission() {
+      const was = this.skillLockedAt(3);
+      const r = orig.finishFirstMission.apply(this, arguments);
+      if (was && !this.skillLockedAt(3)) setTimeout(() => this.skillUnlockCard(3), 1600);
+      return r;
+    },
+
+    finishAlpha() {
+      const was = this.skillLockedAt(4);
+      const r = orig.finishAlpha.apply(this, arguments);
+      if (was && !this.skillLockedAt(4)) setTimeout(() => this.skillUnlockCard(4), 1800);
+      return r;
+    },
+
+    // ---------------------------------------------------------------------------------------------
+    // companion: Lyra joins around minute 9 (opening done), kept with the hero
+    // ---------------------------------------------------------------------------------------------
+    spawnAICompanions(count) {
+      const r = orig.spawnAICompanions.apply(this, arguments);
+      if (this._engSquadReady && this.mmoState && this.isInWorld) this.mmoState.squad = count | 0;
+      return r;
+    },
+
+    updateCompanion(dt) {
+      const S = this.mmoState, p = this.player;
+      if (!S || !p || !this.isInWorld || lyraGuest()) return;
+      if (this._engSquadFor !== S) { this._engSquadFor = S; this._engSquadReady = false; this._squadWait = 0; }   // another hero loaded
+      // restore the squad saved with this hero, once its model can load
+      if (!this._engSquadReady) {
+        this._squadWait = (this._squadWait || 0) + dt;
+        const want = S.squad | 0;
+        if (!want) { this._engSquadReady = true; return; }
+        if ((this.modelCache && this.modelCache.hero_ranger) || this._squadWait > 25) {
+          if (!this.aiAllies || this.aiAllies.length < want) orig.spawnAICompanions.call(this, Math.min(3, want));
+          this._engSquadReady = true;
+        }
+        return;
+      }
+      if (S.compGiven) return;
+      const st = S.opening;
+      if (!st || st.stage < 7) return;
+      if (this.aiAllies && this.aiAllies.length) { S.compGiven = 1; return; }
+      if (this.chestState().t < 520) return;                             // ~9 minutes played today
+      // a calm moment: no fight, menu, card or daily panel
+      if (this.cutsceneActive || this.isAnyModalOpen || document.querySelector('#cr-daily.on, .cr-eng-card, #cr-lvl-card, #cr-wb-card')) return;
+      const near = (this.monsters || []).some((m) => !m.dead && Math.hypot(m.pos.x - p.pos.x, m.pos.z - p.pos.z) < 14);
+      if (near) return;
+      S.compGiven = 1;
+      this.spawnAICompanions(1);
+      if (this.saveMMOState) this.saveMMOState();
+      mark(16);
+      const a = this.aiAllies && this.aiAllies[0];
+      if (a && this.spawnVFXFlipbook) this.spawnVFXFlipbook('eldenring', a.pos, 4, 0.7, 0x2ee68a);
+      card(this, `<div class="k">A COMPANION JOINS YOU</div><div class="big">🏹</div><div class="h">Lyra joins your hunt!</div>
+        <div class="s">"The gate is holding. Let's clear these fields together, champion."</div>
+        <div class="nx">AI Squad button: change your companions any time</div>`, 7000);
+    },
+
+    updateMMOWorld(dt) {
+      orig.updateMMOWorld.call(this, dt);
+      ensureUi(this);
+      try {
+        this.updateChest(dt);
+        this.updateAutoHunt(dt);
+        this._lockUiT = (this._lockUiT || 0) - dt;
+        if (this._lockUiT <= 0) { this._lockUiT = 0.5; this.updateSkillLocks(); }
+        this.updateCompanion(dt);
+      } catch (e) { if (!this._engErr) { this._engErr = true; console.warn('[engage]', e); } }
+    }
+  });
+})();

@@ -23,7 +23,7 @@ const SCHEMA = [
 let schemaReady = false;
 // columns added later (prologue fight details); NULL on older rows, so their stats only count new sessions
 const ADDED = ['ALTER TABLE sessions ADD COLUMN pk INTEGER', 'ALTER TABLE sessions ADD COLUMN fl INTEGER',
-  'ALTER TABLE sessions ADD COLUMN fps INTEGER', 'ALTER TABLE sessions ADD COLUMN aq INTEGER', 'ALTER TABLE sessions ADD COLUMN gs INTEGER', 'ALTER TABLE sessions ADD COLUMN hk INTEGER'];
+  'ALTER TABLE sessions ADD COLUMN fps INTEGER', 'ALTER TABLE sessions ADD COLUMN aq INTEGER', 'ALTER TABLE sessions ADD COLUMN gs INTEGER', 'ALTER TABLE sessions ADD COLUMN hk INTEGER', 'ALTER TABLE sessions ADD COLUMN en INTEGER'];
 async function ensureSchema(db) {
   if (schemaReady) return;
   await db.batch(SCHEMA.map((q) => db.prepare(q)));
@@ -45,17 +45,18 @@ export async function track(req, env, cors) {
   try {
     await ensureSchema(env.STATS);
     await env.STATS.prepare(
-      `INSERT INTO sessions (sid, pid, day, t0, last, dev, ret, host, stage, play, mp, lvl, ver, pk, fl, fps, aq, gs, hk) VALUES (?1,?2,?3,?4,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18)
+      `INSERT INTO sessions (sid, pid, day, t0, last, dev, ret, host, stage, play, mp, lvl, ver, pk, fl, fps, aq, gs, hk, en) VALUES (?1,?2,?3,?4,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19)
        ON CONFLICT(sid) DO UPDATE SET last = excluded.last, stage = MAX(stage, excluded.stage), play = MAX(play, excluded.play),
          mp = MAX(mp, excluded.mp), lvl = MAX(lvl, excluded.lvl),
          pk = CASE WHEN excluded.pk IS NULL THEN pk ELSE MAX(COALESCE(pk, 0), excluded.pk) END,
          fl = CASE WHEN excluded.fl IS NULL THEN fl ELSE (COALESCE(fl, 0) | excluded.fl) END,
          fps = COALESCE(excluded.fps, fps), aq = MAX(COALESCE(aq, 0), COALESCE(excluded.aq, 0)), gs = COALESCE(excluded.gs, gs),
-         hk = CASE WHEN excluded.hk IS NULL THEN hk ELSE MAX(COALESCE(hk, 0), excluded.hk) END`
+         hk = CASE WHEN excluded.hk IS NULL THEN hk ELSE MAX(COALESCE(hk, 0), excluded.hk) END,
+         en = CASE WHEN excluded.en IS NULL THEN en ELSE (COALESCE(en, 0) | excluded.en) END`
     ).bind(b.sid, b.pid, sgDay(now), now, b.dev === 'm' ? 'm' : 'd', b.ret ? 1 : 0, host, int(b.stage, 0, STAGES.length - 1),
       int(b.play, 0, 86400), b.mp ? 1 : 0, int(b.lvl, 0, 200), String(b.ver || '').slice(0, 24),
       b.pk === undefined ? null : int(b.pk, 0, 6), b.fl === undefined ? null : int(b.fl, 0, 255),
-      b.fps ? int(b.fps, 1, 240) : null, b.aq === undefined ? null : int(b.aq, 0, 9), b.gs ? int(b.gs, 1, 150) : null, b.hk === undefined ? null : int(b.hk, 0, 6)).run();
+      b.fps ? int(b.fps, 1, 240) : null, b.aq === undefined ? null : int(b.aq, 0, 9), b.gs ? int(b.gs, 1, 150) : null, b.hk === undefined ? null : int(b.hk, 0, 6), b.en === undefined ? null : int(b.en, 0, 255)).run();
   } catch (e) { /* stats are best effort; free-plan limits just drop rows */ }
   return ok;
 }
@@ -76,7 +77,7 @@ export async function dashboard(req, env, lobbyStats) {
   const hostFilter = u.searchParams.get('all') ? '' : " AND host NOT LIKE 'localhost%' AND host NOT LIKE '127.%'";
   const q = (sql, ...args) => db.prepare(sql).bind(...args);
 
-  const [online, totals, funnelRows, playRows, quitRows, lvlRow, fightRows, fpsRows, huntRows] = await db.batch([
+  const [online, totals, funnelRows, playRows, quitRows, lvlRow, fightRows, fpsRows, huntRows, engRows] = await db.batch([
     q(`SELECT COUNT(DISTINCT pid) AS n FROM sessions WHERE last > ?1${hostFilter}`, now - 120000),
     q(`SELECT COUNT(*) AS sessions, COUNT(DISTINCT pid) AS players, SUM(ret) AS ret, SUM(mp) AS mp, SUM(CASE WHEN dev='m' THEN 1 ELSE 0 END) AS mob,
         ROUND(AVG(play)) AS avgplay FROM sessions WHERE ${inDays}${hostFilter}`, ...days),
@@ -98,7 +99,15 @@ export async function dashboard(req, env, lobbyStats) {
     q(`SELECT dev, COUNT(*) AS n, SUM(hk >= 6) AS done, SUM(hk < 6 AND last < ${now - 300000}) AS quit,
         SUM(hk = 0 AND last < ${now - 300000}) AS q0, SUM(hk BETWEEN 1 AND 2 AND last < ${now - 300000}) AS q1, SUM(hk BETWEEN 3 AND 5 AND last < ${now - 300000}) AS q3,
         ROUND(AVG(CASE WHEN hk >= 6 THEN play END)) AS playdone
-        FROM sessions WHERE ${inDays} AND ret = 0 AND hk IS NOT NULL${hostFilter} GROUP BY dev`, ...days)
+        FROM sessions WHERE ${inDays} AND ret = 0 AND hk IS NOT NULL${hostFilter} GROUP BY dev`, ...days),
+    // first 10 minutes features (all players on the build that records them); t = also played 10+ min
+    q(`SELECT dev, COUNT(*) AS n, SUM(play >= 600) AS n_t,
+        SUM(en & 1 > 0) AS c1, SUM(en & 1 > 0 AND play >= 600) AS c1_t, SUM(en & 2 > 0) AS c2, SUM(en & 2 > 0 AND play >= 600) AS c2_t,
+        SUM(en & 4 > 0) AS c3, SUM(en & 4 > 0 AND play >= 600) AS c3_t, SUM(en & 8 > 0) AS ah, SUM(en & 8 > 0 AND play >= 600) AS ah_t,
+        SUM(en & 8 = 0 AND stage >= 2) AS noah, SUM(en & 8 = 0 AND stage >= 2 AND play >= 600) AS noah_t,
+        SUM(en & 16 > 0) AS cp, SUM(en & 16 > 0 AND play >= 600) AS cp_t, SUM(en & 32 > 0) AS s3, SUM(en & 32 > 0 AND play >= 600) AS s3_t,
+        SUM(en & 64 > 0) AS s4, SUM(en & 64 > 0 AND play >= 600) AS s4_t
+        FROM sessions WHERE ${inDays} AND en IS NOT NULL${hostFilter} GROUP BY dev`, ...days)
   ]);
   const T = totals.results[0] || {};
   // funnel: sessions that reached at least stage k, per device (new players only)
@@ -136,6 +145,11 @@ export async function dashboard(req, env, lobbyStats) {
   const HUNT = [['n', 'Reached the first hunt'], ['done', 'Finished it (6 kills)'], ['quit', 'Quit during it'], ['q0', '… with 0 kills'], ['q1', '… with 1–2 kills'], ['q3', '… with 3–5 kills']];
   const hv = (r, k) => r[k] || 0;
   const huntHtml = HUNT.map(([k, label]) => `<tr><th>${label}</th>${['m', 'd'].map((dv) => `<td>${hv(H[dv], k)}</td><td class="p">${k === 'n' ? '' : pct(hv(H[dv], k), hv(H[dv], 'n'))}</td>`).join('')}</tr>`).join('');
+  const E = { m: {}, d: {} }; engRows.results.forEach((r) => { E[r.dev === 'm' ? 'm' : 'd'] = r; });
+  const ENGR = [['n', 'Sessions (this build)'], ['c1', 'Opened chest 1 (3 min)'], ['c2', 'Opened chest 2 (6 min)'], ['c3', 'Opened chest 3 (10 min)'],
+    ['s3', 'Unlocked skill 3 (new heroes)'], ['s4', 'Unlocked skill 4 (new heroes)'], ['ah', 'Used Auto-Hunt'], ['noah', 'Did not use Auto-Hunt (in the world)'], ['cp', 'Got the companion (~9 min)']];
+  const engHtml = ENGR.map(([k, label]) => `<tr><th>${label}</th>${['m', 'd'].map((dv) => { const r = E[dv]; const v = r[k] || 0, t = r[k + '_t'] || 0;
+    return `<td>${v}</td><td class="p">${k === 'n' ? '' : pct(v, r.n || 0)}</td><td class="p">${pct(t, v)}</td>`; }).join('')}</tr>`).join('');
   const L = lobbyStats || {};
   const opts = [today, sgDay(now - 86400000), sgDay(now - 2 * 86400000), '7d'].map((d) => `<a class="${d === sel ? 'on' : ''}" href="?key=${encodeURIComponent(env.DASH_KEY)}&day=${d}">${d === today ? 'Today' : d === '7d' ? 'Last 7 days' : d}</a>`).join('');
   const mins = (s) => (s ? `${Math.floor(s / 60)}m ${String(Math.round(s % 60)).padStart(2, '0')}s` : '–');
@@ -178,6 +192,9 @@ thead th:first-child{text-align:left}td.p{color:#9fd7ff}td.drop{color:#ff9c8a}td
 <h2>FIRST HUNT (new players: 6 kills, rare loot at 3)</h2>
 <table><thead><tr><th></th><th>Mobile</th><th>%</th><th>Desktop</th><th>%</th></tr></thead><tbody>${huntHtml}</tbody></table>
 <div class="note">Counts only sessions from the build that records the hunt. Average play time when finished: mobile ${H.m.playdone ? mins(H.m.playdone) : '–'}, desktop ${H.d.playdone ? mins(H.d.playdone) : '–'}.</div>
+<h2>FIRST 10 MINUTES (chests, new skills, Auto-Hunt, companion)</h2>
+<table><thead><tr><th></th><th>Mobile</th><th>%</th><th>stayed 10+ min</th><th>Desktop</th><th>%</th><th>stayed 10+ min</th></tr></thead><tbody>${engHtml}</tbody></table>
+<div class="note">All players on the build that records this. "Stayed 10+ min" = share of that row's sessions with 10+ minutes in the world. Compare Auto-Hunt vs no Auto-Hunt.</div>
 <h2>FRAME RATE (new players who reached the prologue fight)</h2>
 <table><thead><tr><th>Average fps in the world</th><th>Sessions</th><th>%</th><th>Mobile</th><th>Desktop</th><th>Got past the prologue</th><th>Fight speed</th><th>Graphics auto-lowered</th></tr></thead><tbody>${fpsHtml}</tbody></table>
 <div class="note">Below 10 fps the game runs in slow motion. "Fight speed" 100% = full speed. Graphics are lowered automatically when a device can't hold ~22 fps.</div>
