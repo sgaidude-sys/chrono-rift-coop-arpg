@@ -103,7 +103,7 @@ export async function fameGet(req, env, cors, ctx) {
     if (!boards) {
       const [top, fast, week] = await db.batch([
         db.prepare('SELECT name, cls, lvl, par FROM fame WHERE hidden = 0 ORDER BY pl DESC, play ASC LIMIT 20'),
-        db.prepare('SELECT name, cls, t50 FROM fame WHERE hidden = 0 AND t50 IS NOT NULL ORDER BY t50 ASC LIMIT 20'),
+        db.prepare('SELECT name, cls, lvl, par, t50 FROM fame WHERE hidden = 0 AND t50 IS NOT NULL ORDER BY t50 ASC LIMIT 20'),
         db.prepare('SELECT name, cls, lvl, par, (pl - wk0) AS gain FROM fame WHERE hidden = 0 AND wk = ?1 AND pl > wk0 ORDER BY gain DESC, play ASC LIMIT 20').bind(wk)
       ]);
       boards = { top: top.results, fast: fast.results, week: week.results, wk };
@@ -112,7 +112,7 @@ export async function fameGet(req, env, cors, ctx) {
     }
     let me = null;
     if (ID.test(id)) {
-      const row = await db.prepare('SELECT name, lvl, par, pl, hidden FROM fame WHERE id = ?1').bind(id).first();
+      const row = await db.prepare('SELECT name, lvl, par, pl, t50, hidden FROM fame WHERE id = ?1').bind(id).first();
       if (row && !row.hidden) {
         const above = await db.prepare('SELECT COUNT(*) AS n FROM fame WHERE hidden = 0 AND pl > ?1').bind(row.pl).first();
         const t100 = await db.prepare('SELECT pl FROM fame WHERE hidden = 0 ORDER BY pl DESC LIMIT 1 OFFSET 99').first();
@@ -120,6 +120,11 @@ export async function fameGet(req, env, cors, ctx) {
         const nx = above && above.n ? await db.prepare('SELECT name, pl FROM fame WHERE hidden = 0 AND pl > ?1 ORDER BY pl ASC, play DESC LIMIT 1').bind(row.pl).first() : null;
         me = { rank: (above ? above.n : 0) + 1, name: row.name, lvl: row.lvl, par: row.par, toTop100: t100 ? Math.max(0, t100.pl - row.pl + 1) : 0,
           next: nx ? { name: nx.name, gap: nx.pl - row.pl } : null };
+        // their place on "fastest to 50" (kept for good)
+        if (row.t50) {
+          const f = await db.prepare('SELECT COUNT(*) AS n FROM fame WHERE hidden = 0 AND t50 IS NOT NULL AND t50 < ?1').bind(row.t50).first();
+          me.fast = { rank: (f ? f.n : 0) + 1, t50: row.t50 };
+        }
       }
     }
     return new Response(JSON.stringify({ ...boards, me }), { headers: hdr });
