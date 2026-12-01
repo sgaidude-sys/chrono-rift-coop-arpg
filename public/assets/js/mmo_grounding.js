@@ -238,7 +238,7 @@
       if (force || this._propChunkKey === '') this._chunkCache.clear();
       if (force || key !== this._propChunkKey) {
         this._propChunkKey = key;
-        const R = 3, RR = 6;
+        const R = this._propNear || 3, RR = 6;
         const list = [];
         for (let dx = -RR; dx <= RR; dx++) {
           for (let dz = -RR; dz <= RR; dz++) {

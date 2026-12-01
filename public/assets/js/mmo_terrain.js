@@ -290,7 +290,9 @@ gl_Position = projectionMatrix * mvPosition;`;
     },
 
     buildTerrainGround() {
-      const SIZE = 1100, SEG = 300;
+      // phones: same 3.7 m cells (grounding unchanged), 760 m across instead of 1100 (far edge is in fog): 86k triangles instead of 180k
+      const LOWG = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || new URLSearchParams(location.search).get('fx') === 'low';
+      const SIZE = LOWG ? 760 : 1100, SEG = LOWG ? 207 : 300;
       this._groundStep = SIZE / SEG;
       const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
       geo.rotateX(-Math.PI / 2);

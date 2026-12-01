@@ -24,6 +24,7 @@
 (function () {
   'use strict';
   const isTouch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  const PHONE = isTouch || new URLSearchParams(location.search).get('fx') === 'low';
 
   // ---------------------------------------------------------------------------
   // 5) Aerial perspective — patched before any program compiles
@@ -328,7 +329,7 @@
     // =====================================================================
     setGraphicsQuality(level, silent) {
       const Q = QUALITY[level] || QUALITY.high;
-      if (!silent && this._ultraLow) { this._ultraLow = false; if (this.sunLight) this.sunLight.castShadow = true; }
+      if (!silent && this._ultraLow) { this._ultraLow = false; if (this.sunLight) this.sunLight.castShadow = true; if (this._propNear) { this._propNear = 0; if (this.updatePropStreaming) this.updatePropStreaming(true); } }
       this.gfxQuality = level;
       this._bloomScale = Q.bloom || 0.5;
       if (!silent) {
@@ -358,7 +359,8 @@
       if (this.applyEnvShadowQuality) this.applyEnvShadowQuality(level);
       if (this.groundMesh) this.groundMesh.castShadow = level !== 'low';
       // grass density / ambient particles
-      if (this.grassMesh && this.grassCount) this.grassMesh.geometry.instanceCount = Math.max(500, Math.round(this.grassCount * Q.grass));
+      // phones: grass is one of the biggest triangle costs, so they draw 40% fewer tufts at every level
+      if (this.grassMesh && this.grassCount) this.grassMesh.geometry.instanceCount = Math.max(500, Math.round(this.grassCount * Q.grass * (PHONE ? 0.6 : 1)));
       if (this.moteMesh && this.moteCount) this.moteMesh.geometry.setDrawRange(0, Math.round(this.moteCount * Q.motes));
       if (this._gfxBtn) this._gfxBtn.textContent = `✦ Graphics: ${Q.label}`;
       if (!silent && this.showLootToast) this.showLootToast(`✦ Graphics quality: ${Q.label}`);
@@ -371,7 +373,7 @@
       const raw = (now - P.last) / 1000; P.last = now;
       const live = raw > 0 && raw < 1 && document.visibilityState === 'visible' && this.isInWorld && !this.cutsceneActive && !this.isAnyModalOpen;
       if (!live) return;
-      if (P.warm < 4) { P.warm += raw; return; }                            // skip the first seconds in the world (shader compiles)
+      if (P.warm < (PHONE ? 2.5 : 4)) { P.warm += raw; return; }                            // skip the first seconds in the world (shader compiles)
       P.frames++; P.acc += raw; P.sumF++; P.sumT += raw;
       if (P.acc < 2) return;
       P.fps = P.frames / P.acc; P.frames = 0; P.acc = 0;
@@ -383,8 +385,10 @@
         if (P.good >= 10 && !P.up && !P.steps && this.gfxQuality === 'low' && !this._ultraLow && this.autoRaiseQuality()) { P.up = true; P.cool = 3; }
       } else P.good = 0;
       if (P.fps >= 22) { P.slow = 0; return; }
-      if (++P.slow < 2 && P.fps >= 12) return;                              // two slow 2-second windows in a row (one if very slow)
+      if (++P.slow < 2 && P.fps >= (PHONE ? 18 : 12)) return;              // two slow 2-second windows in a row (one if very slow)
       P.slow = 0;
+      // phones well under 18 fps: skip the in-between steps and go straight to Ultra Low (a slow first fight loses the player)
+      if (PHONE && P.fps < 18 && !this._ultraLow && this.autoUltraNow()) { P.steps++; P.cool = 2; window.CR_FPS.steps = P.steps; return; }
       if (this.autoLowerQuality()) { P.steps++; P.cool = 3; window.CR_FPS.steps = P.steps; }
     },
     autoRaiseQuality() {
@@ -414,12 +418,22 @@
       return true;
     },
 
+    autoUltraNow() {
+      let manual = null; try { manual = localStorage.getItem('cr_gfx_quality_v2'); } catch (e) { /* storage blocked */ }
+      if (QUALITY[manual]) return false;                                    // the player chose a quality: leave it
+      if (this.gfxQuality !== 'low') this.setGraphicsQuality('low', true);
+      this.applyUltraLow(false);
+      return true;
+    },
+
     // ultra-low: for devices that can't hold ~22 fps even on Low
     applyUltraLow(boot) {
       this._ultraLow = true;
       if (this.sunLight) this.sunLight.castShadow = false;                  // no shadow pass at all
-      if (this.grassMesh && this.grassCount) this.grassMesh.geometry.instanceCount = Math.max(300, Math.round(this.grassCount * 0.18));
+      if (this.grassMesh && this.grassCount) this.grassMesh.geometry.instanceCount = Math.max(300, Math.round(this.grassCount * (PHONE ? 0.1 : 0.18)));
       if (this.moteMesh) this.moteMesh.geometry.setDrawRange(0, 0);
+      this._propNear = 2;                                                   // trees and rocks: 2 chunks around the hero instead of 3
+      if (this.updatePropStreaming && this.player) { try { this.updatePropStreaming(true); } catch (e) { /* world not ready */ } }
       const r = this.renderer, npr = Math.min(r.getPixelRatio(), 0.7);
       r.setPixelRatio(npr); r.setSize(window.innerWidth, window.innerHeight);
       if (this.composer) { if (this.composer.setPixelRatio) this.composer.setPixelRatio(npr); this.composer.setSize(window.innerWidth, window.innerHeight); }
