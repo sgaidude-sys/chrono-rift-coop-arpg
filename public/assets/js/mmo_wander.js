@@ -1,9 +1,10 @@
 /* =============================================================================
  * Chrono-Rift — wandering heroes (NPCs that make the world feel lived in)
  *
- *  A few computer-controlled heroes roam near the player: they walk the roads, square up to
- *  monsters far from the player, rest with folded arms, chat, dance, and wave when the player
- *  walks past.
+ *  A few computer-controlled heroes live in town (the flat, safe area around the Rift Gate): they
+ *  stroll its streets, rest with folded arms, chat, dance, and wave when the player walks past.
+ *  They only exist while the player is in or near town, so the hub looks busy without heroes
+ *  wandering over hills and cliffs in the wilds.
  *
  *  Honesty rules (they are NPCs and must look like NPCs):
  *   • a nameplate in their own slate colour with "Wandering <Class> · NPC" under the name
@@ -26,6 +27,7 @@
     'Odette', 'Perrin', 'Rowena', 'Soren', 'Talia', 'Ulric', 'Veda', 'Wystan', 'Yara', 'Zara'];
   const rnd = (a, b) => a + Math.random() * (b - a);
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
+  const TOWN_R = () => ((window.MMO && MMO.WORLD && MMO.WORLD.townRadius) || 60);
 
   // nameplate: name + "Wandering Ranger · NPC" in slate tones (players' plates are white/gold)
   function plate(name, cls) {
@@ -55,6 +57,7 @@
       n -= (this.remotePeers ? this.remotePeers.size : 0) * 2;            // real players nearby fill the world instead
       const st = this.mmoState && this.mmoState.opening;
       if (this._op || this.cutsceneActive || (st && st.stage < 3 && (this.player.level || 1) <= 1)) n = 0;   // not in the first fight
+      if (Math.hypot(this.player.pos.x, this.player.pos.z) > TOWN_R() + 60) n = 0;                       // only in and around town
       return Math.max(0, n);
     },
 
@@ -79,14 +82,16 @@
       return w;
     },
 
-    // somewhere 45–80 m from the player, preferably ahead of them (out of the screen's centre)
-    placeWanderer(w, first) {
-      const p = this.player;
-      const a = (first ? rnd(0, Math.PI * 2) : p.yaw + rnd(-1.1, 1.1));
-      const r = rnd(45, 80);
-      const W = (window.MMO && MMO.WORLD) || null, lim = W && W.half ? W.half - 20 : 900;
-      const x = Math.max(-lim, Math.min(lim, p.pos.x + Math.sin(a) * r)), z = Math.max(-lim, Math.min(lim, p.pos.z + Math.cos(a) * r));
-      w.pos.set(x, this.terrainVisualHeight ? this.terrainVisualHeight(x, z) : 0, z);
+    // a random spot in town, not right on top of the player
+    placeWanderer(w) {
+      const p = this.player, R = TOWN_R();
+      let x = 0, z = 0;
+      for (let k = 0; k < 8; k++) {
+        const a = rnd(0, Math.PI * 2), r = rnd(0.25, 0.85) * R;
+        x = Math.sin(a) * r; z = Math.cos(a) * r;
+        if (Math.hypot(x - p.pos.x, z - p.pos.z) > 12) break;
+      }
+      w.pos.set(x, 0, z);                                   // logical y = 0: the shader lifts every mesh onto the terrain
       w.yaw = rnd(0, Math.PI * 2);
     },
 
@@ -95,7 +100,7 @@
       const p = this.player;
       w.t = 0; w.foe = null;
       const roll = Math.random();
-      if (roll < 0.45) {
+      if (false) {                                                         // town heroes don't fight
         let best = null, bd = 900;
         for (let i = 0; i < this.monsters.length; i++) {
           const m = this.monsters[i];
@@ -106,9 +111,16 @@
         }
         if (best) { w.st = 'fight'; w.foe = best; w.dur = rnd(5, 9); return; }
       }
-      if (roll < 0.8) {
-        const a = rnd(0, Math.PI * 2), r = rnd(14, 34);
-        w.goal.set(w.pos.x + Math.sin(a) * r, 0, w.pos.z + Math.cos(a) * r);
+      if (roll < 0.6) {
+        const R = TOWN_R() * 0.85;
+        let gx = 0, gz = 0;
+        for (let k = 0; k < 6; k++) {
+          const a = rnd(0, Math.PI * 2), r = rnd(10, 26);
+          gx = w.pos.x + Math.sin(a) * r; gz = w.pos.z + Math.cos(a) * r;
+          if (Math.hypot(gx, gz) < R) break;
+        }
+        const d = Math.hypot(gx, gz); if (d > R) { gx *= R / d; gz *= R / d; }   // never leave town
+        w.goal.set(gx, 0, gz);
         w.st = 'walk'; w.dur = 25; return;
       }
       w.st = 'rest'; w.dur = rnd(5, 10); w.restAnim = pick(['Idle_FoldArms_Loop', 'Idle_Talking_Loop', 'Idle_Loop', 'Dance_Loop']);
@@ -128,7 +140,6 @@
       for (let i = 0; i < list.length; i++) {
         const w = list[i];
         const dp = Math.hypot(w.pos.x - p.pos.x, w.pos.z - p.pos.z);
-        if (dp > 120) { this.placeWanderer(w, false); this.wanderNext(w); continue; }       // left behind: walk in from ahead
         const near = dp < 70;
         w.meshRoot.visible = dp < 100;
         w.t += dt;
@@ -168,7 +179,7 @@
           else if (w.anim !== 'Interact' || w.t > 2.2) this.wanderAnim(w, w.restAnim || 'Idle_Loop');
           if (w.t > w.dur) { w.waved = 0; this.wanderNext(w); }
         }
-        if (this.terrainVisualHeight && (w.st !== 'rest' || w.t < dt * 2)) w.pos.y = this.terrainVisualHeight(w.pos.x, w.pos.z);
+        w.pos.y = 0;                                                  // never add the hill height again (it would float or sink)
         w.meshRoot.rotation.y = w.yaw;
         if (near && w.mixer) w.mixer.update(dt);
       }

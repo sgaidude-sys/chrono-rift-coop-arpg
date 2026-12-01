@@ -116,7 +116,10 @@ export async function fameGet(req, env, cors, ctx) {
       if (row && !row.hidden) {
         const above = await db.prepare('SELECT COUNT(*) AS n FROM fame WHERE hidden = 0 AND pl > ?1').bind(row.pl).first();
         const t100 = await db.prepare('SELECT pl FROM fame WHERE hidden = 0 ORDER BY pl DESC LIMIT 1 OFFSET 99').first();
-        me = { rank: (above ? above.n : 0) + 1, name: row.name, lvl: row.lvl, par: row.par, toTop100: t100 ? Math.max(0, t100.pl - row.pl + 1) : 0 };
+        // the hero just above: "2 levels to catch Aldric"
+        const nx = above && above.n ? await db.prepare('SELECT name, pl FROM fame WHERE hidden = 0 AND pl > ?1 ORDER BY pl ASC, play DESC LIMIT 1').bind(row.pl).first() : null;
+        me = { rank: (above ? above.n : 0) + 1, name: row.name, lvl: row.lvl, par: row.par, toTop100: t100 ? Math.max(0, t100.pl - row.pl + 1) : 0,
+          next: nx ? { name: nx.name, gap: nx.pl - row.pl } : null };
       }
     }
     return new Response(JSON.stringify({ ...boards, me }), { headers: hdr });
