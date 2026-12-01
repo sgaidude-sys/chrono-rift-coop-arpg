@@ -1,4 +1,5 @@
 import { track, dashboard } from './stats.js';
+import { famePost, fameGet } from './fame.js';
 
 /* =============================================================================
  * Chrono-Rift matchmaking / signaling (Cloudflare Worker + Durable Object, free tier)
@@ -54,7 +55,7 @@ const json = (o, status = 200) => new Response(JSON.stringify(o), { status, head
 const enabled = (env) => String(env.MP_ENABLED ?? 'true').toLowerCase() !== 'false';
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
     if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
     if (url.pathname === '/status') {
@@ -68,6 +69,7 @@ export default {
     }
     const lobby = () => env.LOBBY.get(env.LOBBY.idFromName('lobby'));
     if (url.pathname === '/t' && req.method === 'POST') return track(req, env, cors);
+    if (url.pathname === '/fame') return req.method === 'POST' ? famePost(req, env, cors) : fameGet(req, env, cors, ctx);
     if (url.pathname === '/dash') {
       const L = env.LOBBY.get(env.LOBBY.idFromName('lobby'));
       const cs = await (await L.fetch('https://lobby/capstats')).json().catch(() => ({}));

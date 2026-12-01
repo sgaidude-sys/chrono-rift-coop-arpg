@@ -136,13 +136,20 @@
     if (new URLSearchParams(location.search).get('fx') === 'low') return 'low';
     // a device that was too slow last time starts where the automatic downgrade left it
     try { const a = localStorage.getItem('cr_gfx_auto_v1'); if (a === 'ultra') return 'low'; if (QUALITY[a]) return a; } catch (e) { /* storage blocked */ }
-    if (isTouch) {
-      // budget phones (≤3 GB, or ≤4 cores outside iOS) start on Low instead of waiting to be measured
-      const ios = /iP(hone|ad|od)/.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-      const weak = (navigator.deviceMemory && navigator.deviceMemory <= 3) || (!ios && navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4);
-      return weak ? 'low' : 'medium';
-    }
+    // phones start on Low and step up once they show steady frames (watchFrameRate): a smooth first
+    // fight matters more than sharper grass. Budget phones also start with the Ultra Low extras.
+    if (isTouch) return 'low';
     return (navigator.hardwareConcurrency || 8) <= 4 ? 'medium' : 'high';
+  }
+  // budget phones (≤3 GB, or ≤4 cores outside iOS)
+  function weakPhone() {
+    if (!isTouch) return false;
+    const ios = /iP(hone|ad|od)/.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    return !!((navigator.deviceMemory && navigator.deviceMemory <= 3) || (!ios && navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4));
+  }
+  // no quality chosen by the player and none measured on this device yet
+  function noHistory() {
+    try { return !localStorage.getItem('cr_gfx_quality_v2') && !localStorage.getItem('cr_gfx_auto_v1'); } catch (e) { return true; }
   }
 
   // ---------------------------------------------------------------------------
@@ -225,8 +232,10 @@
           a.userData.shuffled = true;
         }
       }
+      const fresh = noHistory();
       this.setGraphicsQuality(defaultQuality(), true);
       try { if (!localStorage.getItem('cr_gfx_quality_v2') && localStorage.getItem('cr_gfx_auto_v1') === 'ultra') this.applyUltraLow(true); } catch (e) { /* storage blocked */ }
+      if (fresh && weakPhone() && !this._ultraLow) this.applyUltraLow(true);
       this.buildQualityButton();
       this.colorizeAllWeapons();
     },
@@ -368,10 +377,22 @@
       P.fps = P.frames / P.acc; P.frames = 0; P.acc = 0;
       window.CR_FPS = { now: Math.round(P.fps), avg: Math.round(P.sumF / P.sumT), steps: P.steps };
       if (P.cool > 0) { P.cool--; return; }                                  // let a change settle (it recompiles shaders)
+      // step up once: a phone that started on Low and holds 45+ fps for ~20 s gets Medium (remembered for next time)
+      if (P.fps >= 45) {
+        P.good = (P.good || 0) + 1;
+        if (P.good >= 10 && !P.up && !P.steps && this.gfxQuality === 'low' && !this._ultraLow && this.autoRaiseQuality()) { P.up = true; P.cool = 3; }
+      } else P.good = 0;
       if (P.fps >= 22) { P.slow = 0; return; }
       if (++P.slow < 2 && P.fps >= 12) return;                              // two slow 2-second windows in a row (one if very slow)
       P.slow = 0;
       if (this.autoLowerQuality()) { P.steps++; P.cool = 3; window.CR_FPS.steps = P.steps; }
+    },
+    autoRaiseQuality() {
+      let manual = null; try { manual = localStorage.getItem('cr_gfx_quality_v2'); } catch (e) { /* storage blocked */ }
+      if (QUALITY[manual]) return false;                                    // the player chose a quality: leave it
+      this.setGraphicsQuality('medium', true);
+      try { localStorage.setItem('cr_gfx_auto_v1', 'medium'); } catch (e) { /* storage blocked */ }
+      return true;
     },
     autoLowerQuality() {
       let manual = null; try { manual = localStorage.getItem('cr_gfx_quality_v2'); } catch (e) { /* storage blocked */ }

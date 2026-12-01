@@ -10,7 +10,7 @@
  *               player funnel with drop-off between stages, playtime milestones, where players quit.
  *  No personal data: random ids, device type, furthest stage, seconds played, level.
  * ============================================================================= */
-export const STAGES = ['Opened page', 'Loaded', 'In the world', 'Prologue started', 'Prologue done (call)', 'Hero chosen',
+export const STAGES = ['Opened page', 'Loaded', 'In the world', 'First fight started', "Lyra's call (old opening only)", 'Hero chosen / fight won',
   'First hunt started', 'First hunt done', 'Alpha slain', 'Opening complete'];
 const PLAY_MARKS = [[60, '1 min'], [180, '3 min'], [300, '5 min'], [600, '10 min'], [1200, '20 min'], [1800, '30 min'], [3600, '60 min']];
 const ID = /^[a-z0-9]{8,32}$/;
@@ -23,7 +23,10 @@ const SCHEMA = [
 let schemaReady = false;
 // columns added later (prologue fight details); NULL on older rows, so their stats only count new sessions
 const ADDED = ['ALTER TABLE sessions ADD COLUMN pk INTEGER', 'ALTER TABLE sessions ADD COLUMN fl INTEGER',
-  'ALTER TABLE sessions ADD COLUMN fps INTEGER', 'ALTER TABLE sessions ADD COLUMN aq INTEGER', 'ALTER TABLE sessions ADD COLUMN gs INTEGER', 'ALTER TABLE sessions ADD COLUMN hk INTEGER', 'ALTER TABLE sessions ADD COLUMN en INTEGER'];
+  'ALTER TABLE sessions ADD COLUMN fps INTEGER', 'ALTER TABLE sessions ADD COLUMN aq INTEGER', 'ALTER TABLE sessions ADD COLUMN gs INTEGER', 'ALTER TABLE sessions ADD COLUMN hk INTEGER', 'ALTER TABLE sessions ADD COLUMN en INTEGER',
+  // the new opening (loading-screen hero pick): version, pick time, seconds in the world at first kill / loot / Level 2 / Alpha
+  'ALTER TABLE sessions ADD COLUMN op INTEGER', 'ALTER TABLE sessions ADD COLUMN tp INTEGER', 'ALTER TABLE sessions ADD COLUMN tk INTEGER',
+  'ALTER TABLE sessions ADD COLUMN tl INTEGER', 'ALTER TABLE sessions ADD COLUMN tv INTEGER', 'ALTER TABLE sessions ADD COLUMN ta INTEGER'];
 async function ensureSchema(db) {
   if (schemaReady) return;
   await db.batch(SCHEMA.map((q) => db.prepare(q)));
@@ -45,18 +48,21 @@ export async function track(req, env, cors) {
   try {
     await ensureSchema(env.STATS);
     await env.STATS.prepare(
-      `INSERT INTO sessions (sid, pid, day, t0, last, dev, ret, host, stage, play, mp, lvl, ver, pk, fl, fps, aq, gs, hk, en) VALUES (?1,?2,?3,?4,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19)
+      `INSERT INTO sessions (sid, pid, day, t0, last, dev, ret, host, stage, play, mp, lvl, ver, pk, fl, fps, aq, gs, hk, en, op, tp, tk, tl, tv, ta) VALUES (?1,?2,?3,?4,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25)
        ON CONFLICT(sid) DO UPDATE SET last = excluded.last, stage = MAX(stage, excluded.stage), play = MAX(play, excluded.play),
          mp = MAX(mp, excluded.mp), lvl = MAX(lvl, excluded.lvl),
          pk = CASE WHEN excluded.pk IS NULL THEN pk ELSE MAX(COALESCE(pk, 0), excluded.pk) END,
          fl = CASE WHEN excluded.fl IS NULL THEN fl ELSE (COALESCE(fl, 0) | excluded.fl) END,
          fps = COALESCE(excluded.fps, fps), aq = MAX(COALESCE(aq, 0), COALESCE(excluded.aq, 0)), gs = COALESCE(excluded.gs, gs),
          hk = CASE WHEN excluded.hk IS NULL THEN hk ELSE MAX(COALESCE(hk, 0), excluded.hk) END,
-         en = CASE WHEN excluded.en IS NULL THEN en ELSE (COALESCE(en, 0) | excluded.en) END`
+         en = CASE WHEN excluded.en IS NULL THEN en ELSE (COALESCE(en, 0) | excluded.en) END,
+         op = COALESCE(op, excluded.op), tp = COALESCE(tp, excluded.tp), tk = COALESCE(tk, excluded.tk),
+         tl = COALESCE(tl, excluded.tl), tv = COALESCE(tv, excluded.tv), ta = COALESCE(ta, excluded.ta)`
     ).bind(b.sid, b.pid, sgDay(now), now, b.dev === 'm' ? 'm' : 'd', b.ret ? 1 : 0, host, int(b.stage, 0, STAGES.length - 1),
       int(b.play, 0, 86400), b.mp ? 1 : 0, int(b.lvl, 0, 200), String(b.ver || '').slice(0, 24),
       b.pk === undefined ? null : int(b.pk, 0, 6), b.fl === undefined ? null : int(b.fl, 0, 255),
-      b.fps ? int(b.fps, 1, 240) : null, b.aq === undefined ? null : int(b.aq, 0, 9), b.gs ? int(b.gs, 1, 150) : null, b.hk === undefined ? null : int(b.hk, 0, 6), b.en === undefined ? null : int(b.en, 0, 255)).run();
+      b.fps ? int(b.fps, 1, 240) : null, b.aq === undefined ? null : int(b.aq, 0, 9), b.gs ? int(b.gs, 1, 150) : null, b.hk === undefined ? null : int(b.hk, 0, 6), b.en === undefined ? null : int(b.en, 0, 255),
+      b.op === undefined ? null : int(b.op, 0, 9), ...['tp', 'tk', 'tl', 'tv', 'ta'].map((k) => (b[k] === undefined || b[k] === null ? null : int(b[k], 0, 86400)))).run();
   } catch (e) { /* stats are best effort; free-plan limits just drop rows */ }
   return ok;
 }
@@ -77,7 +83,7 @@ export async function dashboard(req, env, lobbyStats) {
   const hostFilter = u.searchParams.get('all') ? '' : " AND host NOT LIKE 'localhost%' AND host NOT LIKE '127.%'";
   const q = (sql, ...args) => db.prepare(sql).bind(...args);
 
-  const [online, totals, funnelRows, playRows, quitRows, lvlRow, fightRows, fpsRows, huntRows, engRows] = await db.batch([
+  const [online, totals, funnelRows, playRows, quitRows, lvlRow, fightRows, fpsRows, huntRows, engRows, opRows] = await db.batch([
     q(`SELECT COUNT(DISTINCT pid) AS n FROM sessions WHERE last > ?1${hostFilter}`, now - 120000),
     q(`SELECT COUNT(*) AS sessions, COUNT(DISTINCT pid) AS players, SUM(ret) AS ret, SUM(mp) AS mp, SUM(CASE WHEN dev='m' THEN 1 ELSE 0 END) AS mob,
         ROUND(AVG(play)) AS avgplay FROM sessions WHERE ${inDays}${hostFilter}`, ...days),
@@ -107,7 +113,13 @@ export async function dashboard(req, env, lobbyStats) {
         SUM(en & 8 = 0 AND stage >= 2) AS noah, SUM(en & 8 = 0 AND stage >= 2 AND play >= 600) AS noah_t,
         SUM(en & 16 > 0) AS cp, SUM(en & 16 > 0 AND play >= 600) AS cp_t, SUM(en & 32 > 0) AS s3, SUM(en & 32 > 0 AND play >= 600) AS s3_t,
         SUM(en & 64 > 0) AS s4, SUM(en & 64 > 0 AND play >= 600) AS s4_t, SUM(en & 128 > 0) AS sp, SUM(en & 128 > 0 AND play >= 600) AS sp_t
-        FROM sessions WHERE ${inDays} AND en IS NOT NULL${hostFilter} GROUP BY dev`, ...days)
+        FROM sessions WHERE ${inDays} AND en IS NOT NULL${hostFilter} GROUP BY dev`, ...days),
+    // the new opening (hero picked on the loading screen), new players: how many reached each moment and how fast
+    q(`SELECT dev, COUNT(*) AS n, SUM(tp IS NOT NULL) AS picked, ROUND(AVG(tp)) AS tp, SUM(stage >= 3) AS fight,
+        SUM(tk IS NOT NULL) AS k, ROUND(AVG(tk)) AS tk, SUM(tl IS NOT NULL) AS l, ROUND(AVG(tl)) AS tl,
+        SUM(tv IS NOT NULL) AS v, ROUND(AVG(tv)) AS tv, SUM(stage >= 6) AS hunt, SUM(ta IS NOT NULL) AS a, ROUND(AVG(ta)) AS ta,
+        SUM(stage >= 9) AS done, SUM(play >= 180) AS p3, SUM(play >= 600) AS p10, ROUND(AVG(fps)) AS fps
+        FROM sessions WHERE ${inDays} AND ret = 0 AND op = 2${hostFilter} GROUP BY dev`, ...days)
   ]);
   const T = totals.results[0] || {};
   // funnel: sessions that reached at least stage k, per device (new players only)
@@ -150,6 +162,13 @@ export async function dashboard(req, env, lobbyStats) {
     ['s3', 'Unlocked skill 3 (new heroes)'], ['s4', 'Unlocked skill 4 (new heroes)'], ['ah', 'Used Auto-Hunt'], ['noah', 'Did not use Auto-Hunt (in the world)'], ['cp', 'Got the companion (~9 min)'], ['sp', 'Found an armor set piece']];
   const engHtml = ENGR.map(([k, label]) => `<tr><th>${label}</th>${['m', 'd'].map((dv) => { const r = E[dv]; const v = r[k] || 0, t = r[k + '_t'] || 0;
     return `<td>${v}</td><td class="p">${k === 'n' ? '' : pct(v, r.n || 0)}</td><td class="p">${pct(t, v)}</td>`; }).join('')}</tr>`).join('');
+  // the new opening (hero picked on the loading screen): reach and average seconds in the world at each moment
+  const OP = { m: {}, d: {} }; opRows.results.forEach((r) => { OP[r.dev === 'm' ? 'm' : 'd'] = r; });
+  const OPR = [['n', 'New players (new opening)', null], ['picked', 'Picked a hero', 'tp'], ['fight', 'Entered the first fight', null], ['k', 'First kill', 'tk'],
+    ['l', 'First loot equipped', 'tl'], ['v', 'Reached Level 2', 'tv'], ['hunt', 'Started the hunt', null], ['a', 'Slew the Alpha', 'ta'],
+    ['done', 'Finished the opening', null], ['p3', 'Played 3+ min', null], ['p10', 'Played 10+ min', null]];
+  const opHtml = OPR.map(([k, label, t]) => `<tr><th>${label}</th>${['m', 'd'].map((dv) => { const r = OP[dv]; const v = r[k] || 0;
+    return `<td>${v}</td><td class="p">${k === 'n' ? '' : pct(v, r.n || 0)}</td><td class="p">${t && r[t] != null ? r[t] + ' s' : ''}</td>`; }).join('')}</tr>`).join('');
   const L = lobbyStats || {};
   const opts = [today, sgDay(now - 86400000), sgDay(now - 2 * 86400000), '7d'].map((d) => `<a class="${d === sel ? 'on' : ''}" href="?key=${encodeURIComponent(env.DASH_KEY)}&day=${d}">${d === today ? 'Today' : d === '7d' ? 'Last 7 days' : d}</a>`).join('');
   const mins = (s) => (s ? `${Math.floor(s / 60)}m ${String(Math.round(s % 60)).padStart(2, '0')}s` : '–');
@@ -184,6 +203,9 @@ thead th:first-child{text-align:left}td.p{color:#9fd7ff}td.drop{color:#ff9c8a}td
 <h2>NEW PLAYER FUNNEL: where do first-time players get to?</h2>
 <table><thead><tr><th>Stage reached</th><th>All</th><th>% of opened</th><th>drop</th><th>Mobile</th><th>%</th><th>drop</th><th>Desktop</th><th>%</th><th>drop</th></tr></thead><tbody>${funnelHtml}</tbody></table>
 <div class="note">"drop" = share of players lost since the previous stage. Big drops show where to improve first.</div>
+<h2>NEW OPENING (hero picked on the loading screen, new players)</h2>
+<table><thead><tr><th></th><th>Mobile</th><th>%</th><th>avg time</th><th>Desktop</th><th>%</th><th>avg time</th></tr></thead><tbody>${opHtml}</tbody></table>
+<div class="note">Times are seconds in the world when it first happened (the pick: seconds after the page opened). Average fps: mobile ${OP.m.fps || '–'}, desktop ${OP.d.fps || '–'}.</div>
 <h2>WHERE NEW PLAYERS QUIT (sessions that ended)</h2>
 <table><thead><tr><th>Last stage reached</th><th>Sessions</th><th>%</th><th style="width:40%"></th></tr></thead><tbody>${quitHtml}</tbody></table>
 <h2>INSIDE LYRA'S PROLOGUE FIGHT (stage 3, new players)</h2>

@@ -55,31 +55,64 @@
     try {
       if (ss.get('cr_char') || ss.get('cr_goto')) return;                  // already playing / switching heroes
       let chars = []; try { chars = JSON.parse(ls.get('cr_guest_chars') || '[]'); } catch (e) { chars = []; }
-      const leftovers = chars.filter(c => c.prologue);                      // tab closed before choosing a champion
-      if (leftovers.length) { leftovers.forEach(wipeChar); chars = chars.filter(c => !c.prologue); ls.set('cr_guest_chars', JSON.stringify(chars)); }
-      if (chars.length) return;                                             // returning player: normal hero list
+      // tab closed before choosing a hero (old Lyra prologue, or the loading-screen pick)
+      const leftovers = chars.filter(c => c.prologue || c.fresh);
+      if (leftovers.length) { leftovers.forEach(wipeChar); chars = chars.filter(c => !c.prologue && !c.fresh); ls.set('cr_guest_chars', JSON.stringify(chars)); }
+      if (chars.length) {
+        // returning player: straight back into the world as the hero they played last (its saves are
+        // still the live ones on this device); the in-game Characters button opens the hero list
+        const tokL = ls.get('arpg_player_token');
+        const last = (ls.get('cr_last_mode') || 'guest') === 'guest' && chars.find((c) => c && c.id && ('g_' + c.id) === tokL && c.cls);
+        if (last && !/[?&]heroes\b/.test(location.search)) {
+          ss.set('cr_mode', 'guest');
+          ss.set('cr_char', JSON.stringify({ id: last.id, tok: tokL, name: last.name, cls: last.cls, mode: 'guest', local: true }));
+          window.CR_RESUMED = true;
+        }
+        return;
+      }
       const tok0 = ls.get('arpg_player_token');
       if (tok0 && !/^(char_|g_)/.test(tok0)) {                              // pre-accounts save on this device: let them import it
         for (const cls of ['vanguard', 'ranger', 'arcanist', 'berserker']) if (ls.get(`arpg_mmo_v1_${tok0}_${cls}`)) return;
       }
-      const id = 'lyra-' + (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
-      const name = 'Lyra', cls = 'ranger', now = new Date().toISOString();
-      ls.set('cr_guest_chars', JSON.stringify([{ id, name, cls, level: 1, updated: now, save: {}, prologue: true }]));
+      // the player's own hero from the very first second; the class comes from the loading-screen pick
+      // (index.html, #cr-pick). Not picked yet: the record waits as fresh:true and applyHeroPick fills it in.
+      const id = crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+      const picked = window.CR_PICK_CLS || '';
+      const name = heroName(), cls = picked || 'vanguard', now = new Date().toISOString();
+      const rec = { id, name, cls, level: 1, updated: now, save: {} };
+      if (!picked) rec.fresh = true;
+      ls.set('cr_guest_chars', JSON.stringify([rec]));
       const tok = 'g_' + id;
       ls.set('arpg_player_token', tok);
       ls.set('arpg_hero_name', name);
       ls.set('arpg_story_state', null);
       ls.set('cr_last_mode', 'guest');
       ss.set('cr_mode', 'guest');
-      ss.set('cr_char', JSON.stringify({ id, tok, name, cls, mode: 'guest', local: true, prologue: true }));
+      const play = { id, tok, name, cls, mode: 'guest', local: true, op2: true };
+      if (!picked) play.fresh = true;
+      ss.set('cr_char', JSON.stringify(play));
       window.CR_FIRST_RUN = true;
     } catch (e) { /* storage blocked: the normal flow still works */ }
   };
+  // a ready-made hero name (players can rename later); short, readable, fits a nameplate
+  function heroName() {
+    const A = ['Ash', 'Bran', 'Cael', 'Dara', 'Eryn', 'Fen', 'Gale', 'Hale', 'Isla', 'Jory', 'Kael', 'Lio', 'Mira', 'Nox', 'Orin', 'Pia', 'Quill', 'Rook', 'Sable', 'Tamsin', 'Una', 'Vale', 'Wren', 'Zephyr'];
+    const B = ['', 'a', 'en', 'ric', 'wyn', 'ar', 'is', 'o'];
+    let n = A[Math.floor(Math.random() * A.length)];
+    if (n.length <= 4 && Math.random() < 0.5) n += B[1 + Math.floor(Math.random() * (B.length - 1))];
+    return n;
+  }
+  // the loading-screen pick arrived after the game was created: fill in the waiting hero record
+  // and start that hero's model (the others stay deferred)
+  const CLASSES = ['vanguard', 'ranger', 'arcanist', 'berserker'];
 
   if (typeof ChronoRiftCoOpGame === 'undefined') return;                   // a class declaration, not a window property
   const GP = ChronoRiftCoOpGame.prototype;
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   const isTouch = () => document.body.classList.contains('touch-ui');
+  // the new opening: a hero created from the loading-screen pick (no Lyra prologue, no intro cutscene)
+  const isOp2 = () => !!(window.CR_ACCOUNT && CR_ACCOUNT.playing && CR_ACCOUNT.playing.op2);
+  const mark = (k) => { if (window.CR_TRACK_MARK) { try { window.CR_TRACK_MARK(k); } catch (e) { /* stats only */ } } };
   const KILLS = 4, MISSION = 6;                                   // prologue kills: short, the hero screen is the goal
 
   const CSS = `
@@ -134,6 +167,10 @@
   body.cr-lyra-call #hero-modal .hs-back { display: none !important; }
   /* playing Lyra's prologue: no quests, bounties or rift surges, just the fight */
   body.cr-prologue #story-tracker { visibility: hidden !important; }
+  /* the new opening's first fight: nothing on screen but the hero, the monsters and the controls */
+  body.cr-op-clean #story-tracker, body.cr-op-clean #combat-tip, body.cr-op-clean #epic-call, body.cr-op-clean #dir-moves, body.cr-op-clean #travel-bar,
+  body.cr-op-clean #cr-chest, body.cr-op-clean #cr-trk-pill, body.cr-op-clean #cr-ah-btn, body.cr-op-clean #tut-hint, body.cr-op-clean #tut-pill,
+  body.cr-op-clean #chat-panel, body.cr-op-clean #party-frames { visibility: hidden !important; }
   /* nothing but the champion choice while Lyra's call is on screen */
   body.cr-lyra-call #combat-tip, body.cr-lyra-call #epic-call, body.cr-lyra-call #cr-op-tip, body.cr-lyra-call #cr-op-hints, body.cr-lyra-call #dir-moves, body.cr-lyra-call #hud-top, body.cr-lyra-call #hud-bottom,
   body.cr-lyra-call #chat-panel, body.cr-lyra-call #minimap-wrap, body.cr-lyra-call #ui-quick, body.cr-lyra-call #ui-status, body.cr-lyra-call #ui-avatar,
@@ -323,9 +360,12 @@
     const isCoarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
     if ((!window.CR_FIRST_RUN && !isCoarse) || !this.loader) return loadAll0.apply(this, arguments);
     const L = this.loader, real = L.load.bind(L);
-    const cls = (window.CR_ACCOUNT && CR_ACCOUNT.playing && CR_ACCOUNT.playing.cls) || (this.player && this.player.classId) || 'vanguard';
-    if (window.CR_FIRST_RUN && this.player && this.player.classId !== cls) this.player.classId = cls;
-    const hc = typeof HERO_CLASSES !== 'undefined' ? HERO_CLASSES[cls] : null;
+    const PL = window.CR_ACCOUNT && CR_ACCOUNT.playing;
+    // hero not picked yet: every hero model waits (applyHeroPick starts the chosen one)
+    const waiting = !!(PL && PL.fresh && !window.CR_PICK_CLS);
+    const cls = waiting ? '' : ((PL && PL.cls) || (this.player && this.player.classId) || 'vanguard');
+    if (window.CR_FIRST_RUN && cls && this.player && this.player.classId !== cls) this.player.classId = cls;
+    const hc = cls && typeof HERO_CLASSES !== 'undefined' ? HERO_CLASSES[cls] : null;
     const keepW = new Set(['Arrow', (this.player && this.player.weaponId) || (hc && hc.defaultWeapon) || '', (this.player && this.player.offhandId) || (hc && hc.defaultOffhand) || ''].filter(Boolean));
     const q = this._deferredLoads || (this._deferredLoads = []);
     L.load = function (url) {
@@ -373,6 +413,34 @@
       else this._staggerQueue = null;
     };
     step();
+  };
+
+  // the loading-screen pick (index.html #cr-pick) for a hero created before the tap: the record,
+  // the session and the hero model follow the choice
+  GP.applyHeroPick = function (cls) {
+    if (CLASSES.indexOf(cls) < 0) cls = 'vanguard';
+    const PL = window.CR_ACCOUNT && CR_ACCOUNT.playing;
+    if (PL) {
+      PL.cls = cls; delete PL.fresh;
+      try { ss.set('cr_char', JSON.stringify(PL)); } catch (e) { /* storage blocked */ }
+      try {
+        const list = JSON.parse(ls.get('cr_guest_chars') || '[]');
+        list.forEach((c) => { if (c.id === PL.id) { c.cls = cls; delete c.fresh; } });
+        ls.set('cr_guest_chars', JSON.stringify(list));
+      } catch (e) { /* storage blocked */ }
+    }
+    this._lockedClass = cls;
+    if (this.player) this.player.classId = cls;
+    // start the chosen hero's model and default weapons now (the rest of the world keeps waiting)
+    const hc = typeof HERO_CLASSES !== 'undefined' ? HERO_CLASSES[cls] : null;
+    const want = [new RegExp('heroes/hero_' + cls + '\\.glb')];
+    if (hc && hc.defaultWeapon) want.push(new RegExp('weapons/' + hc.defaultWeapon + '\\.glb'));
+    if (hc && hc.defaultOffhand) want.push(new RegExp('weapons/' + hc.defaultOffhand + '\\.glb'));
+    const q = this._deferredLoads || [];
+    for (let i = q.length - 1; i >= 0; i--) {
+      const u = String(q[i][0]);
+      if (want.some((re) => re.test(u))) { const a = q.splice(i, 1)[0]; try { this.loader.load.apply(this.loader, a); } catch (e) { /* load error is logged by the loader */ } }
+    }
   };
 
   // hero models only (the hero-select previews), one every 700 ms or all at once
@@ -514,13 +582,18 @@
       this.scene.add(g);
       // during the fight only the hero models download (one at a time, for the hero screen); the rest of
       // the world waits until that screen opens, so the fight itself stays smooth on phones
-      setTimeout(() => this.releaseHeroLoads && this.releaseHeroLoads(false), 3000);
+      // (the new opening has no hero screen: only the scenery comes in; other heroes wait for the hunt)
+      if (isOp2()) setTimeout(() => { if (this._startDeferredEnvModels) this._startDeferredEnvModels(); }, 3000);
+      else setTimeout(() => this.releaseHeroLoads && this.releaseHeroLoads(false), 3000);
 
       this._op = { t: 0, kills: 0, wave: 1, mobs: [], g, ring, light, C, P, vfxT: 0, done: false, mv: 0, atk: 0, tap: 0, assist: 0, idle: 0, rt: 0, last: performance.now() };
       this._opStat = this._op;                                              // kept after the fight for the stats beacon (mmo_track.js)
+      // the new opening (own hero from the first second): softer first wave so the first kill lands in seconds
+      this._op.v2 = isOp2();
+      if (this._op.v2) { const st = this.openingState(); if (st) st.v2 = true; ensureUi(); document.body.classList.add('cr-op-clean'); }
       // wave 1: three right in front of the hero
-      this.prologueWave([['meadow_slime', 1], ['field_rat', 1], ['meadow_slime', 1]], 2.4);
-      banner('HOLD THE RIFT BREACH', `0 / ${KILLS} defeated`, 0);
+      this.prologueWave([['meadow_slime', 1], ['field_rat', 1], ['meadow_slime', 1]], this._op.v2 ? 1.3 : 2.4);
+      banner(this._op.v2 ? 'RIFT SPAWNS! DEFEAT THEM' : 'HOLD THE RIFT BREACH', `0 / ${KILLS} defeated`, 0);
       if (!isTouch()) {
         hints([{ k: 'move', html: '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move' }, { k: 'attack', html: '<kbd>Click</kbd> / <kbd>1</kbd> Attack · <kbd>2</kbd> Skill' }]);
         setTimeout(() => clearHint('move'), 12000);
@@ -645,11 +718,57 @@
       if (this.spawnVFXFlipbook) this.spawnVFXFlipbook('vortex', O.C, 5, 0.8, 0x9a6bff);
     },
 
+    // new opening, ~15 s in: a Rare weapon in a light beam, equipped on the spot, power jumps
+    opFirstLoot() {
+      const O = this._op; if (!O || O.loot) return;
+      O.loot = true;
+      const p = this.player;
+      try {
+        const it = this.generateItem({ ilvl: Math.max(2, p.level || 1), rarity: 'rare', slot: 'weapon', cls: p.classId });
+        it.req = 1;
+        if (this.vfxPillar) this.vfxPillar(p.pos.clone(), 10, 1.2, 0x4aa8ff, 0xffffff, 0);
+        else if (this.spawnVFXFlipbook) this.spawnVFXFlipbook('eldenring', p.pos, 4, 0.6, 0x4aa8ff);
+        if (this.audio && this.audio.playUI) this.audio.playUI('loot');
+        this.pickupItem(it);
+        const gain = this.opAutoEquip(it);
+        banner('RARE LOOT!', gain ? `${it.name || 'Rare weapon'} equipped · Power +${gain} ▲` : `${it.name || 'Rare weapon'}`, O.kills / KILLS, 'gold pop');
+        mark('tl');
+        setTimeout(() => { if (this._op === O && !O.done) banner('RIFT SPAWNS! DEFEAT THEM', `${O.kills} / ${KILLS} defeated`, O.kills / KILLS); }, 2400);
+      } catch (e) { /* bag not ready */ }
+    },
+
+    // new opening: the breach is held, the hunt carries on right here (no cutscene, no trip to town)
+    opHuntHere() {
+      const st = this.openingState(); if (!st) return;
+      document.body.classList.remove('cr-op-clean');
+      st.stage = 3; st.kills = 0; st.v2 = true;
+      if (this.storyState) {
+        this.storyState.seen.add('ch1'); this.storyState.activeChapter = 'ch1';
+        this.saveStoryState && this.saveStoryState(); this.updateStoryTrackerUI && this.updateStoryTrackerUI();
+      }
+      this.saveMMOState && this.saveMMOState();
+      this.spawnHuntPack(4, true);
+      this.placeMissionBeacon();
+      this.updateMissionBanner(true);
+      tip(isTouch() ? 'More monsters ahead: follow the gold beacon' : 'More monsters ahead: follow the gold beacon  ·  [Shift] sprint', 6);
+      // the rest of the world streams in now, staggered (the first fight is over)
+      this.releaseDeferredLoads && this.releaseDeferredLoads(false);
+    },
+
     finishPrologue() {
       const O = this._op; if (!O || O.done) return;
       O.done = true; hideSkip();
       if (this._opLyra) { this.lyraTurn(); return; }
       const p = this.player;
+      if (O.v2) {
+        if (!O.loot) this.opFirstLoot();
+        banner('BREACH HELD!', 'Chapter I · The Shattered Dawn', 1, 'gold done pop');
+        clearHint('move'); clearHint('attack');
+        O.mobs.forEach(m => { if (!m.dead) { const i = this.monsters.indexOf(m); if (i >= 0) this.removeMob(m, i); } });
+        const st = this.openingState(); st.stage = 2; this.saveMMOState && this.saveMMOState();
+        setTimeout(() => { this.scene.remove(O.g); if (this._op === O) this._op = null; this.opHuntHere(); }, 1600);
+        return;
+      }
       banner('BREACH HELD!', 'The rift is collapsing…', 1, 'gold done pop');
       clearHint('move'); clearHint('attack');
       // first loot: a Rare weapon for this class, straight into the bag
@@ -863,6 +982,7 @@
     finishAlpha() {
       const st = this.openingState(); if (st.stage !== 5) return;
       st.stage = 6; this.saveMMOState && this.saveMMOState();
+      mark('ta');
       const p = this.player, at = this._opAlpha ? this._opAlpha.pos.clone() : p.pos.clone();
       this._opAlpha = null;
       this.clearOpBeacon();
@@ -895,7 +1015,8 @@
       const d = Math.round(Math.hypot(B.target.x - p.pos.x, B.target.z - p.pos.z));
       const runHint = isTouch() ? (this._autoRun ? ' · Running… (tap stop)' : ' · Tap to Auto-Run') : '';
       const cls = 'gold' + (fresh ? ' pop' : '') + (isTouch() ? (' runnable' + (this._autoRun ? ' running' : '')) : '');
-      banner('REPORT TO LYRA', `Rift Gate · ${d} m${runHint}`, 0, cls);
+      const st = this.openingState();
+      banner(st && st.v2 && !st.met ? 'RETURN TO TOWN' : 'REPORT TO LYRA', `${st && st.v2 && !st.met ? 'Lyra waits at the Rift Gate' : 'Rift Gate'} · ${d} m${runHint}`, 0, cls);
     },
 
     finishReturn() {
@@ -903,7 +1024,12 @@
       st.stage = 7; this.saveMMOState && this.saveMMOState();
       this.clearOpBeacon();
       if (this._autoRun && this.stopAutoRun) this.stopAutoRun();
-      voiced(this, 'town_lyra_2', LYRA[0], LYRA[1], 'An Alpha, this close to the walls… The breach is spreading. Find Warden Elric. He\'ll need every blade. I\'ll hold the gate.', 8);
+      if (st.v2 && !st.met) {
+        // new opening: the first time this hero meets Lyra, she greets them before the briefing
+        st.met = true; this.saveMMOState && this.saveMMOState();
+        talk(LYRA[0], LYRA[1], `You held the breach and felled an Alpha on your own? I'm Lyra, keeper of this gate. The rift chose well, ${this.player.name || 'hero'}.`, 5.5);
+        setTimeout(() => voiced(this, 'town_lyra_2', LYRA[0], LYRA[1], 'An Alpha, this close to the walls… The breach is spreading. Find Warden Elric. He\'ll need every blade. I\'ll hold the gate.', 8), 5600);
+      } else voiced(this, 'town_lyra_2', LYRA[0], LYRA[1], 'An Alpha, this close to the walls… The breach is spreading. Find Warden Elric. He\'ll need every blade. I\'ll hold the gate.', 8);
       banner('NEW QUESTS UNLOCKED', 'Warden Elric is waiting beside the gate', 1, 'gold done pop');
       tip('Talk to Warden Elric (❗) for your next quests · [U] Rift Cache: 1 free pull', 9);
       // cliffhanger: the Meadows' tyrant, then Lyra's daily supply cache (day 1 of the login track)
@@ -932,13 +1058,15 @@
       const O = this._op;
       if (O && mob && mob._prologue && !O.done) {
         O.kills++;
+        if (O.kills === 1) mark('tk');
         if (O.kills >= KILLS) { banner('HOLD THE RIFT BREACH', `${O.kills} / ${KILLS} defeated`, 1, 'gold pop'); this.finishPrologue(); }
         else if (O.wave === 1 && O.kills >= 2) {                            // no lull: wave 2 comes while wave 1 is still up
           O.wave = 2;
           banner('MORE ARE COMING THROUGH!', `${O.kills} / ${KILLS} defeated`, O.kills / KILLS, 'pop');
           if (this._opLyra) voiced(this, 'pro_lyra_1', LYRA[0], LYRA[1], 'More of them! They\'re pouring through!', 3.5);
-          setTimeout(() => { if (this._op === O && !O.done) this.prologueWave([['field_rat', 1], ['cluckbeast', 2]], 2.8); }, 600);
-        } else banner('HOLD THE RIFT BREACH', `${O.kills} / ${KILLS} defeated`, O.kills / KILLS, 'pop');
+          setTimeout(() => { if (this._op === O && !O.done) this.prologueWave([['field_rat', 1], ['cluckbeast', 2]], O.v2 ? 1.8 : 2.8); }, 600);
+          if (O.v2) this.opFirstLoot();                                     // the first loot lands with the second kill
+        } else banner(O.v2 ? 'RIFT SPAWNS! DEFEAT THEM' : 'HOLD THE RIFT BREACH', `${O.kills} / ${KILLS} defeated`, O.kills / KILLS, 'pop');
       } else {
         const st = this.openingState();
         if (st && st.stage === 3 && mob && !mob._prologue && !mob.fromNetwork) {
@@ -979,8 +1107,25 @@
       const before = this.player.level;
       const r = orig.gainXP.apply(this, arguments);
       const asLyra = !!(window.CR_ACCOUNT && CR_ACCOUNT.playing && CR_ACCOUNT.playing.prologue);
-      if (this.player.level > before && before === 1 && !asLyra) this.firstLevelMoment();
+      if (this.player.level > before && before === 1 && !asLyra) {
+        mark('tv');
+        if (isOp2()) this.opLevelMoment(); else this.firstLevelMoment();
+      }
       return r;
+    },
+
+    // new opening: Level 2 without a menu: a big gold flash, then the skill button glows until used
+    opLevelMoment() {
+      caption('LEVEL 2', 'Stronger hero · new skill ready', 2.4);
+      if (this.spawnVFXFlipbook) this.spawnVFXFlipbook('eldenring', this.player.pos, 4, 0.7, 0xffd56b);
+      if (this.haptic) this.haptic([18, 30, 26]);
+      this._skillCoachUntil = performance.now() + 14000;
+      const used = (e) => {
+        if ((e.type === 'keydown' && e.key === '2') || (e.type === 'pointerdown' && e.target && e.target.closest && e.target.closest('#slot-2'))) {
+          this._skillCoachUntil = 0; window.removeEventListener('keydown', used, true); window.removeEventListener('pointerdown', used, true);
+        }
+      };
+      window.addEventListener('keydown', used, true); window.addEventListener('pointerdown', used, true);
     },
 
     // returning hero: what to do right now (next quest / play together), so a visit has a purpose
@@ -1088,7 +1233,9 @@
           // still no attack after 8 s: Lyra fights on her own (the coach stays up) so nobody stands
           // stuck taking hits; the first real tap or hold hands control back
           const near = O.mobs.some((m) => !m.dead && Math.hypot(m.pos.x - p.pos.x, m.pos.z - p.pos.z) < 9);
-          const want = O.t > 8 && !O.atk && !O.tap && near;
+          // new opening: phones attack on their own almost at once (the first kill within seconds);
+          // the player's own taps still take over
+          const want = O.t > (O.v2 ? 1.2 : 8) && !O.atk && !O.tap && near;
           if (want) { O.assist = 1; this._opAssisting = true; this._touchAttack = true; this.mouseDownLeft = true; }
           else if (this._opAssisting) { this._opAssisting = false; if (!O.atk && !O.tap) { this._touchAttack = false; this.mouseDownLeft = false; } }
         }

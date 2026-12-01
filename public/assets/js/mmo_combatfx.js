@@ -414,7 +414,7 @@
         const crit = !!m[2];
         glow = el ? el.css : (crit ? '#ffb030' : '#ffffff');
         textCol = crit ? (el ? el.text : '#ffe08a') : (el ? el.text : '#ffffff');
-        sz = (crit ? 25 : 17) * (ctx.reaction ? 1.15 : 1);
+        sz = (crit ? 31 : 20) * (ctx.reaction ? 1.15 : 1);                 // big and readable, crits bigger still
         html = m[1] + (crit ? '<span style="font-size:0.6em"> ✦</span>' : '');
         if (ctx.reaction) html = `<small style="color:${ctx.reaction.css}">${ctx.reaction.label}</small>` + html;
         life = crit ? 1.15 : 0.95;
@@ -437,7 +437,7 @@
       p.wy = (worldPos.y || 0) + 1.9 + (this.terrainVisualHeight ? this.terrainVisualHeight(worldPos.x, worldPos.z) : 0);
       p.dx = (Math.random() - 0.5) * 44;
       p.ox = (Math.random() - 0.5) * 22;
-      p.size = sz * (isTouch ? 0.9 : 1);
+      p.size = sz;
       const e = p.el;
       e.innerHTML = html;
       e.style.fontSize = p.size + 'px';

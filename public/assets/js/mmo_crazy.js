@@ -208,7 +208,8 @@
   function isBootReady() {
     const b = document.body && document.body.classList;
     const g = window.game;
-    return !!(b && (b.contains('cr-booted') || b.contains('cr-title-on') || b.contains('cr-acct-on'))) || !!(g && g.isInWorld);
+    // cr-pick-ready: loaded and waiting on the loading-screen hero pick (a menu, not loading)
+    return !!(b && (b.contains('cr-booted') || b.contains('cr-title-on') || b.contains('cr-acct-on') || b.contains('cr-pick-ready'))) || !!(g && g.isInWorld);
   }
   function watchBootReady() {
     if (loadingDone || !S.ready) return;

@@ -8,6 +8,8 @@
  *  • Heavy finishers freeze the frame for 55 ms (on top of the existing kill
  *    juice), and heavy hits give a small directional camera kick from the
  *    target, throttled so multi-hit skills never feel sluggish.
+ *  • Every kill freezes for 35 ms with a small shake, and bursts in a bright flash
+ *    (heavier for heavy finishers and elites); skipped below 20 fps.
  *  • Pack density lives in world_core.js (camps of 6–9 in the open zones).
  * ============================================================================= */
 (function () {
@@ -27,9 +29,21 @@
         this._feelKickAt = now;
         this.cameraKick(mob.pos, mob.dead ? 0.7 : 0.4);
       }
+      const cheap = !!(window.CR_FPS && CR_FPS.now < 20);
       if (mob.dead && isHeavy && this.triggerImpact && now - (this._feelStopAt || 0) > 160) {
         this._feelStopAt = now;
         this.triggerImpact(0.45, 0.055);
+      } else if (mob.dead && this.triggerImpact && now - (this._feelStopAt || 0) > 160) {
+        // every kill lands with a short freeze and a small shake (only the local view; the co-op
+        // simulation and the network keep their own clock)
+        this._feelStopAt = now;
+        this.triggerImpact(0.3, cheap ? 0 : 0.035);
+      }
+      // the kill pops: a bright burst where the monster stood (throttled; skipped on slow devices)
+      if (mob.dead && !mob.isBoss && !cheap && this.spawnVFXFlipbook && now - (this._feelBurstAt || 0) > 90) {
+        this._feelBurstAt = now;
+        const big = isHeavy || mob.isElite;
+        try { this.spawnVFXFlipbook('bighit', mob.pos, big ? 3.2 : 2.3, big ? 0.42 : 0.34, big ? 0xffd56b : 0xfff1c9); } catch (e) { /* effect sheet not loaded yet */ }
       }
       return r;
     },

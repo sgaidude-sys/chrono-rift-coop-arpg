@@ -218,6 +218,18 @@
         this.startOrResumeGame();
         setTimeout(() => document.body.classList.add('cr-booted'), 600);
       };
+      // a brand-new hero waits for the loading-screen pick (index.html #cr-pick, mmo_prologue.js)
+      if (c.fresh && window.CR_PICKED) {
+        document.body.classList.add('cr-pick-ready');
+        if (msg) msg.textContent = window.CR_PICK_CLS ? 'Entering Ashenvale…' : 'Ready! Tap a hero to start';
+        window.CR_PICKED.then((cls) => {
+          if (this.applyHeroPick) this.applyHeroPick(cls);
+          this._lockedClass = c.cls;
+          if (msg) msg.textContent = 'Entering Ashenvale…';
+          setTimeout(go, 200);
+        });
+        return;
+      }
       setTimeout(go, 200);
     },
 

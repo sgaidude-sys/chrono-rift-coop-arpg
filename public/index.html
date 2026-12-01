@@ -39,11 +39,14 @@
       ? ['models/animations_arpg.glb', 'models/monsters/qm/blob_greenblob.glb?v=2', 'models/monsters/qm/basic_rat.glb?v=2', 'models/monsters/qm/blob_chicken.glb?v=2']
       : ['models/animations_arpg.glb', 'models/env/oak.glb', 'models/env/pines.glb', 'models/env/rocks.glb', 'models/env/bush.glb',
         'models/monsters/qm/blob_greenblob.glb?v=2', 'models/monsters/qm/basic_rat.glb?v=2', 'models/monsters/qm/blob_chicken.glb?v=2'];
-    if (first) list.push('models/heroes/hero_ranger.glb');            // the prologue is played as Lyra (Ranger)
+    // a brand-new portal player picks a hero on the loading screen: that hero's model downloads the moment they tap
+    window.CR_FIRST = first && !!window.CR_OFFLINE;
     // kept in memory and handed to the model loader (gltf_dequant.js), so nothing downloads twice
     var P = window.CR_PREFETCH = {};
-    list.forEach(function (u) { try { var abs = new URL(A + u, location.href).href;
-      P[abs] = fetch(abs, { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw r.status; return r.arrayBuffer(); }).catch(function () { return null; }); } catch (e) { /* old browser */ } });
+    function pre(u) { try { var abs = new URL(A + u, location.href).href; if (P[abs]) return;
+      P[abs] = fetch(abs, { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw r.status; return r.arrayBuffer(); }).catch(function () { return null; }); } catch (e) { /* old browser */ } }
+    list.forEach(pre);
+    window.CR_PREFETCH_HERO = function (cls) { if (/^(vanguard|ranger|arcanist|berserker)$/.test(cls)) pre('models/heroes/hero_' + cls + '.glb'); };
   })();</script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>CHRONO-RIFT: Chronicles of Ashenvale — 3D Co-Op ARPG</title>
@@ -1220,11 +1223,76 @@
     #cr-boot .bar i { display: block; height: 100%; width: 40%; background: linear-gradient(90deg, transparent, #D4AF37, #fff3c4, #D4AF37, transparent); animation: crBoot 1.4s ease-in-out infinite; }
     #cr-boot .m { margin-top: 14px; font: 500 11px 'Plus Jakarta Sans', 'Inter', sans-serif; letter-spacing: .18em; color: rgba(245,242,235,.55); }
     @keyframes crBoot { from { transform: translateX(-110%); } to { transform: translateX(260%); } }
+    /* first visit: pick a hero while the game loads (the pick costs no time, the download runs behind it) */
+    #cr-pick { display: none; margin-top: 22px; }
+    body.cr-picking #cr-pick { display: block; }
+    body.cr-picking #cr-boot .t { font-size: clamp(22px, 4.4vw, 44px); }
+    body.cr-picking #cr-boot .s { margin-top: 6px; }
+    #cr-pick .pt { font: 800 13px 'Plus Jakarta Sans', 'Inter', sans-serif; letter-spacing: .2em; color: #ffd56b; text-transform: uppercase; }
+    #cr-pick .cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; width: min(760px, 92vw); margin: 14px auto 0; }
+    #cr-pick button { all: unset; box-sizing: border-box; cursor: pointer; padding: 16px 8px 14px; border-radius: 14px; text-align: center; color: #F5F2EB;
+      background: rgba(255,255,255,.05); border: 2px solid rgba(255,255,255,.16); transition: transform .15s, border-color .15s, background .15s; -webkit-tap-highlight-color: transparent; }
+    #cr-pick button:hover, #cr-pick button:focus-visible { border-color: var(--c); background: rgba(255,255,255,.09); transform: translateY(-2px); }
+    #cr-pick button:active { transform: scale(.97); }
+    #cr-pick .ic { width: 54px; height: 54px; margin: 0 auto 8px; border-radius: 50%; display: grid; place-items: center; font-size: 28px; background: rgba(0,0,0,.35); border: 2px solid var(--c); }
+    #cr-pick .ic .cri { width: 30px; height: 30px; }
+    #cr-pick .n { font: 900 15px 'Cinzel', Georgia, serif; letter-spacing: .06em; color: var(--c); }
+    #cr-pick .r { font: 600 11.5px 'Plus Jakarta Sans', 'Inter', sans-serif; color: rgba(245,242,235,.72); margin-top: 4px; line-height: 1.35; }
+    #cr-pick .k { display: inline-block; margin-top: 8px; font: 700 10px 'JetBrains Mono', monospace; color: rgba(245,242,235,.45); border: 1px solid rgba(245,242,235,.25); border-radius: 4px; padding: 0 5px; }
+    body.touch-ui #cr-pick .k, #cr-pick.coarse .k { display: none; }
+    #cr-pick.done button { pointer-events: none; opacity: .35; }
+    #cr-pick.done button.on { opacity: 1; border-color: var(--c); background: rgba(255,255,255,.1); transform: scale(1.04); }
+    body.cr-picking #cr-boot .bar { margin-top: 18px; }
+    @media (max-width: 640px) and (orientation: portrait) { #cr-pick .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } }
+    @media (max-height: 460px) {
+      body.cr-picking #cr-boot .s { display: none; }
+      #cr-pick { margin-top: 10px; }
+      #cr-pick .cards { margin-top: 8px; gap: 8px; }
+      #cr-pick button { padding: 9px 6px 8px; }
+      #cr-pick .ic { width: 40px; height: 40px; font-size: 21px; margin-bottom: 5px; }
+      #cr-pick .n { font-size: 13px; }
+      #cr-pick .r { font-size: 10.5px; }
+      body.cr-picking #cr-boot .bar { margin-top: 10px; }
+      body.cr-picking #cr-boot .m { margin-top: 8px; }
+    }
   </style>
 </head>
 <body>
-  <div id="cr-boot"><div class="w"><div class="t">CHRONO-RIFT</div><div class="s">CHRONICLES OF ASHENVALE</div><div class="bar"><i></i></div><div class="m" id="cr-boot-msg">Loading the realm…</div></div></div>
-  <script>setTimeout(function () { document.body.classList.add('cr-booted'); }, 20000);</script>
+  <div id="cr-boot"><div class="w"><div class="t">CHRONO-RIFT</div><div class="s">CHRONICLES OF ASHENVALE</div>
+    <div id="cr-pick"><div class="pt">Choose your hero</div><div class="cards">
+      <button type="button" data-c="vanguard" style="--c:#f3c86b"><div class="ic">🛡</div><div class="n">Vanguard</div><div class="r">Sword and shield<br>Tough, up close</div><span class="k">1</span></button>
+      <button type="button" data-c="ranger" style="--c:#7fe0a0"><div class="ic">🏹</div><div class="n">Ranger</div><div class="r">Bow<br>Fast, from range</div><span class="k">2</span></button>
+      <button type="button" data-c="arcanist" style="--c:#c4a3ff"><div class="ic">🔮</div><div class="n">Arcanist</div><div class="r">Magic<br>Hits whole groups</div><span class="k">3</span></button>
+      <button type="button" data-c="berserker" style="--c:#ff8a6b"><div class="ic">🪓</div><div class="n">Berserker</div><div class="r">Great axe<br>Huge damage</div><span class="k">4</span></button>
+    </div></div>
+    <div class="bar"><i></i></div><div class="m" id="cr-boot-msg">Loading the realm…</div></div></div>
+  <script>(function () {
+    // a brand-new player on the portal build picks a hero here, while the game loads (mmo_prologue.js
+    // creates the hero; mmo_account.js waits for the pick before entering the world)
+    var B = document.body, root = document.getElementById('cr-pick');
+    var done; window.CR_PICKED = new Promise(function (r) { done = r; });
+    if (window.CR_FIRST) {
+      window.CR_PICKING = true; B.classList.add('cr-picking');
+      if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) root.classList.add('coarse');
+      window.crMark && crMark('pick_shown');
+      var pick = function (cls) {
+        if (window.CR_PICK_CLS) return;
+        window.CR_PICK_CLS = cls; window.CR_PICK_MS = Math.round(performance.now());
+        window.crMark && crMark('picked');
+        root.classList.add('done');
+        var b = root.querySelector('[data-c="' + cls + '"]'); if (b) b.classList.add('on');
+        var m = document.getElementById('cr-boot-msg'); if (m) m.textContent = 'Entering Ashenvale…';
+        if (window.CR_PREFETCH_HERO) window.CR_PREFETCH_HERO(cls);
+        window.removeEventListener('keydown', key, true);
+        done(cls);
+      };
+      var key = function (e) { var i = ['1', '2', '3', '4'].indexOf(e.key); if (i >= 0) { e.preventDefault(); pick(['vanguard', 'ranger', 'arcanist', 'berserker'][i]); } };
+      root.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-c]'); if (b) pick(b.dataset.c); });
+      window.addEventListener('keydown', key, true);
+    }
+    // safety net: never keep the splash up for good (a hero still to pick keeps it)
+    (function boot() { setTimeout(function () { if (window.CR_PICKING && !window.CR_PICK_CLS) return boot(); B.classList.add('cr-booted'); }, 20000); })();
+  })();</script>
   <canvas id="game-canvas"></canvas>
   <div id="screen-fx"></div>
   <div id="floating-combat-text"></div>
@@ -9994,10 +10062,10 @@
   <script src="assets/js/mmo_props.js?v=5"></script>
   <script src="assets/js/mmo_water.js?v=3"></script>
   <script src="assets/js/mmo_music.js?v=1"></script>
-  <script src="assets/js/mmo_combatfx.js?v=5"></script>
+  <script src="assets/js/mmo_combatfx.js?v=6"></script>
   <script src="assets/js/mmo_grounding.js?v=4"></script>
   <script src="assets/js/mmo_anime.js?v=5"></script>
-  <script src="assets/js/mmo_polish.js?v=10"></script>
+  <script src="assets/js/mmo_polish.js?v=11"></script>
   <script src="assets/js/mmo_realism.js?v=1"></script>
   <script src="assets/js/mmo_hud.js?v=5"></script>
   <script src="assets/js/mmo_combat.js?v=7"></script>
@@ -10020,7 +10088,7 @@
   <script src="assets/js/mmo_moves.js?v=4"></script>
   <script src="assets/js/mmo_kits.js?v=1"></script>
   <script src="assets/js/mmo_overdrive.js?v=1"></script>
-  <script src="assets/js/mmo_feel.js?v=1"></script>
+  <script src="assets/js/mmo_feel.js?v=2"></script>
   <script src="assets/js/mmo_mobilehud.js?v=6"></script>
   <script src="assets/js/mmo_net.js?v=13"></script>
   <script src="assets/js/mmo_netbatch.js?v=6"></script>
@@ -10031,16 +10099,19 @@
   <script src="assets/js/mmo_flair.js?v=10"></script>
   <script src="assets/js/mmo_gacha.js?v=4"></script>
   <script src="assets/js/mmo_inkcine.js?v=6"></script>
-  <script src="assets/js/mmo_account.js?v=3"></script>
+  <script src="assets/js/mmo_account.js?v=4"></script>
   <script src="assets/js/mmo_heroselect.js?v=5"></script>
   <script src="assets/js/mmo_offline.js?v=2"></script>
   <script src="assets/js/mmo_daily.js?v=1"></script>
-  <script src="assets/js/mmo_prologue.js?v=16"></script>
+  <script src="assets/js/mmo_prologue.js?v=19"></script>
   <script src="assets/js/mmo_friends.js?v=10"></script>
   <script src="assets/js/mmo_engage.js?v=1"></script>
   <script src="assets/js/mmo_sets.js?v=2"></script>
   <script src="assets/js/mmo_paragon.js?v=1"></script>
-  <script src="assets/js/mmo_track.js?v=8"></script>
-  <script src="assets/js/mmo_crazy.js?v=5"></script>
+  <script src="assets/js/mmo_wander.js?v=1"></script>
+  <script src="assets/js/mmo_fame.js?v=1"></script>
+  <script src="assets/js/mmo_return.js?v=1"></script>
+  <script src="assets/js/mmo_track.js?v=9"></script>
+  <script src="assets/js/mmo_crazy.js?v=6"></script>
 </body>
 </html>
