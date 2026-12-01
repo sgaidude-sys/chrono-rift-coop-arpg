@@ -106,7 +106,7 @@ export async function dashboard(req, env, lobbyStats) {
         SUM(en & 4 > 0) AS c3, SUM(en & 4 > 0 AND play >= 600) AS c3_t, SUM(en & 8 > 0) AS ah, SUM(en & 8 > 0 AND play >= 600) AS ah_t,
         SUM(en & 8 = 0 AND stage >= 2) AS noah, SUM(en & 8 = 0 AND stage >= 2 AND play >= 600) AS noah_t,
         SUM(en & 16 > 0) AS cp, SUM(en & 16 > 0 AND play >= 600) AS cp_t, SUM(en & 32 > 0) AS s3, SUM(en & 32 > 0 AND play >= 600) AS s3_t,
-        SUM(en & 64 > 0) AS s4, SUM(en & 64 > 0 AND play >= 600) AS s4_t
+        SUM(en & 64 > 0) AS s4, SUM(en & 64 > 0 AND play >= 600) AS s4_t, SUM(en & 128 > 0) AS sp, SUM(en & 128 > 0 AND play >= 600) AS sp_t
         FROM sessions WHERE ${inDays} AND en IS NOT NULL${hostFilter} GROUP BY dev`, ...days)
   ]);
   const T = totals.results[0] || {};
@@ -147,7 +147,7 @@ export async function dashboard(req, env, lobbyStats) {
   const huntHtml = HUNT.map(([k, label]) => `<tr><th>${label}</th>${['m', 'd'].map((dv) => `<td>${hv(H[dv], k)}</td><td class="p">${k === 'n' ? '' : pct(hv(H[dv], k), hv(H[dv], 'n'))}</td>`).join('')}</tr>`).join('');
   const E = { m: {}, d: {} }; engRows.results.forEach((r) => { E[r.dev === 'm' ? 'm' : 'd'] = r; });
   const ENGR = [['n', 'Sessions (this build)'], ['c1', 'Opened chest 1 (3 min)'], ['c2', 'Opened chest 2 (6 min)'], ['c3', 'Opened chest 3 (10 min)'],
-    ['s3', 'Unlocked skill 3 (new heroes)'], ['s4', 'Unlocked skill 4 (new heroes)'], ['ah', 'Used Auto-Hunt'], ['noah', 'Did not use Auto-Hunt (in the world)'], ['cp', 'Got the companion (~9 min)']];
+    ['s3', 'Unlocked skill 3 (new heroes)'], ['s4', 'Unlocked skill 4 (new heroes)'], ['ah', 'Used Auto-Hunt'], ['noah', 'Did not use Auto-Hunt (in the world)'], ['cp', 'Got the companion (~9 min)'], ['sp', 'Found an armor set piece']];
   const engHtml = ENGR.map(([k, label]) => `<tr><th>${label}</th>${['m', 'd'].map((dv) => { const r = E[dv]; const v = r[k] || 0, t = r[k + '_t'] || 0;
     return `<td>${v}</td><td class="p">${k === 'n' ? '' : pct(v, r.n || 0)}</td><td class="p">${pct(t, v)}</td>`; }).join('')}</tr>`).join('');
   const L = lobbyStats || {};

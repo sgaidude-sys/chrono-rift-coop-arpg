@@ -1,0 +1,559 @@
+/* =============================================================================
+ * Chrono-Rift — armor sets & the level reward track (reasons to play 30+ minutes and come back)
+ *
+ *  • ZONE ARMOR SETS: every zone has its own 5-piece set (head, chest, hands, legs, feet).
+ *    Pieces drop from that zone's elites (12%), bosses (45%) and world bosses (always); the first
+ *    elite of a zone always drops one, and 8 elite/boss kills without a piece guarantee the next.
+ *    A missing piece is preferred, so a set fills up. Bonuses: 2 pieces = themed stats,
+ *    4 pieces = a set burst (every 8th hit blasts everything around the hero), 5 pieces = +10%
+ *    power and max HP and an aura. Set pieces take the set's colour on the hero.
+ *    Collection per hero in mmoState.setLog { setId: [slots found] } and mmoState.setPity.
+ *  • LEVEL REWARD TRACK: every level up gives something (gold + a potion), milestones give gear,
+ *    free Rift pulls, trails, auras and titles. The next reward is always shown (XP bar on
+ *    desktop, the HUD pill on phones). Heroes above level 2 when this arrived get the
+ *    milestone cosmetics they already passed, once.
+ *  • JOURNEY panel: both lists, opened from the quest tracker, the inventory or the HUD pill.
+ * ============================================================================= */
+(function () {
+  'use strict';
+  if (typeof ChronoRiftCoOpGame === 'undefined') return;
+  const GP = ChronoRiftCoOpGame.prototype;
+  const M = window.MMO;
+  const SLOTS = ['head', 'chest', 'hands', 'legs', 'feet'];
+  const SLOT_ICON = { head: '⛑️', chest: '🛡️', hands: '🧤', legs: '👖', feet: '🥾' };
+  const vitAt = (L) => Math.round(30 * Math.pow(1.08, L - 1));
+
+  // zone -> set (stats of the 2-piece bonus are themed per set)
+  const SETS = [
+    { id: 'dawn', zone: 'meadows', name: 'Dawnwarden', col: 0xffd56b, lv: [1, 6], burst: 'Dawn Flare', b2: (L) => ({ vit: vitAt(6), armorpct: 10 }) },
+    { id: 'thorn', zone: 'whisperwood', name: 'Thornweave', col: 0x5be38b, lv: [6, 12], burst: 'Thorn Burst', b2: () => ({ leech: 2, speed: 6 }) },
+    { id: 'bone', zone: 'catacombs', name: 'Bonewrought', col: 0xd7c8ff, lv: [12, 18], burst: 'Grave Nova', b2: () => ({ crit: 5, critdmg: 15 }) },
+    { id: 'ember', zone: 'badlands', name: 'Emberforged', col: 0xff8a3d, lv: [18, 25], burst: 'Ember Blast', b2: () => ({ power: 8, haste: 5 }) },
+    { id: 'frost', zone: 'frostpeak', name: 'Frostbound', col: 0x8fe3ff, lv: [25, 32], burst: 'Frost Shatter', b2: () => ({ armorpct: 20, vit: vitAt(32) }) },
+    { id: 'star', zone: 'breach', name: 'Starfall', col: 0xb07bff, lv: [32, 39], burst: 'Starfall', b2: () => ({ haste: 10, crit: 5 }) },
+    { id: 'hell', zone: 'infernal', name: 'Hellbrand', col: 0xff4b4b, lv: [39, 46], burst: 'Hellfire Ring', b2: () => ({ power: 12, leech: 3 }) },
+    { id: 'chrono', zone: 'citadel', name: 'Chronoguard', col: 0x4fffd6, lv: [46, 50], burst: 'Time Rupture', b2: () => ({ haste: 12, power: 10, speed: 6 }) }
+  ];
+  const SET = {}; SETS.forEach((s) => { SET[s.id] = s; s.hex = '#' + s.col.toString(16).padStart(6, '0'); });
+  const setOfZone = (zid) => SETS.find((s) => s.zone === zid);
+  const affixLabel = (k, v) => { const a = M.AFFIXES.find((x) => x.id === k); return a ? a.label(v) : `+${v} ${k}`; };
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  // the level reward track: every level gives gold + a potion; these levels give more
+  const MILES = {
+    3: { kind: 'item', rarity: 'rare', slot: 'weapon', label: 'Rare weapon', icon: '⚔️' },
+    5: { kind: 'pull', n: 1, label: 'Free Rift Cache pull', icon: '🌀' },
+    8: { kind: 'item', rarity: 'epic', armor: true, label: 'Epic armor', icon: '🛡️' },
+    10: { kind: 'cos', id: 'tr_verdant', label: 'Verdant Trail', icon: '🍃', extra: { kind: 'item', rarity: 'epic', slot: 'weapon' } },
+    12: { kind: 'pull', n: 2, label: '2 free Rift pulls', icon: '🌀' },
+    15: { kind: 'cos', id: 'au_fireflies', label: 'Firefly Aura', icon: '✨' },
+    18: { kind: 'item', rarity: 'legendary', label: 'Legendary gear', icon: '👑' },
+    20: { kind: 'cos', id: 'ti_walker', label: 'Title: Rift Walker', icon: '🏷️', extra: { kind: 'pull', n: 2 } },
+    25: { kind: 'cos', id: 'au_embers', label: 'Ember Aura', icon: '🔥', extra: { kind: 'item', rarity: 'legendary' } },
+    30: { kind: 'cos', id: 'tr_frost', label: 'Frost Trail', icon: '❄️', extra: { kind: 'pull', n: 3 } },
+    35: { kind: 'cos', id: 'au_snow', label: 'Snowfall Aura', icon: '🌨️', extra: { kind: 'item', rarity: 'legendary' } },
+    40: { kind: 'cos', id: 'au_stardust', label: 'Stardust Aura', icon: '💫', extra: { kind: 'pull', n: 3 } },
+    45: { kind: 'cos', id: 'tr_prism', label: 'Prismatic Trail', icon: '🌈', extra: { kind: 'item', rarity: 'legendary' } },
+    50: { kind: 'cos', id: 'ti_unbroken', label: 'Title: The Unbroken', icon: '👑', extra: { kind: 'cos', id: 'au_voidwisp' } }
+  };
+  const goldAt = (L) => 40 + L * 20;
+  const nextMile = (L) => { for (let l = L + 1; l <= 50; l++) if (MILES[l]) return l; return 0; };
+
+  const CSS = `
+  #cr-journey { position: fixed; inset: 0; z-index: 4300; display: none; align-items: center; justify-content: center; background: rgba(6,8,14,.66); backdrop-filter: blur(3px); }
+  #cr-journey.on { display: flex; }
+  #cr-journey .card { width: min(760px, calc(100vw - 20px)); max-height: calc(100vh - 24px); display: flex; flex-direction: column; border-radius: 18px; color: #F5F2EB;
+    background: linear-gradient(180deg, rgba(28,22,44,.98), rgba(14,14,24,.98)); border: 1px solid rgba(255,213,107,.55); box-shadow: 0 18px 50px rgba(0,0,0,.6);
+    font-family: 'Plus Jakarta Sans', Inter, sans-serif; overflow: hidden; }
+  #cr-journey .hd { display: flex; align-items: center; gap: 8px; padding: 12px 14px 8px; }
+  #cr-journey .hd h3 { margin: 0; flex: 1; font: 900 19px 'Cinzel', serif; letter-spacing: .08em; color: #ffd56b; }
+  #cr-journey .tabs { display: flex; gap: 6px; padding: 0 14px 8px; }
+  #cr-journey button { all: unset; cursor: pointer; touch-action: manipulation; }
+  #cr-journey .tab { padding: 6px 14px; border-radius: 999px; font: 800 12px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .06em; border: 1px solid rgba(255,255,255,.2); color: #cfc6e4; }
+  #cr-journey .tab.on { background: linear-gradient(180deg,#ffe7a3,#ffd56b); color: #1a1406; border-color: transparent; }
+  #cr-journey .x { width: 30px; height: 30px; border-radius: 50%; text-align: center; line-height: 30px; font-weight: 900; border: 1px solid rgba(255,255,255,.25); }
+  #cr-journey .body { overflow-y: auto; padding: 4px 14px 14px; -webkit-overflow-scrolling: touch; }
+  #cr-journey .sets { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 9px; }
+  #cr-journey .set { padding: 9px 11px; border-radius: 12px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.12); }
+  #cr-journey .set.lock { opacity: .55; }
+  #cr-journey .set .n { font: 900 14px 'Cinzel', serif; letter-spacing: .04em; }
+  #cr-journey .set .z { font-size: 10.5px; color: #a9a3b8; margin-bottom: 6px; }
+  #cr-journey .pcs { display: flex; gap: 4px; margin-bottom: 6px; }
+  #cr-journey .pc { width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 15px; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.1); filter: grayscale(1); opacity: .4; }
+  #cr-journey .pc.got { filter: none; opacity: 1; }
+  #cr-journey .pc.eq { box-shadow: 0 0 0 2px currentColor; }
+  #cr-journey .bn { font-size: 11px; line-height: 1.45; color: #8f889e; }
+  #cr-journey .bn.on { color: #5be39b; }
+  #cr-journey .trk { display: flex; flex-direction: column; gap: 5px; }
+  #cr-journey .lv { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 10px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); font-size: 12.5px; }
+  #cr-journey .lv .l { width: 46px; font: 900 12px 'Plus Jakarta Sans', Inter, sans-serif; color: #ffd56b; }
+  #cr-journey .lv .i { width: 24px; text-align: center; font-size: 16px; }
+  #cr-journey .lv .t { flex: 1; }
+  #cr-journey .lv .s { font: 800 11px 'Plus Jakarta Sans', Inter, sans-serif; color: #8f889e; }
+  #cr-journey .lv.got { opacity: .5; }
+  #cr-journey .lv.got .s { color: #5be39b; }
+  #cr-journey .lv.next { border-color: #ffd56b; background: rgba(255,213,107,.12); }
+  #cr-journey .lv.next .s { color: #ffd56b; }
+  #cr-journey .tip { font-size: 11.5px; color: #a9a3b8; margin: 2px 0 10px; }
+  #cr-trk-pill { position: fixed; z-index: 15; display: none; align-items: center; gap: 6px; cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: manipulation;
+    right: calc(8px + env(safe-area-inset-right)); top: calc(110px + env(safe-area-inset-top)); padding: 5px 10px 5px 7px; border-radius: 999px; max-width: 170px;
+    color: #F5F2EB; font: 800 10.5px/1.15 'Plus Jakarta Sans', Inter, sans-serif; background: rgba(14,17,23,.78); border: 1px solid rgba(212,175,55,.5); box-shadow: 0 3px 12px rgba(0,0,0,.4); }
+  #cr-trk-pill .ic { font-size: 16px; display: inline-flex; }
+  #cr-trk-pill .ic .cri { width: 18px; height: 18px; }
+  #cr-trk-pill .sm { display: block; font: 700 9px 'Plus Jakarta Sans', Inter, sans-serif; color: #cbbf9f; letter-spacing: .06em; text-transform: uppercase; }
+  body.touch-ui.cr-trk-ok #cr-trk-pill { display: inline-flex; }
+  body.cr-prologue #cr-trk-pill, body.cr-lyra-call #cr-trk-pill, body.cr-acct-on #cr-trk-pill, body.cr-title-on #cr-trk-pill, body.hs-open #cr-trk-pill, body.epic-cine #cr-trk-pill, body.menu-open #cr-trk-pill { display: none !important; }
+  .cr-set-trk { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(243,200,107,.18); font: 600 11px/1.4 'Plus Jakarta Sans', Inter, sans-serif; color: #e9e4d8; pointer-events: auto; cursor: pointer; }
+  .cr-set-trk b { color: #ffd56b; }
+  .cr-set-tip { margin-top: 6px; padding-top: 5px; border-top: 1px solid rgba(255,255,255,.12); font-size: 11px; line-height: 1.45; }
+  `;
+
+  function ensureUi(g) {
+    if (document.getElementById('cr-sets-css')) return;
+    const st = document.createElement('style'); st.id = 'cr-sets-css'; st.textContent = CSS; document.head.appendChild(st);
+    const j = document.createElement('div'); j.id = 'cr-journey';
+    j.innerHTML = '<div class="card"><div class="hd"><h3>◆ JOURNEY</h3><button class="x" data-a="x">✕</button></div><div class="tabs"><button class="tab" data-tab="sets">Armor Sets</button><button class="tab" data-tab="track">Level Rewards</button></div><div class="body"></div></div>';
+    ['pointerdown', 'touchstart', 'mousedown'].forEach((ev) => j.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }));
+    j.addEventListener('click', (e) => {
+      if (e.target === j) { g.closeJourney(); return; }
+      const t = e.target.closest('[data-tab]'); if (t) { g._jTab = t.dataset.tab; g.renderJourney(); return; }
+      if (e.target.closest('[data-a="x"]')) g.closeJourney();
+    });
+    document.body.appendChild(j);
+    const pill = document.createElement('div'); pill.id = 'cr-trk-pill';
+    pill.innerHTML = '<span class="ic">🎁</span><span><span class="tx"></span><span class="sm"></span></span>';
+    ['pointerdown', 'touchstart', 'mousedown'].forEach((ev) => pill.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }));
+    pill.addEventListener('click', () => g.openJourney('track'));
+    document.body.appendChild(pill);
+  }
+
+  function card(g, html, ms) {
+    document.querySelectorAll('.cr-eng-card').forEach((x) => x.remove());
+    const c = document.createElement('div'); c.className = 'cr-eng-card';
+    c.innerHTML = html + '<div><button type="button" data-a="ok">AWESOME!</button><button type="button" data-a="j" style="background:none;color:#ffd56b;border:1px solid rgba(255,213,107,.6);margin-left:8px">JOURNEY</button></div>';
+    ['pointerdown', 'touchstart', 'mousedown'].forEach((ev) => c.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }));
+    c.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; c.remove(); if (b.dataset.a === 'j') g.openJourney(g._cardTab || 'sets'); });
+    document.body.appendChild(c);
+    if (g.haptic) g.haptic([18, 30, 26]);
+    try { if (g.audio && g.audio.playUI) g.audio.playUI('open'); } catch (e) { /* audio */ }
+    setTimeout(() => { if (c.isConnected) c.remove(); }, ms || 6500);
+  }
+
+  const _c = (typeof THREE !== 'undefined') ? new THREE.Color() : null;
+  const _v = (typeof THREE !== 'undefined') ? new THREE.Vector3() : null;
+  const orig = {};
+  ['recalcPlayerStats', 'rollMobLoot', 'pickupItem', 'itemTooltipHtml', 'equipItem', 'unequipItem', 'applyDamageToMonster', 'gainXP', 'armorScan',
+    'updateMMOWorld', 'updateStoryTrackerUI', 'renderInventoryModal', 'updateHUDAndMinimap'].forEach((k) => { orig[k] = GP[k]; });
+
+  Object.assign(GP, {
+    // ---------------------------------------------------------------------------------------------
+    // sets: counting, bonuses
+    // ---------------------------------------------------------------------------------------------
+    setCounts() {
+      const eq = (this.mmoState && this.mmoState.equip) || {}, n = {};
+      SLOTS.forEach((s) => { const it = eq[s]; if (it && it.set && SET[it.set]) n[it.set] = (n[it.set] || 0) + 1; });
+      return n;
+    },
+
+    recalcPlayerStats(fullHeal) {
+      const r = orig.recalcPlayerStats.apply(this, arguments);
+      const p = this.player; if (!p || !this.mmoState) return r;
+      const n = this.setCounts(), add = {};
+      let full = false;
+      Object.keys(n).forEach((id) => {
+        if (n[id] >= 2) { const b = SET[id].b2(); Object.keys(b).forEach((k) => { add[k] = (add[k] || 0) + b[k]; }); }
+        if (n[id] >= 5) full = true;
+      });
+      const ratio = p.maxHp > 0 ? p.hp / p.maxHp : 1;
+      if (add.vit) p.maxHp += add.vit;
+      if (add.armorpct) p.armor = Math.round(p.armor * (1 + add.armorpct / 100));
+      if (add.power) p.powerPct = (p.powerPct || 0) + add.power;
+      if (add.crit) p.critBonus = (p.critBonus || 0) + add.crit / 100;
+      if (add.critdmg) p.critMult = (p.critMult || 1.65) + add.critdmg / 100;
+      if (add.haste) p.haste = Math.min(0.45, (p.haste || 0) + add.haste / 100);
+      if (add.leech) p.leech = (p.leech || 0) + add.leech / 100;
+      if (add.speed) p.moveBonus = Math.min(0.35, (p.moveBonus || 0) + add.speed / 100);
+      if (full) { p.maxHp = Math.round(p.maxHp * 1.1); p.powerPct = (p.powerPct || 0) + 10; }
+      p.hp = fullHeal ? p.maxHp : Math.max(1, Math.min(p.maxHp, Math.round(ratio * p.maxHp)));
+      this._setCounts = n;
+      return r;
+    },
+
+    // ---------------------------------------------------------------------------------------------
+    // drops
+    // ---------------------------------------------------------------------------------------------
+    makeSetPiece(set, L, slot) {
+      const p = this.player;
+      const it = this.generateItem({ ilvl: Math.max(set.lv[0], Math.min(set.lv[1] + 1, L)), rarity: 'epic', slot, cls: p.classId });
+      it.set = set.id;
+      it.name = `${set.name} ${it.baseName}`;
+      it.value = Math.round((it.value || 50) * 1.5);
+      return it;
+    },
+
+    rollMobLoot(mob) {
+      const r = orig.rollMobLoot.apply(this, arguments);
+      try {
+        const p = this.player, S = this.mmoState;
+        if (!S || !mob || !(mob.isElite || mob.isBoss || mob.isWorldBoss || !mob.isAdd)) return r;
+        if (Math.hypot(p.pos.x - mob.pos.x, p.pos.z - mob.pos.z) > 75) return r;
+        if (window.CR_ACCOUNT && CR_ACCOUNT.playing && CR_ACCOUNT.playing.prologue) return r;
+        const z = this.worldGen && this.currentMMOZone ? this.currentMMOZone() : null;
+        const set = z && setOfZone(z.id); if (!set) return r;
+        const big = mob.isElite || mob.isBoss || mob.isWorldBoss;
+        S.setPity = S.setPity || {}; S.setLog = S.setLog || {};
+        const log = S.setLog[set.id] || [];
+        let drop = mob.isWorldBoss ? true : mob.isBoss ? Math.random() < 0.45 : mob.isElite ? Math.random() < 0.12 : Math.random() < 0.006;
+        if (big) {
+          S.setPity[set.id] = (S.setPity[set.id] || 0) + 1;
+          if (!log.length || S.setPity[set.id] >= 8) drop = true;           // first elite of a zone / bad-luck protection
+        }
+        if (!drop) return r;
+        S.setPity[set.id] = 0;
+        const missing = SLOTS.filter((s) => !log.includes(s));
+        const slot = missing.length && Math.random() < 0.8 ? missing[Math.floor(Math.random() * missing.length)] : SLOTS[Math.floor(Math.random() * 5)];
+        const it = this.makeSetPiece(set, mob.level || p.level || 1, slot);
+        this.spawnItemDrop(mob.pos, it, 0, null);
+        if (this.vfxPillar) this.vfxPillar(mob.pos.clone(), 9, 1.0, set.col, 0xffffff, 0);
+      } catch (e) { /* loot is best effort */ }
+      return r;
+    },
+
+    pickupItem(it) {
+      const ok = orig.pickupItem.apply(this, arguments);
+      if (ok && it && it.set && SET[it.set] && this.mmoState) {
+        const S = this.mmoState; S.setLog = S.setLog || {};
+        const log = S.setLog[it.set] || (S.setLog[it.set] = []);
+        const isNew = !log.includes(it.slot);
+        if (isNew) log.push(it.slot);
+        this.saveMMOState();
+        if (window.CR_ENG) CR_ENG.bits |= 128;
+        const set = SET[it.set];
+        if (isNew) {
+          this._cardTab = 'sets';
+          const done = log.length >= 5;
+          card(this, `<div class="k">${done ? 'SET COMPLETE!' : 'SET PIECE FOUND'}</div><div class="big">${SLOT_ICON[it.slot] || '🛡️'}</div>
+            <div class="h" style="color:${set.hex}">${esc(it.name)}</div><div class="s">${esc(set.name)} collection: <b>${log.length}/5</b></div>
+            <div class="nx">${done ? 'Equip all 5 for the full set bonus and aura!' : log.length < 2 ? '2 pieces: ' + Object.entries(set.b2()).map(([k, v]) => affixLabel(k, v)).join(', ') : log.length < 4 ? `4 pieces: ${set.burst} (blast every 8th hit)` : '5 pieces: +10% power & HP + aura'}</div>`, 7000);
+        }
+      }
+      return ok;
+    },
+
+    // ---------------------------------------------------------------------------------------------
+    // tooltip / equip messages
+    // ---------------------------------------------------------------------------------------------
+    setBonusLines(set, have) {
+      const b2 = Object.entries(set.b2()).map(([k, v]) => affixLabel(k, v)).join(', ');
+      return [[2, b2], [4, `${set.burst}: every 8th hit blasts all enemies around you`], [5, '+10% Power, +10% max HP and a set aura']]
+        .map(([k, t]) => `<div style="color:${have >= k ? '#5be39b' : '#8f889e'}">(${k}) ${esc(t)}</div>`).join('');
+    },
+
+    itemTooltipHtml(it, compare) {
+      let html = orig.itemTooltipHtml.apply(this, arguments);
+      if (it && it.set && SET[it.set]) {
+        const set = SET[it.set], n = (this.setCounts()[set.id] || 0);
+        html += `<div class="cr-set-tip"><div style="color:${set.hex};font-weight:800">◆ ${esc(set.name)} Set (${n}/5 equipped)</div>${this.setBonusLines(set, n)}</div>`;
+      }
+      return html;
+    },
+
+    equipItem(uidStr) {
+      const before = this.setCounts();
+      const r = orig.equipItem.apply(this, arguments);
+      this.setChangeToast(before);
+      return r;
+    },
+
+    unequipItem(slot) {
+      const before = this.setCounts();
+      const r = orig.unequipItem.apply(this, arguments);
+      this.setChangeToast(before);
+      return r;
+    },
+
+    setChangeToast(before) {
+      const after = this.setCounts();
+      Object.keys(after).forEach((id) => {
+        const a = after[id], b = before[id] || 0;
+        if (a > b && (a === 2 || a === 4 || a === 5) && this.showLootToast) {
+          const set = SET[id];
+          this.showLootToast(`◆ ${set.name} (${a}/5): ${a === 2 ? 'set bonus active!' : a === 4 ? set.burst + ' unlocked!' : 'FULL SET! +10% power & HP'}`);
+          if (this.spawnVFXFlipbook && this.player) this.spawnVFXFlipbook('eldenring', this.player.pos, 4, 0.6, set.col);
+        }
+      });
+      if (this._armorSetKey !== undefined) this._armorSetKey = null;   // re-tint
+    },
+
+    // ---------------------------------------------------------------------------------------------
+    // 4-piece burst
+    // ---------------------------------------------------------------------------------------------
+    applyDamageToMonster(mob, baseDmg, isHeavy, attacker, fromNetwork) {
+      const r = orig.applyDamageToMonster.apply(this, arguments);
+      if (this._setBursting || fromNetwork || (attacker && attacker !== this.player) || !mob) return r;
+      const n = this._setCounts; if (!n) return r;
+      let set = null; Object.keys(n).forEach((id) => { if (n[id] >= 4) set = SET[id]; });
+      if (!set) return r;
+      this._setHits = (this._setHits || 0) + 1;
+      if (this._setHits < 8) return r;
+      this._setHits = 0;
+      const p = this.player;
+      const dmg = Math.round(((this.getWeaponStats && this.getWeaponStats().dmg) || 20) * 1.5);
+      this._setBursting = true;
+      try {
+        (this.monsters || []).forEach((m) => {
+          if (m.dead) return;
+          if (Math.hypot(m.pos.x - p.pos.x, m.pos.z - p.pos.z) <= 5) orig.applyDamageToMonster.call(this, m, dmg, true, p, false);
+        });
+      } finally { this._setBursting = false; }
+      if (this.spawnVFXFlipbook) this.spawnVFXFlipbook('explosion', p.pos, 5, 0.5, set.col, true);
+      if (this.vfxSparks && _v) { _v.set(p.pos.x, (p.pos.y || 0) + 0.6, p.pos.z); this.vfxSparks(_v, 14, { cols: [set.col, 0xffffff], speed: [3, 7], life: [0.3, 0.6], grav: -1, width: 0.05 }); }
+      if (this.shakeCamera) this.shakeCamera(0.18, 0.15);
+      if (this.spawnFloatingText) this.spawnFloatingText(p.pos, set.burst.toUpperCase() + '!', set.hex, 15);
+      return r;
+    },
+
+    // ---------------------------------------------------------------------------------------------
+    // set look on the hero: each set piece takes the set colour (after the rarity look)
+    // ---------------------------------------------------------------------------------------------
+    armorScan(ent, F) {
+      if (ent !== this.player || !this.mmoState || !_c) return orig.armorScan.apply(this, arguments);
+      const eq = this.mmoState.equip || {};
+      const n = this._setCounts || {};
+      const key = SLOTS.map((s) => (eq[s] && eq[s].set) || '').join(',');
+      const A0 = ent._armor;
+      if (A0 && A0._sk !== key) A0.key = '';                              // rebuild from the base look
+      const prevParts = A0 && A0.parts;
+      const A = orig.armorScan.apply(this, arguments);
+      if (!A || (A.parts === prevParts && A._sk === key)) return A;
+      A._sk = key;
+      A.parts.forEach((pt) => {
+        const it = eq[SLOTS[pt.sl]];
+        if (!it || !it.set || !SET[it.set] || /Cloak|Cape/i.test(pt.mesh.name)) return;   // cloth keeps its colour
+        const set = SET[it.set], full = (n[it.set] || 0) >= 5;
+        pt.mats.forEach((m) => {
+          m.color.lerp(_c.setHex(set.col), full ? 0.4 : 0.3);
+          if (m.emissive) { m.emissive.setHex(set.col); m.emissiveIntensity = full ? 0.14 : 0.06; }
+        });
+      });
+      return A;
+    },
+
+    setAuraTick(dt) {
+      const n = this._setCounts, p = this.player; if (!n || !p || !this.vfxSparks || !_v || p.dead) return;
+      let set = null; Object.keys(n).forEach((id) => { if (n[id] >= 5) set = SET[id]; });
+      if (!set) return;
+      if (window.CR_FPS && CR_FPS.now < 20) return;                       // slow devices: no extra particles
+      this._setAuraT = (this._setAuraT || 0) - dt;
+      if (this._setAuraT > 0) return;
+      this._setAuraT = 0.22;
+      const a = Math.random() * Math.PI * 2;
+      _v.set(p.pos.x + Math.cos(a) * 0.7, (p.pos.y || 0) + 0.1, p.pos.z + Math.sin(a) * 0.7);
+      this.vfxSparks(_v, 2, { cols: [set.col, 0xffffff], speed: [0.3, 0.9], life: [0.6, 1.0], grav: -2.4, width: 0.045 });
+    },
+
+    // ---------------------------------------------------------------------------------------------
+    // level reward track
+    // ---------------------------------------------------------------------------------------------
+    trackState() {
+      const S = this.mmoState; if (!S) return null;
+      if (!S.track) {
+        const L = (this.player && this.player.level) || 1;
+        S.track = { from: L, got: L > 2 ? 0 : 1 };                          // got = catch-up cosmetics given
+      }
+      return S.track;
+    },
+
+    grantPart(R, L) {
+      const p = this.player;
+      if (!R) return '';
+      if (R.kind === 'pull') {
+        for (let i = 0; i < R.n; i++) { if (this.grantFreeRiftPull) this.grantFreeRiftPull(i ? null : 'Level Reward'); else if (this.sigilAdd) this.sigilAdd(1, 'Level Reward'); }
+        return `+${R.n} free Rift Cache pull${R.n > 1 ? 's' : ''}`;
+      }
+      if (R.kind === 'item') {
+        const slot = R.slot || (R.armor ? SLOTS[Math.floor(Math.random() * 5)] : undefined);
+        const it = this.generateItem({ ilvl: L, rarity: R.rarity, minRarity: R.rarity, slot, cls: p.classId });
+        it.req = Math.min(it.req || 1, L);
+        this.pickupItem(it);
+        return it.name;
+      }
+      if (R.kind === 'cos') {
+        const G = this.gc ? this.gc() : null, C = window.CR_GACHA && CR_GACHA.COS[R.id];
+        if (!G || !C) return '';
+        if (G.own.includes(R.id)) { p.shards = (p.shards || 0) + 20; return `${C.name} (already owned: +20 shards)`; }
+        G.own.push(R.id);
+        if (!G[C.kind]) G[C.kind] = R.id;                                   // wear it if that slot is empty
+        if (this.broadcastPlayerState) this.broadcastPlayerState(false);
+        return `${C.name} unlocked`;
+      }
+      return '';
+    },
+
+    trackReward(L) {
+      const p = this.player;
+      const g = goldAt(L); p.gold += g; p.potions = (p.potions || 0) + 1;
+      const pc = document.getElementById('potion-count'); if (pc) pc.textContent = p.potions;
+      const R = MILES[L];
+      let lines = [`+${g} gold · +1 potion`];
+      if (R) {
+        try { const a = this.grantPart(R, L); if (a) lines.unshift(a); if (R.extra) { const b = this.grantPart(R.extra, L); if (b) lines.push(b); } } catch (e) { /* bag full */ }
+      }
+      if (this.saveMMOState) this.saveMMOState();
+      const nl = nextMile(L);
+      if (R && L > 2) {
+        this._cardTab = 'track';
+        card(this, `<div class="k">LEVEL ${L} REWARD</div><div class="big">${R.icon}</div><div class="h">${esc(R.label)}</div>
+          <div class="s">${lines.map(esc).join('<br>')}</div><div class="nx">${nl ? `Next: Level ${nl} · ${esc(MILES[nl].label)}` : 'All level rewards earned!'}</div>`, 7000);
+      } else if (this.showLootToast && L > 2) {
+        this.showLootToast(`🎁 Level ${L} reward: ${lines.join(' · ')}${nl ? ` · Next big reward at Lv ${nl}: ${MILES[nl].label}` : ''}`);
+      }
+    },
+
+    // heroes already past milestones when the track arrived: their cosmetics, once
+    trackCatchUp() {
+      const T = this.trackState(); if (!T || T.got) return;
+      T.got = 1;
+      const L = (this.player && this.player.level) || 1;
+      const won = [];
+      Object.keys(MILES).map(Number).filter((l) => l <= L).forEach((l) => {
+        const R = MILES[l];
+        [R, R.extra].forEach((x) => { if (x && x.kind === 'cos') { const t = this.grantPart(x, l); if (t && !/already/.test(t)) won.push(t.replace(/ unlocked$/, '')); } });
+      });
+      if (this.saveMMOState) this.saveMMOState();
+      if (!won.length) return;
+      this._cardTab = 'track';
+      card(this, `<div class="k">NEW: LEVEL REWARDS</div><div class="big">🎁</div><div class="h">${won.length} rewards unlocked!</div>
+        <div class="s">For the levels you already reached: ${won.map(esc).join(', ')}</div><div class="nx">Every level up now gives a reward. See the Journey!</div>`, 9000);
+    },
+
+    gainXP(amount) {
+      const before = this.player ? this.player.level : 0;
+      const r = orig.gainXP.apply(this, arguments);
+      const p = this.player;
+      const guest = !!(window.CR_ACCOUNT && CR_ACCOUNT.playing && CR_ACCOUNT.playing.prologue);
+      if (p && p.level > before && !guest && this.mmoState) {
+        this.trackState();
+        for (let L = before + 1; L <= p.level; L++) this.trackReward(L);
+      }
+      return r;
+    },
+
+    // ---------------------------------------------------------------------------------------------
+    // journey panel
+    // ---------------------------------------------------------------------------------------------
+    openJourney(tab) {
+      ensureUi(this);
+      this._jTab = tab || this._jTab || 'sets';
+      this.renderJourney();
+      document.getElementById('cr-journey').classList.add('on');
+      if (this.resetTouchControls) this.resetTouchControls();
+    },
+    closeJourney() { const j = document.getElementById('cr-journey'); if (j) j.classList.remove('on'); },
+
+    renderJourney() {
+      const j = document.getElementById('cr-journey'); if (!j || !this.mmoState) return;
+      j.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.tab === this._jTab));
+      const body = j.querySelector('.body');
+      const p = this.player, L = p.level || 1, S = this.mmoState, eq = S.equip || {}, n = this.setCounts();
+      if (this._jTab === 'track') {
+        const nl = nextMile(L);
+        let h = `<div class="tip">Every level up gives gold and a potion. Milestones give gear, free pulls and cosmetics.</div><div class="trk">`;
+        for (let l = 2; l <= 50; l++) {
+          const R = MILES[l]; if (!R) continue;
+          const got = l <= L, next = l === nl;
+          const extra = R.extra ? ' + ' + (R.extra.kind === 'pull' ? `${R.extra.n} free pulls` : R.extra.kind === 'item' ? `${R.extra.rarity} gear` : ((window.CR_GACHA && CR_GACHA.COS[R.extra.id] || {}).name || '')) : '';
+          h += `<div class="lv ${got ? 'got' : ''} ${next ? 'next' : ''}"><span class="l">Lv ${l}</span><span class="i">${R.icon}</span><span class="t">${esc(R.label + extra)}</span><span class="s">${got ? '✓ REACHED' : next ? 'NEXT' : ''}</span></div>`;
+        }
+        body.innerHTML = h + '</div>';
+        return;
+      }
+      const log = S.setLog || {};
+      let h = `<div class="tip">Each zone has its own armor set. Pieces drop from that zone's elites and bosses. Collect and wear them for set bonuses.</div><div class="sets">`;
+      SETS.forEach((set) => {
+        const got = log[set.id] || [], have = n[set.id] || 0, lock = L < set.lv[0] - 2 && !got.length;
+        const z = this.worldGen && this.worldGen.zoneById ? this.worldGen.zoneById[set.zone] : null;
+        h += `<div class="set ${lock ? 'lock' : ''}"><div class="n" style="color:${set.hex}">${esc(set.name)}</div>
+          <div class="z">${esc(z ? z.name : set.zone)} · Lv ${set.lv[0]}–${set.lv[1]} · ${got.length}/5 found</div>
+          <div class="pcs" style="color:${set.hex}">${SLOTS.map((s) => `<span class="pc ${got.includes(s) ? 'got' : ''} ${eq[s] && eq[s].set === set.id ? 'eq' : ''}" title="${s}">${SLOT_ICON[s]}</span>`).join('')}</div>
+          <div class="bn">${this.setBonusLines(set, have)}</div></div>`;
+      });
+      body.innerHTML = h + '</div>';
+    },
+
+    // ---------------------------------------------------------------------------------------------
+    // HUD: next reward (desktop: XP bar + tracker; phones: pill once the play-time chests are done)
+    // ---------------------------------------------------------------------------------------------
+    updateHUDAndMinimap() {
+      const r = orig.updateHUDAndMinimap.apply(this, arguments);
+      const p = this.player, xt = document.getElementById('mmo-xp-text');
+      if (xt && p && this.mmoState && p.level < 50) {
+        const nl = nextMile(p.level);
+        const add = nl ? `  ·  🎁 Lv ${nl}: ${MILES[nl].label}` : '';
+        if (add && xt.textContent.indexOf('🎁') < 0) xt.textContent += add;
+      }
+      return r;
+    },
+
+    updateStoryTrackerUI() {
+      const r = orig.updateStoryTrackerUI ? orig.updateStoryTrackerUI.apply(this, arguments) : undefined;
+      const body = document.getElementById('story-tracker-body');
+      if (!body || !this.mmoState || !this.player) return r;
+      const L = this.player.level || 1, nl = nextMile(L);
+      const z = this.worldGen && this.currentMMOZone ? this.currentMMOZone() : null, set = z && setOfZone(z.id);
+      const got = set ? ((this.mmoState.setLog || {})[set.id] || []).length : 0;
+      const div = document.createElement('div'); div.className = 'cr-set-trk';
+      div.innerHTML = (nl ? `<div>🎁 Next reward: <b>Lv ${nl}</b> ${esc(MILES[nl].label)}</div>` : '') +
+        (set ? `<div>◆ <span style="color:${set.hex}">${esc(set.name)} set</span>: ${got}/5 found · open Journey</div>` : '');
+      div.addEventListener('click', (e) => { e.stopPropagation(); this.openJourney(set ? 'sets' : 'track'); });
+      body.appendChild(div);
+      return r;
+    },
+
+    renderInventoryModal() {
+      const r = orig.renderInventoryModal.apply(this, arguments);
+      const head = document.querySelector('#inventory-modal .modal-hero-banner');
+      if (head && !head.querySelector('.cr-j-btn')) {
+        const b = document.createElement('button'); b.className = 'mini-btn cr-j-btn'; b.textContent = '◆ Sets & Rewards';
+        b.style.cssText = 'margin-left:auto;margin-right:8px;border-color:#ffd56b;color:#ffd56b';
+        b.addEventListener('click', () => { if (this.closeModals) this.closeModals(); this.openJourney('sets'); });
+        const close = head.querySelector('button'); head.insertBefore(b, close || null);
+      }
+      return r;
+    },
+
+    updateTrackPill(dt) {
+      this._trkPillT = (this._trkPillT || 0) - dt;
+      if (this._trkPillT > 0) return;
+      this._trkPillT = 1;
+      const p = this.player, el = document.getElementById('cr-trk-pill');
+      const chestOn = !!document.querySelector('#cr-chest.on');
+      const guest = !!(window.CR_ACCOUNT && CR_ACCOUNT.playing && CR_ACCOUNT.playing.prologue);
+      const st = this.mmoState && this.mmoState.opening;
+      const ok = !!(el && p && this.isInWorld && !chestOn && !guest && !(st && st.stage > 0 && st.stage < 7) && p.level < 50);
+      document.body.classList.toggle('cr-trk-ok', ok);
+      if (!ok) return;
+      const nl = nextMile(p.level);
+      if (!nl) { document.body.classList.remove('cr-trk-ok'); return; }
+      el.querySelector('.ic').textContent = MILES[nl].icon;
+      el.querySelector('.tx').textContent = MILES[nl].label;
+      el.querySelector('.sm').textContent = `Reward at Lv ${nl}`;
+    },
+
+    updateMMOWorld(dt) {
+      orig.updateMMOWorld.call(this, dt);
+      ensureUi(this);
+      try {
+        if (this.isInWorld && this.mmoState && this.player && !(window.CR_ACCOUNT && CR_ACCOUNT.playing && CR_ACCOUNT.playing.prologue)) {
+          if (this._setStatsFor !== this.mmoState) { this._setStatsFor = this.mmoState; this.recalcPlayerStats(false); }
+          const T = this.trackState(); if (T && !T.got) this.trackCatchUpWait = (this.trackCatchUpWait || 0) + dt;
+          if (T && !T.got && this.trackCatchUpWait > 6 && !this.cutsceneActive && !this.isAnyModalOpen && !document.querySelector('.cr-eng-card, #cr-daily.on, #cr-wb-card')) this.trackCatchUp();
+        }
+        this.setAuraTick(dt);
+        this.updateTrackPill(dt);
+      } catch (e) { if (!this._setErr) { this._setErr = true; console.warn('[sets]', e); } }
+    }
+  });
+
+  window.CR_SETS = { SETS, MILES };
+})();

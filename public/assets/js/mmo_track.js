@@ -9,7 +9,7 @@
  *   stage furthest step reached (0 opened … 9 opening complete) · play: seconds in the world
  *   mp    played together this session · lvl: hero level
  *   pk/fl prologue fight: kills 0-6 · flags 1 moved, 2 attacked, 4 tapped the world, 8 auto-attack helped, 16 skipped, 32 portrait
- *   en    first-10-minutes features: 1/2/4 play-time chests opened, 8 auto-hunt, 16 companion, 32/64 skills 3/4 unlocked
+ *   en    first-10-minutes features: 1/2/4 play-time chests opened, 8 auto-hunt, 16 companion, 32/64 skills 3/4 unlocked, 128 found a set piece
  *   hk    first hunt kills (0-6) · fps   average frames per second in the world · aq: automatic graphics downgrades · gs: fight speed %
  *  No names, no personal data. A beacon on every new stage, every 45 s while playing, and when the
  *  page is hidden or closed. Nothing is sent when MP_ENABLED-style switches are irrelevant: this is
