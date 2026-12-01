@@ -1,0 +1,250 @@
+/* =============================================================================
+ * Chrono-Rift — Paragon levels (after level 50) and rested XP (a reason to come back)
+ *
+ *  • PARAGON: at the level cap, XP keeps filling the bar into Paragon levels (no limit). Each one
+ *    gives a point for Power (+1% damage), Vitality (+2% max HP), Precision (+0.5% crit, max 30)
+ *    or Swiftness (+0.5% cooldown haste, max 30), spent in the Journey panel's Paragon tab.
+ *    Saved per hero in mmoState.paragon { lv, xp, pts }.
+ *  • RESTED XP: time away fills a rested pool (8% of a level per hour, up to 1.5 levels). While it
+ *    lasts, monster kills give double XP. The XP bar shows the pool (light blue) and a card says
+ *    how much is waiting on return. mmoState.lastSeen / mmoState.rested.
+ * ============================================================================= */
+(function () {
+  'use strict';
+  if (typeof ChronoRiftCoOpGame === 'undefined') return;
+  const GP = ChronoRiftCoOpGame.prototype;
+  const M = window.MMO, W = M.WORLD;
+  const CAP = W.levelCap;
+  const STATS = [
+    { id: 'power', name: 'Power', icon: '⚔️', desc: (n) => `+${n}% damage`, max: 0 },
+    { id: 'vit', name: 'Vitality', icon: '💚', desc: (n) => `+${n * 2}% max HP`, max: 0 },
+    { id: 'crit', name: 'Precision', icon: '🎯', desc: (n) => `+${(n * 0.5).toFixed(1)}% critical strike`, max: 30 },
+    { id: 'haste', name: 'Swiftness', icon: '⏳', desc: (n) => `+${(n * 0.5).toFixed(1)}% cooldown haste`, max: 30 }
+  ];
+  const pNeed = (lv) => Math.round(40000 * (1 + 0.04 * lv));
+  const lvNeed = (g) => (g.player.level >= CAP ? pNeed(g.paragonState().lv) : M.xpToNext(g.player.level));
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const fmtN = (n) => (n >= 10000 ? Math.round(n / 1000) + 'k' : String(Math.round(n)));
+
+  const CSS = `
+  #cr-rest-fill { position: absolute; top: 0; bottom: 0; left: 0; width: 0; background: rgba(110,190,255,.45); pointer-events: none; }
+  #cr-journey .pg-top { display: flex; align-items: center; gap: 12px; margin: 4px 0 10px; }
+  #cr-journey .pg-lv { font: 900 30px 'Cinzel', serif; color: #ffd56b; min-width: 70px; text-align: center; }
+  #cr-journey .pg-lv small { display: block; font: 800 9.5px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .2em; color: #cbbf9f; }
+  #cr-journey .pg-bar { flex: 1; }
+  #cr-journey .pg-bar .b { height: 8px; border-radius: 5px; background: rgba(255,255,255,.1); overflow: hidden; margin: 4px 0; }
+  #cr-journey .pg-bar .b i { display: block; height: 100%; background: linear-gradient(90deg,#b48cff,#ffd56b); }
+  #cr-journey .pg-pts { font: 800 13px 'Plus Jakarta Sans', Inter, sans-serif; color: #5be39b; }
+  #cr-journey .pg-row { display: flex; align-items: center; gap: 10px; padding: 9px 11px; border-radius: 11px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.1); margin-bottom: 6px; }
+  #cr-journey .pg-row .i { font-size: 18px; width: 26px; text-align: center; }
+  #cr-journey .pg-row .t { flex: 1; font-size: 12.5px; }
+  #cr-journey .pg-row .t b { font-size: 13.5px; }
+  #cr-journey .pg-row .t span { display: block; color: #a9a3b8; font-size: 11.5px; }
+  #cr-journey .pg-row .n { font: 900 16px 'Plus Jakarta Sans', Inter, sans-serif; color: #ffd56b; min-width: 34px; text-align: right; }
+  #cr-journey .pg-add { width: 34px; height: 34px; border-radius: 50%; text-align: center; line-height: 34px; font: 900 18px Inter, sans-serif; color: #1a1406; background: linear-gradient(180deg,#ffe7a3,#ffd56b); }
+  #cr-journey .pg-add.off { background: rgba(255,255,255,.1); color: rgba(255,255,255,.3); pointer-events: none; }
+  #cr-journey .pg-lock { padding: 16px; border-radius: 12px; background: rgba(255,255,255,.04); border: 1px dashed rgba(255,213,107,.4); text-align: center; font-size: 13px; color: #cfc6e4; line-height: 1.5; }
+  `;
+
+  function card(g, html, ms, tab) {
+    document.querySelectorAll('.cr-eng-card').forEach((x) => x.remove());
+    const c = document.createElement('div'); c.className = 'cr-eng-card';
+    c.innerHTML = html + `<div><button type="button" data-a="ok">AWESOME!</button>${tab ? '<button type="button" data-a="j" style="background:none;color:#ffd56b;border:1px solid rgba(255,213,107,.6);margin-left:8px">SPEND POINTS</button>' : ''}</div>`;
+    ['pointerdown', 'touchstart', 'mousedown'].forEach((ev) => c.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }));
+    c.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; c.remove(); if (b.dataset.a === 'j' && g.openJourney) g.openJourney(tab); });
+    document.body.appendChild(c);
+    if (g.haptic) g.haptic([18, 30, 26]);
+    setTimeout(() => { if (c.isConnected) c.remove(); }, ms || 6500);
+  }
+
+  const orig = {};
+  ['gainXP', 'grantKillRewards', 'recalcPlayerStats', 'saveMMOState', 'renderJourney', 'updateHUDAndMinimap', 'updateMMOWorld'].forEach((k) => { orig[k] = GP[k]; });
+
+  Object.assign(GP, {
+    paragonState() {
+      const S = this.mmoState || {};
+      const P = S.paragon || (S.paragon = { lv: 0, xp: 0, pts: {} });
+      if (!P.pts) P.pts = {};
+      return P;
+    },
+    paragonUnspent() { const P = this.paragonState(); return P.lv - STATS.reduce((a, s) => a + (P.pts[s.id] || 0), 0); },
+
+    paragonAdd(id) {
+      const s = STATS.find((x) => x.id === id), P = this.paragonState();
+      if (!s || this.paragonUnspent() <= 0) return;
+      if (s.max && (P.pts[id] || 0) >= s.max) return;
+      P.pts[id] = (P.pts[id] || 0) + 1;
+      this.recalcPlayerStats(false);
+      if (this.saveMMOState) this.saveMMOState();
+      if (this.audio && this.audio.playUI) { try { this.audio.playUI('click'); } catch (e) { /* audio */ } }
+      if (this.renderJourney) this.renderJourney();
+    },
+
+    recalcPlayerStats(fullHeal) {
+      const r = orig.recalcPlayerStats.apply(this, arguments);
+      const p = this.player; if (!p || !this.mmoState || !this.mmoState.paragon) return r;
+      const pt = this.mmoState.paragon.pts || {};
+      const ratio = p.maxHp > 0 ? p.hp / p.maxHp : 1;
+      if (pt.power) p.powerPct = (p.powerPct || 0) + pt.power;
+      if (pt.vit) p.maxHp = Math.round(p.maxHp * (1 + pt.vit * 0.02));
+      if (pt.crit) p.critBonus = (p.critBonus || 0) + pt.crit * 0.005;
+      if (pt.haste) p.haste = Math.min(0.55, (p.haste || 0) + pt.haste * 0.005);
+      p.hp = fullHeal ? p.maxHp : Math.max(1, Math.min(p.maxHp, Math.round(ratio * p.maxHp)));
+      return r;
+    },
+
+    // ---------------------------------------------------------------------------------------------
+    // XP: rested bonus on kills, Paragon at the cap
+    // ---------------------------------------------------------------------------------------------
+    grantKillRewards(mob, fromNetwork) {
+      this._killXp = true;
+      try { return orig.grantKillRewards.apply(this, arguments); } finally { this._killXp = false; }
+    },
+
+    gainXP(amount, showText) {
+      const p = this.player, S = this.mmoState;
+      if (!p || !S) return orig.gainXP.apply(this, arguments);
+      const guest = !!(window.CR_ACCOUNT && CR_ACCOUNT.playing && CR_ACCOUNT.playing.prologue);
+      if (this._killXp && !guest && (S.rested || 0) > 0 && amount > 0) {
+        const bonus = Math.min(amount, S.rested);
+        S.rested -= bonus; amount += bonus;
+        if (S.rested <= 0 && this.showLootToast) this.showLootToast('✦ Rested bonus used up. Come back later for more double XP!');
+      }
+      if (p.level < CAP || guest) return orig.gainXP.call(this, amount, showText);
+      // Paragon
+      const P = this.paragonState();
+      P.xp += amount;
+      if (showText && this.spawnFloatingText) this.spawnFloatingText(p.pos.clone().add(new THREE.Vector3(0, 0.6, 0)), `+${amount} XP`, '#b48cff', 14);
+      let up = 0;
+      while (P.xp >= pNeed(P.lv)) { P.xp -= pNeed(P.lv); P.lv++; up++; }
+      if (up) {
+        this.recalcPlayerStats(true);
+        if (this.spawnVFXFlipbook) this.spawnVFXFlipbook('eldenring', p.pos, 4.5, 0.7, 0xb48cff);
+        if (this.spawnFloatingText) this.spawnFloatingText(p.pos, `PARAGON ${P.lv}!`, '#d7b8ff', 24);
+        if (this.audio && this.audio.playLootChime) { try { this.audio.playLootChime(); } catch (e) { /* audio */ } }
+        if (this.addChatMessage) this.addChatMessage('Paragon', `✨ ${p.name} reached Paragon ${P.lv}!`, 'sys-loot');
+        if (P.lv === 1 || P.lv % 5 === 0) {
+          card(this, `<div class="k">${P.lv === 1 ? 'PARAGON UNLOCKED' : 'PARAGON MILESTONE'}</div><div class="big">✨</div><div class="h">Paragon ${P.lv}</div>
+            <div class="s">${P.lv === 1 ? 'Every Paragon level gives a point for Power, Vitality, Precision or Swiftness. There is no limit!' : 'Your legend keeps growing.'}</div>
+            <div class="nx">${this.paragonUnspent()} point${this.paragonUnspent() === 1 ? '' : 's'} to spend</div>`, 8000, 'paragon');
+        } else if (this.showLootToast) this.showLootToast(`✨ Paragon ${P.lv}! +1 point (${this.paragonUnspent()} to spend in the Journey)`);
+        if (this.saveMMOState) this.saveMMOState();
+      }
+    },
+
+    // ---------------------------------------------------------------------------------------------
+    // rested XP
+    // ---------------------------------------------------------------------------------------------
+    saveMMOState() {
+      if (this.mmoState && this._restReady) this.mmoState.lastSeen = Date.now();
+      return orig.saveMMOState.apply(this, arguments);
+    },
+
+    restOnReturn() {
+      const S = this.mmoState, p = this.player;
+      const now = Date.now(), last = S.lastSeen || 0;
+      this._restReady = true;
+      if (!last) { S.lastSeen = now; return; }
+      const hours = (now - last) / 3600000;
+      if (hours < 1) return;
+      const need = lvNeed(this);
+      const before = S.rested || 0;
+      S.rested = Math.min(need * 1.5, before + hours * 0.08 * need);
+      const gained = Math.round(S.rested - before);
+      if (gained <= 0) return;
+      S.lastSeen = now;
+      if (orig.saveMMOState) orig.saveMMOState.call(this);
+      const away = hours >= 48 ? `${Math.floor(hours / 24)} days` : `${Math.floor(hours)} hour${Math.floor(hours) === 1 ? '' : 's'}`;
+      this._restCard = { away, xp: Math.round(S.rested), pct: Math.round(S.rested / need * 100), lv: p.level >= CAP ? 'Paragon level' : 'level' };
+    },
+
+    showRestCard() {
+      const R = this._restCard; this._restCard = null; if (!R) return;
+      card(this, `<div class="k">WELCOME BACK · RESTED</div><div class="big">🌙</div><div class="h">Double XP waiting!</div>
+        <div class="s">You were away ${esc(R.away)}. Your next <b>${fmtN(R.xp)} XP</b> from monsters is doubled (${R.pct}% of a ${R.lv}).</div>
+        <div class="nx">The light-blue part of the XP bar is your rested bonus</div>`, 8000);
+    },
+
+    // ---------------------------------------------------------------------------------------------
+    // HUD: XP bar shows Paragon progress at the cap, and the rested pool
+    // ---------------------------------------------------------------------------------------------
+    updateHUDAndMinimap() {
+      const r = orig.updateHUDAndMinimap.apply(this, arguments);
+      const p = this.player, S = this.mmoState; if (!p || !S) return r;
+      const bar = document.getElementById('mmo-xpbar'), xf = document.getElementById('mmo-xp-fill'), xt = document.getElementById('mmo-xp-text');
+      if (!bar) return r;
+      let rf = document.getElementById('cr-rest-fill');
+      if (!rf) { rf = document.createElement('div'); rf.id = 'cr-rest-fill'; if (xf && xf.parentNode === bar) bar.insertBefore(rf, xf.nextSibling); else bar.appendChild(rf); }
+      const need = lvNeed(this);
+      const cur = p.level >= CAP ? this.paragonState().xp : p.xp;
+      const pct = Math.min(100, cur / need * 100);
+      const restPct = Math.min(100 - pct, ((S.rested || 0) / need) * 100);
+      rf.style.left = pct + '%'; rf.style.width = Math.max(0, restPct) + '%';
+      if (p.level >= CAP) {
+        const P = this.paragonState(), un = this.paragonUnspent();
+        if (xf) xf.style.width = pct + '%';
+        if (xt) xt.textContent = `Paragon ${P.lv} • ${fmtN(P.xp)} / ${fmtN(need)} XP${un > 0 ? `  ·  ✨ ${un} point${un === 1 ? '' : 's'} to spend` : ''}${S.rested > 0 ? '  ·  🌙 Rested ×2' : ''}`;
+      } else if (xt && S.rested > 0 && xt.textContent.indexOf('Rested') < 0) xt.textContent += '  ·  🌙 Rested ×2';
+      return r;
+    },
+
+    // ---------------------------------------------------------------------------------------------
+    // Journey: Paragon tab
+    // ---------------------------------------------------------------------------------------------
+    renderJourney() {
+      const j = document.getElementById('cr-journey');
+      if (j && !j.querySelector('[data-tab="paragon"]')) {
+        const t = document.createElement('button'); t.className = 'tab'; t.dataset.tab = 'paragon'; t.textContent = 'Paragon';
+        j.querySelector('.tabs').appendChild(t);
+        j.addEventListener('click', (e) => { const b = e.target.closest('[data-pp]'); if (b) { e.stopPropagation(); this.paragonAdd(b.dataset.pp); } });
+      }
+      if (this._jTab !== 'paragon') return orig.renderJourney.apply(this, arguments);
+      j.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.tab === 'paragon'));
+      const body = j.querySelector('.body'), p = this.player;
+      if (p.level < CAP) {
+        body.innerHTML = `<div class="pg-lock">✨ <b>Paragon unlocks at level ${CAP}</b><br>After that, your XP keeps going into Paragon levels with no limit.<br>Every Paragon level gives a point for Power, Vitality, Precision or Swiftness.<br><br>You are level ${p.level}: ${CAP - p.level} to go!</div>`;
+        return;
+      }
+      const P = this.paragonState(), un = this.paragonUnspent(), need = pNeed(P.lv);
+      body.innerHTML = `<div class="pg-top"><div class="pg-lv">${P.lv}<small>PARAGON</small></div><div class="pg-bar">
+          <div style="font-size:11.5px;color:#a9a3b8">${fmtN(P.xp)} / ${fmtN(need)} XP to Paragon ${P.lv + 1}</div><div class="b"><i style="width:${Math.min(100, P.xp / need * 100)}%"></i></div>
+          <div class="pg-pts">${un > 0 ? `✨ ${un} point${un === 1 ? '' : 's'} to spend` : 'All points spent. Keep hunting for more!'}</div></div></div>` +
+        STATS.map((s) => {
+          const n = P.pts[s.id] || 0, full = s.max && n >= s.max;
+          return `<div class="pg-row"><span class="i">${s.icon}</span><span class="t"><b>${s.name}</b><span>${s.desc(Math.max(1, n))}${n ? '' : ' per point'}${s.max ? ` · max ${s.max}` : ''}</span></span>
+            <span class="n">${n}</span><button class="pg-add ${un <= 0 || full ? 'off' : ''}" data-pp="${s.id}">+</button></div>`;
+        }).join('');
+    },
+
+    updateMMOWorld(dt) {
+      orig.updateMMOWorld.call(this, dt);
+      try {
+        const S = this.mmoState, p = this.player;
+        if (!S || !p || !this.isInWorld) return;
+        const guest = !!(window.CR_ACCOUNT && CR_ACCOUNT.playing && CR_ACCOUNT.playing.prologue);
+        if (guest) return;
+        if (this._restFor !== S) { this._restFor = S; this._restReady = false; this.restOnReturn(); this.recalcPlayerStats(false); }
+        if (this._restCard) {
+          this._restWait = (this._restWait || 0) + dt;
+          if (this._restWait > 5 && !this.cutsceneActive && !this.isAnyModalOpen && !document.querySelector('.cr-eng-card, #cr-daily.on, #cr-wb-card, #cr-lvl-card')) { this._restWait = 0; this.showRestCard(); }
+        }
+        // phones at the cap: the reward pill points at unspent Paragon points
+        if (p.level >= CAP && this.touchUI) {
+          const el = document.getElementById('cr-trk-pill'), un = this.paragonUnspent();
+          const busy = !!document.querySelector('#cr-chest.on');
+          if (el && un > 0 && !busy) {
+            document.body.classList.add('cr-trk-ok');
+            el.querySelector('.ic').textContent = '✨';
+            el.querySelector('.tx').textContent = `${un} Paragon point${un === 1 ? '' : 's'}`;
+            el.querySelector('.sm').textContent = 'Tap to spend';
+            this._pillTab = 'paragon';
+          } else this._pillTab = null;
+        }
+      } catch (e) { if (!this._pgErr) { this._pgErr = true; console.warn('[paragon]', e); } }
+    }
+  });
+
+  const st = document.createElement('style'); st.id = 'cr-paragon-css'; st.textContent = CSS;
+  (document.head || document.documentElement).appendChild(st);
+  window.CR_PARAGON = { STATS, pNeed };
+})();

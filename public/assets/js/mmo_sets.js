@@ -123,7 +123,7 @@
     const pill = document.createElement('div'); pill.id = 'cr-trk-pill';
     pill.innerHTML = '<span class="ic">🎁</span><span><span class="tx"></span><span class="sm"></span></span>';
     ['pointerdown', 'touchstart', 'mousedown'].forEach((ev) => pill.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }));
-    pill.addEventListener('click', () => g.openJourney('track'));
+    pill.addEventListener('click', () => g.openJourney(g._pillTab || 'track'));
     document.body.appendChild(pill);
   }
 
