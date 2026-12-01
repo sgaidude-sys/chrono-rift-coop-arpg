@@ -79,28 +79,17 @@
   #cr-journey .hf-t { font: 700 10.5px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .06em; color: #e8c26a; margin-left: 7px; font-style: normal; }
   #cr-journey .hf-pl .hf-t { display: block; margin: 1px 0 0; }
   #cr-journey .hf-foot { text-align: center; font: italic 600 11px 'Cinzel', serif; color: #8f8166; margin: 10px 0 2px; letter-spacing: .04em; }
-  #cr-journey .hf-hide { all: unset; cursor: pointer; display: block; width: max-content; margin: 8px auto 4px; padding: 5px 12px; font: 600 11px 'Plus Jakarta Sans', Inter, sans-serif; color: #8f8166; border-bottom: 1px dotted rgba(143,129,102,.6); }
 
-  /* always-on HUD button: your place, and who to catch next */
-  #cr-fame-pill { position: fixed; z-index: 15; display: none; align-items: center; gap: 7px; cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: manipulation;
-    left: 50%; transform: translateX(-50%); top: calc(8px + env(safe-area-inset-top)); padding: 5px 13px 5px 8px; border-radius: 999px; max-width: min(64vw, 300px);
-    color: #F5F2EB; font: 800 12px/1.15 'Plus Jakarta Sans', Inter, sans-serif; background: linear-gradient(180deg, rgba(40,30,8,.9), rgba(16,13,6,.9));
-    border: 1.5px solid #ffd56b; box-shadow: 0 0 14px rgba(255,213,107,.35), 0 3px 12px rgba(0,0,0,.45); }
-  #cr-fame-pill .ic { font-size: 20px; line-height: 1; filter: drop-shadow(0 0 6px rgba(255,213,107,.7)); }
-  #cr-fame-pill .rk { color: #ffd56b; font-size: 15px; font-weight: 900; }
-  #cr-fame-pill .sm { display: block; font: 700 10px 'Plus Jakarta Sans', Inter, sans-serif; color: #e6d6a8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #cr-fame-pill.top1 { background: linear-gradient(180deg, #ffe7a3, #d9a93a); color: #1a1406; }
-  #cr-fame-pill.top1 .rk, #cr-fame-pill.top1 .sm { color: #1a1406; }
-  #cr-fame-pill.pulse { animation: crFamePulse 1.1s ease 3; }
-  @keyframes crFamePulse { 0%,100% { box-shadow: 0 0 14px rgba(255,213,107,.35), 0 3px 12px rgba(0,0,0,.45); } 50% { box-shadow: 0 0 34px rgba(255,213,107,.95), 0 3px 12px rgba(0,0,0,.45); } }
-  #cr-fame-pill { transition: padding .25s ease, opacity .25s ease; }
-  #cr-fame-pill.mini { padding: 3px 9px 3px 6px; gap: 4px; opacity: .82; border-width: 1px; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
-  #cr-fame-pill.mini .lb, #cr-fame-pill.mini .sm { display: none; }
-  #cr-fame-pill.mini .ic { font-size: 15px; }
-  #cr-fame-pill.mini .rk { font-size: 13px; }
-  body.cr-fame-ok:not(.cr-fame-off) #cr-fame-pill { display: inline-flex; }
-  body.cr-prologue #cr-fame-pill, body.cr-lyra-call #cr-fame-pill, body.cr-acct-on #cr-fame-pill, body.cr-title-on #cr-fame-pill, body.hs-open #cr-fame-pill,
-  body.epic-cine #cr-fame-pill, body.menu-open #cr-fame-pill, body.cr-asc-on #cr-fame-pill, body.cr-op-clean #cr-fame-pill { display: none !important; }
+  /* trophy in the top-right icon row (desktop #ui-quick, phones #mmo-quick) */
+  #ui-quick [data-a="fame"], #mmo-quick [data-a="fame"] { position: relative; }
+  #ui-quick [data-a="fame"] svg, #mmo-quick [data-a="fame"] svg { overflow: visible; }
+  [data-a="fame"] .rk { position: absolute; right: -3px; bottom: -2px; min-width: 15px; height: 15px; padding: 0 3px; box-sizing: border-box; border-radius: 8px;
+    font: 800 9.5px/15px 'Plus Jakarta Sans', Inter, sans-serif; text-align: center; color: #1a1406; background: linear-gradient(180deg, #ffe7a3, #e8c26a);
+    box-shadow: 0 1px 3px rgba(0,0,0,.6); pointer-events: none; display: none; }
+  [data-a="fame"].ranked .rk { display: block; }
+  [data-a="fame"].top1 svg { fill: rgba(232,194,106,.35); stroke: #ffd56b !important; filter: drop-shadow(0 0 6px rgba(255,213,107,.8)); }
+  [data-a="fame"].pulse { animation: crFamePulse 1s ease 4; }
+  @keyframes crFamePulse { 0%,100% { box-shadow: 0 0 0 0 rgba(255,213,107,0); } 50% { box-shadow: 0 0 0 3px rgba(255,213,107,.55), 0 0 18px rgba(255,213,107,.7); } }
 
   /* rank-up banner */
   #cr-fame-up { position: fixed; left: 50%; top: calc(18% + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 47; pointer-events: none; text-align: center;
@@ -125,6 +114,7 @@
     `<path d="M30 19 L47 24.5 L45.5 41.5 C44 51 37 57.5 30 61.5 C23 57.5 16 51 14.5 41.5 L13 24.5 Z" fill="#1a130a" opacity=".82"/>` +
     `<text x="30" y="${i === 0 ? 47 : 47}" text-anchor="middle" font-family="Cinzel, serif" font-weight="900" font-size="${i === 0 ? 19 : 17}" fill="url(#${id})">${['I', 'II', 'III'][i]}</text></svg>`; };
 
+  const TROPHY = '<svg viewBox="0 0 24 24"><path d="M7.5 4h9v5.5a4.5 4.5 0 0 1-9 0z"/><path d="M7.5 6H4.5v1.5A3 3 0 0 0 7.8 10.4M16.5 6h3v1.5a3 3 0 0 1-3.3 2.9"/><path d="M12 14v3.5M8.5 20.5h7M9.5 17.5h5"/></svg>';
   const orig = {};
   ['renderJourney', 'gainXP', 'updateMMOWorld'].forEach((k) => { orig[k] = GP[k]; });
 
@@ -172,43 +162,35 @@
       if (this._jTab === 'fame') this.renderJourney();
     },
 
-    // ---- the always-visible button (top centre) ----
+    // ---- the trophy in the top-right icon row; the rank sits on it as a small gold number ----
     fameHud() {
       if (!document.getElementById('cr-fame-css')) { const st = document.createElement('style'); st.id = 'cr-fame-css'; st.textContent = CSS; document.head.appendChild(st); }
-      let b = document.getElementById('cr-fame-pill');
-      if (!b) {
-        b = document.createElement('div'); b.id = 'cr-fame-pill'; b.title = 'Hall of Fame';
-        b.innerHTML = '<span class="ic">🏆</span><span><span class="tx"></span><span class="sm"></span></span>';
-        ['pointerdown', 'touchstart', 'mousedown'].forEach((ev) => b.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }));
-        b.addEventListener('click', () => { if (this.closeModals) this.closeModals(); this._fameBoard = 'top'; if (this.openJourney) this.openJourney('fame'); });
-        b.classList.add('mini');
-        document.body.appendChild(b);
-        this.fameExpand(7000);                                             // full size for a moment when it first appears
-      }
-      const D = this._fame || {}, me = D.me, lead = D.top && D.top[0];
-      let tx, sm;
-      if (me && me.rank === 1) { tx = '<span class="rk">👑 #1</span><span class="lb"> Hall of Fame</span>'; sm = 'You are the top hero. Hold on to it!'; }
-      else if (me) {
-        tx = `<span class="rk">#${me.rank}</span><span class="lb"> Hall of Fame</span>`;
-        sm = me.next ? (me.next.gap > 0 ? `${me.next.gap} level${me.next.gap === 1 ? '' : 's'} to catch ${esc(me.next.name)}` : `Level up to pass ${esc(me.next.name)}`)
-          : (lead ? `#1 is ${esc(lead.name)}` : 'Race to #1');
-      } else { tx = '<span class="lb">Hall of Fame</span>'; sm = lead ? `#1: ${esc(lead.name)} · Lv ${lead.lvl}` : 'Race to #1!'; }
-      b.querySelector('.tx').innerHTML = tx; b.querySelector('.sm').innerHTML = sm;
-      b.classList.toggle('top1', !!(me && me.rank === 1));
+      const D = this._fame || {}, me = D.me;
+      [['ui-quick', 'gacha'], ['mmo-quick', 'chat']].forEach(([id, before]) => {
+        const bar = document.getElementById(id); if (!bar) return;
+        let b = bar.querySelector('[data-a="fame"]');
+        if (!b) {
+          b = document.createElement('button');
+          b.dataset.a = 'fame'; b.dataset.tip = 'Hall of Fame'; b.setAttribute('aria-label', 'Hall of Fame');
+          b.innerHTML = TROPHY + '<span class="rk"></span>';
+          b.addEventListener('click', (e) => { e.stopPropagation(); if (this.audio) this.audio.init(); if (this.closeModals) this.closeModals(); this._fameBoard = 'top'; if (this.openJourney) this.openJourney('fame'); });
+          // desktop: just before the divider (next to the Rift Cache gem); phones: before chat
+          const ref = id === 'ui-quick' ? bar.querySelector('.sep') : bar.querySelector(`[data-a="${before}"]`);
+          bar.insertBefore(b, ref || null);
+        }
+        const rk = b.querySelector('.rk');
+        const txt = me ? (me.rank > 999 ? '999+' : String(me.rank)) : '';
+        if (rk.textContent !== txt) rk.textContent = txt;
+        b.classList.toggle('ranked', !!me);
+        b.classList.toggle('top1', !!(me && me.rank === 1));
+        const tip = me ? (me.rank === 1 ? 'Hall of Fame: you are #1!' : `Hall of Fame: #${me.rank}${me.next && me.next.gap > 0 ? `, ${me.next.gap} level${me.next.gap === 1 ? '' : 's'} to catch ${me.next.name}` : ''}`) : 'Hall of Fame';
+        b.dataset.tip = tip; b.setAttribute('aria-label', tip);
+      });
     },
 
-    // the button sits as a small "🏆 #6" badge; it opens wide for a few seconds when there's news
-    fameExpand(ms) {
-      const b = document.getElementById('cr-fame-pill'); if (!b) return;
-      b.classList.remove('mini');
-      clearTimeout(this._fameMiniT);
-      this._fameMiniT = setTimeout(() => b.classList.add('mini'), ms || 6000);
-    },
-
-    fameHidden() { try { return localStorage.getItem('cr_fame_hide') === '1'; } catch (e) { return false; } },
-    fameSetHidden(on) {
-      try { localStorage.setItem('cr_fame_hide', on ? '1' : '0'); } catch (e) { /* private mode */ }
-      document.body.classList.toggle('cr-fame-off', !!on);
+    // news (rank change, new title): the trophy pulses for a few seconds
+    fameExpand() {
+      document.querySelectorAll('[data-a="fame"]').forEach((b) => { b.classList.remove('pulse'); void b.offsetWidth; b.classList.add('pulse'); });
     },
 
     // climbed, reached #1, or lost #1: a big banner
@@ -232,13 +214,12 @@
       document.querySelectorAll('#cr-fame-up').forEach((x) => x.remove());
       // another card is up (daily, welcome back, level-up…): just light up the button instead
       const busy = this.isAnyModalOpen || !!document.querySelector('.cr-eng-card, #cr-daily.on, #cr-wb-card, #cr-lvl-card, #cr-journey.on, #cr-bye, #cr-asc');
-      if (busy) { const b0 = document.getElementById('cr-fame-pill'); if (b0) { b0.classList.remove('pulse'); void b0.offsetWidth; b0.classList.add('pulse'); this.fameExpand(8000); } return; }
+      if (busy) { this.fameExpand(); return; }
       const c = document.createElement('div'); c.id = 'cr-fame-up'; if (lost) c.className = 'lost';
       c.innerHTML = `<div class="t">🏆 ${t}</div><div class="r">${r}</div><div class="s">${s}</div>`;
       document.body.appendChild(c);
       setTimeout(() => { if (c.isConnected) c.remove(); }, 4200);
-      const b = document.getElementById('cr-fame-pill');
-      if (b) { b.classList.remove('pulse'); void b.offsetWidth; b.classList.add('pulse'); this.fameExpand(6000); }
+      this.fameExpand();
       if (this.haptic) this.haptic([20, 40, 30]);
       try { if (this.audio && this.audio.playUI) this.audio.playUI('open'); } catch (e) { /* audio */ }
     },
@@ -249,7 +230,6 @@
         if (!document.getElementById('cr-fame-css')) { const st = document.createElement('style'); st.id = 'cr-fame-css'; st.textContent = CSS; document.head.appendChild(st); }
         const t = document.createElement('button'); t.className = 'tab'; t.dataset.tab = 'fame'; t.textContent = '🏆 Hall of Fame';
         j.querySelector('.tabs').appendChild(t);
-        j.addEventListener('click', (e) => { const h = e.target.closest('[data-hfhide]'); if (h) { e.stopPropagation(); this.fameSetHidden(h.dataset.hfhide === '1'); this.renderJourney(); return; } });
         j.addEventListener('click', (e) => { const b = e.target.closest('[data-hf]'); if (b) { e.stopPropagation(); this._fameBoard = b.dataset.hf; this.renderJourney(); } });
       }
       if (this._jTab !== 'fame') return orig.renderJourney.apply(this, arguments);
@@ -282,10 +262,8 @@
       else if (tab === 'fast') list = D.fast && D.fast.length ? podium(D.fast, (r) => hms(r.t50)) + rows(D.fast, (r) => hms(r.t50), 3) : `<div class="hf-empty">No hero has reached Level ${CAP} yet.<br>The first to get there are carved here for good, fastest first.</div>`;
       else list = rows(D.week, (r) => `+${r.gain} level${r.gain === 1 ? '' : 's'}`) || '<div class="hf-empty">No levels gained yet this week.<br>The board resets every Monday.</div>';
       const note = tab === 'fast' ? 'Ranked by time played, not days. Heroes stay here for good.' : tab === 'week' ? 'Levels and Paragon levels gained since Monday. Resets weekly.' : 'Level, then Paragon level.';
-      const hid = this.fameHidden();
       const head = `<div class="hf-head"><div class="ttl">${LAUREL}<h4>Hall of Fame</h4><span style="display:contents">${LAUREL.replace('class="lau"', 'class="lau r"')}</span></div><div class="sub">The greatest heroes of Ashenvale</div></div><div class="hf-rule"></div>`;
-      body.innerHTML = `<div class="hf-wrap">${head}<div class="hf-sub">${sub}</div>${meLine}<div>${list}</div><div class="hf-foot">${note}</div></div>` +
-        `<button type="button" class="hf-hide" data-hfhide="${hid ? 0 : 1}">${hid ? '🏆 Show the trophy button on screen' : 'Hide the trophy button from the screen'}</button>`;
+      body.innerHTML = `<div class="hf-wrap">${head}<div class="hf-sub">${sub}</div>${meLine}<div>${list}</div><div class="hf-foot">${note}</div></div>`;
     },
 
     gainXP() {
@@ -317,21 +295,10 @@
       // the HUD button: shown once the first fight is over, refreshed every 3 minutes (someone may have passed you)
       const st = this.mmoState.opening, ok = !this._op && !(st && st.stage < 3 && (this.player.level || 1) <= 1);
       document.body.classList.toggle('cr-fame-ok', ok);
-      if (ok && !this._fameHudInit) { this._fameHudInit = true; document.body.classList.toggle('cr-fame-off', this.fameHidden()); this.fameHud(); this._fameNext = 4; }
-      // objective / zone banners share the top centre: sit just below whichever is showing
-      this._famePos = (this._famePos || 0) - dt;
-      const pill = ok && document.getElementById('cr-fame-pill');
-      if (pill && this._famePos <= 0) {
-        this._famePos = 0.25;
-        let y = 0;
-        ['cr-op-banner', 'center-banner'].forEach((id) => {
-          const e = document.getElementById(id); if (!e) return;
-          const cs = getComputedStyle(e); if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity < 0.05 || !e.innerText.trim()) return;
-          const r = e.getBoundingClientRect(); if (r.height && r.top < 60) y = Math.max(y, r.bottom);
-        });
-        const top = y ? `${Math.round(y + 6)}px` : '';
-        if (pill.style.top !== top) pill.style.top = top;
-      }
+      if (ok && !this._fameHudInit) { this._fameHudInit = true; this.fameHud(); this._fameNext = 4; }
+      // the icon row can be rebuilt (account switch, mobile layout): re-add the trophy now and then
+      this._fameIconT = (this._fameIconT || 0) - dt;
+      if (ok && this._fameIconT <= 0) { this._fameIconT = 3; if (!document.querySelector('#ui-quick [data-a="fame"]') || (document.getElementById('mmo-quick') && !document.querySelector('#mmo-quick [data-a="fame"]'))) this.fameHud(); }
       this._fameNext = (this._fameNext == null ? 4 : this._fameNext) - dt;
       if (ok && this._fameNext <= 0 && !this._fameBusy) { this._fameNext = 180; this._fameBusy = true; this.fameLoad().finally(() => { this._fameBusy = false; }); }
     }
