@@ -771,7 +771,11 @@
       // level up -> new talent point
       if (this.player.level > (this._lastTalentLevel || 0)) {
         if (this._lastTalentLevel) {
-          this.spawnFloatingText(this.player.pos, '+1 TALENT POINT  [K]', '#7fe3ff', 17);
+          // not over the hero in a fight or the opening (it covered the action); the chat line and the
+          // badge on the talents button still say it
+          let fighting = !!this._op || performance.now() - (this._lastCombatAt || -1e9) < 6000 || performance.now() - (this._lastCombatTime || -1e9) < 6000;
+          try { if (!fighting && this.inCombatForMount) fighting = this.inCombatForMount(); } catch (e) { /* travel not ready */ }
+          if (!fighting) this.spawnFloatingText(this.player.pos, '+1 TALENT POINT  [K]', '#7fe3ff', 17);
           if (this.addChatMessage) this.addChatMessage('System', '✦ You earned a talent point. Press K to open your Constellations.', 'sys-synergy');
         }
         this._lastTalentLevel = this.player.level;

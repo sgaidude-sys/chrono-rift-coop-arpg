@@ -543,7 +543,11 @@
       const avail = (this.talentPointsTotal && this.talentPointsSpent) ? Math.max(0, this.talentPointsTotal() - this.talentPointsSpent()) : 0;
       if (avail > (this._rwLastAvail || 0)) this._rwTalDismissed = false;
       this._rwLastAvail = avail;
-      const baseOk = !!(this.isInWorld && !this.isAnyModalOpen && !this.cutsceneActive && !this._op && !asLyra && !this._rwTalDismissed && avail > 0);
+      // never in a fight: it waits until nothing has been fought for a few seconds (it covered the
+      // first fights on phones); the quick-menu badge still shows the point is there
+      let fighting = performance.now() - (this._lastCombatAt || -1e9) < 6000 || performance.now() - (this._lastCombatTime || -1e9) < 6000;
+      try { if (!fighting && this.inCombatForMount) fighting = this.inCombatForMount(); } catch (e) { /* travel not ready */ }
+      const baseOk = !!(this.isInWorld && !this.isAnyModalOpen && !this.cutsceneActive && !this._op && !fighting && !asLyra && !this._rwTalDismissed && avail > 0);
       const canShow = this.touchUI
         ? baseOk
         : (baseOk && this.talentPointsSpent() === 0 && ((this._rwKills || 0) >= 5 || (this.player && this.player.level >= 2)));

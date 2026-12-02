@@ -64,7 +64,7 @@
   //  motion: (unrigged only) how the vertex shader moves it · rotY: turns it to face +z
   const CLIPS = { Idle_Loop: 'Idle', Jog_Fwd_Loop: 'Walk', Walk_Loop: 'Walk', Sprint_Loop: 'Walk', Sword_Attack: 'Attack', Sword_Heavy_Combo: 'Attack2', Taunt: 'Roar', Hit_Chest: 'Hit', Death01: 'Death' };
   const MODELS = {
-    'giant/ignaroth': { file: 'giants/ignaroth' + sfx + '.glb', rigged: true },
+    'giant/ignaroth': { file: 'giants/ignaroth' + sfx + '.glb', rigged: true, wings: true },
     'giant/thornback': { file: 'giants/thornback' + sfx + '.glb', rigged: true },
     'giant/hywirl': { file: 'giants/hywirl' + sfx + '.glb', motion: 'serpent', rotY: Math.PI / 2, tint: [0x8fcfff, 0.35] },      // pale model: a touch of storm blue under the game's light
     'giant/leviathan': { file: 'giants/leviathan' + sfx + '.glb', motion: 'tentacles' },
@@ -479,6 +479,7 @@
             norm.rotation.x = (S0 && S0.toppled > 0) ? 0 : -0.12 * G.atk;                 // lean into an attack
           }
         }
+        if (m._gm && m._gm.rigged && !m.dead && MODELS[m.modelKey] && MODELS[m.modelKey].wings) this.giantWingSound(m);
         const S = m.giant; if (!S || m.dead) return;
         if (S.toppled > 0) {
           S.toppled -= dt;
@@ -492,6 +493,77 @@
       });
       this.renderGiantHud(show);
       this.giantCamera(show && !show._scripted ? show : null, dt);          // the opening frames its own dragon (mmo_bossopen.js)
+    },
+
+    // ---- wing beats: heard, not just seen -----------------------------------------------------------
+    // Follows the real wingtip bone, so each flight clip (Fly, TakeOff, Land) makes its own beats in
+    // time with the animation: each downstroke is a heavy whoomp of air (filtered noise swept low to
+    // high), a deep thump you feel more than hear, and the snap of the leather at the bottom.
+    // Synthesized in Web Audio: no sound file to download, a few nodes per beat.
+    giantWingSound(m) {
+      const A = this.audio; if (!A || !A.ctx || A.muted || A.ctx.state !== 'running') return;
+      const G = m._gm, p = this.player;
+      const d = Math.hypot(m.pos.x - p.pos.x, m.pos.z - p.pos.z);
+      // only the flight clips beat the air (standing and walking move the wings a little too)
+      const clip = m.activeAction && m.activeAction.getClip ? m.activeAction.getClip().name : '';
+      if (d > 140 || !/(^|_)(Fly|TakeOff|Land)$/.test(clip)) { G.wy = null; return; }
+      if (G.tip === undefined) {
+        // the wingtip: the bone farthest out to the side in the model's rest pose
+        G.tip = null; let far = 0; const v = new THREE.Vector3();
+        m.glbNode.updateMatrixWorld(true);
+        const inv = new THREE.Matrix4().copy(m.glbNode.matrixWorld).invert();
+        m.glbNode.traverse((o) => { if (!o.isBone) return; v.setFromMatrixPosition(o.matrixWorld).applyMatrix4(inv); if (Math.abs(v.x) > far) { far = Math.abs(v.x); G.tip = o; } });
+        G.span = far || 1;
+        G.inv = new THREE.Matrix4(); G.v = new THREE.Vector3();
+      }
+      if (!G.tip) return;
+      // the tip's height in the model's own space (so flying up or down doesn't count as a beat)
+      G.inv.copy(m.glbNode.matrixWorld).invert();
+      const y = G.v.setFromMatrixPosition(G.tip.matrixWorld).applyMatrix4(G.inv).y / G.span;
+      if (G.wy == null) { G.wy = y; G.top = y; G.dir = 0; return; }
+      const dy = y - G.wy; G.wy = y;
+      if (dy > 0.002) { if (G.dir < 0) G.top = y; G.dir = 1; G.top = Math.max(G.top, y); }
+      else if (dy < -0.002) {
+        // the wing starts coming down from high enough: that's a beat
+        if (G.dir > 0 && G.top - y < 0.05) G.armed = true;
+        G.dir = -1;
+        if (G.armed && G.top - y > 0.06) {
+          G.armed = false;
+          const near = Math.max(0, 1 - d / 140);
+          this.wingBeat(Math.min(1, 0.2 + near * near * 1.1) * (m._scripted ? 1 : 0.85), m.desiredHeight || 16);
+        }
+      }
+    },
+    wingBeat(vol, size) {
+      const A = this.audio, ctx = A.ctx, t = ctx.currentTime, out = A.sfxGain || A.masterGain || ctx.destination;
+      const big = Math.max(0.6, Math.min(1.4, size / 16));                 // bigger wings, lower and slower
+      if (!this._wingNoise) {
+        const b = ctx.createBuffer(1, Math.round(ctx.sampleRate * 0.9), ctx.sampleRate), c = b.getChannelData(0);
+        let last = 0;
+        for (let i = 0; i < c.length; i++) { last = last * 0.55 + (Math.random() * 2 - 1) * 0.45; c[i] = last; }   // softer than white noise
+        this._wingNoise = b;
+      }
+      try {
+        const len = 0.55 * big;
+        // the rush of air: band-passed noise sweeping up then back down, a swell then a long tail
+        const n = ctx.createBufferSource(); n.buffer = this._wingNoise; n.playbackRate.value = 0.9 + Math.random() * 0.2;
+        const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.8;
+        bp.frequency.setValueAtTime(160 / big, t); bp.frequency.exponentialRampToValueAtTime(620 / big, t + len * 0.3); bp.frequency.exponentialRampToValueAtTime(140 / big, t + len);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol * 1.6, t + len * 0.28); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+        n.connect(bp); bp.connect(g); g.connect(out); n.start(t); n.stop(t + len + 0.05);
+        // the push you feel: a low thump at the heart of the stroke
+        const o = ctx.createOscillator(), og = ctx.createGain(); o.type = 'sine';
+        o.frequency.setValueAtTime(70 / big, t + len * 0.18); o.frequency.exponentialRampToValueAtTime(34 / big, t + len * 0.6);
+        og.gain.setValueAtTime(0.0001, t); og.gain.setValueAtTime(0.0001, t + len * 0.16); og.gain.exponentialRampToValueAtTime(vol * 0.9, t + len * 0.24); og.gain.exponentialRampToValueAtTime(0.0001, t + len * 0.7);
+        o.connect(og); og.connect(out); o.start(t); o.stop(t + len);
+        // the leather snapping taut at the bottom of the stroke
+        const s = ctx.createBufferSource(); s.buffer = this._wingNoise; s.playbackRate.value = 1.6;
+        const hp = ctx.createBiquadFilter(); hp.type = 'bandpass'; hp.frequency.value = 1300; hp.Q.value = 1.2;
+        const sg = ctx.createGain(), ts = t + len * 0.32;
+        sg.gain.setValueAtTime(0.0001, t); sg.gain.setValueAtTime(0.0001, ts); sg.gain.exponentialRampToValueAtTime(vol * 0.35, ts + 0.012); sg.gain.exponentialRampToValueAtTime(0.0001, ts + 0.09);
+        s.connect(hp); hp.connect(sg); sg.connect(out); s.start(t); s.stop(ts + 0.12);
+      } catch (e) { /* audio is optional */ }
     },
 
     // a 13 m giant needs room: while one is in the fight the camera eases back and up, then returns

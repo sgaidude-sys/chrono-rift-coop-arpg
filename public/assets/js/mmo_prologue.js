@@ -1189,7 +1189,7 @@
       const asLyra = !!(window.CR_ACCOUNT && CR_ACCOUNT.playing && CR_ACCOUNT.playing.prologue);
       if (this.player.level > before && before === 1 && !asLyra) {
         mark('tv');
-        if (isOp2()) this.opLevelMoment(); else this.firstLevelMoment();
+        if (isOp2()) this.opLevelMoment(); else this._lvlCardPending = true;   // the card waits until the fight is over
       }
       return r;
     },
@@ -1283,6 +1283,11 @@
         const calm = this.isInWorld && !this.cutsceneActive && !this.isAnyModalOpen && !document.querySelector('#cr-daily.on') && document.visibilityState === 'visible';
         this._wbWait = calm ? this._wbWait + dt : 0;
         if (this._wbWait > 2.5) { this._wbWait = null; this.welcomeBack(); }
+      }
+      if (this._lvlCardPending && !this._op && !this.isAnyModalOpen && !this.cutsceneActive) {
+        let fighting = performance.now() - (this._lastCombatAt || -1e9) < 5000 || performance.now() - (this._lastCombatTime || -1e9) < 5000;
+        try { if (!fighting && this.inCombatForMount) fighting = this.inCombatForMount(); } catch (e) { /* travel not ready */ }
+        if (!fighting) { this._lvlCardPending = false; this.firstLevelMoment(); }
       }
       if (this._skillCoachUntil < 0 && !document.getElementById('cr-lvl-card')) this._skillCoachUntil = performance.now() + 12000;
       if (this._skillCoachUntil > 0) {
