@@ -1,9 +1,8 @@
 /* =============================================================================
  * Chrono-Rift — the boss opening (test variant): Ignaroth attacks the Rift Breach
  *
- *  Half of brand-new players (kept per device in cr_opb; ?bossopen=1 / =0 forces it) get this
- *  version of the first fight; the other half get the current one, so the stats can compare them
- *  (mmo_track.js sends op 3 for this variant, op 2 for the other).
+ *  Every new player's first fight, on the portal build and the website (?bossopen=0 turns it off for
+ *  testing). mmo_track.js reports it as opening 3.
  *
  *  The fight (new opening only, mmo_prologue.js):
  *   1. The usual rift spawns: the first kill still lands in seconds.
@@ -22,14 +21,9 @@
   const GP = ChronoRiftCoOpGame.prototype;
   const M = window.MMO;
   const isTouch = () => !!(document.body && document.body.classList.contains('touch-ui')) || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
-  const ls = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* blocked */ } } };
-
-  // ---- which opening this player gets (decided once, for new players only) ----
-  const force = new URLSearchParams(location.search).get('bossopen');
-  let v = ls.get('cr_opb');
-  if (force === '1' || force === '0') v = force;
-  else if (v !== '1' && v !== '0' && window.CR_FIRST) { v = Math.random() < 0.5 ? '1' : '0'; ls.set('cr_opb', v); }
-  window.CR_OPB = v === '1';
+  
+  // ---- every new player gets the boss opening (portal and website); ?bossopen=0 turns it off for testing ----
+  window.CR_OPB = new URLSearchParams(location.search).get('bossopen') !== '0';
 
   const WB = () => { const z = (M.ZONES || []).find((q) => q.worldBoss && q.worldBoss.type === 'ember_wyrm'); return z && z.worldBoss; };
   const FIGHT_S = 35;
@@ -49,7 +43,7 @@
     startPrologue() {
       const r = orig.startPrologue.apply(this, arguments);
       const O = this._op;
-      if (O && O.v2 && window.CR_OPB) {
+      if (O && !this._opLyra && window.CR_OPB) {                          // both openings (the website's too), not Lyra's prologue
         O.boss = { state: 'wait', t: 0 };
         // start the dragon model now: it is needed in ~8 s
         const wb = WB(); if (wb && wb.model && this.ensureMobModel) { try { this.ensureMobModel(wb.model, () => {}); } catch (e) { /* loads on spawn */ } }

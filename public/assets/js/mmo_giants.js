@@ -71,7 +71,10 @@
   };
   const BM = window.CR_BOSSMODELS && CR_BOSSMODELS.DEFS;
   if (BM) Object.keys(MODELS).forEach((k) => { BM[k] = { file: MODELS[k].file, rotY: MODELS[k].rotY || 0, clips: {} }; });
-  if (BM && new URLSearchParams(location.search).get('giants') !== 'off') {
+  // The Tripo models have no skeleton yet, so they can't walk or attack convincingly: until they are rigged
+  // and animated they stay off (?giants=on shows them for testing). The giants keep their animated models.
+  const TRIPO_ON = new URLSearchParams(location.search).get('giants') === 'on';
+  if (BM && TRIPO_ON) {
     const setBoss = (b, key, h, hover) => { if (!b) return; b.model = key; delete b.legacy; delete b.scale; if (h) b.height = h; if (hover != null) b.hover = hover; };
     (M.ZONES || []).forEach((z) => {
       const wb = z.worldBoss;
@@ -79,10 +82,19 @@
       if (wb && wb.type === 'storm_sovereign') { setBoss(wb, 'giant/hywirl', 12, 2.5); delete wb.tint; }
       if (wb && wb.type === 'leviathan') { setBoss(wb, 'giant/leviathan', 13, 0); delete wb.tint; }
       if (z.boss && z.boss.type === 'malakor') setBoss(z.boss, 'giant/malakor_knight', 6.5);
-      // Thornback: a new world boss for Whisperwood (the first one a new player can reach, Level 12)
+    });
+    if (M.MOB_TYPES && M.MOB_TYPES.ember_wyrm) M.MOB_TYPES.ember_wyrm.model = 'giant/ignaroth';
+  }
+  // Thornback, a world boss for Whisperwood (the first one a new player can reach, Level 12). Its arena is part
+  // of the world layout (network version 14), so it exists either way; until its own model is rigged it uses
+  // the animated stone golem, tinted moss green
+  {
+    const Zs = M.ZONES || [];
+    const golem = (Zs.find((q) => q.id === 'frostpeak') || {}).boss;
+    Zs.forEach((z) => {
       if (z.id === 'whisperwood' && !z.worldBoss) {
         z.worldBoss = {
-          type: 'thornback', model: 'giant/thornback', name: 'Thornback Behemoth', title: 'The Walking Grove — World Boss', lv: 12, height: 14, hover: 0, respawnMin: 10,
+          type: 'thornback', model: (golem && golem.model) || 'sf/frostmaw', tint: 0x7fae5a, name: 'Thornback Behemoth', title: 'The Walking Grove — World Boss', lv: 12, height: 10, hover: 0, respawnMin: 10,
           phases: [
             { hp: 1.0, gap: 3.0, rotation: ['charge', 'quake', 'slam', 'cleave'] },
             { hp: 0.55, gap: 2.6, rotation: ['quake', 'charge', 'meteors', 'slam'], say: 'The grove awakens!' },
@@ -93,10 +105,13 @@
         };
       }
     });
-    if (M.MOB_TYPES) {
-      M.MOB_TYPES.thornback = { model: 'giant/thornback', height: 2.4, speed: 3.4, hp: 1, dmg: 1 };
-      if (M.MOB_TYPES.ember_wyrm) M.MOB_TYPES.ember_wyrm.model = 'giant/ignaroth';
-    }
+    if (M.MOB_TYPES && !M.MOB_TYPES.thornback) M.MOB_TYPES.thornback = { model: (golem && golem.model) || 'sf/frostmaw', height: 2.4, speed: 3.4, hp: 1, dmg: 1 };
+  }
+
+  if (BM && TRIPO_ON) {
+    const tz = (M.ZONES || []).find((z) => z.id === 'whisperwood');
+    if (tz && tz.worldBoss) { tz.worldBoss.model = 'giant/thornback'; tz.worldBoss.height = 14; delete tz.worldBoss.tint; }
+    if (M.MOB_TYPES && M.MOB_TYPES.thornback) M.MOB_TYPES.thornback.model = 'giant/thornback';
   }
 
   // vertex motion, in the model's own space (each Tripo model is ~1 unit across, y up, facing +z
