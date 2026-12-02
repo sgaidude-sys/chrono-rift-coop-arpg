@@ -69,7 +69,7 @@
       const x = O.C.x + toward.x * 14, z = O.C.z + toward.z * 14;
       const L = this.player.level || 1;
       const def = Object.assign({}, wb, {
-        lv: L + 1, height: 13, hover: 4.5, adds: 'meadow_slime',
+        lv: L + 1, height: 15, hover: 0, adds: 'meadow_slime',
         phases: [{ hp: 1, gap: 3.4, rotation: ['diveburn', 'meteors', 'diveburn', 'barrage'] }],
         names: { diveburn: 'Dive Burn', meteors: 'Firestorm', barrage: 'Flame Breath' }
       });
@@ -161,7 +161,7 @@
         if (m && !m.dead) {
           // climb and fly off over the Meadows
           const away = new THREE.Vector3(m.pos.x - O.P.x, 0, m.pos.z - O.P.z).normalize();
-          m.hover = 4.5 + B.leaveT * B.leaveT * 9;
+          m.hover = B.leaveT * B.leaveT * 9;                                    // it takes off as it retreats
           m.pos.x += away.x * dt * (8 + B.leaveT * 16); m.pos.z += away.z * dt * (8 + B.leaveT * 16);
           m.yaw = Math.atan2(away.x, away.z);
         }

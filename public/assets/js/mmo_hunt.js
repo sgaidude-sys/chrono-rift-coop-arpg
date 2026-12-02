@@ -165,6 +165,8 @@
       const live = this.monsters.find(m => m.campId === c.id && !m.dead);
       const p = this.player.pos;
       if (live && Math.hypot(live.pos.x - p.x, live.pos.z - p.z) < 160) return { x: live.pos.x, z: live.pos.z, r: 0, exact: true };
+      // world bosses are meant to be hunted: the map shows where one really is right now
+      if (world) { routeAt(c.route, nowS(), _p); return { x: _p.x, z: _p.z, r: 0, exact: true }; }
       const slot = Math.floor(nowS() / SIGHT_EVERY);
       routeAt(c.route, slot * SIGHT_EVERY, _p);
       const h = CW.hash2(slot, c.id, 77), h2 = CW.hash2(c.id, slot, 91);

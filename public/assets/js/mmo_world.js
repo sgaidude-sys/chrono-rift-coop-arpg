@@ -1916,7 +1916,9 @@
           const wp = this.bossMapPos ? this.bossMapPos(z, true) : { x: z.worldBossPos[0], z: z.worldBossPos[1], r: 0 };
           const [wx, wz] = P(wp.x, wp.z);
           if (wp.r) this.drawSightingRing(ctx, wx, wz, wp.r / (2 * W.half) * S, 'rgba(200,75,255,');
-          ctx.font = 'bold 20px Inter, sans-serif';
+          ctx.beginPath(); ctx.arc(wx, wz, 15, 0, Math.PI * 2); ctx.fillStyle = 'rgba(200,75,255,0.28)'; ctx.fill();
+          ctx.lineWidth = 2; ctx.strokeStyle = '#e0a8ff'; ctx.stroke(); ctx.lineWidth = 3; ctx.strokeStyle = '#000';
+          ctx.font = 'bold 26px Inter, sans-serif';
           ctx.strokeText('🐉', wx, wz); ctx.fillStyle = '#c84bff'; ctx.fillText('🐉', wx, wz);
           ctx.font = 'bold 10px Inter, sans-serif';
           const wl = `WORLD BOSS ${z.worldBoss.name} (${z.worldBoss.lv})${wp.r ? ' · last seen' : ''}`;

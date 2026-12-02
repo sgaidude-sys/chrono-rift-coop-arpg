@@ -32,7 +32,7 @@
   //  effect: what breaking it changes (handled in breakPart)
   const GIANTS = {
     ember_wyrm: {
-      height: 13, hover: 4.5,
+      height: 16, hover: 0,
       parts: [
         { id: 'wingL', name: 'Left wing', icon: '🪽', side: 'left', hp: 0.10, effect: 'wing' },
         { id: 'wingR', name: 'Right wing', icon: '🪽', side: 'right', hp: 0.10, effect: 'wing' },
@@ -41,10 +41,10 @@
       ],
       toppleNeedsGround: true,           // flying: break both wings first
       topple: 0.16,                      // share of max health that fills the meter
-      intro: 'Break both wings to ground it, then topple it!'
+      intro: 'Break both wings to cripple it, then topple it!'
     },
     thornback: {
-      height: 14, hover: 0,
+      height: 18, hover: 0,
       parts: [
         { id: 'legL', name: 'Left leg', icon: '🦵', side: 'left', hp: 0.09, effect: 'leg' },
         { id: 'legR', name: 'Right leg', icon: '🦵', side: 'right', hp: 0.09, effect: 'leg' },
@@ -60,20 +60,38 @@
   // ---- models ----------------------------------------------------------------------------------
   const PHONE = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || new URLSearchParams(location.search).get('fx') === 'low';
   const sfx = PHONE ? '_lite' : '';
-  //  motion: how the vertex shader moves it · rotY: turns it to face +z
+  //  rigged: has a skeleton and clips made in Blender (Idle, Walk, Attack, Attack2, Roar, Hit, Death)
+  //  motion: (unrigged only) how the vertex shader moves it · rotY: turns it to face +z
+  const CLIPS = { Idle_Loop: 'Idle', Jog_Fwd_Loop: 'Walk', Walk_Loop: 'Walk', Sprint_Loop: 'Walk', Sword_Attack: 'Attack', Sword_Heavy_Combo: 'Attack2', Taunt: 'Roar', Hit_Chest: 'Hit', Death01: 'Death' };
   const MODELS = {
-    'giant/ignaroth': { file: 'giants/ignaroth' + sfx + '.glb', motion: 'wings' },
-    'giant/thornback': { file: 'giants/thornback' + sfx + '.glb', motion: 'heavy' },
+    'giant/ignaroth': { file: 'giants/ignaroth' + sfx + '.glb', rigged: true },
+    'giant/thornback': { file: 'giants/thornback' + sfx + '.glb', rigged: true },
     'giant/hywirl': { file: 'giants/hywirl' + sfx + '.glb', motion: 'serpent', rotY: Math.PI / 2, tint: [0x8fcfff, 0.35] },      // pale model: a touch of storm blue under the game's light
     'giant/leviathan': { file: 'giants/leviathan' + sfx + '.glb', motion: 'tentacles' },
-    'giant/malakor_knight': { file: 'giants/malakor_knight' + sfx + '.glb', motion: 'knight', weapon: 'Scythe' },
+    'giant/malakor_knight': { file: 'giants/malakor_knight' + sfx + '.glb', rigged: true, weapon: 'Scythe', hand: 'mixamorigRightHand' },
     'giant/malakor_titan': { file: 'giants/malakor_titan' + sfx + '.glb', motion: 'arms' }
   };
   const BM = window.CR_BOSSMODELS && CR_BOSSMODELS.DEFS;
-  if (BM) Object.keys(MODELS).forEach((k) => { BM[k] = { file: MODELS[k].file, rotY: MODELS[k].rotY || 0, clips: {} }; });
+  if (BM) Object.keys(MODELS).forEach((k) => { BM[k] = { file: MODELS[k].file, rotY: MODELS[k].rotY || 0, clips: MODELS[k].rigged ? CLIPS : {} }; });
   // The Tripo models have no skeleton yet, so they can't walk or attack convincingly: until they are rigged
   // and animated they stay off (?giants=on shows them for testing). The giants keep their animated models.
   const TRIPO_ON = new URLSearchParams(location.search).get('giants') === 'on';
+  const RIGGED_ON = new URLSearchParams(location.search).get('giants') !== 'off';
+  // the rigged giants (skeleton + clips): on by default, standing on the ground, and bigger than before
+  if (BM && RIGGED_ON) {
+    (M.ZONES || []).forEach((z) => {
+      const wb = z.worldBoss;
+      if (wb && wb.type === 'ember_wyrm') { wb.model = 'giant/ignaroth'; wb.height = 16; wb.hover = 0; delete wb.tint; }
+      if (z.boss && z.boss.type === 'malakor') { z.boss.model = 'giant/malakor_knight'; delete z.boss.legacy; delete z.boss.scale; z.boss.height = 9; }
+    });
+    if (M.MOB_TYPES && M.MOB_TYPES.ember_wyrm) { M.MOB_TYPES.ember_wyrm.model = 'giant/ignaroth'; M.MOB_TYPES.ember_wyrm.hover = 0; }
+  }
+  // the animated older models of the other giants: bigger, so they feel huge and are easy to spot
+  (M.ZONES || []).forEach((z) => {
+    const wb = z.worldBoss;
+    if (wb && wb.type === 'storm_sovereign' && !TRIPO_ON) wb.height = 13;
+    if (wb && wb.type === 'leviathan' && !TRIPO_ON) wb.height = 15;
+  });
   if (BM && TRIPO_ON) {
     const setBoss = (b, key, h, hover) => { if (!b) return; b.model = key; delete b.legacy; delete b.scale; if (h) b.height = h; if (hover != null) b.hover = hover; };
     (M.ZONES || []).forEach((z) => {
@@ -94,7 +112,7 @@
     Zs.forEach((z) => {
       if (z.id === 'whisperwood' && !z.worldBoss) {
         z.worldBoss = {
-          type: 'thornback', model: (golem && golem.model) || 'sf/frostmaw', tint: 0x7fae5a, name: 'Thornback Behemoth', title: 'The Walking Grove — World Boss', lv: 12, height: 10, hover: 0, respawnMin: 10,
+          type: 'thornback', model: RIGGED_ON ? 'giant/thornback' : ((golem && golem.model) || 'sf/frostmaw'), tint: RIGGED_ON ? 0 : 0x7fae5a, name: 'Thornback Behemoth', title: 'The Walking Grove — World Boss', lv: 12, height: RIGGED_ON ? 18 : 10, hover: 0, respawnMin: 10,
           phases: [
             { hp: 1.0, gap: 3.0, rotation: ['charge', 'quake', 'slam', 'cleave'] },
             { hp: 0.55, gap: 2.6, rotation: ['quake', 'charge', 'meteors', 'slam'], say: 'The grove awakens!' },
@@ -105,7 +123,7 @@
         };
       }
     });
-    if (M.MOB_TYPES && !M.MOB_TYPES.thornback) M.MOB_TYPES.thornback = { model: (golem && golem.model) || 'sf/frostmaw', height: 2.4, speed: 3.4, hp: 1, dmg: 1 };
+    if (M.MOB_TYPES && !M.MOB_TYPES.thornback) M.MOB_TYPES.thornback = { model: RIGGED_ON ? 'giant/thornback' : ((golem && golem.model) || 'sf/frostmaw'), height: 2.4, speed: 3.4, hp: 1, dmg: 1 };
   }
 
   if (BM && TRIPO_ON) {
@@ -268,7 +286,7 @@
           m.hover = 0;
           m.speed *= 0.8;
           if (m.bossDef && m.bossDef.phases) m._noDive = true;
-          this.giantBanner('GROUNDED!', `${m.name} crashes down · now you can topple it`);
+          this.giantBanner('WINGS BROKEN!', `${m.name} is crippled · now you can topple it`);
           this.screenShake = Math.max(this.screenShake || 0, 0.8);
           if (this.spawnShockwaveRing) this.spawnShockwaveRing(at, 18, 0xff8a2a, 0.8);
         } else if (!both) this.giantBanner(`${part.name.toUpperCase()} BROKEN!`, 'Break the other wing to ground it');
@@ -402,29 +420,41 @@
     // a giant's model just appeared: give its materials the motion shader, and the knight his scythe
     giantDress(m) {
       const def = MODELS[m.modelKey]; if (!def || !m.glbNode) return;
-      m._gm = { U: { uGT: { value: Math.random() * 10 }, uGA: { value: 0 } }, atk: 0 };
-      patchMotion(m.glbNode, def.motion, m._gm.U);
+      m._gm = { U: { uGT: { value: Math.random() * 10 }, uGA: { value: 0 } }, atk: 0, rigged: !!def.rigged };
+      if (!def.rigged) patchMotion(m.glbNode, def.motion, m._gm.U);
       if (def.tint && !m.glbNode.userData.giantTinted) {
         m.glbNode.userData.giantTinted = true;
         const tc = new THREE.Color(def.tint[0]);
         m.glbNode.traverse((o) => { if (o.isMesh && o.material && o.material.color && !o.material.userData.giantTint) { o.material.userData.giantTint = true; o.material.color.lerp(tc, def.tint[1]); } });
       }
-      if (def.weapon) this.giantWeapon(m, def.weapon);
+      if (def.weapon) this.giantWeapon(m, def.weapon, def.hand);
     },
-    giantWeapon(m, id) {
+    giantWeapon(m, id, handName) {
       const src = (document.querySelector('script[src*="mmo_giants.js"]') || document.querySelector('script[src*="game.bundle.js"]') || {}).src || '';
       const base = (src ? src.replace(/js\/[^/]+$/, '') : 'assets/') + 'models/weapons/';
       const put = (tpl) => {
         if (!m.glbNode || m.dead) return;
         const w = tpl.clone(true);
+        const hand = handName && m.glbNode.getObjectByName(handName);
         const b = new THREE.Box3().setFromObject(w), sz = new THREE.Vector3(); b.getSize(sz);
-        const k = 0.62 / Math.max(sz.x, sz.y, sz.z, 1e-4);              // about 2/3 of his height
-        const g = new THREE.Group(); g.add(w); w.scale.setScalar(k);
-        const c = new THREE.Vector3(); b.getCenter(c); w.position.copy(c).multiplyScalar(-k);
-        // held upright in his right hand (he faces +z, so his right is -x)
-        g.position.set(-0.34, 0.47, 0.06); g.rotation.set(0.12, 0, 0.18);
-        const root = m.glbNode.getObjectByName('crBossNorm') ? m.glbNode.getObjectByName('crBossNorm').parent : m.glbNode;
-        root.add(g); m._gWeapon = g;
+        const c = new THREE.Vector3(); b.getCenter(c);
+        const len = Math.max(sz.x, sz.y, sz.z, 1e-4);
+        const g = new THREE.Group(); g.add(w); w.position.copy(c).negate();
+        if (hand) {
+          // in the hand: follows every swing. Size it in world units: about 70% of his height
+          hand.add(g);
+          m.glbNode.updateMatrixWorld(true);
+          const hs = new THREE.Vector3(); hand.getWorldScale(hs);
+          const want = (m.desiredHeight || 9) * 0.7;
+          g.scale.setScalar(want / len / Math.max(1e-6, hs.x));
+          g.rotation.set(0, 0, Math.PI / 2);                              // shaft along the grip
+        } else {
+          const k = 0.62 / len; w.position.multiplyScalar(k); w.scale.setScalar(k);
+          g.position.set(-0.34, 0.47, 0.06); g.rotation.set(0.12, 0, 0.18);
+          const root = m.glbNode.getObjectByName('crBossNorm') ? m.glbNode.getObjectByName('crBossNorm').parent : m.glbNode;
+          root.add(g);
+        }
+        m._gWeapon = g;
       };
       this._gWeapons = this._gWeapons || {};
       if (this._gWeapons[id]) { put(this._gWeapons[id]); return; }
@@ -441,7 +471,7 @@
           G.atk = Math.max(0, Math.min(1, G.atk + ((m.attackAnimTimer || 0) > 0 ? dt * 3 : -dt * 2)));
           G.U.uGA.value = G.atk;
           const norm = m.glbNode && m.glbNode.getObjectByName('crBossNorm');
-          if (norm) {
+          if (norm && !G.rigged) {
             const S0 = m.giant;
             norm.rotation.x = (S0 && S0.toppled > 0) ? 0 : -0.12 * G.atk;                 // lean into an attack
           }
@@ -488,7 +518,7 @@
       this._giantHudT = 6;                                              // every few frames is plenty
       const S = m.giant, locked = S.G.toppleNeedsGround && !S.grounded;
       const html = S.parts.map((p) => `<span class="pt${p.broken ? ' br' : ''}" title="Hit from the ${p.side}">${p.icon} ${p.name}${p.broken ? '' : `<i><b style="width:${Math.round(100 * p.hp / p.max)}%"></b></i>`}</span>`).join('')
-        + `<span class="tp${S.toppled > 0 ? ' on' : ''}${locked ? ' lock' : ''}">${S.toppled > 0 ? `TOPPLED ×2 · ${Math.ceil(S.toppled)}s` : (locked ? 'Topple: ground it first' : 'Topple')}<i><b style="width:${S.toppled > 0 ? 100 : Math.round(100 * Math.min(1, S.topple))}%"></b></i></span>`;
+        + `<span class="tp${S.toppled > 0 ? ' on' : ''}${locked ? ' lock' : ''}">${S.toppled > 0 ? `TOPPLED ×2 · ${Math.ceil(S.toppled)}s` : (locked ? 'Topple: break its wings first' : 'Topple')}<i><b style="width:${S.toppled > 0 ? 100 : Math.round(100 * Math.min(1, S.topple))}%"></b></i></span>`;
       if (html !== this._giantHtml) { this._giantHtml = html; el.innerHTML = html; }   // touch the page only when something changed
     }
   });
