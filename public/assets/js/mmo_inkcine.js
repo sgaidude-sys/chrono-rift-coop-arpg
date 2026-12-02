@@ -104,12 +104,6 @@
   // ---- chapter sequences: each shot may carry a voice line (index into STORY_CHAPTERS shots) ----
   const SEQ = {
     ch1: { mood: 'dread', badge: 'CHAPTER I · PROLOGUE', name: 'The Shattered Dawn', shots: [
-      { dur: 5, draw(t, P, tick) {
-        path([[0, 380], [W, 378]], ph(t, 0, 0.8), 3, P.ink); arc(720, 330, 60, Math.PI, Math.PI * 2, ph(t, 0.2, 1.2), 3, P.a);
-        skyline(P, ph(t, 0.4, 2.2), 0);
-        [135, 305].forEach((fx, i) => { const top = i ? 180 : 225; path([[fx, top], [fx, top - 40]], ph(t, 2, 2.3), 2, P.ink); const w = (tick + i * 2) % 4; path([[fx, top - 40], [fx + 26, top - 34 + w], [fx, top - 28]], ph(t, 2.2, 2.5), 2.5, P.ink); });
-        for (let i = 0; i < 4; i++) { const bx = (520 + tick * 9 + i * 60) % W, by = 110 + i * 18 + ((tick + i) % 3) * 3; path([[bx - 8, by - 5], [bx, by], [bx + 8, by - 5]], ph(t, 1, 1.4), 2, P.ink); }
-      } },
       { dur: 5, voice: 0, draw(t, P, tick) {
         hatch(0, 0, W, 450, ph(t, 0, 1.5) * 0.6, P.a, 12, 1);
         const c = [[560, 0], [520, 70], [575, 120], [500, 190], [548, 232], [470, 300], [505, 340], [440, 400]];
@@ -373,15 +367,14 @@
       const b = document.createElement('button');
       // visible from the first frame, top-right, high contrast; SPACE or ESC also skip
       const touch = document.body.classList.contains('touch-ui');
-      b.textContent = touch ? 'SKIP ⏭' : 'SKIP ⏭  [SPACE]'; b.setAttribute('aria-label', 'Skip cinematic');
-      // big, gold and pulsing: impatient players must find it at once
-      b.style.cssText = 'all:unset;position:absolute;right:max(14px, env(safe-area-inset-right));top:max(14px, env(safe-area-inset-top));padding:13px 26px;border-radius:999px;cursor:pointer;z-index:2;background:linear-gradient(180deg,#ffe7a3,#ffc94a);color:#1a1406;font:900 16px Georgia,serif;letter-spacing:2px;border:2px solid #fff3c4;box-shadow:0 4px 16px rgba(0,0,0,.5);animation:crInkSkip 1.6s ease-out infinite;';
-      if (!document.getElementById('cr-ink-skip-css')) { const st = document.createElement('style'); st.id = 'cr-ink-skip-css'; st.textContent = '@keyframes crInkSkip{0%{box-shadow:0 4px 16px rgba(0,0,0,.5),0 0 0 0 rgba(255,201,74,.8)}100%{box-shadow:0 4px 16px rgba(0,0,0,.5),0 0 0 18px rgba(255,201,74,0)}}'; document.head.appendChild(st); }
+      b.textContent = touch ? 'SKIP' : 'SKIP · SPACE'; b.setAttribute('aria-label', 'Skip cinematic');
+      b.style.cssText = 'all:unset;position:absolute;right:max(14px, env(safe-area-inset-right));top:max(14px, env(safe-area-inset-top));padding:11px 24px;cursor:pointer;z-index:2;background:linear-gradient(180deg,#f3d277 0%,#c89428 58%,#8f6314 100%);color:#161006;font:900 13px Cinzel,Georgia,serif;letter-spacing:1.8px;clip-path:polygon(8px 0,calc(100% - 8px) 0,100% 8px,100% calc(100% - 8px),calc(100% - 8px) 100%,8px 100%,0 calc(100% - 8px),0 8px);animation:crInkSkip 1.8s ease-in-out infinite;';
+      if (!document.getElementById('cr-ink-skip-css')) { const st = document.createElement('style'); st.id = 'cr-ink-skip-css'; st.textContent = '@keyframes crInkSkip{0%,100%{filter:drop-shadow(0 4px 12px rgba(0,0,0,.65))}50%{filter:drop-shadow(0 0 14px rgba(212,175,55,.7))}}'; document.head.appendChild(st); }
       b.onclick = (e) => { e.stopPropagation(); window.game && window.game.skipCutscene(); };
       el.appendChild(b);
       const h = document.createElement('div');
-      h.textContent = document.body.classList.contains('touch-ui') ? 'Tap SKIP to jump into the game' : 'Press SPACE to skip';
-      h.style.cssText = 'position:absolute;right:max(18px, env(safe-area-inset-right));top:calc(max(14px, env(safe-area-inset-top)) + 56px);color:rgba(246,239,226,.75);font:600 11px Georgia,serif;letter-spacing:1px;text-shadow:0 1px 4px #000;pointer-events:none;';
+      h.textContent = touch ? 'Tap SKIP to enter battle' : 'Press SPACE or ESC to skip';
+      h.style.cssText = 'position:absolute;right:max(18px, env(safe-area-inset-right));top:calc(max(14px, env(safe-area-inset-top)) + 48px);color:rgba(246,239,226,.75);font:600 11px Plus Jakarta Sans,sans-serif;letter-spacing:.8px;text-shadow:0 1px 4px #000;pointer-events:none;';
       el.appendChild(h);
     }
     document.body.appendChild(el);
@@ -413,6 +406,7 @@
         return Object.assign({}, s, { dur });
       });
       if (this.audio && this.audio.preloadVoice) this.audio.preloadVoice(chap.shots.map((_, i) => `cs_${chapterId}_${i}`));
+      const cap = document.getElementById('cr-op-cap'); if (cap) cap.style.opacity = '0';
       this.cutsceneActive = true;
       this.mouseDownLeft = false;
       const el = overlay('ink-cine', 5000, true);
@@ -506,7 +500,7 @@
       let m = document.getElementById('chronicles-modal');
       if (!m) {
         m = document.createElement('div'); m.id = 'chronicles-modal'; m.className = 'modal-backdrop';
-        m.innerHTML = '<div class="modal-box" style="max-width:560px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><h2 style="font:700 18px Cinzel,serif;letter-spacing:3px;margin:0">📖 Chronicles</h2><button class="mini-btn" data-close>✕ Close</button></div><div class="chr-list" style="display:flex;flex-direction:column;gap:8px"></div></div>';
+        m.innerHTML = '<div class="modal-box" style="max-width:560px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><h2 style="font:700 18px Cinzel,serif;letter-spacing:3px;margin:0">Chronicles</h2><button class="mini-btn" data-close>Close</button></div><div class="chr-list" style="display:flex;flex-direction:column;gap:8px"></div></div>';
         document.body.appendChild(m);
         m.querySelector('[data-close]').onclick = () => this.closeModals();
         m.addEventListener('click', (e) => {
@@ -518,11 +512,11 @@
       const seen = (this.storyState && this.storyState.seen) || new Set();
       m.querySelector('.chr-list').innerHTML = ['ch1', 'ch2', 'ch3', 'ch4', 'ch5'].map((id) => {
         const S = SEQ[id], ok = seen.has(id);
-        return `<div style="display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,${ok ? '.22' : '.1'});background:rgba(255,255,255,${ok ? '.05' : '.02'})">
-          <div style="flex:1"><div style="font:700 10px Arial,sans-serif;letter-spacing:2px;color:${ok ? '#D4A359' : 'rgba(255,255,255,.45)'}">${S.badge}</div>
-          <div style="font:600 16px Georgia,serif;color:#f5f2eb;margin-top:2px">${S.name}</div>
-          <div style="font:500 11.5px Inter,sans-serif;color:rgba(245,242,235,.55);margin-top:2px">${ok ? '✓ Seen' : 'Not reached yet · ' + UNLOCK[id]}</div></div>
-          <button class="mini-btn" data-ch="${id}" style="white-space:nowrap">${ok ? '▶ Watch' : '▶ Watch anyway'}</button></div>`;
+        return `<div style="display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:3px;border:1px solid rgba(255,255,255,${ok ? '.22' : '.1'});background:rgba(255,255,255,${ok ? '.05' : '.02'})">
+          <div style="flex:1"><div style="font:700 10px Plus Jakarta Sans,sans-serif;letter-spacing:2px;color:${ok ? '#D4A359' : 'rgba(255,255,255,.45)'}">${S.badge}</div>
+          <div style="font:600 16px Cinzel,Georgia,serif;color:#f5f2eb;margin-top:2px">${S.name}</div>
+          <div style="font:500 11.5px Plus Jakarta Sans,sans-serif;color:rgba(245,242,235,.55);margin-top:2px">${ok ? 'Unlocked' : 'Locked · ' + UNLOCK[id]}</div></div>
+          <button class="mini-btn" data-ch="${id}" style="white-space:nowrap">${ok ? 'Replay' : 'Watch'}</button></div>`;
       }).join('');
       this.openModal('chronicles-modal');
     },
@@ -530,7 +524,7 @@
     // the old "Story" button and a Settings entry (works on phones, where the tracker button is hidden)
     inkWireChronicles() {
       const b = document.getElementById('btn-story-replay');
-      if (b && !b._chr) { b._chr = true; b.onclick = (e) => { e.preventDefault(); this.openChronicles(); }; b.textContent = '📖 Chronicles'; }
+      if (b && !b._chr) { b._chr = true; b.onclick = (e) => { e.preventDefault(); this.openChronicles(); }; b.textContent = 'Chronicles'; }
       const box = document.querySelector('#settings-modal .modal-box');
       if (box && !document.getElementById('btn-chronicles')) {
         const c = document.createElement('button');

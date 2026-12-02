@@ -70,9 +70,11 @@
   @keyframes crDlyPulse { 50% { box-shadow: 0 0 26px rgba(212,175,55,.52); } }
   #cr-daily .msg { min-height: 18px; margin-top: 12px; font: 700 13px 'Plus Jakarta Sans', Inter, sans-serif; color: #5be39b; }
   #cr-daily .btns { margin-top: 12px; display: flex; gap: 10px; justify-content: center; }
-  #cr-daily button { all: unset; cursor: pointer; padding: 11px 28px; border-radius: 3px; font: 900 12.5px 'Cinzel', serif; letter-spacing: .18em; touch-action: manipulation; }
-  #cr-daily .claim { color: #17120a; background: linear-gradient(180deg, #f6dc8c, #D4AF37 60%, #a8842a); border: 1px solid rgba(246,220,140,.7); box-shadow: 0 6px 18px rgba(212,175,55,.28); }
-  #cr-daily .close { color: #F5F2EB; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.04); }
+  #cr-daily button { all: unset; cursor: pointer; padding: 11px 28px; font: 900 12.5px 'Cinzel', serif; letter-spacing: .16em; touch-action: manipulation; }
+  #cr-daily .claim { color: #161006; background: linear-gradient(180deg, #f3d277 0%, #c89428 58%, #8f6314 100%);
+    clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px), 0 8px);
+    box-shadow: inset 0 1px 0 rgba(255,250,230,.45); filter: drop-shadow(0 4px 14px rgba(0,0,0,.5)); }
+  #cr-daily .close { color: #F5F2EB; border-radius: 3px; border: 1px solid rgba(154,164,184,.28); background: linear-gradient(180deg, rgba(32,38,54,.92), rgba(14,17,26,.96)); box-shadow: inset 0 1px 0 rgba(255,255,255,.12); }
   @media (max-width: 520px) {
     #cr-daily .days { grid-template-columns: repeat(4, 1fr); }
     #cr-daily h3 { font-size: 18px; }

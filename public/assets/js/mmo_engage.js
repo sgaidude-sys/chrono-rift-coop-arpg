@@ -100,8 +100,9 @@
   .cr-eng-card .big .cri { width: 40px; height: 40px; }
   .cr-eng-card .s { font: 600 12.5px/1.4 'Plus Jakarta Sans', Inter, sans-serif; color: #e8dcc0; margin-top: 4px; }
   .cr-eng-card .nx { font: 700 11px 'Plus Jakarta Sans', Inter, sans-serif; color: #7fe3ff; margin-top: 8px; }
-  .cr-eng-card button { all: unset; cursor: pointer; display: inline-block; margin-top: 12px; padding: 9px 22px; border-radius: 3px; background: linear-gradient(180deg,#ffe7a3,#D4AF37);
-    border: 1px solid rgba(246,220,140,.7); color: #1a1406; font: 900 12.5px 'Cinzel', serif; letter-spacing: .08em; box-shadow: 0 4px 14px rgba(212,175,55,.28); }
+  .cr-eng-card button { all: unset; cursor: pointer; display: inline-block; margin-top: 12px; padding: 10px 24px; background: linear-gradient(180deg, #f3d277 0%, #c89428 58%, #8f6314 100%);
+    clip-path: polygon(7px 0, calc(100% - 7px) 0, 100% 7px, 100% calc(100% - 7px), calc(100% - 7px) 100%, 7px 100%, 0 calc(100% - 7px), 0 7px);
+    color: #161006; font: 900 12px 'Cinzel', serif; letter-spacing: .12em; filter: drop-shadow(0 4px 12px rgba(0,0,0,.5)); }
   @keyframes crEngIn { from { opacity: 0; transform: translate(-50%, 12px) scale(.94); } }
   `;
 
@@ -122,7 +123,7 @@
   function card(g, html, ms) {
     document.querySelectorAll('.cr-eng-card').forEach((x) => x.remove());
     const c = document.createElement('div'); c.className = 'cr-eng-card';
-    c.innerHTML = html + '<div><button type="button">AWESOME!</button></div>';
+    c.innerHTML = html + '<div><button type="button">CONTINUE</button></div>';
     stop(c); c.addEventListener('click', (e) => { if (e.target.closest('button')) c.remove(); });
     document.body.appendChild(c);
     if (g.audio && g.audio.playUI) { try { g.audio.playUI('open'); } catch (e) { /* audio not ready */ } }
@@ -163,8 +164,8 @@
       const goal = TIERS[s.got], prev = s.got ? TIERS[s.got - 1] : 0, left = goal - s.t;
       const ready = left <= 0;
       el.classList.toggle('ready', ready);
-      el.querySelector('.tx').textContent = ready ? 'OPEN!' : fmt(left);
-      el.querySelector('.sm').textContent = ready ? 'Tap to claim' : NEXT[s.got];
+      el.querySelector('.tx').textContent = ready ? 'READY' : fmt(left);
+      el.querySelector('.sm').textContent = ready ? 'Claim Cache' : NEXT[s.got];
       el.classList.toggle('epic', s.got === 2);
       // the first time the chest shows today: say what the whole track holds
       if (!s.told) {

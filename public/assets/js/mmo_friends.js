@@ -57,16 +57,18 @@
   #cr-fr h3 { margin: 0 0 4px; font: 900 19px 'Cinzel', serif; letter-spacing: .08em; text-align: center; color: #f8e6a0; }
   #cr-fr .sub { font-size: 12.5px; color: rgba(245,242,235,.75); text-align: center; margin-bottom: 14px; line-height: 1.45; }
   #cr-fr button { all: unset; box-sizing: border-box; cursor: pointer; text-align: center; touch-action: manipulation; border-radius: 3px; font: 800 12.5px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .07em; padding: 10px 16px; }
-  #cr-fr .pri { display: block; width: 100%; color: #06121a; background: linear-gradient(180deg, #a6f0ff, #5fd2f2); box-shadow: 0 6px 18px rgba(95,210,242,.3); }
-  #cr-fr .sec { color: #F5F2EB; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.04); }
+  #cr-fr .pri { display: block; width: 100%; color: #06121a; background: linear-gradient(180deg, #a6f0ff, #5fd2f2); border-radius: 0;
+    clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px), 0 8px); filter: drop-shadow(0 4px 14px rgba(95,210,242,.26)); }
+  #cr-fr .sec { color: #F5F2EB; border: 1px solid rgba(154,164,184,.28); background: linear-gradient(180deg, rgba(32,38,54,.92), rgba(14,17,26,.96)); box-shadow: inset 0 1px 0 rgba(255,255,255,.1); }
   #cr-fr .row { display: flex; gap: 8px; margin-top: 10px; }
-  #cr-fr input { flex: 1; min-width: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(127,227,255,.5); background: rgba(6,10,20,.8); color: #7fe3ff;
+  #cr-fr input { flex: 1; min-width: 0; padding: 10px 12px; border-radius: 3px; border: 1px solid rgba(127,227,255,.45); background: rgba(6,10,20,.85); color: #7fe3ff;
     font: 800 16px 'JetBrains Mono', monospace; letter-spacing: .2em; text-transform: uppercase; }
   #cr-fr .or { text-align: center; font-size: 11px; letter-spacing: .2em; color: rgba(245,242,235,.5); margin: 14px 0 0; }
   #cr-fr .code { text-align: center; font: 900 34px 'JetBrains Mono', monospace; letter-spacing: .25em; color: #7fe3ff; margin: 4px 0 2px; user-select: all; }
-  #cr-fr .quick { display: block; width: 100%; color: #1a1406; background: linear-gradient(180deg, #ffe7a3, #ffc94a); box-shadow: 0 6px 18px rgba(255,200,90,.3); font-size: 14px; }
+  #cr-fr .quick { display: block; width: 100%; color: #161006; background: linear-gradient(180deg, #f3d277 0%, #c89428 58%, #8f6314 100%); font-family: 'Cinzel', serif; font-weight: 900; letter-spacing: .12em; font-size: 13.5px; border-radius: 0;
+    clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px), 0 8px); filter: drop-shadow(0 4px 14px rgba(0,0,0,.5)); }
   #cr-fr .rooms { margin-top: 10px; max-height: 168px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
-  #cr-fr .rooms .r { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 8px 7px 12px; border-radius: 10px; background: rgba(255,255,255,.06); font-size: 12.5px; }
+  #cr-fr .rooms .r { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 8px 7px 12px; border-radius: 3px; border: 1px solid rgba(255,255,255,.08); background: rgba(255,255,255,.04); font-size: 12.5px; }
   #cr-fr .rooms .r b { color: #ffd56b; font-weight: 800; }
   #cr-fr .rooms .r button { padding: 6px 12px; font-size: 11px; }
   #cr-fr .rooms .none { font-size: 12px; color: rgba(245,242,235,.55); text-align: center; padding: 6px; }

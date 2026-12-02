@@ -668,7 +668,7 @@
       const t = document.createElement('div');
       t.id = 'cr-title';
       t.innerHTML = `<div class="t-kick">A Co-Op Action RPG</div><div class="t-name">CHRONO-RIFT</div><div class="t-sub">CHRONICLES OF ASHENVALE</div>
-        <div class="t-line"><i></i><b></b><i></i></div><div class="t-cta">Click to Enter World</div><div class="t-warm" id="cr-warm"></div>
+        <div class="t-line"><i></i><b></b><i></i></div><div class="t-cta">Click to Enter World</div>
         <div class="t-foot">WASD move · Space dodge · RMB parry · F1 controls</div>`;
       document.body.appendChild(t);
       document.body.classList.add('cr-title-on');
@@ -715,8 +715,6 @@
       } catch (e) { console.warn('[Social] prewarm', e); }
       const after = r.info.programs ? r.info.programs.length : 0;
       this._prewarmInfo = { ms: Math.round(performance.now() - t0), programsBefore: before, programsAfter: after };
-      const w = document.getElementById('cr-warm');
-      if (w) w.textContent = `${after} shaders ready`;
     },
 
     renderFrame() {

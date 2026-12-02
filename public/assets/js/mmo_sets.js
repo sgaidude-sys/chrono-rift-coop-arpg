@@ -146,7 +146,7 @@
   function card(g, html, ms) {
     document.querySelectorAll('.cr-eng-card').forEach((x) => x.remove());
     const c = document.createElement('div'); c.className = 'cr-eng-card';
-    c.innerHTML = html + '<div><button type="button" data-a="ok">AWESOME!</button><button type="button" data-a="j" style="background:none;color:#ffd56b;border:1px solid rgba(255,213,107,.6);margin-left:8px">JOURNEY</button></div>';
+    c.innerHTML = html + '<div><button type="button" data-a="ok">CONTINUE</button><button type="button" data-a="j" style="clip-path:none;border-radius:3px;background:linear-gradient(180deg,rgba(32,38,54,.92),rgba(14,17,26,.96));color:#ffd56b;border:1px solid rgba(201,164,82,.55);margin-left:8px">JOURNEY</button></div>';
     ['pointerdown', 'touchstart', 'mousedown'].forEach((ev) => c.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }));
     c.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; c.remove(); if (b.dataset.a === 'j') g.openJourney(g._cardTab || 'sets'); });
     document.body.appendChild(c);

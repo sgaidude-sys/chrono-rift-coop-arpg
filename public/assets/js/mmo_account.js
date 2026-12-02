@@ -83,14 +83,19 @@
   #cr-acct .sub { font-size: 13px; color: rgba(245,242,235,.62); line-height: 1.55; margin: 0 0 20px; }
   #cr-acct label { display: block; font: 700 9.5px 'Plus Jakarta Sans', sans-serif; letter-spacing: .32em; color: rgba(245,242,235,.5); margin: 14px 0 6px; }
   #cr-acct input { all: unset; box-sizing: border-box; width: 100%; padding: 11px 13px; font: 600 15px 'Plus Jakarta Sans', sans-serif; color: #F5F2EB;
-    background: rgba(255,255,255,.05); border: 1px solid rgba(212,175,55,.32); border-radius: 8px; transition: border-color .2s, background .2s; }
-  #cr-acct input:focus { border-color: #D4AF37; background: rgba(255,255,255,.08); }
+    background: rgba(8,11,18,.84); border: 1px solid rgba(201,164,82,.32); border-radius: 3px; transition: border-color .2s, background .2s; }
+  #cr-acct input:focus { border-color: #D4AF37; background: rgba(12,16,26,.92); }
   #cr-acct .row { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
-  #cr-acct .btn { all: unset; box-sizing: border-box; cursor: pointer; text-align: center; padding: 12px 16px; border-radius: 8px; flex: 1; min-width: 120px;
-    font: 700 12.5px 'Plus Jakarta Sans', sans-serif; letter-spacing: .1em; color: #F5F2EB; border: 1px solid rgba(245,242,235,.28); transition: border-color .2s, background .2s, filter .2s; }
-  #cr-acct .btn:hover { border-color: #D4AF37; background: rgba(212,175,55,.1); }
-  #cr-acct .btn.gold { background: linear-gradient(180deg, #f6dc8c, #D4AF37 55%, #a8842a); color: #17120a; border-color: transparent; font-family: 'Cinzel', serif; font-weight: 900; letter-spacing: .2em; }
-  #cr-acct .btn.gold:hover { filter: brightness(1.1); }
+  #cr-acct .btn { all: unset; box-sizing: border-box; cursor: pointer; text-align: center; padding: 11px 16px; border-radius: 3px; flex: 1; min-width: 120px;
+    font: 700 12.5px 'Plus Jakarta Sans', sans-serif; letter-spacing: .1em; color: #F5F2EB;
+    background: linear-gradient(180deg, rgba(32,38,54,.92), rgba(14,17,26,.96)); border: 1px solid rgba(154,164,184,.28);
+    box-shadow: 0 2px 8px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.12), inset 0 -1px 0 rgba(0,0,0,.55); transition: border-color .2s, background .2s, filter .2s; }
+  #cr-acct .btn:hover { border-color: rgba(201,164,82,.7); }
+  #cr-acct .btn.gold { background: linear-gradient(180deg, #f3d277 0%, #c89428 58%, #8f6314 100%); color: #161006; border: 0; border-radius: 0;
+    clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px), 0 8px);
+    box-shadow: inset 0 1px 0 rgba(255,250,230,.45); filter: drop-shadow(0 4px 14px rgba(0,0,0,.55));
+    font-family: 'Cinzel', serif; font-weight: 900; letter-spacing: .18em; }
+  #cr-acct .btn.gold:hover { filter: brightness(1.1) drop-shadow(0 6px 18px rgba(212,175,55,.35)); }
   #cr-acct .btn[disabled] { opacity: .45; pointer-events: none; }
   #cr-acct .link { all: unset; cursor: pointer; font-size: 12px; color: rgba(245,242,235,.6); text-decoration: underline; text-underline-offset: 3px; }
   #cr-acct .link:hover { color: #F5F2EB; }
@@ -101,8 +106,8 @@
   #cr-acct .who { display: flex; justify-content: space-between; align-items: center; margin-top: 28px; padding-bottom: 12px; border-bottom: 1px solid rgba(212,175,55,.22); font-size: 12px; color: rgba(245,242,235,.6); }
   #cr-acct .who b { color: #F5F2EB; font-weight: 600; }
   #cr-acct .chars { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
-  #cr-acct .ch { display: grid; grid-template-columns: 46px 1fr auto; gap: 14px; align-items: center; padding: 12px 14px; border-radius: 10px; cursor: pointer;
-    background: rgba(255,255,255,.035); border: 1px solid rgba(245,242,235,.1); transition: border-color .2s, background .2s; }
+  #cr-acct .ch { display: grid; grid-template-columns: 46px 1fr auto; gap: 14px; align-items: center; padding: 12px 14px; border-radius: 3px; cursor: pointer;
+    background: rgba(255,255,255,.035); border: 1px solid rgba(245,242,235,.12); transition: border-color .2s, background .2s; }
   #cr-acct .ch:hover, #cr-acct .ch.sel { border-color: var(--c); background: color-mix(in srgb, var(--c) 12%, transparent); }
   #cr-acct .ch .sg { width: 46px; height: 46px; display: grid; place-items: center; position: relative; }
   #cr-acct .ch .sg::before { content: ''; position: absolute; inset: 2px; border-radius: 50%; border: 1.5px solid var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); box-shadow: 0 0 10px color-mix(in srgb, var(--c) 30%, transparent); }
@@ -111,13 +116,13 @@
   #cr-acct .ch .nm { font: 700 16px 'Cinzel', serif; letter-spacing: .06em; }
   #cr-acct .ch .meta { font-size: 11.5px; color: rgba(245,242,235,.55); margin-top: 3px; }
   #cr-acct .ch .meta b { color: var(--c); font-weight: 700; }
-  #cr-acct .ch .del { all: unset; cursor: pointer; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 6px; color: rgba(245,242,235,.45); font-size: 16px; }
+  #cr-acct .ch .del { all: unset; cursor: pointer; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 3px; color: rgba(245,242,235,.45); font-size: 16px; }
   #cr-acct .ch .del:hover { color: #ff8f9c; background: rgba(255,80,100,.12); }
-  #cr-acct .empty { padding: 18px; border: 1px dashed rgba(245,242,235,.2); border-radius: 10px; font-size: 13px; color: rgba(245,242,235,.6); line-height: 1.55; }
+  #cr-acct .empty { padding: 18px; border: 1px dashed rgba(245,242,235,.2); border-radius: 3px; font-size: 13px; color: rgba(245,242,235,.6); line-height: 1.55; }
   #cr-acct .note { margin-top: 12px; font-size: 11.5px; color: #f3c86b; line-height: 1.5; }
   #cr-acct .cfm { position: absolute; inset: 0; display: none; place-items: center; background: rgba(4,5,9,.6); }
   #cr-acct .cfm.on { display: grid; }
-  #cr-acct .cfm .box { width: min(380px, calc(100vw - 40px)); padding: 22px; border-radius: 12px; background: rgba(14,17,23,.94); border: 1px solid rgba(212,175,55,.4); }
+  #cr-acct .cfm .box { width: min(380px, calc(100vw - 40px)); padding: 22px; border-radius: 3px; background: linear-gradient(168deg, rgba(19,23,34,.98), rgba(11,14,23,.99)); border: 1px solid rgba(201,164,82,.55); box-shadow: 0 24px 60px rgba(0,0,0,.78); }
   #cr-acct .cfm h3 { margin: 0 0 8px; font: 700 18px 'Cinzel', serif; }
   #cr-acct .cfm p { margin: 0; font-size: 13px; color: rgba(245,242,235,.7); line-height: 1.55; }
   #cr-acct .btn.danger { border-color: rgba(255,90,110,.6); color: #ffb3bc; }

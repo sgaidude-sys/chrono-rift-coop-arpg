@@ -969,8 +969,8 @@
           <label class="inv-sort">Sort <select onchange="window.game.setInvSort(this.value)">
             ${[['rarity', 'Rarity'], ['ilvl', 'Item level'], ['slot', 'Slot'], ['newest', 'Newest']].map(([v, l]) => `<option value="${v}"${v === sortBy ? ' selected' : ''}>${l}</option>`).join('')}
           </select></label>
-          <button class="mini-btn" onclick="window.game.sellJunk()">🪙 Sell junk</button>
-          <button class="mini-btn" onclick="window.game.openModal('forge-modal')">⚒️ Relic Forge</button>
+          <button class="mini-btn" onclick="window.game.sellJunk()">Sell Junk</button>
+          <button class="mini-btn" onclick="window.game.openModal('forge-modal')">Relic Forge</button>
         </div>` + (bag.length ? bag.map((it) => {
         const R = RAR[it.rarity];
         const up = this.isUpgrade(it);
@@ -1272,7 +1272,7 @@
       const forgeBtns = document.querySelector('#forge-modal .modal-box > div:nth-child(2)');
       if (forgeBtns) forgeBtns.style.display = 'none';
       const ft = document.querySelector('#forge-modal .modal-title');
-      if (ft) ft.textContent = '⚒️ KAELEN\'S RELIC FORGE';
+      if (ft) ft.textContent = 'KAELEN\'S RELIC FORGE';
       const fs = document.querySelector('#forge-modal .modal-hero-banner div div:nth-child(2)');
       if (fs) fs.textContent = 'Temper your weapon or forge new gear scaled to your level with Gold & Chrono-Shards';
     }

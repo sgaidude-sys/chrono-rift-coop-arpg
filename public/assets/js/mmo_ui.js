@@ -83,8 +83,8 @@
   .modal-box, .modal-box *, #cr-journey { scrollbar-width: thin; scrollbar-color: rgba(201, 164, 82, 0.45) rgba(8, 10, 16, 0.75); }
   .modal-title, .modal-box h2, .modal-box h3 { font-family: 'Cinzel', serif; color: var(--ui-ivory); letter-spacing: 1.5px; }
   .modal-hero-banner { background: linear-gradient(180deg, rgba(255,255,255,.025), transparent) !important; border: 0 !important; border-bottom: 1px solid rgba(255,255,255,.09) !important; border-radius: 0 !important; box-shadow: none !important; }
-  .mini-btn { font-family: var(--ui-num) !important; border-radius: 3px !important; border: 1px solid rgba(154,164,184,.24) !important; background: linear-gradient(180deg, rgba(26,31,44,.9), rgba(14,17,26,.95)) !important; box-shadow: 0 0 0 1px rgba(4,5,9,.75), inset 0 1px 0 rgba(255,255,255,.07) !important; transition: transform .18s var(--ui-ease), background-color .18s, border-color .18s, box-shadow .18s !important; }
-  .mini-btn:hover { border-color: rgba(201,164,82,.65) !important; box-shadow: 0 0 0 1px rgba(4,5,9,.75), 0 0 12px rgba(201, 164, 82, 0.22) !important; }
+  .mini-btn { font-family: var(--ui-num) !important; border-radius: 3px !important; border: 1px solid rgba(154,164,184,.28) !important; background: linear-gradient(180deg, rgba(34,40,58,.94), rgba(15,19,29,.98)) !important; box-shadow: 0 2px 6px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.14), inset 0 -1px 0 rgba(0,0,0,.6) !important; transition: transform .18s var(--ui-ease), background-color .18s, border-color .18s, box-shadow .18s !important; }
+  .mini-btn:hover { border-color: rgba(201,164,82,.7) !important; box-shadow: 0 2px 10px rgba(0,0,0,.55), 0 0 12px rgba(201,164,82,.22), inset 0 1px 0 rgba(255,248,232,.22) !important; }
   .key-cap, .ui-kc { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 3px !important;
     font: 700 10.5px var(--ui-num) !important; color: var(--ui-ivory) !important; letter-spacing: .4px;
     background: linear-gradient(180deg, rgba(255,255,255,.16), rgba(255,255,255,.05)) !important; border: 1px solid rgba(245,242,235,.4) !important;
@@ -403,11 +403,11 @@
       const acts = document.querySelector('#network-panel .net-actions:last-of-type') || document.querySelector('#network-panel .net-actions');
       if (acts && !document.getElementById('btn-controls')) {
         const c = document.createElement('button');
-        c.id = 'btn-controls'; c.className = 'mini-btn'; c.textContent = '⌨️ Controls [F1 / H]';
+        c.id = 'btn-controls'; c.className = 'mini-btn'; c.textContent = 'Controls [F1]';
         c.onclick = () => this.openControlsSheet && this.openControlsSheet();
         acts.appendChild(c);
         const r = document.createElement('button');
-        r.id = 'btn-tutorial'; r.className = 'mini-btn'; r.textContent = '🎓 Replay Tutorial';
+        r.id = 'btn-tutorial'; r.className = 'mini-btn'; r.textContent = 'Replay Tutorial';
         r.onclick = () => { this.closeModals(); if (this.replayTutorial) this.replayTutorial(); };
         acts.appendChild(r);
       }

@@ -856,23 +856,24 @@
 
     .cta-btn {
       background: linear-gradient(180deg, #f3d277 0%, #c89428 58%, #8f6314 100%);
-      border: 1px solid rgba(246, 220, 140, 0.72);
+      border: 0;
       color: #161006;
       font-family: 'Cinzel', serif;
       font-weight: 900;
-      font-size: 14.5px;
-      letter-spacing: 1.4px;
+      font-size: 14px;
+      letter-spacing: 1.6px;
       text-transform: uppercase;
-      padding: 12px 26px;
-      border-radius: 3px;
+      padding: 13px 30px;
+      border-radius: 0;
       cursor: pointer;
-      box-shadow: 0 0 0 1px rgba(4, 5, 9, 0.9), 0 6px 20px rgba(212, 175, 55, 0.28), inset 0 1px 0 rgba(255, 250, 230, 0.45);
-      transition: all 0.15s ease;
+      clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px), 0 8px);
+      box-shadow: inset 0 1px 0 rgba(255, 250, 230, 0.45);
+      filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.65));
+      transition: transform 0.15s ease, filter 0.15s ease;
     }
     .cta-btn:hover {
       transform: translateY(-2px);
-      box-shadow: 0 0 0 1px rgba(4, 5, 9, 0.9), 0 10px 26px rgba(212, 175, 55, 0.48), inset 0 1px 0 rgba(255, 250, 230, 0.55);
-      filter: brightness(1.08);
+      filter: brightness(1.08) drop-shadow(0 8px 22px rgba(212, 175, 55, 0.4));
     }
 
     .forge-grid {
@@ -1245,15 +1246,17 @@
     body.cr-picking #cr-boot .s { margin-top: 6px; }
     #cr-pick .pt { font: 800 13px 'Plus Jakarta Sans', 'Inter', sans-serif; letter-spacing: .2em; color: #ffd56b; text-transform: uppercase; }
     #cr-pick .cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; width: min(760px, 92vw); margin: 14px auto 0; }
-    #cr-pick button { all: unset; box-sizing: border-box; cursor: pointer; padding: 16px 8px 14px; border-radius: 14px; text-align: center; color: #F5F2EB;
-      background: rgba(255,255,255,.05); border: 2px solid rgba(255,255,255,.16); transition: transform .15s, border-color .15s, background .15s; -webkit-tap-highlight-color: transparent; }
-    #cr-pick button:hover, #cr-pick button:focus-visible { border-color: var(--c); background: rgba(255,255,255,.09); transform: translateY(-2px); }
+    #cr-pick button { all: unset; box-sizing: border-box; cursor: pointer; padding: 16px 10px 14px; border-radius: 3px; text-align: center; color: #F5F2EB;
+      background: linear-gradient(168deg, rgba(19,23,34,.94), rgba(10,12,18,.98)); border: 1px solid rgba(154,164,184,.24);
+      box-shadow: 0 10px 24px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,248,232,.08); transition: transform .15s, border-color .15s, box-shadow .15s; -webkit-tap-highlight-color: transparent; }
+    #cr-pick button:hover, #cr-pick button:focus-visible { border-color: var(--c); box-shadow: 0 12px 28px rgba(0,0,0,.65), 0 0 18px color-mix(in srgb, var(--c) 28%, transparent); transform: translateY(-2px); }
     #cr-pick button:active { transform: scale(.97); }
-    #cr-pick .ic { width: 54px; height: 54px; margin: 0 auto 8px; border-radius: 50%; display: grid; place-items: center; font-size: 28px; background: rgba(0,0,0,.35); border: 2px solid var(--c); }
+    #cr-pick .ic { width: 56px; height: 56px; margin: 0 auto 8px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; font-size: 28px; background: #090c14; border: 1.5px solid var(--c); box-shadow: 0 0 14px color-mix(in srgb, var(--c) 35%, transparent); }
+    #cr-pick .ic img { width: 100%; height: 100%; object-fit: cover; display: block; }
     #cr-pick .ic .cri { width: 30px; height: 30px; }
     #cr-pick .n { font: 900 15px 'Cinzel', Georgia, serif; letter-spacing: .06em; color: var(--c); }
     #cr-pick .r { font: 600 11.5px 'Plus Jakarta Sans', 'Inter', sans-serif; color: rgba(245,242,235,.72); margin-top: 4px; line-height: 1.35; }
-    #cr-pick .k { display: inline-block; margin-top: 8px; font: 700 10px 'JetBrains Mono', monospace; color: rgba(245,242,235,.45); border: 1px solid rgba(245,242,235,.25); border-radius: 4px; padding: 0 5px; }
+    #cr-pick .k { display: inline-block; margin-top: 8px; font: 700 10px 'JetBrains Mono', monospace; color: rgba(245,242,235,.55); border: 1px solid rgba(245,242,235,.22); border-radius: 3px; padding: 0 6px; background: rgba(0,0,0,.35); }
     body.touch-ui #cr-pick .k, #cr-pick.coarse .k { display: none; }
     #cr-pick.done button { pointer-events: none; opacity: .35; }
     #cr-pick.done button.on { opacity: 1; border-color: var(--c); background: rgba(255,255,255,.1); transform: scale(1.04); }
@@ -1275,10 +1278,10 @@
 <body>
   <div id="cr-boot"><div class="w"><div class="t">CHRONO-RIFT</div><div class="s">CHRONICLES OF ASHENVALE</div>
     <div id="cr-pick"><div class="pt">Choose your hero</div><div class="cards">
-      <button type="button" data-c="vanguard" style="--c:#f3c86b"><div class="ic">🛡</div><div class="n">Vanguard</div><div class="r">Sword and shield<br>Tough, up close</div><span class="k">1</span></button>
-      <button type="button" data-c="ranger" style="--c:#7fe0a0"><div class="ic">🏹</div><div class="n">Ranger</div><div class="r">Bow<br>Fast, from range</div><span class="k">2</span></button>
-      <button type="button" data-c="arcanist" style="--c:#c4a3ff"><div class="ic">🔮</div><div class="n">Arcanist</div><div class="r">Magic<br>Hits whole groups</div><span class="k">3</span></button>
-      <button type="button" data-c="berserker" style="--c:#ff8a6b"><div class="ic">🪓</div><div class="n">Berserker</div><div class="r">Great axe<br>Huge damage</div><span class="k">4</span></button>
+      <button type="button" data-c="vanguard" style="--c:#f3c86b"><div class="ic"><img src="assets/icons/crest_vanguard.webp" alt=""></div><div class="n">Vanguard</div><div class="r">Sword &amp; Shield<br>Bastion guardian</div><span class="k">1</span></button>
+      <button type="button" data-c="ranger" style="--c:#7fe0a0"><div class="ic"><img src="assets/icons/crest_ranger.webp" alt=""></div><div class="n">Ranger</div><div class="r">Warbow &amp; Daggers<br>Swift marksman</div><span class="k">2</span></button>
+      <button type="button" data-c="arcanist" style="--c:#c4a3ff"><div class="ic"><img src="assets/icons/crest_arcanist.webp" alt=""></div><div class="n">Arcanist</div><div class="r">Astral Scythe<br>Rift sorcery</div><span class="k">3</span></button>
+      <button type="button" data-c="berserker" style="--c:#ff8a6b"><div class="ic"><img src="assets/icons/crest_berserker.webp" alt=""></div><div class="n">Berserker</div><div class="r">Twin Battleaxes<br>Relentless fury</div><span class="k">4</span></button>
     </div></div>
     <div class="bar"><i></i></div><div class="m" id="cr-boot-msg">Loading the realm…</div></div></div>
   <script>(function () {
@@ -1530,9 +1533,9 @@
     <div class="modal-box">
       <div class="modal-hero-banner">
         <div>
-          <div class="modal-title">⚔️ CHRONO-RIFT: CHRONICLES OF ASHENVALE</div>
+          <div class="modal-title">CHRONO-RIFT: CHRONICLES OF ASHENVALE</div>
           <div style="font-size: 13px; color: var(--text-main); opacity: 0.92; margin-top: 4px; text-shadow: 0 1px 4px #000;">
-            Blender 5.2 & Godot 4.7 Enhanced 3D Co-Op Action RPG • Live 3D Village & Astral Panorama
+            Real-Time 3D Co-Op Action RPG • Ashenvale Bastion
           </div>
         </div>
         <span class="room-badge" id="modal-room-indicator">ROOM: ASHEN-1</span>
@@ -1540,40 +1543,40 @@
 
       <div style="display: flex; gap: 14px; flex-wrap: wrap; align-items: center; margin-bottom: 12px;">
         <div style="flex: 1; min-width: 220px;">
-          <label style="font-size: 11px; color: var(--gold-bright); font-weight: 700; display: block; margin-bottom: 4px;">HERO CALLSIGN</label>
-          <input id="hero-name-input" type="text" maxlength="22" value="" placeholder="Enter Hero Name..." style="width: 100%; padding: 9px 12px; border-radius: 7px; border: 1px solid var(--gold); background: rgba(6, 10, 20, 0.78); color: #fff; font-weight: 600;" />
+          <label style="font-size: 11px; color: var(--gold-bright); font-weight: 700; display: block; margin-bottom: 4px;">HERO NAME</label>
+          <input id="hero-name-input" type="text" maxlength="22" value="" placeholder="Enter Hero Name..." style="width: 100%; padding: 9px 12px; border-radius: 3px; border: 1px solid var(--gold); background: rgba(6, 10, 20, 0.78); color: #fff; font-weight: 600;" />
         </div>
         <div style="flex: 1.25; min-width: 260px;">
-          <label style="font-size: 11px; color: var(--cyan); font-weight: 700; display: block; margin-bottom: 4px;">CO-OP REALM ROOM CODE (DEFAULT PUBLIC REALM: ASHEN-1)</label>
+          <label style="font-size: 11px; color: var(--cyan); font-weight: 700; display: block; margin-bottom: 4px;">REALM CODE (PUBLIC REALM: ASHEN-1)</label>
           <div style="display: flex; gap: 6px; align-items: center;">
-            <input id="room-code-input" type="text" maxlength="18" value="ASHEN-1" oninput="window.game?.onRoomInputChanged(this.value)" style="flex: 1; min-width: 110px; padding: 9px 12px; border-radius: 7px; border: 1px solid var(--cyan); background: rgba(6, 10, 20, 0.78); color: var(--cyan); font-family: 'JetBrains Mono', monospace; font-weight: 700;" />
-            <button type="button" class="mini-btn" style="padding: 9px 10px; border-color: var(--cyan); color: var(--cyan); white-space: nowrap;" onclick="window.game.selectPublicRealm()">🏰 Join Public: ASHEN-1</button>
-            <button type="button" class="mini-btn" style="padding: 9px 9px; white-space: nowrap;" onclick="window.game.generatePrivateRoomCode()">🎲 Private</button>
+            <input id="room-code-input" type="text" maxlength="18" value="ASHEN-1" oninput="window.game?.onRoomInputChanged(this.value)" style="flex: 1; min-width: 110px; padding: 9px 12px; border-radius: 3px; border: 1px solid var(--cyan); background: rgba(6, 10, 20, 0.78); color: var(--cyan); font-family: 'JetBrains Mono', monospace; font-weight: 700;" />
+            <button type="button" class="mini-btn" style="padding: 9px 10px; border-color: var(--cyan); color: var(--cyan); white-space: nowrap;" onclick="window.game.selectPublicRealm()">Public: ASHEN-1</button>
+            <button type="button" class="mini-btn" style="padding: 9px 9px; white-space: nowrap;" onclick="window.game.generatePrivateRoomCode()">Private Code</button>
           </div>
         </div>
       </div>
 
-      <div style="font-size: 12px; font-weight: 700; color: var(--gold); letter-spacing: 0.6px;">CHOOSE YOUR 3D HERO CLASS (LIVE 3D PREVIEW BEHIND WINDOW):</div>
+      <div style="font-size: 12px; font-weight: 700; color: var(--gold); letter-spacing: 0.6px;">SELECT YOUR HERO CLASS</div>
       <div class="class-grid">
         <div class="class-card selected" data-class="vanguard" onclick="window.game.selectClassCard('vanguard')">
-          <h3>🛡️ Vanguard Knight</h3>
-          <p>Armored bastion wielding a Golden Broadsword or Claymore & Celtic Shield. Excels at Seismic Slams and party-wide Phalanx defense auras.</p>
-          <div class="class-weapons-tag">3D Rig: Male_Ranger + Sword_Golden + Shield_Celtic</div>
+          <h3>Vanguard Knight</h3>
+          <p>Armored bastion wielding runed steel and shield. Shatters frontlines with Seismic Slams and Phalanx defense auras.</p>
+          <div class="class-weapons-tag">Mastery: Broadsword &amp; Shield · Bulwark</div>
         </div>
         <div class="class-card" data-class="ranger" onclick="window.game.selectClassCard('ranger')">
-          <h3>🏹 Shadow Ranger</h3>
-          <p>Lethal marksman firing piercing Astral Volleys, 7-way Fan of Daggers, and Starfall arrow rain while tumbling out of danger.</p>
-          <div class="class-weapons-tag">3D Rig: Female_Ranger + Bow_Golden + Dagger_2</div>
+          <h3>Shadow Ranger</h3>
+          <p>Swift marksman unleashing piercing Astral Volleys, dagger fans, and Starfall barrages while tumbling clear of danger.</p>
+          <div class="class-weapons-tag">Mastery: Astral Bow &amp; Daggers · Precision</div>
         </div>
         <div class="class-card" data-class="arcanist" onclick="window.game.selectClassCard('arcanist')">
-          <h3>🔮 Reaper Arcanist</h3>
-          <p>Blender-kitbashed Battle-Mage with a levitating Arcane Halo & Astral Scythe. Summons pulling Anima Vortexes and Chrono Time-Freezes.</p>
-          <div class="class-weapons-tag">3D Rig: Arcanist_Halo + Scythe + Anima Vortex</div>
+          <h3>Reaper Arcanist</h3>
+          <p>Battlemage commanding a levitating Arcane Halo and Astral Scythe to conjure Anima Vortexes and Chrono Time-Freezes.</p>
+          <div class="class-weapons-tag">Mastery: Astral Scythe &amp; Halo · Sorcery</div>
         </div>
         <div class="class-card" data-class="berserker" onclick="window.game.selectClassCard('berserker')">
-          <h3>🪓 Berserker Warlord</h3>
-          <p>Unstoppable juggernaut swinging Double Battleaxes & Great Hammers. Unleashes 360° Blood-Flame Whirlwinds and party Warcry Frenzy.</p>
-          <div class="class-weapons-tag">3D Rig: Berserker + Axe_Double + Hammer_Double</div>
+          <h3>Berserker Warlord</h3>
+          <p>Relentless juggernaut cleaving packs with Blood-Flame Whirlwinds, twin battleaxes, and shattering Warcry frenzies.</p>
+          <div class="class-weapons-tag">Mastery: Twin Battleaxes · Brutality</div>
         </div>
       </div>
 
@@ -1581,7 +1584,7 @@
         <div style="font-size: 11.5px; color: var(--text-main); line-height: 1.5;">
           <strong>Controls:</strong> <span class="key-cap">WASD</span> Move • <span class="key-cap">Space</span> Dodge Roll • <span class="key-cap">RMB / G</span> Block (tap just before a hit = Perfect Parry) • <span class="key-cap">Alt</span> Jump • <span class="key-cap">Q/E</span> Orbit Camera • <span class="key-cap">Z/X</span> or <span class="key-cap">RMB drag</span> Tilt Camera • <span class="key-cap">LMB / 1 / J</span> Combo Attack • <span class="key-cap">2</span> Heavy Skill • <span class="key-cap">Shift</span> Movement Skill • <span class="key-cap">4</span> Class Skill • <span class="key-cap">C</span> Elixir • <span class="key-cap">F1 / H</span> Controls • <span class="key-cap">R</span> Convergence • <span class="key-cap">I</span> Inventory • <span class="key-cap">F</span> Talk/Interact
         </div>
-        <button class="cta-btn" onclick="window.game.startOrResumeGame()">⚡ ENTER ASHENVALE REALM</button>
+        <button class="cta-btn" onclick="window.game.startOrResumeGame()">ENTER ASHENVALE</button>
       </div>
     </div>
   </div>
@@ -1608,21 +1611,21 @@
     </div>
   </div>
 
-  <!-- MODAL 3: SUPABASE LIVE CO-OP ROOM BROWSER -->
+  <!-- MODAL 3: CO-OP REALM BROWSER -->
   <div id="lobby-modal" class="modal-backdrop">
     <div class="modal-box">
       <div class="modal-hero-banner">
         <div>
-          <div class="modal-title">LIVE CO-OP REALM LOBBIES</div>
-          <div style="font-size: 12px; color: var(--text-main);">Join an active public Sanctuary/Raid room or create your own party code</div>
+          <div class="modal-title">REALM LOBBIES</div>
+          <div style="font-size: 12px; color: var(--text-main);">Join a public Bastion realm or host a private party</div>
         </div>
-        <button class="mini-btn" onclick="window.game.closeModals()">✕ Close</button>
+        <button class="mini-btn" onclick="window.game.closeModals()">Close</button>
       </div>
       <div style="display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap;">
-        <input id="new-room-code" type="text" maxlength="16" placeholder="Custom Room Code (e.g. SQUAD-9)" style="padding: 8px 12px; border-radius: 6px; border: 1px solid var(--cyan); background: rgba(0,0,0,0.6); color: #fff; font-family: 'JetBrains Mono', monospace;" />
-        <input id="new-room-name" type="text" maxlength="36" placeholder="Room Title (e.g. Mythic Archon Hunt)" style="flex: 1; padding: 8px 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.6); color: #fff;" />
-        <button class="cta-btn" style="padding: 8px 18px; font-size: 13px;" onclick="window.game.createAndJoinRoom()">+ Create & Join Room</button>
-        <button class="mini-btn" onclick="window.game.refreshRoomsList()">↻ Refresh</button>
+        <input id="new-room-code" type="text" maxlength="16" placeholder="Realm Code (e.g. SQUAD-9)" style="padding: 8px 12px; border-radius: 3px; border: 1px solid var(--cyan); background: rgba(0,0,0,0.6); color: #fff; font-family: 'JetBrains Mono', monospace;" />
+        <input id="new-room-name" type="text" maxlength="36" placeholder="Realm Name (e.g. Mythic Archon Hunt)" style="flex: 1; padding: 8px 12px; border-radius: 3px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.6); color: #fff;" />
+        <button class="cta-btn" style="padding: 8px 18px; font-size: 12.5px;" onclick="window.game.createAndJoinRoom()">Create Realm</button>
+        <button class="mini-btn" onclick="window.game.refreshRoomsList()">Refresh</button>
       </div>
       <div id="rooms-list-container" style="display: flex; flex-direction: column; gap: 8px;"></div>
     </div>
@@ -1633,36 +1636,36 @@
     <div class="modal-box">
       <div class="modal-hero-banner">
         <div>
-          <div class="modal-title">HALL OF LEGENDS — CO-OP LEADERBOARD</div>
-          <div style="font-size: 12px; color: var(--text-main);">Top Co-Op Parties & Solo Champions recorded in Supabase Postgres</div>
+          <div class="modal-title">HALL OF LEGENDS</div>
+          <div style="font-size: 12px; color: var(--text-main);">Top Co-Op Parties &amp; Solo Champions of Ashenvale</div>
         </div>
-        <button class="mini-btn" onclick="window.game.closeModals()">✕ Close</button>
+        <button class="mini-btn" onclick="window.game.closeModals()">Close</button>
       </div>
       <div id="leaderboard-container" style="display: flex; flex-direction: column; gap: 8px;"></div>
     </div>
   </div>
 
-  <!-- MODAL 5: HERO INVENTORY & LOOT BAG -->
+  <!-- MODAL 5: CHARACTER & INVENTORY -->
   <div id="inventory-modal" class="modal-backdrop">
     <div class="modal-box" style="max-width: 1080px; width: min(95vw, 1080px);">
       <div class="modal-hero-banner">
         <div>
-          <div class="modal-title">HERO INVENTORY &amp; LOOT BAG</div>
-          <div style="font-size: 12px; color: var(--text-main);">Inspect Hero Stats, Equip Looted 3D Weapons &amp; Offhands, Drink Elixirs, or Salvage Gear for Gold &amp; Chrono-Shards</div>
+          <div class="modal-title">CHARACTER &amp; INVENTORY</div>
+          <div style="font-size: 12px; color: var(--text-main);">Manage equipped gear, inspect attributes, or salvage relics for Gold &amp; Chrono-Shards</div>
         </div>
-        <button class="mini-btn" onclick="window.game.closeModals()">✕ Close (I / ESC)</button>
+        <button class="mini-btn" onclick="window.game.closeModals()">Close [I]</button>
       </div>
       <div class="inv-layout">
         <div class="inv-panel">
-          <div style="font-family:'Cinzel', serif; font-weight:900; font-size:14px; color:var(--gold-bright);">HERO SUMMARY</div>
+          <div style="font-family:'Cinzel', serif; font-weight:900; font-size:14px; color:var(--gold-bright);">HERO ATTRIBUTES</div>
           <div id="inv-hero-summary"></div>
-          <div style="font-family:'Cinzel', serif; font-weight:900; font-size:13px; color:var(--cyan); margin-top:6px;">EQUIPPED GEAR SLOTS</div>
+          <div style="font-family:'Cinzel', serif; font-weight:900; font-size:13px; color:var(--cyan); margin-top:6px;">EQUIPPED GEAR</div>
           <div id="inv-equipped-slots" style="display:flex; flex-direction:column; gap:8px; min-width:0;"></div>
         </div>
         <div class="inv-panel">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-            <div style="font-family:'Cinzel', serif; font-weight:900; font-size:14px; color:var(--gold-bright);">LOOTED BACKPACK (<span id="inv-bag-count">0</span> ITEMS)</div>
-            <div style="font-size:11px; color:var(--text-muted);">Loot drops from Monsters, Elites, Bosses &amp; Chests</div>
+            <div style="font-family:'Cinzel', serif; font-weight:900; font-size:14px; color:var(--gold-bright);">RELIC PACK (<span id="inv-bag-count">0</span>)</div>
+            <div style="font-size:11px; color:var(--text-muted);">Relics claimed from foes, bosses, and Rift Caches</div>
           </div>
           <div id="inv-backpack-grid" class="forge-grid" style="margin-top:4px;"></div>
         </div>
@@ -1678,7 +1681,7 @@
           <div class="modal-title" id="npc-modal-title">GRAND BLACKSMITH KAELEN</div>
           <div id="npc-modal-subtitle" style="font-size: 12px; color: var(--cyan);">Ashenvale Bastion Master Artisan</div>
         </div>
-        <button class="mini-btn" onclick="window.game.closeModals()">✕ Farewell (ESC)</button>
+        <button class="mini-btn" onclick="window.game.closeModals()">Close [ESC]</button>
       </div>
       <div id="npc-modal-body"></div>
     </div>
@@ -1691,11 +1694,11 @@
         <span style="font-family:'Cinzel',serif; font-weight:900; font-size:14px; color:var(--gold-bright); letter-spacing:1.5px;">CHRONICLES OF ASHENVALE</span>
         <span id="cutscene-chapter-badge">CHAPTER I</span>
       </div>
-      <button id="cutscene-skip-btn" class="mini-btn" style="padding:6px 14px; border-color:var(--gold); color:var(--gold-bright);" onclick="window.game.skipCutscene()">⏭ Skip [ESC]</button>
+      <button id="cutscene-skip-btn" class="mini-btn" style="padding:6px 14px; border-color:var(--gold); color:var(--gold-bright);" onclick="window.game.skipCutscene()">SKIP · ESC</button>
     </div>
     <div id="cutscene-dialogue-card">
       <div class="cutscene-speaker-row">
-        <span id="cutscene-speaker">📜 Lorekeeper Aldous</span>
+        <span id="cutscene-speaker">Lorekeeper Aldous</span>
         <span id="cutscene-shot-counter" style="font-family:'JetBrains Mono',monospace; font-size:10px; color:var(--text-muted);">1 / 2</span>
       </div>
       <div id="cutscene-subtitle"></div>
@@ -1704,7 +1707,7 @@
       </div>
     </div>
     <div class="cutscene-bar bottom">
-      <span style="font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--text-muted); letter-spacing:0.6px;">LIVE 3D REALTIME CINEMATIC • PRESS [ESC] TO SKIP</span>
+      <span style="font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--text-muted); letter-spacing:0.6px;">CHRONICLES OF ASHENVALE • PRESS [ESC] TO SKIP</span>
     </div>
   </div>
 
@@ -6630,7 +6633,7 @@
         }
         if (statusEl) {
           statusEl.textContent = isLive
-            ? 'Supabase Live Co-Op'
+            ? 'Co-Op Live'
             : (this.netStatus === 'reconnecting' ? 'Reconnecting Co-Op...' : 'Connecting Co-Op...');
         }
         if (peersEl) {
@@ -7134,7 +7137,7 @@
               this.updateNetDiagnosticsUI();
               this.updatePartyRosterUI();
               if (!isReconnect) {
-                this.addChatMessage('Supabase Realtime', `Connected to Co-Op Realm [${this.roomCode}]. Share the invite link so friends can drop in live!`, 'sys-synergy');
+                this.addChatMessage('Realm', `Connected to [${this.roomCode}]. Share your realm link so allies can join.`, 'sys-synergy');
               }
             } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
               this.channelSubscribed = false;
@@ -10071,7 +10074,7 @@
   <script src="assets/js/mmo_data.js?v=17"></script>
   <script src="assets/js/world_core.js?v=22"></script>
   <script src="assets/js/mmo_world.js?v=30"></script>
-  <script src="assets/js/mmo_rpg.js?v=16"></script>
+  <script src="assets/js/mmo_rpg.js?v=17"></script>
   <script src="assets/js/mmo_audio.js?v=14"></script>
   <script src="assets/js/mmo_vfx.js?v=12"></script>
   <script src="assets/js/mmo_mobile.js?v=18"></script>
@@ -10091,12 +10094,12 @@
   <script src="assets/js/mmo_combat.js?v=7"></script>
   <script src="assets/js/mmo_skillvfx.js?v=2"></script>
   <script src="assets/js/mmo_talents.js?v=6"></script>
-  <script src="assets/js/mmo_ui.js?v=11"></script>
+  <script src="assets/js/mmo_ui.js?v=12"></script>
   <script src="assets/js/mmo_tutorial.js?v=4"></script>
-  <script src="assets/js/mmo_social.js?v=2"></script>
+  <script src="assets/js/mmo_social.js?v=3"></script>
   <script src="assets/js/mmo_epic.js?v=3"></script>
   <script src="assets/js/mmo_travel.js?v=8"></script>
-  <script src="assets/js/mmo_party.js?v=2"></script>
+  <script src="assets/js/mmo_party.js?v=3"></script>
   <script src="assets/js/mmo_envmodels.js?v=7"></script>
   <script src="assets/js/mmo_bossmodels.js?v=3"></script>
   <script src="assets/js/mmo_sfx.js?v=2"></script>
@@ -10117,24 +10120,24 @@
   <script src="assets/js/mmo_legend.js?v=2"></script>
   <script src="assets/js/mmo_rewards.js?v=10"></script>
   <script src="assets/js/mmo_flair.js?v=10"></script>
-  <script src="assets/js/mmo_gacha.js?v=6"></script>
-  <script src="assets/js/mmo_inkcine.js?v=6"></script>
-  <script src="assets/js/mmo_account.js?v=5"></script>
+  <script src="assets/js/mmo_gacha.js?v=7"></script>
+  <script src="assets/js/mmo_inkcine.js?v=7"></script>
+  <script src="assets/js/mmo_account.js?v=6"></script>
   <script src="assets/js/mmo_heroselect.js?v=6"></script>
   <script src="assets/js/mmo_offline.js?v=2"></script>
-  <script src="assets/js/mmo_daily.js?v=3"></script>
-  <script src="assets/js/mmo_prologue.js?v=23"></script>
-  <script src="assets/js/mmo_friends.js?v=12"></script>
-  <script src="assets/js/mmo_engage.js?v=3"></script>
-  <script src="assets/js/mmo_sets.js?v=4"></script>
-  <script src="assets/js/mmo_paragon.js?v=2"></script>
+  <script src="assets/js/mmo_daily.js?v=4"></script>
+  <script src="assets/js/mmo_prologue.js?v=24"></script>
+  <script src="assets/js/mmo_friends.js?v=13"></script>
+  <script src="assets/js/mmo_engage.js?v=4"></script>
+  <script src="assets/js/mmo_sets.js?v=5"></script>
+  <script src="assets/js/mmo_paragon.js?v=3"></script>
   <script src="assets/js/mmo_wander.js?v=2"></script>
   <script src="assets/js/mmo_fame.js?v=11"></script>
-  <script src="assets/js/mmo_ascend.js?v=2"></script>
+  <script src="assets/js/mmo_ascend.js?v=3"></script>
   <script src="assets/js/mmo_bossfx.js?v=11"></script>
   <script src="assets/js/mmo_giants.js?v=10"></script>
   <script src="assets/js/mmo_mobfx.js?v=3"></script>
-  <script src="assets/js/mmo_bossopen.js?v=11"></script>
+  <script src="assets/js/mmo_bossopen.js?v=12"></script>
   <script src="assets/js/mmo_return.js?v=1"></script>
   <script src="assets/js/mmo_track.js?v=11"></script>
   <script src="assets/js/mmo_crazy.js?v=6"></script>

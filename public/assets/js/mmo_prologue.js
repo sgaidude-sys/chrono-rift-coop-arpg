@@ -314,16 +314,17 @@
       if (!document.getElementById('cr-op-skip-css')) {
         const st = document.createElement('style'); st.id = 'cr-op-skip-css';
         st.textContent = `#cr-op-skip { position: fixed; left: 50%; top: calc(118px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 47; cursor: pointer;
-            padding: 11px 22px; border-radius: 999px; border: 2px solid #fff3c4; background: linear-gradient(180deg, #ffe7a3, #ffc94a); color: #1a1406;
-            font: 900 14px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .06em; white-space: nowrap;
-            box-shadow: 0 6px 20px rgba(0,0,0,.5), 0 0 0 0 rgba(255,213,107,.7); animation: crSkipPulse 1.6s ease-out infinite; }
+            padding: 10px 24px; background: linear-gradient(180deg, #f3d277 0%, #c89428 58%, #8f6314 100%); color: #161006;
+            font: 900 12.5px 'Cinzel', serif; letter-spacing: .12em; white-space: nowrap;
+            clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px), 0 8px);
+            animation: crSkipPulse 1.8s ease-in-out infinite; }
           #cr-op-skip:active { transform: translateX(-50%) scale(.96); }
-          body.touch-ui #cr-op-skip { top: calc(150px + env(safe-area-inset-top)); font-size: 13px; padding: 10px 18px; }
-          @keyframes crSkipPulse { 0% { box-shadow: 0 6px 20px rgba(0,0,0,.5), 0 0 0 0 rgba(255,213,107,.75); } 100% { box-shadow: 0 6px 20px rgba(0,0,0,.5), 0 0 0 16px rgba(255,213,107,0); } }`;
+          body.touch-ui #cr-op-skip { top: calc(150px + env(safe-area-inset-top)); font-size: 12px; padding: 9px 18px; }
+          @keyframes crSkipPulse { 0%, 100% { filter: drop-shadow(0 6px 16px rgba(0,0,0,.6)); } 50% { filter: drop-shadow(0 0 14px rgba(212,175,55,.65)); } }`;
         document.head.appendChild(st);
       }
       b = document.createElement('button'); b.id = 'cr-op-skip'; b.type = 'button';
-      b.textContent = '⏭  SKIP · CHOOSE YOUR HERO';
+      b.textContent = 'SKIP PROLOGUE';
       ['pointerdown', 'touchstart'].forEach((ev) => b.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }));
       document.body.appendChild(b);
     }
@@ -595,7 +596,7 @@
       if (this._op.v2) { const st = this.openingState(); if (st) st.v2 = true; ensureUi(); document.body.classList.add('cr-op-clean'); }
       // wave 1: three right in front of the hero
       this.prologueWave([['meadow_slime', 1], ['field_rat', 1], ['meadow_slime', 1]], this._op.v2 ? 1.3 : 2.4);
-      banner(this._op.v2 ? 'RIFT SPAWNS! DEFEAT THEM' : 'HOLD THE RIFT BREACH', `0 / ${KILLS} defeated`, 0);
+      banner(this._op.v2 ? 'REPEL THE RIFT SPAWN' : 'HOLD THE BREACH', `0 / ${KILLS} defeated`, 0);
       if (!isTouch()) {
         hints([{ k: 'move', html: '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move' }, { k: 'attack', html: '<kbd>Click</kbd> / <kbd>1</kbd> Attack · <kbd>2</kbd> Skill' }]);
         setTimeout(() => clearHint('move'), 12000);
@@ -733,9 +734,9 @@
         if (this.audio && this.audio.playUI) this.audio.playUI('loot');
         this.pickupItem(it);
         const gain = this.opAutoEquip(it);
-        banner('RARE LOOT!', gain ? `${it.name || 'Rare weapon'} equipped · Power +${gain} ▲` : `${it.name || 'Rare weapon'}`, O.kills / KILLS, 'gold pop');
+        banner('RARE RELIC FOUND', gain ? `${it.name || 'Rare weapon'} equipped · Power +${gain} ▲` : `${it.name || 'Rare weapon'}`, O.kills / KILLS, 'gold pop');
         mark('tl');
-        setTimeout(() => { if (this._op === O && !O.done) banner('RIFT SPAWNS! DEFEAT THEM', `${O.kills} / ${KILLS} defeated`, O.kills / KILLS); }, 2400);
+        setTimeout(() => { if (this._op === O && !O.done) banner('REPEL THE RIFT SPAWN', `${O.kills} / ${KILLS} defeated`, O.kills / KILLS); }, 2400);
       } catch (e) { /* bag not ready */ }
     },
 
@@ -764,14 +765,14 @@
       const p = this.player;
       if (O.v2) {
         if (!O.loot) this.opFirstLoot();
-        banner('BREACH HELD!', 'Chapter I · The Shattered Dawn', 1, 'gold done pop');
+        banner('BREACH SEALED', 'Chapter I · The Shattered Dawn', 1, 'gold done pop');
         clearHint('move'); clearHint('attack');
         O.mobs.forEach(m => { if (!m.dead) { const i = this.monsters.indexOf(m); if (i >= 0) this.removeMob(m, i); } });
         const st = this.openingState(); st.stage = 2; this.saveMMOState && this.saveMMOState();
         setTimeout(() => { this.scene.remove(O.g); if (this._op === O) this._op = null; this.opHuntHere(); }, 1600);
         return;
       }
-      banner('BREACH HELD!', 'The rift is collapsing…', 1, 'gold done pop');
+      banner('BREACH SEALED', 'The rift is collapsing…', 1, 'gold done pop');
       clearHint('move'); clearHint('attack');
       // first loot: a Rare weapon for this class, straight into the bag
       try {
@@ -894,7 +895,7 @@
       const where = this.isInTownSafeZone && this.isInTownSafeZone(p.pos) ? `Head into the Meadows · ${d} m` : (d > 14 ? `Beacon ${d} m away` : 'Monsters nearby!');
       const runHint = isTouch() ? (this._autoRun ? ' · Running… (tap stop)' : ' · Tap to Auto-Run') : '';
       const cls = 'gold' + (fresh ? ' pop' : '') + (isTouch() ? (' runnable' + (this._autoRun ? ' running' : '')) : '');
-      banner(`FIRST HUNT: DEFEAT ${MISSION} MONSTERS`, `${st.kills} / ${MISSION} · ${where}${runHint}`, st.kills / MISSION, cls);
+      banner(`FIRST HUNT · ${MISSION} FOES`, `${st.kills} / ${MISSION} · ${where}${runHint}`, st.kills / MISSION, cls);
     },
 
     finishFirstMission() {
@@ -908,7 +909,7 @@
         this.pickupItem(it);
         gain = this.opAutoEquip(it);
       } catch (e) { /* bag full */ }
-      banner('FIRST HUNT COMPLETE!', gain ? `Epic gear equipped · Power +${gain} ▲` : 'Reward: Epic gear + a free Rift Cache pull', 1, 'gold done pop');
+      banner('FIRST HUNT COMPLETE', gain ? `Epic gear equipped · Power +${gain} ▲` : 'Epic gear & Free Rift Summon unlocked', 1, 'gold done pop');
       if (this.grantFreeRiftPull) this.grantFreeRiftPull('First Hunt');
       else if (this.sigilAdd) this.sigilAdd(1, 'First Hunt');
       if (this._opBeacon) { this.scene.remove(this._opBeacon.g); this._opBeacon = null; }

@@ -221,7 +221,7 @@
       }
       if (B.state === 'tear') {
         if (!B.m && B.st < 0.5) {
-          B.riftOpen = 1; banner('THE RIFT IS TEARING WIDE', 'Something huge is coming through', 1, 'danger pop');
+          B.riftOpen = 1; banner('RIFT BREACH', 'A colossal threat emerges', 1, 'danger pop');
           lyra('The sky is tearing open! Get back, something is coming through!', 4);
           this.screenShake = Math.max(this.screenShake || 0, 0.6);
           if (this.audio && this.audio.playSpell) this.audio.playSpell('warp');
@@ -274,7 +274,7 @@
           B.brokenDone = true;
           if (m) { this.opAnim(m, 'Stagger'); m.hover = 0; }
           if (this.slowMo) this.slowMo(0.3, 1.0);
-          banner('ITS WING IS BROKEN!', 'Lyra is sealing the rift', 1, 'gold done pop');
+          banner('WING SHATTERED', 'Lyra moves to seal the rift', 1, 'gold done pop');
           lyra("Now, while it's hurt! I'll seal the rift. Hold it off me!", 4);
         }
         if (B.st > 2.2) this.opSetState('seal');
@@ -293,7 +293,7 @@
       }
       if (B.state === 'retreat') {
         const T = 3.4, k = Math.min(1, B.st / T);
-        if (!B.retreatStarted) { B.retreatStarted = true; banner('YOU DROVE OFF THE EMBER WYRM!', 'Lyra seals the rift behind it', 1, 'gold done pop'); }
+        if (!B.retreatStarted) { B.retreatStarted = true; banner('IGNAROTH DRIVEN BACK', 'Lyra seals the rift behind it', 1, 'gold done pop'); }
         if (m && !m.dead && B.r0) {
           const q = bez(B.r0, V(B.r0.x, 14, B.r0.z), V(B.riftPos.x, B.riftPos.y - 2, B.riftPos.z), sm(k));
           m.pos.x = q.x; m.pos.z = q.z; m.hover = q.y;
@@ -385,7 +385,7 @@
           // after two passes, the wing gives way easily: nobody gets stuck here
           if (B.cycles >= 2 && S) S.parts.forEach((q) => { if (q.effect === 'wing' && !q.broken) q.hp = Math.min(q.hp, Math.max(1, q.max * 0.15)); });
         }
-        if (S) { const w = S.parts.filter((q) => q.effect === 'wing'); const best = Math.max(...w.map((q) => 1 - q.hp / q.max)); banner('★ ITS WING! STRIKE NOW!', `Wing ${Math.round(best * 100)}% · it rises in ${Math.max(0, Math.ceil(4 - B.st))}s`, best, 'gold'); }
+        if (S) { const w = S.parts.filter((q) => q.effect === 'wing'); const best = Math.max(...w.map((q) => 1 - q.hp / q.max)); banner('STRIKE THE EXPOSED WING', `Wing ${Math.round(best * 100)}% · lifts off in ${Math.max(0, Math.ceil(4 - B.st))}s`, best, 'gold'); }
         if (B.st > 4) go('stomp');
       } else if (step === 'stomp') {
         if (first) {
