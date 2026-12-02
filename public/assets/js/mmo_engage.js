@@ -81,7 +81,7 @@
   #skill-bar .skill-slot.cr-unlock { animation: crSkUnlock 1.1s ease-in-out 4; }
   @keyframes crSkUnlock { 50% { box-shadow: 0 0 0 3px #ffd56b, 0 0 30px rgba(255,213,107,.9); transform: scale(1.12); } }
 
-  .cr-eng-card { position: fixed; left: 50%; top: calc(26% + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 48; text-align: center; padding: 16px 22px 18px; border-radius: 3px;
+  .cr-eng-card { position: fixed; left: 50%; top: calc(26% + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 48; text-align: center; padding: 18px 22px 20px; border-radius: 2px;
     background:
       linear-gradient(90deg, rgba(201,164,82,.72) 0 0) top left / 14px 1px no-repeat,
       linear-gradient(180deg, rgba(201,164,82,.72) 0 0) top left / 1px 14px no-repeat,
@@ -91,18 +91,23 @@
       linear-gradient(0deg, rgba(201,164,82,.72) 0 0) bottom left / 1px 14px no-repeat,
       linear-gradient(270deg, rgba(201,164,82,.72) 0 0) bottom right / 14px 1px no-repeat,
       linear-gradient(0deg, rgba(201,164,82,.72) 0 0) bottom right / 1px 14px no-repeat,
-      linear-gradient(168deg, rgba(19,23,34,.98), rgba(10,12,18,.99));
-    border: 1px solid rgba(154,164,184,.24); box-shadow: 0 0 0 1px rgba(4,5,9,.95), 0 18px 48px rgba(0,0,0,.72), inset 0 1px 0 rgba(255,248,232,.09);
-    color: #F5F2EB; width: min(86vw, 350px); animation: crEngIn .4s ease; font-family: 'Plus Jakarta Sans', Inter, sans-serif; }
-  .cr-eng-card .k { font: 800 10px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .3em; color: #D4AF37; }
-  .cr-eng-card .h { font: 900 21px 'Cinzel', serif; letter-spacing: .06em; color: #ffe7a3; margin: 4px 0 2px; }
+      linear-gradient(168deg, rgba(17,20,30,.98), rgba(9,11,17,.99));
+    border: 1px solid rgba(154,164,184,.22); box-shadow: 0 0 0 1px rgba(4,5,9,.95), 0 24px 60px rgba(0,0,0,.78), inset 0 1px 0 rgba(255,248,232,.08);
+    color: #dcd6c8; width: min(86vw, 360px); animation: crEngIn .4s ease; font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; }
+  .cr-eng-card .k { font: 700 10px 'Plus Jakarta Sans', 'Inter', sans-serif; letter-spacing: .3em; color: #c9a452; text-transform: uppercase; }
+  .cr-eng-card .h { font: 600 19px 'Cinzel', serif; letter-spacing: .12em; color: #ebd396; margin: 5px 0 3px; }
   .cr-eng-card .big { font-size: 34px; line-height: 1.2; }
   .cr-eng-card .big .cri { width: 40px; height: 40px; }
-  .cr-eng-card .s { font: 600 12.5px/1.4 'Plus Jakarta Sans', Inter, sans-serif; color: #e8dcc0; margin-top: 4px; }
-  .cr-eng-card .nx { font: 700 11px 'Plus Jakarta Sans', Inter, sans-serif; color: #7fe3ff; margin-top: 8px; }
-  .cr-eng-card button { all: unset; cursor: pointer; display: inline-block; margin-top: 12px; padding: 10px 24px; background: linear-gradient(180deg, #f3d277 0%, #c89428 58%, #8f6314 100%);
-    clip-path: polygon(7px 0, calc(100% - 7px) 0, 100% 7px, 100% calc(100% - 7px), calc(100% - 7px) 100%, 7px 100%, 0 calc(100% - 7px), 0 7px);
-    color: #161006; font: 900 12px 'Cinzel', serif; letter-spacing: .12em; filter: drop-shadow(0 4px 12px rgba(0,0,0,.5)); }
+  .cr-eng-card .s { font: 500 12.5px/1.45 'Plus Jakarta Sans', 'Inter', sans-serif; color: #dcd6c8; margin-top: 5px; }
+  .cr-eng-card .nx { font: 600 11px 'Plus Jakarta Sans', 'Inter', sans-serif; color: #7fe3ff; margin-top: 8px; }
+  .cr-eng-card button { all: unset; cursor: pointer; display: inline-block; margin-top: 14px; padding: 10px 24px; border-radius: 2px;
+    background: linear-gradient(180deg, #3c2e16 0%, #241b0c 54%, #161007 100%);
+    border: 1px solid rgba(212,175,55,.78);
+    box-shadow: 0 4px 16px rgba(0,0,0,.65), inset 0 0 0 2px rgba(9,11,17,.88), inset 0 0 0 3px rgba(212,175,55,.22), inset 0 1px 0 rgba(255,236,179,.28);
+    color: #f5e2ae; font: 600 12px 'Cinzel', serif; letter-spacing: .16em; text-transform: uppercase; text-shadow: 0 1px 2px rgba(0,0,0,.85);
+    transition: background .18s ease, border-color .18s ease, color .18s ease, box-shadow .18s ease; }
+  .cr-eng-card button:hover { background: linear-gradient(180deg, #4e3b1c 0%, #302410 54%, #1c1509 100%); border-color: #f3d484; color: #fff4d2;
+    box-shadow: 0 6px 20px rgba(0,0,0,.72), 0 0 16px rgba(212,175,55,.28), inset 0 0 0 2px rgba(9,11,17,.85), inset 0 0 0 3px rgba(243,212,132,.35); }
   @keyframes crEngIn { from { opacity: 0; transform: translate(-50%, 12px) scale(.94); } }
   `;
 

@@ -29,27 +29,27 @@
   const CSS = `
   #cr-rest-fill { position: absolute; top: 0; bottom: 0; left: 0; width: 0; background: rgba(110,190,255,.45); pointer-events: none; }
   #cr-journey .pg-top { display: flex; align-items: center; gap: 12px; margin: 4px 0 10px; }
-  #cr-journey .pg-lv { font: 900 30px 'Cinzel', serif; color: #ffd56b; min-width: 70px; text-align: center; }
-  #cr-journey .pg-lv small { display: block; font: 800 9.5px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .2em; color: #cbbf9f; }
+  #cr-journey .pg-lv { font: 600 28px 'Cinzel', serif; color: #ebd396; min-width: 70px; text-align: center; }
+  #cr-journey .pg-lv small { display: block; font: 700 9.5px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .2em; color: #cbbf9f; }
   #cr-journey .pg-bar { flex: 1; }
-  #cr-journey .pg-bar .b { height: 8px; border-radius: 3px; background: rgba(255,255,255,.1); overflow: hidden; margin: 4px 0; }
+  #cr-journey .pg-bar .b { height: 8px; border-radius: 2px; background: rgba(255,255,255,.1); overflow: hidden; margin: 4px 0; }
   #cr-journey .pg-bar .b i { display: block; height: 100%; background: linear-gradient(90deg,#b48cff,#ffd56b); }
-  #cr-journey .pg-pts { font: 800 13px 'Plus Jakarta Sans', Inter, sans-serif; color: #5be39b; }
-  #cr-journey .pg-row { display: flex; align-items: center; gap: 10px; padding: 9px 11px; border-radius: 3px; background: rgba(255,255,255,.03); border: 1px solid rgba(212,175,55,.18); margin-bottom: 6px; }
+  #cr-journey .pg-pts { font: 700 13px 'Plus Jakarta Sans', Inter, sans-serif; color: #5be39b; }
+  #cr-journey .pg-row { display: flex; align-items: center; gap: 10px; padding: 9px 11px; border-radius: 2px; background: rgba(255,255,255,.03); border: 1px solid rgba(212,175,55,.18); margin-bottom: 6px; }
   #cr-journey .pg-row .i { font-size: 18px; width: 28px; text-align: center; }
   #cr-journey .pg-row .t { flex: 1; font-size: 12.5px; }
   #cr-journey .pg-row .t b { font-size: 13.5px; }
   #cr-journey .pg-row .t span { display: block; color: #a9a3b8; font-size: 11.5px; }
-  #cr-journey .pg-row .n { font: 900 16px 'Plus Jakarta Sans', Inter, sans-serif; color: #ffd56b; min-width: 34px; text-align: right; }
-  #cr-journey .pg-add { width: 32px; height: 32px; border-radius: 3px; text-align: center; line-height: 32px; font: 900 18px Inter, sans-serif; color: #161006; background: linear-gradient(180deg,#f3d277,#c89428); border: 1px solid rgba(246,220,140,.65); }
-  #cr-journey .pg-add.off { background: rgba(255,255,255,.08); color: rgba(255,255,255,.28); border-color: transparent; pointer-events: none; }
-  #cr-journey .pg-lock { padding: 16px; border-radius: 3px; background: rgba(255,255,255,.03); border: 1px dashed rgba(212,175,55,.35); text-align: center; font-size: 13px; color: #d8d4cc; line-height: 1.5; }
+  #cr-journey .pg-row .n { font: 700 16px 'Plus Jakarta Sans', Inter, sans-serif; color: #edd189; min-width: 34px; text-align: right; }
+  #cr-journey .pg-add { width: 32px; height: 32px; border-radius: 2px; text-align: center; line-height: 30px; font: 600 18px Inter, sans-serif; color: #f5e2ae; background: linear-gradient(180deg,#3c2e16,#1f170a); border: 1px solid rgba(212,175,55,.75); box-shadow: inset 0 1px 0 rgba(255,236,179,.22); }
+  #cr-journey .pg-add.off { background: rgba(255,255,255,.08); color: rgba(255,255,255,.28); border-color: transparent; box-shadow: none; pointer-events: none; }
+  #cr-journey .pg-lock { padding: 16px; border-radius: 2px; background: rgba(255,255,255,.03); border: 1px dashed rgba(212,175,55,.35); text-align: center; font-size: 13px; color: #d8d4cc; line-height: 1.5; }
   `;
 
   function card(g, html, ms, tab) {
     document.querySelectorAll('.cr-eng-card').forEach((x) => x.remove());
     const c = document.createElement('div'); c.className = 'cr-eng-card';
-    c.innerHTML = html + `<div><button type="button" data-a="ok">CONTINUE</button>${tab ? '<button type="button" data-a="j" style="clip-path:none;border-radius:3px;background:linear-gradient(180deg,rgba(32,38,54,.92),rgba(14,17,26,.96));color:#ffd56b;border:1px solid rgba(201,164,82,.55);margin-left:8px">SPEND POINTS</button>' : ''}</div>`;
+    c.innerHTML = html + `<div><button type="button" data-a="ok">CONTINUE</button>${tab ? '<button type="button" data-a="j" style="background:linear-gradient(180deg,rgba(28,33,46,.92),rgba(13,16,24,.96));border:1px solid rgba(154,164,184,.28);box-shadow:0 2px 8px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.1);color:#e6e1d6;font-family:\'Plus Jakarta Sans\',Inter,sans-serif;font-weight:600;letter-spacing:.08em;text-transform:none;margin-left:8px">Spend Points</button>' : ''}</div>`;
     ['pointerdown', 'touchstart', 'mousedown'].forEach((ev) => c.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }));
     c.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; c.remove(); if (b.dataset.a === 'j' && g.openJourney) g.openJourney(tab); });
     document.body.appendChild(c);

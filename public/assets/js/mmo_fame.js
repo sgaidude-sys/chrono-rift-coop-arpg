@@ -47,7 +47,7 @@
   #cr-journey .hf-head .hf-trophy { width: 38px; height: 38px; border-radius: 50%; object-fit: cover; border: 1.5px solid #f0c968;
     box-shadow: 0 0 18px rgba(240,201,104,.48); margin-bottom: 4px; }
   #cr-journey .hf-head .ttl { display: flex; align-items: center; justify-content: center; gap: 10px; }
-  #cr-journey .hf-head h4 { margin: 0; font: 900 24px/1 'Cinzel', serif; letter-spacing: .14em; text-transform: uppercase;
+  #cr-journey .hf-head h4 { margin: 0; font: 700 22px/1 'Cinzel', serif; letter-spacing: .16em; text-transform: uppercase;
     background: linear-gradient(180deg, #fff6d2 0%, #f0c968 48%, #9c6e22 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
     filter: drop-shadow(0 2px 0 rgba(0,0,0,.9)) drop-shadow(0 0 16px rgba(232,194,106,.4)); }
   #cr-journey .hf-head .lau { width: 32px; height: 38px; flex: none; }
@@ -138,9 +138,9 @@
     background: radial-gradient(ellipse at 50% 0%, rgba(243,210,115,.22), rgba(11,14,23,.97) 72%); border: 1px solid rgba(154,164,184,.25); border-top: 2px solid #c9a452;
     box-shadow: 0 0 0 1px rgba(4,5,9,.92), 0 16px 44px rgba(0,0,0,.72), inset 0 1px 0 rgba(255,245,210,.12);
     animation: crFameIn .5s cubic-bezier(.2,1.6,.4,1); }
-  #cr-fame-up .t { display: flex; align-items: center; justify-content: center; gap: 8px; font: 900 12.5px 'Cinzel', serif; letter-spacing: .2em; color: #f6dc8f; }
+  #cr-fame-up .t { display: flex; align-items: center; justify-content: center; gap: 8px; font: 600 12px 'Cinzel', serif; letter-spacing: .2em; color: #f6dc8f; }
   #cr-fame-up .t img { width: 20px; height: 20px; border-radius: 50%; border: 1px solid #f0c968; }
-  #cr-fame-up .r { font: 900 40px/1.1 'Cinzel', serif; color: #fff6d2; text-shadow: 0 0 18px rgba(255,213,107,.75); margin: 4px 0; }
+  #cr-fame-up .r { font: 600 36px/1.1 'Cinzel', serif; color: #fff6d2; text-shadow: 0 0 18px rgba(255,213,107,.55); margin: 4px 0; }
   #cr-fame-up .s { font-size: 13px; font-weight: 700; color: #e9e4d8; }
   #cr-fame-up.lost { border-color: #ff7a6b; box-shadow: 0 14px 40px rgba(0,0,0,.65), 0 0 32px rgba(255,122,107,.35); background: radial-gradient(ellipse at 50% 0%, rgba(255,122,107,.24), rgba(16,8,10,.96) 72%); }
   #cr-fame-up.lost .t { color: #ff9d8f; }

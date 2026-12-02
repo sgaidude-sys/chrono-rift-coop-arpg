@@ -170,13 +170,14 @@
   css.textContent = `
   body { -webkit-user-select: none; user-select: none; }
   #cg-offer { position: fixed; left: 50%; bottom: 22%; transform: translateX(-50%); z-index: 70; display: none; gap: 10px; align-items: center;
-    padding: 12px 14px; border-radius: 12px; background: rgba(12,14,22,.92); border: 1px solid rgba(212,175,55,.5); color: #F5F2EB;
-    font: 600 13px 'Plus Jakarta Sans', Inter, sans-serif; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+    padding: 12px 14px; border-radius: 2px; background: rgba(11,14,22,.96); border: 1px solid rgba(201,164,82,.55); color: #F5F2EB;
+    font: 500 12.5px 'Plus Jakarta Sans', Inter, sans-serif; box-shadow: 0 14px 40px rgba(0,0,0,.65); }
   #cg-offer.on { display: flex; animation: cgIn .3s ease; }
   @keyframes cgIn { from { opacity: 0; transform: translate(-50%, 10px); } }
-  #cg-offer button { all: unset; cursor: pointer; padding: 8px 12px; border-radius: 8px; font: 700 12px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .04em; }
-  #cg-offer .yes { background: linear-gradient(180deg, #f6dc8c, #D4AF37 55%, #a8842a); color: #17120a; }
-  #cg-offer .no { border: 1px solid rgba(245,242,235,.3); color: rgba(245,242,235,.8); }
+  #cg-offer button { all: unset; cursor: pointer; padding: 8px 14px; border-radius: 2px; font: 600 11.5px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .08em; }
+  #cg-offer .yes { background: linear-gradient(180deg, #3c2e16 0%, #241b0c 54%, #161007 100%); border: 1px solid rgba(212,175,55,.78); color: #f5e2ae; font-family: 'Cinzel', serif; letter-spacing: .12em; text-transform: uppercase;
+    box-shadow: inset 0 0 0 1px rgba(9,11,17,.85), inset 0 1px 0 rgba(255,236,179,.22); }
+  #cg-offer .no { background: linear-gradient(180deg, rgba(28,33,46,.92), rgba(13,16,24,.96)); border: 1px solid rgba(154,164,184,.28); color: #e6e1d6; }
   #cg-offer .t { font-variant-numeric: tabular-nums; color: rgba(245,242,235,.5); font-size: 11px; }
   .gc-pull.cg-ad small { color: #9ff0c4; }`;
   (document.head || document.documentElement).appendChild(css);
@@ -184,7 +185,7 @@
   function offer(text, yesLabel, secs, onYes) {
     let el = document.getElementById('cg-offer');
     if (!el) { el = document.createElement('div'); el.id = 'cg-offer'; document.body.appendChild(el); }
-    el.innerHTML = `<span>${text}</span><button class="yes">▶ ${yesLabel}</button><button class="no">No thanks</button><span class="t"></span>`;
+    el.innerHTML = `<span>${text}</span><button class="yes">${yesLabel}</button><button class="no">No thanks</button><span class="t"></span>`;
     el.classList.add('on');
     const close = () => { el.classList.remove('on'); clearInterval(offerTimer); offerTimer = null; };
     el.querySelector('.no').onclick = (e) => { e.stopPropagation(); close(); };
@@ -330,7 +331,7 @@
       if (A.n >= RW_SIGIL_PER_DAY) { b.classList.add('off'); b.innerHTML = 'Watch ad: +1 sigil<small>done for today</small>'; }
       else if (wait > 0) { b.classList.add('off'); b.innerHTML = `Watch ad: +1 sigil<small>ready in ${Math.ceil(wait / 60000)} min</small>`; }
       else {
-        b.innerHTML = `▶ Watch ad: +1 sigil<small>${RW_SIGIL_PER_DAY - A.n} left today</small>`;
+        b.innerHTML = `Watch ad: +1 sigil<small>${RW_SIGIL_PER_DAY - A.n} left today</small>`;
         b.addEventListener('click', (e) => {
           e.stopPropagation();
           requestAd('rewarded', (ok) => {

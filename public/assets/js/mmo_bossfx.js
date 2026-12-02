@@ -410,14 +410,14 @@
       if (document.getElementById('cr-vfxlab')) return;
       const L = this._lab = { loop: true, warn: 1.5, len: 36, speed: 1, quality: 'auto', wait: 1.2, stat: { hit: 0, dodge: 0 } };
       const st = document.createElement('style');
-      st.textContent = `#cr-vfxlab{position:fixed;left:50%;bottom:calc(10px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:60;background:rgba(14,11,6,.92);border:1px solid #e8c26a;border-radius:12px;
+      st.textContent = `#cr-vfxlab{position:fixed;left:50%;bottom:calc(10px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:60;background:rgba(14,11,6,.94);border:1px solid #c9a452;border-radius:2px;
         padding:10px 12px;color:#f5f2eb;font:600 12px/1.3 'Plus Jakarta Sans',Inter,sans-serif;display:grid;gap:8px;width:min(94vw,560px)}
         #cr-vfxlab .r{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-        #cr-vfxlab h6{margin:0;font:900 11px 'Cinzel',serif;letter-spacing:.2em;color:#e8c26a}
+        #cr-vfxlab h6{margin:0;font:600 11px 'Cinzel',serif;letter-spacing:.2em;color:#ebd396}
         #cr-vfxlab label{display:flex;gap:6px;align-items:center;flex:1 1 140px}
         #cr-vfxlab input[type=range]{flex:1;min-width:60px;accent-color:#e8c26a}
-        #cr-vfxlab button{all:unset;cursor:pointer;padding:6px 11px;border-radius:999px;border:1px solid #6b5a2a;color:#f5f2eb;font-weight:800}
-        #cr-vfxlab button.on{background:#e8c26a;color:#1a1406;border-color:#e8c26a}
+        #cr-vfxlab button{all:unset;cursor:pointer;padding:6px 11px;border-radius:2px;border:1px solid rgba(154,164,184,.3);background:linear-gradient(180deg,rgba(28,33,46,.92),rgba(13,16,24,.96));color:#e6e1d6;font-weight:600}
+        #cr-vfxlab button.on{background:linear-gradient(180deg,#3c2e16,#1c1509);color:#f5e2ae;border-color:rgba(212,175,55,.78)}
         #cr-vfxlab .v{min-width:34px;text-align:right;color:#ffe7a3;font-variant-numeric:tabular-nums}
         #cr-vfxlab .s{color:#a39f94;font-weight:600}
         @media (max-height:500px){#cr-vfxlab{top:calc(6px + env(safe-area-inset-top,0px));bottom:auto;width:min(62vw,470px);padding:6px 9px;gap:4px;font-size:10.5px}
@@ -425,7 +425,7 @@
       document.head.appendChild(st);
       const p = document.createElement('div'); p.id = 'cr-vfxlab';
       p.innerHTML = `<div class="r" style="justify-content:space-between"><h6>VFX LAB · IGNAROTH · DIVE BURN</h6><span class="s" id="vl-stat">dodged 0 · burned 0</span></div>
-        <div class="r"><button type="button" id="vl-play">▶ Play once</button><button type="button" id="vl-loop" class="on">⟳ Loop</button>
+        <div class="r"><button type="button" id="vl-play">Play once</button><button type="button" id="vl-loop" class="on">⟳ Loop</button>
         <button type="button" id="vl-q-auto" class="on">Auto</button><button type="button" id="vl-q-full">Full</button><button type="button" id="vl-q-phone">Phone</button></div>
         <div class="r"><label>Warning <input type="range" id="vl-warn" min="0.8" max="2.5" step="0.1" value="1.5"><span class="v" id="vl-warn-v">1.5s</span></label>
         <label>Length <input type="range" id="vl-len" min="20" max="50" step="2" value="36"><span class="v" id="vl-len-v">36m</span></label>

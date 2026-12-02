@@ -121,39 +121,76 @@
     background: rgba(11,14,22,.92); border: 1px solid rgba(154,164,184,.24); border-top: 2px solid #c9a452;
     box-shadow: 0 0 0 1px rgba(4,5,9,.85), 0 12px 30px rgba(0,0,0,.6); font-family: 'Plus Jakarta Sans', Inter, sans-serif; }
   #cr-op-banner.on { display: block; animation: crOpIn .35s cubic-bezier(.2,.8,.2,1); }
-  #cr-op-banner .t { font: 900 14.5px 'Cinzel', serif; letter-spacing: .14em; color: #f7e4a8; }
-  #cr-op-banner .c { font: 800 11.5px 'Plus Jakarta Sans', Inter, sans-serif; color: #d8c292; margin-top: 3px; letter-spacing: .06em; }
-  #cr-op-banner .bar { height: 4px; border-radius: 4px; background: rgba(255,255,255,.12); margin-top: 6px; overflow: hidden; }
+  #cr-op-banner .t { font: 600 14px 'Cinzel', serif; letter-spacing: .16em; color: #f5e2ae; }
+  #cr-op-banner .c { font: 600 11.5px 'Plus Jakarta Sans', Inter, sans-serif; color: #d8c292; margin-top: 3px; letter-spacing: .05em; }
+  #cr-op-banner .bar { height: 4px; border-radius: 2px; background: rgba(255,255,255,.12); margin-top: 6px; overflow: hidden; }
   #cr-op-banner .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #b88a28, #ffe7a3); transition: width .25s; }
-  #cr-op-banner.gold { border-color: rgba(255,213,107,.7); box-shadow: 0 6px 24px rgba(0,0,0,.45), 0 0 26px rgba(255,200,90,.35); }
-  #cr-op-banner.done .t { color: #ffd56b; }
+  #cr-op-banner.gold { border-color: rgba(212,175,55,.65); box-shadow: 0 6px 24px rgba(0,0,0,.45), 0 0 22px rgba(212,175,55,.25); }
+  #cr-op-banner.done .t { color: #f5e2ae; }
   #cr-op-banner.pop { animation: crOpPop .35s ease; }
   /* touch coaching in the prologue: a pulsing ring + label over the attack button and the joystick */
-  .cr-coach { position: fixed; z-index: 45; pointer-events: none; border-radius: 50%; border: 3px solid #ffd56b; display: none;
-    box-shadow: 0 0 18px rgba(255,213,107,.75), inset 0 0 12px rgba(255,213,107,.35); }
+  .cr-coach { position: fixed; z-index: 45; pointer-events: none; border-radius: 50%; border: 2px solid #d4af37; display: none;
+    box-shadow: 0 0 18px rgba(212,175,55,.65), inset 0 0 12px rgba(212,175,55,.28); }
   .cr-coach.on { display: block; }
-  .cr-coach::before { content: ''; position: absolute; inset: -3px; border-radius: 50%; border: 3px solid #ffd56b; animation: crCoach 1.1s ease-out infinite; }
-  .cr-coach .l { position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); white-space: nowrap; padding: 4px 10px; border-radius: 999px;
-    background: linear-gradient(180deg, #ffe7a3, #ffd56b); color: #1a1406; font: 900 11.5px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .04em;
-    box-shadow: 0 4px 14px rgba(0,0,0,.45); animation: crCoachL 1.1s ease-in-out infinite; }
-  .cr-coach.dashed { border-style: dashed; border-color: rgba(255,213,107,.8); }
+  .cr-coach::before { content: ''; position: absolute; inset: -3px; border-radius: 50%; border: 2px solid #d4af37; animation: crCoach 1.1s ease-out infinite; }
+  .cr-coach .l { position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); white-space: nowrap; padding: 4px 10px; border-radius: 2px;
+    background: rgba(14,17,26,.95); border: 1px solid rgba(212,175,55,.72); color: #f5e2ae; font: 600 11px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .05em;
+    box-shadow: 0 4px 14px rgba(0,0,0,.55); animation: crCoachL 1.1s ease-in-out infinite; }
+  .cr-coach.dashed { border-style: dashed; border-color: rgba(212,175,55,.78); }
   @keyframes crCoach { from { transform: scale(1); opacity: .9; } to { transform: scale(1.45); opacity: 0; } }
   @keyframes crCoachL { 50% { transform: translateX(-50%) translateY(-3px); } }
   @keyframes crOpIn { from { opacity: 0; transform: translate(-50%, -10px); } }
   @keyframes crOpPop { 50% { transform: translateX(-50%) scale(1.07); } }
   #cr-op-hints { position: fixed; left: 50%; bottom: calc(22% + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 44; pointer-events: none;
     display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; max-width: 92vw; }
-  #cr-op-hints .h { padding: 8px 14px; border-radius: 3px; color: #F5F2EB; font: 700 13px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .03em;
+  #cr-op-hints .h { padding: 8px 14px; border-radius: 2px; color: #F5F2EB; font: 600 12.5px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .03em;
     background: rgba(11,14,22,.88); border: 1px solid rgba(255,255,255,.11); box-shadow: 0 0 0 1px rgba(4,5,9,.75), 0 6px 18px rgba(0,0,0,.46); transition: opacity .6s, transform .6s; }
   #cr-op-hints .h.gone { opacity: 0; transform: translateY(8px); }
-  #cr-op-hints kbd { display: inline-block; min-width: 18px; padding: 1px 6px; margin: 0 2px; border-radius: 3px; background: rgba(255,255,255,.14);
-    border: 1px solid rgba(255,255,255,.3); font: 800 11px 'JetBrains Mono', monospace; text-align: center; }
+  #cr-op-hints kbd { display: inline-block; min-width: 18px; padding: 1px 6px; margin: 0 2px; border-radius: 2px; background: rgba(255,255,255,.14);
+    border: 1px solid rgba(255,255,255,.3); font: 700 11px 'JetBrains Mono', monospace; text-align: center; }
   #cr-op-tip { position: fixed; right: calc(16px + env(safe-area-inset-right)); bottom: calc(150px + env(safe-area-inset-bottom)); z-index: 44; pointer-events: none;
-    padding: 9px 14px; border-radius: 3px; color: #1a1406; background: linear-gradient(180deg, #ffe7a3, #ffd56b); font: 800 12.5px 'Plus Jakarta Sans', Inter, sans-serif;
-    box-shadow: 0 6px 20px rgba(0,0,0,.4); display: none; }
+    padding: 9px 14px; border-radius: 2px; color: #f5e2ae; background: rgba(14,17,26,.95); border: 1px solid rgba(212,175,55,.72); border-left: 2px solid #d4af37;
+    font: 600 12px 'Plus Jakarta Sans', Inter, sans-serif; box-shadow: 0 8px 24px rgba(0,0,0,.55); display: none; }
   #cr-op-tip.on { display: block; animation: crOpIn .35s ease; }
   #cr-op-banner.danger { border-color: rgba(255,90,110,.7); box-shadow: 0 6px 24px rgba(0,0,0,.45), 0 0 26px rgba(255,60,90,.35); }
   #cr-op-banner.danger .t { color: #ff9cab; }
+  /* forged-obsidian popup card + engraved buttons (welcome back, level up) */
+  .cr-pop-card { position: fixed; left: 50%; top: calc(24% + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 48;
+    width: min(88vw, 376px); padding: 18px 20px; border-radius: 2px; color: #dcd6c8; font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    background:
+      linear-gradient(90deg, rgba(201,164,82,.72) 0 0) top left / 12px 1px no-repeat,
+      linear-gradient(180deg, rgba(201,164,82,.72) 0 0) top left / 1px 12px no-repeat,
+      linear-gradient(270deg, rgba(201,164,82,.72) 0 0) top right / 12px 1px no-repeat,
+      linear-gradient(180deg, rgba(201,164,82,.72) 0 0) top right / 1px 12px no-repeat,
+      linear-gradient(90deg, rgba(201,164,82,.72) 0 0) bottom left / 12px 1px no-repeat,
+      linear-gradient(0deg, rgba(201,164,82,.72) 0 0) bottom left / 1px 12px no-repeat,
+      linear-gradient(270deg, rgba(201,164,82,.72) 0 0) bottom right / 12px 1px no-repeat,
+      linear-gradient(0deg, rgba(201,164,82,.72) 0 0) bottom right / 1px 12px no-repeat,
+      linear-gradient(168deg, rgba(17,20,30,.98), rgba(9,11,17,.99));
+    border: 1px solid rgba(154,164,184,.22);
+    box-shadow: 0 0 0 1px rgba(4,5,9,.95), 0 0 0 2px rgba(201,164,82,.12), 0 24px 60px rgba(0,0,0,.78), inset 0 1px 0 rgba(255,248,232,.08);
+    animation: crOpIn .35s cubic-bezier(.2,.7,.2,1); }
+  .cr-pop-hd { font: 600 15px/1.25 'Cinzel', serif; letter-spacing: .18em; text-transform: uppercase; color: #ebd396; text-align: center; }
+  .cr-pop-sub { font: 500 12px 'Plus Jakarta Sans', 'Inter', sans-serif; color: #9ea6ba; text-align: center; margin-top: 4px; }
+  .cr-pop-rule { height: 1px; margin: 11px 0 12px; background: linear-gradient(90deg, transparent, rgba(201,164,82,.48), transparent); }
+  .cr-pop-obj { margin: 0 0 14px; padding: 10px 12px; border-radius: 2px; background: rgba(255,255,255,.035); border: 1px solid rgba(154,164,184,.18); border-left: 2px solid #c9a452; text-align: left; }
+  .cr-pop-obj .g { font: 600 13px/1.4 'Plus Jakarta Sans', 'Inter', sans-serif; color: #F5F2EB; }
+  .cr-pop-obj .d { font: 500 11.5px/1.4 'Plus Jakarta Sans', 'Inter', sans-serif; color: #b7c0d4; margin-top: 3px; }
+  .cr-pop-acts { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  .cr-pop-btn { all: unset; cursor: pointer; display: inline-block; padding: 10px 20px; border-radius: 2px;
+    background: linear-gradient(180deg, #3c2e16 0%, #241b0c 54%, #161007 100%);
+    border: 1px solid rgba(212,175,55,.78);
+    box-shadow: 0 4px 16px rgba(0,0,0,.65), inset 0 0 0 2px rgba(9,11,17,.88), inset 0 0 0 3px rgba(212,175,55,.22), inset 0 1px 0 rgba(255,236,179,.28);
+    color: #f5e2ae; font: 600 11.5px 'Cinzel', serif; letter-spacing: .16em; text-transform: uppercase; text-shadow: 0 1px 2px rgba(0,0,0,.85);
+    transition: background .18s ease, border-color .18s ease, color .18s ease, box-shadow .18s ease; }
+  .cr-pop-btn:hover { background: linear-gradient(180deg, #4e3b1c 0%, #302410 54%, #1c1509 100%); border-color: #f3d484; color: #fff4d2;
+    box-shadow: 0 6px 20px rgba(0,0,0,.72), 0 0 16px rgba(212,175,55,.28), inset 0 0 0 2px rgba(9,11,17,.85), inset 0 0 0 3px rgba(243,212,132,.35); }
+  .cr-pop-btn.sec { background: linear-gradient(180deg, rgba(28,33,46,.92), rgba(13,16,24,.96)); border: 1px solid rgba(154,164,184,.28);
+    box-shadow: 0 2px 8px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.1); color: #e6e1d6;
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; font-weight: 600; letter-spacing: .08em; }
+  .cr-pop-btn.sec:hover { border-color: rgba(201,164,82,.7); color: #f6e7be; }
+  .cr-pop-link { all: unset; cursor: pointer; display: block; margin: 11px auto 0; color: rgba(220,214,200,.6); font: 600 11.5px 'Plus Jakarta Sans', 'Inter', sans-serif; letter-spacing: .06em; }
+  .cr-pop-link:hover { color: #ebd396; }
   /* non-blocking story dialogue: portrait, name, typed line (the player keeps full control) */
   #cr-op-talk { position: fixed; left: calc(16px + env(safe-area-inset-left)); bottom: calc(168px + env(safe-area-inset-bottom)); z-index: 44; pointer-events: none;
     display: none; align-items: flex-start; gap: 11px; max-width: min(420px, calc(100vw - 32px)); padding: 11px 15px 12px 11px; border-radius: 3px;
@@ -179,16 +216,16 @@
   #cr-call { position: fixed; top: calc(18px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 90; pointer-events: none; text-align: center;
     color: #F5F2EB; text-shadow: 0 2px 14px rgba(0,0,0,.85); display: none; width: min(36vw, 420px); }
   body.cr-lyra-call #cr-call { display: block; animation: crOpIn .5s ease; }
-  #cr-call .t { font: 900 clamp(17px, 2.4vw, 26px) 'Cinzel', serif; letter-spacing: .16em; color: #ffd56b; }
+  #cr-call .t { font: 600 clamp(17px, 2.4vw, 26px) 'Cinzel', serif; letter-spacing: .18em; color: #ebd396; }
   #cr-call .s { font: 600 clamp(12px, 1.4vw, 14px) 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .08em; margin-top: 6px; color: rgba(245,242,235,.85); }
   /* compact mobile layout for opening banners, dialogue & hints */
   #cr-op-banner.runnable { pointer-events: auto; cursor: pointer; }
   #cr-op-banner.running { border-color: #2ee68a; box-shadow: 0 4px 18px rgba(0,0,0,.45), 0 0 18px rgba(46,230,138,.35); }
-  body.touch-ui #cr-op-banner { top: calc(82px + env(safe-area-inset-top)); min-width: 0; max-width: min(72vw, 264px); padding: 5px 12px 6px; border-radius: 10px; }
+  body.touch-ui #cr-op-banner { top: calc(82px + env(safe-area-inset-top)); min-width: 0; max-width: min(72vw, 264px); padding: 5px 12px 6px; border-radius: 2px; }
   body.touch-ui #cr-op-banner .t { font-size: 11.5px; letter-spacing: .09em; }
   body.touch-ui #cr-op-banner .c { font-size: 10px; margin-top: 2px; }
   body.touch-ui #cr-op-banner .bar { height: 3px; margin-top: 4px; }
-  body.touch-ui #cr-op-talk { left: 50%; transform: translateX(-50%); bottom: calc(216px + env(safe-area-inset-bottom)); max-width: min(88vw, 340px); padding: 7px 11px; gap: 8px; border-radius: 11px; animation: none; }
+  body.touch-ui #cr-op-talk { left: 50%; transform: translateX(-50%); bottom: calc(216px + env(safe-area-inset-bottom)); max-width: min(88vw, 340px); padding: 7px 11px; gap: 8px; border-radius: 2px; animation: none; }
   body.touch-ui #cr-op-talk .pf { width: 28px; height: 28px; font-size: 14px; border-width: 1.5px; }
   body.touch-ui #cr-op-talk .nm { font-size: 9.5px; }
   body.touch-ui #cr-op-talk .tx { font-size: 11.5px; line-height: 1.35; margin-top: 1px; min-height: 16px; }
@@ -256,7 +293,7 @@
       el.style.cssText = "position:fixed;left:50%;top:26%;transform:translateX(-50%);z-index:46;pointer-events:none;text-align:center;color:#F5F2EB;text-shadow:0 2px 16px rgba(0,0,0,.9);opacity:0;transition:opacity .8s;width:min(92vw,680px);";
       document.body.appendChild(el);
     }
-    el.innerHTML = `<div style="font:800 12px 'Plus Jakarta Sans',Inter,sans-serif;letter-spacing:.42em;color:#ffd56b">${small}</div><div style="font:900 clamp(20px,3vw,34px) 'Cinzel',serif;letter-spacing:.08em;margin-top:8px">${big}</div>` + (sub ? `<div style="font:700 13px 'Plus Jakarta Sans',Inter,sans-serif;color:#d8c2ff;margin-top:8px;letter-spacing:.02em">${sub}</div>` : '');
+    el.innerHTML = `<div style="font:700 12px 'Plus Jakarta Sans',Inter,sans-serif;letter-spacing:.42em;color:#ebd396">${small}</div><div style="font:600 clamp(20px,3vw,34px) 'Cinzel',serif;letter-spacing:.1em;margin-top:8px">${big}</div>` + (sub ? `<div style="font:600 13px 'Plus Jakarta Sans',Inter,sans-serif;color:#d8c2ff;margin-top:8px;letter-spacing:.02em">${sub}</div>` : '');
     setTimeout(() => { el.style.opacity = '1'; }, 30);
     setTimeout(() => { el.style.opacity = '0'; }, (secs || 4) * 1000);
   }
@@ -314,13 +351,16 @@
       if (!document.getElementById('cr-op-skip-css')) {
         const st = document.createElement('style'); st.id = 'cr-op-skip-css';
         st.textContent = `#cr-op-skip { position: fixed; left: 50%; top: calc(118px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 47; cursor: pointer;
-            padding: 10px 24px; background: linear-gradient(180deg, #f3d277 0%, #c89428 58%, #8f6314 100%); color: #161006;
-            font: 900 12.5px 'Cinzel', serif; letter-spacing: .12em; white-space: nowrap;
-            clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px), 0 8px);
-            animation: crSkipPulse 1.8s ease-in-out infinite; }
+            padding: 10px 24px; border-radius: 2px;
+            background: linear-gradient(180deg, #3c2e16 0%, #241b0c 54%, #161007 100%);
+            border: 1px solid rgba(212,175,55,.78);
+            box-shadow: 0 4px 16px rgba(0,0,0,.65), inset 0 0 0 2px rgba(9,11,17,.88), inset 0 0 0 3px rgba(212,175,55,.22), inset 0 1px 0 rgba(255,236,179,.28);
+            color: #f5e2ae; font: 600 12px 'Cinzel', serif; letter-spacing: .18em; white-space: nowrap; text-shadow: 0 1px 2px rgba(0,0,0,.85);
+            animation: crSkipPulse 2s ease-in-out infinite; }
+          #cr-op-skip:hover { background: linear-gradient(180deg, #4e3b1c 0%, #302410 54%, #1c1509 100%); border-color: #f3d484; color: #fff4d2; }
           #cr-op-skip:active { transform: translateX(-50%) scale(.96); }
-          body.touch-ui #cr-op-skip { top: calc(150px + env(safe-area-inset-top)); font-size: 12px; padding: 9px 18px; }
-          @keyframes crSkipPulse { 0%, 100% { filter: drop-shadow(0 6px 16px rgba(0,0,0,.6)); } 50% { filter: drop-shadow(0 0 14px rgba(212,175,55,.65)); } }`;
+          body.touch-ui #cr-op-skip { top: calc(150px + env(safe-area-inset-top)); font-size: 11.5px; padding: 9px 18px; }
+          @keyframes crSkipPulse { 0%, 100% { filter: drop-shadow(0 4px 14px rgba(0,0,0,.6)); } 50% { filter: drop-shadow(0 0 12px rgba(212,175,55,.45)); } }`;
         document.head.appendChild(st);
       }
       b = document.createElement('button'); b.id = 'cr-op-skip'; b.type = 'button';
@@ -1221,17 +1261,16 @@
       let tgt = null; try { tgt = this.getMobileObjectiveTarget ? this.getMobileObjectiveTarget() : null; } catch (e) { tgt = null; }
       const goal = q ? q.textContent.replace(/^[•✅]\s*/, '').trim() : (tgt && tgt.label) || 'Explore the Meadows and level up';
       const goalSub = qp ? qp.textContent.trim() : (tgt ? `${Math.round(Math.hypot(tgt.x - p.pos.x, tgt.z - p.pos.z))} m away · tap Let's go to run there` : '');
-      const c = document.createElement('div'); c.id = 'cr-wb-card';
-      c.style.cssText = "position:fixed;left:50%;top:calc(24% + env(safe-area-inset-top));transform:translateX(-50%);z-index:48;padding:14px 18px 14px;border-radius:16px;" +
-        "background:linear-gradient(180deg,rgba(24,20,36,.95),rgba(12,12,20,.95));border:2px solid rgba(255,213,107,.75);box-shadow:0 10px 34px rgba(0,0,0,.55);color:#F5F2EB;width:min(88vw,360px);animation:crOpIn .4s ease;font-family:'Plus Jakarta Sans',Inter,sans-serif";
+      const c = document.createElement('div'); c.id = 'cr-wb-card'; c.className = 'cr-pop-card';
       const coop = !!(this.mpQuick && window.CR_NET);
-      c.innerHTML = `<div style="font:900 18px 'Cinzel',serif;letter-spacing:.06em;color:#ffd56b">Welcome back, ${esc(p.name || 'Hero')}!</div>
-        <div style="font-size:12px;color:#a9a3b8;margin-top:2px">Level ${p.level || 1} · today's goal</div>
-        <div style="margin:10px 0 12px;padding:9px 11px;border-radius:10px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12)">
-          <div style="font-weight:800;font-size:13.5px">🎯 ${esc(goal)}</div>${goalSub ? `<div style="font-size:12px;color:#cfc6e4;margin-top:3px">${esc(goalSub)}</div>` : ''}</div>
-        <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
-          <button type="button" data-a="go" style="all:unset;cursor:pointer;padding:9px 16px;border-radius:999px;background:linear-gradient(180deg,#ffe7a3,#ffd56b);color:#1a1406;font-weight:900;font-size:13px">▶ LET'S GO</button>
-          ${coop ? '<button type="button" data-a="coop" style="all:unset;cursor:pointer;padding:9px 16px;border-radius:999px;border:1.5px solid rgba(255,213,107,.7);color:#ffd56b;font-weight:800;font-size:13px">👥 Play together</button>' : ''}
+      c.innerHTML = `<div class="cr-pop-hd">WELCOME BACK, ${esc(p.name || 'Hero').toUpperCase()}</div>
+        <div class="cr-pop-sub">Level ${p.level || 1} · Active Objective</div>
+        <div class="cr-pop-rule"></div>
+        <div class="cr-pop-obj">
+          <div class="g">${esc(goal)}</div>${goalSub ? `<div class="d">${esc(goalSub)}</div>` : ''}</div>
+        <div class="cr-pop-acts">
+          <button type="button" data-a="go" class="cr-pop-btn">RESUME JOURNEY</button>
+          ${coop ? '<button type="button" data-a="coop" class="cr-pop-btn sec">CO-OP PARTY</button>' : ''}
         </div>`;
       ['pointerdown', 'touchstart'].forEach((ev) => c.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }));
       c.addEventListener('click', (e) => {
@@ -1251,13 +1290,13 @@
       ensureUi();
       let c = document.getElementById('cr-lvl-card');
       if (!c) {
-        c = document.createElement('div'); c.id = 'cr-lvl-card';
-        c.style.cssText = "position:fixed;left:50%;top:calc(30% + env(safe-area-inset-top));transform:translateX(-50%);z-index:48;text-align:center;padding:14px 20px 16px;border-radius:16px;" +
-          "background:linear-gradient(180deg,rgba(40,28,8,.94),rgba(16,14,22,.94));border:2px solid #ffd56b;box-shadow:0 10px 34px rgba(0,0,0,.55),0 0 30px rgba(255,200,90,.35);color:#F5F2EB;width:min(86vw,340px);animation:crOpIn .4s ease";
-        c.innerHTML = `<div style="font:900 24px 'Cinzel',serif;letter-spacing:.1em;color:#ffd56b">LEVEL 2!</div>
-          <div style="font:700 13px 'Plus Jakarta Sans',Inter,sans-serif;margin:6px 0 12px;color:#e8dcc0">Stronger hero · talent point ready</div>
-          <button type="button" data-a="t" style="all:unset;cursor:pointer;display:inline-block;padding:10px 18px;border-radius:999px;background:linear-gradient(180deg,#ffe7a3,#ffd56b);color:#1a1406;font:900 13px 'Plus Jakarta Sans',Inter,sans-serif;letter-spacing:.05em">✦ SPEND TALENT POINT</button>
-          <button type="button" data-a="x" style="all:unset;cursor:pointer;display:block;margin:10px auto 0;color:#a9a3b8;font:700 12px 'Plus Jakarta Sans',Inter,sans-serif">Later</button>`;
+        c = document.createElement('div'); c.id = 'cr-lvl-card'; c.className = 'cr-pop-card';
+        c.style.cssText = "top:calc(28% + env(safe-area-inset-top));text-align:center;";
+        c.innerHTML = `<div class="cr-pop-hd" style="font-size:20px;letter-spacing:.14em">LEVEL 2 REACHED</div>
+          <div class="cr-pop-sub" style="margin:6px 0 0;color:#dcd6c8">Attributes increased · 1 Constellation point available</div>
+          <div class="cr-pop-rule"></div>
+          <div class="cr-pop-acts"><button type="button" data-a="t" class="cr-pop-btn">OPEN CONSTELLATIONS</button></div>
+          <button type="button" data-a="x" class="cr-pop-link">Dismiss</button>`;
         ['pointerdown', 'touchstart'].forEach((ev) => c.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }));
         c.addEventListener('click', (e) => {
           const a = e.target.closest('[data-a]'); if (!a) return;

@@ -95,7 +95,7 @@
   body.touch-ui #mmo-zone-banner .zb-title { font-size: 22px; }
   body.touch-ui #mmo-zone-banner .zb-sub { font-size: 11px; }
   body.touch-ui .modal-backdrop { padding: 6px !important; }
-  body.touch-ui .modal-box { padding: 10px 10px !important; max-height: 95vh !important; border-radius: 12px !important; }
+  body.touch-ui .modal-box { padding: 10px 10px !important; max-height: 95vh !important; border-radius: 2px !important; }
   body.touch-ui .modal-hero-banner { flex-wrap: wrap; gap: 6px; padding: 8px 10px !important; }
   body.touch-ui .modal-title { font-size: 14px !important; }
   body.touch-ui #inventory-modal .modal-hero-banner > div > div:nth-child(2),
@@ -154,17 +154,18 @@
   body.touch-ui #hero-modal .modal-box > div:last-child .cta-btn { width: 100%; padding: 14px !important; font-size: 15px !important; }
   /* Phase 2: One-tap Equip Upgrade Card */
   #cr-equip-card { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(214px + env(safe-area-inset-bottom)); z-index: 46; max-width: min(88vw, 300px);
-    display: none; align-items: center; gap: 8px; padding: 7px 8px 7px 11px; border-radius: 10px;
-    background: rgba(14,17,24,.94); border: 1px solid rgba(212,175,55,.5); border-left: 3px solid var(--rc, #2ee68a);
-    box-shadow: 0 8px 24px rgba(0,0,0,.55), 0 0 18px rgba(46,230,138,.18); color: #F5F2EB; font-family: 'Plus Jakarta Sans', Inter, sans-serif; }
+    display: none; align-items: center; gap: 8px; padding: 7px 8px 7px 11px; border-radius: 2px;
+    background: rgba(11,14,22,.96); border: 1px solid rgba(154,164,184,.25); border-left: 2px solid var(--rc, #2ee68a);
+    box-shadow: 0 8px 24px rgba(0,0,0,.65); color: #F5F2EB; font-family: 'Plus Jakarta Sans', Inter, sans-serif; }
   #cr-equip-card.on { display: flex; animation: crEqIn .24s cubic-bezier(.2,.8,.2,1); }
   @keyframes crEqIn { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translateX(-50%); } }
   #cr-equip-card .eq-info { flex: 1; min-width: 0; }
   #cr-equip-card .eq-nm { font-size: 11px; font-weight: 800; color: var(--rc, #ffd56b); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #cr-equip-card .eq-sub { font-size: 9.5px; color: rgba(245,242,235,.72); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #cr-equip-card .eq-sub b { color: #2ee68a; font-weight: 800; }
-  #cr-equip-card .eq-btn { all: unset; cursor: pointer; flex: none; padding: 6px 9px; border-radius: 7px; font: 800 10px/1 'Cinzel', serif; letter-spacing: .08em;
-    color: #17120a; background: linear-gradient(180deg, #ffe79a, #D4AF37); box-shadow: 0 2px 8px rgba(212,175,55,.35); }
+  #cr-equip-card .eq-btn { all: unset; cursor: pointer; flex: none; padding: 6px 10px; border-radius: 2px; font: 600 10px/1 'Cinzel', serif; letter-spacing: .12em;
+    color: #f5e2ae; background: linear-gradient(180deg, #3c2e16 0%, #241b0c 54%, #161007 100%); border: 1px solid rgba(212,175,55,.78);
+    box-shadow: inset 0 0 0 1px rgba(9,11,17,.85), inset 0 1px 0 rgba(255,236,179,.22); }
   #cr-equip-card .eq-btn:active { transform: scale(.94); }
   #cr-equip-card .eq-x { all: unset; cursor: pointer; flex: none; padding: 2px 5px; font: 700 12px Inter, sans-serif; color: rgba(245,242,235,.55); }
   @media (max-height: 500px) {
@@ -175,8 +176,8 @@
   body.epic-cine #cr-equip-card, body.cr-prologue #cr-equip-card, body.cr-lyra-call #cr-equip-card { display: none !important; }
   /* Phase 2: Tappable Clean-HUD Objective Chip + Auto-Run */
   #cr-obj-chip { position: fixed; left: 6px; top: 62px; z-index: 14; max-width: 210px; display: none; align-items: center; gap: 5px;
-    padding: 4px 9px; border-radius: 999px; cursor: pointer; color: #F5F2EB; font: 700 10.5px/1.2 'Plus Jakarta Sans', Inter, sans-serif;
-    background: rgba(14,17,23,.72); border: 1px solid rgba(212,175,55,.42); box-shadow: 0 3px 10px rgba(0,0,0,.38);
+    padding: 4px 9px; border-radius: 2px; cursor: pointer; color: #F5F2EB; font: 600 10.5px/1.2 'Plus Jakarta Sans', Inter, sans-serif;
+    background: rgba(11,14,22,.84); border: 1px solid rgba(154,164,184,.24); border-left: 2px solid #c9a452; box-shadow: 0 3px 10px rgba(0,0,0,.45);
     -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #cr-obj-chip.on { display: inline-flex; }
   #cr-obj-chip.running { border-color: #2ee68a; color: #b9ffd9; box-shadow: 0 0 14px rgba(46,230,138,.35); }

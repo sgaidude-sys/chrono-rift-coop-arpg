@@ -35,7 +35,7 @@
 
   const css = `
   #combat-tip { position: fixed; left: 50%; bottom: 150px; transform: translate(-50%, 10px); z-index: 45; pointer-events: none; opacity: 0; transition: opacity .3s, transform .3s;
-    max-width: min(92vw, 460px); background: rgba(10,14,24,.9); border: 1px solid rgba(243,200,107,.55); border-radius: 12px; padding: 10px 34px 10px 14px;
+    max-width: min(92vw, 460px); background: rgba(11,14,22,.94); border: 1px solid rgba(154,164,184,.24); border-left: 2px solid #c9a452; border-radius: 2px; padding: 10px 34px 10px 14px;
     color: #f5f2eb; font: 500 13px/1.45 'Plus Jakarta Sans', Inter, sans-serif; box-shadow: 0 8px 26px rgba(0,0,0,.45); }
   #combat-tip.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
   #combat-tip .ct-h { font: 800 10px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: 2.5px; color: #D4AF37; text-transform: uppercase; margin-bottom: 3px; }
@@ -58,7 +58,7 @@
     font: 600 13px 'Plus Jakarta Sans', Inter, sans-serif; color: rgba(245,242,235,.9); }
   #comfort-modal .cf-row small { display: block; font-weight: 500; font-size: 11px; color: rgba(245,242,235,.55); margin-top: 2px; }
   #comfort-modal .cf-seg { display: flex; gap: 4px; flex-shrink: 0; }
-  #comfort-modal .cf-seg button { all: unset; cursor: pointer; padding: 5px 10px; border-radius: 999px; border: 1px solid rgba(255,255,255,.18); font: 700 11.5px Inter, sans-serif; color: #c9d4ea; }
+  #comfort-modal .cf-seg button { all: unset; cursor: pointer; padding: 5px 10px; border-radius: 2px; border: 1px solid rgba(154,164,184,.25); font: 600 11.5px 'Plus Jakarta Sans', Inter, sans-serif; color: #c9d4ea; }
   #comfort-modal .cf-seg button.on { background: rgba(255,213,107,.18); border-color: #ffd56b; color: #ffd56b; }
   body.cr-noflash #screen-fx.synergy-flash { animation: none !important; opacity: 0 !important; }`;
 

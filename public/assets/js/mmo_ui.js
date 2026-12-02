@@ -49,6 +49,7 @@
     --ui-shadow: 0 1px 2px rgba(0,0,0,.9), 0 0 6px rgba(0,0,0,.55);
     --ui-num: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
   }
+  html { font-synthesis: none; }
   body { font-family: var(--ui-num); }
 
   /* ---------- modals: the ONLY place for obsidian glass ---------- */
@@ -73,18 +74,18 @@
       linear-gradient(0deg, rgba(201,164,82,.72) 0 0) bottom right / 1px 14px no-repeat,
       linear-gradient(168deg, rgba(19, 23, 34, 0.97), rgba(11, 14, 23, 0.99)) !important;
     -webkit-backdrop-filter: blur(12px) saturate(1.1); backdrop-filter: blur(12px) saturate(1.1);
-    border: 1px solid rgba(154, 164, 184, 0.22) !important; border-radius: 3px !important;
+    border: 1px solid rgba(154, 164, 184, 0.22) !important; border-radius: 2px !important;
     box-shadow: 0 0 0 1px rgba(4, 5, 9, 0.95), 0 0 0 2px rgba(201, 164, 82, 0.14), 0 28px 72px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 248, 232, 0.1), inset 0 0 0 1px rgba(0, 0, 0, 0.65) !important;
     color: var(--ui-ivory);
   }
   .modal-box::-webkit-scrollbar, .modal-box *::-webkit-scrollbar, #cr-journey::-webkit-scrollbar { width: 6px; height: 6px; }
-  .modal-box::-webkit-scrollbar-track, .modal-box *::-webkit-scrollbar-track, #cr-journey::-webkit-scrollbar-track { background: rgba(8, 10, 16, 0.75); border-radius: 3px; }
-  .modal-box::-webkit-scrollbar-thumb, .modal-box *::-webkit-scrollbar-thumb, #cr-journey::-webkit-scrollbar-thumb { background: rgba(201, 164, 82, 0.45); border-radius: 3px; }
+  .modal-box::-webkit-scrollbar-track, .modal-box *::-webkit-scrollbar-track, #cr-journey::-webkit-scrollbar-track { background: rgba(8, 10, 16, 0.75); border-radius: 2px; }
+  .modal-box::-webkit-scrollbar-thumb, .modal-box *::-webkit-scrollbar-thumb, #cr-journey::-webkit-scrollbar-thumb { background: rgba(201, 164, 82, 0.45); border-radius: 2px; }
   .modal-box, .modal-box *, #cr-journey { scrollbar-width: thin; scrollbar-color: rgba(201, 164, 82, 0.45) rgba(8, 10, 16, 0.75); }
-  .modal-title, .modal-box h2, .modal-box h3 { font-family: 'Cinzel', serif; color: var(--ui-ivory); letter-spacing: 1.5px; }
+  .modal-title, .modal-box h2, .modal-box h3 { font-family: 'Cinzel', serif; font-weight: 600 !important; color: var(--ui-ivory); letter-spacing: 0.14em; }
   .modal-hero-banner { background: linear-gradient(180deg, rgba(255,255,255,.025), transparent) !important; border: 0 !important; border-bottom: 1px solid rgba(255,255,255,.09) !important; border-radius: 0 !important; box-shadow: none !important; }
-  .mini-btn { font-family: var(--ui-num) !important; border-radius: 3px !important; border: 1px solid rgba(154,164,184,.28) !important; background: linear-gradient(180deg, rgba(34,40,58,.94), rgba(15,19,29,.98)) !important; box-shadow: 0 2px 6px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.14), inset 0 -1px 0 rgba(0,0,0,.6) !important; transition: transform .18s var(--ui-ease), background-color .18s, border-color .18s, box-shadow .18s !important; }
-  .mini-btn:hover { border-color: rgba(201,164,82,.7) !important; box-shadow: 0 2px 10px rgba(0,0,0,.55), 0 0 12px rgba(201,164,82,.22), inset 0 1px 0 rgba(255,248,232,.22) !important; }
+  .mini-btn { font-family: var(--ui-num) !important; font-weight: 600 !important; letter-spacing: .06em; border-radius: 2px !important; border: 1px solid rgba(154,164,184,.28) !important; background: linear-gradient(180deg, rgba(28,33,46,.92), rgba(13,16,24,.96)) !important; box-shadow: 0 2px 8px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.1) !important; color: #e6e1d6 !important; transition: transform .18s var(--ui-ease), background-color .18s, border-color .18s, color .18s, box-shadow .18s !important; }
+  .mini-btn:hover { border-color: rgba(201,164,82,.7) !important; color: #f6e7be !important; box-shadow: 0 2px 10px rgba(0,0,0,.55), 0 0 12px rgba(201,164,82,.22), inset 0 1px 0 rgba(255,248,232,.18) !important; }
   .key-cap, .ui-kc { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 3px !important;
     font: 700 10.5px var(--ui-num) !important; color: var(--ui-ivory) !important; letter-spacing: .4px;
     background: linear-gradient(180deg, rgba(255,255,255,.16), rgba(255,255,255,.05)) !important; border: 1px solid rgba(245,242,235,.4) !important;

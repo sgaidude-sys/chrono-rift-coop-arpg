@@ -368,8 +368,8 @@
       // visible from the first frame, top-right, high contrast; SPACE or ESC also skip
       const touch = document.body.classList.contains('touch-ui');
       b.textContent = touch ? 'SKIP' : 'SKIP · SPACE'; b.setAttribute('aria-label', 'Skip cinematic');
-      b.style.cssText = 'all:unset;position:absolute;right:max(14px, env(safe-area-inset-right));top:max(14px, env(safe-area-inset-top));padding:11px 24px;cursor:pointer;z-index:2;background:linear-gradient(180deg,#f3d277 0%,#c89428 58%,#8f6314 100%);color:#161006;font:900 13px Cinzel,Georgia,serif;letter-spacing:1.8px;clip-path:polygon(8px 0,calc(100% - 8px) 0,100% 8px,100% calc(100% - 8px),calc(100% - 8px) 100%,8px 100%,0 calc(100% - 8px),0 8px);animation:crInkSkip 1.8s ease-in-out infinite;';
-      if (!document.getElementById('cr-ink-skip-css')) { const st = document.createElement('style'); st.id = 'cr-ink-skip-css'; st.textContent = '@keyframes crInkSkip{0%,100%{filter:drop-shadow(0 4px 12px rgba(0,0,0,.65))}50%{filter:drop-shadow(0 0 14px rgba(212,175,55,.7))}}'; document.head.appendChild(st); }
+      b.style.cssText = 'all:unset;position:absolute;right:max(14px, env(safe-area-inset-right));top:max(14px, env(safe-area-inset-top));padding:10px 22px;border-radius:2px;cursor:pointer;z-index:2;background:linear-gradient(180deg,#3c2e16 0%,#241b0c 54%,#161007 100%);border:1px solid rgba(212,175,55,.78);box-shadow:0 4px 16px rgba(0,0,0,.65),inset 0 0 0 2px rgba(9,11,17,.88),inset 0 0 0 3px rgba(212,175,55,.22),inset 0 1px 0 rgba(255,236,179,.28);color:#f5e2ae;font:600 12px Cinzel,Georgia,serif;letter-spacing:2px;text-shadow:0 1px 2px rgba(0,0,0,.85);animation:crInkSkip 2s ease-in-out infinite;';
+      if (!document.getElementById('cr-ink-skip-css')) { const st = document.createElement('style'); st.id = 'cr-ink-skip-css'; st.textContent = '@keyframes crInkSkip{0%,100%{filter:drop-shadow(0 4px 12px rgba(0,0,0,.6))}50%{filter:drop-shadow(0 0 10px rgba(212,175,55,.4))}}'; document.head.appendChild(st); }
       b.onclick = (e) => { e.stopPropagation(); window.game && window.game.skipCutscene(); };
       el.appendChild(b);
       const h = document.createElement('div');
