@@ -473,7 +473,7 @@
   const orig = {
     triggerStoryChapter: GP.triggerStoryChapter, updateMMOWorld: GP.updateMMOWorld, onMobDied: GP.onMobDied,
     damagePlayer: GP.damagePlayer, updateTutorial: GP.updateTutorial, gainXP: GP.gainXP, initMMOWorld: GP.initMMOWorld,
-    acctPlay: GP.acctPlay, acctLoadChars: GP.acctLoadChars
+    acctPlay: GP.acctPlay, acctLoadChars: GP.acctLoadChars, advanceQuest: GP.advanceQuest, showZoneBanner: GP.showZoneBanner
   };
 
   Object.assign(GP, {
@@ -747,7 +747,7 @@
         this.saveStoryState && this.saveStoryState(); this.updateStoryTrackerUI && this.updateStoryTrackerUI();
       }
       this.saveMMOState && this.saveMMOState();
-      this.spawnHuntPack(4, true);
+      this.spawnHuntPack(MISSION, true);                                   // the whole hunt, a few steps away (no searching the zone)
       this.placeMissionBeacon();
       this.updateMissionBanner(true);
       tip(isTouch() ? 'More monsters ahead: follow the gold beacon' : 'More monsters ahead: follow the gold beacon  ·  [Shift] sprint', 6);
@@ -956,7 +956,7 @@
       const dir = V(p.pos.x, 0, p.pos.z);
       if (dir.lengthSq() < 4) dir.set(40, 0, 330);
       dir.normalize();
-      const r = Math.min(150, Math.max(70, Math.hypot(p.pos.x, p.pos.z) + 24));
+      const r = Math.min(150, Math.max(70, Math.hypot(p.pos.x, p.pos.z) + 16));
       const pos = dir.multiplyScalar(r);
       const lvl = Math.max(2, (p.level || 1) + 1);
       const m = this.createWorldMob('op_alpha_' + Date.now().toString(36), { type: 'thumper', name: '★ Rift-Touched Thumper', level: lvl, elite: true }, pos.x, pos.z, null);
@@ -998,7 +998,79 @@
       } catch (e) { /* bag full or no such slot */ }
       banner('ALPHA SLAIN!', gain ? `Epic armor equipped · Power +${gain} ▲` : 'Epic loot claimed!', 1, 'gold done pop');
       if (window.CR_HAPPY) window.CR_HAPPY();
-      setTimeout(() => { if (this.openingState().stage === 6) this.startReturn(); }, 3600);
+      setTimeout(() => { const s = this.openingState(); if (s.stage === 6) (s.v2 ? this.opHandoff() : this.startReturn()); }, 3600);
+    },
+
+    // new opening: Lyra calls in over the rift and Elric's first quests arrive in the field (no ~95 m run
+    // back to town, no NPC to find): the next fight is always a few seconds away
+    opHandoff() {
+      const st = this.openingState(); if (!st || st.stage !== 6) return;
+      st.stage = 7; st.met = true; st.field = true; this.saveMMOState && this.saveMMOState();
+      this.clearOpBeacon();
+      if (this._autoRun && this.stopAutoRun) this.stopAutoRun();
+      voiced(this, 'town_lyra_2', LYRA[0], LYRA[1], "An Alpha, felled on your own? I'm Lyra, keeper of the Rift Gate. Warden Elric needs the Meadows cleared. His orders are with you now.", 7);
+      this.fieldAcceptNext();
+      banner('NEW QUESTS FROM WARDEN ELRIC', 'Slay Meadow Slimes and Field Rats · right here in the Meadows', 1, 'gold done pop');
+      tip('Quests out here complete on the spot: rewards arrive the moment you finish', 8);
+      this._fieldGuideT = 0;
+      this._opOutro = true;                                                  // the daily card waits for this
+      setTimeout(() => { this._opOutro = false; }, 20000);
+      setTimeout(() => {
+        if (this.openingState().stage !== 7) return;
+        hideBanner();
+        caption('THE NEXT THREAT', 'Mycelord Fungaron stirs in the Meadows', 4.5);
+        setTimeout(() => {
+          banner('TYRANT OF THE MEADOWS', "Clear Elric's quests to grow strong, then take him down", 1, 'danger');
+          setTimeout(() => { hideBanner(); this._opOutro = false; if (this.dlyOpen && this.dlyClaimable && this.dlyClaimable()) this.dlyOpen(); }, 4500);
+        }, 4300);
+      }, 6500);
+    },
+
+    // field quests (starting zone, new opening): accept what's open without visiting Elric
+    fieldQuestsOn() {
+      const st = this.openingState && this.openingState();
+      return !!(st && st.v2 && st.field && st.stage >= 7 && this.questDefs && this.mmoState && this.mmoState.quests);
+    },
+    fieldAcceptNext() {
+      if (!this.questDefs || !this.mmoState) return [];
+      const got = [];
+      this.questDefs.forEach((q) => {
+        if (q.zone !== 'meadows' || q.kind === 'travel' || q.kind === 'explore') return;
+        if (this.questStatus(q) !== 'available' || (this.player.level || 1) < q.minLevel) return;
+        this.mmoState.quests[q.id] = { s: 'active', n: 0 }; got.push(q);
+      });
+      if (got.length) {
+        this.saveMMOState && this.saveMMOState();
+        this.updateStoryTrackerUI && this.updateStoryTrackerUI();
+        got.forEach((q) => this.addChatMessage && this.addChatMessage('Quest', `📜 From Warden Elric: ${q.title}`, 'sys-loot'));
+      }
+      return got;
+    },
+
+    // starting-zone quests finish on the spot: reward, then the next ones arrive (no trip to Elric)
+    advanceQuest(q, by, note) {
+      const field = q && q.zone === 'meadows' && q.kind !== 'travel' && this.fieldQuestsOn && this.fieldQuestsOn();
+      const s0 = field && this.questState(q.id);
+      const finishing = !!(s0 && s0.s === 'active' && (s0.n || 0) + (by || 1) >= q.count);
+      if (!finishing) return orig.advanceQuest.apply(this, arguments);
+      // hide the "return to Elric" messages for this one
+      const t0 = this.showLootToast, c0 = this.addChatMessage;
+      this.showLootToast = () => {}; this.addChatMessage = () => {};
+      try { orig.advanceQuest.apply(this, arguments); } finally { this.showLootToast = t0; this.addChatMessage = c0; }
+      setTimeout(() => {
+        const s = this.questState(q.id); if (!s || s.s !== 'ready') return;
+        this.turnInMMOQuest(q.id);
+        const next = this.fieldAcceptNext();
+        banner('QUEST COMPLETE!', `${q.title} · +${q.xp} XP${q.reward ? ' + loot' : ''}${next.length ? ` · new: ${next[0].title}` : ''}`, 1, 'gold done pop');
+        setTimeout(() => hideBanner(), 3800);
+        if (this.haptic) this.haptic([14, 24, 22]);
+      }, 600);
+    },
+
+    // the region title waits until the opening fight is over (the first seconds are busy enough)
+    showZoneBanner() {
+      if (this._op && !this._op.done) return;
+      return orig.showZoneBanner ? orig.showZoneBanner.apply(this, arguments) : undefined;
     },
 
     // ---------------------------------------------------------------------------------------------
@@ -1072,6 +1144,10 @@
         if (st && st.stage === 3 && mob && !mob._prologue && !mob.fromNetwork) {
           st.kills++;
           this.updateMissionBanner(true);
+          // ran out of nearby hunt monsters before the count: a fresh pack beside the hero
+          if (st.kills < MISSION && !this.monsters.some(m => m._hunt && !m.dead && Math.hypot(m.pos.x - this.player.pos.x, m.pos.z - this.player.pos.z) < 45)) {
+            setTimeout(() => { const s2 = this.openingState(); if (s2 && s2.stage === 3 && s2.kills < MISSION) { this.spawnHuntPack(MISSION - s2.kills, true); this.placeMissionBeacon(); } }, 700);
+          }
           if (st.kills >= MISSION) this.finishFirstMission();
           else {
             if (st.kills === Math.ceil(MISSION / 2) && !st.half) this.huntHalfway();
@@ -1264,7 +1340,7 @@
         else if (st && st.stage === 3) { this.placeMissionBeacon(); this.updateMissionBanner(true); }
         // stage 4 = finished the hunt (earlier versions ended the opening there: low-level heroes get the Alpha)
         else if (st && ((st.stage === 4 && (this.player.level || 1) <= 5) || st.stage === 5)) this.startAlpha();
-        else if (st && st.stage === 6) this.startReturn();
+        else if (st && st.stage === 6) (st.v2 ? this.opHandoff() : this.startReturn());
         else {
           // a returning hero (opening done): a "welcome back" card with a goal, once the world is calm
           const back = (st && st.stage >= 7) || (this.storyState && this.storyState.seen.has('ch1') && (this.player.level || 1) >= 2);
@@ -1299,6 +1375,17 @@
         this._opRetT = (this._opRetT || 0) + dt;
         if (this._opRetT > 0.4) { this._opRetT = 0; this.updateReturnBanner(false); }
         if (Math.hypot(B.x - p.pos.x, B.z - p.pos.z) < 7) this.finishReturn();
+      }
+      if (this.fieldQuestsOn && this.fieldQuestsOn() && (this.player.level || 1) < 8 && !this._opAlpha) {
+        this._fieldGuideT = (this._fieldGuideT || 0) - dt;
+        if (this._fieldGuideT <= 0) {
+          this._fieldGuideT = 1.5;
+          const want = new Set();
+          this.questDefs.forEach((q) => { const s = this.questState(q.id); if (q.zone === 'meadows' && s && s.s === 'active' && (q.kind === 'kill' || q.kind === 'collect')) want.add(q.target); });
+          const p = this.player; let best = null, bd = 140;
+          if (want.size) (this.monsters || []).forEach((m) => { if (m.dead || !want.has(m.typeKey)) return; const d = Math.hypot(m.pos.x - p.pos.x, m.pos.z - p.pos.z); if (d < bd) { bd = d; best = m; } });
+          if (best && bd > 10) this.setOpBeacon(best.pos); else this.clearOpBeacon();
+        }
       }
       if (this._opRing) {
         const R = this._opRing; R.t += dt;

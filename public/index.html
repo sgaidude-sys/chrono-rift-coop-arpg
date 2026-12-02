@@ -32,7 +32,12 @@
     // the hero model downloads first: sounds, effect sheets and scenery wait for it (or 9 s at most)
     var heroReady; window.CR_HERO_READY = new Promise(function (r) { heroReady = r; }); window.CR_HERO_READY_DONE = function () { heroReady(); }; setTimeout(heroReady, 9000);
     // models for the first fight (the browser keeps them for the game's own requests)
-    var first = false; try { first = !sessionStorage.getItem('cr_char') && !(JSON.parse(localStorage.getItem('cr_guest_chars') || '[]').length); } catch (e) { /* storage blocked */ }
+    var first = false; try {
+      first = !sessionStorage.getItem('cr_char') && !(JSON.parse(localStorage.getItem('cr_guest_chars') || '[]').length);
+      // reloaded in the same tab before tapping a hero (phones reload background tabs): the waiting hero is still
+      // unpicked, so show the picker again instead of a "Tap a hero" screen with no heroes
+      if (!first) { var cc = JSON.parse(sessionStorage.getItem('cr_char') || 'null'); if (cc && cc.fresh) first = true; }
+    } catch (e) { /* storage blocked */ }
     var mob = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || Math.min(screen.width, screen.height) < 820;
     // exact URLs the loaders request (monster models carry ?v=2, the others don't)
     var list = mob
@@ -10103,7 +10108,7 @@
   <script src="assets/js/mmo_heroselect.js?v=5"></script>
   <script src="assets/js/mmo_offline.js?v=2"></script>
   <script src="assets/js/mmo_daily.js?v=1"></script>
-  <script src="assets/js/mmo_prologue.js?v=19"></script>
+  <script src="assets/js/mmo_prologue.js?v=20"></script>
   <script src="assets/js/mmo_friends.js?v=10"></script>
   <script src="assets/js/mmo_engage.js?v=1"></script>
   <script src="assets/js/mmo_sets.js?v=2"></script>
