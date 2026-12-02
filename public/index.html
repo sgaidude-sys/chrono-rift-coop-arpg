@@ -901,9 +901,10 @@
     .rarity-common { color: #d5dce8; font-weight: 700; }
 
     /* Inventory & NPC Modals */
+    .modal-hero-banner .mini-btn { white-space: nowrap; flex: none; }
     .inv-layout {
       display: grid;
-      grid-template-columns: 270px 1fr;
+      grid-template-columns: 350px 1fr;
       gap: 16px;
       margin-top: 12px;
     }
@@ -1582,19 +1583,19 @@
   <!-- MODAL 2: BLACKSMITH RELIC FORGE & ARMORY -->
   <div id="forge-modal" class="modal-backdrop">
     <div class="modal-box">
-      <div class="modal-hero-banner" style="background: radial-gradient(circle at 80% 30%, rgba(255, 130, 60, 0.16), transparent 55%), linear-gradient(90deg, rgba(16, 12, 24, 0.96), rgba(26, 18, 32, 0.92));">
+      <div class="modal-hero-banner">
         <div>
-          <div class="modal-title">⚒️ GRAND BLACKSMITH KAELEN'S RELIC FORGE</div>
+          <div class="modal-title">GRAND BLACKSMITH KAELEN'S RELIC FORGE</div>
           <div style="font-size: 12px; color: var(--text-main);">Equip 3D Weapons onto your Hero's Right/Left Hand Bones or Upgrade with Gold & Chrono-Shards</div>
         </div>
         <button class="mini-btn" onclick="window.game.closeModals()">✕ Close (ESC)</button>
       </div>
       <div style="display: flex; gap: 12px; align-items: center; margin-bottom: 14px; flex-wrap: wrap;">
         <button class="cta-btn" style="padding: 8px 16px; font-size: 13px;" onclick="window.game.upgradeEquippedWeapon()">
-          🔥 Temper Equipped Weapon (+18% DMG) — Cost: 80 🪙 & 3 💠
+          Temper Equipped Weapon (+18% DMG) — Cost: 80 🪙 & 3 💠
         </button>
         <button class="mini-btn" style="padding: 8px 14px;" onclick="window.game.reforgeElement()">
-          ✨ Reforge Elemental Brand (Flame / Frost / Void / Astral) — 40 🪙
+          Reforge Elemental Brand (Flame / Frost / Void / Astral) — 40 🪙
         </button>
       </div>
       <div id="forge-weapons-grid" class="forge-grid"></div>
@@ -1606,7 +1607,7 @@
     <div class="modal-box">
       <div class="modal-hero-banner">
         <div>
-          <div class="modal-title">🌐 SUPABASE LIVE CO-OP REALM LOBBIES</div>
+          <div class="modal-title">LIVE CO-OP REALM LOBBIES</div>
           <div style="font-size: 12px; color: var(--text-main);">Join an active public Sanctuary/Raid room or create your own party code</div>
         </div>
         <button class="mini-btn" onclick="window.game.closeModals()">✕ Close</button>
@@ -1624,9 +1625,9 @@
   <!-- MODAL 4: HALL OF LEGENDS LEADERBOARD -->
   <div id="leaderboard-modal" class="modal-backdrop">
     <div class="modal-box">
-      <div class="modal-hero-banner" style="background: radial-gradient(circle at 80% 30%, rgba(255, 59, 92, 0.16), transparent 55%), linear-gradient(90deg, rgba(24, 10, 20, 0.96), rgba(14, 12, 28, 0.94));">
+      <div class="modal-hero-banner">
         <div>
-          <div class="modal-title">🏆 HALL OF LEGENDS — SUPABASE CO-OP LEADERBOARD</div>
+          <div class="modal-title">HALL OF LEGENDS — CO-OP LEADERBOARD</div>
           <div style="font-size: 12px; color: var(--text-main);">Top Co-Op Parties & Solo Champions recorded in Supabase Postgres</div>
         </div>
         <button class="mini-btn" onclick="window.game.closeModals()">✕ Close</button>
@@ -1638,9 +1639,9 @@
   <!-- MODAL 5: HERO INVENTORY & LOOT BAG -->
   <div id="inventory-modal" class="modal-backdrop">
     <div class="modal-box" style="max-width: 960px;">
-      <div class="modal-hero-banner" style="background: radial-gradient(circle at 80% 30%, rgba(56, 232, 255, 0.14), transparent 55%), linear-gradient(90deg, rgba(14, 18, 34, 0.96), rgba(20, 14, 34, 0.94));">
+      <div class="modal-hero-banner">
         <div>
-          <div class="modal-title">🎒 HERO INVENTORY &amp; LOOT BAG</div>
+          <div class="modal-title">HERO INVENTORY &amp; LOOT BAG</div>
           <div style="font-size: 12px; color: var(--text-main);">Inspect Hero Stats, Equip Looted 3D Weapons &amp; Offhands, Drink Elixirs, or Salvage Gear for Gold &amp; Chrono-Shards</div>
         </div>
         <button class="mini-btn" onclick="window.game.closeModals()">✕ Close (I / ESC)</button>
@@ -1666,9 +1667,9 @@
   <!-- MODAL 6: INTERACTIVE TOWN NPC DIALOGUE & SERVICES -->
   <div id="npc-modal" class="modal-backdrop">
     <div class="modal-box" style="max-width: 780px;">
-      <div class="modal-hero-banner" style="background: radial-gradient(circle at 80% 30%, rgba(243, 200, 107, 0.15), transparent 55%), linear-gradient(90deg, rgba(16, 18, 34, 0.96), rgba(16, 20, 34, 0.94));">
+      <div class="modal-hero-banner">
         <div>
-          <div class="modal-title" id="npc-modal-title">⚒️ GRAND BLACKSMITH KAELEN</div>
+          <div class="modal-title" id="npc-modal-title">GRAND BLACKSMITH KAELEN</div>
           <div id="npc-modal-subtitle" style="font-size: 12px; color: var(--cyan);">Ashenvale Bastion Master Artisan</div>
         </div>
         <button class="mini-btn" onclick="window.game.closeModals()">✕ Farewell (ESC)</button>
@@ -1681,7 +1682,7 @@
   <div id="cutscene-overlay">
     <div class="cutscene-bar top">
       <div style="display:flex; align-items:center; gap:10px;">
-        <span style="font-family:'Cinzel',serif; font-weight:900; font-size:14px; color:var(--gold-bright); letter-spacing:1px;">🎬 CHRONICLES OF ASHENVALE</span>
+        <span style="font-family:'Cinzel',serif; font-weight:900; font-size:14px; color:var(--gold-bright); letter-spacing:1.5px;">CHRONICLES OF ASHENVALE</span>
         <span id="cutscene-chapter-badge">CHAPTER I</span>
       </div>
       <button id="cutscene-skip-btn" class="mini-btn" style="padding:6px 14px; border-color:var(--gold); color:var(--gold-bright);" onclick="window.game.skipCutscene()">⏭ Skip [ESC]</button>
@@ -10060,11 +10061,11 @@
       window.crMark && crMark('build_end');
     });
   </script>
-  <script src="assets/js/mmo_icons.js?v=1"></script>
+  <script src="assets/js/mmo_icons.js?v=2"></script>
   <script src="assets/js/mmo_data.js?v=16"></script>
   <script src="assets/js/world_core.js?v=22"></script>
   <script src="assets/js/mmo_world.js?v=28"></script>
-  <script src="assets/js/mmo_rpg.js?v=14"></script>
+  <script src="assets/js/mmo_rpg.js?v=15"></script>
   <script src="assets/js/mmo_audio.js?v=14"></script>
   <script src="assets/js/mmo_vfx.js?v=12"></script>
   <script src="assets/js/mmo_mobile.js?v=17"></script>
@@ -10084,7 +10085,7 @@
   <script src="assets/js/mmo_combat.js?v=7"></script>
   <script src="assets/js/mmo_skillvfx.js?v=2"></script>
   <script src="assets/js/mmo_talents.js?v=5"></script>
-  <script src="assets/js/mmo_ui.js?v=8"></script>
+  <script src="assets/js/mmo_ui.js?v=9"></script>
   <script src="assets/js/mmo_tutorial.js?v=3"></script>
   <script src="assets/js/mmo_social.js?v=2"></script>
   <script src="assets/js/mmo_epic.js?v=3"></script>
@@ -10110,19 +10111,19 @@
   <script src="assets/js/mmo_legend.js?v=2"></script>
   <script src="assets/js/mmo_rewards.js?v=9"></script>
   <script src="assets/js/mmo_flair.js?v=10"></script>
-  <script src="assets/js/mmo_gacha.js?v=4"></script>
+  <script src="assets/js/mmo_gacha.js?v=5"></script>
   <script src="assets/js/mmo_inkcine.js?v=6"></script>
-  <script src="assets/js/mmo_account.js?v=4"></script>
-  <script src="assets/js/mmo_heroselect.js?v=5"></script>
+  <script src="assets/js/mmo_account.js?v=5"></script>
+  <script src="assets/js/mmo_heroselect.js?v=6"></script>
   <script src="assets/js/mmo_offline.js?v=2"></script>
-  <script src="assets/js/mmo_daily.js?v=1"></script>
+  <script src="assets/js/mmo_daily.js?v=2"></script>
   <script src="assets/js/mmo_prologue.js?v=22"></script>
   <script src="assets/js/mmo_friends.js?v=11"></script>
   <script src="assets/js/mmo_engage.js?v=2"></script>
-  <script src="assets/js/mmo_sets.js?v=2"></script>
-  <script src="assets/js/mmo_paragon.js?v=1"></script>
+  <script src="assets/js/mmo_sets.js?v=3"></script>
+  <script src="assets/js/mmo_paragon.js?v=2"></script>
   <script src="assets/js/mmo_wander.js?v=2"></script>
-  <script src="assets/js/mmo_fame.js?v=9"></script>
+  <script src="assets/js/mmo_fame.js?v=10"></script>
   <script src="assets/js/mmo_ascend.js?v=2"></script>
   <script src="assets/js/mmo_bossfx.js?v=11"></script>
   <script src="assets/js/mmo_giants.js?v=10"></script>

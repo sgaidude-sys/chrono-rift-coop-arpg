@@ -19,7 +19,12 @@
   const NOSEND = /[?&]notrack\b/.test(location.search);
   const CAP = 50;
   const esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const CLS = { vanguard: ['Vanguard', '🛡'], ranger: ['Ranger', '🏹'], arcanist: ['Arcanist', '🔮'], berserker: ['Berserker', '🪓'] };
+  const ICON_BASE = (typeof ASSET_ROOT !== 'undefined' ? ASSET_ROOT : 'assets/') + 'icons/';
+  const CLS = { vanguard: 'Vanguard', ranger: 'Ranger', arcanist: 'Arcanist', berserker: 'Berserker' };
+  const clsBadge = (id) => {
+    const k = CLS[id] ? id : 'vanguard';
+    return `<img class="hf-cls-ic" src="${ICON_BASE}crest_${k}.webp" alt="" decoding="async"/>${CLS[k]}`;
+  };
   const hms = (s) => { s = Math.round(s || 0); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return h ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m`; };
   const rid = () => { const a = new Uint32Array(3); try { crypto.getRandomValues(a); } catch (e) { for (let i = 0; i < 3; i++) a[i] = Math.random() * 4294967295; } return Array.from(a, (n) => n.toString(36)).join('').slice(0, 20); };
 
@@ -56,7 +61,8 @@
   #cr-journey .hf-pl.p1 .crest { width: 60px; height: 70px; filter: drop-shadow(0 0 14px rgba(240,201,104,.55)) drop-shadow(0 4px 6px rgba(0,0,0,.6)); }
   #cr-journey .hf-pl .nm { font: 700 13px 'Cinzel', serif; color: #f3ead2; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 2px; }
   #cr-journey .hf-pl.p1 .nm { font-size: 15px; color: #fff1c2; text-shadow: 0 0 10px rgba(240,201,104,.5); }
-  #cr-journey .hf-pl .cl { font: 600 10px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #8f8166; }
+  #cr-journey .hf-pl .cl { font: 600 10px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #8f8166; display: flex; align-items: center; justify-content: center; gap: 4px; }
+  #cr-journey .hf-cls-ic { width: 15px; height: 15px; border-radius: 50%; object-fit: cover; vertical-align: -3px; margin-right: 4px; border: 1px solid rgba(212,175,55,.4); }
   #cr-journey .hf-pl .stone { margin-top: 6px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 2px;
     background: linear-gradient(180deg, #4a4339 0%, #2f2a23 55%, #221e19 100%); border-top: 2px solid var(--m); box-shadow: inset 0 1px 0 rgba(255,255,255,.12), inset 0 -10px 18px rgba(0,0,0,.45), 0 6px 14px rgba(0,0,0,.5);
     clip-path: polygon(6% 0, 94% 0, 100% 100%, 0 100%); }
@@ -250,9 +256,9 @@
         : `<div class="hf-me">Play for a minute or level up to join the Hall of Fame. Can you reach <b>#1</b>?</div>`;
       const ttl = (r) => { const t = this.ascTitleFor ? this.ascTitleFor(r.lvl, r.par) : null; return t ? `<em class="hf-t">${t.icon} ${esc(t.name)}</em>` : ''; };
       const isMe = (r) => me && r.name === me.name && (r.lvl == null || r.lvl === me.lvl);
-      const rows = (list, val, from) => (list && list.length > (from || 0) ? list.slice(from || 0).map((r, k) => { const i = k + (from || 0); return `<div class="hf-row g${i + 1}${isMe(r) ? ' me' : ''}"><span class="r">${i + 1}</span><span class="n">${esc(r.name)}${ttl(r)}<small>${(CLS[r.cls] || CLS.vanguard)[0]}</small></span><span class="v">${val(r)}</span></div>`; }).join('') : '');
+      const rows = (list, val, from) => (list && list.length > (from || 0) ? list.slice(from || 0).map((r, k) => { const i = k + (from || 0); return `<div class="hf-row g${i + 1}${isMe(r) ? ' me' : ''}"><span class="r">${i + 1}</span><span class="n">${esc(r.name)}${ttl(r)}<small>${clsBadge(r.cls)}</small></span><span class="v">${val(r)}</span></div>`; }).join('') : '');
       const podium = (list, val) => {
-        const cell = (r, i) => r ? `<div class="hf-pl p${i + 1}">${crest(i)}<div class="nm">${esc(r.name)}</div>${ttl(r)}<div class="cl">${(CLS[r.cls] || CLS.vanguard)[0]}</div><div class="stone"><span class="num">${['I', 'II', 'III'][i]}</span><span class="val">${val(r)}</span></div></div>`
+        const cell = (r, i) => r ? `<div class="hf-pl p${i + 1}">${crest(i)}<div class="nm">${esc(r.name)}</div>${ttl(r)}<div class="cl">${clsBadge(r.cls)}</div><div class="stone"><span class="num">${['I', 'II', 'III'][i]}</span><span class="val">${val(r)}</span></div></div>`
           : `<div class="hf-pl p${i + 1}" style="opacity:.35"><div class="nm">—</div><div class="cl">unclaimed</div><div class="stone"><span class="num">${['I', 'II', 'III'][i]}</span></div></div>`;
         return `<div class="hf-pod">${cell(list[1], 1)}${cell(list[0], 0)}${cell(list[2], 2)}</div><div class="hf-pod-base"></div>`;
       };

@@ -22,44 +22,46 @@
   const load = () => { try { return Object.assign({ step: 0, claimed: '', shown: '', bDay: '', bCount: 0, chestDay: '', streak: 0 }, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { return { step: 0, claimed: '', shown: '', bDay: '', bCount: 0, chestDay: '', streak: 0 }; } };
   const save = (s) => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* storage blocked */ } };
 
+  const ICON_BASE = (typeof ASSET_ROOT !== 'undefined' ? ASSET_ROOT : 'assets/') + 'icons/';
   // the week's rewards (scaled by level where it matters)
   const DAYS = [
-    { icon: '💰', name: 'Gold & Potions', give(g, L) { const n = 100 + L * 20; g.player.gold += n; g.player.potions = (g.player.potions || 0) + 3; return `+${n} gold · +3 potions`; } },
-    { icon: '🗡️', name: 'Rare Gear', give(g, L) { return g.dlyItem('rare', L); } },
-    { icon: '🌀', name: 'Free Rift Pull', give(g) { g.grantFreeRiftPull ? g.grantFreeRiftPull('Supply Cache') : (g.sigilAdd && g.sigilAdd(1, 'Supply Cache')); return '+1 free Rift Cache pull'; } },
-    { icon: '💠', name: 'Rift Shards', give(g, L) { const n = 150 + L * 25; g.player.shards = (g.player.shards || 0) + 10; g.player.gold += n; return `+10 shards · +${n} gold`; } },
-    { icon: '🟣', name: 'Epic Gear', give(g, L) { return g.dlyItem('epic', L); } },
-    { icon: '🌀', name: '2 Free Pulls', give(g) { for (let i = 0; i < 2; i++) { if (g.grantFreeRiftPull) g.grantFreeRiftPull(i ? null : 'Supply Cache'); else if (g.sigilAdd) g.sigilAdd(1, 'Supply Cache'); } return '+2 free Rift Cache pulls'; } },
-    { icon: '🟠', name: 'LEGENDARY', give(g, L) { return g.dlyItem('legendary', L + 1); } }
+    { icon: '💰', img: 'ui_coin', name: 'Gold & Potions', give(g, L) { const n = 100 + L * 20; g.player.gold += n; g.player.potions = (g.player.potions || 0) + 3; return `+${n} gold · +3 potions`; } },
+    { icon: '🗡️', img: 'gear_sword', col: '#5aa9ff', name: 'Rare Gear', give(g, L) { return g.dlyItem('rare', L); } },
+    { icon: '🌀', img: 'ui_portal', name: 'Free Rift Pull', give(g) { g.grantFreeRiftPull ? g.grantFreeRiftPull('Supply Cache') : (g.sigilAdd && g.sigilAdd(1, 'Supply Cache')); return '+1 free Rift Cache pull'; } },
+    { icon: '💠', img: 'ui_shard', col: '#5fd3ff', name: 'Rift Shards', give(g, L) { const n = 150 + L * 25; g.player.shards = (g.player.shards || 0) + 10; g.player.gold += n; return `+10 shards · +${n} gold`; } },
+    { icon: '🟣', img: 'gear_chest', col: '#b266ff', name: 'Epic Gear', give(g, L) { return g.dlyItem('epic', L); } },
+    { icon: '🌀', img: 'ui_sigil', col: '#c07bff', name: '2 Free Pulls', give(g) { for (let i = 0; i < 2; i++) { if (g.grantFreeRiftPull) g.grantFreeRiftPull(i ? null : 'Supply Cache'); else if (g.sigilAdd) g.sigilAdd(1, 'Supply Cache'); } return '+2 free Rift Cache pulls'; } },
+    { icon: '🟠', img: 'gear_chest_loot', col: '#ffcf5a', name: 'LEGENDARY', give(g, L) { return g.dlyItem('legendary', L + 1); } }
   ];
 
   const CSS = `
-  #cr-daily { position: fixed; inset: 0; z-index: 4200; display: none; align-items: center; justify-content: center; background: rgba(6,8,14,.62); backdrop-filter: blur(3px); }
+  #cr-daily { position: fixed; inset: 0; z-index: 4200; display: none; align-items: center; justify-content: center; background: rgba(4,6,12,.72); backdrop-filter: blur(5px); }
   #cr-daily.on { display: flex; animation: crDlyIn .35s ease; }
   @keyframes crDlyIn { from { opacity: 0; } }
-  #cr-daily .card { width: min(560px, calc(100vw - 28px)); padding: 18px 18px 16px; border-radius: 18px; color: #F5F2EB; text-align: center;
-    background: linear-gradient(180deg, rgba(28,22,44,.97), rgba(14,14,24,.97)); border: 1px solid rgba(255,213,107,.6);
-    box-shadow: 0 18px 50px rgba(0,0,0,.6), 0 0 34px rgba(255,200,90,.22); font-family: 'Plus Jakarta Sans', Inter, sans-serif; }
-  #cr-daily .k { font: 800 11px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .32em; color: #ffd56b; }
-  #cr-daily h3 { margin: 4px 0 2px; font: 900 22px 'Cinzel', serif; letter-spacing: .08em; }
-  #cr-daily .sub { font-size: 12.5px; color: rgba(245,242,235,.75); margin-bottom: 12px; }
-  #cr-daily .days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 7px; }
-  #cr-daily .d { position: relative; padding: 8px 2px 7px; border-radius: 11px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.12); }
-  #cr-daily .d .n { font: 800 9.5px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .12em; color: rgba(245,242,235,.6); }
-  #cr-daily .d .i { font-size: 22px; line-height: 1.5; }
-  #cr-daily .d .t { font: 700 9.5px/1.2 'Plus Jakarta Sans', Inter, sans-serif; color: rgba(245,242,235,.85); }
+  #cr-daily .card { width: min(580px, calc(100vw - 28px)); padding: 20px 20px 18px; border-radius: 10px; color: #F5F2EB; text-align: center;
+    background: linear-gradient(180deg, rgba(18,22,32,.97), rgba(10,12,18,.98)); border: 1px solid rgba(212,175,55,.45);
+    box-shadow: 0 24px 60px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.06); font-family: 'Plus Jakarta Sans', Inter, sans-serif; }
+  #cr-daily .k { font: 800 10.5px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .34em; color: #D4AF37; }
+  #cr-daily h3 { margin: 5px 0 4px; font: 900 22px 'Cinzel', serif; letter-spacing: .1em; color: #F5F2EB; }
+  #cr-daily .sub { font-size: 12.5px; color: rgba(245,242,235,.72); margin-bottom: 14px; }
+  #cr-daily .days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
+  #cr-daily .d { position: relative; padding: 9px 4px 8px; border-radius: 6px; background: rgba(255,255,255,.03); border: 1px solid rgba(212,175,55,.2); display: flex; flex-direction: column; align-items: center; gap: 5px; }
+  #cr-daily .d .n { font: 800 9px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .12em; color: rgba(245,242,235,.55); }
+  #cr-daily .d .i { width: 42px; height: 42px; border-radius: 6px; overflow: hidden; border: 1px solid var(--dc, rgba(212,175,55,.38)); background: #0b0e17; box-shadow: 0 2px 8px rgba(0,0,0,.45); }
+  #cr-daily .d .i img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  #cr-daily .d .t { font: 700 9.5px/1.2 'Plus Jakarta Sans', Inter, sans-serif; color: rgba(245,242,235,.88); }
   #cr-daily .d.got { opacity: .45; }
   #cr-daily .d.got::after { content: '✓'; position: absolute; top: 3px; right: 6px; font: 900 12px Inter, sans-serif; color: #5be39b; }
-  #cr-daily .d.now { border-color: #ffd56b; background: rgba(255,213,107,.14); box-shadow: 0 0 18px rgba(255,213,107,.35); animation: crDlyPulse 1.4s ease-in-out infinite; }
-  #cr-daily .d.next { border-color: rgba(127,227,255,.7); }
+  #cr-daily .d.now { border-color: #D4AF37; background: rgba(212,175,55,.12); box-shadow: 0 0 18px rgba(212,175,55,.28); animation: crDlyPulse 1.4s ease-in-out infinite; }
+  #cr-daily .d.next { border-color: rgba(127,227,255,.55); }
   #cr-daily .d.next .n { color: #7fe3ff; }
-  #cr-daily .d.big .t { color: #ff9a2e; }
-  @keyframes crDlyPulse { 50% { box-shadow: 0 0 28px rgba(255,213,107,.6); } }
+  #cr-daily .d.big .t { color: #ffd56b; }
+  @keyframes crDlyPulse { 50% { box-shadow: 0 0 26px rgba(212,175,55,.52); } }
   #cr-daily .msg { min-height: 18px; margin-top: 12px; font: 700 13px 'Plus Jakarta Sans', Inter, sans-serif; color: #5be39b; }
-  #cr-daily .btns { margin-top: 10px; display: flex; gap: 10px; justify-content: center; }
-  #cr-daily button { all: unset; cursor: pointer; padding: 11px 26px; border-radius: 999px; font: 900 13px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .14em; touch-action: manipulation; }
-  #cr-daily .claim { color: #1a1406; background: linear-gradient(180deg, #ffe7a3, #ffc94a); box-shadow: 0 6px 18px rgba(255,200,90,.35); }
-  #cr-daily .close { color: #F5F2EB; border: 1px solid rgba(255,255,255,.3); }
+  #cr-daily .btns { margin-top: 12px; display: flex; gap: 10px; justify-content: center; }
+  #cr-daily button { all: unset; cursor: pointer; padding: 11px 28px; border-radius: 4px; font: 900 12.5px 'Cinzel', serif; letter-spacing: .18em; touch-action: manipulation; }
+  #cr-daily .claim { color: #17120a; background: linear-gradient(180deg, #f6dc8c, #D4AF37 60%, #a8842a); box-shadow: 0 6px 18px rgba(212,175,55,.32); }
+  #cr-daily .close { color: #F5F2EB; border: 1px solid rgba(212,175,55,.38); background: rgba(255,255,255,.04); }
   @media (max-width: 520px) {
     #cr-daily .days { grid-template-columns: repeat(4, 1fr); }
     #cr-daily h3 { font-size: 18px; }
@@ -127,7 +129,8 @@
         const got = (i < cur || (!can && i === cur)) && !(!can && i === nextIdx);
         const cls = ['d', got ? 'got' : '', can && i === cur ? 'now' : '', i === nextIdx ? 'next' : '', i === 6 ? 'big' : ''].join(' ');
         const lbl = can && i === cur ? 'TODAY' : (i === nextIdx ? 'TOMORROW' : `DAY ${i + 1}`);
-        return `<div class="${cls}"><div class="n">${lbl}</div><div class="i">${d.icon}</div><div class="t">${d.name}</div></div>`;
+        const st = d.col ? ` style="--dc:${d.col}"` : '';
+        return `<div class="${cls}"${st}><div class="n">${lbl}</div><div class="i"><img src="${ICON_BASE}${d.img}.webp" alt="" decoding="async"/></div><div class="t">${d.name}</div></div>`;
       }).join('');
       el.querySelector('.msg').textContent = msg || '';
       el.querySelector('.btns').innerHTML = can

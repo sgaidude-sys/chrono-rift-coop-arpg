@@ -27,11 +27,13 @@
     vanguard: { name: 'Vanguard', accent: '#f3c86b' }, ranger: { name: 'Ranger', accent: '#2ee68a' },
     arcanist: { name: 'Arcanist', accent: '#b266ff' }, berserker: { name: 'Berserker', accent: '#ff3b5c' }
   };
+  const ICON_BASE = (typeof ASSET_ROOT !== 'undefined' ? ASSET_ROOT : 'assets/') + 'icons/';
+  const portraitImg = (id) => `<img class="ch-port" src="${ICON_BASE}portrait_${id}.webp" alt="" decoding="async"/>`;
   const SIGIL = {
-    vanguard: '<svg viewBox="0 0 32 32"><path d="M16 3.5l10 3.6v7.6c0 6.6-4.3 11.2-10 13.8C10.3 25.9 6 21.3 6 14.7V7.1z"/><path d="M16 8.5v15M11 13.5h10"/></svg>',
-    ranger: '<svg viewBox="0 0 32 32"><path d="M9 4c8.5 3.2 12.6 8 12.6 12S17.5 24.8 9 28"/><path d="M9 4v24"/><path d="M4.5 16H27M23 12.5l4 3.5-4 3.5"/></svg>',
-    arcanist: '<svg viewBox="0 0 32 32"><path d="M9 28L22 6"/><path d="M22 6c-6.5-.6-12 2.6-14.5 8.2 4.3-2.6 9-3.2 13.2-1.6"/><circle cx="16" cy="16" r="12.5" stroke-dasharray="2 3.4"/></svg>',
-    berserker: '<svg viewBox="0 0 32 32"><path d="M16 4v24"/><path d="M16 7c-5-.8-8.6 1.6-10 6 3-1.6 6.6-1.4 10 .6M16 7c5-.8 8.6 1.6 10 6-3-1.6-6.6-1.4-10 .6"/><path d="M12.5 28h7"/></svg>'
+    vanguard: portraitImg('vanguard'),
+    ranger: portraitImg('ranger'),
+    arcanist: portraitImg('arcanist'),
+    berserker: portraitImg('berserker')
   };
   const ICON_CHARS = '<svg viewBox="0 0 24 24"><path d="M14 4h5v16h-5"/><path d="M10 8l-4 4 4 4M6 12h10"/></svg>';
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -103,7 +105,8 @@
     background: rgba(255,255,255,.035); border: 1px solid rgba(245,242,235,.1); transition: border-color .2s, background .2s; }
   #cr-acct .ch:hover, #cr-acct .ch.sel { border-color: var(--c); background: color-mix(in srgb, var(--c) 12%, transparent); }
   #cr-acct .ch .sg { width: 46px; height: 46px; display: grid; place-items: center; position: relative; }
-  #cr-acct .ch .sg::before { content: ''; position: absolute; inset: 7px; transform: rotate(45deg); border: 1px solid var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); }
+  #cr-acct .ch .sg::before { content: ''; position: absolute; inset: 2px; border-radius: 50%; border: 1.5px solid var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); box-shadow: 0 0 10px color-mix(in srgb, var(--c) 30%, transparent); }
+  #cr-acct .ch .ch-port { width: 38px; height: 38px; border-radius: 50%; object-fit: cover; display: block; position: relative; z-index: 1; }
   #cr-acct .ch svg { width: 22px; height: 22px; fill: none; stroke: #fff; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; position: relative; }
   #cr-acct .ch .nm { font: 700 16px 'Cinzel', serif; letter-spacing: .06em; }
   #cr-acct .ch .meta { font-size: 11.5px; color: rgba(245,242,235,.55); margin-top: 3px; }

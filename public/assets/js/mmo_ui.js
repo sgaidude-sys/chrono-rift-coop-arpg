@@ -20,8 +20,10 @@
 (function () {
   'use strict';
 
+  const ICON_BASE = (typeof ASSET_ROOT !== 'undefined' ? ASSET_ROOT : 'assets/') + 'icons/';
+
   // ---------------------------------------------------------------------------
-  // Icons (1.6px line glyphs, ivory)
+  // Icons (1.6px line glyphs, ivory + shaded potion SVG)
   // ---------------------------------------------------------------------------
   const ICON = {
     talents: '<svg viewBox="0 0 24 24"><path d="M12 2.5l2.2 6.6 6.8.1-5.5 4.1 2 6.6L12 15.9l-5.5 4 2-6.6L3 9.2l6.8-.1z"/></svg>',
@@ -31,37 +33,14 @@
     mute: '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>',
     gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/></svg>'
   };
-  const skSvg = (d) => '<svg class="ui-sk-svg" viewBox="0 0 24 24" aria-hidden="true">' + d + '</svg>';
-  const SKILL_SVG = {
-    vanguard: [
-      '<path d="M5 19L19 5M14.5 5H19v4.5"/><path d="M7 13l4 4M5 9.5a8.5 8.5 0 0 1 9.5-4.5"/>',
-      '<path d="M12 3l6.5 2.5v4.8c0 4.2-2.8 7-6.5 8.7-3.7-1.7-6.5-4.5-6.5-8.7V5.5z"/><path d="M4 21h16M8.5 18.5L6.5 21M15.5 18.5l2 2.5"/>',
-      '<path d="M11.5 5l6.5 2.5v4.5c0 4-2.5 6.5-6.5 8v-15z"/><path d="M3 9h5M2 12.5h6M4 16h4M18 12h4"/>',
-      '<path d="M6.5 3.5v17.5M6.5 5h11.5l-2.5 4 2.5 4H6.5"/><path d="M11 7.5v3M9.5 9h3"/>'
-    ],
-    ranger: [
-      '<path d="M7 4c6 2.5 8.5 5.5 8.5 8S13 17.5 7 20V4z"/><path d="M4 12h16.5M17 9l3.5 3-3.5 3"/>',
-      '<path d="M12 19V4M12 4l-1.5 3.5h3z"/><path d="M12 19L5.5 7.5M5.5 7.5l.5 3.5 2.5-1.5z"/><path d="M12 19l6.5-11.5M18.5 7.5l-.5 3.5-2.5-1.5z"/>',
-      '<path d="M4 17c2.5-7 8-9.5 14.5-7"/><path d="M15 7.5l3.5 2.5-2.5 3.5"/><polygon points="7,17 9.5,20 7,23 4.5,20"/>',
-      '<path d="M12 3l1 2.2 2.2 1-2.2 1-1 2.2-1-2.2-2.2-1 2.2-1z"/><path d="M6.5 11v9M12 13v8M17.5 11v9M4.5 18l2 2 2-2M10 19l2 2 2-2M15.5 18l2 2 2-2"/>'
-    ],
-    arcanist: [
-      '<path d="M7.5 20.5L17 4.5"/><path d="M17 4.5C11.5 4 7.5 6.8 5.5 11.5c3.5-2 7.2-2.2 10.5-.8"/>',
-      '<circle cx="12" cy="12" r="2.2"/><path d="M12 4.5a7.5 7.5 0 0 1 7.2 5.4M19.5 12a7.5 7.5 0 0 1-5.4 7.2M12 19.5a7.5 7.5 0 0 1-7.2-5.4M4.5 12A7.5 7.5 0 0 1 9.9 4.8"/>',
-      '<polygon points="12,3.5 19,12 12,20.5 5,12" stroke-dasharray="2.2 2.2"/><path d="M13 7l-3.5 5h4L11 17"/>',
-      '<circle cx="12" cy="12" r="9.5" stroke-dasharray="2 2.5"/><path d="M8.5 7h7M8.5 17h7M9.5 7c0 3 2.5 3.8 2.5 5s-2.5 2-2.5 5M14.5 7c0 3-2.5 3.8-2.5 5s2.5 2 2.5 5"/>'
-    ],
-    berserker: [
-      '<path d="M6 19L17.5 5.5M18 19L6.5 5.5"/><path d="M13.5 5.5c3-.8 5.2 1 5.5 4M10.5 5.5c-3-.8-5.2 1-5.5 4"/>',
-      '<path d="M5 7h14M6.5 11h11M8.5 15h7M10.5 19h3"/><path d="M4.5 10c-.5-2 1.5-3.5 3.5-3.5M19.5 12.5c.5 2-1.5 3.5-3.5 3.5"/>',
-      '<path d="M4 15C7 6.5 14 5 18 12"/><path d="M14.5 12l3.5.5.5-3.5"/><path d="M7 20.5h14M10.5 18.5l2-3 2 3 2-2.5 2 2.5"/>',
-      '<path d="M12 3.5c2 3 5.5 5.5 5.5 10a5.5 5.5 0 0 1-11 0c0-2.5 1.3-4.6 2.5-6-.2 2 .8 3.2 2 3.5-.3-2.8 0-5.2 1-7.5z"/>'
-    ],
-    jump: '<path d="M4 9h10a2.5 2.5 0 1 0-2.5-2.5M3 13.5h14.5M6 18h8"/><path d="M15.5 10.5l3 3-3 3"/>',
-    parry: '<path d="M12 3.5l7 2.6v5.2c0 4.5-3 7.8-7 9.7-4-1.9-7-5.2-7-9.7V6.1z"/><path d="M9.5 11.5l2 2 3.5-3.5"/>',
-    potion: '<path d="M9.5 4h5M10.5 4v4l-4.5 7.5A3 3 0 0 0 8.5 20h7a3 3 0 0 0 2.5-4.5L13.5 8V4"/><path d="M8.5 15h7"/>',
-    ult: '<circle cx="12" cy="12" r="9" stroke-dasharray="2.2 2.6"/><path d="M12 4.5l2 5.5 5.5 2-5.5 2-2 5.5-2-5.5-5.5-2 5.5-2z"/>'
-  };
+  const POTION_SVG = '<svg class="ui-sk-svg ui-sk-potion" viewBox="0 0 32 32" aria-hidden="true">' +
+    '<defs><radialGradient id="uipotg" cx="42%" cy="62%" r="58%"><stop offset="0%" stop-color="#ff9b8a"/><stop offset="52%" stop-color="#df294b"/><stop offset="100%" stop-color="#5e0a1e"/></radialGradient>' +
+    '<linearGradient id="uipotgold" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff0b8"/><stop offset="55%" stop-color="#d4af37"/><stop offset="100%" stop-color="#8a641b"/></linearGradient></defs>' +
+    '<path d="M12.5 5h7l-.8 2.2v3.6l6.2 9.4A4.5 4.5 0 0 1 21.1 27H10.9a4.5 4.5 0 0 1-3.8-6.8l6.2-9.4V7.2z" fill="rgba(180,220,255,0.16)" stroke="#d4af37" stroke-width="1.3"/>' +
+    '<path d="M9.6 18.2h12.8l2 3.1a3.2 3.2 0 0 1-2.7 4.9H10.3a3.2 3.2 0 0 1-2.7-4.9z" fill="url(#uipotg)"/>' +
+    '<rect x="11.8" y="3.5" width="8.4" height="3.2" rx="1" fill="url(#uipotgold)" stroke="#241806" stroke-width="1"/>' +
+    '<path d="M11.2 19.4l2.1-4.2" stroke="rgba(255,255,255,0.75)" stroke-width="1.6" stroke-linecap="round"/>' +
+    '</svg>';
 
   const CSS = `
   :root {
@@ -73,7 +52,7 @@
   body { font-family: var(--ui-num); }
 
   /* ---------- modals: the ONLY place for obsidian glass ---------- */
-  .modal-backdrop { background: radial-gradient(ellipse at 50% 40%, rgba(8, 10, 16, 0.38), rgba(4, 5, 9, 0.66)) !important; }
+  .modal-backdrop { z-index: 200 !important; background: radial-gradient(ellipse at 50% 40%, rgba(8, 10, 16, 0.38), rgba(4, 5, 9, 0.66)) !important; }
   .modal-backdrop.active { animation: uiFade .18s ease-out; }
   .modal-backdrop.active > .modal-box { animation: uiPop .18s var(--ui-ease); }
   .modal-backdrop.ui-closing { animation: uiFadeOut .17s ease-in forwards; pointer-events: none; }
@@ -162,9 +141,10 @@
   #ui-compass text { fill: var(--ui-ivory); font: 700 9px 'Cinzel', serif; text-anchor: middle; dominant-baseline: middle; paint-order: stroke; stroke: rgba(0,0,0,.7); stroke-width: 2px; }
   #ui-compass .n { fill: var(--ui-gold); }
   #ui-avatar { position: fixed; left: 128px; top: 112px; z-index: 11; width: 58px; height: 58px; pointer-events: none; }
-  #ui-avatar .ring { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 50% 35%, rgba(60, 64, 78, .95), rgba(14, 17, 23, .95));
+  #ui-avatar .ring { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; background: #0b0e17;
     box-shadow: 0 0 0 1px var(--ui-gold), 0 0 0 4px rgba(14,17,23,.55), 0 0 0 5px var(--ui-hair), 0 6px 18px rgba(0,0,0,.45);
     display: grid; place-items: center; font: 700 24px 'Cinzel', serif; color: var(--ui-ivory); text-shadow: 0 0 12px rgba(212,175,55,.5); }
+  #ui-avatar .ring img { width: 100%; height: 100%; object-fit: cover; display: block; }
   #ui-avatar .hpring { position: absolute; inset: -3px; width: 64px; height: 64px; transform: rotate(-90deg); }
   #ui-avatar .hpring circle { fill: none; stroke-width: 2; }
   #ui-avatar .hpring .bg { stroke: rgba(255,255,255,.08); }
@@ -174,10 +154,9 @@
   #ui-ident { position: fixed; left: 182px; top: 24px; z-index: 11; pointer-events: none; color: var(--ui-ivory); text-shadow: var(--ui-shadow); }
   #ui-ident .nm { font: 700 15px 'Cinzel', serif; letter-spacing: 1.5px; }
   #ui-ident .sub { font: 600 11px var(--ui-num); color: var(--ui-ivory-dim); margin-top: 2px; letter-spacing: .4px; }
-  #ui-ident .cur { display: flex; gap: 12px; margin-top: 6px; font: 700 12px var(--ui-num); }
-  #ui-ident .cur i { font-style: normal; display: inline-block; width: 7px; height: 7px; transform: rotate(45deg); margin-right: 6px; vertical-align: 1px; }
-  #ui-ident .cur .g i { background: var(--ui-gold); box-shadow: 0 0 6px rgba(212,175,55,.8); }
-  #ui-ident .cur .s i { background: #7fd8ff; box-shadow: 0 0 6px rgba(127,216,255,.8); }
+  #ui-ident .cur { display: flex; gap: 12px; margin-top: 6px; font: 700 12px var(--ui-num); align-items: center; }
+  #ui-ident .cur span { display: inline-flex; align-items: center; gap: 5px; }
+  #ui-ident .cur img { width: 15px; height: 15px; border-radius: 50%; object-fit: cover; border: 1px solid rgba(212,175,55,.45); box-shadow: 0 1px 4px rgba(0,0,0,.6); }
   #ui-ident .hair { width: 120px; height: 1px; margin-top: 7px; background: linear-gradient(90deg, var(--ui-hair), transparent); }
 
   /* top-right: icon-only quick menu + status */
@@ -220,9 +199,13 @@
   body:not(.touch-ui) #skill-bar .skill-slot.triggered { transform: scale(.9) !important; box-shadow: 0 0 0 1.5px var(--ui-ivory), 0 0 22px rgba(245,242,235,.45) !important; }
   body:not(.touch-ui) #skill-bar .skill-icon { font-size: 22px !important; margin: 0 !important; filter: grayscale(1) brightness(1.75) contrast(1.15) drop-shadow(0 1px 2px rgba(0,0,0,.85)); }
   #skill-bar .skill-icon.has-svg { filter: none !important; display: grid; place-items: center; line-height: 0; }
+  #skill-bar .skill-icon.has-img { filter: none !important; position: absolute; inset: 2px; border-radius: 50%; overflow: hidden; display: block; line-height: 0; z-index: 0; margin: 0 !important; }
+  #skill-bar .skill-icon.has-img .ui-sk-img { width: 100%; height: 100%; object-fit: cover; display: block; }
   #skill-bar .skill-icon .ui-sk-svg { width: 24px; height: 24px; fill: none; stroke: var(--ui-ivory); stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 2px rgba(0,0,0,.9)); }
+  #skill-bar .skill-icon .ui-sk-potion { width: 26px; height: 26px; filter: drop-shadow(0 2px 4px rgba(0,0,0,.85)); }
   body:not(.touch-ui) #slot-5 .skill-icon .ui-sk-svg { width: 28px; height: 28px; stroke: #dff6ff; }
-  body:not(.touch-ui) #slot-potion .skill-icon .ui-sk-svg { width: 20px; height: 20px; }
+  body:not(.touch-ui) #slot-potion .skill-icon .ui-sk-svg { width: 24px; height: 24px; }
+  body.touch-ui #skill-bar .skill-icon.has-img { inset: 2px; border-radius: 50%; }
   body.touch-ui #slot-1 .skill-icon .ui-sk-svg { width: 34px; height: 34px; }
   body:not(.touch-ui) #skill-bar .skill-name { display: none !important; }
   body:not(.touch-ui) #skill-bar .skill-key { top: auto !important; left: 50% !important; bottom: -9px; transform: translateX(-50%); z-index: 3; padding: 0 5px !important; min-width: 17px; height: 15px; line-height: 13px !important; text-align: center;
@@ -350,7 +333,7 @@
       document.body.appendChild(av);
       const id = document.createElement('div');
       id.id = 'ui-ident';
-      id.innerHTML = '<div class="nm"></div><div class="sub"></div><div class="hair"></div><div class="cur"><span class="g"><i></i><b>0</b></span><span class="s"><i></i><b>0</b></span></div>';
+      id.innerHTML = `<div class="nm"></div><div class="sub"></div><div class="hair"></div><div class="cur"><span class="g"><img src="${ICON_BASE}ui_coin.webp" alt="" decoding="async"/><b>0</b></span><span class="s"><img src="${ICON_BASE}ui_shard.webp" alt="" decoding="async"/><b>0</b></span></div>`;
       document.body.appendChild(id);
       U.av = av; U.id = id;
 
@@ -449,13 +432,23 @@
     },
 
     refreshSkillIcons(classId) {
-      const cls = SKILL_SVG[classId] ? classId : 'vanguard';
-      const setSvg = (el, d) => { if (!el) return; el.innerHTML = skSvg(d); el.classList.add('has-svg'); };
-      SKILL_SVG[cls].forEach((d, idx) => setSvg(document.getElementById(`icon-${idx + 1}`), d));
-      setSvg(document.querySelector('#slot-jump .skill-icon'), SKILL_SVG.jump);
-      setSvg(document.querySelector('#slot-parry .skill-icon'), SKILL_SVG.parry);
-      setSvg(document.querySelector('#slot-potion .skill-icon'), SKILL_SVG.potion);
-      setSvg(document.querySelector('#slot-5 .skill-icon'), SKILL_SVG.ult);
+      const cls = ['vanguard', 'ranger', 'arcanist', 'berserker'].includes(classId) ? classId : 'vanguard';
+      const setImg = (el, file) => {
+        if (!el) return;
+        el.innerHTML = `<img class="ui-sk-img" src="${ICON_BASE}${file}.webp" alt="" decoding="async"/>`;
+        el.classList.remove('has-svg');
+        el.classList.add('has-img');
+      };
+      for (let idx = 1; idx <= 4; idx++) setImg(document.getElementById(`icon-${idx}`), `skill_${cls}_${idx}`);
+      setImg(document.querySelector('#slot-jump .skill-icon'), 'skill_dodge');
+      setImg(document.querySelector('#slot-parry .skill-icon'), 'skill_parry');
+      setImg(document.querySelector('#slot-5 .skill-icon'), 'skill_ult');
+      const pot = document.querySelector('#slot-potion .skill-icon');
+      if (pot) {
+        pot.innerHTML = POTION_SVG;
+        pot.classList.remove('has-img');
+        pot.classList.add('has-svg');
+      }
     },
 
     selectClassCard(classId, silent) {
@@ -546,7 +539,12 @@
       }
       // avatar + identity
       const HC = typeof HERO_CLASSES !== 'undefined' ? HERO_CLASSES[p.classId] : null;
-      set(U.av.querySelector('.ring'), 'avB', HC ? (HC.badge || HC.title[0]) : (p.classId || 'V')[0].toUpperCase());
+      const clsId = ['vanguard', 'ranger', 'arcanist', 'berserker'].includes(p.classId) ? p.classId : 'vanguard';
+      if (U.avCls !== clsId) {
+        U.avCls = clsId;
+        const ring = U.av.querySelector('.ring');
+        if (ring) ring.innerHTML = `<img src="${ICON_BASE}portrait_${clsId}.webp" alt="${clsId}" decoding="async"/>`;
+      }
       set(U.av.querySelector('.lvl'), 'avL', String(p.level));
       U.av.querySelector('.fg').style.strokeDashoffset = String(2 * Math.PI * 30 * (1 - hpF));
       set(U.id.querySelector('.nm'), 'idN', p.name || 'Hero');

@@ -19,8 +19,10 @@
   if (typeof ChronoRiftCoOpGame === 'undefined') return;
   const GP = ChronoRiftCoOpGame.prototype;
   const M = window.MMO;
+  const ICON_BASE = (typeof ASSET_ROOT !== 'undefined' ? ASSET_ROOT : 'assets/') + 'icons/';
   const SLOTS = ['head', 'chest', 'hands', 'legs', 'feet'];
   const SLOT_ICON = { head: '⛑️', chest: '🛡️', hands: '🧤', legs: '👖', feet: '🥾' };
+  const SLOT_FILE = { head: 'gear_head', chest: 'gear_chest', hands: 'gear_hands', legs: 'gear_legs', feet: 'gear_feet' };
   const vitAt = (L) => Math.round(30 * Math.pow(1.08, L - 1));
 
   // zone -> set (stats of the 2-piece bonus are themed per set)
@@ -60,41 +62,44 @@
   const nextMile = (L) => { for (let l = L + 1; l <= 50; l++) if (MILES[l]) return l; return 0; };
 
   const CSS = `
-  #cr-journey { position: fixed; inset: 0; z-index: 4300; display: none; align-items: center; justify-content: center; background: rgba(6,8,14,.66); backdrop-filter: blur(3px); }
+  #cr-journey { position: fixed; inset: 0; z-index: 4300; display: none; align-items: center; justify-content: center; background: rgba(4,6,12,.72); backdrop-filter: blur(5px); }
   #cr-journey.on { display: flex; }
-  #cr-journey .card { width: min(760px, calc(100vw - 20px)); max-height: calc(100vh - 24px); display: flex; flex-direction: column; border-radius: 18px; color: #F5F2EB;
-    background: linear-gradient(180deg, rgba(28,22,44,.98), rgba(14,14,24,.98)); border: 1px solid rgba(255,213,107,.55); box-shadow: 0 18px 50px rgba(0,0,0,.6);
+  #cr-journey .card { width: min(760px, calc(100vw - 20px)); max-height: calc(100vh - 24px); display: flex; flex-direction: column; border-radius: 10px; color: #F5F2EB;
+    background: linear-gradient(180deg, rgba(16,20,30,.98), rgba(9,11,17,.98)); border: 1px solid rgba(212,175,55,.42); box-shadow: 0 24px 60px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.05);
     font-family: 'Plus Jakarta Sans', Inter, sans-serif; overflow: hidden; }
-  #cr-journey .hd { display: flex; align-items: center; gap: 8px; padding: 12px 14px 8px; }
-  #cr-journey .hd h3 { margin: 0; flex: 1; font: 900 19px 'Cinzel', serif; letter-spacing: .08em; color: #ffd56b; }
-  #cr-journey .tabs { display: flex; gap: 6px; padding: 0 14px 8px; }
+  #cr-journey .hd { display: flex; align-items: center; gap: 8px; padding: 14px 16px 10px; border-bottom: 1px solid rgba(212,175,55,.18); }
+  #cr-journey .hd h3 { margin: 0; flex: 1; font: 900 19px 'Cinzel', serif; letter-spacing: .12em; color: #D4AF37; }
+  #cr-journey .tabs { display: flex; gap: 4px; padding: 0 16px; border-bottom: 1px solid rgba(212,175,55,.22); background: rgba(0,0,0,.22); overflow-x: auto; }
   #cr-journey button { all: unset; cursor: pointer; touch-action: manipulation; }
-  #cr-journey .tab { padding: 6px 14px; border-radius: 999px; font: 800 12px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .06em; border: 1px solid rgba(255,255,255,.2); color: #cfc6e4; }
-  #cr-journey .tab.on { background: linear-gradient(180deg,#ffe7a3,#ffd56b); color: #1a1406; border-color: transparent; }
-  #cr-journey .x { width: 30px; height: 30px; border-radius: 50%; text-align: center; line-height: 30px; font-weight: 900; border: 1px solid rgba(255,255,255,.25); }
-  #cr-journey .body { overflow-y: auto; padding: 4px 14px 14px; -webkit-overflow-scrolling: touch; }
-  #cr-journey .sets { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 9px; }
-  #cr-journey .set { padding: 9px 11px; border-radius: 12px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.12); }
+  #cr-journey .tab { padding: 10px 14px; font: 700 12px 'Cinzel', serif; letter-spacing: .08em; color: rgba(245,242,235,.55); border-bottom: 2px solid transparent; white-space: nowrap; transition: color .18s, border-color .18s; }
+  #cr-journey .tab:hover { color: #F5F2EB; }
+  #cr-journey .tab.on { color: #f6dc8f; border-bottom-color: #D4AF37; }
+  #cr-journey .x { width: 30px; height: 30px; border-radius: 6px; text-align: center; line-height: 30px; font-weight: 700; color: rgba(245,242,235,.7); border: 1px solid rgba(212,175,55,.28); }
+  #cr-journey .x:hover { border-color: #D4AF37; color: #fff; }
+  #cr-journey .body { overflow-y: auto; padding: 12px 16px 16px; -webkit-overflow-scrolling: touch; }
+  #cr-journey .sets { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+  #cr-journey .set { padding: 10px 12px; border-radius: 8px; background: rgba(255,255,255,.03); border: 1px solid rgba(212,175,55,.2); }
   #cr-journey .set.lock { opacity: .55; }
   #cr-journey .set .n { font: 900 14px 'Cinzel', serif; letter-spacing: .04em; }
-  #cr-journey .set .z { font-size: 10.5px; color: #a9a3b8; margin-bottom: 6px; }
-  #cr-journey .pcs { display: flex; gap: 4px; margin-bottom: 6px; }
-  #cr-journey .pc { width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 15px; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.1); filter: grayscale(1); opacity: .4; }
-  #cr-journey .pc.got { filter: none; opacity: 1; }
+  #cr-journey .set .z { font-size: 10.5px; color: #a9a3b8; margin-bottom: 7px; }
+  #cr-journey .pcs { display: flex; gap: 5px; margin-bottom: 7px; }
+  #cr-journey .pc { width: 34px; height: 34px; border-radius: 6px; overflow: hidden; display: flex; align-items: center; justify-content: center; background: #0b0e17; border: 1px solid rgba(212,175,55,.22); filter: grayscale(1); opacity: .35; }
+  #cr-journey .pc img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  #cr-journey .pc.got { filter: none; opacity: 1; border-color: currentColor; }
   #cr-journey .pc.eq { box-shadow: 0 0 0 2px currentColor; }
   #cr-journey .bn { font-size: 11px; line-height: 1.45; color: #8f889e; }
   #cr-journey .bn.on { color: #5be39b; }
-  #cr-journey .trk { display: flex; flex-direction: column; gap: 5px; }
-  #cr-journey .lv { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 10px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); font-size: 12.5px; }
-  #cr-journey .lv .l { width: 46px; font: 900 12px 'Plus Jakarta Sans', Inter, sans-serif; color: #ffd56b; }
-  #cr-journey .lv .i { width: 24px; text-align: center; font-size: 16px; }
+  #cr-journey .trk { display: flex; flex-direction: column; gap: 6px; }
+  #cr-journey .lv { display: flex; align-items: center; gap: 10px; padding: 8px 11px; border-radius: 6px; background: rgba(255,255,255,.03); border: 1px solid rgba(212,175,55,.16); font-size: 12.5px; }
+  #cr-journey .lv .l { width: 46px; font: 900 12px 'Plus Jakarta Sans', Inter, sans-serif; color: #D4AF37; }
+  #cr-journey .lv .i { width: 26px; text-align: center; font-size: 16px; }
   #cr-journey .lv .t { flex: 1; }
   #cr-journey .lv .s { font: 800 11px 'Plus Jakarta Sans', Inter, sans-serif; color: #8f889e; }
   #cr-journey .lv.got { opacity: .5; }
   #cr-journey .lv.got .s { color: #5be39b; }
-  #cr-journey .lv.next { border-color: #ffd56b; background: rgba(255,213,107,.12); }
+  #cr-journey .lv.next { border-color: #D4AF37; background: rgba(212,175,55,.1); }
   #cr-journey .lv.next .s { color: #ffd56b; }
-  #cr-journey .tip { font-size: 11.5px; color: #a9a3b8; margin: 2px 0 10px; }
+  #cr-journey .tip { font-size: 11.5px; color: rgba(245,242,235,.65); margin: 2px 0 10px; }
   #cr-trk-pill { position: fixed; z-index: 15; display: none; align-items: center; gap: 6px; cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: manipulation;
     right: calc(8px + env(safe-area-inset-right)); top: calc(110px + env(safe-area-inset-top)); padding: 5px 10px 5px 7px; border-radius: 999px; max-width: 170px;
     color: #F5F2EB; font: 800 10.5px/1.15 'Plus Jakarta Sans', Inter, sans-serif; background: rgba(14,17,23,.78); border: 1px solid rgba(212,175,55,.5); box-shadow: 0 3px 12px rgba(0,0,0,.4); }
@@ -475,7 +480,7 @@
         const z = this.worldGen && this.worldGen.zoneById ? this.worldGen.zoneById[set.zone] : null;
         h += `<div class="set ${lock ? 'lock' : ''}"><div class="n" style="color:${set.hex}">${esc(set.name)}</div>
           <div class="z">${esc(z ? z.name : set.zone)} · Lv ${set.lv[0]}–${set.lv[1]} · ${got.length}/5 found</div>
-          <div class="pcs" style="color:${set.hex}">${SLOTS.map((s) => `<span class="pc ${got.includes(s) ? 'got' : ''} ${eq[s] && eq[s].set === set.id ? 'eq' : ''}" title="${s}">${SLOT_ICON[s]}</span>`).join('')}</div>
+          <div class="pcs" style="color:${set.hex}">${SLOTS.map((s) => `<span class="pc ${got.includes(s) ? 'got' : ''} ${eq[s] && eq[s].set === set.id ? 'eq' : ''}" title="${s}"><img src="${ICON_BASE}${SLOT_FILE[s]}.webp" alt="${s}" decoding="async"/></span>`).join('')}</div>
           <div class="bn">${this.setBonusLines(set, have)}</div></div>`;
       });
       body.innerHTML = h + '</div>';

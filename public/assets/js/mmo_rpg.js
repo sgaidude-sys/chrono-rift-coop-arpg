@@ -20,6 +20,24 @@
   M.EQUIP_SLOTS.forEach(s => { SLOT[s.id] = s; });
   const SLOT_ORDER = {};
   M.EQUIP_SLOTS.forEach((s, i) => { SLOT_ORDER[s.id] = i; });
+  const ICON_BASE = (typeof ASSET_ROOT !== 'undefined' ? ASSET_ROOT : 'assets/') + 'icons/';
+  const BASE_ICON_FILE = {
+    sword: 'gear_sword', claymore: 'gear_sword',
+    bow: 'gear_bow', darkbow: 'gear_bow',
+    dagger: 'gear_dagger', scythe: 'gear_scythe',
+    spear: 'gear_spear', axe: 'gear_axe',
+    maul: 'gear_hammer', hammer: 'gear_hammer',
+    tome: 'gear_tome', shield: 'gear_shield', buckler: 'gear_shield'
+  };
+  const SLOT_ICON_FILE = {
+    weapon: 'gear_sword', offhand: 'gear_shield', head: 'gear_head', chest: 'gear_chest',
+    hands: 'gear_hands', legs: 'gear_legs', feet: 'gear_feet', neck: 'gear_neck', ring: 'gear_ring'
+  };
+  const itemIconFile = (it) => {
+    if (!it) return 'gear_sword';
+    if (it.base && BASE_ICON_FILE[it.base]) return BASE_ICON_FILE[it.base];
+    return SLOT_ICON_FILE[it.slot] || 'gear_chest_loot';
+  };
   // backpack category tabs
   const INV_CATS = [
     { id: 'all', name: 'All', icon: '🎒', test: () => true },
@@ -411,6 +429,8 @@
       return (it.dmg || 0) * 1.0 + (it.armor || 0) * 0.7 + (a.vit || 0) * 0.22 + (a.power || 0) * 9 + (a.crit || 0) * 8 + (a.critdmg || 0) * 2.2 +
         (a.haste || 0) * 7 + (a.leech || 0) * 11 + (a.speed || 0) * 4 + (a.armorpct || 0) * 3 + (it.temper || 0) * (it.dmg || 0) * 0.06;
     },
+
+    itemIconFile(it) { return itemIconFile(it); },
 
     canEquip(it) {
       if (!it) return false;
@@ -911,12 +931,19 @@
         <div class="inv-stat-row"><span>Currency</span><span><b style="color:#ffd56b;">${p.gold} 🪙</b> • <b style="color:var(--cyan);">${p.shards} 💠</b> • 🧪 ${p.potions}</span></div>`;
       slotsEl.innerHTML = `<div class="mmo-equip-grid">${M.EQUIP_SLOTS.map((s) => {
         const it = st.equip[s.id];
-        if (!it) return `<div class="mmo-eq empty"><div class="mmo-eq-slot">${s.icon} ${s.name}</div><div class="mmo-eq-name" style="color:var(--text-muted);">Empty</div></div>`;
+        const ph = SLOT_ICON_FILE[s.id] || 'gear_sword';
+        if (!it) return `<div class="mmo-eq empty"><div class="mmo-eq-row"><div class="mmo-item-ic empty"><img src="${ICON_BASE}${ph}.webp" alt="" decoding="async"/></div><div class="mmo-eq-meta"><div class="mmo-eq-slot">${s.name}</div><div class="mmo-eq-name" style="color:var(--text-muted);">Empty</div></div></div></div>`;
         const R = RAR[it.rarity];
+        const icFile = itemIconFile(it);
         return `<div class="mmo-eq" style="border-color:${R.color}66;" onmouseenter="window.game.showItemTip('${it.uid}', event)" onmouseleave="window.game.hideItemTip()" ${s.id !== 'weapon' ? `ondblclick="window.game.unequipItem('${s.id}')"` : ''}>
-          <div class="mmo-eq-slot">${s.icon} ${s.name}</div>
-          <div class="mmo-eq-name" style="color:${R.color};">${esc(it.name)}${it.temper ? ` +${it.temper}` : ''}</div>
-          <div class="mmo-eq-stat">${it.dmg ? `${Math.round(it.dmg * (1 + (it.temper || 0) * 0.06))} dmg` : (it.armor ? `${it.armor} armor` : Object.keys(it.affixes).length + ' bonuses')} • iLvl ${it.ilvl}</div>
+          <div class="mmo-eq-row">
+            <div class="mmo-item-ic" style="border-color:${R.color};box-shadow:0 0 10px ${R.color}33;"><img src="${ICON_BASE}${icFile}.webp" alt="" decoding="async"/></div>
+            <div class="mmo-eq-meta">
+              <div class="mmo-eq-slot">${s.name}</div>
+              <div class="mmo-eq-name" style="color:${R.color};">${esc(it.name)}${it.temper ? ` +${it.temper}` : ''}</div>
+              <div class="mmo-eq-stat">${it.dmg ? `${Math.round(it.dmg * (1 + (it.temper || 0) * 0.06))} dmg` : (it.armor ? `${it.armor} armor` : Object.keys(it.affixes).length + ' bonuses')} • iLvl ${it.ilvl}</div>
+            </div>
+          </div>
         </div>`;
       }).join('')}</div>
       <div style="font-size:10.5px;color:var(--text-muted);margin-top:6px;">Hover to inspect • Double-click to unequip • Click a bag item to equip</div>`;
@@ -949,8 +976,8 @@
         const up = this.isUpgrade(it);
         const usable = this.canEquip(it);
         return `<div class="mmo-bag-item ${usable ? '' : 'unusable'}" style="border-color:${R.color}88;" onmouseenter="window.game.showItemTip('${it.uid}', event)" onmouseleave="window.game.hideItemTip()">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
-            <span style="font-size:20px;">${it.icon || '🎁'}</span>
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:4px;">
+            <div class="mmo-item-ic lg" style="border-color:${R.color};box-shadow:0 0 12px ${R.color}38;"><img src="${ICON_BASE}${itemIconFile(it)}.webp" alt="" decoding="async"/></div>
             ${up ? '<span class="mmo-up">▲</span>' : ''}
           </div>
           <div style="font-size:11.5px;font-weight:700;color:${R.color};line-height:1.2;min-height:28px;">${esc(it.name)}</div>
@@ -1013,20 +1040,28 @@
       const t = (w && w.temper) || 0;
       const tg = Math.round((25 + L * 8) * (t + 1)), ts = 2 + t;
       const opts = [
-        { id: 'weapon', label: 'Forge a Weapon', icon: '⚔️' },
-        { id: 'armor', label: 'Forge Armor', icon: '🥋' },
-        { id: 'jewel', label: 'Forge Jewelry', icon: '💍' }
+        { id: 'weapon', label: 'Forge a Weapon', img: 'gear_sword' },
+        { id: 'armor', label: 'Forge Armor', img: 'gear_chest' },
+        { id: 'jewel', label: 'Forge Jewelry', img: 'gear_ring' }
       ];
       const costR = { g: 30 + L * 12, s: 3 + Math.floor(L / 5) };
       const costE = { g: (30 + L * 12) * 3, s: (3 + Math.floor(L / 5)) * 3 };
       grid.innerHTML = `
         <div class="weapon-card" style="grid-column:1/-1;">
-          <div style="font-family:'Cinzel',serif;font-weight:700;color:var(--gold-bright);">🔥 Temper ${w ? esc(w.name) : 'weapon'} (+${t} → +${t + 1})</div>
-          <div style="font-size:12px;color:var(--text-muted);">Each temper adds +6% weapon damage (max +10).</div>
-          <button class="cta-btn" style="margin-top:6px;padding:8px 14px;font-size:12px;" ${t >= 10 ? 'disabled' : ''} onclick="window.game.temperWeapon()">Temper — ${tg} 🪙, ${ts} 💠</button>
+          <div style="display:flex;align-items:center;gap:12px;">
+            <div class="mmo-item-ic" style="border-color:rgba(212,175,55,.6);"><img src="${ICON_BASE}ui_forge.webp" alt="" decoding="async"/></div>
+            <div>
+              <div style="font-family:'Cinzel',serif;font-weight:700;color:var(--gold-bright);">Temper ${w ? esc(w.name) : 'weapon'} (+${t} → +${t + 1})</div>
+              <div style="font-size:12px;color:var(--text-muted);">Each temper adds +6% weapon damage (max +10).</div>
+            </div>
+          </div>
+          <button class="cta-btn" style="margin-top:8px;padding:8px 14px;font-size:12px;" ${t >= 10 ? 'disabled' : ''} onclick="window.game.temperWeapon()">Temper — ${tg} 🪙, ${ts} 💠</button>
         </div>
         ${opts.map(o => `<div class="weapon-card">
-          <div style="font-family:'Cinzel',serif;font-weight:700;color:var(--gold-bright);">${o.icon} ${o.label}</div>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <div class="mmo-item-ic"><img src="${ICON_BASE}${o.img}.webp" alt="" decoding="async"/></div>
+            <div style="font-family:'Cinzel',serif;font-weight:700;color:var(--gold-bright);">${o.label}</div>
+          </div>
           <div style="font-size:12px;color:var(--text-muted);">Item level ${L + 1}, made for your class.</div>
           <div style="display:flex;flex-direction:column;gap:5px;margin-top:auto;padding-top:6px;">
             <button class="mini-btn" onclick="window.game.forgeGear('${o.id}','rare')">Rare — ${costR.g} 🪙, ${costR.s} 💠</button>
@@ -1172,21 +1207,28 @@
         .mmo-quest-card { border: 1px solid rgba(243,200,107,0.35); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; background: rgba(0,0,0,0.28); }
         .mmo-quest-card.ready { border-color: rgba(46,230,138,0.7); box-shadow: 0 0 14px rgba(46,230,138,0.15); }
         .mmo-quest-sec { font-family: 'Cinzel', serif; font-weight: 900; font-size: 12px; color: var(--cyan); margin: 12px 0 6px; letter-spacing: 1px; text-transform: uppercase; }
-        .mmo-equip-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-        .mmo-eq { border: 1px solid rgba(255,255,255,0.15); border-radius: 8px; padding: 6px 7px; background: rgba(0,0,0,0.3); cursor: default; min-height: 56px; }
-        .mmo-eq.empty { opacity: 0.55; }
-        .mmo-eq-slot { font-size: 9.5px; color: var(--cyan); font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; }
-        .mmo-eq-name { font-size: 11.5px; font-weight: 700; line-height: 1.2; margin-top: 2px; }
-        .mmo-eq-stat { font-size: 10px; color: var(--text-muted); margin-top: 2px; }
-        #inv-backpack-grid { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)) !important; }
-        .mmo-bag-item { border: 1px solid rgba(255,255,255,0.18); border-radius: 8px; padding: 6px 7px; background: rgba(0,0,0,0.32); display: flex; flex-direction: column; }
+        .mmo-equip-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; }
+        .mmo-eq { border: 1px solid rgba(212,175,55,0.22); border-radius: 6px; padding: 7px 8px; background: rgba(14,17,24,0.72); cursor: default; min-height: 54px; transition: border-color .15s; }
+        .mmo-eq:hover:not(.empty) { border-color: rgba(212,175,55,0.6); }
+        .mmo-eq.empty { opacity: 0.5; }
+        .mmo-eq-row { display: flex; align-items: center; gap: 8px; }
+        .mmo-eq-meta { flex: 1; min-width: 0; }
+        .mmo-item-ic { width: 38px; height: 38px; border-radius: 6px; overflow: hidden; border: 1px solid rgba(212,175,55,0.4); background: #0b0e17; flex: none; display: grid; place-items: center; }
+        .mmo-item-ic.lg { width: 46px; height: 46px; }
+        .mmo-item-ic.empty { opacity: 0.38; filter: grayscale(0.85); }
+        .mmo-item-ic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .mmo-eq-slot { font-size: 9px; color: #D4AF37; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; }
+        .mmo-eq-name { font-size: 11px; font-weight: 700; line-height: 1.2; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .mmo-eq-stat { font-size: 9.5px; color: var(--text-muted); margin-top: 2px; }
+        #inv-backpack-grid { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)) !important; }
+        .mmo-bag-item { border: 1px solid rgba(212,175,55,0.24); border-radius: 6px; padding: 8px; background: rgba(14,17,24,0.75); display: flex; flex-direction: column; gap: 4px; }
         .mmo-bag-item.unusable { opacity: 0.55; }
         .inv-cat-bar { grid-column: 1/-1; display: flex; gap: 5px; flex-wrap: wrap; }
-        .inv-cat { font: 600 11.5px Inter, sans-serif; color: #c9d4ea; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.14); border-radius: 999px; padding: 5px 10px; cursor: pointer; }
-        .inv-cat b { margin-left: 3px; color: var(--text-muted); font-weight: 700; }
-        .inv-cat:hover { border-color: rgba(255,213,107,0.55); }
-        .inv-cat.on { background: rgba(255,213,107,0.16); border-color: var(--gold-bright); color: var(--gold-bright); }
-        .inv-cat.on b { color: var(--gold-bright); }
+        .inv-cat { font: 600 11.5px 'Plus Jakarta Sans', Inter, sans-serif; color: rgba(245,242,235,0.75); background: rgba(255,255,255,0.03); border: 1px solid rgba(212,175,55,0.22); border-radius: 4px; padding: 5px 10px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+        .inv-cat b { margin-left: 2px; color: var(--text-muted); font-weight: 700; }
+        .inv-cat:hover { border-color: rgba(212,175,55,0.6); color: #F5F2EB; }
+        .inv-cat.on { background: rgba(212,175,55,0.16); border-color: #D4AF37; color: #f6dc8f; }
+        .inv-cat.on b { color: #f6dc8f; }
         .inv-tools { grid-column: 1/-1; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 2px 0 6px; }
         .inv-fill { flex: 1 1 90px; min-width: 70px; height: 6px; border-radius: 3px; background: rgba(255,255,255,0.1); overflow: hidden; }
         .inv-fill i { display: block; height: 100%; }
@@ -1194,7 +1236,7 @@
         .inv-sort select { background: rgba(0,0,0,0.45); color: #e8eefc; border: 1px solid rgba(255,255,255,0.2); border-radius: 6px; font-size: 11px; padding: 3px 4px; }
         .mmo-bag-item button:disabled { opacity: 0.4; cursor: not-allowed; }
         .mmo-up { color: #2ee68a; font-weight: 900; font-size: 14px; text-shadow: 0 0 6px rgba(46,230,138,0.7); }
-        #mmo-item-tip { position: fixed; z-index: 90; display: none; max-width: 290px; background: rgba(8,10,20,0.97); border: 1px solid rgba(243,200,107,0.6); border-radius: 10px; padding: 10px 12px; font-size: 12px; color: var(--text-main); line-height: 1.5; pointer-events: none; box-shadow: 0 10px 30px rgba(0,0,0,0.7); }
+        #mmo-item-tip { position: fixed; z-index: 220; display: none; max-width: 290px; background: rgba(8,10,20,0.97); border: 1px solid rgba(243,200,107,0.6); border-radius: 10px; padding: 10px 12px; font-size: 12px; color: var(--text-main); line-height: 1.5; pointer-events: none; box-shadow: 0 10px 30px rgba(0,0,0,0.7); }
         @media (max-width: 640px) { .mmo-equip-grid { grid-template-columns: repeat(2, 1fr); } }
       `;
       document.head.appendChild(css);

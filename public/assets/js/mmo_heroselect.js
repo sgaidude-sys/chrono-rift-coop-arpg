@@ -16,11 +16,13 @@
 (function () {
   'use strict';
 
+  const ICON_BASE = (typeof ASSET_ROOT !== 'undefined' ? ASSET_ROOT : 'assets/') + 'icons/';
+  const crestImg = (id) => `<img class="hs-crest" src="${ICON_BASE}crest_${id}.webp" alt="" decoding="async"/>`;
   const SIGIL = {
-    vanguard: '<svg viewBox="0 0 32 32"><path d="M16 3.5l10 3.6v7.6c0 6.6-4.3 11.2-10 13.8C10.3 25.9 6 21.3 6 14.7V7.1z"/><path d="M16 8.5v15M11 13.5h10"/></svg>',
-    ranger: '<svg viewBox="0 0 32 32"><path d="M9 4c8.5 3.2 12.6 8 12.6 12S17.5 24.8 9 28"/><path d="M9 4v24"/><path d="M4.5 16H27M23 12.5l4 3.5-4 3.5"/></svg>',
-    arcanist: '<svg viewBox="0 0 32 32"><path d="M9 28L22 6"/><path d="M22 6c-6.5-.6-12 2.6-14.5 8.2 4.3-2.6 9-3.2 13.2-1.6"/><circle cx="16" cy="16" r="12.5" stroke-dasharray="2 3.4"/></svg>',
-    berserker: '<svg viewBox="0 0 32 32"><path d="M16 4v24"/><path d="M16 7c-5-.8-8.6 1.6-10 6 3-1.6 6.6-1.4 10 .6M16 7c5-.8 8.6 1.6 10 6-3-1.6-6.6-1.4-10 .6"/><path d="M12.5 28h7"/></svg>'
+    vanguard: crestImg('vanguard'),
+    ranger: crestImg('ranger'),
+    arcanist: crestImg('arcanist'),
+    berserker: crestImg('berserker')
   };
 
   const CLASSES = [
@@ -64,14 +66,17 @@
   .hs-root .class-card { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 46px 1fr; align-items: center; gap: 14px; cursor: pointer;
     padding: 10px 12px 10px 14px; position: relative; border-left: 1px solid rgba(245,242,235,.12); transition: background .25s, border-color .25s; }
   .hs-root .class-card .sg { width: 46px; height: 46px; display: grid; place-items: center; position: relative; }
-  .hs-root .class-card .sg::before { content: ''; position: absolute; inset: 7px; transform: rotate(45deg); border: 1px solid rgba(245,242,235,.25); transition: border-color .25s, background .25s, box-shadow .25s; }
+  .hs-root .class-card .sg::before { content: ''; position: absolute; inset: 4px; border-radius: 50%; border: 1px solid rgba(245,242,235,.25); transition: border-color .25s, background .25s, box-shadow .25s; }
+  .hs-root .class-card .hs-crest { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; display: block; position: relative; z-index: 1; opacity: .78; filter: saturate(.85); transition: opacity .25s, filter .25s, transform .25s; }
   .hs-root .class-card svg { width: 24px; height: 24px; fill: none; stroke: rgba(245,242,235,.6); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; position: relative; transition: stroke .25s; }
   .hs-root .class-card .nm { font: 700 17px 'Cinzel', serif; letter-spacing: .12em; color: rgba(245,242,235,.6); transition: color .25s; }
   .hs-root .class-card .rl { font-size: 11px; letter-spacing: .14em; color: rgba(245,242,235,.38); margin-top: 3px; text-transform: uppercase; }
   .hs-root .class-card:hover { background: linear-gradient(90deg, rgba(245,242,235,.05), transparent); }
   .hs-root .class-card:hover .nm { color: #F5F2EB; }
+  .hs-root .class-card:hover .hs-crest { opacity: 1; filter: saturate(1); }
   .hs-root .class-card.selected { border-left-color: var(--c); background: linear-gradient(90deg, color-mix(in srgb, var(--c) 16%, transparent), transparent 85%); }
   .hs-root .class-card.selected .sg::before { border-color: var(--c); background: color-mix(in srgb, var(--c) 18%, transparent); box-shadow: 0 0 18px color-mix(in srgb, var(--c) 45%, transparent); }
+  .hs-root .class-card.selected .hs-crest { opacity: 1; filter: saturate(1.1); transform: scale(1.06); }
   .hs-root .class-card.selected svg { stroke: #fff; }
   .hs-root .class-card.selected .nm { color: #fff; }
   .hs-root .class-card.selected .rl { color: var(--c); }
@@ -147,7 +152,8 @@
     .hs-roster { flex-direction: column; gap: 3px; margin-top: 0; }
     .hs-root .class-card { grid-template-columns: 30px 1fr; justify-items: start; gap: 8px; padding: 6px 8px; border-left: 1px solid rgba(245,242,235,.12); border-bottom: 0; }
     .hs-root .class-card.selected { border-left-color: var(--c); background: linear-gradient(90deg, color-mix(in srgb, var(--c) 18%, transparent), transparent 88%); }
-    .hs-root .class-card .sg { width: 30px; height: 30px; } .hs-root .class-card .sg::before { inset: 4px; }
+    .hs-root .class-card .sg { width: 30px; height: 30px; } .hs-root .class-card .sg::before { inset: 2px; }
+    .hs-root .class-card .hs-crest { width: 24px; height: 24px; }
     .hs-root .class-card svg { width: 17px; height: 17px; }
     .hs-root .class-card .nm { font-size: 12px; letter-spacing: .08em; }
     .hs-root .class-card .rl { display: block; font-size: 9px; margin-top: 1px; letter-spacing: .08em; }

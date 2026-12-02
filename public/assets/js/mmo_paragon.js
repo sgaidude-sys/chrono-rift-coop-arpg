@@ -35,15 +35,15 @@
   #cr-journey .pg-bar .b { height: 8px; border-radius: 5px; background: rgba(255,255,255,.1); overflow: hidden; margin: 4px 0; }
   #cr-journey .pg-bar .b i { display: block; height: 100%; background: linear-gradient(90deg,#b48cff,#ffd56b); }
   #cr-journey .pg-pts { font: 800 13px 'Plus Jakarta Sans', Inter, sans-serif; color: #5be39b; }
-  #cr-journey .pg-row { display: flex; align-items: center; gap: 10px; padding: 9px 11px; border-radius: 11px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.1); margin-bottom: 6px; }
-  #cr-journey .pg-row .i { font-size: 18px; width: 26px; text-align: center; }
+  #cr-journey .pg-row { display: flex; align-items: center; gap: 10px; padding: 9px 11px; border-radius: 6px; background: rgba(255,255,255,.03); border: 1px solid rgba(212,175,55,.18); margin-bottom: 6px; }
+  #cr-journey .pg-row .i { font-size: 18px; width: 28px; text-align: center; }
   #cr-journey .pg-row .t { flex: 1; font-size: 12.5px; }
   #cr-journey .pg-row .t b { font-size: 13.5px; }
   #cr-journey .pg-row .t span { display: block; color: #a9a3b8; font-size: 11.5px; }
   #cr-journey .pg-row .n { font: 900 16px 'Plus Jakarta Sans', Inter, sans-serif; color: #ffd56b; min-width: 34px; text-align: right; }
-  #cr-journey .pg-add { width: 34px; height: 34px; border-radius: 50%; text-align: center; line-height: 34px; font: 900 18px Inter, sans-serif; color: #1a1406; background: linear-gradient(180deg,#ffe7a3,#ffd56b); }
-  #cr-journey .pg-add.off { background: rgba(255,255,255,.1); color: rgba(255,255,255,.3); pointer-events: none; }
-  #cr-journey .pg-lock { padding: 16px; border-radius: 12px; background: rgba(255,255,255,.04); border: 1px dashed rgba(255,213,107,.4); text-align: center; font-size: 13px; color: #cfc6e4; line-height: 1.5; }
+  #cr-journey .pg-add { width: 32px; height: 32px; border-radius: 6px; text-align: center; line-height: 32px; font: 900 18px Inter, sans-serif; color: #17120a; background: linear-gradient(180deg,#f6dc8c,#D4AF37); }
+  #cr-journey .pg-add.off { background: rgba(255,255,255,.08); color: rgba(255,255,255,.28); pointer-events: none; }
+  #cr-journey .pg-lock { padding: 16px; border-radius: 8px; background: rgba(255,255,255,.03); border: 1px dashed rgba(212,175,55,.35); text-align: center; font-size: 13px; color: #d8d4cc; line-height: 1.5; }
   `;
 
   function card(g, html, ms, tab) {
