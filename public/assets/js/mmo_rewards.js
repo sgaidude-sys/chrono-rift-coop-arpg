@@ -57,21 +57,21 @@
   .cr-bounty .b span:last-child { color: #ffd56b; font-variant-numeric: tabular-nums; }
   .cr-bounty .buf { color: #ff9a2e; font-size: 10.5px; }
   .cr-bounty .ses { color: rgba(233,228,216,.55); font-size: 10px; margin-top: 3px; }
-  .cr-rift-btn { all: unset; display: block; margin-top: 6px; padding: 5px 8px; border-radius: 8px; cursor: pointer; text-align: center;
-    background: linear-gradient(90deg, rgba(120,60,200,.35), rgba(60,140,255,.3)); border: 1px solid rgba(178,102,255,.6); color: #efe4ff; font: 800 11px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .5px; }
-  .cr-rift-btn:hover { filter: brightness(1.2); }
+  .cr-rift-btn { all: unset; display: block; margin-top: 6px; padding: 6px 10px; border-radius: 3px; cursor: pointer; text-align: center;
+    background: rgba(14,18,28,.9); border: 1px solid rgba(154,164,184,.25); border-left: 2px solid #c9a452; color: #f8e6a0; font: 800 11px 'Cinzel', serif; letter-spacing: .8px; }
+  .cr-rift-btn:hover { border-color: rgba(201,164,82,.65); filter: brightness(1.14); }
   .cr-rift-btn.off { opacity: .45; cursor: default; }
-  #rift-banner { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 44; display: none; pointer-events: none;
-    padding: 6px 16px; border-radius: 12px; background: rgba(16,10,32,.82); border: 1px solid rgba(178,102,255,.65); box-shadow: 0 0 22px rgba(178,102,255,.35);
-    color: #efe4ff; font: 800 12px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: 1.5px; text-align: center; }
+  #rift-banner { position: fixed; top: 68px; left: 50%; transform: translateX(-50%); z-index: 44; display: none; pointer-events: none;
+    padding: 7px 18px; border-radius: 3px; background: rgba(11,14,22,.94); border: 1px solid rgba(154,164,184,.25); border-top: 2px solid #c9a452; box-shadow: 0 0 0 1px rgba(4,5,9,.85), 0 10px 26px rgba(0,0,0,.55);
+    color: #f8e6a0; font: 800 12px 'Cinzel', serif; letter-spacing: 1.5px; text-align: center; }
   #rift-banner .t { font: 800 18px 'JetBrains Mono', monospace; color: #fff; }
   #rift-banner .t.low { color: #ff6a6a; }
   body.touch-ui #rift-banner { top: 8px; font-size: 10.5px; padding: 4px 10px; }
   body.touch-ui #rift-banner .t { font-size: 14px; }
   #cr-tal-nudge { position: fixed; right: 20px; bottom: 108px; z-index: 48; display: none; align-items: center; gap: 10px; pointer-events: auto; touch-action: manipulation;
-    padding: 9px 12px 9px 14px; border-radius: 999px; cursor: pointer; color: #F5F2EB; font: 700 12.5px 'Plus Jakarta Sans', Inter, sans-serif;
-    background: linear-gradient(180deg, rgba(24,20,38,.94), rgba(12,14,24,.94)); border: 1px solid rgba(255,213,107,.65);
-    box-shadow: 0 8px 26px rgba(0,0,0,.5), 0 0 22px rgba(255,213,107,.24); }
+    padding: 9px 12px 9px 14px; border-radius: 3px; cursor: pointer; color: #F5F2EB; font: 700 12.5px 'Plus Jakarta Sans', Inter, sans-serif;
+    background: rgba(11,14,22,.94); border: 1px solid rgba(154,164,184,.24); border-left: 2px solid #c9a452;
+    box-shadow: 0 0 0 1px rgba(4,5,9,.85), 0 10px 28px rgba(0,0,0,.58); }
   #cr-tal-nudge.on { display: inline-flex; animation: crTalNudge 1.8s ease-in-out infinite; }
   @keyframes crTalNudge { 0%,100% { box-shadow: 0 8px 26px rgba(0,0,0,.5), 0 0 14px rgba(255,213,107,.22); } 50% { box-shadow: 0 8px 26px rgba(0,0,0,.5), 0 0 28px rgba(255,213,107,.55); } }
   #cr-tal-nudge b { color: #ffd56b; }

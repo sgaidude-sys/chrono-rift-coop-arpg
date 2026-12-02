@@ -77,20 +77,30 @@
   };
 
   const css = `
-  #gacha-modal .modal-box { max-width: 760px; width: min(96vw, 760px); padding: 20px 22px; border-radius: 10px !important;
-    background: linear-gradient(180deg, rgba(16,20,30,.96), rgba(9,11,18,.98)) !important; border: 1px solid rgba(212,175,55,.42) !important;
-    box-shadow: 0 24px 60px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.05) !important; }
+  #gacha-modal .modal-box { max-width: 760px; width: min(96vw, 760px); padding: 20px 22px; border-radius: 3px !important;
+    background:
+      linear-gradient(90deg, rgba(201,164,82,.72) 0 0) top left / 14px 1px no-repeat,
+      linear-gradient(180deg, rgba(201,164,82,.72) 0 0) top left / 1px 14px no-repeat,
+      linear-gradient(270deg, rgba(201,164,82,.72) 0 0) top right / 14px 1px no-repeat,
+      linear-gradient(180deg, rgba(201,164,82,.72) 0 0) top right / 1px 14px no-repeat,
+      linear-gradient(90deg, rgba(201,164,82,.72) 0 0) bottom left / 14px 1px no-repeat,
+      linear-gradient(0deg, rgba(201,164,82,.72) 0 0) bottom left / 1px 14px no-repeat,
+      linear-gradient(270deg, rgba(201,164,82,.72) 0 0) bottom right / 14px 1px no-repeat,
+      linear-gradient(0deg, rgba(201,164,82,.72) 0 0) bottom right / 1px 14px no-repeat,
+      linear-gradient(180deg, rgba(16,20,30,.98), rgba(9,11,18,.99)) !important;
+    border: 1px solid rgba(154,164,184,.22) !important;
+    box-shadow: 0 0 0 1px rgba(4,5,9,.95), 0 0 0 2px rgba(201,164,82,.14), 0 28px 72px rgba(0,0,0,.78), inset 0 1px 0 rgba(255,248,232,.09), inset 0 0 0 1px rgba(0,0,0,.65) !important; }
   #gacha-modal h2 { font: 900 19px 'Cinzel', serif; letter-spacing: 3px; margin: 0; color: #F5F2EB; display: flex; align-items: center; gap: 10px; }
-  #gacha-modal .gc-hd-ic { width: 28px; height: 28px; border-radius: 6px; border: 1px solid rgba(212,175,55,.5); object-fit: cover; }
+  #gacha-modal .gc-hd-ic { width: 28px; height: 28px; border-radius: 3px; border: 1px solid rgba(255,255,255,.16); object-fit: cover; }
   #gacha-modal .gc-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
   #gacha-modal .gc-cur { display: flex; gap: 10px; font: 700 12.5px 'Plus Jakarta Sans', Inter, sans-serif; color: #F5F2EB; }
-  #gacha-modal .gc-cur > span { background: rgba(255,255,255,.04); border: 1px solid rgba(212,175,55,.3); border-radius: 4px; padding: 4px 10px; display: inline-flex; align-items: center; gap: 6px; }
-  #gacha-modal .gc-cur-ic { width: 16px; height: 16px; border-radius: 4px; object-fit: cover; border: 1px solid rgba(212,175,55,.4); }
-  #gacha-modal .gc-tabs { display: flex; gap: 4px; margin-bottom: 12px; border-bottom: 1px solid rgba(212,175,55,.22); }
+  #gacha-modal .gc-cur > span { background: rgba(8,11,18,.78); border: 1px solid rgba(255,255,255,.1); border-radius: 3px; padding: 4px 10px; display: inline-flex; align-items: center; gap: 6px; }
+  #gacha-modal .gc-cur-ic { width: 16px; height: 16px; border-radius: 3px; object-fit: cover; border: 1px solid rgba(255,255,255,.18); }
+  #gacha-modal .gc-tabs { display: flex; gap: 4px; margin-bottom: 12px; border-bottom: 1px solid rgba(255,255,255,.09); }
   #gacha-modal .gc-tabs button, #gacha-modal .gc-btn { all: unset; cursor: pointer; padding: 8px 14px; border-bottom: 2px solid transparent; font: 700 12px 'Cinzel', serif; letter-spacing: .08em; color: rgba(245,242,235,.55); transition: color .18s, border-color .18s; }
   #gacha-modal .gc-tabs button:hover { color: #F5F2EB; }
-  #gacha-modal .gc-tabs button.on { border-bottom-color: #D4AF37; color: #f6dc8f; }
-  #gacha-modal .gc-banner { border-radius: 8px; padding: 14px 16px; border: 1px solid rgba(212,175,55,.42); background: linear-gradient(120deg, rgba(212,175,55,.11), rgba(14,17,24,.92)); position: relative; overflow: hidden; }
+  #gacha-modal .gc-tabs button.on { border-bottom-color: #c9a452; color: #f6dc8f; }
+  #gacha-modal .gc-banner { border-radius: 3px; padding: 14px 16px; border: 1px solid rgba(255,255,255,.09); border-left: 2px solid #c9a452; background: linear-gradient(120deg, rgba(201,164,82,.08), rgba(10,13,20,.94)); position: relative; overflow: hidden; }
   #gacha-modal .gc-banner::after { content: ''; position: absolute; inset: -40% auto -40% -30%; width: 30%; background: linear-gradient(100deg, transparent, rgba(255,240,190,.12), transparent); transform: rotate(12deg); animation: gcSweep 4s ease-in-out infinite; }
   @keyframes gcSweep { 0% { left: -30%; } 60%, 100% { left: 130%; } }
   #gacha-modal .gc-banner .t { font: 800 10px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: 2.5px; color: #D4AF37; }

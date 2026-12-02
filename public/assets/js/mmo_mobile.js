@@ -105,7 +105,7 @@
   body.touch-ui #inventory-modal .inv-panel { padding: 8px !important; gap: 6px !important; }
   body.touch-ui #inv-hero-summary { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 10px; font-size: 11px; }
   body.touch-ui #inv-hero-summary .inv-stat-row { font-size: 10.5px !important; padding: 2px 4px !important; gap: 4px; background: rgba(255,255,255,.03); border-radius: 6px; }
-  body.touch-ui .mmo-equip-grid { grid-template-columns: repeat(2, 1fr); gap: 5px; }
+  body.touch-ui .mmo-equip-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
   body.touch-ui .mmo-eq { min-height: 42px !important; padding: 4px 6px !important; }
   body.touch-ui .mmo-eq-name { font-size: 10.5px !important; }
   body.touch-ui .mmo-eq-stat { font-size: 9.5px !important; }
@@ -115,7 +115,7 @@
   @media (max-height: 520px) and (min-width: 560px) {
     body.touch-ui #inventory-modal .inv-layout { display: grid !important; grid-template-columns: 44% 56% !important; gap: 8px !important; }
     body.touch-ui #inventory-modal .inv-panel { max-height: calc(92vh - 70px); overflow-y: auto; }
-    body.touch-ui .mmo-equip-grid { grid-template-columns: repeat(3, 1fr) !important; }
+    body.touch-ui .mmo-equip-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
   }
   /* landscape phones: shrink the cluster and the cards so center gameplay stays wide open */
   @media (max-height: 500px) {

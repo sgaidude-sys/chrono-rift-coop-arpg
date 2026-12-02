@@ -43,10 +43,11 @@
   const stop = (el) => ['pointerdown', 'touchstart', 'mousedown'].forEach((ev) => el.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }));
 
   const CSS = `
-  #cr-chest { position: fixed; z-index: 15; display: none; align-items: center; gap: 6px; cursor: pointer; user-select: none; -webkit-user-select: none;
-    left: 330px; top: calc(12px + env(safe-area-inset-top)); padding: 5px 11px 5px 7px; border-radius: 999px; touch-action: manipulation;
+  #cr-chest { position: fixed; z-index: 15; display: none; align-items: center; gap: 7px; cursor: pointer; user-select: none; -webkit-user-select: none;
+    left: 196px; top: calc(96px + env(safe-area-inset-top)); padding: 6px 12px 6px 8px; border-radius: 3px; touch-action: manipulation;
     color: #F5F2EB; font: 800 12px/1 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .02em;
-    background: rgba(14,17,23,.78); border: 1px solid rgba(212,175,55,.5); box-shadow: 0 3px 12px rgba(0,0,0,.4); }
+    background: rgba(11,14,22,.9); border: 1px solid rgba(255,255,255,.11); border-left: 2px solid #c9a452;
+    box-shadow: 0 0 0 1px rgba(4,5,9,.75), 0 6px 18px rgba(0,0,0,.5); }
   #cr-chest.on { display: inline-flex; }
   #cr-chest .ic { font-size: 18px; line-height: 1; display: inline-flex; }
   #cr-chest .ic .cri { width: 20px; height: 20px; }
@@ -54,11 +55,11 @@
   #cr-chest .sm { font: 700 9px/1 'Plus Jakarta Sans', Inter, sans-serif; color: #cbbf9f; letter-spacing: .08em; text-transform: uppercase; }
   #cr-chest .bar { height: 3px; border-radius: 2px; background: rgba(255,255,255,.14); overflow: hidden; }
   #cr-chest .bar i { display: block; height: 100%; background: linear-gradient(90deg,#ffd56b,#ffb02e); width: 0; }
-  #cr-chest.ready { border-color: #ffd56b; background: linear-gradient(180deg, rgba(70,50,10,.92), rgba(30,22,6,.92)); animation: crChestPulse 1s ease-in-out infinite; }
+  #cr-chest.ready { border-color: rgba(201,164,82,.8); background: linear-gradient(180deg, rgba(48,36,12,.95), rgba(18,14,6,.97)); animation: crChestPulse 1s ease-in-out infinite; }
   #cr-chest.ready .sm { color: #ffe7a3; }
-  #cr-chest.epic:not(.ready) { border-color: rgba(192,123,255,.75); }
-  #cr-chest.epic .sm { color: #d9b8ff; }
-  @keyframes crChestPulse { 0%,100% { transform: scale(1); box-shadow: 0 0 10px rgba(255,213,107,.4); } 50% { transform: scale(1.08); box-shadow: 0 0 26px rgba(255,213,107,.85); } }
+  #cr-chest.epic:not(.ready) { border-left-color: #f3d98a; }
+  #cr-chest.epic .sm { color: #f3d98a; }
+  @keyframes crChestPulse { 0%,100% { transform: scale(1); box-shadow: 0 0 0 1px rgba(4,5,9,.85), 0 0 10px rgba(255,213,107,.35); } 50% { transform: scale(1.05); box-shadow: 0 0 0 1px rgba(4,5,9,.85), 0 0 22px rgba(255,213,107,.75); } }
   body.touch-ui #cr-chest { left: auto; right: calc(8px + env(safe-area-inset-right)); top: calc(110px + env(safe-area-inset-top)); }
   body.cr-prologue #cr-chest, body.cr-lyra-call #cr-chest, body.cr-acct-on #cr-chest, body.cr-title-on #cr-chest, body.hs-open #cr-chest, body.epic-cine #cr-chest, body.menu-open #cr-chest { display: none !important; }
 
@@ -80,17 +81,27 @@
   #skill-bar .skill-slot.cr-unlock { animation: crSkUnlock 1.1s ease-in-out 4; }
   @keyframes crSkUnlock { 50% { box-shadow: 0 0 0 3px #ffd56b, 0 0 30px rgba(255,213,107,.9); transform: scale(1.12); } }
 
-  .cr-eng-card { position: fixed; left: 50%; top: calc(26% + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 48; text-align: center; padding: 14px 20px 16px; border-radius: 16px;
-    background: linear-gradient(180deg, rgba(40,28,8,.95), rgba(16,14,22,.95)); border: 2px solid #ffd56b; box-shadow: 0 10px 34px rgba(0,0,0,.55), 0 0 30px rgba(255,200,90,.35);
-    color: #F5F2EB; width: min(86vw, 340px); animation: crEngIn .4s ease; font-family: 'Plus Jakarta Sans', Inter, sans-serif; }
-  .cr-eng-card .k { font: 800 10.5px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .3em; color: #ffd56b; }
+  .cr-eng-card { position: fixed; left: 50%; top: calc(26% + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 48; text-align: center; padding: 16px 22px 18px; border-radius: 3px;
+    background:
+      linear-gradient(90deg, rgba(201,164,82,.72) 0 0) top left / 14px 1px no-repeat,
+      linear-gradient(180deg, rgba(201,164,82,.72) 0 0) top left / 1px 14px no-repeat,
+      linear-gradient(270deg, rgba(201,164,82,.72) 0 0) top right / 14px 1px no-repeat,
+      linear-gradient(180deg, rgba(201,164,82,.72) 0 0) top right / 1px 14px no-repeat,
+      linear-gradient(90deg, rgba(201,164,82,.72) 0 0) bottom left / 14px 1px no-repeat,
+      linear-gradient(0deg, rgba(201,164,82,.72) 0 0) bottom left / 1px 14px no-repeat,
+      linear-gradient(270deg, rgba(201,164,82,.72) 0 0) bottom right / 14px 1px no-repeat,
+      linear-gradient(0deg, rgba(201,164,82,.72) 0 0) bottom right / 1px 14px no-repeat,
+      linear-gradient(168deg, rgba(19,23,34,.98), rgba(10,12,18,.99));
+    border: 1px solid rgba(154,164,184,.24); box-shadow: 0 0 0 1px rgba(4,5,9,.95), 0 18px 48px rgba(0,0,0,.72), inset 0 1px 0 rgba(255,248,232,.09);
+    color: #F5F2EB; width: min(86vw, 350px); animation: crEngIn .4s ease; font-family: 'Plus Jakarta Sans', Inter, sans-serif; }
+  .cr-eng-card .k { font: 800 10px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .3em; color: #D4AF37; }
   .cr-eng-card .h { font: 900 21px 'Cinzel', serif; letter-spacing: .06em; color: #ffe7a3; margin: 4px 0 2px; }
   .cr-eng-card .big { font-size: 34px; line-height: 1.2; }
   .cr-eng-card .big .cri { width: 40px; height: 40px; }
   .cr-eng-card .s { font: 600 12.5px/1.4 'Plus Jakarta Sans', Inter, sans-serif; color: #e8dcc0; margin-top: 4px; }
   .cr-eng-card .nx { font: 700 11px 'Plus Jakarta Sans', Inter, sans-serif; color: #7fe3ff; margin-top: 8px; }
-  .cr-eng-card button { all: unset; cursor: pointer; display: inline-block; margin-top: 12px; padding: 9px 20px; border-radius: 999px; background: linear-gradient(180deg,#ffe7a3,#ffd56b);
-    color: #1a1406; font: 900 12.5px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .06em; }
+  .cr-eng-card button { all: unset; cursor: pointer; display: inline-block; margin-top: 12px; padding: 9px 22px; border-radius: 3px; background: linear-gradient(180deg,#ffe7a3,#D4AF37);
+    border: 1px solid rgba(246,220,140,.7); color: #1a1406; font: 900 12.5px 'Cinzel', serif; letter-spacing: .08em; box-shadow: 0 4px 14px rgba(212,175,55,.28); }
   @keyframes crEngIn { from { opacity: 0; transform: translate(-50%, 12px) scale(.94); } }
   `;
 

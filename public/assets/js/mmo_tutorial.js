@@ -36,9 +36,10 @@
   ];
 
   const CSS = `
-  #tut-pill { position: relative; width: 280px; padding: 10px 14px 11px; border-radius: 14px; pointer-events: auto; color: #F5F2EB;
-    background: linear-gradient(180deg, rgba(14,17,23,.62), rgba(14,17,23,.48)); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
-    border: 1px solid rgba(212,175,55,.35); box-shadow: 0 10px 28px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.06);
+  #tut-pill { position: relative; width: 280px; margin-bottom: 4px; padding: 10px 14px 11px; border-radius: 3px; pointer-events: auto; color: #F5F2EB;
+    background: rgba(11,14,22,.88); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+    border: 1px solid rgba(255,255,255,.09); border-left: 2px solid rgba(201,164,82,.72);
+    box-shadow: 0 0 0 1px rgba(4,5,9,.72), 0 12px 28px rgba(0,0,0,.5);
     font-family: 'Plus Jakarta Sans', Inter, sans-serif; animation: tutIn .32s cubic-bezier(.2,.7,.2,1); }
   #tut-pill.out { animation: tutOut .3s ease-in forwards; }
   @keyframes tutIn { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }

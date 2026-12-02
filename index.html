@@ -855,23 +855,24 @@
     }
 
     .cta-btn {
-      background: linear-gradient(135deg, #e0ac3f, #9c6514);
-      border: 1px solid var(--gold-bright);
-      color: #fff;
+      background: linear-gradient(180deg, #f3d277 0%, #c89428 58%, #8f6314 100%);
+      border: 1px solid rgba(246, 220, 140, 0.72);
+      color: #161006;
       font-family: 'Cinzel', serif;
       font-weight: 900;
-      font-size: 15px;
-      letter-spacing: 1px;
+      font-size: 14.5px;
+      letter-spacing: 1.4px;
+      text-transform: uppercase;
       padding: 12px 26px;
-      border-radius: 8px;
+      border-radius: 3px;
       cursor: pointer;
-      box-shadow: 0 6px 20px rgba(224, 172, 63, 0.4);
+      box-shadow: 0 0 0 1px rgba(4, 5, 9, 0.9), 0 6px 20px rgba(212, 175, 55, 0.28), inset 0 1px 0 rgba(255, 250, 230, 0.45);
       transition: all 0.15s ease;
     }
     .cta-btn:hover {
       transform: translateY(-2px);
-      box-shadow: 0 10px 26px rgba(224, 172, 63, 0.65);
-      filter: brightness(1.1);
+      box-shadow: 0 0 0 1px rgba(4, 5, 9, 0.9), 0 10px 26px rgba(212, 175, 55, 0.48), inset 0 1px 0 rgba(255, 250, 230, 0.55);
+      filter: brightness(1.08);
     }
 
     .forge-grid {
@@ -881,15 +882,14 @@
       margin-top: 12px;
     }
     .weapon-card {
-      background:
-        radial-gradient(circle at 15% 0%, rgba(243, 200, 107, 0.08), transparent 60%),
-        linear-gradient(160deg, rgba(18, 22, 38, 0.94), rgba(10, 13, 24, 0.97));
-      border: 1px solid rgba(212, 175, 95, 0.28);
-      border-radius: 8px;
+      background: rgba(8, 11, 18, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 3px;
       padding: 11px;
       display: flex;
       flex-direction: column;
       gap: 6px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
     }
     .weapon-card.equipped {
       border-color: var(--emerald);
@@ -904,21 +904,25 @@
     .modal-hero-banner .mini-btn { white-space: nowrap; flex: none; }
     .inv-layout {
       display: grid;
-      grid-template-columns: 350px 1fr;
+      grid-template-columns: minmax(340px, 410px) minmax(0, 1fr);
+      align-items: start;
       gap: 16px;
       margin-top: 12px;
     }
-    @media (max-width: 760px) {
-      .inv-layout { grid-template-columns: 1fr; }
+    @media (max-width: 880px) {
+      .inv-layout { grid-template-columns: minmax(0, 1fr); }
     }
     .inv-panel {
-      background: rgba(12, 16, 30, 0.85);
-      border: 1px solid rgba(243, 200, 107, 0.35);
-      border-radius: 10px;
+      min-width: 0;
+      overflow: hidden;
+      background: rgba(8, 11, 18, 0.76);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 3px;
       padding: 13px;
       display: flex;
       flex-direction: column;
       gap: 10px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
     }
     .inv-stat-row {
       display: flex;
@@ -928,19 +932,19 @@
       border-bottom: 1px solid rgba(255, 255, 255, 0.06);
     }
     .inv-slot-card {
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(56, 232, 255, 0.3);
-      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 3px;
       padding: 9px 11px;
       display: flex;
       flex-direction: column;
       gap: 3px;
     }
     .npc-dialogue-box {
-      background: rgba(8, 12, 24, 0.88);
-      border: 1px solid rgba(243, 200, 107, 0.42);
-      border-left: 4px solid var(--gold);
-      border-radius: 10px;
+      background: rgba(8, 11, 18, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-left: 2px solid #c9a452;
+      border-radius: 3px;
       padding: 14px 16px;
       font-size: 13.5px;
       line-height: 1.55;
@@ -954,18 +958,19 @@
       margin-bottom: 14px;
     }
     .npc-service-card {
-      background: rgba(18, 24, 42, 0.88);
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      border-radius: 10px;
+      background: rgba(8, 11, 18, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 3px;
       padding: 12px;
       display: flex;
       flex-direction: column;
       gap: 8px;
     }
     .npc-quest-card {
-      background: linear-gradient(135deg, rgba(32, 24, 14, 0.9), rgba(14, 18, 34, 0.92));
-      border: 1px solid var(--gold);
-      border-radius: 10px;
+      background: rgba(8, 11, 18, 0.8);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-left: 2px solid #c9a452;
+      border-radius: 3px;
       padding: 13px 15px;
       display: flex;
       justify-content: space-between;
@@ -993,15 +998,16 @@
       pointer-events: none;
     }
     .loot-toast {
-      background: linear-gradient(135deg, rgba(16, 22, 40, 0.96), rgba(32, 20, 48, 0.96));
-      border: 1.5px solid var(--gold);
-      border-radius: 10px;
+      background: rgba(12, 15, 22, 0.96);
+      border: 1px solid rgba(154, 164, 184, 0.24);
+      border-left: 2px solid #c9a452;
+      border-radius: 3px;
       padding: 8px 16px;
       font-family: 'Cinzel', serif;
       font-size: 13px;
       font-weight: 700;
       color: var(--gold-bright);
-      box-shadow: 0 8px 26px rgba(0, 0, 0, 0.7), 0 0 18px rgba(243, 200, 107, 0.3);
+      box-shadow: 0 0 0 1px rgba(4, 5, 9, 0.9), 0 10px 28px rgba(0, 0, 0, 0.72);
       animation: toastInOut 3.2s ease forwards;
       display: flex;
       align-items: center;
@@ -1638,7 +1644,7 @@
 
   <!-- MODAL 5: HERO INVENTORY & LOOT BAG -->
   <div id="inventory-modal" class="modal-backdrop">
-    <div class="modal-box" style="max-width: 960px;">
+    <div class="modal-box" style="max-width: 1080px; width: min(95vw, 1080px);">
       <div class="modal-hero-banner">
         <div>
           <div class="modal-title">HERO INVENTORY &amp; LOOT BAG</div>
@@ -1651,7 +1657,7 @@
           <div style="font-family:'Cinzel', serif; font-weight:900; font-size:14px; color:var(--gold-bright);">HERO SUMMARY</div>
           <div id="inv-hero-summary"></div>
           <div style="font-family:'Cinzel', serif; font-weight:900; font-size:13px; color:var(--cyan); margin-top:6px;">EQUIPPED GEAR SLOTS</div>
-          <div id="inv-equipped-slots" style="display:flex; flex-direction:column; gap:8px;"></div>
+          <div id="inv-equipped-slots" style="display:flex; flex-direction:column; gap:8px; min-width:0;"></div>
         </div>
         <div class="inv-panel">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
@@ -10064,11 +10070,11 @@
   <script src="public/assets/js/mmo_icons.js?v=2"></script>
   <script src="public/assets/js/mmo_data.js?v=16"></script>
   <script src="public/assets/js/world_core.js?v=22"></script>
-  <script src="public/assets/js/mmo_world.js?v=28"></script>
-  <script src="public/assets/js/mmo_rpg.js?v=15"></script>
+  <script src="public/assets/js/mmo_world.js?v=29"></script>
+  <script src="public/assets/js/mmo_rpg.js?v=16"></script>
   <script src="public/assets/js/mmo_audio.js?v=14"></script>
   <script src="public/assets/js/mmo_vfx.js?v=12"></script>
-  <script src="public/assets/js/mmo_mobile.js?v=17"></script>
+  <script src="public/assets/js/mmo_mobile.js?v=18"></script>
   <script src="public/assets/js/mmo_sky.js?v=15"></script>
   <script src="public/assets/js/mmo_terrain.js?v=18"></script>
   <script src="public/assets/js/mmo_foliage.js?v=26"></script>
@@ -10084,13 +10090,13 @@
   <script src="public/assets/js/mmo_hud.js?v=5"></script>
   <script src="public/assets/js/mmo_combat.js?v=7"></script>
   <script src="public/assets/js/mmo_skillvfx.js?v=2"></script>
-  <script src="public/assets/js/mmo_talents.js?v=5"></script>
-  <script src="public/assets/js/mmo_ui.js?v=9"></script>
-  <script src="public/assets/js/mmo_tutorial.js?v=3"></script>
+  <script src="public/assets/js/mmo_talents.js?v=6"></script>
+  <script src="public/assets/js/mmo_ui.js?v=11"></script>
+  <script src="public/assets/js/mmo_tutorial.js?v=4"></script>
   <script src="public/assets/js/mmo_social.js?v=2"></script>
   <script src="public/assets/js/mmo_epic.js?v=3"></script>
   <script src="public/assets/js/mmo_travel.js?v=8"></script>
-  <script src="public/assets/js/mmo_party.js?v=1"></script>
+  <script src="public/assets/js/mmo_party.js?v=2"></script>
   <script src="public/assets/js/mmo_envmodels.js?v=7"></script>
   <script src="public/assets/js/mmo_bossmodels.js?v=3"></script>
   <script src="public/assets/js/mmo_sfx.js?v=2"></script>
@@ -10099,7 +10105,7 @@
   <script src="public/assets/js/mmo_cc.js?v=3"></script>
   <script src="public/assets/js/mmo_style.js?v=3"></script>
   <script src="public/assets/js/mmo_flow.js?v=1"></script>
-  <script src="public/assets/js/mmo_moves.js?v=4"></script>
+  <script src="public/assets/js/mmo_moves.js?v=5"></script>
   <script src="public/assets/js/mmo_kits.js?v=1"></script>
   <script src="public/assets/js/mmo_overdrive.js?v=1"></script>
   <script src="public/assets/js/mmo_feel.js?v=2"></script>
@@ -10109,24 +10115,25 @@
   <script src="public/assets/js/mmo_teach.js?v=6"></script>
   <script src="public/assets/js/mmo_foes.js?v=1"></script>
   <script src="public/assets/js/mmo_legend.js?v=2"></script>
-  <script src="public/assets/js/mmo_rewards.js?v=9"></script>
+  <script src="public/assets/js/mmo_rewards.js?v=10"></script>
   <script src="public/assets/js/mmo_flair.js?v=10"></script>
-  <script src="public/assets/js/mmo_gacha.js?v=5"></script>
+  <script src="public/assets/js/mmo_gacha.js?v=6"></script>
   <script src="public/assets/js/mmo_inkcine.js?v=6"></script>
   <script src="public/assets/js/mmo_account.js?v=5"></script>
   <script src="public/assets/js/mmo_heroselect.js?v=6"></script>
   <script src="public/assets/js/mmo_offline.js?v=2"></script>
-  <script src="public/assets/js/mmo_daily.js?v=2"></script>
-  <script src="public/assets/js/mmo_prologue.js?v=22"></script>
-  <script src="public/assets/js/mmo_friends.js?v=11"></script>
-  <script src="public/assets/js/mmo_engage.js?v=2"></script>
-  <script src="public/assets/js/mmo_sets.js?v=3"></script>
+  <script src="public/assets/js/mmo_daily.js?v=3"></script>
+  <script src="public/assets/js/mmo_prologue.js?v=23"></script>
+  <script src="public/assets/js/mmo_friends.js?v=12"></script>
+  <script src="public/assets/js/mmo_engage.js?v=3"></script>
+  <script src="public/assets/js/mmo_sets.js?v=4"></script>
   <script src="public/assets/js/mmo_paragon.js?v=2"></script>
   <script src="public/assets/js/mmo_wander.js?v=2"></script>
-  <script src="public/assets/js/mmo_fame.js?v=10"></script>
+  <script src="public/assets/js/mmo_fame.js?v=11"></script>
   <script src="public/assets/js/mmo_ascend.js?v=2"></script>
   <script src="public/assets/js/mmo_bossfx.js?v=11"></script>
   <script src="public/assets/js/mmo_giants.js?v=10"></script>
+  <script src="public/assets/js/mmo_mobfx.js?v=1"></script>
   <script src="public/assets/js/mmo_bossopen.js?v=10"></script>
   <script src="public/assets/js/mmo_return.js?v=1"></script>
   <script src="public/assets/js/mmo_track.js?v=11"></script>

@@ -1204,40 +1204,40 @@
         .mmo-trk-t { font-size: 11.5px; font-weight: 700; color: var(--gold-bright); }
         .mmo-trk.ready .mmo-trk-t { color: #2ee68a; }
         .mmo-trk-p { font-size: 10.5px; color: #9ef0ff; padding-left: 10px; }
-        .mmo-quest-card { border: 1px solid rgba(243,200,107,0.35); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; background: rgba(0,0,0,0.28); }
-        .mmo-quest-card.ready { border-color: rgba(46,230,138,0.7); box-shadow: 0 0 14px rgba(46,230,138,0.15); }
+        .mmo-quest-card { border: 1px solid rgba(255,255,255,0.09); border-left: 2px solid #c9a452; border-radius: 3px; padding: 11px 13px; margin-bottom: 9px; background: rgba(8,11,18,0.78); box-shadow: inset 0 1px 0 rgba(255,255,255,0.04); }
+        .mmo-quest-card.ready { border-color: rgba(46,230,138,0.65); box-shadow: 0 0 14px rgba(46,230,138,0.14); }
         .mmo-quest-sec { font-family: 'Cinzel', serif; font-weight: 900; font-size: 12px; color: var(--cyan); margin: 12px 0 6px; letter-spacing: 1px; text-transform: uppercase; }
-        .mmo-equip-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; }
-        .mmo-eq { border: 1px solid rgba(212,175,55,0.22); border-radius: 6px; padding: 7px 8px; background: rgba(14,17,24,0.72); cursor: default; min-height: 54px; transition: border-color .15s; }
-        .mmo-eq:hover:not(.empty) { border-color: rgba(212,175,55,0.6); }
+        .mmo-equip-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; width: 100%; min-width: 0; }
+        .mmo-eq { min-width: 0; overflow: hidden; border: 1px solid rgba(255,255,255,0.09); border-radius: 3px; padding: 7px 8px; background: rgba(12,15,22,0.82); cursor: default; min-height: 54px; transition: border-color .15s; box-shadow: inset 0 1px 0 rgba(255,255,255,0.04); }
+        .mmo-eq:hover:not(.empty) { border-color: rgba(201,164,82,0.62); }
         .mmo-eq.empty { opacity: 0.5; }
-        .mmo-eq-row { display: flex; align-items: center; gap: 8px; }
-        .mmo-eq-meta { flex: 1; min-width: 0; }
-        .mmo-item-ic { width: 38px; height: 38px; border-radius: 6px; overflow: hidden; border: 1px solid rgba(212,175,55,0.4); background: #0b0e17; flex: none; display: grid; place-items: center; }
+        .mmo-eq-row { display: flex; align-items: center; gap: 8px; min-width: 0; width: 100%; }
+        .mmo-eq-meta { flex: 1 1 0; min-width: 0; overflow: hidden; }
+        .mmo-item-ic { width: 38px; height: 38px; border-radius: 3px; overflow: hidden; border: 1px solid rgba(255,255,255,0.16); background: #090c14; flex: none; display: grid; place-items: center; }
         .mmo-item-ic.lg { width: 46px; height: 46px; }
         .mmo-item-ic.empty { opacity: 0.38; filter: grayscale(0.85); }
         .mmo-item-ic img { width: 100%; height: 100%; object-fit: cover; display: block; }
-        .mmo-eq-slot { font-size: 9px; color: #D4AF37; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; }
+        .mmo-eq-slot { font-size: 9px; color: #c9a452; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .mmo-eq-name { font-size: 11px; font-weight: 700; line-height: 1.2; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .mmo-eq-stat { font-size: 9.5px; color: var(--text-muted); margin-top: 2px; }
-        #inv-backpack-grid { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)) !important; }
-        .mmo-bag-item { border: 1px solid rgba(212,175,55,0.24); border-radius: 6px; padding: 8px; background: rgba(14,17,24,0.75); display: flex; flex-direction: column; gap: 4px; }
+        .mmo-eq-stat { font-size: 9.5px; color: var(--text-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        #inv-backpack-grid { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)) !important; min-width: 0; }
+        .mmo-bag-item { min-width: 0; overflow: hidden; border: 1px solid rgba(255,255,255,0.1); border-radius: 3px; padding: 8px; background: rgba(12,15,22,0.82); display: flex; flex-direction: column; gap: 4px; box-shadow: inset 0 1px 0 rgba(255,255,255,0.04); }
         .mmo-bag-item.unusable { opacity: 0.55; }
         .inv-cat-bar { grid-column: 1/-1; display: flex; gap: 5px; flex-wrap: wrap; }
-        .inv-cat { font: 600 11.5px 'Plus Jakarta Sans', Inter, sans-serif; color: rgba(245,242,235,0.75); background: rgba(255,255,255,0.03); border: 1px solid rgba(212,175,55,0.22); border-radius: 4px; padding: 5px 10px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+        .inv-cat { font: 600 11.5px 'Plus Jakarta Sans', Inter, sans-serif; color: rgba(245,242,235,0.75); background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.1); border-radius: 3px; padding: 5px 10px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
         .inv-cat b { margin-left: 2px; color: var(--text-muted); font-weight: 700; }
-        .inv-cat:hover { border-color: rgba(212,175,55,0.6); color: #F5F2EB; }
-        .inv-cat.on { background: rgba(212,175,55,0.16); border-color: #D4AF37; color: #f6dc8f; }
+        .inv-cat:hover { border-color: rgba(201,164,82,0.55); color: #F5F2EB; }
+        .inv-cat.on { background: rgba(201,164,82,0.14); border-color: rgba(201,164,82,0.7); color: #f6dc8f; }
         .inv-cat.on b { color: #f6dc8f; }
         .inv-tools { grid-column: 1/-1; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 2px 0 6px; }
         .inv-fill { flex: 1 1 90px; min-width: 70px; height: 6px; border-radius: 3px; background: rgba(255,255,255,0.1); overflow: hidden; }
         .inv-fill i { display: block; height: 100%; }
         .inv-sort { font-size: 11px; color: var(--text-muted); display: flex; align-items: center; gap: 4px; }
-        .inv-sort select { background: rgba(0,0,0,0.45); color: #e8eefc; border: 1px solid rgba(255,255,255,0.2); border-radius: 6px; font-size: 11px; padding: 3px 4px; }
+        .inv-sort select { background: rgba(0,0,0,0.45); color: #e8eefc; border: 1px solid rgba(255,255,255,0.14); border-radius: 3px; font-size: 11px; padding: 3px 4px; }
         .mmo-bag-item button:disabled { opacity: 0.4; cursor: not-allowed; }
         .mmo-up { color: #2ee68a; font-weight: 900; font-size: 14px; text-shadow: 0 0 6px rgba(46,230,138,0.7); }
-        #mmo-item-tip { position: fixed; z-index: 220; display: none; max-width: 290px; background: rgba(8,10,20,0.97); border: 1px solid rgba(243,200,107,0.6); border-radius: 10px; padding: 10px 12px; font-size: 12px; color: var(--text-main); line-height: 1.5; pointer-events: none; box-shadow: 0 10px 30px rgba(0,0,0,0.7); }
-        @media (max-width: 640px) { .mmo-equip-grid { grid-template-columns: repeat(2, 1fr); } }
+        #mmo-item-tip { position: fixed; z-index: 220; display: none; max-width: 290px; background: rgba(10,13,20,0.98); border: 1px solid rgba(154,164,184,0.28); border-top: 2px solid #c9a452; border-radius: 3px; padding: 10px 12px; font-size: 12px; color: var(--text-main); line-height: 1.5; pointer-events: none; box-shadow: 0 0 0 1px rgba(4,5,9,0.9), 0 14px 36px rgba(0,0,0,0.78); }
+        @media (max-width: 640px) { .mmo-equip-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
       `;
       document.head.appendChild(css);
       const xp = document.createElement('div');

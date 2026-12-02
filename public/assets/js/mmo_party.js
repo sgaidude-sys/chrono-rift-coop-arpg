@@ -19,17 +19,21 @@
 (function () {
   'use strict';
   const MAX = 4;
+  const PTY_ASSET = (typeof ASSET_ROOT !== 'undefined' ? ASSET_ROOT : 'assets/') + 'icons/';
   const CLS = { vanguard: ['V', '#f3c86b'], ranger: ['R', '#2ee68a'], arcanist: ['A', '#b266ff'], berserker: ['B', '#ff3b5c'] };
+  const ptyKey = (c) => (CLS[c] ? c : 'vanguard');
   const ICON = '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.4 3-5.2 6-5.2s5.4 1.8 6 5.2"/><circle cx="17" cy="9" r="2.5"/><path d="M15.5 13.9c2.5.1 4.6 1.7 5.1 4.6"/></svg>';
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   const CSS = `
   #party-frames { position: fixed; right: 18px; top: 74px; z-index: 12; display: flex; flex-direction: column; gap: 6px; width: 210px; }
-  #party-frames .pf { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 30px 1fr; gap: 2px 9px; align-items: center; cursor: pointer;
-    padding: 6px 9px; border-radius: 8px; background: rgba(14,17,23,.42); border: 1px solid rgba(212,175,55,.18); color: #F5F2EB; text-shadow: 0 1px 2px #000; transition: border-color .2s, background .2s; }
-  #party-frames .pf:hover { border-color: rgba(212,175,55,.6); background: rgba(14,17,23,.6); }
-  #party-frames .pf .bd { grid-row: span 2; width: 30px; height: 30px; display: grid; place-items: center; font: 900 13px 'Cinzel', serif; border-radius: 50%; border: 1.5px solid var(--c); color: var(--c); background: rgba(0,0,0,.35); position: relative; }
-  #party-frames .pf .bd i { position: absolute; top: -9px; left: 50%; transform: translateX(-50%); font-style: normal; font-size: 10px; color: #D4AF37; }
+  #party-frames .pf { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 32px 1fr; gap: 2px 9px; align-items: center; cursor: pointer;
+    padding: 6px 9px; border-radius: 3px; background: rgba(11,14,22,.88); border: 1px solid rgba(255,255,255,.1); border-left: 2px solid rgba(201,164,82,.55); color: #F5F2EB; text-shadow: 0 1px 2px #000; box-shadow: 0 0 0 1px rgba(4,5,9,.75); transition: border-color .2s, background .2s; }
+  #party-frames .pf:hover { border-color: rgba(201,164,82,.7); background: rgba(19,23,34,.95); }
+  #party-frames .pf .bd { grid-row: span 2; width: 32px; height: 32px; display: grid; place-items: center; font: 900 13px 'Cinzel', serif; border-radius: 50%; border: 1.5px solid var(--c); color: var(--c); background: #0b0e17; position: relative; }
+  #party-frames .pf .bd img.av, #party-modal .pt-row .bd img.av { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+  #party-frames .pf .bd i.ld { position: absolute; top: -8px; left: 50%; transform: translateX(-50%); width: 15px; height: 15px; display: grid; place-items: center; }
+  #party-frames .pf .bd i.ld img { width: 14px; height: 14px; border-radius: 50%; }
   #party-frames .pf .nm { display: flex; justify-content: space-between; font: 700 12px 'Plus Jakarta Sans', sans-serif; white-space: nowrap; overflow: hidden; }
   #party-frames .pf .nm small { font-weight: 600; color: rgba(245,242,235,.55); margin-left: 6px; }
   #party-frames .pf .hp { height: 4px; background: rgba(245,242,235,.14); border-radius: 2px; overflow: hidden; }
@@ -37,7 +41,7 @@
   #party-frames .pf.far { opacity: .62; } #party-frames .pf.dead .hp b { background: #555; }
   #party-frames .ph { font: 700 9.5px 'Plus Jakarta Sans', sans-serif; letter-spacing: .3em; color: rgba(245,242,235,.55); text-shadow: 0 1px 2px #000; padding-left: 2px; }
   #party-invite { position: fixed; left: 50%; top: 14%; transform: translateX(-50%); z-index: 70; min-width: 320px; padding: 16px 18px; text-align: center; color: #F5F2EB;
-    background: rgba(14,17,23,.86); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border: 1px solid rgba(212,175,55,.45); border-radius: 12px; box-shadow: 0 18px 50px rgba(0,0,0,.5);
+    background: linear-gradient(168deg, rgba(19,23,34,.97), rgba(11,14,23,.99)); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border: 1px solid rgba(154,164,184,.24); border-top: 2px solid #c9a452; border-radius: 3px; box-shadow: 0 0 0 1px rgba(4,5,9,.92), 0 18px 50px rgba(0,0,0,.65);
     font-family: 'Plus Jakarta Sans', sans-serif; animation: pInvIn .3s cubic-bezier(.2,.7,.2,1); }
   @keyframes pInvIn { from { opacity: 0; transform: translate(-50%, -8px); } }
   #party-invite h4 { margin: 0 0 4px; font: 700 10px 'Plus Jakarta Sans', sans-serif; letter-spacing: .32em; color: #D4AF37; }
@@ -55,8 +59,8 @@
   #party-modal .pt-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
   #party-modal h2 { margin: 0; font-size: 22px; }
   #party-modal h3 { margin: 18px 0 8px; font: 700 10.5px 'Plus Jakarta Sans', sans-serif !important; letter-spacing: .3em; color: rgba(245,242,235,.55) !important; }
-  #party-modal .pt-row { display: grid; grid-template-columns: 34px 1fr auto; gap: 12px; align-items: center; padding: 9px 4px; border-bottom: 1px solid rgba(245,242,235,.08); }
-  #party-modal .pt-row .bd { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; border: 1.5px solid var(--c); color: var(--c); font: 900 13px 'Cinzel', serif; }
+  #party-modal .pt-row { display: grid; grid-template-columns: 36px 1fr auto; gap: 12px; align-items: center; padding: 9px 4px; border-bottom: 1px solid rgba(245,242,235,.08); }
+  #party-modal .pt-row .bd { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; border: 1.5px solid var(--c); color: var(--c); background: #0b0e17; font: 900 13px 'Cinzel', serif; overflow: hidden; }
   #party-modal .pt-row .nm { font: 700 14px 'Plus Jakarta Sans', sans-serif; } #party-modal .pt-row .nm small { display: block; font-weight: 500; font-size: 11.5px; color: rgba(245,242,235,.55); margin-top: 2px; }
   #party-modal .pt-row .act { display: flex; gap: 6px; }
   #party-modal .pt-empty { font-size: 13px; color: rgba(245,242,235,.55); padding: 8px 4px; line-height: 1.55; }
@@ -307,14 +311,14 @@
       const body = P.modal.querySelector('.pt-body');
       if (!P.modal.classList.contains('active')) return;
       const me = this.playerToken, party = P.party;
-      const badge = (c) => { const k = CLS[c] || ['?', '#F5F2EB']; return `<span class="bd" style="--c:${k[1]}">${k[0]}</span>`; };
+      const badge = (c) => { const k = CLS[c] || ['?', '#F5F2EB']; const ck = ptyKey(c); return `<span class="bd" style="--c:${k[1]}"><img class="av" src="${PTY_ASSET}portrait_${ck}.webp" alt=""/></span>`; };
       const dist = (pos) => pos ? Math.round(Math.hypot(pos.x - this.player.pos.x, pos.z - this.player.pos.z)) + ' m' : '';
       let h = '<h3>YOUR PARTY</h3>';
       if (!party || party.members.length <= 1) h += `<div class="pt-empty">You're adventuring solo. Invite players below to share XP (+10% per member nearby), see each other's health and travel to one another.</div>`;
       else {
         party.members.forEach((mb) => {
           const inf = this.peerInfo(mb.id) || { name: mb.name };
-          const lead = mb.id === party.leader ? ' 👑' : '';
+          const lead = mb.id === party.leader ? ` <img src="${PTY_ASSET}ui_crown.webp" style="width:14px;height:14px;vertical-align:-2px;margin-left:4px" alt=""/>` : '';
           let act = '';
           if (mb.id === me) act = `<button class="pt-btn sm" data-a="leave">Leave</button>`;
           else {
@@ -383,11 +387,12 @@
       let h = '<div class="ph">PARTY</div>';
       others.forEach((mb) => {
         const inf = this.peerInfo(mb.id);
-        const k = CLS[inf && inf.classId] || ['?', '#F5F2EB'];
+        const ck = ptyKey(inf && inf.classId);
+        const k = CLS[ck] || ['?', '#F5F2EB'];
         const hpk = inf && inf.maxHp ? Math.max(0, Math.min(1, inf.hp / inf.maxHp)) : 0;
         const d = inf && inf.pos ? Math.round(Math.hypot(inf.pos.x - this.player.pos.x, inf.pos.z - this.player.pos.z)) : null;
         h += `<button class="pf${!inf || d > 75 ? ' far' : ''}${inf && inf.hp <= 0 ? ' dead' : ''}" data-id="${esc(mb.id)}" title="Click to travel to ${esc(mb.name)}">
-          <span class="bd" style="--c:${k[1]}">${k[0]}${mb.id === party.leader ? '<i>♛</i>' : ''}</span>
+          <span class="bd" style="--c:${k[1]}"><img class="av" src="${PTY_ASSET}portrait_${ck}.webp" alt=""/>${mb.id === party.leader ? `<i class="ld"><img src="${PTY_ASSET}ui_crown.webp" alt=""/></i>` : ''}</span>
           <span class="nm">${esc((inf && inf.name) || mb.name)}<small>${inf ? 'Lv ' + (inf.level || 1) + (d !== null ? ' · ' + d + 'm' : '') : 'away'}</small></span>
           <span class="hp"><b style="width:${(hpk * 100).toFixed(0)}%"></b></span></button>`;
       });

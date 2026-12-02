@@ -37,8 +37,8 @@
 
   const css = `
   #dir-moves { position: fixed; left: 0; bottom: 0; display: none; gap: 5px; z-index: 12; pointer-events: none; }
-  #dir-moves .mv { font: 700 9.5px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .3px; color: rgba(245,242,235,.9); background: rgba(8,12,22,.55);
-    border: 1px solid rgba(255,213,107,.28); border-radius: 999px; padding: 2px 8px; white-space: nowrap; transition: opacity .15s, border-color .15s; }
+  #dir-moves .mv { font: 700 9.5px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .3px; color: rgba(245,242,235,.92); background: rgba(11,14,22,.88);
+    border: 1px solid rgba(255,255,255,.12); border-radius: 3px; padding: 3px 8px; white-space: nowrap; transition: opacity .15s, border-color .15s; box-shadow: 0 0 0 1px rgba(4,5,9,.75), 0 2px 8px rgba(0,0,0,.45); }
   #dir-moves .mv b { color: #ffd56b; margin-right: 4px; }
   #dir-moves .mv.cd { opacity: .45; border-color: rgba(255,255,255,.12); }
   #dir-moves .mv.fire { border-color: #ffd56b; box-shadow: 0 0 10px rgba(255,213,107,.6); }

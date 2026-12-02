@@ -116,15 +116,15 @@
   const KILLS = 4, MISSION = 6;                                   // prologue kills: short, the hero screen is the goal
 
   const CSS = `
-  #cr-op-banner { position: fixed; top: calc(14px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 45; pointer-events: none;
-    display: none; text-align: center; color: #F5F2EB; padding: 9px 22px 10px; border-radius: 12px; min-width: 260px;
-    background: linear-gradient(180deg, rgba(20,14,34,.82), rgba(14,12,24,.7)); border: 1px solid rgba(180,140,255,.55);
-    box-shadow: 0 6px 24px rgba(0,0,0,.45), 0 0 22px rgba(140,90,255,.25); font-family: 'Plus Jakarta Sans', Inter, sans-serif; }
+  #cr-op-banner { position: fixed; top: calc(52px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 45; pointer-events: none;
+    display: none; text-align: center; color: #F5F2EB; padding: 9px 22px 10px; border-radius: 3px; min-width: 260px;
+    background: rgba(11,14,22,.92); border: 1px solid rgba(154,164,184,.24); border-top: 2px solid #c9a452;
+    box-shadow: 0 0 0 1px rgba(4,5,9,.85), 0 12px 30px rgba(0,0,0,.6); font-family: 'Plus Jakarta Sans', Inter, sans-serif; }
   #cr-op-banner.on { display: block; animation: crOpIn .35s cubic-bezier(.2,.8,.2,1); }
-  #cr-op-banner .t { font: 900 15px 'Cinzel', serif; letter-spacing: .14em; }
-  #cr-op-banner .c { font: 800 12px 'Plus Jakarta Sans', Inter, sans-serif; color: #d8c2ff; margin-top: 3px; letter-spacing: .06em; }
+  #cr-op-banner .t { font: 900 14.5px 'Cinzel', serif; letter-spacing: .14em; color: #f7e4a8; }
+  #cr-op-banner .c { font: 800 11.5px 'Plus Jakarta Sans', Inter, sans-serif; color: #d8c292; margin-top: 3px; letter-spacing: .06em; }
   #cr-op-banner .bar { height: 4px; border-radius: 4px; background: rgba(255,255,255,.12); margin-top: 6px; overflow: hidden; }
-  #cr-op-banner .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #b48cff, #ffd56b); transition: width .25s; }
+  #cr-op-banner .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #b88a28, #ffe7a3); transition: width .25s; }
   #cr-op-banner.gold { border-color: rgba(255,213,107,.7); box-shadow: 0 6px 24px rgba(0,0,0,.45), 0 0 26px rgba(255,200,90,.35); }
   #cr-op-banner.done .t { color: #ffd56b; }
   #cr-op-banner.pop { animation: crOpPop .35s ease; }
@@ -143,25 +143,25 @@
   @keyframes crOpPop { 50% { transform: translateX(-50%) scale(1.07); } }
   #cr-op-hints { position: fixed; left: 50%; bottom: calc(22% + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 44; pointer-events: none;
     display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; max-width: 92vw; }
-  #cr-op-hints .h { padding: 8px 14px; border-radius: 999px; color: #F5F2EB; font: 700 13px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .03em;
-    background: rgba(12,14,22,.72); border: 1px solid rgba(255,255,255,.22); transition: opacity .6s, transform .6s; }
+  #cr-op-hints .h { padding: 8px 14px; border-radius: 3px; color: #F5F2EB; font: 700 13px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .03em;
+    background: rgba(11,14,22,.88); border: 1px solid rgba(255,255,255,.11); box-shadow: 0 0 0 1px rgba(4,5,9,.75), 0 6px 18px rgba(0,0,0,.46); transition: opacity .6s, transform .6s; }
   #cr-op-hints .h.gone { opacity: 0; transform: translateY(8px); }
-  #cr-op-hints kbd { display: inline-block; min-width: 18px; padding: 1px 6px; margin: 0 2px; border-radius: 5px; background: rgba(255,255,255,.14);
+  #cr-op-hints kbd { display: inline-block; min-width: 18px; padding: 1px 6px; margin: 0 2px; border-radius: 3px; background: rgba(255,255,255,.14);
     border: 1px solid rgba(255,255,255,.3); font: 800 11px 'JetBrains Mono', monospace; text-align: center; }
   #cr-op-tip { position: fixed; right: calc(16px + env(safe-area-inset-right)); bottom: calc(150px + env(safe-area-inset-bottom)); z-index: 44; pointer-events: none;
-    padding: 9px 14px; border-radius: 12px; color: #1a1406; background: linear-gradient(180deg, #ffe7a3, #ffd56b); font: 800 12.5px 'Plus Jakarta Sans', Inter, sans-serif;
+    padding: 9px 14px; border-radius: 3px; color: #1a1406; background: linear-gradient(180deg, #ffe7a3, #ffd56b); font: 800 12.5px 'Plus Jakarta Sans', Inter, sans-serif;
     box-shadow: 0 6px 20px rgba(0,0,0,.4); display: none; }
   #cr-op-tip.on { display: block; animation: crOpIn .35s ease; }
   #cr-op-banner.danger { border-color: rgba(255,90,110,.7); box-shadow: 0 6px 24px rgba(0,0,0,.45), 0 0 26px rgba(255,60,90,.35); }
   #cr-op-banner.danger .t { color: #ff9cab; }
   /* non-blocking story dialogue: portrait, name, typed line (the player keeps full control) */
   #cr-op-talk { position: fixed; left: calc(16px + env(safe-area-inset-left)); bottom: calc(168px + env(safe-area-inset-bottom)); z-index: 44; pointer-events: none;
-    display: none; align-items: flex-start; gap: 11px; max-width: min(420px, calc(100vw - 32px)); padding: 11px 15px 12px 11px; border-radius: 14px;
-    background: linear-gradient(180deg, rgba(16,14,28,.86), rgba(12,12,22,.78)); border: 1px solid rgba(255,213,107,.45); box-shadow: 0 8px 26px rgba(0,0,0,.45); }
+    display: none; align-items: flex-start; gap: 11px; max-width: min(420px, calc(100vw - 32px)); padding: 11px 15px 12px 11px; border-radius: 3px;
+    background: rgba(11,14,22,.94); border: 1px solid rgba(154,164,184,.24); border-left: 2px solid #c9a452; box-shadow: 0 0 0 1px rgba(4,5,9,.85), 0 12px 30px rgba(0,0,0,.6); }
   #cr-op-talk.on { display: flex; animation: crTalkIn .3s ease; }
   @keyframes crTalkIn { from { opacity: 0; transform: translateX(-12px); } }
   #cr-op-talk .pf { flex: none; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; font-size: 22px;
-    background: radial-gradient(circle at 40% 35%, #6a4bd0, #241a4a); border: 2px solid #ffd56b; }
+    background: radial-gradient(circle at 40% 35%, #2b3248, #0e121e); border: 2px solid #D4AF37; }
   #cr-op-talk .nm { font: 800 11px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .14em; color: #ffd56b; text-transform: uppercase; }
   #cr-op-talk .tx { font: 600 14px/1.45 'Plus Jakarta Sans', Inter, sans-serif; color: #F5F2EB; margin-top: 3px; min-height: 20px; }
   body.cr-lyra-call #hero-modal .hs-back { display: none !important; }

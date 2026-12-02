@@ -19,37 +19,38 @@
   const isTouch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
 
   // ---------------------------------------------------------------------------
-  // Bespoke engraved SVG sigils (matches mmo_heroselect.js / mmo_ui.js)
+  // Painted Stylized Anime Fantasy WebP medallions for Constellations
   // ---------------------------------------------------------------------------
-  const sig = (d) => '<svg class="tal-svg" viewBox="0 0 32 32" aria-hidden="true">' + d + '</svg>';
+  const TAL_ASSET = (typeof ASSET_ROOT !== 'undefined' ? ASSET_ROOT : 'assets/') + 'icons/';
+  const sig = (file) => `<img class="tal-img" src="${TAL_ASSET}${file}" alt=""/>`;
   const SIGIL = {
     // Parry Mastery
-    guard: '<path d="M16 3.5l10 3.6v7.4c0 6.5-4.3 11.3-10 14-5.7-2.7-10-7.5-10-14V7.1z"/><path d="M16 7.5v17M10 13.5h12"/><polygon points="16,10.5 19,13.5 16,16.5 13,13.5" fill="currentColor" fill-opacity="0.22"/>',
-    g_steady: '<path d="M8 5h16v11c0 5.5-3.4 9.6-8 12-4.6-2.4-8-6.5-8-12z"/><path d="M11.5 11.5L16 15l4.5-3.5M11.5 16.5L16 20l4.5-3.5"/>',
-    g_timing: '<circle cx="16" cy="17" r="9.5"/><circle cx="16" cy="17" r="6" stroke-dasharray="2 2.8"/><path d="M16 17v-5M16 17l3.8 2.4"/><path d="M16 3.5l1.1 2.4 2.4 1.1-2.4 1.1L16 10.5l-1.1-2.4-2.4-1.1 2.4-1.1z" fill="currentColor" fill-opacity="0.2"/>',
-    g_posture: '<path d="M16 12v16M13.5 28h5"/><path d="M7.5 6.5h17l-1.5 5.5H9z" fill="currentColor" fill-opacity="0.16"/><path d="M5.5 22.5l3.5-2-2.5-2.5M26.5 22.5l-3.5-2 2.5-2.5"/>',
-    g_bulwark: '<path d="M6 9V5.5h4V8h4V5.5h4V8h4V5.5h4V9l-1.5 2v16.5h-17V11z"/><path d="M12.5 27.5v-7.5a3.5 3.5 0 0 1 7 0v7.5" fill="currentColor" fill-opacity="0.16"/><path d="M16 12v3"/>',
-    g_exec: '<path d="M7 25L24.5 7.5M25 25L7.5 7.5"/><path d="M6.5 19.5l6 6M25.5 19.5l-6 6"/><polygon points="16,4.5 19.5,8.5 16,12.5 12.5,8.5" fill="currentColor" fill-opacity="0.22"/>',
-    gk_wave: '<circle cx="16" cy="16" r="12" stroke-dasharray="2.2 3.2"/><path d="M16 4v5M16 23v5M4 16h5M23 16h5M7.5 7.5l3.5 3.5M21 21l3.5 3.5M24.5 7.5L21 11M11 21l-3.5 3.5"/><polygon points="16,10.5 19.5,16 16,21.5 12.5,16" fill="currentColor" fill-opacity="0.28"/>',
-    gk_counter: '<path d="M16 4.5v23M12 21.5h8M14 27.5h4"/><path d="M10.5 8.5A9 9 0 0 0 9.5 22"/><path d="M7.5 9l3.2-.6-.4 3.2"/><path d="M21.5 23.5A9 9 0 0 0 22.5 10"/><path d="M24.5 23l-3.2.6.4-3.2"/>',
+    guard: 'crest_vanguard.webp',
+    g_steady: 'gear_shield.webp',
+    g_timing: 'skill_parry.webp',
+    g_posture: 'gear_hammer.webp',
+    g_bulwark: 'skill_vanguard_2.webp',
+    g_exec: 'gear_sword.webp',
+    gk_wave: 'skill_vanguard_4.webp',
+    gk_counter: 'skill_vanguard_1.webp',
     // Elemental Arts
-    arts: '<polygon points="16,4.5 22.5,15.5 16,27.5 9.5,15.5" fill="currentColor" fill-opacity="0.18"/><path d="M16 4.5v23M9.5 15.5h13"/><ellipse cx="16" cy="16" rx="12.5" ry="4.5" transform="rotate(-24 16 16)"/>',
-    e_focus: '<circle cx="16" cy="16" r="9.5"/><path d="M16 3.5v4.5M16 24v4.5M3.5 16H8M24 16h4.5"/><polygon points="16,11.5 20.5,16 16,20.5 11.5,16" fill="currentColor" fill-opacity="0.24"/>',
-    e_edge: '<path d="M7.5 24.5l4-4M9 17.5l5.5 5.5"/><path d="M11.8 20.2L25 7l-1.5 6.5-6.2 6.2z" fill="currentColor" fill-opacity="0.16"/><path d="M9.5 7.5l1 2.2 2.2 1-2.2 1-1 2.2-1-2.2-2.2-1 2.2-1z"/>',
-    e_attune: '<path d="M16 5l2.6 8.4L27 16l-8.4 2.6L16 27l-2.6-8.4L5 16l8.4-2.6z" fill="currentColor" fill-opacity="0.2"/><circle cx="7.5" cy="7.5" r="1.4"/><circle cx="24.5" cy="24.5" r="1.4"/>',
-    e_mastery: '<path d="M16 3.5l3 4.5v12.5h-6V8z" fill="currentColor" fill-opacity="0.16"/><path d="M16 7v11M9.5 18.5c2 2.5 4.2 3 6.5 3s4.5-.5 6.5-3M16 20.5V28M13.5 28h5"/>',
-    e_swift: '<path d="M9 5.5h14M9 26.5h14M10.5 5.5c0 5 5.5 7.5 5.5 10.5s-5.5 5.5-5.5 10.5M21.5 5.5c0 5-5.5 7.5-5.5 10.5s5.5 5.5 5.5 10.5"/><path d="M12.5 24h7L16 19.5z" fill="currentColor" fill-opacity="0.24"/><path d="M4.5 13l2.5 3-2.5 3M27.5 13L25 16l2.5 3"/>',
-    ek_chain: '<path d="M18.5 3.5L9.5 16h6.5l-2.5 12.5L23.5 14h-6.5z" fill="currentColor" fill-opacity="0.22"/><circle cx="6.5" cy="10" r="2"/><circle cx="25.5" cy="22" r="2"/><path d="M8.5 11.2l3.5 2M19.5 18.8l4 2" stroke-dasharray="2 2"/>',
-    ek_reso: '<circle cx="16" cy="16" r="12" stroke-dasharray="2.4 3.2"/><path d="M16 16c0-5 3.5-8.5 7.5-8.5-1 4-3.5 7-7.5 8.5zM16 16c-4.5 2.5-8.5 1-10.5-2.5 4-1 7.5 0 10.5 2.5zM16 16c4.5 2.5 4.5 7 2 10.5-2-3.5-2.5-6.8-2-10.5z" fill="currentColor" fill-opacity="0.22"/><circle cx="16" cy="16" r="2.2"/>',
+    arts: 'crest_arcanist.webp',
+    e_focus: 'gear_tome.webp',
+    e_edge: 'skill_berserker_1.webp',
+    e_attune: 'ui_sigil.webp',
+    e_mastery: 'skill_arcanist_1.webp',
+    e_swift: 'skill_arcanist_2.webp',
+    ek_chain: 'skill_arcanist_3.webp',
+    ek_reso: 'skill_ult.webp',
     // Agility & Stamina
-    agile: '<path d="M4.5 12.5h15a3.5 3.5 0 1 0-3.5-3.5M4.5 17.5h19a3 3 0 1 1-3 3M7 22.5h9.5"/><path d="M21 9.5l3.5 3-3.5 3"/>',
-    a_wind: '<path d="M6.5 20.5c3-6 9.5-9.5 15.5-8.5a4 4 0 0 1-1 7.8c-2.5 0-4.2-1.8-4.2-4"/><path d="M5 13.5c4-4 9-5.5 14-5M9 24.5h13.5"/>',
-    a_light: '<path d="M8 23.5C9.5 13 15.5 6.5 25 5c-1.5 8.5-7 13.5-15.5 14.5" fill="currentColor" fill-opacity="0.16"/><path d="M7 25L21.5 9.5M12.5 13l2 3.5M16.5 9.5l1.5 3"/><path d="M6 27h20" stroke-dasharray="2.2 3"/>',
-    a_fleet: '<path d="M12.5 7v11l-4 4.5v3h14v-3.5l-5-3.5V7z" fill="currentColor" fill-opacity="0.14"/><path d="M17.5 12c4-1 7-3.5 8.5-6.5-1.5 3.5-3 6-6.5 7.5M17.5 15.5c3.5-.5 6-2 7.5-4.5"/>',
-    a_ghost: '<path d="M16 4.5c5.2 0 8.5 4.2 8.5 10.5v10.5l-3-2.5-2.8 2.5-2.7-2.5-2.7 2.5-2.8-2.5-3 2.5V15c0-6.3 3.3-10.5 8.5-10.5z" fill="currentColor" fill-opacity="0.16"/><path d="M12.5 14l1.8 1.2M19.5 14l-1.8 1.2"/>',
-    a_moment: '<path d="M6.5 8.5l6.5 7.5-6.5 7.5M13.5 8.5L20 16l-6.5 7.5M20.5 8.5L27 16l-6.5 7.5"/><path d="M4.5 16h11" stroke-dasharray="2 2.5"/>',
-    ak_mirage: '<polygon points="12.5,5.5 19.5,16 12.5,26.5 5.5,16" stroke-dasharray="2.4 2.4"/><polygon points="19.5,5.5 26.5,16 19.5,26.5 12.5,16" fill="currentColor" fill-opacity="0.22"/><circle cx="19.5" cy="14" r="1.4"/>',
-    ak_evade: '<path d="M20.5 6.5a10 10 0 1 0 3.5 17 8 8 0 0 1-3.5-17z" fill="currentColor" fill-opacity="0.22"/><path d="M23 9l1 2.2 2.2 1-2.2 1-1 2.2-1-2.2-2.2-1 2.2-1z"/><path d="M5 23.5A12 12 0 0 1 11.5 6" stroke-dasharray="2.2 3"/>'
+    agile: 'crest_ranger.webp',
+    a_wind: 'gear_feet.webp',
+    a_light: 'gear_dagger.webp',
+    a_fleet: 'skill_ranger_2.webp',
+    a_ghost: 'skill_dodge.webp',
+    a_moment: 'skill_ranger_3.webp',
+    ak_mirage: 'skill_ranger_4.webp',
+    ak_evade: 'ui_portal.webp'
   };
 
   // ---------------------------------------------------------------------------
@@ -102,76 +103,89 @@
 
   // ---------------------------------------------------------------------------
   const CSS = `
-  #talent-modal.modal-backdrop { background: rgba(3, 6, 14, 0.55); backdrop-filter: blur(3px); padding: 0; }
+  #talent-modal.modal-backdrop { background: rgba(5, 7, 13, 0.72); backdrop-filter: blur(5px); padding: 0; }
   #talent-modal .tal-wrap { position: relative; width: 100vw; height: 100vh; overflow: hidden; display: flex; flex-direction: column;
-    background: radial-gradient(ellipse at 50% 30%, rgba(30, 40, 82, 0.72), rgba(6, 9, 20, 0.9) 70%);
-    color: #e9eefc; font-family: Inter, system-ui, sans-serif; animation: talIn .28s ease-out; }
-  @keyframes talIn { from { opacity: 0; transform: scale(1.02); } to { opacity: 1; transform: none; } }
+    background: radial-gradient(ellipse at 50% 24%, rgba(28, 33, 52, 0.78), rgba(7, 9, 16, 0.96) 72%);
+    color: #F5F2EB; font-family: 'Plus Jakarta Sans', Inter, system-ui, sans-serif; animation: talIn .28s ease-out; }
+  @keyframes talIn { from { opacity: 0; transform: scale(1.015); } to { opacity: 1; transform: none; } }
   #talent-modal .tal-stars { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: .9; }
   #talent-modal .tal-head { position: relative; z-index: 2; display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
-    padding: 16px 26px; border-bottom: 1px solid rgba(232, 196, 118, 0.22);
-    background: linear-gradient(180deg, rgba(14, 18, 36, 0.85), rgba(14, 18, 36, 0.35)); backdrop-filter: blur(10px); }
-  #talent-modal .tal-title { font-family: 'Cinzel', Georgia, serif; font-size: 24px; letter-spacing: 3px; color: #f6e2b0; text-shadow: 0 0 18px rgba(255, 213, 107, .45); }
-  #talent-modal .tal-title small { font-family: Inter, sans-serif; font-size: 12px; letter-spacing: 2px; color: #9fb3d9; margin-left: 10px; text-transform: uppercase; }
-  #talent-modal .tal-points { margin-left: auto; display: flex; align-items: baseline; gap: 8px; padding: 8px 16px; border-radius: 999px;
-    background: rgba(255, 213, 107, 0.08); border: 1px solid rgba(255, 213, 107, 0.35); box-shadow: inset 0 0 18px rgba(255, 213, 107, .08); }
-  #talent-modal .tal-points b { font-size: 22px; color: #ffd56b; text-shadow: 0 0 12px rgba(255, 213, 107, .8); }
-  #talent-modal .tal-points span { font-size: 12px; color: #9fb3d9; }
+    padding: 14px 26px; border-bottom: 1px solid rgba(212, 175, 55, 0.34);
+    background: linear-gradient(180deg, rgba(16, 20, 31, 0.94), rgba(11, 14, 23, 0.78)); backdrop-filter: blur(10px);
+    box-shadow: 0 6px 24px rgba(0,0,0,0.45); }
+  #talent-modal .tal-title { display: flex; align-items: center; gap: 11px; font-family: 'Cinzel', Georgia, serif; font-size: 23px; font-weight: 800; letter-spacing: 3px; color: #f7e4a8; text-shadow: 0 2px 14px rgba(212, 175, 55, .35); }
+  #talent-modal .tal-title img { width: 32px; height: 32px; border-radius: 7px; border: 1px solid rgba(212,175,55,.6); box-shadow: 0 0 12px rgba(212,175,55,.25); }
+  #talent-modal .tal-title small { font-family: 'Plus Jakarta Sans', Inter, sans-serif; font-size: 11.5px; letter-spacing: 2px; color: #b5bfd4; margin-left: 8px; text-transform: uppercase; }
+  #talent-modal .tal-points { margin-left: auto; display: flex; align-items: baseline; gap: 8px; padding: 7px 16px; border-radius: 3px;
+    background: rgba(8, 11, 18, 0.8); border: 1px solid rgba(255, 255, 255, 0.12); border-left: 2px solid #c9a452; box-shadow: inset 0 1px 0 rgba(255,255,255,0.06), 0 4px 14px rgba(0,0,0,0.4); }
+  #talent-modal .tal-points b { font-family: 'Cinzel', Georgia, serif; font-size: 21px; color: #f8df90; text-shadow: 0 0 10px rgba(212, 175, 55, .55); }
+  #talent-modal .tal-points span { font-size: 12px; color: #c4ccdc; }
   #talent-modal .tal-points.pulse b { animation: talPulse .6s ease-out; }
-  @keyframes talPulse { 0% { transform: scale(1.6); } 100% { transform: scale(1); } }
+  @keyframes talPulse { 0% { transform: scale(1.55); } 100% { transform: scale(1); } }
   #talent-modal .tal-actions { display: flex; gap: 8px; }
   #talent-modal .tal-actions .mini-btn { white-space: nowrap; }
   #talent-modal .tal-branches { position: relative; z-index: 1; flex: 1; display: flex; gap: 18px; padding: 18px 22px 22px; min-height: 0; }
-  #talent-modal .tal-branch { flex: 1; min-width: 0; display: flex; flex-direction: column; border-radius: 18px;
-    background: linear-gradient(180deg, rgba(16, 22, 44, 0.55), rgba(8, 11, 24, 0.55)); border: 1px solid rgba(255, 255, 255, 0.07);
-    box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 18px 40px rgba(0,0,0,.35); backdrop-filter: blur(6px); }
-  #talent-modal .tal-bhead { display: flex; align-items: center; gap: 12px; padding: 14px 16px 6px; }
-  #talent-modal .tal-svg { display: block; width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; transition: filter .25s, transform .25s; }
-  #talent-modal .tal-bicon { position: relative; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; flex: none;
-    background: radial-gradient(circle at 38% 30%, color-mix(in srgb, var(--bc) 18%, #1a2138), rgba(8, 11, 22, 0.96) 75%);
-    border: 1.5px solid color-mix(in srgb, var(--bc) 75%, #fff); box-shadow: 0 0 16px var(--bg), inset 0 0 10px rgba(0,0,0,.6); }
-  #talent-modal .tal-bicon::after { content: ''; position: absolute; inset: 3px; border-radius: 50%; border: 1px solid rgba(245, 242, 235, 0.16); pointer-events: none; }
-  #talent-modal .tal-bicon .tal-svg { width: 22px; height: 22px; color: var(--bc); filter: drop-shadow(0 0 6px var(--bg)); }
+  #talent-modal .tal-branch { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; border-radius: 3px;
+    background: radial-gradient(circle at 50% 18%, color-mix(in srgb, var(--bc) 7%, rgba(19, 23, 34, 0.9)), rgba(9, 12, 20, 0.94) 78%);
+    border: 1px solid rgba(154, 164, 184, 0.22);
+    box-shadow: 0 0 0 1px rgba(4,5,9,.9), inset 0 1px 0 rgba(255,255,255,.06), inset 0 0 40px rgba(0,0,0,.48), 0 18px 40px rgba(0,0,0,.45); }
+  #talent-modal .tal-branch::before, #talent-modal .tal-branch::after { content: ''; position: absolute; width: 16px; height: 16px; pointer-events: none; z-index: 2; border: 1.5px solid rgba(212,175,55,0.52); }
+  #talent-modal .tal-branch::before { top: 6px; left: 6px; border-right: 0; border-bottom: 0; }
+  #talent-modal .tal-branch::after { bottom: 6px; right: 6px; border-left: 0; border-top: 0; }
+  #talent-modal .tal-bhead { display: flex; align-items: center; gap: 12px; padding: 14px 18px 10px; border-bottom: 1px solid rgba(212, 175, 55, 0.16); background: linear-gradient(180deg, rgba(255,255,255,.025), transparent); }
+  #talent-modal .tal-bicon { position: relative; width: 48px; height: 48px; border-radius: 50%; overflow: hidden; flex: none; padding: 2px;
+    background: radial-gradient(circle at 38% 30%, color-mix(in srgb, var(--bc) 30%, #1a2138), #090c14 78%);
+    border: 1.5px solid color-mix(in srgb, var(--bc) 80%, #fff); box-shadow: 0 0 18px var(--bg), inset 0 0 10px rgba(0,0,0,.7); }
+  #talent-modal .tal-bicon .tal-img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
   #talent-modal .tal-bhead h3 { margin: 0; font-family: 'Cinzel', Georgia, serif; font-size: 16px; letter-spacing: 1.5px; color: var(--bc); }
-  #talent-modal .tal-bhead p { margin: 2px 0 0; font-size: 11.5px; color: #93a4c8; }
-  #talent-modal .tal-bspent { margin-left: auto; font-size: 13px; color: var(--bc); background: rgba(0,0,0,.3); border-radius: 999px; padding: 3px 10px; border: 1px solid rgba(255,255,255,.08); }
-  #talent-modal .tal-field { position: relative; flex: 1; margin: 6px 12px 12px; min-height: 280px; }
+  #talent-modal .tal-bhead p { margin: 2px 0 0; font-size: 11.5px; color: #9ea9be; }
+  #talent-modal .tal-bspent { margin-left: auto; font-family: 'Cinzel', Georgia, serif; font-size: 13px; color: var(--bc);
+    background: linear-gradient(180deg, rgba(24,29,42,.95), rgba(10,13,22,.98)); border-radius: 5px; padding: 3px 10px; border: 1px solid rgba(212,175,55,.32); }
+  #talent-modal .tal-field { position: relative; flex: 1; margin: 8px 14px 14px; min-height: 280px; }
   #talent-modal .tal-lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-  #talent-modal .tal-edge { stroke: rgba(150, 170, 220, 0.18); stroke-width: 2; vector-effect: non-scaling-stroke; fill: none; transition: stroke .3s; }
-  #talent-modal .tal-edge.avail { stroke: rgba(120, 230, 255, 0.55); stroke-dasharray: 5 6; animation: talDash 1.2s linear infinite; }
+  #talent-modal .tal-edge { stroke: rgba(155, 170, 200, 0.16); stroke-width: 2; vector-effect: non-scaling-stroke; fill: none; transition: stroke .3s; }
+  #talent-modal .tal-edge.avail { stroke: rgba(120, 230, 255, 0.58); stroke-dasharray: 5 6; animation: talDash 1.2s linear infinite; }
   #talent-modal .tal-edge.lit { stroke: var(--bc); stroke-width: 2.6; filter: drop-shadow(0 0 4px var(--bc)) drop-shadow(0 0 10px var(--bc)); }
   #talent-modal .tal-edge.draw { stroke-dasharray: 400; stroke-dashoffset: 400; animation: talDraw .7s ease-out forwards; }
   @keyframes talDash { to { stroke-dashoffset: -22; } }
   @keyframes talDraw { to { stroke-dashoffset: 0; } }
-  /* Faceted brass / slate medallion sockets */
-  #talent-modal .tal-node { position: absolute; transform: translate(-50%, -50%); width: 56px; height: 56px; border-radius: 50%; padding: 0; cursor: pointer;
-    display: grid; place-items: center; color: rgba(180, 194, 224, 0.52); opacity: 0.78;
-    border: 1.5px solid rgba(212, 175, 55, 0.28);
-    background: radial-gradient(circle at 38% 28%, rgba(42, 50, 74, 0.96), rgba(11, 14, 24, 0.98) 74%);
-    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.14), inset 0 -3px 8px rgba(0, 0, 0, 0.75);
-    transition: transform .15s, box-shadow .3s, border-color .3s, color .25s, opacity .25s, background .3s; outline: none; }
-  #talent-modal .tal-node:not(.ks)::after { content: ''; position: absolute; inset: 4px; border-radius: 50%; border: 1px solid rgba(245, 242, 235, 0.14); pointer-events: none; transition: border-color .3s; }
-  #talent-modal .tal-node .tal-ico { position: relative; z-index: 2; display: grid; place-items: center; pointer-events: none; }
-  #talent-modal .tal-node .tal-rank { position: absolute; bottom: -10px; left: 50%; transform: translateX(-50%); z-index: 3; font-size: 10.5px; font-weight: 700;
-    padding: 1px 6px; border-radius: 999px; background: rgba(5, 8, 18, .94); border: 1px solid rgba(212, 175, 55, 0.28); color: #b8c4e4; white-space: nowrap; pointer-events: none; }
-  #talent-modal .tal-node.avail { opacity: 1; color: #F5F2EB; border-color: rgba(245, 230, 184, 0.85);
-    box-shadow: 0 0 0 4px rgba(120, 230, 255, 0.08), 0 0 18px rgba(120, 230, 255, 0.45), inset 0 1px 2px rgba(255, 255, 255, 0.22);
+  /* Painted brass & obsidian medallion sockets */
+  #talent-modal .tal-node { position: absolute; transform: translate(-50%, -50%); width: 62px; height: 62px; border-radius: 50%; padding: 0; cursor: pointer;
+    display: grid; place-items: center; opacity: 0.88;
+    border: 2px solid rgba(212, 175, 55, 0.36);
+    background: radial-gradient(circle at 38% 28%, rgba(44, 52, 74, 0.98), rgba(11, 14, 24, 0.98) 74%);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.65), inset 0 1px 1px rgba(255, 255, 255, 0.16), inset 0 -3px 8px rgba(0, 0, 0, 0.82);
+    transition: transform .15s, box-shadow .3s, border-color .3s, opacity .25s, background .3s; outline: none; }
+  #talent-modal .tal-node:not(.ks)::after { content: ''; position: absolute; inset: 3px; border-radius: 50%; border: 1px solid rgba(245, 242, 235, 0.22); pointer-events: none; transition: border-color .3s; }
+  #talent-modal .tal-node .tal-ico { position: relative; z-index: 2; width: 52px; height: 52px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; pointer-events: none; background: #090c14; }
+  #talent-modal .tal-node .tal-img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 50%; filter: grayscale(0.68) brightness(0.62); transition: filter .25s, transform .25s; }
+  #talent-modal .tal-node .tal-rank { position: absolute; bottom: -10px; left: 50%; transform: translateX(-50%); z-index: 4; font-family: 'Plus Jakarta Sans', Inter, sans-serif; font-size: 10px; font-weight: 800; letter-spacing: .4px;
+    padding: 1px 7px; border-radius: 4px; background: linear-gradient(180deg, #161b2a, #080b13); border: 1px solid rgba(212, 175, 55, 0.38); color: #b8c4dc; white-space: nowrap; pointer-events: none; box-shadow: 0 3px 8px rgba(0,0,0,0.65); }
+  #talent-modal .tal-node.avail { opacity: 1; border-color: rgba(245, 230, 184, 0.9);
+    box-shadow: 0 0 0 4px rgba(120, 230, 255, 0.1), 0 0 20px rgba(120, 230, 255, 0.45), inset 0 1px 2px rgba(255, 255, 255, 0.22);
     animation: talBreath 1.8s ease-in-out infinite; }
-  #talent-modal .tal-node.avail:not(.ks)::after { border-color: rgba(160, 238, 255, 0.42); }
-  @keyframes talBreath { 50% { box-shadow: 0 0 0 7px rgba(120, 230, 255, 0.05), 0 0 26px rgba(120, 230, 255, 0.7), inset 0 1px 2px rgba(255, 255, 255, 0.25); } }
-  #talent-modal .tal-node.owned { opacity: 1; color: #FFF8E6; border-color: var(--bc);
-    background: radial-gradient(circle at 40% 30%, color-mix(in srgb, var(--bc) 34%, #1a1e2e), rgba(11, 14, 24, 0.97) 78%);
-    box-shadow: 0 0 14px var(--bg), 0 0 28px var(--bg), inset 0 1px 2px rgba(255, 240, 195, 0.32), inset 0 0 14px color-mix(in srgb, var(--bc) 24%, transparent); }
-  #talent-modal .tal-node.owned:not(.ks)::after { border-color: color-mix(in srgb, var(--bc) 55%, transparent); }
-  #talent-modal .tal-node.owned .tal-svg { filter: drop-shadow(0 0 6px var(--bg)); }
-  #talent-modal .tal-node.owned .tal-rank { color: var(--bc); border-color: var(--bc); }
+  #talent-modal .tal-node.avail .tal-img { filter: grayscale(0.12) brightness(0.96); }
+  #talent-modal .tal-node.avail:not(.ks)::after { border-color: rgba(160, 238, 255, 0.48); }
+  @keyframes talBreath { 50% { box-shadow: 0 0 0 7px rgba(120, 230, 255, 0.05), 0 0 26px rgba(120, 230, 255, 0.72), inset 0 1px 2px rgba(255, 255, 255, 0.25); } }
+  #talent-modal .tal-node.owned { opacity: 1; border-color: var(--bc);
+    background: radial-gradient(circle at 40% 30%, color-mix(in srgb, var(--bc) 38%, #1a1e2e), rgba(11, 14, 24, 0.97) 78%);
+    box-shadow: 0 0 16px var(--bg), 0 0 30px var(--bg), inset 0 1px 2px rgba(255, 240, 195, 0.35); }
+  #talent-modal .tal-node.owned .tal-img { filter: saturate(1.12) brightness(1.06); }
+  #talent-modal .tal-node.owned:not(.ks)::after { border-color: color-mix(in srgb, var(--bc) 65%, transparent); }
+  #talent-modal .tal-node.owned .tal-rank { color: #f8e6a0; border-color: var(--bc); }
   #talent-modal .tal-node.owned.avail { animation: none; }
-  #talent-modal .tal-node.maxed:not(.ks) { box-shadow: 0 0 16px var(--bg), 0 0 34px var(--bg), inset 0 0 16px color-mix(in srgb, var(--bc) 36%, transparent); }
-  #talent-modal .tal-node.maxed .tal-rank { background: var(--bc); color: #161107; }
-  /* Keystones: octagonal / starburst relic frames (children not clipped so rank & burst render cleanly) */
-  #talent-modal .tal-node.ks { width: 72px; height: 72px; border-radius: 0; border: 0; background: none; box-shadow: none; animation: none; }
-  #talent-modal .tal-node.ks .tal-svg { width: 32px; height: 32px; }
-  #talent-modal .tal-ks-plate { position: absolute; inset: 7px; z-index: 0; pointer-events: none; overflow: hidden;
+  #talent-modal .tal-node.maxed:not(.ks) { box-shadow: 0 0 18px var(--bg), 0 0 38px var(--bg), inset 0 0 16px color-mix(in srgb, var(--bc) 42%, transparent); }
+  #talent-modal .tal-node.maxed .tal-rank { background: linear-gradient(180deg, #f3d98a, var(--bc)); color: #161107; border-color: #fff2c4; }
+  /* Keystones: octagonal relic medallions with rotating astrolabe halo */
+  #talent-modal .tal-node.ks { width: 84px; height: 84px; border-radius: 0; border: 0; background: none; box-shadow: none; animation: none; }
+  #talent-modal .tal-node.ks .tal-ico { width: 54px; height: 54px; border-radius: 50%; border: 1.5px solid rgba(212,175,55,0.45); box-shadow: 0 4px 12px rgba(0,0,0,.75); }
+  #talent-modal .tal-node.ks.owned .tal-ico { border-color: var(--bc); box-shadow: 0 0 14px var(--bg); }
+  #talent-modal .tal-ks-halo { position: absolute; inset: -6px; border-radius: 50%; pointer-events: none; z-index: 0; opacity: .22;
+    border: 1px dashed rgba(212, 175, 55, 0.65); animation: talSpin 22s linear infinite; }
+  #talent-modal .tal-node.ks.avail .tal-ks-halo { opacity: .65; border-color: rgba(120, 230, 255, 0.85); }
+  #talent-modal .tal-node.ks.owned .tal-ks-halo { opacity: .9; border-color: var(--bc); filter: drop-shadow(0 0 8px var(--bc)); }
+  @keyframes talSpin { to { transform: rotate(360deg); } }
+  #talent-modal .tal-ks-plate { position: absolute; inset: 8px; z-index: 0; pointer-events: none; overflow: hidden;
     clip-path: polygon(29% 0%, 71% 0%, 100% 29%, 100% 71%, 71% 100%, 29% 100%, 0% 71%, 0% 29%);
     background: linear-gradient(155deg, rgba(46, 54, 80, 0.96), rgba(10, 13, 24, 0.98) 72%);
     box-shadow: inset 0 0 14px rgba(0, 0, 0, 0.85); transition: background .3s; }
@@ -186,10 +200,10 @@
   #talent-modal .tal-node.ks.owned .tal-ks-plate {
     background: radial-gradient(circle at 38% 30%, color-mix(in srgb, var(--bc) 45%, #23273b), rgba(14, 12, 22, 0.98) 78%); }
   #talent-modal .tal-ks-rim { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; overflow: visible; transition: filter .3s; }
-  #talent-modal .tal-ks-rim .ks-star { fill: none; stroke: rgba(212, 175, 55, 0.25); stroke-width: 1; }
-  #talent-modal .tal-ks-rim .ks-oct { fill: none; stroke: rgba(212, 175, 55, 0.42); stroke-width: 1.6; stroke-linejoin: round; }
+  #talent-modal .tal-ks-rim .ks-star { fill: none; stroke: rgba(212, 175, 55, 0.28); stroke-width: 1; }
+  #talent-modal .tal-ks-rim .ks-oct { fill: none; stroke: rgba(212, 175, 55, 0.48); stroke-width: 1.6; stroke-linejoin: round; }
   #talent-modal .tal-ks-rim .ks-in { fill: none; stroke: rgba(245, 242, 235, 0.16); stroke-width: 0.9; }
-  #talent-modal .tal-ks-rim .ks-stud { fill: rgba(212, 175, 55, 0.48); }
+  #talent-modal .tal-ks-rim .ks-stud { fill: rgba(212, 175, 55, 0.52); }
   #talent-modal .tal-node.ks.avail .tal-ks-rim { filter: drop-shadow(0 0 8px rgba(120, 230, 255, 0.55)); }
   #talent-modal .tal-node.ks.avail .tal-ks-rim .ks-oct { stroke: rgba(170, 242, 255, 0.9); }
   #talent-modal .tal-node.ks.avail .tal-ks-rim .ks-star { stroke: rgba(170, 242, 255, 0.45); }
@@ -211,17 +225,17 @@
   @keyframes talRing { 0% { width: 40px; height: 40px; opacity: 1; } 100% { width: 190px; height: 190px; opacity: 0; } }
   @keyframes talFlash { 0% { opacity: 1; transform: translate(-50%,-50%) scale(.4); } 100% { opacity: 0; transform: translate(-50%,-50%) scale(1.6); } }
   @keyframes talRay { 0% { opacity: 1; transform: translate(-50%,-50%) rotate(var(--a)) translateY(0); } 100% { opacity: 0; transform: translate(-50%,-50%) rotate(var(--a)) translateY(-86px) scale(.4); } }
-  #talent-modal .tal-tip { position: absolute; z-index: 5; width: 270px; padding: 12px 14px; border-radius: 12px; pointer-events: none; opacity: 0; transition: opacity .12s;
-    background: rgba(8, 11, 24, 0.94); border: 1px solid rgba(232, 196, 118, 0.4); box-shadow: 0 12px 30px rgba(0,0,0,.5), 0 0 24px rgba(255, 213, 107, 0.12); font-size: 12.5px; line-height: 1.45; }
+  #talent-modal .tal-tip { position: absolute; z-index: 5; width: 286px; padding: 14px 15px; border-radius: 3px; pointer-events: none; opacity: 0; transition: opacity .12s;
+    background: linear-gradient(165deg, rgba(16, 20, 30, 0.98), rgba(9, 12, 20, 0.99)); border: 1px solid rgba(154, 164, 184, 0.24); border-top: 2px solid #c9a452; box-shadow: 0 0 0 1px rgba(4,5,9,.92), 0 14px 34px rgba(0,0,0,.72); font-size: 12.5px; line-height: 1.45; }
   #talent-modal .tal-tip.show { opacity: 1; }
-  #talent-modal .tal-tip h4 { display: flex; align-items: center; gap: 8px; margin: 0 0 3px; font-family: 'Cinzel', Georgia, serif; font-size: 15px; color: #ffd56b; }
-  #talent-modal .tal-tip h4 .tal-svg { width: 18px; height: 18px; flex: none; color: var(--tip-bc, #ffd56b); }
-  #talent-modal .tal-tip .tt-sub { font-size: 11px; color: #8fa0c4; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 1px; }
+  #talent-modal .tal-tip h4 { display: flex; align-items: center; gap: 10px; margin: 0 0 5px; font-family: 'Cinzel', Georgia, serif; font-size: 15px; color: #f8df90; }
+  #talent-modal .tal-tip h4 .tal-img { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; flex: none; border: 1.5px solid var(--tip-bc, #D4AF37); box-shadow: 0 0 12px rgba(0,0,0,0.6); }
+  #talent-modal .tal-tip .tt-sub { font-size: 10.5px; color: #96a4be; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 1px; }
   #talent-modal .tal-tip .tt-next { margin-top: 6px; color: #9ff0ff; }
   #talent-modal .tal-tip .tt-req { margin-top: 6px; color: #ff9a8a; font-size: 11.5px; }
   #talent-modal .tal-tip .tt-cta { margin-top: 8px; font-size: 11px; color: #ffd56b; letter-spacing: 1px; text-transform: uppercase; }
   #talent-modal .tal-tip b { color: #fff; }
-  #btn-talents .tal-badge { display: inline-block; min-width: 16px; padding: 0 5px; margin-left: 4px; border-radius: 999px; background: #ffd56b; color: #1a1406; font-weight: 800; font-size: 11px; line-height: 16px; }
+  #btn-talents .tal-badge { display: inline-block; min-width: 16px; padding: 0 5px; margin-left: 4px; border-radius: 4px; background: #ffd56b; color: #1a1406; font-weight: 800; font-size: 11px; line-height: 16px; }
   #btn-talents.has-pts { box-shadow: 0 0 12px rgba(255, 213, 107, 0.55); border-color: #ffd56b; }
   @media (max-width: 900px) {
     #talent-modal .tal-head { padding: 10px 12px; gap: 8px; }
@@ -229,11 +243,11 @@
     #talent-modal .tal-points { margin-left: 0; }
     #talent-modal .tal-branches { overflow-x: auto; scroll-snap-type: x mandatory; padding: 10px; gap: 10px; }
     #talent-modal .tal-branch { flex: 0 0 86vw; scroll-snap-align: center; }
-    #talent-modal .tal-node { width: 48px; height: 48px; }
-    #talent-modal .tal-svg { width: 22px; height: 22px; }
-    #talent-modal .tal-node.ks { width: 62px; height: 62px; }
-    #talent-modal .tal-node.ks .tal-svg { width: 26px; height: 26px; }
-    #talent-modal .tal-tip { width: 230px; }
+    #talent-modal .tal-node { width: 50px; height: 50px; }
+    #talent-modal .tal-node .tal-ico { width: 42px; height: 42px; }
+    #talent-modal .tal-node.ks { width: 68px; height: 68px; }
+    #talent-modal .tal-node.ks .tal-ico { width: 44px; height: 44px; }
+    #talent-modal .tal-tip { width: 240px; }
   }`;
 
   const GP = ChronoRiftCoOpGame.prototype;
@@ -606,7 +620,7 @@
           const a = NODE[rid];
           lines.push(`<line class="tal-edge" data-from="${rid}" data-to="${n.id}" x1="${a.x}" y1="${a.y}" x2="${n.x}" y2="${n.y}"/>`);
         }));
-        const ksRim = `<span class="tal-ks-plate" aria-hidden="true"></span><svg class="tal-ks-rim" viewBox="0 0 72 72" aria-hidden="true">`
+        const ksRim = `<span class="tal-ks-halo" aria-hidden="true"></span><span class="tal-ks-plate" aria-hidden="true"></span><svg class="tal-ks-rim" viewBox="0 0 72 72" aria-hidden="true">`
           + `<polygon class="ks-star" points="36,1.5 70.5,36 36,70.5 1.5,36"/>`
           + `<path class="ks-star" d="M36 0v7M36 65v7M0 36h7M65 36h7M10 10l5.5 5.5M62 10l-5.5 5.5M62 62l-5.5-5.5M10 62l5.5-5.5"/>`
           + `<polygon class="ks-oct" points="23.8,7 48.2,7 65,23.8 65,48.2 48.2,65 23.8,65 7,48.2 7,23.8"/>`
@@ -624,10 +638,10 @@
       m.innerHTML = `<div class="tal-wrap">
           <canvas class="tal-stars"></canvas>
           <header class="tal-head">
-            <div class="tal-title">✦ Constellations <small id="tal-class"></small></div>
+            <div class="tal-title"><img src="${TAL_ASSET}ui_sigil.webp" alt=""/>Constellations <small id="tal-class"></small></div>
             <div class="tal-points" id="tal-points"><b id="tal-avail">0</b><span>talent points · <span id="tal-spent"></span></span></div>
-            <div class="tal-actions"><button class="mini-btn" id="tal-reset" title="Refund every point (free)">↺ Reset</button>
-              <button class="mini-btn" id="tal-close">✕ Close [K / ESC]</button></div>
+            <div class="tal-actions"><button class="mini-btn" id="tal-reset" title="Refund every point (free)">Reset Tree</button>
+              <button class="mini-btn" id="tal-close">Close [K / ESC]</button></div>
           </header>
           <div class="tal-branches">${branchHtml}</div>
           <div class="tal-tip" id="tal-tip"></div>
@@ -773,7 +787,7 @@
         if (this._lastTalentLevel) {
           // not over the hero in a fight or the opening (it covered the action); the chat line and the
           // badge on the talents button still say it
-          let fighting = !!this._op || performance.now() - (this._lastCombatAt || -1e9) < 6000 || performance.now() - (this._lastCombatTime || -1e9) < 6000;
+          let fighting = !!this._op || !this.isInWorld || performance.now() - (this._lastCombatAt || -1e9) < 6000 || performance.now() - (this._lastCombatTime || -1e9) < 6000;
           try { if (!fighting && this.inCombatForMount) fighting = this.inCombatForMount(); } catch (e) { /* travel not ready */ }
           if (!fighting) this.spawnFloatingText(this.player.pos, '+1 TALENT POINT  [K]', '#7fe3ff', 17);
           if (this.addChatMessage) this.addChatMessage('System', '✦ You earned a talent point. Press K to open your Constellations.', 'sys-synergy');

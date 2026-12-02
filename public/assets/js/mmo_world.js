@@ -1830,40 +1830,75 @@
       const srcR = viewR / (2 * W.half) * N;
       ctx.save();
       ctx.clearRect(0, 0, S, S);
-      ctx.beginPath(); ctx.arc(70, 70, 68, 0, Math.PI * 2); ctx.clip();
+      ctx.beginPath(); ctx.arc(70, 70, 67, 0, Math.PI * 2); ctx.clip();
       ctx.imageSmoothingEnabled = true;
       ctx.drawImage(this.worldMapCanvas, mx - srcR, mz - srcR, srcR * 2, srcR * 2, 0, 0, S, S);
-      ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.fillRect(0, 0, S, S);
+      // Warm cartographic depth & vignette inside minimap
+      const vg = ctx.createRadialGradient(70, 70, 26, 70, 70, 68);
+      vg.addColorStop(0, 'rgba(11,14,23,0.06)');
+      vg.addColorStop(1, 'rgba(6,8,14,0.52)');
+      ctx.fillStyle = vg; ctx.fillRect(0, 0, S, S);
+      // Subtle astrolabe crosshairs
+      ctx.strokeStyle = 'rgba(212,175,55,0.16)'; ctx.lineWidth = 0.8;
+      ctx.beginPath(); ctx.arc(70, 70, 38, 0, Math.PI * 2); ctx.stroke();
       const sc = (S / 2) / viewR;
       const dot = (wx, wz, col, r, glyph) => {
         const dx = (wx - p.x) * sc, dz = (wz - p.z) * sc;
-        if (dx * dx + dz * dz > 66 * 66) return;
+        if (dx * dx + dz * dz > 63 * 63) return;
+        const x = 70 + dx, y = 70 + dz;
+        if (glyph === '◆') {
+          ctx.save(); ctx.translate(x, y); ctx.rotate(Math.PI / 4);
+          ctx.fillStyle = col; ctx.strokeStyle = '#070910'; ctx.lineWidth = 1.4;
+          ctx.fillRect(-3.6, -3.6, 7.2, 7.2); ctx.strokeRect(-3.6, -3.6, 7.2, 7.2);
+          ctx.restore(); return;
+        }
+        if (glyph === '☠') {
+          ctx.save();
+          ctx.beginPath(); ctx.arc(x, y, 5.2, 0, Math.PI * 2);
+          ctx.fillStyle = '#2a0910'; ctx.fill();
+          ctx.lineWidth = 1.5; ctx.strokeStyle = '#ff4d6d'; ctx.stroke();
+          ctx.beginPath(); ctx.arc(x, y, 2.2, 0, Math.PI * 2);
+          ctx.fillStyle = '#ff99aa'; ctx.fill();
+          ctx.restore(); return;
+        }
         if (glyph) {
-          ctx.font = `bold ${r * 3}px Inter, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-          ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText(glyph, 70 + dx, 70 + dz);
-          ctx.fillStyle = col; ctx.fillText(glyph, 70 + dx, 70 + dz);
+          ctx.font = `800 ${Math.max(9, Math.round(r * 2.6))}px Cinzel, serif`;
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.lineWidth = 3; ctx.strokeStyle = '#05070c'; ctx.strokeText(glyph, x, y);
+          ctx.fillStyle = col; ctx.fillText(glyph, x, y);
           return;
         }
-        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(70 + dx, 70 + dz, r, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,0.65)'; ctx.lineWidth = 1; ctx.stroke();
       };
-      (this.waypoints || []).forEach(wp => dot(wp.x, wp.z, '#38e8ff', 4, '◆'));
+      (this.waypoints || []).forEach(wp => dot(wp.x, wp.z, '#5ee7ff', 4, '◆'));
       this.drawQuestMarkers && this.drawQuestMarkers(dot);
       for (let i = 0; i < this.monsters.length; i++) {
         const m = this.monsters[i];
         if (m.dead) continue;
-        if (m.isBoss) dot(m.pos.x, m.pos.z, '#ff3b5c', 5, '☠');
-        else dot(m.pos.x, m.pos.z, m.isElite ? '#ffb347' : '#ff5a5a', m.isElite ? 3.5 : 2.2);
+        if (m.isBoss) dot(m.pos.x, m.pos.z, '#ff4d6d', 5, '☠');
+        else dot(m.pos.x, m.pos.z, m.isElite ? '#f6c453' : '#ff5a5a', m.isElite ? 3.4 : 2.1);
       }
-      this.aiAllies.forEach(a => dot(a.pos.x, a.pos.z, '#2ee68a', 3));
-      this.remotePeers.forEach(pp => dot(pp.pos.x, pp.pos.z, '#38e8ff', 4));
-      // player arrow
+      this.aiAllies.forEach(a => dot(a.pos.x, a.pos.z, '#2ee68a', 2.8));
+      this.remotePeers.forEach(pp => dot(pp.pos.x, pp.pos.z, '#5ee7ff', 3.8));
+      // Player compass chevron
       ctx.translate(70, 70);
       ctx.rotate(-this.player.yaw + Math.PI);
-      ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(5, 5); ctx.lineTo(0, 2); ctx.lineTo(-5, 5); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#f8e6a0'; ctx.strokeStyle = '#090b12'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(0, -7.5); ctx.lineTo(5.2, 5.2); ctx.lineTo(0, 2.2); ctx.lineTo(-5.2, 5.2); ctx.closePath();
+      ctx.fill(); ctx.stroke();
       ctx.restore();
-      ctx.strokeStyle = 'rgba(243,200,107,0.6)'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(70, 70, 68, 0, Math.PI * 2); ctx.stroke();
+      // North marker & double gilded bezel
+      ctx.save();
+      ctx.strokeStyle = 'rgba(212,175,55,0.78)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(70, 70, 67, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,240,196,0.22)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(70, 70, 63.5, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#0b0e17'; ctx.strokeStyle = 'rgba(212,175,55,0.85)'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(70, 7.5, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.font = '800 8px Cinzel, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#f3d98a'; ctx.fillText('N', 70, 8);
+      ctx.restore();
     },
 
     openWorldMap(travelMode = false) {
@@ -1874,67 +1909,353 @@
 
     drawSightingRing(ctx, x, y, r, rgba) {
       ctx.save();
-      ctx.beginPath(); ctx.arc(x, y, Math.max(6, r), 0, Math.PI * 2);
+      ctx.beginPath(); ctx.arc(x, y, Math.max(8, r), 0, Math.PI * 2);
       ctx.fillStyle = rgba + '0.13)'; ctx.fill();
       ctx.setLineDash([4, 4]); ctx.lineWidth = 1.5; ctx.strokeStyle = rgba + '0.75)'; ctx.stroke();
       ctx.restore();
     },
 
+    _atlasImg(name) {
+      if (!this._atlasImgs) this._atlasImgs = {};
+      if (this._atlasImgs[name]) return this._atlasImgs[name];
+      const im = new Image();
+      im.onload = () => {
+        im._ready = true;
+        const m = document.getElementById('mmo-map-modal');
+        if (m && m.classList.contains('active')) this.renderWorldMap();
+      };
+      im.src = ASSET + 'icons/' + name;
+      this._atlasImgs[name] = im;
+      return im;
+    },
+
+    buildAtlasBase(size) {
+      if (this._atlasCanvas && this._atlasSize === size && this._atlasSeed === (this.worldGen && this.worldGen.seed)) {
+        return this._atlasCanvas;
+      }
+      const N = this.worldMapRes || 256;
+      const H = this.terrainHeights;
+      const waterLvl = (window.ChronoWorld && window.ChronoWorld.WATER_LEVEL != null) ? window.ChronoWorld.WATER_LEVEL : (W.waterLevel != null ? W.waterLevel : 1.0);
+      // 1) Bake hillshaded, contoured, bathymetric terrain at N x N
+      const tc = document.createElement('canvas');
+      tc.width = N; tc.height = N;
+      const tctx = tc.getContext('2d');
+      tctx.drawImage(this.worldMapCanvas, 0, 0, N, N);
+      if (H && H.length === N * N) {
+        const img = tctx.getImageData(0, 0, N, N);
+        const d = img.data;
+        for (let y = 0; y < N; y++) {
+          const yU = Math.max(0, y - 1), yD = Math.min(N - 1, y + 1);
+          for (let x = 0; x < N; x++) {
+            const idx = y * N + x;
+            const h = H[idx];
+            const hL = H[y * N + Math.max(0, x - 1)];
+            const hR = H[y * N + Math.min(N - 1, x + 1)];
+            const hU = H[yU * N + x];
+            const hD = H[yD * N + x];
+            const o = idx * 4;
+            let r = d[o], g = d[o + 1], b = d[o + 2];
+            if (h <= waterLvl) {
+              const depth = Math.min(1, (waterLvl - h) / 6);
+              const coast = (hR > waterLvl || hL > waterLvl || hU > waterLvl || hD > waterLvl);
+              if (coast) {
+                r = 112; g = 166; b = 198;
+              } else {
+                r = Math.round(28 - depth * 15);
+                g = Math.round(62 - depth * 32);
+                b = Math.round(98 - depth * 42);
+              }
+            } else {
+              // NW directional hillshading (-dx, -dy)
+              const dx = hR - hL;
+              const dy = hD - hU;
+              const light = Math.max(0.56, Math.min(1.26, 0.84 + (-dx * 0.55 - dy * 0.55) * 0.14));
+              // Warm illuminated atlas palette compression (less raw saturated pixel look)
+              r = r * 0.92 + 16;
+              g = g * 0.90 + 14;
+              b = b * 0.82 + 12;
+              r *= light; g *= light; b *= light;
+              // Topographic contour lines every 8m
+              const band = Math.floor(h / 8);
+              if (band !== Math.floor(hR / 8) || band !== Math.floor(hD / 8)) {
+                r *= 0.72; g *= 0.70; b *= 0.66;
+              }
+            }
+            d[o] = Math.max(0, Math.min(255, r));
+            d[o + 1] = Math.max(0, Math.min(255, g));
+            d[o + 2] = Math.max(0, Math.min(255, b));
+          }
+        }
+        tctx.putImageData(img, 0, 0);
+      }
+      // 2) Composite upscaled atlas onto size x size canvas with vignette, rhumb lines & border
+      const ac = document.createElement('canvas');
+      ac.width = size; ac.height = size;
+      const ctx = ac.getContext('2d');
+      ctx.fillStyle = '#090c14';
+      ctx.fillRect(0, 0, size, size);
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(tc, 0, 0, size, size);
+      // Soft antique edge vignette
+      const vig = ctx.createRadialGradient(size * 0.5, size * 0.5, size * 0.24, size * 0.5, size * 0.5, size * 0.72);
+      vig.addColorStop(0, 'rgba(10,12,20,0)');
+      vig.addColorStop(0.72, 'rgba(8,10,17,0.18)');
+      vig.addColorStop(1, 'rgba(6,8,14,0.58)');
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, size, size);
+      // Celestial rhumb / astrolabe chart lines centered on Bastion
+      const [bx, by] = this.worldToMap(0, 0, size);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(212,175,55,0.13)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i < 16; i++) {
+        const ang = (i / 16) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(bx + Math.cos(ang) * 28, by + Math.sin(ang) * 28);
+        ctx.lineTo(bx + Math.cos(ang) * size, by + Math.sin(ang) * size);
+        ctx.stroke();
+      }
+      [size * 0.14, size * 0.28, size * 0.42].forEach(rad => {
+        ctx.beginPath(); ctx.arc(bx, by, rad, 0, Math.PI * 2); ctx.stroke();
+      });
+      // Outer gilded double hairline frame + compass degree ticks
+      ctx.strokeStyle = 'rgba(212,175,55,0.68)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(8, 8, size - 16, size - 16);
+      ctx.strokeStyle = 'rgba(212,175,55,0.28)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(14, 14, size - 28, size - 28);
+      for (let t = 40; t <= size - 40; t += 40) {
+        ctx.beginPath();
+        ctx.moveTo(t, 8); ctx.lineTo(t, 14);
+        ctx.moveTo(t, size - 8); ctx.lineTo(t, size - 14);
+        ctx.moveTo(8, t); ctx.lineTo(14, t);
+        ctx.moveTo(size - 8, t); ctx.lineTo(size - 14, t);
+        ctx.stroke();
+      }
+      // 8-point brass compass rose (bottom-right corner)
+      const rx = size - 54, ry = size - 54;
+      ctx.beginPath(); ctx.arc(rx, ry, 28, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(9,12,20,0.72)'; ctx.fill();
+      ctx.strokeStyle = 'rgba(212,175,55,0.65)'; ctx.lineWidth = 1.2; ctx.stroke();
+      for (let k = 0; k < 8; k++) {
+        const a = k * Math.PI / 4 - Math.PI / 2;
+        const len = k % 2 === 0 ? 22 : 14;
+        const w = k % 2 === 0 ? 5 : 3.2;
+        ctx.beginPath();
+        ctx.moveTo(rx + Math.cos(a) * len, ry + Math.sin(a) * len);
+        ctx.lineTo(rx + Math.cos(a + Math.PI / 2) * w, ry + Math.sin(a + Math.PI / 2) * w);
+        ctx.lineTo(rx, ry);
+        ctx.closePath();
+        ctx.fillStyle = '#f3d98a'; ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(rx + Math.cos(a) * len, ry + Math.sin(a) * len);
+        ctx.lineTo(rx + Math.cos(a - Math.PI / 2) * w, ry + Math.sin(a - Math.PI / 2) * w);
+        ctx.lineTo(rx, ry);
+        ctx.closePath();
+        ctx.fillStyle = '#8b6d22'; ctx.fill();
+      }
+      ctx.font = '800 10px Cinzel, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#f8e6a0';
+      ctx.fillText('N', rx, ry - 34); ctx.fillText('S', rx, ry + 35);
+      ctx.fillText('W', rx - 35, ry); ctx.fillText('E', rx + 35, ry);
+      ctx.restore();
+      this._atlasCanvas = ac; this._atlasSize = size; this._atlasSeed = this.worldGen && this.worldGen.seed;
+      return ac;
+    },
+
+    _drawAtlasBadge(ctx, x, y, r, imgName, borderCol, bgCol, glowCol) {
+      ctx.save();
+      if (glowCol) {
+        ctx.shadowColor = glowCol; ctx.shadowBlur = 12;
+      }
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fillStyle = bgCol || '#0e1320'; ctx.fill();
+      ctx.shadowBlur = 0;
+      const im = this._atlasImg(imgName);
+      if (im && im._ready) {
+        ctx.save();
+        ctx.beginPath(); ctx.arc(x, y, r - 1.5, 0, Math.PI * 2); ctx.clip();
+        ctx.drawImage(im, x - r + 1.5, y - r + 1.5, (r - 1.5) * 2, (r - 1.5) * 2);
+        ctx.restore();
+      }
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.lineWidth = 2; ctx.strokeStyle = borderCol || '#D4AF37'; ctx.stroke();
+      ctx.restore();
+    },
+
+    _drawAtlasLabel(ctx, x, y, title, sub, titleCol, subCol) {
+      ctx.save();
+      ctx.font = '700 11.5px Cinzel, serif';
+      const w1 = ctx.measureText(title).width;
+      ctx.font = '700 10px "Plus Jakarta Sans", Inter, sans-serif';
+      const w2 = sub ? ctx.measureText(sub).width : 0;
+      const bw = Math.max(w1, w2) + 20;
+      const bh = sub ? 32 : 20;
+      const S = ctx.canvas ? ctx.canvas.width : 760;
+      let py = Math.max(bh / 2 + 18, Math.min(S - bh / 2 - 18, y));
+      const placed = this._placedLabels || [];
+      const overlaps = (cy) => placed.some(b => Math.abs(x - b.x) < (bw + b.w) * 0.5 + 4 && Math.abs(cy - b.y) < (bh + b.h) * 0.5 + 4);
+      if (overlaps(py)) {
+        for (const dy of [34, -34, 68, -68, 102]) {
+          const cand = Math.max(bh / 2 + 18, Math.min(S - bh / 2 - 18, y + dy));
+          if (!overlaps(cand)) { py = cand; break; }
+        }
+      }
+      placed.push({ x, y: py, w: bw, h: bh });
+      const bx = x - bw / 2, by = py - bh / 2;
+      ctx.fillStyle = 'rgba(11,14,23,0.88)';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(bx, by, bw, bh, 5);
+      else ctx.rect(bx, by, bw, bh);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(212,175,55,0.52)'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = '700 11.5px Cinzel, serif';
+      ctx.fillStyle = titleCol || '#f5df98';
+      ctx.fillText(title, x, sub ? py - 6.5 : py);
+      if (sub) {
+        ctx.font = '700 10px "Plus Jakarta Sans", Inter, sans-serif';
+        ctx.fillStyle = subCol || '#c8cfd8';
+        ctx.fillText(sub, x, py + 8);
+      }
+      ctx.restore();
+    },
+
+    _bindAtlasCanvas() {
+      const cv = document.getElementById('mmo-map-canvas');
+      if (!cv || cv._atlasBound) return;
+      cv._atlasBound = true;
+      const hitAt = (ev) => {
+        const rect = cv.getBoundingClientRect();
+        const sx = cv.width / Math.max(1, rect.width);
+        const sy = cv.height / Math.max(1, rect.height);
+        const mx = (ev.clientX - rect.left) * sx;
+        const my = (ev.clientY - rect.top) * sy;
+        const spots = this._mapHotspots || [];
+        for (let i = spots.length - 1; i >= 0; i--) {
+          const s = spots[i];
+          if (Math.hypot(mx - s.x, my - s.y) <= s.r) return s;
+        }
+        return null;
+      };
+      cv.addEventListener('mousemove', (ev) => {
+        const hit = hitAt(ev);
+        cv.style.cursor = hit ? 'pointer' : 'default';
+        const card = document.getElementById('mmo-map-inspector');
+        if (!card) return;
+        if (!hit) {
+          card.innerHTML = '<div class="mi-kicker">ATLAS INSPECTOR</div><div class="mi-title">Hover a landmark</div><div class="mi-sub">Point at zones, waypoints, or boss lairs to inspect rewards and threat tiers.</div>';
+          return;
+        }
+        card.innerHTML = `<div class="mi-kicker">${hit.kicker}</div><div class="mi-title">${hit.title}</div><div class="mi-sub">${hit.sub}</div>`;
+      });
+      cv.addEventListener('click', (ev) => {
+        const hit = hitAt(ev);
+        if (hit && hit.wpId && this._mapTravelMode) this.travelToWaypoint(hit.wpId);
+      });
+    },
+
     renderWorldMap() {
       const cv = document.getElementById('mmo-map-canvas');
       if (!cv) return;
+      this._bindAtlasCanvas();
       const S = cv.width;
       const ctx = cv.getContext('2d');
       ctx.clearRect(0, 0, S, S);
-      ctx.drawImage(this.worldMapCanvas, 0, 0, S, S);
+      ctx.drawImage(this.buildAtlasBase(S), 0, 0, S, S);
       const wg = this.worldGen;
       const P = (x, z) => this.worldToMap(x, z, S);
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       const seen = this.mmoState ? this.mmoState.zonesSeen : new Set();
+      this._mapHotspots = [];
+      this._placedLabels = [];
+
+      // Fog-of-war atmospheric mist over uncharted regions
       wg.zones.forEach((z) => {
-        const [cx, cz] = P(z.center[0], z.center[1] - 120);
         const known = seen.has(z.id) || z.id === 'meadows';
-        ctx.font = 'bold 15px Cinzel, serif';
-        ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.85)';
-        const t = `${z.icon} ${known ? z.name : '???'}`;
-        ctx.strokeText(t, cx, cz); ctx.fillStyle = '#ffe599'; ctx.fillText(t, cx, cz);
-        ctx.font = 'bold 12px Inter, sans-serif';
+        if (!known) {
+          const [fx, fz] = P(z.center[0], z.center[1]);
+          const fg = ctx.createRadialGradient(fx, fz, 18, fx, fz, S * 0.20);
+          fg.addColorStop(0, 'rgba(9,12,20,0.52)');
+          fg.addColorStop(0.65, 'rgba(9,12,20,0.30)');
+          fg.addColorStop(1, 'rgba(9,12,20,0)');
+          ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(fx, fz, S * 0.20, 0, Math.PI * 2); ctx.fill();
+        }
+      });
+
+      // Zone cartouches, bosses, and world bosses
+      wg.zones.forEach((z) => {
+        const known = seen.has(z.id) || z.id === 'meadows';
+        const [cx, cz] = P(z.center[0], z.center[1] - 120);
         const lv = `Lv ${z.lv[0]}–${z.lv[1]}`;
-        ctx.strokeText(lv, cx, cz + 17); ctx.fillStyle = this.conColor(Math.round((z.lv[0] + z.lv[1]) / 2)); ctx.fillText(lv, cx, cz + 17);
-        // boss markers
+        const lvCol = this.conColor(Math.round((z.lv[0] + z.lv[1]) / 2));
+        this._drawAtlasLabel(ctx, cx, cz, known ? z.name : 'Uncharted Reach', lv, known ? '#f6e1a2' : '#96a0b4', lvCol);
+        this._mapHotspots.push({
+          x: cx, y: cz, r: 44,
+          kicker: known ? 'DISCOVERED REGION' : 'UNCHARTED FRONTIER',
+          title: known ? z.name : 'Unknown Territory',
+          sub: `Recommended ${lv}. Explore via roads through mountain passes.`
+        });
+
+        // Zone boss
         const bp = this.bossMapPos ? this.bossMapPos(z, false) : { x: z.bossPos[0], z: z.bossPos[1], r: 0 };
         const [bx, bz] = P(bp.x, bp.z);
         if (bp.r) this.drawSightingRing(ctx, bx, bz, bp.r / (2 * W.half) * S, 'rgba(255,106,106,');
-        ctx.font = 'bold 16px Inter, sans-serif';
-        ctx.strokeText('☠', bx, bz); ctx.fillStyle = '#ff6a6a'; ctx.fillText('☠', bx, bz);
+        this._drawAtlasBadge(ctx, bx, bz, 11, 'ui_skull.webp', '#ff647c', '#240b12', 'rgba(255,70,96,0.55)');
         if (known) {
-          ctx.font = 'bold 10px Inter, sans-serif';
-          const bl = `${z.boss.name} (${z.boss.lv})${bp.r ? ' · last seen' : ''}`;
-          ctx.strokeText(bl, bx, bz + 13); ctx.fillStyle = '#ffb0b0'; ctx.fillText(bl, bx, bz + 13);
+          this._drawAtlasLabel(ctx, bx, bz + 20, z.boss.name, `Boss Lv ${z.boss.lv}${bp.r ? ' · Last seen' : ''}`, '#ffb3bd', '#d49a9a');
         }
+        this._mapHotspots.push({
+          x: bx, y: bz, r: 16,
+          kicker: 'ZONE BOSS',
+          title: known ? z.boss.name : 'Unidentified Warden',
+          sub: `Level ${z.boss.lv} encounter in ${known ? z.name : 'uncharted wilds'}.`
+        });
+
         if (z.worldBossPos) {
           const wp = this.bossMapPos ? this.bossMapPos(z, true) : { x: z.worldBossPos[0], z: z.worldBossPos[1], r: 0 };
           const [wx, wz] = P(wp.x, wp.z);
           if (wp.r) this.drawSightingRing(ctx, wx, wz, wp.r / (2 * W.half) * S, 'rgba(200,75,255,');
-          ctx.beginPath(); ctx.arc(wx, wz, 15, 0, Math.PI * 2); ctx.fillStyle = 'rgba(200,75,255,0.28)'; ctx.fill();
-          ctx.lineWidth = 2; ctx.strokeStyle = '#e0a8ff'; ctx.stroke(); ctx.lineWidth = 3; ctx.strokeStyle = '#000';
-          ctx.font = 'bold 26px Inter, sans-serif';
-          ctx.strokeText('🐉', wx, wz); ctx.fillStyle = '#c84bff'; ctx.fillText('🐉', wx, wz);
-          ctx.font = 'bold 10px Inter, sans-serif';
-          const wl = `WORLD BOSS ${z.worldBoss.name} (${z.worldBoss.lv})${wp.r ? ' · last seen' : ''}`;
-          ctx.strokeText(wl, wx, wz + 15); ctx.fillStyle = '#e0a8ff'; ctx.fillText(wl, wx, wz + 15);
+          ctx.save();
+          ctx.beginPath(); ctx.arc(wx, wz, 20, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(212,175,55,0.16)'; ctx.fill();
+          ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(232,168,255,0.65)'; ctx.stroke();
+          ctx.restore();
+          this._drawAtlasBadge(ctx, wx, wz, 14.5, 'ui_crown.webp', '#e0a8ff', '#1c0f2b', 'rgba(200,75,255,0.65)');
+          this._drawAtlasLabel(ctx, wx, wz + 25, z.worldBoss.name, `WORLD BOSS · Lv ${z.worldBoss.lv}`, '#f1cbff', '#d4af37');
+          this._mapHotspots.push({
+            x: wx, y: wz, r: 22,
+            kicker: 'WORLD BOSS',
+            title: z.worldBoss.name,
+            sub: `Level ${z.worldBoss.lv} sovereign threat — co-op party recommended.`
+          });
         }
       });
-      // town
+
+      // Ashenvale Bastion (Hub)
       const [tx, tz] = P(0, 0);
-      ctx.font = 'bold 14px Inter, sans-serif';
-      ctx.strokeText('🏰', tx, tz); ctx.fillText('🏰', tx, tz);
+      this._drawAtlasBadge(ctx, tx, tz, 15, 'crest_vanguard.webp', '#D4AF37', '#131722', 'rgba(212,175,55,0.6)');
+      this._drawAtlasLabel(ctx, tx, tz + 23, 'Ashenvale Bastion', 'Sanctuary Hub', '#f8e6a0', '#b8c3d4');
+      this._mapHotspots.push({
+        x: tx, y: tz, r: 20, wpId: 'town',
+        kicker: 'SANCTUARY HUB',
+        title: 'Ashenvale Bastion',
+        sub: this._mapTravelMode ? 'Click on the map to fast-travel here.' : 'Forge, Merchant, Shrine, and the Rift Gate.'
+      });
+
+      // Quest markers on atlas
       this.drawQuestMarkers && this.drawQuestMarkers((x, z, col, r, glyph) => {
         const [qx, qz] = P(x, z);
-        ctx.font = 'bold 16px Inter, sans-serif';
-        ctx.strokeText(glyph || '•', qx, qz); ctx.fillStyle = col; ctx.fillText(glyph || '•', qx, qz);
+        ctx.save();
+        ctx.beginPath(); ctx.arc(qx, qz, 9, 0, Math.PI * 2);
+        ctx.fillStyle = '#0b0e17'; ctx.fill();
+        ctx.lineWidth = 1.6; ctx.strokeStyle = col; ctx.stroke();
+        ctx.font = '800 12px Cinzel, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = col; ctx.fillText(glyph || '!', qx, qz + 0.5);
+        ctx.restore();
       }, true);
-      // waypoints
+
+      // Waypoints on canvas + sidebar list
       const list = document.getElementById('mmo-map-waypoints');
       const canTravel = this._mapTravelMode;
       const html = [];
@@ -1942,26 +2263,53 @@
         const known = wp.isTown || (this.mmoState && this.mmoState.waypoints.has(wp.id));
         const [x, z] = P(wp.isTown ? 0 : wp.x, wp.isTown ? 0 : wp.z);
         if (!wp.isTown) {
-          ctx.font = 'bold 13px Inter, sans-serif';
-          ctx.strokeText('◆', x, z); ctx.fillStyle = known ? '#38e8ff' : '#55606e'; ctx.fillText('◆', x, z);
+          if (known) {
+            this._drawAtlasBadge(ctx, x, z, 9.5, 'ui_portal.webp', '#5ee7ff', '#0b1826', 'rgba(94,231,255,0.55)');
+          } else {
+            ctx.save(); ctx.translate(x, z); ctx.rotate(Math.PI / 4);
+            ctx.fillStyle = '#1b2230'; ctx.strokeStyle = '#606c80'; ctx.lineWidth = 1.5;
+            ctx.fillRect(-5, -5, 10, 10); ctx.strokeRect(-5, -5, 10, 10);
+            ctx.restore();
+          }
+          const zRef = this.worldGen.zoneById[wp.zone];
+          this._mapHotspots.push({
+            x, y: z, r: 14, wpId: known ? wp.id : null,
+            kicker: known ? 'WAYSTONE UNLOCKED' : 'SEALED WAYSTONE',
+            title: wp.name,
+            sub: known ? (canTravel ? 'Click to fast-travel to this Waystone.' : `In ${zRef.name}. Open map from a Waystone to travel.`) : `Discover in ${zRef.name} (Lv ${zRef.lv[0]}–${zRef.lv[1]}).`
+          });
         }
         const zone = this.worldGen.zoneById[wp.zone];
-        html.push(`<button class="mini-btn mmo-wp-btn" ${known && canTravel ? '' : 'disabled'} onclick="window.game.travelToWaypoint('${wp.id}')">
-          ${known ? '🌀' : '🔒'} ${wp.name} <span style="color:var(--text-muted)">${wp.isTown ? 'Hub' : `Lv ${zone.lv[0]}–${zone.lv[1]}`}</span></button>`);
+        const ico = known
+          ? `<img class="wp-ico" src="${ASSET}icons/ui_portal.webp" alt=""/>`
+          : `<span class="wp-lock" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg></span>`;
+        html.push(`<button class="mmo-wp-card${known ? ' known' : ''}" ${known && canTravel ? '' : 'disabled'} onclick="window.game.travelToWaypoint('${wp.id}')">
+          ${ico}<span class="wp-meta"><b>${wp.name}</b><small>${wp.isTown ? 'Sanctuary Hub' : `Lv ${zone.lv[0]}–${zone.lv[1]}`}</small></span>${known && canTravel ? '<span class="wp-go">Travel</span>' : ''}</button>`);
       });
-      if (list) list.innerHTML = html.join('') + (canTravel ? '' : '<div style="font-size:11px;color:var(--text-muted);margin-top:6px;">Stand at a waypoint ◆ or the town Rift Gate to fast travel.</div>');
-      // party & player
+      if (list) list.innerHTML = html.join('') + (canTravel ? '' : '<div class="mmo-map-hint">Interact with a Waystone or Bastion Rift Gate to fast travel.</div>');
+
+      // Remote allies & Player compass chevron
       this.remotePeers.forEach((pp) => {
         const [x, z] = P(pp.pos.x, pp.pos.z);
-        ctx.fillStyle = '#38e8ff'; ctx.beginPath(); ctx.arc(x, z, 5, 0, Math.PI * 2); ctx.fill();
+        ctx.save(); ctx.translate(x, z); ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = '#5ee7ff'; ctx.strokeStyle = '#08101c'; ctx.lineWidth = 1.6;
+        ctx.fillRect(-4.5, -4.5, 9, 9); ctx.strokeRect(-4.5, -4.5, 9, 9);
+        ctx.restore();
       });
       const [px, pz] = P(this.player.pos.x, this.player.pos.z);
-      ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(px, pz, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.save();
+      ctx.beginPath(); ctx.arc(px, pz, 11, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(248,230,160,0.55)'; ctx.lineWidth = 1.4; ctx.stroke();
+      ctx.translate(px, pz); ctx.rotate(-(this.player.yaw || 0) + Math.PI);
+      ctx.fillStyle = '#f8e6a0'; ctx.strokeStyle = '#07090f'; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.moveTo(0, -8.5); ctx.lineTo(6, 5.5); ctx.lineTo(0, 2.2); ctx.lineTo(-6, 5.5); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.restore();
+
       const info = document.getElementById('mmo-map-info');
       if (info) {
         const z = this.currentMMOZone();
-        info.textContent = `You are in ${Math.hypot(this.player.pos.x, this.player.pos.z) < W.townRadius + 10 ? 'Ashenvale Bastion' : z.name} (${Math.round(this.player.pos.x)}, ${Math.round(this.player.pos.z)})`;
+        info.textContent = `${Math.hypot(this.player.pos.x, this.player.pos.z) < W.townRadius + 10 ? 'Ashenvale Bastion' : z.name} · (${Math.round(this.player.pos.x)}, ${Math.round(this.player.pos.z)})`;
       }
     },
 
@@ -2026,26 +2374,73 @@
         cast.innerHTML = '<div class="bc-row"><span class="bc-name"></span><span id="boss-phase-label"></span></div><div class="bc-track"><div class="bc-fill"></div></div><div class="bc-hint"></div>';
         bossHud.appendChild(cast);
       }
-      // World map modal
+      // World map modal (Illuminated Obsidian & Gold Cartographic Atlas)
+      if (!document.getElementById('mmo-map-css')) {
+        const ms = document.createElement('style');
+        ms.id = 'mmo-map-css';
+        ms.textContent = `
+          #mmo-map-modal .atlas-shell { display:flex; gap:18px; flex-wrap:wrap; max-width:1080px; padding:18px; }
+          #mmo-map-modal .atlas-left { flex:1 1 560px; min-width:300px; }
+          #mmo-map-modal .atlas-head { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:10px; padding-bottom:8px; border-bottom:1px solid rgba(255,255,255,.09); }
+          #mmo-map-modal .atlas-title { display:flex; align-items:center; gap:10px; margin:0; font:800 18px 'Cinzel',serif; letter-spacing:2px; color:#f8e6a0; text-transform:uppercase; }
+          #mmo-map-modal .atlas-title img { width:26px; height:26px; border-radius:3px; border:1px solid rgba(255,255,255,.16); }
+          #mmo-map-info { font:700 12px 'Plus Jakarta Sans',Inter,sans-serif; color:#b8c2d4; letter-spacing:.3px; }
+          #mmo-map-canvas { width:100%; max-width:720px; aspect-ratio:1; border-radius:3px; border:1px solid rgba(154,164,184,.24); background:#090c14; box-shadow:0 0 0 1px rgba(4,5,9,.92), 0 14px 36px rgba(0,0,0,.65); display:block; }
+          #mmo-map-modal .atlas-side { flex:0 1 280px; min-width:240px; display:flex; flex-direction:column; gap:10px; }
+          #mmo-map-modal .atlas-sec-title { font:800 11px 'Cinzel',serif; letter-spacing:2.2px; color:#c9a452; text-transform:uppercase; margin:2px 0 4px; display:flex; align-items:center; gap:8px; }
+          #mmo-map-modal .atlas-sec-title::after { content:''; flex:1; height:1px; background:linear-gradient(90deg,rgba(255,255,255,.14),transparent); }
+          #mmo-map-inspector { padding:10px 12px; border-radius:3px; background:rgba(8,11,18,.78); border:1px solid rgba(255,255,255,.09); border-left:2px solid #c9a452; min-height:76px; }
+          #mmo-map-inspector .mi-kicker { font:800 9.5px 'Plus Jakarta Sans',Inter,sans-serif; letter-spacing:1.8px; color:#c9a452; text-transform:uppercase; margin-bottom:3px; }
+          #mmo-map-inspector .mi-title { font:700 13.5px 'Cinzel',serif; color:#f8e6a0; margin-bottom:3px; }
+          #mmo-map-inspector .mi-sub { font:500 11.5px 'Plus Jakarta Sans',Inter,sans-serif; color:rgba(245,242,235,.72); line-height:1.4; }
+          #mmo-map-waypoints { display:flex; flex-direction:column; gap:6px; max-height:290px; overflow-y:auto; padding-right:2px; }
+          .mmo-wp-card { display:flex; align-items:center; gap:9px; width:100%; padding:7px 10px; border-radius:3px; text-align:left; cursor:pointer;
+            background:rgba(8,11,18,.74); border:1px solid rgba(255,255,255,.08); color:#F5F2EB; transition:border-color .15s, transform .15s; }
+          .mmo-wp-card.known { border-color:rgba(255,255,255,.12); border-left:2px solid #c9a452; }
+          .mmo-wp-card:not(:disabled):hover { border-color:rgba(201,164,82,.72); transform:translateX(2px); }
+          .mmo-wp-card:disabled { opacity:.56; cursor:default; }
+          .mmo-wp-card .wp-ico { width:24px; height:24px; border-radius:3px; border:1px solid rgba(94,231,255,.45); object-fit:cover; flex:0 0 24px; }
+          .mmo-wp-card .wp-lock { width:24px; height:24px; border-radius:3px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.1); color:#6e788a; display:grid; place-items:center; flex:0 0 24px; }
+          .mmo-wp-card .wp-meta { flex:1; min-width:0; display:flex; flex-direction:column; }
+          .mmo-wp-card .wp-meta b { font:700 12px 'Cinzel',serif; color:#f5df98; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+          .mmo-wp-card .wp-meta small { font:600 10.5px 'Plus Jakarta Sans',Inter,sans-serif; color:#96a2b6; }
+          .mmo-wp-card .wp-go { font:800 9.5px 'Cinzel',serif; letter-spacing:1.2px; text-transform:uppercase; padding:3px 7px; border-radius:3px; background:rgba(201,164,82,.16); border:1px solid rgba(201,164,82,.55); color:#f8e6a0; }
+          .mmo-map-hint { font:500 11px 'Plus Jakarta Sans',Inter,sans-serif; color:rgba(245,242,235,.55); margin-top:4px; line-height:1.4; }
+          #mmo-map-modal .atlas-legend { display:grid; grid-template-columns:1fr 1fr; gap:7px 10px; padding:10px; border-radius:3px; background:rgba(8,11,18,.74); border:1px solid rgba(255,255,255,.08); font:600 11px 'Plus Jakarta Sans',Inter,sans-serif; color:#c8cfd8; }
+          #mmo-map-modal .atlas-legend .lg { display:flex; align-items:center; gap:7px; }
+          #mmo-map-modal .atlas-legend img { width:16px; height:16px; border-radius:50%; border:1px solid rgba(212,175,55,.5); }
+          #mmo-map-modal .atlas-close { margin-top:auto; width:100%; }
+        `;
+        document.head.appendChild(ms);
+      }
       const modal = document.createElement('div');
       modal.id = 'mmo-map-modal';
       modal.className = 'modal-backdrop';
       modal.innerHTML = `
-        <div class="modal-box" style="display:flex; gap:16px; flex-wrap:wrap; max-width:1060px;">
-          <div style="flex: 1 1 560px; min-width: 300px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-              <h2 style="margin:0; font-family:'Cinzel',serif; color:var(--gold-bright);">🗺️ Realm of Ashenvale</h2>
-              <span id="mmo-map-info" style="font-size:12px; color:var(--text-muted);"></span>
+        <div class="modal-box atlas-shell">
+          <div class="atlas-left">
+            <div class="atlas-head">
+              <h2 class="atlas-title"><img src="${ASSET}icons/ui_scroll.webp" alt=""/>Realm of Ashenvale</h2>
+              <span id="mmo-map-info"></span>
             </div>
-            <canvas id="mmo-map-canvas" width="720" height="720" style="width:100%; max-width:720px; aspect-ratio:1; border-radius:10px; border:1px solid rgba(243,200,107,0.4); background:#0b0f1a;"></canvas>
+            <canvas id="mmo-map-canvas" width="760" height="760"></canvas>
           </div>
-          <div style="flex: 0 1 260px; min-width: 220px;">
-            <h3 style="font-family:'Cinzel',serif; color:var(--cyan); margin:4px 0 8px;">Waypoints</h3>
-            <div id="mmo-map-waypoints"></div>
-            <div style="font-size:11px; color:var(--text-muted); margin-top:10px; line-height:1.5;">
-              ☠ Zone boss • 🐉 World boss (party recommended)<br>◆ Waypoint • ! Quest • ? Turn in • ✦ Objective<br>Zones are walled by mountain ridges — follow the roads to cross passes.
+          <div class="atlas-side">
+            <div id="mmo-map-inspector">
+              <div class="mi-kicker">ATLAS INSPECTOR</div>
+              <div class="mi-title">Hover a landmark</div>
+              <div class="mi-sub">Point at zones, waypoints, or boss lairs to inspect rewards and threat tiers.</div>
             </div>
-            <button class="cta-btn" style="margin-top:12px; width:100%;" onclick="window.game.closeModals(true)">Close</button>
+            <div class="atlas-sec-title">Waystones</div>
+            <div id="mmo-map-waypoints"></div>
+            <div class="atlas-sec-title">Chart Key</div>
+            <div class="atlas-legend">
+              <span class="lg"><img src="${ASSET}icons/crest_vanguard.webp" alt=""/>Bastion</span>
+              <span class="lg"><img src="${ASSET}icons/ui_portal.webp" alt=""/>Waystone</span>
+              <span class="lg"><img src="${ASSET}icons/ui_skull.webp" alt=""/>Zone Boss</span>
+              <span class="lg"><img src="${ASSET}icons/ui_crown.webp" alt=""/>World Boss</span>
+            </div>
+            <button class="cta-btn atlas-close" onclick="window.game.closeModals(true)">Close Atlas</button>
           </div>
         </div>`;
       document.body.appendChild(modal);
