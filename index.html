@@ -33,7 +33,10 @@
     var heroReady; window.CR_HERO_READY = new Promise(function (r) { heroReady = r; }); window.CR_HERO_READY_DONE = function () { heroReady(); }; setTimeout(heroReady, 9000);
     // models for the first fight (the browser keeps them for the game's own requests)
     var first = false; try {
-      first = !sessionStorage.getItem('cr_char') && !(JSON.parse(localStorage.getItem('cr_guest_chars') || '[]').length);
+      // heroes left unpicked by an earlier visit (closed before tapping a hero) are cleared at start-up
+      // (mmo_prologue.js CR_PRESTART), so they don't count: this player still needs the picker
+      var gl = JSON.parse(localStorage.getItem('cr_guest_chars') || '[]').filter(function (c) { return c && !c.fresh && !c.prologue; });
+      first = !sessionStorage.getItem('cr_char') && !gl.length;
       // reloaded in the same tab before tapping a hero (phones reload background tabs): the waiting hero is still
       // unpicked, so show the picker again instead of a "Tap a hero" screen with no heroes
       if (!first) { var cc = JSON.parse(sessionStorage.getItem('cr_char') || 'null'); if (cc && cc.fresh) first = true; }
