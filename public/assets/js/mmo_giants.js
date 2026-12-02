@@ -72,7 +72,10 @@
     'giant/malakor_titan': { file: 'giants/malakor_titan' + sfx + '.glb', motion: 'arms' }
   };
   const BM = window.CR_BOSSMODELS && CR_BOSSMODELS.DEFS;
-  if (BM) Object.keys(MODELS).forEach((k) => { BM[k] = { file: MODELS[k].file, rotY: MODELS[k].rotY || 0, clips: MODELS[k].rigged ? CLIPS : {} }; });
+  // Ignaroth also flies: its own clips for the opening's scripted flight (mmo_bossopen.js)
+  const FLIGHT = { Fly: 'Fly', Glide: 'Glide', Dive: 'Dive', TakeOff: 'TakeOff', Land: 'Land', Stagger: 'Stagger', Roar: 'Roar' };
+  MODELS['giant/ignaroth'].extra = FLIGHT;
+  if (BM) Object.keys(MODELS).forEach((k) => { BM[k] = { file: MODELS[k].file, rotY: MODELS[k].rotY || 0, clips: MODELS[k].rigged ? Object.assign({}, CLIPS, MODELS[k].extra || {}) : {} }; });
   // The Tripo models have no skeleton yet, so they can't walk or attack convincingly: until they are rigged
   // and animated they stay off (?giants=on shows them for testing). The giants keep their animated models.
   const TRIPO_ON = new URLSearchParams(location.search).get('giants') === 'on';
@@ -488,7 +491,7 @@
         if (m.bossState && m.bossState.engaged && d < 80 && d < best) { best = d; show = m; }
       });
       this.renderGiantHud(show);
-      this.giantCamera(show, dt);
+      this.giantCamera(show && !show._scripted ? show : null, dt);          // the opening frames its own dragon (mmo_bossopen.js)
     },
 
     // a 13 m giant needs room: while one is in the fight the camera eases back and up, then returns

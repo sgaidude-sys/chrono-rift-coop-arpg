@@ -246,6 +246,8 @@
   }
   function hideTalk() { clearInterval(typeTimer); clearTimeout(talkTimer); const el = document.getElementById('cr-op-talk'); if (el) el.classList.remove('on'); }
   const LYRA = ['Rift Gatekeeper Lyra', '🌀'];
+  // shared with the boss opening (mmo_bossopen.js) so it speaks in the same voice and style
+  window.CR_OP_UI = { talk: (...a) => talk(...a), caption: (...a) => caption(...a), hideTalk: () => hideTalk(), LYRA };
   // a large centred caption ("PROLOGUE · You are Lyra…") that fades in and out
   function caption(small, big, secs, sub) {
     let el = document.getElementById('cr-op-cap');
@@ -1008,7 +1010,9 @@
       st.stage = 7; st.met = true; st.field = true; this.saveMMOState && this.saveMMOState();
       this.clearOpBeacon();
       if (this._autoRun && this.stopAutoRun) this.stopAutoRun();
-      voiced(this, 'town_lyra_2', LYRA[0], LYRA[1], "An Alpha, felled on your own? I'm Lyra, keeper of the Rift Gate. Warden Elric needs the Meadows cleared. His orders are with you now.", 7);
+      voiced(this, 'town_lyra_2', LYRA[0], LYRA[1], st.lyraMet
+        ? "First a wyrm, now an Alpha. You're the one the rift was waiting for. Warden Elric needs the Meadows cleared. His orders are with you now."
+        : "An Alpha, felled on your own? I'm Lyra, keeper of the Rift Gate. Warden Elric needs the Meadows cleared. His orders are with you now.", 7);
       this.fieldAcceptNext();
       banner('NEW QUESTS FROM WARDEN ELRIC', 'Slay Meadow Slimes and Field Rats · right here in the Meadows', 1, 'gold done pop');
       tip('Quests out here complete on the spot: rewards arrive the moment you finish', 8);

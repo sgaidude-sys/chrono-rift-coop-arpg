@@ -1,32 +1,36 @@
 /* =============================================================================
- * Chrono-Rift — the boss opening (test variant): Ignaroth attacks the Rift Breach
+ * Chrono-Rift — the opening: Ignaroth comes through the rift (every new player; ?bossopen=0 = off)
  *
- *  Every new player's first fight, on the portal build and the website (?bossopen=0 turns it off for
- *  testing). mmo_track.js reports it as opening 3.
- *
- *  The fight (new opening only, mmo_prologue.js):
- *   1. The usual rift spawns: the first kill still lands in seconds.
- *   2. After the second kill Ignaroth descends behind the breach (a scaled-down, level-1 version of
- *      the world boss, with the giant mechanics from mmo_giants.js), AI heroes join, and small rift
- *      spawns keep coming so there is always something quick to kill.
- *   3. Break a wing (hit it from the side), or bring it to ~70% health, or hold out ~35 s: it is
- *      DRIVEN OFF, flies away, and the hook appears: "Hunt it down · Level 28 · Scorched Badlands".
- *   4. Then the current opening carries on (first hunt right there, Alpha, Elric's quests).
- *  Phones: the dragon model starts loading with the fight, one AI ally instead of two, light effects
- *  (mmo_bossfx.js phone tier), and below ~15 fps the dragon breaks off early.
+ *  The story, beat by beat (wraps the first fight in mmo_prologue.js):
+ *   1. OMEN      a tear opens in the sky over the Meadows; embers drift down. Lyra, keeper of the Rift
+ *                Gate, fights beside the hero (the AI ranger companion).
+ *   2. EMBERS    the "monsters" are ember spawn (whelps and imps) tumbling out of the rift. They are
+ *                not invading: they are fleeing something. Quick kills from the first seconds.
+ *   3. TEAR      after the second kill the rift splits wide and the ground shakes.
+ *   4. ARRIVAL   Ignaroth glides out of the rift, sweeps low over the hero and lands at the breach:
+ *                slow motion, roar, title card (mmo_epic.js boss intro).
+ *   5. THE STAND it fights where it landed. A readable loop: roar · take off · DIVE BURN along a red line
+ *                (mmo_bossfx.js) · lands SIDE-ON with a wing exposed ("strike its wing!") · stomp ring.
+ *                It cannot be killed here; its wings can be broken (mmo_giants.js break parts).
+ *   6. WING BREAK the wing cracks; it staggers. Lyra uses the moment to seal the rift.
+ *   7. RETREAT   Ignaroth flees through the closing tear. The sky clears. Hook: it will return, hunt it
+ *                at Level 28 in the Scorched Badlands. The opening carries on as before.
+ *  Phones: the model starts loading with the fight; light effects; under ~15 fps for a while the
+ *  stand is cut short (Lyra seals the rift early). mmo_track.js reports this opening as op 3.
  * ============================================================================= */
 (function () {
   'use strict';
   if (typeof ChronoRiftCoOpGame === 'undefined' || !window.MMO) return;
   const GP = ChronoRiftCoOpGame.prototype;
   const M = window.MMO;
-  const isTouch = () => !!(document.body && document.body.classList.contains('touch-ui')) || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
-  
-  // ---- every new player gets the boss opening (portal and website); ?bossopen=0 turns it off for testing ----
   window.CR_OPB = new URLSearchParams(location.search).get('bossopen') !== '0';
 
   const WB = () => { const z = (M.ZONES || []).find((q) => q.worldBoss && q.worldBoss.type === 'ember_wyrm'); return z && z.worldBoss; };
-  const FIGHT_S = 35;
+  const UI = () => window.CR_OP_UI || { talk() {}, caption() {}, hideTalk() {}, LYRA: ['Lyra', '🌀'] };
+  const lyra = (text, secs) => { const u = UI(); u.talk(u.LYRA[0], u.LYRA[1], text, secs || 5); };
+  const sm = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const EMBERS = { meadow_slime: ['lava_whelp', 'Ember Whelp'], field_rat: ['inferno_imp', 'Ember Imp'], cluckbeast: ['lava_whelp', 'Ember Whelp'] };
 
   function banner(title, count, frac, cls) {
     const b = document.getElementById('cr-op-banner'); if (!b) return;
@@ -37,94 +41,149 @@
     void b.offsetWidth; if (cls && /pop/.test(cls)) b.classList.add('pop');
   }
 
-  const orig = { startPrologue: GP.startPrologue, finishPrologue: GP.finishPrologue, updateMMOWorld: GP.updateMMOWorld, bossHit: GP.bossHit };
+  // ---- the tear in the sky: a glowing jagged slit that opens, flickers and closes ----
+  const RIFT_V = `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+  const RIFT_F = `
+    uniform float uOpen; uniform float uTime; varying vec2 vUv;
+    float h(float n) { return fract(sin(n) * 43758.5453); }
+    float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+      float a = h(i.x + i.y * 57.0), b = h(i.x + 1.0 + i.y * 57.0), c = h(i.x + (i.y + 1.0) * 57.0), d = h(i.x + 1.0 + (i.y + 1.0) * 57.0);
+      return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }
+    void main() {
+      float y = vUv.y;
+      float jag = (vn(vec2(y * 14.0, uTime * 0.7)) - 0.5) * 0.18 + (vn(vec2(y * 40.0, 3.0)) - 0.5) * 0.06;
+      float dx = abs(vUv.x - 0.5 + jag * uOpen);
+      float w = uOpen * (0.05 + 0.16 * sin(y * 3.14159)) * (0.75 + 0.5 * vn(vec2(y * 6.0, uTime * 1.3)));
+      // a dark void with a burning rim: reads against a bright day sky as well as at night
+      float voidM = smoothstep(w * 0.85, w * 0.35, dx);
+      float rim = smoothstep(w * 1.5 + 0.004, w * 0.85, dx) - voidM;
+      float glow = smoothstep(w * 4.0 + 0.03, w * 1.2, dx) * 0.5;
+      float ends = smoothstep(0.0, 0.12, y) * smoothstep(1.0, 0.88, y);
+      float pulse = 0.85 + 0.15 * sin(uTime * 3.0 + y * 9.0);
+      vec3 voidC = mix(vec3(0.10, 0.02, 0.16), vec3(0.35, 0.08, 0.5), vn(vec2(y * 10.0, uTime * 0.8)) * 0.6);
+      vec3 rimC = vec3(1.0, 0.55, 0.18) * 1.6 * pulse;
+      vec3 col = voidM * voidC + rim * rimC + glow * vec3(0.9, 0.35, 0.6);
+      float a = clamp(voidM * 0.95 + rim + glow * 0.6, 0.0, 1.0) * ends * clamp(uOpen * 3.0, 0.0, 1.0);
+      gl_FragColor = vec4(col / max(a, 0.001), a);
+    }`;
+  function makeRift(scene) {
+    const mat = new THREE.ShaderMaterial({ uniforms: { uOpen: { value: 0 }, uTime: { value: 0 } }, vertexShader: RIFT_V, fragmentShader: RIFT_F, transparent: true, depthWrite: false, blending: THREE.NormalBlending, side: THREE.DoubleSide, fog: false });
+    mat.userData.noTerrain = true;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
+    m.frustumCulled = false; m.renderOrder = 20; scene.add(m);
+    return m;
+  }
+
+  // quadratic bezier through 3 points (with height): the arrival and retreat flights
+  const bez = (a, b, c, t) => { const u = 1 - t; return V(u * u * a.x + 2 * u * t * b.x + t * t * c.x, u * u * a.y + 2 * u * t * b.y + t * t * c.y, u * u * a.z + 2 * u * t * b.z + t * t * c.z); };
+
+  const orig = { startPrologue: GP.startPrologue, finishPrologue: GP.finishPrologue, updateMMOWorld: GP.updateMMOWorld, bossHit: GP.bossHit, prologueWave: GP.prologueWave, updateBossAI: GP.updateBossAI };
 
   Object.assign(GP, {
     startPrologue() {
+      const pro = !!(window.CR_ACCOUNT && CR_ACCOUNT.playing && CR_ACCOUNT.playing.prologue);
+      this._bossPending = !pro && window.CR_OPB;
       const r = orig.startPrologue.apply(this, arguments);
+      this._bossPending = false;
       const O = this._op;
-      if (O && !this._opLyra && window.CR_OPB) {                          // both openings (the website's too), not Lyra's prologue
-        O.boss = { state: 'wait', t: 0 };
-        // start the dragon model now: it is needed in ~8 s
+      if (O && !this._opLyra && window.CR_OPB) {
+        const toward = V(O.C.x - O.P.x, 0, O.C.z - O.P.z).normalize();
+        const B = O.boss = { state: 'omen', t: 0, st: 0, toward, said: {}, cycles: 0 };
+        // the tear in the sky, ahead of the hero above the Meadows
+        B.riftPos = V(O.C.x + toward.x * 40, 0, O.C.z + toward.z * 40);
+        B.riftPos.y = (this.terrainVisualHeight ? this.terrainVisualHeight(B.riftPos.x, B.riftPos.z) : 0) + 20;
+        B.rift = makeRift(this.scene); B.rift.position.copy(B.riftPos); B.rift.scale.set(22, 38, 1);
+        B.riftOpen = 0.45;
+        // Lyra fights beside the hero
+        B.squad = this.mmoState ? this.mmoState.squad : undefined;
+        try { if (this.spawnAICompanions) this.spawnAICompanions(1); } catch (e) { /* the fight works without her */ }
+        if (this.mmoState) this.mmoState.squad = B.squad;
+        // start the dragon model now: it is needed in ~15 s
         const wb = WB(); if (wb && wb.model && this.ensureMobModel) { try { this.ensureMobModel(wb.model, () => {}); } catch (e) { /* loads on spawn */ } }
+        setTimeout(() => { if (O.boss && O.boss.state === 'omen') lyra('The sky over the Meadows is tearing open! Stay with me. Whatever comes through, we hold the breach together.', 6); }, 900);
       }
       return r;
     },
 
-    // the breach is only "held" once the dragon has been driven off
+    // ember spawn, not meadow animals: whelps and imps tumbling out of the rift
+    prologueWave(list, hpMul) {
+      const O = this._op;
+      if (!O || !(O.boss || this._bossPending)) return orig.prologueWave.apply(this, arguments);
+      const before = O.mobs.length;
+      const mapped = list.map(([type, lv]) => [EMBERS[type] ? EMBERS[type][0] : type, lv]);
+      const r = orig.prologueWave.call(this, mapped, hpMul);
+      O.mobs.slice(before).forEach((m) => {
+        const e = Object.values(EMBERS).find((x) => x[0] === m.typeKey);
+        if (e) { m.name = e[1]; m.ranged = false; if (this.drawMobNameplate) try { this.drawMobNameplate(m); } catch (err) { /* plate redraws later */ } }
+      });
+      return r;
+    },
+
+    // the breach is only "held" once Ignaroth is gone
     finishPrologue() {
       const O = this._op;
-      if (O && O.boss && O.boss.state !== 'done' && !O.done) {
-        if (O.boss.state === 'wait') this.opWyrmArrive();
-        return;
-      }
+      if (O && O.boss && O.boss.state !== 'done' && !O.done) { if (O.boss.state === 'omen') this.opSetState('tear'); return; }
       return orig.finishPrologue.apply(this, arguments);
     },
 
-    opWyrmArrive() {
-      const O = this._op, B = O && O.boss; if (!B || B.state !== 'wait') return;
-      const wb = WB(); if (!wb) { B.state = 'done'; return; }
-      B.state = 'fight'; B.t = 0; B.waveT = 3;
-      const toward = new THREE.Vector3(O.C.x - O.P.x, 0, O.C.z - O.P.z).normalize();
-      const x = O.C.x + toward.x * 14, z = O.C.z + toward.z * 14;
-      const L = this.player.level || 1;
-      const def = Object.assign({}, wb, {
-        lv: L + 1, height: 15, hover: 0, adds: 'meadow_slime',
-        phases: [{ hp: 1, gap: 3.4, rotation: ['diveburn', 'meteors', 'diveburn', 'barrage'] }],
-        names: { diveburn: 'Dive Burn', meteors: 'Firestorm', barrage: 'Flame Breath' }
-      });
-      const m = this.createWorldMob('op_wyrm_' + Date.now().toString(36), { type: 'ember_wyrm', name: 'Ignaroth', level: L + 1, bossDef: def }, x, z, null);
-      m._opWyrm = true; m.isAdd = true;
-      // a short fight: health tuned to a level-1 hero, hits that sting but never kill
-      m.maxHp = Math.max(400, Math.round(M.mobHp(Math.max(1, L)) * 45)); m.hp = m.maxHp;
-      m.dmg = Math.max(1, Math.round(M.mobDmg(Math.max(1, L)) * 0.9));
-      const S = this.giantOf && this.giantOf(m);
-      if (S) {
-        S.told = true;                                                   // its own intro below
-        S.parts.forEach((p) => { p.max = p.hp = Math.round(m.maxHp * (p.effect === 'wing' ? 0.05 : 0.07)); });
-      }
-      m.yaw = Math.atan2(O.P.x - x, O.P.z - z);
-      m.bossState = { phase: 0, rot: 0, cd: 2.6, cast: 0, engaged: true, resetT: 0, swing: 1.5 };
-      if (this.onBossEngaged) this.onBossEngaged(m);
-      B.m = m; B.hp0 = m.maxHp;
-      // phones: the banner already says what to hit; the parts panel would crowd the top of the screen
-      if (!document.getElementById('cr-bossop-css')) { const st = document.createElement('style'); st.id = 'cr-bossop-css'; st.textContent = 'body.cr-bossop.touch-ui #cr-giant { display: none !important; }'; document.head.appendChild(st); }
-      document.body.classList.add('cr-bossop');
-      // AI heroes answer the call (one on phones: they are the costliest thing on screen)
-      B.squad = this.mmoState ? this.mmoState.squad : undefined;
-      try { if (this.spawnAICompanions) this.spawnAICompanions(isTouch() ? 1 : 2); } catch (e) { /* allies are a bonus */ }
-      if (this.mmoState) this.mmoState.squad = B.squad;
-      // arrival
-      if (this.spawnVFXFlipbook) { this.spawnVFXFlipbook('vortex', new THREE.Vector3(x, 0, z), 12, 1.3, 0xff6a2a); }
-      this.screenShake = Math.max(this.screenShake || 0, 0.8);
-      if (this.slowMo) this.slowMo(0.35, 0.9);
-      if (this.epicCallout) this.epicCallout('IGNAROTH, THE EMBER WYRM', '#ff7a3d');
-      banner('IGNAROTH ATTACKS THE BREACH!', 'Hit its wings from the side · dodge the red line', 0, 'danger pop');
-      if (this.audio && this.audio.playSpell) this.audio.playSpell('ult');
-      if (this.haptic) this.haptic([40, 30, 60]);
-    },
-
-    opWyrmRetreat(why) {
-      const O = this._op, B = O && O.boss; if (!B || B.state !== 'fight') return;
-      B.state = 'leaving'; B.leaveT = 0; B.why = why;
-      const m = B.m;
-      if (m) { m.bossState = Object.assign(m.bossState || {}, { cast: 99 }); m._dash = null; }
-      if (this.epicCallout) this.epicCallout(why === 'wing' ? 'WING BROKEN · IGNAROTH RETREATS!' : 'IGNAROTH RETREATS!', '#ffd56b');
-      banner('YOU DROVE OFF THE EMBER WYRM!', 'Hunt it down · Level 28 · Scorched Badlands', 1, 'gold done pop');
-      if (window.CR_HAPPY) window.CR_HAPPY();
-      if (this.slowMo) this.slowMo(0.4, 0.8);
+    // the scripted dragon ignores the boss AI rotation
+    updateBossAI(m) {
+      if (m && m._scripted) return { moving: false, engaged: true };
+      return orig.updateBossAI.apply(this, arguments);
     },
 
     bossHit(m, mult, label) {
-      // the opening dragon hurts, but a first-minute hero never falls to it
       if (m && m._opWyrm) {
         const p = this.player, cap = Math.round((p.maxHp || 500) * 0.18);
-        const dmg = Math.round(m.dmg * mult);
         if (p.dodgeTimer > 0) return orig.bossHit.call(this, m, mult, label);
-        if (dmg > cap && m.dmg > 0) mult = cap / m.dmg;
+        if (m.dmg > 0 && m.dmg * mult > cap) mult = cap / m.dmg;
         if ((p.hp || 0) - Math.round(m.dmg * mult) < p.maxHp * 0.25) mult = 0.01;
       }
       return orig.bossHit.call(this, m, mult, label);
+    },
+
+    opSetState(s) { const B = this._op && this._op.boss; if (!B) return; B.state = s; B.st = 0; B.step = 0; },
+    opAnim(m, clip, force) {
+      if (!m || !m.mixer || !this.playEntityAnim) return;
+      this.playEntityAnim(m, clip, force !== false);
+      const B = this._op && this._op.boss;
+      if (B) B.want = /^(Fly|Glide|Dive|Idle_Loop)$/.test(clip) ? clip : null;     // loops are held every frame
+    },
+
+    opSpawnWyrm() {
+      const O = this._op, B = O.boss, wb = WB(); if (!wb) return null;
+      const L = this.player.level || 1;
+      const def = Object.assign({}, wb, { lv: L + 2, height: 17, hover: 0, adds: 'lava_whelp', phases: [{ hp: 1, gap: 99, rotation: ['diveburn'] }], names: { diveburn: 'Dive Burn' } });
+      const m = this.createWorldMob('op_wyrm_' + Date.now().toString(36), { type: 'ember_wyrm', name: 'Ignaroth', level: L + 2, bossDef: def }, B.riftPos.x, B.riftPos.z, null);
+      m._opWyrm = true; m._scripted = true; m.isAdd = true;
+      m.maxHp = Math.max(800, Math.round(M.mobHp(Math.max(1, L)) * 90)); m.hp = m.maxHp;
+      m.dmg = Math.max(1, Math.round(M.mobDmg(Math.max(1, L)) * 0.9));
+      m.hover = 30;
+      const S = this.giantOf && this.giantOf(m);
+      if (S) { S.told = true; S.parts.forEach((q) => { q.max = q.hp = Math.round(m.maxHp * (q.effect === 'wing' ? 0.06 : 0.08)); }); }
+      m.bossState = { phase: 0, rot: 0, cd: 99, cast: 0, engaged: false, resetT: 0, swing: 99 };
+      return m;
+    },
+
+    // the arrival and the retreat happen in the sky: pull the camera back and tilt it up so the flight is
+    // seen (on a phone the default view looks down at the ground); give it back before the stand
+    opCamera(B, dt) {
+      const sky = B.state === 'tear' || B.state === 'arrive' || B.state === 'retreat' || B.state === 'seal';
+      const fight = B.state === 'stand' || B.state === 'broken' || B.state === 'omen';        // the omen: a gentle tilt shows the tear
+      if ((sky || fight) && B.cam0 == null) B.cam0 = { zoom: this.cameraZoom, pitch: this.cameraPitch == null ? 0.6454 : this.cameraPitch };
+      if (B.cam0 == null) return;
+      const k = Math.min(1, dt * 1.8);
+      const tz = sky ? Math.min(30, B.cam0.zoom + 11) : (B.state === 'omen' ? Math.min(30, B.cam0.zoom + 3) : (fight ? Math.min(30, B.cam0.zoom + 8) : B.cam0.zoom));
+      const tp = sky ? 0.22 : (B.state === 'omen' ? Math.max(0.4, B.cam0.pitch - 0.2) : (fight ? Math.max(0.42, B.cam0.pitch - 0.12) : B.cam0.pitch));
+      this.cameraZoom += (tz - this.cameraZoom) * k;
+      this.cameraPitch += (tp - this.cameraPitch) * k;
+    },
+
+    // face a point, turning smoothly
+    opFace(m, x, z, dt, rate) {
+      const want = Math.atan2(x - m.pos.x, z - m.pos.z);
+      let d = want - m.yaw; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+      m.yaw += d * Math.min(1, dt * (rate || 3)); m.targetYaw = m.yaw;
     },
 
     updateMMOWorld(dt) {
@@ -133,47 +192,215 @@
     },
 
     updateBossOpening(dt) {
-      const O = this._op, B = O && O.boss; if (!B) return;
-      if (B.state === 'wait') {
-        B.t += dt;
-        // after the second kill (and its loot banner), or ~11 s in at the latest
-        if (O.kills >= 2 && B.k2 == null) B.k2 = B.t;
-        if ((B.k2 != null && B.t - B.k2 > 2.4) || B.t > 11) this.opWyrmArrive();
-        return;
-      }
-      const m = B.m;
-      if (B.state === 'fight') {
-        B.t += dt;
-        const S = m && m.giant;
-        const frac = m ? m.hp / m.maxHp : 0;
-        const broke = S && S.parts.some((p) => p.broken);
-        banner('★ DRIVE OFF IGNAROTH', broke ? 'Wing broken!' : `Hit its wings from the side · ${Math.max(0, Math.ceil(FIGHT_S - B.t))}s`, Math.max(B.t / FIGHT_S, (1 - frac) / 0.3), 'danger');
-        // something quick to kill the whole time: a couple of rift spawns at the breach
-        B.waveT -= dt;
-        const live = O.mobs.filter((x) => !x.dead).length;
-        if (B.waveT <= 0 && live < 2 && this.prologueWave) { B.waveT = 6; O.wave = (O.wave || 2) + 1; this.prologueWave([['meadow_slime', 1], ['field_rat', 1]], 1.1); }
-        const slow = window.CR_FPS && CR_FPS.now && CR_FPS.now < 15 && B.t > 8;
-        if (!m || m.dead || broke || frac <= 0.7 || B.t >= FIGHT_S || slow) this.opWyrmRetreat(broke ? 'wing' : (slow ? 'fps' : 'hp'));
-        return;
-      }
-      if (B.state === 'leaving') {
-        B.leaveT += dt;
-        if (m && !m.dead) {
-          // climb and fly off over the Meadows
-          const away = new THREE.Vector3(m.pos.x - O.P.x, 0, m.pos.z - O.P.z).normalize();
-          m.hover = B.leaveT * B.leaveT * 9;                                    // it takes off as it retreats
-          m.pos.x += away.x * dt * (8 + B.leaveT * 16); m.pos.z += away.z * dt * (8 + B.leaveT * 16);
-          m.yaw = Math.atan2(away.x, away.z);
+      const O = this._op, B = O && O.boss; if (!B || B.state === 'done') return;
+      B.t += dt; B.st += dt;
+      const p = this.player, m = B.m, lite = this.bfxLite ? this.bfxLite() : false;
+      if (m && m.mixer && B.want && m.animState !== B.want) this.playEntityAnim(m, B.want, true);
+      this.opCamera(B, dt);
+      // the tear: flicker and size follow the story; it faces the camera
+      if (B.rift) {
+        B.rift.material.uniforms.uTime.value += dt;
+        B.rift.material.uniforms.uOpen.value += (B.riftOpen - B.rift.material.uniforms.uOpen.value) * Math.min(1, dt * 2.5);
+        if (this.camera) B.rift.rotation.y = Math.atan2(this.camera.position.x - B.rift.position.x, this.camera.position.z - B.rift.position.z);
+        // embers drift down from it
+        B.emberT = (B.emberT || 0) - dt;
+        if (B.emberT <= 0 && this.vfxSparks && B.riftOpen > 0.1) {
+          B.emberT = lite ? 0.5 : 0.25;
+          const q = V(p.pos.x + (Math.random() - 0.5) * 30, 14 + Math.random() * 6, p.pos.z + (Math.random() - 0.5) * 30);
+          this.vfxSparks(q, lite ? 3 : 6, { dir: V(0, -1, 0), cone: 0.6, speed: [1.5, 3], life: [1.8, 2.8], cols: [0xffb05a, 0xff6a2a], width: 0.06, drag: 0.6, grav: 0.8 });
         }
-        if (B.leaveT > 2.6) {
+      }
+      // keep a couple of ember spawn around (something quick to kill), except during the cinematic
+      if (B.state === 'stand' || B.state === 'omen') {
+        B.waveT = (B.waveT == null ? 4 : B.waveT) - dt;
+        if (B.waveT <= 0 && O.mobs.filter((x) => !x.dead).length < 2 && this.prologueWave) { B.waveT = 7; O.wave = (O.wave || 2) + 1; this.prologueWave([['meadow_slime', 1], ['field_rat', 1]], 1.0); }
+      }
+      if (B.state === 'omen') {
+        if (O.kills >= 1 && !B.said.flee) { B.said.flee = true; lyra("These embers aren't attacking us... they're fleeing. Something is coming through behind them.", 5.5); }
+        if ((O.kills >= 2 && B.st > 2.5) || B.t > 18) this.opSetState('tear');
+        return;
+      }
+      if (B.state === 'tear') {
+        if (!B.m && B.st < 0.5) {
+          B.riftOpen = 1; banner('THE RIFT IS TEARING WIDE', 'Something huge is coming through', 1, 'danger pop');
+          lyra('Get back! It is coming through!', 3.5);
+          this.screenShake = Math.max(this.screenShake || 0, 0.6);
+          if (this.audio && this.audio.playSpell) this.audio.playSpell('warp');
+          B.m = this.opSpawnWyrm();
+        }
+        if (B.st > 2.4 && B.m && B.m.glbNode) this.opSetState('arrive');
+        else if (B.st > 8) this.opSetState('seal');                   // the model never loaded: finish the story without it
+        return;
+      }
+      if (B.state === 'arrive') {
+        const T = 5.2, k = Math.min(1, B.st / T);
+        if (!B.a0) {
+          // glide out of the rift, sweep low over the hero, land at the breach
+          B.a0 = V(B.riftPos.x, B.riftPos.y - 4, B.riftPos.z);
+          B.a1 = V(p.pos.x - B.toward.x * 8, 11, p.pos.z - B.toward.z * 8);
+          B.land = V(O.C.x + B.toward.x * 10, 0, O.C.z + B.toward.z * 10);
+          if (this.slowMo) this.slowMo(0.55, 1.6);
+          this.opAnim(m, 'Glide');
+        }
+        banner('IGNAROTH, THE EMBER WYRM', 'It came through the rift', 1, 'danger');
+        // the first 70% is the sweep (rift -> over the hero), the rest turns back and lands
+        if (k < 0.7) {
+          const q = bez(B.a0, V((B.a0.x + B.a1.x) / 2, 18, (B.a0.z + B.a1.z) / 2), B.a1, sm(k / 0.7));
+          m.pos.x = q.x; m.pos.z = q.z; m.hover = q.y;
+          this.opFace(m, B.a1.x, B.a1.z, dt, 4);
+          if (k > 0.35 && !B.said.flyover) { B.said.flyover = true; this.opAnim(m, 'Fly'); this.screenShake = Math.max(this.screenShake || 0, 0.35); if (this.audio && this.audio.playSpell) this.audio.playSpell('ult'); }
+        } else {
+          const k2 = sm((k - 0.7) / 0.3);
+          const q = bez(B.a1, V(B.land.x - B.toward.x * 4, 9, B.land.z - B.toward.z * 4), V(B.land.x, 0, B.land.z), k2);
+          m.pos.x = q.x; m.pos.z = q.z; m.hover = Math.max(0, q.y);
+          this.opFace(m, p.pos.x, p.pos.z, dt, 5);
+          if (!B.said.land && k2 > 0.25) { B.said.land = true; this.opAnim(m, 'Land'); }
+        }
+        if (k >= 1) {
+          m.hover = 0;
+          const at = V(m.pos.x, 0, m.pos.z);
+          this.screenShake = Math.max(this.screenShake || 0, 0.9);
+          if (this.spawnShockwaveRing) this.spawnShockwaveRing(at, 16, 0xff7a3d, 0.8);
+          if (this.vfxSparks) this.vfxSparks(at.clone().setY(0.5), lite ? 20 : 50, { cols: [0xffb05a, 0xff6a2a, 0x8a5a3a], speed: [5, 14], life: [0.5, 1.1], width: 0.08 });
+          m.bossState.engaged = true;
+          if (this.onBossEngaged) this.onBossEngaged(m);                // title card, arena
+          setTimeout(() => lyra("Ignaroth, the Ember Wyrm. We can't kill it, not yet... but we can drive it back! Watch for the red line!", 6), 2200);
+          this.opSetState('stand'); B.step = 'roar';
+        }
+        return;
+      }
+      if (B.state === 'stand') { this.opStand(dt, lite); return; }
+      if (B.state === 'broken') {
+        if (!B.brokenDone) {
+          B.brokenDone = true;
+          if (m) { this.opAnim(m, 'Stagger'); m.hover = 0; }
+          if (this.slowMo) this.slowMo(0.3, 1.0);
+          banner('ITS WING IS BROKEN!', 'Lyra is sealing the rift', 1, 'gold done pop');
+          lyra("Now, while it's hurt! I'll seal the rift. Hold it off me!", 4);
+        }
+        if (B.st > 2.2) this.opSetState('seal');
+        return;
+      }
+      if (B.state === 'seal') {
+        if (!B.sealDone) {
+          B.sealDone = true;
+          const ly = (this.aiAllies && this.aiAllies[0]) ? this.aiAllies[0].pos : p.pos;
+          if (this.vfxPillar) this.vfxPillar(V(ly.x, 0, ly.z), 30, 1.4, 0x9a6bff, 0xffffff, 0);
+          B.riftOpen = 1.25;
+          if (m && !m.dead) { this.opAnim(m, 'TakeOff'); B.r0 = V(m.pos.x, 0, m.pos.z); }
+        }
+        if (B.st > 1.0) { this.opSetState('retreat'); if (m) this.opAnim(m, 'Fly'); }
+        return;
+      }
+      if (B.state === 'retreat') {
+        const T = 3.4, k = Math.min(1, B.st / T);
+        if (!B.retreatStarted) { B.retreatStarted = true; banner('YOU DROVE OFF THE EMBER WYRM!', 'Lyra seals the rift behind it', 1, 'gold done pop'); }
+        if (m && !m.dead && B.r0) {
+          const q = bez(B.r0, V(B.r0.x, 14, B.r0.z), V(B.riftPos.x, B.riftPos.y - 2, B.riftPos.z), sm(k));
+          m.pos.x = q.x; m.pos.z = q.z; m.hover = q.y;
+          this.opFace(m, B.riftPos.x, B.riftPos.z, dt, 4);
+        }
+        B.riftOpen = k < 0.65 ? 1.2 : Math.max(0, 1.2 * (1 - (k - 0.65) / 0.35));
+        if (k >= 1) {
           if (m) { const i = this.monsters.indexOf(m); if (i >= 0) this.removeMob(m, i); }
+          if (this.vfxFlash) this.vfxFlash(B.riftPos.clone(), 18, 0xb48cff, 0xffffff, 0.5);
+          this.screenShake = Math.max(this.screenShake || 0, 0.5);
+          if (B.rift) { this.scene.remove(B.rift); B.rift.geometry.dispose(); B.rift.material.dispose(); B.rift = null; }
+          UI().caption('IGNAROTH WILL RETURN', 'Grow strong. Hunt it in the Scorched Badlands', 5, 'World Boss · Level 28');
+          if (window.CR_HAPPY) window.CR_HAPPY();
+          const st = this.openingState && this.openingState(); if (st) { st.lyraMet = true; st.met = true; if (this.saveMMOState) this.saveMMOState(); }
           try { if (this.spawnAICompanions) this.spawnAICompanions(0); } catch (e) { /* none */ }
           if (this.mmoState) this.mmoState.squad = B.squad;
-          B.state = 'done';
-          document.body.classList.remove('cr-bossop');
-          O.kills = Math.max(O.kills, 4);
-          this.finishPrologue();
+          if (B.cam0) { this.cameraZoom = B.cam0.zoom; this.cameraPitch = B.cam0.pitch; B.cam0 = null; }
+          B.state = 'done'; O.kills = Math.max(O.kills, 4);
+          setTimeout(() => this.finishPrologue(), 1200);
         }
+      }
+    },
+
+    // the stand: roar -> take off -> Dive Burn -> land side-on (wing exposed) -> stomp -> repeat
+    opStand(dt, lite) {
+      const O = this._op, B = O.boss, m = B.m, p = this.player;
+      if (!m || m.dead) { this.opSetState('seal'); return; }
+      const S = m.giant;
+      if (S && S.parts.some((q) => q.effect === 'wing' && q.broken)) { this.opSetState('broken'); return; }
+      const slow = window.CR_FPS && CR_FPS.now && CR_FPS.now < 15 && B.t > 30;
+      if (B.t > 95 || slow) { lyra("I can't hold it any longer. Sealing the rift now!", 3.5); this.opSetState('seal'); return; }
+      if (!B.step) { B.step = 'roar'; B.st = 0; }
+      const step = B.step, go = (s) => { B.step = s; B.st = 0; B.once = false; };
+      const first = !B.once; B.once = true;
+      if (step === 'roar') {
+        if (first) this.opAnim(m, 'Roar');
+        this.opFace(m, p.pos.x, p.pos.z, dt, 3);
+        if (B.st > 0.85 && !B.roared) { B.roared = true; this.screenShake = Math.max(this.screenShake || 0, 0.7); if (this.spawnShockwaveRing) this.spawnShockwaveRing(V(m.pos.x, 0, m.pos.z), 14, 0xff9a4a, 0.6); }
+        if (B.st > 1.9) { B.roared = false; go('watch'); }
+      } else if (step === 'watch') {
+        if (first) this.opAnim(m, 'Idle_Loop');
+        this.opFace(m, p.pos.x, p.pos.z, dt, 3);
+        if (B.st > 1.2) go('takeoff');
+      } else if (step === 'takeoff') {
+        if (first) this.opAnim(m, 'TakeOff');
+        this.opFace(m, p.pos.x, p.pos.z, dt, 3);
+        m.hover = sm((B.st - 0.45) / 0.7) * 7;
+        if (B.st > 1.15) {
+          // the line runs from the wyrm through where the hero stands, a little past them
+          const dx = p.pos.x - m.pos.x, dz = p.pos.z - m.pos.z, dl = Math.hypot(dx, dz) || 1;
+          B.dir = V(dx / dl, 0, dz / dl); B.len = Math.min(50, dl + 26);
+          B.from = V(m.pos.x, 0, m.pos.z);
+          B.hitThis = false;
+          const warn = 1.4, width = 7;
+          if (this.bfxDiveBurn) this.bfxDiveBurn(B.from, B.dir, { warn, len: B.len, width, onPass: (u0, u1) => {
+            if (B.hitThis) return;
+            const px = p.pos.x - B.from.x, pz = p.pos.z - B.from.z;
+            const along = (px * B.dir.x + pz * B.dir.z) / B.len, across = Math.abs(px * B.dir.z - pz * B.dir.x);
+            if (along >= u0 - 0.03 && along <= u1 + 0.03 && across <= width / 2) { B.hitThis = true; this.bossHit(m, 2.2, 'Dive Burn'); }
+          } });
+          if (this.showBossCast) this.showBossCast(m, 'Dive Burn', 'Get off the red line!', warn);
+          if (!B.said.line) { B.said.line = true; lyra('The red line! Get out of its path!', 3); }
+          go('aim'); this.opAnim(m, 'Fly'); B.once = true;
+        }
+      } else if (step === 'aim') {
+        m.hover = 7 + Math.sin(B.st * 4) * 0.3;
+        this.opFace(m, m.pos.x + B.dir.x, m.pos.z + B.dir.z, dt, 6);
+        if (B.st > 1.4) { go('dive'); this.opAnim(m, 'Dive'); B.once = true; }
+      } else if (step === 'dive') {
+        const k = Math.min(1, B.st / 0.9);
+        m.pos.x = B.from.x + B.dir.x * B.len * k; m.pos.z = B.from.z + B.dir.z * B.len * k; m.hover = 7 - 4 * Math.sin(k * Math.PI * 0.5);
+        if (k >= 1) {
+          const ex = m.pos.x - p.pos.x, ez = m.pos.z - p.pos.z, ed = Math.hypot(ex, ez);
+          if (ed < 20) { const push = 20 - ed; m.pos.x += B.dir.x * push; m.pos.z += B.dir.z * push; }   // the hero moved along the line: land clear of them
+          go('land'); this.opAnim(m, 'Land'); B.once = true; B.cycles++;
+        }
+      } else if (step === 'land') {
+        // it lands side-on to the hero: one wing faces them
+        const side = V(-B.dir.z, 0, B.dir.x);
+        const toHero = V(p.pos.x - m.pos.x, 0, p.pos.z - m.pos.z);
+        const f = side.dot(toHero) > 0 ? side.clone().negate() : side;
+        this.opFace(m, m.pos.x + f.x, m.pos.z + f.z, dt, 5);
+        m.hover = Math.max(0, 3 * (1 - sm(B.st / 0.7)));
+        if (B.st > 0.7 && !B.landed) { B.landed = true; this.screenShake = Math.max(this.screenShake || 0, 0.6); if (this.spawnShockwaveRing) this.spawnShockwaveRing(V(m.pos.x, 0, m.pos.z), 10, 0xff7a3d, 0.5); }
+        if (B.st > 1.25) { B.landed = false; go('exposed'); this.opAnim(m, 'Idle_Loop'); B.once = false; }
+      } else if (step === 'exposed') {
+        if (first) {
+          if (!B.said.wing) { B.said.wing = true; lyra('It landed side-on! Its wing, strike its wing!', 3.5); }
+          // after two passes, the wing gives way easily: nobody gets stuck here
+          if (B.cycles >= 2 && S) S.parts.forEach((q) => { if (q.effect === 'wing' && !q.broken) q.hp = Math.min(q.hp, Math.max(1, q.max * 0.15)); });
+        }
+        if (S) { const w = S.parts.filter((q) => q.effect === 'wing'); const best = Math.max(...w.map((q) => 1 - q.hp / q.max)); banner('★ ITS WING! STRIKE NOW!', `Wing ${Math.round(best * 100)}% · it rises in ${Math.max(0, Math.ceil(4 - B.st))}s`, best, 'gold'); }
+        if (B.st > 4) go('stomp');
+      } else if (step === 'stomp') {
+        if (first) {
+          this.opFace(m, p.pos.x, p.pos.z, 1, 1);
+          this.opAnim(m, 'Sword_Heavy_Combo');                          // its stomp clip
+          const at = { x: m.pos.x, z: m.pos.z, radius: 9 };
+          if (this.spawnBossTelegraph) this.spawnBossTelegraph('circle', at, 0.8, 0xff3b5c, () => {
+            this.screenShake = Math.max(this.screenShake || 0, 0.7);
+            if (this.spawnShockwaveRing) this.spawnShockwaveRing(V(at.x, 0, at.z), at.radius, 0xff7a3d, 0.4);
+            if (Math.hypot(p.pos.x - at.x, p.pos.z - at.z) <= at.radius) this.bossHit(m, 1.6, 'Stomp');
+          });
+          if (this.showBossCast) this.showBossCast(m, 'Stomp', 'Get away from it!', 0.8);
+        }
+        if (B.st > 1.6) go('takeoff');
       }
     }
   });
