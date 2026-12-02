@@ -123,7 +123,7 @@
       id: 'meadows', name: 'Ashenvale Meadows', icon: '🌾', lv: [1, 6], center: [40, 330], weight: 1.12,
       ground: [1, 0.05, 0, 0], tint: [0.95, 1.02, 0.86], tint2: [1.06, 1.0, 0.78],
       sky: { horizon: 0xffc98a, zenith: 0x2f7fe0, nebula: 0xfff1e0, fog: 0xc9d6df, density: 0.0042 },
-      music: 'town', amb: 'town', step: 'grass',
+      music: 'town', amb: 'wild', step: 'grass',
       props: { oak: 0.9, pine: 0.35, rock: 0.5, flower: 1.2, mushroom: 0.25, boulder: 0.12 },
       mobs: [
         { type: 'meadow_slime', name: 'Meadow Slime', lv: [1, 2] },
@@ -149,7 +149,7 @@
       id: 'whisperwood', name: 'Whisperwood Forest', icon: '🌲', lv: [6, 12], center: [-760, 520], weight: 1.0,
       ground: [0.85, 0.25, 0, 0], tint: [0.66, 0.84, 0.62], tint2: [0.58, 0.72, 0.5],
       sky: { horizon: 0xf2d79e, zenith: 0x2d86cc, nebula: 0xf2fff0, fog: 0xb6cfbf, density: 0.0058 },
-      music: 'town', amb: 'town', step: 'grass',
+      music: 'town', amb: 'wild', step: 'grass',
       props: { pine: 2.2, oak: 1.2, mushroom: 0.5, rock: 0.4, deadtree: 0.15, boulder: 0.1 },
       mobs: [
         { type: 'birbling', name: 'Glade Birbling', lv: [6, 8] },
@@ -236,7 +236,7 @@
       id: 'frostpeak', name: 'Frostpeak Tundra', icon: '❄️', lv: [25, 32], center: [640, -820], weight: 1.0,
       ground: [0.25, 0.9, 0, 0.2], tint: [1.2, 1.25, 1.35], tint2: [0.92, 1.0, 1.15],
       sky: { horizon: 0xffd9b4, zenith: 0x58a8f2, nebula: 0xffffff, fog: 0xdbe7f3, density: 0.0058 },
-      music: 'catacombs', amb: 'town', step: 'stone',
+      music: 'catacombs', amb: 'wild', step: 'stone',
       props: { snowpine: 1.6, icespike: 0.6, rock: 0.6, boulder: 0.2 },
       mobs: [
         { type: 'snow_yeti', name: 'Snowball Yeti', lv: [25, 27] },

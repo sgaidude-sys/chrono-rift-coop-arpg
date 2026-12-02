@@ -2454,6 +2454,19 @@
     ap.setZoneAudio = function (music, amb) {
       const map = { town: 'ashenvale_bastion', catacombs: 'bestiary_catacombs', breach: 'astral_breach', citadel: 'boss_citadel' };
       this._forcedMusic = music;
+      // open country ('wild'): no ambience loop. The only outdoor loop was the town street, and its
+      // passers-by footsteps sounded like someone walking around in the middle of the Meadows
+      if (amb === 'wild') {
+        this.zone = 'wild';
+        if (this.ctx && this.amb.src) {
+          const old = this.amb, now = this.ctx.currentTime;
+          old.gain.gain.setTargetAtTime(0, now, 0.8);
+          setTimeout(() => { try { old.src.stop(); } catch (e) { /* already stopped */ } }, 4000);
+          this.amb = { current: null, src: null, gain: null };
+        } else if (this.amb) this.amb.current = null;
+        if (this.ctx && !this.bossActive) this._crossfadeMusic(music);
+        return;
+      }
       this.setZone(map[amb] || 'ashenvale_bastion');
       if (this.ctx && !this.bossActive) this._crossfadeMusic(music);
     };

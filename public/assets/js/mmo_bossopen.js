@@ -6,7 +6,7 @@
  *                Gate, fights beside the hero (the AI ranger companion).
  *   2. EMBERS    the "monsters" are ember spawn (whelps and imps) tumbling out of the rift. They are
  *                not invading: they are fleeing something. Quick kills from the first seconds.
- *   3. TEAR      after the second kill the rift splits wide and the ground shakes.
+ *   3. TEAR      a moment later the rift splits wide and the ground shakes.
  *   4. ARRIVAL   Ignaroth glides out of the rift, sweeps low over the hero and lands at the breach:
  *                slow motion, roar, title card (mmo_epic.js boss intro).
  *   5. THE STAND it fights where it landed. A readable loop: roar · take off · DIVE BURN along a red line
@@ -100,7 +100,6 @@
         if (this.mmoState) this.mmoState.squad = B.squad;
         // start the dragon model now: it is needed in ~15 s
         const wb = WB(); if (wb && wb.model && this.ensureMobModel) { try { this.ensureMobModel(wb.model, () => {}); } catch (e) { /* loads on spawn */ } }
-        setTimeout(() => { if (O.boss && O.boss.state === 'omen') lyra('The sky over the Meadows is tearing open! Stay with me. Whatever comes through, we hold the breach together.', 6); }, 900);
       }
       return r;
     },
@@ -216,14 +215,14 @@
         if (B.waveT <= 0 && O.mobs.filter((x) => !x.dead).length < 2 && this.prologueWave) { B.waveT = 7; O.wave = (O.wave || 2) + 1; this.prologueWave([['meadow_slime', 1], ['field_rat', 1]], 1.0); }
       }
       if (B.state === 'omen') {
-        if (O.kills >= 1 && !B.said.flee) { B.said.flee = true; lyra("These embers aren't attacking us... they're fleeing. Something is coming through behind them.", 5.5); }
-        if ((O.kills >= 2 && B.st > 2.5) || B.t > 18) this.opSetState('tear');
+        // a breath to see the tear in the sky, then it rips wide (the old wait for two kills was silent)
+        if (B.st > 1.6) this.opSetState('tear');
         return;
       }
       if (B.state === 'tear') {
         if (!B.m && B.st < 0.5) {
           B.riftOpen = 1; banner('THE RIFT IS TEARING WIDE', 'Something huge is coming through', 1, 'danger pop');
-          lyra('Get back! It is coming through!', 3.5);
+          lyra('The sky is tearing open! Get back, something is coming through!', 4);
           this.screenShake = Math.max(this.screenShake || 0, 0.6);
           if (this.audio && this.audio.playSpell) this.audio.playSpell('warp');
           B.m = this.opSpawnWyrm();
