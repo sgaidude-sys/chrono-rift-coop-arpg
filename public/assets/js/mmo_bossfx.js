@@ -29,16 +29,20 @@
     float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
     float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
-    float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * vn(p); p = p * 2.03 + 7.1; a *= 0.5; } return s; }`;
+    float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < FBM_N; i++) { s += a * vn(p); p = p * 2.03 + 7.1; a *= 0.5; } return s; }`;
 
+  // phones / low quality: the noise in the fire and scorch shaders runs 2 octaves instead of 4 (half the
+  // per-pixel work on the biggest transparent surfaces); decided once, so each shader compiles once
+  const LITE = isTouch || new URLSearchParams(location.search).get('fx') === 'low';
   function mat(vs, fs, uniforms, key, opts) {
     const m = new THREE.ShaderMaterial({
+      defines: { FBM_N: LITE ? 2 : 4 },
       uniforms: Object.assign({}, TU, uniforms), vertexShader: vs, fragmentShader: fs,
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
       blending: opts && opts.additive ? THREE.AdditiveBlending : THREE.NormalBlending
     });
     m.userData.noTerrain = true;                          // these shaders sit on the terrain themselves
-    m.customProgramCacheKey = () => 'cr-bossfx-' + key;
+    m.customProgramCacheKey = () => 'cr-bossfx-' + key + (LITE ? '-lite' : '');
     return m;
   }
 
@@ -231,8 +235,33 @@
         m.frustumCulled = false; m.visible = false; m.renderOrder = 14; S.add(m);
         B.fires.push({ m, t: 0, sweep: 1, linger: 1.2, fade: 0.6 });
       }
-      B.wyrm = proxyWyrm(); S.add(B.wyrm);
-      if (LAB) this.buildVfxLab();
+      if (LAB) { B.wyrm = proxyWyrm(); S.add(B.wyrm); this.buildVfxLab(); }
+      // 3) compile the three boss shaders now (behind the loading screen), not at the first Dive Burn:
+      // on a phone a first-use compile is a visible freeze in the middle of the fight
+      this._bfxWarm = setTimeout(() => this.bfxPrewarm(), 1200);
+    },
+
+    bfxPrewarm() {
+      const B = this._bfx, r = this.renderer;
+      if (!B || !r || B.warmed) return;
+      // a new player is on the hero picker: compiling now would freeze the cards for a moment (a second or
+      // more on phones). Wait for the tap: "Entering Ashenvale…" is a wait for the hero model anyway
+      if (window.CR_PICKING && !window.CR_PICK_CLS && window.CR_PICKED && !B.warmWait) {
+        B.warmWait = true;
+        window.CR_PICKED.then(() => setTimeout(() => this.bfxPrewarm(), 60));
+        return;
+      }
+      B.warmed = true;
+      try {
+        const tmp = new THREE.Scene();
+        [B.warns[0].m, B.scorches[0].m, B.fires[0].m].forEach((src) => { const mm = new THREE.Mesh(src.geometry, src.material); mm.frustumCulled = false; tmp.add(mm); });
+        const t0 = performance.now();
+        if (r.compileAsync) r.compileAsync(tmp, this.camera).catch(() => {}); else r.compile(tmp, this.camera);
+        B.warmMs = Math.round(performance.now() - t0);
+      } catch (e) { /* compiles on first use instead */ }
+      // the game's own effects (sparks, slashes, shockwaves, explosions) are compiled from the title screen,
+      // which the portal opening skips: compile them here too, still behind the loading screen
+      try { if (this.prewarmShaders && !this._prewarmed) this.prewarmShaders(); } catch (e) { /* first use instead */ }
     },
 
     bfxLite() { return this._bfxLite != null ? this._bfxLite : (isTouch || this.gfxQuality === 'low' || !!this._ultraLow); },

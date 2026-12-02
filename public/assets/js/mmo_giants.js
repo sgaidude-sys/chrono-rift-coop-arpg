@@ -327,8 +327,9 @@
       if (this._giantHudT > 0) return;
       this._giantHudT = 6;                                              // every few frames is plenty
       const S = m.giant, locked = S.G.toppleNeedsGround && !S.grounded;
-      el.innerHTML = S.parts.map((p) => `<span class="pt${p.broken ? ' br' : ''}" title="Hit from the ${p.side}">${p.icon} ${p.name}${p.broken ? '' : `<i><b style="width:${Math.round(100 * p.hp / p.max)}%"></b></i>`}</span>`).join('')
+      const html = S.parts.map((p) => `<span class="pt${p.broken ? ' br' : ''}" title="Hit from the ${p.side}">${p.icon} ${p.name}${p.broken ? '' : `<i><b style="width:${Math.round(100 * p.hp / p.max)}%"></b></i>`}</span>`).join('')
         + `<span class="tp${S.toppled > 0 ? ' on' : ''}${locked ? ' lock' : ''}">${S.toppled > 0 ? `TOPPLED ×2 · ${Math.ceil(S.toppled)}s` : (locked ? 'Topple: ground it first' : 'Topple')}<i><b style="width:${S.toppled > 0 ? 100 : Math.round(100 * Math.min(1, S.topple))}%"></b></i></span>`;
+      if (html !== this._giantHtml) { this._giantHtml = html; el.innerHTML = html; }   // touch the page only when something changed
     }
   });
 })();
