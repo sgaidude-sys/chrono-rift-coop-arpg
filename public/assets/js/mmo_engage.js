@@ -1,8 +1,11 @@
 /* =============================================================================
  * Chrono-Rift — the first 10 minutes: always a next reward on screen
  *
- *  • PLAY-TIME CHEST: a chest on the HUD counts down to a reward at 3, 6 and 10 minutes of play
- *    each day (gold + potions → rare gear → epic gear + a free Rift Cache pull). Progress is per
+ *  • PLAY-TIME CHEST: a chest on the HUD counts down to a reward at 0:45, 2:30, 5:00 and 10:00 of play
+ *    each day (gold + potions → rare gear → EPIC chest + a free Rift Cache pull → epic gear). The times
+ *    sit right on the points where new players used to leave (about 1 and 3 minutes in).
+ *  • FIRST RIFT SURGE: about 2 minutes into a new hero's first session, a Rift Surge tears open
+ *    beside them on its own (3 waves and a reward chest, mmo_rewards.js): a loud moment after the opening. Progress is per
  *    player in localStorage `cr_chest_v1` (cr_* keys follow the CrazyGames account).
  *  • AUTO-HUNT (touch): one button and the hero walks to the next objective, fights whatever is
  *    near and drinks a potion when low. The joystick takes over at any time; skills stay manual.
@@ -12,14 +15,17 @@
  *  • A COMPANION: around 9 minutes in (opening done), Lyra joins the hero as an AI ally.
  *    Kept with the hero's save (mmoState.squad) and changed by the AI Squad button as before.
  *  window.CR_ENG.bits feeds the dashboard: 1/2/4 chests opened, 8 auto-hunt used, 16 companion,
- *  32 skill 3 unlocked, 64 skill 4 unlocked.
+ *  32 skill 3 unlocked, 64 skill 4 unlocked, 128 found a set piece (mmo_sets.js), 256 first Rift Surge opened,
+ *  512 it was cleared, 1024 the 10-minute chest opened.
  * ============================================================================= */
 (function () {
   'use strict';
   if (typeof ChronoRiftCoOpGame === 'undefined') return;
   const GP = ChronoRiftCoOpGame.prototype;
   const KEY = 'cr_chest_v1';
-  const TIERS = [180, 360, 600];
+  const TIERS = [45, 150, 300, 600];
+  const NEXT = ['Potions + gold', 'Rare gear', 'EPIC CHEST', 'Epic gear'];
+  const SURGE_AT = 120;                                                  // seconds of play before the first Rift Surge
   const ENG = window.CR_ENG = { bits: 0 };
   const mark = (b) => { ENG.bits |= b; };
 
@@ -50,6 +56,8 @@
   #cr-chest .bar i { display: block; height: 100%; background: linear-gradient(90deg,#ffd56b,#ffb02e); width: 0; }
   #cr-chest.ready { border-color: #ffd56b; background: linear-gradient(180deg, rgba(70,50,10,.92), rgba(30,22,6,.92)); animation: crChestPulse 1s ease-in-out infinite; }
   #cr-chest.ready .sm { color: #ffe7a3; }
+  #cr-chest.epic:not(.ready) { border-color: rgba(192,123,255,.75); }
+  #cr-chest.epic .sm { color: #d9b8ff; }
   @keyframes crChestPulse { 0%,100% { transform: scale(1); box-shadow: 0 0 10px rgba(255,213,107,.4); } 50% { transform: scale(1.08); box-shadow: 0 0 26px rgba(255,213,107,.85); } }
   body.touch-ui #cr-chest { left: auto; right: calc(8px + env(safe-area-inset-right)); top: calc(110px + env(safe-area-inset-top)); }
   body.cr-prologue #cr-chest, body.cr-lyra-call #cr-chest, body.cr-acct-on #cr-chest, body.cr-title-on #cr-chest, body.hs-open #cr-chest, body.epic-cine #cr-chest, body.menu-open #cr-chest { display: none !important; }
@@ -145,7 +153,14 @@
       const ready = left <= 0;
       el.classList.toggle('ready', ready);
       el.querySelector('.tx').textContent = ready ? 'OPEN!' : fmt(left);
-      el.querySelector('.sm').textContent = ready ? 'Tap to claim' : `Chest ${s.got + 1}/${TIERS.length}`;
+      el.querySelector('.sm').textContent = ready ? 'Tap to claim' : NEXT[s.got];
+      el.classList.toggle('epic', s.got === 2);
+      // the first time the chest shows today: say what the whole track holds
+      if (!s.told) {
+        s.told = 1; saveChest(s);
+        const msg = `🎁 Rewards for playing today: ${TIERS.slice(s.got, 3).map((t, i) => `${fmt(t)} ${['potions', 'rare gear', 'EPIC chest'][s.got + i]}`).join(' · ')}`;
+        if (s.got < 3) { if (this.hudToast) this.hudToast(msg, 5500); else if (this.showLootToast) this.showLootToast(msg); }
+      }
       el.querySelector('.bar i').style.width = `${Math.min(100, Math.max(0, (s.t - prev) / (goal - prev) * 100))}%`;
       if (ready && !this._chestBuzz) { this._chestBuzz = true; if (this.haptic) this.haptic([14, 40, 14]); if (this.audio && this.audio.playLootChime) { try { this.audio.playLootChime(); } catch (e) { /* audio */ } } }
     },
@@ -158,7 +173,7 @@
         return;
       }
       const tier = s.got; s.got++; saveChest(s); this._chestBuzz = false; this._chestUi = 0;
-      mark(1 << tier);
+      mark(tier < 3 ? 1 << tier : 1024);
       const p = this.player, L = p.level || 1;
       let what = '';
       try {
@@ -168,16 +183,18 @@
           what = `+${n} gold · +2 potions`;
         } else if (tier === 1) {
           what = 'Rare gear: ' + (this.dlyItem ? this.dlyItem('rare', L) : '');
-        } else {
+        } else if (tier === 2) {
           what = 'Epic gear: ' + (this.dlyItem ? this.dlyItem('epic', L + 1) : '');
           if (this.grantFreeRiftPull) { this.grantFreeRiftPull('Play-time Chest'); what += ' · +1 free Rift Cache pull'; }
+        } else {
+          what = 'Epic gear: ' + (this.dlyItem ? this.dlyItem('epic', L + 1) : '');
         }
       } catch (e) { what = what || 'Bag full! Make some room'; }
       if (this.saveMMOState) this.saveMMOState();
       if (this.spawnVFXFlipbook && p.pos) this.spawnVFXFlipbook('eldenring', p.pos, 4, 0.6, tier === 2 ? 0xc07bff : 0xffd56b);
       const next = s.got < TIERS.length ? `Next chest in ${fmt(TIERS[s.got] - s.t)}` : 'All chests opened today · new ones tomorrow!';
-      card(this, `<div class="k">PLAY-TIME CHEST ${tier + 1}/${TIERS.length}</div><div class="big">${tier === 2 ? '👑' : '🎁'}</div>
-        <div class="h">${tier === 2 ? 'EPIC CHEST!' : 'CHEST OPENED!'}</div><div class="s">${what}</div><div class="nx">${next}</div>`, 5500);
+      card(this, `<div class="k">PLAY-TIME CHEST ${tier + 1}/${TIERS.length}</div><div class="big">${tier >= 2 ? '👑' : '🎁'}</div>
+        <div class="h">${tier >= 2 ? 'EPIC CHEST!' : 'CHEST OPENED!'}</div><div class="s">${what}</div><div class="nx">${next}</div>`, 5500);
     },
 
     // ---------------------------------------------------------------------------------------------
@@ -397,6 +414,36 @@
         <div class="nx">AI Squad button: change your companions any time</div>`, 7000);
     },
 
+    // about 2 minutes in, a new hero's first Rift Surge opens beside them (once per hero)
+    updateFirstSurge(dt) {
+      this._fsT = (this._fsT || 0) - dt;
+      const M = this.mmoState;
+      if (!M) return;
+      // the first surge's result (mmo_rewards.js riftEnd sets phase 'done' or 'fail')
+      if (this._fsRift && !this._fsDone && (this._fsRift.phase === 'done' || this._fsRift.phase === 'fail')) {
+        this._fsDone = true;
+        if (this._fsRift.phase === 'done') mark(512);
+      }
+      if (this._fsT > 0) return;
+      this._fsT = 1;
+      if (M.firstSurge || (this.player.level || 1) > 8 || !this.riftRequest) return;
+      const op = M.opening;
+      if (!op || op.stage < 7) return;                                    // after the opening
+      if (this.chestState().t < SURGE_AT) return;
+      const p = this.player;
+      if (!p || p.dead || this._rift || this._opAlpha || (this.isInTownSafeZone && this.isInTownSafeZone(p.pos))) return;
+      if (this.isAnyModalOpen || this.cutsceneActive || document.querySelector('.cr-eng-card, #cr-daily.on, #cr-wb-card, #cr-lvl-card, #cr-asc')) return;
+      if ((this.monsters || []).some((m) => !m.dead && m.isBoss && Math.hypot(m.pos.x - p.pos.x, m.pos.z - p.pos.z) < 40)) return;
+      M.firstSurge = 1;
+      if (this.saveMMOState) this.saveMMOState();
+      mark(256);
+      this.riftRequest();
+      this._fsRift = this._rift || null;
+      const t = '⚡ The rift tears open beside you! Clear 3 waves for a reward chest';
+      if (this.hudToast) this.hudToast(t, 4000); else if (this.showLootToast) this.showLootToast(t);
+      if (this.haptic) this.haptic([30, 40, 30]);
+    },
+
     updateMMOWorld(dt) {
       orig.updateMMOWorld.call(this, dt);
       ensureUi(this);
@@ -406,6 +453,7 @@
         this._lockUiT = (this._lockUiT || 0) - dt;
         if (this._lockUiT <= 0) { this._lockUiT = 0.5; this.updateSkillLocks(); }
         this.updateCompanion(dt);
+        this.updateFirstSurge(dt);
       } catch (e) { if (!this._engErr) { this._engErr = true; console.warn('[engage]', e); } }
     }
   });
