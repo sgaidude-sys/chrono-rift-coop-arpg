@@ -11,7 +11,7 @@
  *   pk/fl prologue fight: kills 0-6 · flags 1 moved, 2 attacked, 4 tapped the world, 8 auto-attack helped, 16 skipped, 32 portrait
  *   en    first-10-minutes features: 1/2/4 play-time chests opened, 8 auto-hunt, 16 companion, 32/64 skills 3/4 unlocked, 128 found a set piece
  *   hk    first hunt kills (0-6) · fps   average frames per second in the world · aq: automatic graphics downgrades · gs: fight speed %
- *   op    opening version (2 = loading-screen hero pick) · tp: seconds from page open to the hero pick
+ *   op    opening version (2 = loading-screen hero pick, 3 = the same with the Ignaroth boss fight, mmo_bossopen.js) · tp: seconds from page open to the hero pick
  *   tk/tl/tv/ta  seconds in the world at the first kill, first loot equipped, Level 2, Alpha slain
  *  No names, no personal data. A beacon on every new stage, every 45 s while playing, and when the
  *  page is hidden or closed. Nothing is sent when MP_ENABLED-style switches are irrelevant: this is
@@ -40,7 +40,7 @@
   let dev = (window.matchMedia && matchMedia('(pointer: coarse)').matches) ? 'm' : 'd';
   const S = { stage: +(ss.get('cr_sid_stage') || 0), play: +(ss.get('cr_sid_play') || 0), mp: 0, lvl: 0, pk: +(ss.get('cr_sid_pk') || 0), fl: +(ss.get('cr_sid_fl') || 0), fps: 0, aq: 0, gs: 0, hk: +(ss.get('cr_sid_hk') || -1), en: +(ss.get('cr_sid_en') || 0), T: (() => { try { return JSON.parse(ss.get('cr_sid_t') || '{}') || {}; } catch (e) { return {}; } })(), sentT: '', sentStage: -1, sentPk: -1, lastSend: 0 };
 
-  function payload() { return JSON.stringify({ sid, pid, dev, ret: ret === '1' ? 1 : 0, host, stage: S.stage, play: Math.round(S.play), mp: S.mp, lvl: S.lvl, pk: S.pk, fl: S.fl, fps: S.fps, aq: S.aq, gs: S.gs, hk: S.hk >= 0 ? S.hk : undefined, en: S.en, op: (window.CR_ACCOUNT && CR_ACCOUNT.playing && CR_ACCOUNT.playing.op2) ? 2 : undefined,
+  function payload() { return JSON.stringify({ sid, pid, dev, ret: ret === '1' ? 1 : 0, host, stage: S.stage, play: Math.round(S.play), mp: S.mp, lvl: S.lvl, pk: S.pk, fl: S.fl, fps: S.fps, aq: S.aq, gs: S.gs, hk: S.hk >= 0 ? S.hk : undefined, en: S.en, op: (window.CR_ACCOUNT && CR_ACCOUNT.playing && CR_ACCOUNT.playing.op2) ? (window.CR_OPB ? 3 : 2) : undefined,
     tp: window.CR_PICK_MS ? Math.round(window.CR_PICK_MS / 1000) : undefined, tk: S.T.tk, tl: S.T.tl, tv: S.T.tv, ta: S.T.ta, ver: 'cg-' + (window.CR_NET && CR_NET.VERSION || 0) + 'L' }); }
   function send(final) {
     S.lastSend = Date.now(); S.sentStage = S.stage; S.sentPk = S.pk; S.sentHk = S.hk; S.sentEn = S.en; S.sentT = JSON.stringify(S.T);

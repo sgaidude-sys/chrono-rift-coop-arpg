@@ -1,0 +1,334 @@
+/* =============================================================================
+ * Chrono-Rift — giant bosses: break parts, topple, group scaling, signature moves
+ *
+ *  Sits on top of the existing boss system (mmo_world.js: phases, ability rotations, telegraphs,
+ *  cast bar, enrage). A boss listed in GIANTS gains:
+ *   • BREAK PARTS — each part has its own health and is hit from one side of the boss (front, back,
+ *     left, right): where the hero stands decides what breaks. A break drops loot, shakes the arena,
+ *     adds to the topple meter and changes the fight (wings broken: the wyrm is grounded).
+ *   • TOPPLE — one meter for the whole group, filled by damage. Full: the giant collapses for 8 s,
+ *     can't attack, and every hit deals double damage. Some giants only topple once grounded.
+ *   • GROUP SCALING — when the fight starts, the host scales health to the hunters in the arena
+ *     (1 → 100%, 2 → 170%, 3 → 230%, 4+ → 280%): a bigger group always kills faster.
+ *   • SIGNATURE MOVES — new ability shapes for the boss rotation (Ignaroth: DIVE BURN, from
+ *     mmo_bossfx.js). They run on every client from the host's cast event, like the old abilities.
+ *  Co-op: the host decides breaks and topples and broadcasts them ('@part', '@topple').
+ *
+ *  Models: a giant uses its existing model until its Tripo model is added (see MODELS below and
+ *  mmo_bossmodels.js); the mechanics do not depend on the model.
+ * ============================================================================= */
+(function () {
+  'use strict';
+  if (typeof ChronoRiftCoOpGame === 'undefined' || !window.MMO) return;
+  const GP = ChronoRiftCoOpGame.prototype;
+  const M = window.MMO;
+
+  // ---- the giants ----------------------------------------------------------------------------
+  //  parts: hp = share of the boss's max health; side: where the hero must stand to hit it
+  //  effect: what breaking it changes (handled in breakPart)
+  const GIANTS = {
+    ember_wyrm: {
+      height: 13, hover: 4.5,
+      parts: [
+        { id: 'wingL', name: 'Left wing', icon: '🪽', side: 'left', hp: 0.10, effect: 'wing' },
+        { id: 'wingR', name: 'Right wing', icon: '🪽', side: 'right', hp: 0.10, effect: 'wing' },
+        { id: 'horns', name: 'Horns', icon: '🔥', side: 'front', hp: 0.08, effect: 'weaken' },
+        { id: 'tail', name: 'Tail', icon: '🦎', side: 'back', hp: 0.10, effect: 'sever' }
+      ],
+      toppleNeedsGround: true,           // flying: break both wings first
+      topple: 0.16,                      // share of max health that fills the meter
+      intro: 'Break both wings to ground it, then topple it!'
+    }
+  };
+  // signature moves join the ability library (shape handled in runBossAbility below)
+  M.ABILITIES.diveburn = { shape: 'diveburn', windup: 1.5, mult: 2.6, hint: 'Get off the red line!' };
+  // Ignaroth's rotation: the Dive Burn replaces the plain charge (it only flies while it has wings)
+  (M.ZONES || []).forEach((z) => {
+    const wb = z.worldBoss;
+    if (!wb || !GIANTS[wb.type]) return;
+    const G = GIANTS[wb.type];
+    wb.height = G.height; wb.hover = G.hover;
+    if (wb.type === 'ember_wyrm') {
+      wb.phases.forEach((ph) => { ph.rotation = ph.rotation.map((k) => (k === 'charge' ? 'diveburn' : k)); });
+      wb.names = Object.assign({}, wb.names, { diveburn: 'Dive Burn' });
+    }
+  });
+
+  const SCALE = [1, 1, 1.7, 2.3, 2.8];
+  const TOPPLE_S = 8;
+  const isHost = (g) => !!(g.isRoomHost || !g.remotePeers || g.remotePeers.size === 0);
+  const sideOf = (m, x, z) => {
+    let d = Math.atan2(x - m.pos.x, z - m.pos.z) - m.yaw;
+    while (d > Math.PI) d -= 2 * Math.PI;
+    while (d < -Math.PI) d += 2 * Math.PI;
+    const a = Math.abs(d);
+    if (a < Math.PI / 4) return 'front';
+    if (a > Math.PI * 3 / 4) return 'back';
+    return d > 0 ? 'left' : 'right';                         // +angle: the boss's left (it faces +z at yaw 0)
+  };
+
+  const CSS = `
+  #cr-giant { display: none; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 4px; font: 700 10.5px/1 'Plus Jakarta Sans', Inter, sans-serif; color: #f5f2eb; }
+  #cr-giant.on { display: flex; }
+  #cr-giant .pt { display: inline-flex; align-items: center; gap: 4px; padding: 3px 7px 3px 5px; border-radius: 999px; background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.18); }
+  #cr-giant .pt i { display: block; width: 26px; height: 3px; border-radius: 2px; background: rgba(255,255,255,.15); overflow: hidden; }
+  #cr-giant .pt i b { display: block; height: 100%; background: #ffd56b; }
+  #cr-giant .pt.br { opacity: .55; border-color: #7dffb0; color: #7dffb0; text-decoration: line-through; }
+  #cr-giant .pt.lock { opacity: .55; }
+  #cr-giant .tp { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; }
+  #cr-giant .tp i { display: block; width: 70px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.15); overflow: hidden; }
+  #cr-giant .tp i b { display: block; height: 100%; background: linear-gradient(90deg, #ffb02e, #fff0b0); }
+  #cr-giant .tp.on { color: #ffe7a3; animation: crGiantPulse .5s ease-in-out infinite alternate; }
+  @keyframes crGiantPulse { to { text-shadow: 0 0 10px rgba(255,213,107,.9); } }
+  body.touch-ui #cr-giant { font-size: 9.5px; gap: 4px; }
+  body.touch-ui #cr-giant .pt i { width: 18px; }
+  body.touch-ui #cr-giant .tp i { width: 50px; }`;
+
+  const orig = {
+    applyDamageToMonster: GP.applyDamageToMonster, updateBossAI: GP.updateBossAI, runBossAbility: GP.runBossAbility,
+    onBossEngaged: GP.onBossEngaged, onBossCastEvent: GP.onBossCastEvent, bossHit: GP.bossHit, updateMMOWorld: GP.updateMMOWorld
+  };
+
+  Object.assign(GP, {
+    giantOf(m) {
+      if (!m || !m.isBoss || !m.bossDef) return null;
+      const G = GIANTS[m.typeKey] || GIANTS[m.bossDef.type];
+      if (!G) return null;
+      if (!m.giant) {
+        m.giant = {
+          G, parts: G.parts.map((p) => ({ id: p.id, name: p.name, icon: p.icon, side: p.side, effect: p.effect, max: 1, hp: 1, broken: false })),
+          topple: 0, toppled: 0, grounded: false, weakened: false, scaled: false
+        };
+        m.giant.parts.forEach((p, i) => { p.max = p.hp = Math.max(1, Math.round(m.maxHp * G.parts[i].hp)); });
+      }
+      return m.giant;
+    },
+
+    // ---- damage: double while toppled; the share that landed goes to the part on that side ----
+    applyDamageToMonster(mob, baseDmg, isHeavy, attacker) {
+      const S = mob && !mob.dead && this.giantOf(mob);
+      if (!S) return orig.applyDamageToMonster.apply(this, arguments);
+      const args = Array.prototype.slice.call(arguments);
+      if (S.toppled > 0) args[1] = baseDmg * 2;
+      const hp0 = mob.hp;
+      const r = orig.applyDamageToMonster.apply(this, args);
+      const dealt = Math.max(0, hp0 - mob.hp);
+      if (!dealt || mob.dead) return r;
+      const src = (attacker && attacker.pos) || this.player.pos;
+      const side = sideOf(mob, src.x, src.z);
+      const part = S.parts.find((p) => !p.broken && p.side === side);
+      if (part) {
+        part.hp = Math.max(0, part.hp - dealt);
+        if (part.hp <= 0 && isHost(this)) this.breakPart(mob, part.id, false);
+      }
+      if (!S.toppled && (!S.G.toppleNeedsGround || S.grounded)) {
+        S.topple += dealt / (mob.maxHp * S.G.topple);
+        if (S.topple >= 1 && isHost(this)) this.toppleGiant(mob, false);
+      }
+      return r;
+    },
+
+    breakPart(m, id, fromNet) {
+      const S = this.giantOf(m); if (!S) return;
+      const part = S.parts.find((p) => p.id === id);
+      if (!part || part.broken) return;
+      part.broken = true; part.hp = 0;
+      if (!fromNet && this.broadcastBossEvent) this.broadcastBossEvent(m, 'part', { part: id });
+      const at = new THREE.Vector3(m.pos.x, 0, m.pos.z);
+      // feedback: the hit lands, the arena shakes, loot spills out
+      this.spawnFloatingText(at.clone().setY((m.desiredHeight || 6) * 0.7), `${part.name.toUpperCase()} BROKEN!`, '#ffd56b', 30);
+      this.screenShake = Math.max(this.screenShake || 0, 0.55);
+      if (this.spawnShockwaveRing) this.spawnShockwaveRing(at, 10, 0xffd56b, 0.6);
+      if (this.vfxSparks) this.vfxSparks(at.clone().setY(3), 40, { cols: [0xffd56b, 0xffffff, 0xff8a2a], speed: [6, 16], life: [0.5, 1.1], width: 0.09 });
+      if (this.slowMo) this.slowMo(0.35, 0.45);
+      if (this.haptic) this.haptic([30, 40, 50]);
+      try {
+        const L = this.player.level || 1;
+        const it = this.generateItem({ ilvl: Math.max(L, m.level), rarity: part.effect === 'sever' ? 'epic' : 'rare', cls: this.player.classId });
+        const drop = at.clone().add(new THREE.Vector3(Math.random() * 4 - 2, 0, Math.random() * 4 - 2));
+        if (this.spawnItemDrop) this.spawnItemDrop(drop, it, Math.round(20 + m.level * 6), null);
+      } catch (e) { /* loot is a bonus */ }
+      S.topple = Math.min(0.99, S.topple + 0.25);
+      if (part.effect === 'wing') {
+        const both = S.parts.filter((p) => p.effect === 'wing').every((p) => p.broken);
+        if (both && !S.grounded) {
+          S.grounded = true;
+          m.hover = 0;
+          m.speed *= 0.8;
+          if (m.bossDef && m.bossDef.phases) m._noDive = true;
+          this.giantBanner('GROUNDED!', `${m.name} crashes down · now you can topple it`);
+          this.screenShake = Math.max(this.screenShake || 0, 0.8);
+          if (this.spawnShockwaveRing) this.spawnShockwaveRing(at, 18, 0xff8a2a, 0.8);
+        } else if (!both) this.giantBanner(`${part.name.toUpperCase()} BROKEN!`, 'Break the other wing to ground it');
+      } else if (part.effect === 'weaken') {
+        S.weakened = true;
+        this.giantBanner('HORNS BROKEN!', 'Its fire is weaker now');
+      } else if (part.effect === 'sever') {
+        this.giantBanner('TAIL SEVERED!', 'Epic loot dropped');
+      }
+    },
+
+    toppleGiant(m, fromNet) {
+      const S = this.giantOf(m); if (!S || S.toppled > 0) return;
+      S.toppled = TOPPLE_S; S.topple = 0;
+      if (!fromNet && this.broadcastBossEvent) this.broadcastBossEvent(m, 'topple', {});
+      if (m.bossState) { m.bossState.cast = 0; m.bossState.cd = Math.max(m.bossState.cd || 0, 1.2); }
+      m._dash = null;
+      this.giantBanner('TOPPLED!', `Every hit deals double damage for ${TOPPLE_S} seconds`);
+      this.screenShake = Math.max(this.screenShake || 0, 0.9);
+      const at = new THREE.Vector3(m.pos.x, 0, m.pos.z);
+      if (this.spawnShockwaveRing) this.spawnShockwaveRing(at, 16, 0xffd56b, 0.8);
+      if (this.slowMo) this.slowMo(0.3, 0.6);
+      if (this.haptic) this.haptic([40, 30, 60]);
+      if (window.CR_HAPPY) window.CR_HAPPY();
+    },
+
+    giantBanner(title, sub) {
+      if (this.epicCallout) this.epicCallout(title, '#ffd56b');
+      if (sub && this.showLootToast) this.showLootToast(`⚔️ ${sub}`);
+    },
+
+    // ---- AI: frozen while toppled; no Dive Burn once grounded --------------------------------
+    updateBossAI(m, dt) {
+      const S = this.giantOf(m);
+      if (S && S.toppled > 0) {
+        if (m.attackAnimTimer <= 0 && this.playEntityAnim) this.playEntityAnim(m, 'Hit_Chest');
+        return { moving: false, engaged: true };
+      }
+      if (S && S.grounded && m.bossState && m.bossDef && !m._noDiveFixed) {
+        m._noDiveFixed = true;
+        // a grounded wyrm can't dive: swap the Dive Burn for a charge on the ground
+        m.bossDef = Object.assign({}, m.bossDef, { phases: m.bossDef.phases.map((ph) => Object.assign({}, ph, { rotation: ph.rotation.map((k) => (k === 'diveburn' ? 'charge' : k)) })) });
+      }
+      return orig.updateBossAI.apply(this, arguments);
+    },
+
+    // ---- group scaling at the start of the fight ----------------------------------------------
+    onBossEngaged(m) {
+      const S = this.giantOf(m);
+      if (S && !S.scaled && isHost(this)) {
+        S.scaled = true;
+        let n = 1;
+        if (this.remotePeers) this.remotePeers.forEach((p) => { if (p && p.pos && Math.hypot(p.pos.x - m.pos.x, p.pos.z - m.pos.z) < (m.arenaR || 32) + 20) n++; });
+        const k = SCALE[Math.min(4, n)];
+        if (k > 1) {
+          const frac = m.hp / m.maxHp;
+          m.maxHp = Math.round(m.maxHp * k); m.hp = Math.round(m.maxHp * frac);
+          S.parts.forEach((p) => { p.max = Math.round(p.max * k); p.hp = Math.round(p.hp * k); });
+        }
+        S.hunters = n;
+      }
+      const r = orig.onBossEngaged.apply(this, arguments);
+      if (S && S.G.intro && !S.told) { S.told = true; setTimeout(() => this.giantBanner(m.name.toUpperCase(), S.G.intro), 1800); }
+      return r;
+    },
+
+    onBossCastEvent(payload) {
+      if (payload && payload.hostId !== this.playerToken && (payload.key === '@part' || payload.key === '@topple')) {
+        const m = this.getMobById(payload.mobId);
+        if (m && !m.dead) { if (payload.key === '@part') this.breakPart(m, payload.part, true); else this.toppleGiant(m, true); }
+        return;
+      }
+      return orig.onBossCastEvent.apply(this, arguments);
+    },
+
+    // broken horns: its fire hits softer
+    bossHit(m, mult, label) {
+      const S = this.giantOf(m);
+      if (S && S.weakened && /Breath|Dive|Fire|Inferno/i.test(label || '')) mult *= 0.6;
+      return orig.bossHit.call(this, m, mult, label);
+    },
+
+    // ---- signature moves ----------------------------------------------------------------------
+    runBossAbility(m, key, params) {
+      const ab = M.ABILITIES[key];
+      if (!ab || ab.shape !== 'diveburn') return orig.runBossAbility.apply(this, arguments);
+      const def = m.bossDef || {};
+      const name = (def.names && def.names[key]) || 'Dive Burn';
+      const wind = ab.windup * (m.enraged ? 0.82 : 1);
+      const len = 34, width = 7;
+      // the line starts just behind the boss and runs through where the target stood
+      const dx = (params.tx != null ? params.tx : this.player.pos.x) - m.pos.x, dz = (params.tz != null ? params.tz : this.player.pos.z) - m.pos.z;
+      const dl = Math.hypot(dx, dz) || 1;
+      const dir = new THREE.Vector3(dx / dl, 0, dz / dl);
+      const from = new THREE.Vector3(m.pos.x - dir.x * 4, 0, m.pos.z - dir.z * 4);
+      m.yaw = m.targetYaw = Math.atan2(dir.x, dir.z);
+      m.attackAnimTimer = Math.max(m.attackAnimTimer || 0, wind + 1.2);
+      if (this.playEntityAnim) this.playEntityAnim(m, 'Sword_Heavy_Combo', true);
+      this.showBossCast(m, name, ab.hint, wind);
+      let hit = false;
+      if (this.bfxDiveBurn) {
+        this.bfxDiveBurn(from, dir, {
+          warn: wind, len, width,
+          onPass: (u0, u1, mv) => {
+            if (hit) return;
+            const px = this.player.pos.x - from.x, pz = this.player.pos.z - from.z;
+            const along = (px * dir.x + pz * dir.z) / len, across = Math.abs(px * dir.z - pz * dir.x);
+            if (along >= u0 - 0.03 && along <= u1 + 0.03 && across <= width / 2) { hit = true; this.bossHit(m, ab.mult, name); }
+          }
+        });
+      }
+      // the wyrm rides its fire: a fast dash along the line once the warning ends (host moves it)
+      if (isHost(this)) {
+        setTimeout(() => {
+          if (m.dead || (m.giant && m.giant.toppled > 0)) return;
+          m._dash = { fx: m.pos.x, fz: m.pos.z, tx: from.x + dir.x * (len - 2), tz: from.z + dir.z * (len - 2), t: 0, dur: 0.9 };
+        }, wind * 1000);
+      }
+    },
+
+    // ---- per frame: topple timer, tilt, HUD ---------------------------------------------------
+    updateMMOWorld(dt) {
+      orig.updateMMOWorld.apply(this, arguments);
+      try { this.updateGiants(dt); } catch (e) { if (!this._giantErr) { this._giantErr = true; console.warn('[giants]', e); } }
+    },
+
+    updateGiants(dt) {
+      let show = null, best = 1e9;
+      (this.monsters || []).forEach((m) => {
+        const S = m.giant; if (!S || m.dead) return;
+        if (S.toppled > 0) {
+          S.toppled -= dt;
+          const node = m.glbNode;
+          const k = S.toppled > 0 ? Math.min(1, (TOPPLE_S - S.toppled) * 3, S.toppled * 2) : 0;
+          if (node) node.rotation.z = 0.55 * k;                         // collapsed on its side
+          if (S.toppled <= 0) { S.toppled = 0; if (node) node.rotation.z = 0; this.giantBanner(`${m.name.toUpperCase()} RISES`, 'Fill the topple meter again'); }
+        }
+        const d = Math.hypot(m.pos.x - this.player.pos.x, m.pos.z - this.player.pos.z);
+        if (m.bossState && m.bossState.engaged && d < 80 && d < best) { best = d; show = m; }
+      });
+      this.renderGiantHud(show);
+      this.giantCamera(show, dt);
+    },
+
+    // a 13 m giant needs room: while one is in the fight the camera eases back and up, then returns
+    // (if the player zooms by hand meanwhile, their choice is kept)
+    giantCamera(m, dt) {
+      const want = m ? Math.min(30, (this._gzBase != null ? this._gzBase : this.cameraZoom) + 9) : null;
+      if (m && this._gzBase == null) { this._gzBase = this.cameraZoom; this._gzSet = this.cameraZoom; }
+      if (this._gzBase == null) return;
+      if (Math.abs(this.cameraZoom - this._gzSet) > 0.6) { this._gzBase = null; return; }  // the player zoomed: leave it
+      const target = m ? want : this._gzBase;
+      this.cameraZoom += (target - this.cameraZoom) * Math.min(1, dt * 1.6);
+      this._gzSet = this.cameraZoom;
+      if (!m && Math.abs(this.cameraZoom - this._gzBase) < 0.05) { this.cameraZoom = this._gzBase; this._gzBase = null; }
+    },
+
+    renderGiantHud(m) {
+      let el = document.getElementById('cr-giant');
+      if (!el) {
+        const hud = document.getElementById('boss-hud'); if (!hud) return;
+        if (!document.getElementById('cr-giant-css')) { const st = document.createElement('style'); st.id = 'cr-giant-css'; st.textContent = CSS; document.head.appendChild(st); }
+        el = document.createElement('div'); el.id = 'cr-giant'; hud.appendChild(el);
+      }
+      this._giantHudT = (this._giantHudT || 0) - 1;
+      if (!m) { el.classList.remove('on'); return; }
+      el.classList.add('on');
+      if (this._giantHudT > 0) return;
+      this._giantHudT = 6;                                              // every few frames is plenty
+      const S = m.giant, locked = S.G.toppleNeedsGround && !S.grounded;
+      el.innerHTML = S.parts.map((p) => `<span class="pt${p.broken ? ' br' : ''}" title="Hit from the ${p.side}">${p.icon} ${p.name}${p.broken ? '' : `<i><b style="width:${Math.round(100 * p.hp / p.max)}%"></b></i>`}</span>`).join('')
+        + `<span class="tp${S.toppled > 0 ? ' on' : ''}${locked ? ' lock' : ''}">${S.toppled > 0 ? `TOPPLED ×2 · ${Math.ceil(S.toppled)}s` : (locked ? 'Topple: ground it first' : 'Topple')}<i><b style="width:${S.toppled > 0 ? 100 : Math.round(100 * Math.min(1, S.topple))}%"></b></i></span>`;
+    }
+  });
+})();
