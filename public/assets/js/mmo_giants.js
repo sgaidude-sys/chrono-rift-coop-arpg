@@ -14,8 +14,12 @@
  *     mmo_bossfx.js). They run on every client from the host's cast event, like the old abilities.
  *  Co-op: the host decides breaks and topples and broadcasts them ('@part', '@topple').
  *
- *  Models: a giant uses its existing model until its Tripo model is added (see MODELS below and
- *  mmo_bossmodels.js); the mechanics do not depend on the model.
+ *  Models (public/assets/models/bosses/giants, made from the Tripo models in Blender: ~25k triangles
+ *  and 1024 px textures; phones load the *_lite versions, ~10k triangles and 512 px): Ignaroth,
+ *  Thornback (new world boss in Whisperwood), Hywirl, the Leviathan and Malakor (the knight, holding
+ *  the game's Scythe). The models have no skeleton: they move with a vertex shader (wings flap, the
+ *  serpent ripples, tentacles sway, arms swing, everything breathes) plus a lunge when attacking;
+ *  cheaper on phones than skinned animation.
  * ============================================================================= */
 (function () {
   'use strict';
@@ -38,8 +42,101 @@
       toppleNeedsGround: true,           // flying: break both wings first
       topple: 0.16,                      // share of max health that fills the meter
       intro: 'Break both wings to ground it, then topple it!'
+    },
+    thornback: {
+      height: 14, hover: 0,
+      parts: [
+        { id: 'legL', name: 'Left leg', icon: '🦵', side: 'left', hp: 0.09, effect: 'leg' },
+        { id: 'legR', name: 'Right leg', icon: '🦵', side: 'right', hp: 0.09, effect: 'leg' },
+        { id: 'tusk', name: 'Tusk', icon: '🦷', side: 'front', hp: 0.08, effect: 'weaken' },
+        { id: 'grove', name: 'Grove', icon: '🌲', side: 'back', hp: 0.10, effect: 'sever' }
+      ],
+      toppleNeedsGround: false,
+      topple: 0.18,
+      intro: 'Break both front legs to topple it, together it falls fast!'
     }
   };
+
+  // ---- models ----------------------------------------------------------------------------------
+  const PHONE = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || new URLSearchParams(location.search).get('fx') === 'low';
+  const sfx = PHONE ? '_lite' : '';
+  //  motion: how the vertex shader moves it · rotY: turns it to face +z
+  const MODELS = {
+    'giant/ignaroth': { file: 'giants/ignaroth' + sfx + '.glb', motion: 'wings' },
+    'giant/thornback': { file: 'giants/thornback' + sfx + '.glb', motion: 'heavy' },
+    'giant/hywirl': { file: 'giants/hywirl' + sfx + '.glb', motion: 'serpent', rotY: Math.PI / 2, tint: [0x8fcfff, 0.35] },      // pale model: a touch of storm blue under the game's light
+    'giant/leviathan': { file: 'giants/leviathan' + sfx + '.glb', motion: 'tentacles' },
+    'giant/malakor_knight': { file: 'giants/malakor_knight' + sfx + '.glb', motion: 'knight', weapon: 'Scythe' },
+    'giant/malakor_titan': { file: 'giants/malakor_titan' + sfx + '.glb', motion: 'arms' }
+  };
+  const BM = window.CR_BOSSMODELS && CR_BOSSMODELS.DEFS;
+  if (BM) Object.keys(MODELS).forEach((k) => { BM[k] = { file: MODELS[k].file, rotY: MODELS[k].rotY || 0, clips: {} }; });
+  if (BM && new URLSearchParams(location.search).get('giants') !== 'off') {
+    const setBoss = (b, key, h, hover) => { if (!b) return; b.model = key; delete b.legacy; delete b.scale; if (h) b.height = h; if (hover != null) b.hover = hover; };
+    (M.ZONES || []).forEach((z) => {
+      const wb = z.worldBoss;
+      if (wb && wb.type === 'ember_wyrm') setBoss(wb, 'giant/ignaroth', 11, 4.5);
+      if (wb && wb.type === 'storm_sovereign') { setBoss(wb, 'giant/hywirl', 12, 2.5); delete wb.tint; }
+      if (wb && wb.type === 'leviathan') { setBoss(wb, 'giant/leviathan', 13, 0); delete wb.tint; }
+      if (z.boss && z.boss.type === 'malakor') setBoss(z.boss, 'giant/malakor_knight', 6.5);
+      // Thornback: a new world boss for Whisperwood (the first one a new player can reach, Level 12)
+      if (z.id === 'whisperwood' && !z.worldBoss) {
+        z.worldBoss = {
+          type: 'thornback', model: 'giant/thornback', name: 'Thornback Behemoth', title: 'The Walking Grove — World Boss', lv: 12, height: 14, hover: 0, respawnMin: 10,
+          phases: [
+            { hp: 1.0, gap: 3.0, rotation: ['charge', 'quake', 'slam', 'cleave'] },
+            { hp: 0.55, gap: 2.6, rotation: ['quake', 'charge', 'meteors', 'slam'], say: 'The grove awakens!' },
+            { hp: 0.25, gap: 2.1, rotation: ['quake', 'meteors', 'charge', 'summon', 'slam'], enrage: true, say: 'Roots tear the earth!' }
+          ],
+          names: { charge: 'Trampling Rush', quake: 'Earthquake Stomp', slam: 'Body Slam', cleave: 'Tusk Sweep', meteors: 'Falling Timber', summon: 'Call the Pack' },
+          adds: 'thicket_hound'
+        };
+      }
+    });
+    if (M.MOB_TYPES) {
+      M.MOB_TYPES.thornback = { model: 'giant/thornback', height: 2.4, speed: 3.4, hp: 1, dmg: 1 };
+      if (M.MOB_TYPES.ember_wyrm) M.MOB_TYPES.ember_wyrm.model = 'giant/ignaroth';
+    }
+  }
+
+  // vertex motion, in the model's own space (each Tripo model is ~1 unit across, y up, facing +z
+  // before rotY; Hywirl's body runs along x, head at -x)
+  const MOTION = {
+    wings: `float gw = smoothstep(0.10, 0.48, abs(position.x));
+      transformed.y += sin(uGT * 3.0 + uGA * 2.0) * gw * gw * (0.11 + 0.08 * uGA);
+      transformed.z -= gw * gw * 0.03 * sin(uGT * 3.0 + 1.2);`,
+    serpent: `float gk = clamp(position.x + 0.5, 0.0, 1.0);
+      transformed.z += sin(position.x * 11.0 - uGT * 3.2) * 0.035 * smoothstep(0.05, 0.35, gk);
+      transformed.y += sin(position.x * 7.0 - uGT * 2.4) * 0.015 * gk;`,
+    tentacles: `float gr = length(position.xz), ga = atan(position.z, position.x);
+      float gt = smoothstep(0.18, 0.45, gr) * (1.0 - smoothstep(0.06, 0.22, position.y));
+      transformed.y += sin(ga * 3.0 + uGT * 2.1 + gr * 9.0) * 0.045 * gt;
+      transformed.xz += normalize(position.xz + 1e-4) * sin(uGT * 1.7 + ga * 2.0) * 0.02 * gt;`,
+    arms: `float gaw = smoothstep(0.24, 0.46, abs(position.x)) * smoothstep(0.15, 0.3, position.y);
+      transformed.z += sin(uGT * 1.5 + sign(position.x) * 1.6) * 0.05 * gaw + uGA * 0.08 * gaw;`,
+    knight: `float gc = smoothstep(0.1, 0.45, position.y) * (1.0 - smoothstep(0.55, 0.75, position.y));
+      transformed.x += sin(uGT * 1.1 + position.y * 4.0) * 0.006 * gc;`,
+    heavy: `transformed.y += sin(uGT * 2.0) * 0.004 * smoothstep(0.3, 0.9, position.y);`
+  };
+  function patchMotion(root, kind, U) {
+    const code = MOTION[kind];
+    root.traverse((o) => {
+      if (!o.isMesh || !o.material) return;
+      (Array.isArray(o.material) ? o.material : [o.material]).forEach((mt) => {
+        if (mt.userData.giantMotion) return;
+        mt.userData.giantMotion = kind;
+        const prev = mt.onBeforeCompile, prevKey = mt.customProgramCacheKey ? mt.customProgramCacheKey.bind(mt) : null;
+        mt.onBeforeCompile = function (sh, r) {
+          if (prev) prev.call(this, sh, r);
+          sh.uniforms.uGT = U.uGT; sh.uniforms.uGA = U.uGA;
+          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uGT; uniform float uGA;')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + code + '\ntransformed *= 1.0 + sin(uGT * 1.3) * 0.008;');
+        };
+        mt.customProgramCacheKey = () => 'giant-' + kind + (prevKey ? prevKey() : '');
+        mt.needsUpdate = true;
+      });
+    });
+  }
   // signature moves join the ability library (shape handled in runBossAbility below)
   M.ABILITIES.diveburn = { shape: 'diveburn', windup: 1.5, mult: 2.6, hint: 'Get off the red line!' };
   // Ignaroth's rotation: the Dive Burn replaces the plain charge (it only flies while it has wings)
@@ -163,8 +260,12 @@
       } else if (part.effect === 'weaken') {
         S.weakened = true;
         this.giantBanner('HORNS BROKEN!', 'Its fire is weaker now');
+      } else if (part.effect === 'leg') {
+        const both = S.parts.filter((p) => p.effect === 'leg').every((p) => p.broken);
+        if (both && !fromNet && isHost(this)) setTimeout(() => { if (!m.dead) this.toppleGiant(m, false); }, 400);
+        else if (!both) this.giantBanner(`${part.name.toUpperCase()} BROKEN!`, 'Break the other leg and it falls');
       } else if (part.effect === 'sever') {
-        this.giantBanner('TAIL SEVERED!', 'Epic loot dropped');
+        this.giantBanner(part.id === 'grove' ? 'GROVE BURNED AWAY!' : 'TAIL SEVERED!', 'Epic loot dropped');
       }
     },
 
@@ -283,9 +384,53 @@
       try { this.updateGiants(dt); } catch (e) { if (!this._giantErr) { this._giantErr = true; console.warn('[giants]', e); } }
     },
 
+    // a giant's model just appeared: give its materials the motion shader, and the knight his scythe
+    giantDress(m) {
+      const def = MODELS[m.modelKey]; if (!def || !m.glbNode) return;
+      m._gm = { U: { uGT: { value: Math.random() * 10 }, uGA: { value: 0 } }, atk: 0 };
+      patchMotion(m.glbNode, def.motion, m._gm.U);
+      if (def.tint && !m.glbNode.userData.giantTinted) {
+        m.glbNode.userData.giantTinted = true;
+        const tc = new THREE.Color(def.tint[0]);
+        m.glbNode.traverse((o) => { if (o.isMesh && o.material && o.material.color && !o.material.userData.giantTint) { o.material.userData.giantTint = true; o.material.color.lerp(tc, def.tint[1]); } });
+      }
+      if (def.weapon) this.giantWeapon(m, def.weapon);
+    },
+    giantWeapon(m, id) {
+      const src = (document.querySelector('script[src*="mmo_giants.js"]') || document.querySelector('script[src*="game.bundle.js"]') || {}).src || '';
+      const base = (src ? src.replace(/js\/[^/]+$/, '') : 'assets/') + 'models/weapons/';
+      const put = (tpl) => {
+        if (!m.glbNode || m.dead) return;
+        const w = tpl.clone(true);
+        const b = new THREE.Box3().setFromObject(w), sz = new THREE.Vector3(); b.getSize(sz);
+        const k = 0.62 / Math.max(sz.x, sz.y, sz.z, 1e-4);              // about 2/3 of his height
+        const g = new THREE.Group(); g.add(w); w.scale.setScalar(k);
+        const c = new THREE.Vector3(); b.getCenter(c); w.position.copy(c).multiplyScalar(-k);
+        // held upright in his right hand (he faces +z, so his right is -x)
+        g.position.set(-0.34, 0.47, 0.06); g.rotation.set(0.12, 0, 0.18);
+        const root = m.glbNode.getObjectByName('crBossNorm') ? m.glbNode.getObjectByName('crBossNorm').parent : m.glbNode;
+        root.add(g); m._gWeapon = g;
+      };
+      this._gWeapons = this._gWeapons || {};
+      if (this._gWeapons[id]) { put(this._gWeapons[id]); return; }
+      (this.loader || new THREE.GLTFLoader()).load(base + id + '.glb', (gl) => { this._gWeapons[id] = gl.scene; put(gl.scene); }, undefined, () => {});
+    },
+
     updateGiants(dt) {
       let show = null, best = 1e9;
       (this.monsters || []).forEach((m) => {
+        if (MODELS[m.modelKey] && m.glbNode && m._gmNode !== m.glbNode) { m._gmNode = m.glbNode; this.giantDress(m); }
+        if (m._gm) {
+          const G = m._gm;
+          G.U.uGT.value += dt * (m.enraged ? 1.4 : 1);
+          G.atk = Math.max(0, Math.min(1, G.atk + ((m.attackAnimTimer || 0) > 0 ? dt * 3 : -dt * 2)));
+          G.U.uGA.value = G.atk;
+          const norm = m.glbNode && m.glbNode.getObjectByName('crBossNorm');
+          if (norm) {
+            const S0 = m.giant;
+            norm.rotation.x = (S0 && S0.toppled > 0) ? 0 : -0.12 * G.atk;                 // lean into an attack
+          }
+        }
         const S = m.giant; if (!S || m.dead) return;
         if (S.toppled > 0) {
           S.toppled -= dt;
