@@ -2478,7 +2478,10 @@
 
         const urlParams = new URLSearchParams(window.location.search);
         const urlRoom = urlParams.get('room');
-        const initialRoom = (urlRoom && urlRoom.trim()) ? urlRoom.trim().toUpperCase() : 'ASHEN-1';
+        // test sessions (localhost, ?notrack) get a private room unless one is asked for: a test client must
+        // never sit in the public realm, where it could end up running the monsters for real players
+        const testRun = /^(localhost|127\.|\[::1\])/.test(location.hostname) || urlParams.has('notrack');
+        const initialRoom = (urlRoom && urlRoom.trim()) ? urlRoom.trim().toUpperCase() : (testRun ? 'TEST-' + Math.random().toString(36).slice(2, 6).toUpperCase() : 'ASHEN-1');
         this.roomCode = initialRoom;
         localStorage.setItem('arpg_room_code', this.roomCode);
         document.getElementById('room-code-input').value = this.roomCode;
@@ -6871,7 +6874,8 @@
           this.channel = null;
         }
 
-        const ch = this.supabase.channel(`coop-room-${this.roomCode}`, {
+        // the channel carries the network version (mmo_net.js ROOM_SUFFIX): builds whose worlds differ never share a room
+        const ch = this.supabase.channel(`coop-room-${this.roomCode}${(window.CR_NET && CR_NET.ROOM_SUFFIX) || ''}`, {
           config: { presence: { key: this.playerToken }, broadcast: { self: false } }
         });
         this.channel = ch;
@@ -10098,7 +10102,7 @@
   <script src="public/assets/js/mmo_overdrive.js?v=1"></script>
   <script src="public/assets/js/mmo_feel.js?v=2"></script>
   <script src="public/assets/js/mmo_mobilehud.js?v=6"></script>
-  <script src="public/assets/js/mmo_net.js?v=13"></script>
+  <script src="public/assets/js/mmo_net.js?v=14"></script>
   <script src="public/assets/js/mmo_netbatch.js?v=6"></script>
   <script src="public/assets/js/mmo_teach.js?v=6"></script>
   <script src="public/assets/js/mmo_foes.js?v=1"></script>
@@ -10112,7 +10116,7 @@
   <script src="public/assets/js/mmo_offline.js?v=2"></script>
   <script src="public/assets/js/mmo_daily.js?v=1"></script>
   <script src="public/assets/js/mmo_prologue.js?v=20"></script>
-  <script src="public/assets/js/mmo_friends.js?v=10"></script>
+  <script src="public/assets/js/mmo_friends.js?v=11"></script>
   <script src="public/assets/js/mmo_engage.js?v=2"></script>
   <script src="public/assets/js/mmo_sets.js?v=2"></script>
   <script src="public/assets/js/mmo_paragon.js?v=1"></script>

@@ -27,7 +27,8 @@
   const MAX_MSG = 240 * 1024;               // bytes per message (netbatch splits bundles at 200 KB)
   const RATE = 60, BURST = 120;             // incoming messages per second per peer (token bucket)
   const HEARTBEAT_MS = 2000, PEER_TIMEOUT_MS = 9000, CONNECT_TIMEOUT_MS = 6000;   // direct links form in 1-3 s; blocked networks switch to the relay after this
-  const NET_VERSION = 13;                     // shown in the Play Together panel (helps when debugging two devices)
+  const NET_VERSION = 14;
+  const ROOM_SUFFIX = '-V' + NET_VERSION;                     // 14: Thornback's arena moved world sites; rooms are now per version (index.html)                     // shown in the Play Together panel (helps when debugging two devices)
   const ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }];
 
   const q = new URLSearchParams(location.search);
@@ -269,7 +270,10 @@
   // ---------------------------------------------------------------------------------------------
   function PeerChannel(name, opts) {
     const selfId = (opts && opts.config && opts.config.presence && opts.config.presence.key) || ('peer_' + Math.random().toString(36).slice(2));
-    const room = String(name).replace(/^coop-room-/i, '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 16);
+    // every room code carries the network version (ASHEN-1 -> ASHEN-1-V14 on the relay): builds whose worlds
+    // differ never share a room, so one player's monsters always match the other's map
+    const base = String(name).replace(/^coop-room-/i, '').replace(/[^A-Za-z0-9_-]/g, '').toUpperCase();
+    const room = base.endsWith(ROOM_SUFFIX) ? base.slice(0, 16) : base.slice(0, 16 - ROOM_SUFFIX.length) + ROOM_SUFFIX;
     const presence = new Map();             // id -> latest tracked state
     const buckets = new Map();              // id -> { tokens, at }
     const ch = {
@@ -382,6 +386,7 @@
     SIGNAL_URL: q.get('sigurl') || 'https://chrono-rift-signal.sgaidude.workers.dev',
     signalState: 'idle',
     VERSION: NET_VERSION,
+    ROOM_SUFFIX,
     ROOM_CAP,
     enabled() { return !!CR_NET.mode; },
     forceRelay: q.has('relay') && q.get('relay') !== 'fail',             // ?relay: test the relay path

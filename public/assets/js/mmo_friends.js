@@ -163,7 +163,9 @@
       const now = Date.now();
       if (!force && now - (this._mpRoomsAt || 0) < 10000) return;
       this._mpRoomsAt = now;
-      try { const j = await api('/rooms'); this._mpRooms = Array.isArray(j.rooms) ? j.rooms : []; } catch (e) { this._mpRooms = []; }
+      // only rooms of this version (their codes end in CR_NET.ROOM_SUFFIX); shown without the suffix
+      const SFX = (window.CR_NET && CR_NET.ROOM_SUFFIX) || '';
+      try { const j = await api('/rooms'); this._mpRooms = (Array.isArray(j.rooms) ? j.rooms : []).filter((r) => !SFX || String(r.code || '').endsWith(SFX)).map((r) => Object.assign({}, r, { code: SFX ? String(r.code).slice(0, -SFX.length) : r.code })); } catch (e) { this._mpRooms = []; }
       if (!this._mp) this.mpRender();
     },
 
@@ -171,7 +173,10 @@
       if (!this.mpReady()) { toast('Quick Play opens once your hero is in the world.', 5); return; }
       this.mpRender('Finding a room...');
       let code = null;
+      const SFX = (window.CR_NET && CR_NET.ROOM_SUFFIX) || '';
       try { const j = await api('/quick'); if (j.off) { toast('Multiplayer is resting right now. Playing solo.', 6); this.mpRender(); return; } code = j.code; } catch (e) { /* unreachable: start our own */ }
+      // a room from another version would not match this world: open our own instead
+      if (code && SFX) code = String(code).endsWith(SFX) ? String(code).slice(0, -SFX.length) : null;
       if (code) this.mpJoin(code, false, true);
       else this.mpJoin(newCode(), true, true);                               // nobody around yet: open a public room others can find
     },
