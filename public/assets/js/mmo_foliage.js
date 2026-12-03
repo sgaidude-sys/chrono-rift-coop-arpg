@@ -495,14 +495,24 @@
       }
       if (uSlashCfg.z > 0.01) {
         vec2 sd = w - uSlashLine.xy;
-        vec2 sf = uSlashLine.zw;
-        float along = dot(sd, sf);
-        float across = sd.x * -sf.y + sd.y * sf.x;
-        if (along >= -1.0 && along <= uSlashCfg.x && abs(across) < uSlashCfg.y * 1.5) {
-          float clearMask = smoothstep(uSlashCfg.y * 1.5, uSlashCfg.y * 0.35, abs(across)) * uSlashCfg.z;
-          vec2 sideDir = vec2(-sf.y, sf.x) * (across >= 0.0 ? 1.0 : -1.0);
-          p.xz += sideDir * clearMask * 0.75 * aH;
-          p.y *= mix(1.0, 0.05, clearMask);
+        if (uSlashCfg.w >= 0.5) {
+          float cd = length(sd);
+          if (cd < uSlashCfg.x) {
+            float clearMask = smoothstep(uSlashCfg.x, uSlashCfg.x * 0.35, cd) * uSlashCfg.z;
+            vec2 outDir = cd > 0.001 ? (sd / cd) : vec2(1.0, 0.0);
+            p.xz += outDir * clearMask * 0.9 * aH;
+            p.y *= mix(1.0, 0.06, clearMask);
+          }
+        } else {
+          vec2 sf = uSlashLine.zw;
+          float along = dot(sd, sf);
+          float across = sd.x * -sf.y + sd.y * sf.x;
+          if (along >= -1.0 && along <= uSlashCfg.x && abs(across) < uSlashCfg.y * 1.5) {
+            float clearMask = smoothstep(uSlashCfg.y * 1.5, uSlashCfg.y * 0.35, abs(across)) * uSlashCfg.z;
+            vec2 sideDir = vec2(-sf.y, sf.x) * (across >= 0.0 ? 1.0 : -1.0);
+            p.xz += sideDir * clearMask * 0.75 * aH;
+            p.y *= mix(1.0, 0.05, clearMask);
+          }
         }
       }
       vec3 world = vec3(w.x + p.x, th + p.y, w.y + p.z);
