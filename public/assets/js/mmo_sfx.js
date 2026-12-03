@@ -20,8 +20,8 @@
   const AP = ChronoAudioEngine.prototype;
   const GP = ChronoRiftCoOpGame.prototype;
   const FAMS = ['critter', 'slime', 'beast', 'insect', 'undead', 'brute', 'demon', 'alien', 'drake'];
-  const SFX = ['hit_0', 'hit_1', 'hit_2', 'crit_0', 'crit_1', 'crit_2', 'swing_0', 'swing_1', 'swing_2', 'swing_heavy',
-    'body_fall_0', 'body_fall_1', 'parry_0', 'parry_1', 'bone_snap', 'impact_low', 'impact_mid', 'impact_big'];
+  const SFX = ['hit_1', 'swing_0', 'swing_1', 'swing_2', 'swing_heavy',
+    'body_fall_0', 'body_fall_1', 'parry_0', 'parry_1', 'impact_low', 'impact_mid', 'impact_big'];
   const VOICES = [];
   FAMS.forEach((f) => { VOICES.push(`cr_${f}_hurt_0`, `cr_${f}_death_0`); });
   const rnd = (a, b) => a + Math.random() * (b - a);
@@ -61,12 +61,23 @@
 
   AP.playHit = function (isCrit = false, isHeavy = false) {
     if (!this.ctx || this.muted) return;
-    const big = isCrit || isHeavy;
-    const k = big ? this.fsKey('crit', 3) : this.fsKey('hit', 3);
-    if (!k) return orig.playHit.call(this, isCrit, isHeavy);
-    this.playSample(k, rnd(0.93, 1.08), big ? (isCrit ? 0.55 : 0.48) : 0.38);
-    // weight under big hits: a recorded low impact instead of a synth sine thump
-    if (big) { if (!(this.fsKey('impact_low') && this.playSample('fs_impact_low', isCrit ? rnd(1.05, 1.15) : rnd(1.15, 1.25), isCrit ? 0.32 : 0.22))) this._thump('sine', isCrit ? 150 : 110, 40, 0.09, isCrit ? 0.2 : 0.14); }
+    if (!this.buffers.fs_hit_1 && !this.buffers.fs_impact_low) {
+      return orig.playHit.call(this, isCrit, isHeavy);
+    }
+    if (isCrit) {
+      this.playSample('fs_hit_1', rnd(0.84, 0.96), 0.48);
+      if (this.buffers.fs_impact_mid) this.playSample('fs_impact_mid', rnd(0.90, 1.02), 0.42);
+      else if (this.buffers.fs_impact_low) this.playSample('fs_impact_low', rnd(1.05, 1.15), 0.32);
+      const ring = this.buffers.fs_parry_1 ? 'fs_parry_1' : (this.buffers.fs_parry_0 ? 'fs_parry_0' : null);
+      if (ring) this.playSample(ring, rnd(1.18, 1.32), 0.18);
+    } else if (isHeavy) {
+      this.playSample('fs_hit_1', rnd(0.78, 0.90), 0.44);
+      if (this.buffers.fs_impact_mid) this.playSample('fs_impact_mid', rnd(0.96, 1.08), 0.34);
+      if (this.buffers.fs_impact_low) this.playSample('fs_impact_low', rnd(1.02, 1.14), 0.24);
+    } else {
+      this.playSample('fs_hit_1', rnd(0.92, 1.16), 0.38);
+      if (this.buffers.fs_impact_low) this.playSample('fs_impact_low', rnd(1.25, 1.45), 0.16);
+    }
   };
 
   AP.playSwing = function (isHeavy = false) {
@@ -87,7 +98,6 @@
       return;
     }
     this.playAt(fall, pos, isBig ? 0.82 : rnd(0.95, 1.1), isBig ? 0.6 : 0.42, isBig ? 70 : 45, 0.06);
-    if (/skeleton|bones/.test(mk) && this.fsKey('bone_snap')) this.playAt('fs_bone_snap', pos, rnd(0.95, 1.1), 0.45, 45);
     if (isBig) this.playAt('sfx_impact', pos, 0.7, 0.45, 70);
   };
 
