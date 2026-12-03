@@ -66,9 +66,10 @@
   const MODELS = {
     'giant/ignaroth': { file: 'giants/ignaroth' + sfx + '.glb', rigged: true, wings: true },
     'giant/thornback': { file: 'giants/thornback' + sfx + '.glb', rigged: true },
-    'giant/hywirl': { file: 'giants/hywirl' + sfx + '.glb', motion: 'serpent', rotY: Math.PI / 2, tint: [0x8fcfff, 0.35] },      // pale model: a touch of storm blue under the game's light
-    'giant/leviathan': { file: 'giants/leviathan' + sfx + '.glb', motion: 'tentacles' },
-    'giant/malakor_knight': { file: 'giants/malakor_knight' + sfx + '.glb', rigged: true, weapon: 'Scythe', hand: 'mixamorigRightHand' },
+    'giant/hywirl': { file: 'giants/hywirl' + sfx + '.glb?v=2', rigged: true, rotY: Math.PI / 2, tint: [0x8fcfff, 0.35] },      // pale model: a touch of storm blue under the game's light
+    'giant/leviathan': { file: 'giants/leviathan' + sfx + '.glb?v=2', rigged: true },
+    // the scythe is part of the model (child of the right-hand bone, placed in Blender): no runtime weapon
+    'giant/malakor_knight': { file: 'giants/malakor_knight' + sfx + '.glb?v=2', rigged: true },
     'giant/malakor_titan': { file: 'giants/malakor_titan' + sfx + '.glb', motion: 'arms' }
   };
   const BM = window.CR_BOSSMODELS && CR_BOSSMODELS.DEFS;
@@ -86,22 +87,21 @@
       const wb = z.worldBoss;
       if (wb && wb.type === 'ember_wyrm') { wb.model = 'giant/ignaroth'; wb.height = 16; wb.hover = 0; delete wb.tint; }
       if (z.boss && z.boss.type === 'malakor') { z.boss.model = 'giant/malakor_knight'; delete z.boss.legacy; delete z.boss.scale; z.boss.height = 9; }
+      // Hywirl (a serpent that slithers on the ground) and the Leviathan (tentacles on the ground): rigged, grounded
+      if (wb && wb.type === 'storm_sovereign') { wb.model = 'giant/hywirl'; wb.height = 9; wb.hover = 0; delete wb.tint; delete wb.legacy; delete wb.scale; }
+      if (wb && wb.type === 'leviathan') { wb.model = 'giant/leviathan'; wb.height = 12; wb.hover = 0; delete wb.tint; delete wb.legacy; delete wb.scale; }
     });
     if (M.MOB_TYPES && M.MOB_TYPES.ember_wyrm) { M.MOB_TYPES.ember_wyrm.model = 'giant/ignaroth'; M.MOB_TYPES.ember_wyrm.hover = 0; }
+    if (M.MOB_TYPES && M.MOB_TYPES.storm_sovereign) { M.MOB_TYPES.storm_sovereign.model = 'giant/hywirl'; M.MOB_TYPES.storm_sovereign.hover = 0; }
+    if (M.MOB_TYPES && M.MOB_TYPES.leviathan) { M.MOB_TYPES.leviathan.model = 'giant/leviathan'; M.MOB_TYPES.leviathan.hover = 0; delete M.MOB_TYPES.leviathan.tint; }
   }
-  // the animated older models of the other giants: bigger, so they feel huge and are easy to spot
-  (M.ZONES || []).forEach((z) => {
-    const wb = z.worldBoss;
-    if (wb && wb.type === 'storm_sovereign' && !TRIPO_ON) wb.height = 13;
-    if (wb && wb.type === 'leviathan' && !TRIPO_ON) wb.height = 15;
-  });
   if (BM && TRIPO_ON) {
     const setBoss = (b, key, h, hover) => { if (!b) return; b.model = key; delete b.legacy; delete b.scale; if (h) b.height = h; if (hover != null) b.hover = hover; };
     (M.ZONES || []).forEach((z) => {
       const wb = z.worldBoss;
       if (wb && wb.type === 'ember_wyrm') setBoss(wb, 'giant/ignaroth', 11, 4.5);
-      if (wb && wb.type === 'storm_sovereign') { setBoss(wb, 'giant/hywirl', 12, 2.5); delete wb.tint; }
-      if (wb && wb.type === 'leviathan') { setBoss(wb, 'giant/leviathan', 13, 0); delete wb.tint; }
+      if (wb && wb.type === 'storm_sovereign') { setBoss(wb, 'giant/hywirl', 9, 0); delete wb.tint; }
+      if (wb && wb.type === 'leviathan') { setBoss(wb, 'giant/leviathan', 12, 0); delete wb.tint; }
       if (z.boss && z.boss.type === 'malakor') setBoss(z.boss, 'giant/malakor_knight', 6.5);
     });
     if (M.MOB_TYPES && M.MOB_TYPES.ember_wyrm) M.MOB_TYPES.ember_wyrm.model = 'giant/ignaroth';
