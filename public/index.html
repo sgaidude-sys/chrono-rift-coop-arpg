@@ -43,10 +43,13 @@
     } catch (e) { /* storage blocked */ }
     var mob = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || Math.min(screen.width, screen.height) < 820;
     // exact URLs the loaders request (monster models carry ?v=2, the others don't)
+    // painted mobs (tm_*): phones get the _lite copy, same rule as ensureMobModel
+    var lite = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || /[?&]fx=low/.test(location.search);
+    var chick = 'models/monsters/qm/tm_cluckbeast' + (lite ? '_lite' : '') + '.glb?v=2';
     var list = mob
-      ? ['models/animations_arpg.glb', 'models/monsters/qm/blob_greenblob.glb?v=2', 'models/monsters/qm/basic_rat.glb?v=2', 'models/monsters/qm/blob_chicken.glb?v=2']
+      ? ['models/animations_arpg.glb', 'models/monsters/qm/blob_greenblob.glb?v=2', 'models/monsters/qm/basic_rat.glb?v=2', chick]
       : ['models/animations_arpg.glb', 'models/env/oak.glb', 'models/env/pines.glb', 'models/env/rocks.glb', 'models/env/bush.glb',
-        'models/monsters/qm/blob_greenblob.glb?v=2', 'models/monsters/qm/basic_rat.glb?v=2', 'models/monsters/qm/blob_chicken.glb?v=2'];
+        'models/monsters/qm/blob_greenblob.glb?v=2', 'models/monsters/qm/basic_rat.glb?v=2', chick];
     // a brand-new portal player picks a hero on the loading screen: that hero's model downloads the moment they tap
     window.CR_FIRST = first && !!window.CR_OFFLINE;
     // kept in memory and handed to the model loader (gltf_dequant.js), so nothing downloads twice
@@ -10873,9 +10876,9 @@
     });
   </script>
   <script src="assets/js/mmo_icons.js?v=2"></script>
-  <script src="assets/js/mmo_data.js?v=17"></script>
+  <script src="assets/js/mmo_data.js?v=18"></script>
   <script src="assets/js/world_core.js?v=22"></script>
-  <script src="assets/js/mmo_world.js?v=32"></script>
+  <script src="assets/js/mmo_world.js?v=33"></script>
   <script src="assets/js/mmo_rpg.js?v=17"></script>
   <script src="assets/js/mmo_audio.js?v=14"></script>
   <script src="assets/js/mmo_vfx.js?v=16"></script>
@@ -10938,7 +10941,7 @@
   <script src="assets/js/mmo_ascend.js?v=4"></script>
   <script src="assets/js/mmo_bossfx.js?v=14"></script>
   <script src="assets/js/mmo_giants.js?v=11"></script>
-  <script src="assets/js/mmo_mobfx.js?v=3"></script>
+  <script src="assets/js/mmo_mobfx.js?v=4"></script>
   <script src="assets/js/mmo_bossopen.js?v=12"></script>
   <script src="assets/js/mmo_return.js?v=2"></script>
   <script src="assets/js/mmo_track.js?v=11"></script>

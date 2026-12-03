@@ -115,7 +115,7 @@ float mfxN(vec3 x) {
     try {
       const tmp = new THREE.Scene(), seen = this._mfxSeen || (this._mfxSeen = {});
       Object.keys(this.modelCache).forEach((k) => {
-        if (!k.startsWith('qm/')) return;
+        if (!k.startsWith('qm/') || k.startsWith('qm/tm_')) return;   // painted Tripo mobs keep their own look
         this.modelCache[k].traverse((o) => {
           if (!o.isMesh || !o.material || Array.isArray(o.material)) return;
           const mt = o.material, vk = [o.isSkinnedMesh, !!mt.map, !!mt.vertexColors, mt.type].join('|');
@@ -134,7 +134,7 @@ float mfxN(vec3 x) {
   const orig = { upgradeEntityToGLB: P.upgradeEntityToGLB, updateMMOWorld: P.updateMMOWorld };
   P.upgradeEntityToGLB = function (entity, modelKey) {
     const r = orig.upgradeEntityToGLB.apply(this, arguments);
-    if (modelKey && modelKey.startsWith('qm/') && entity.glbNode && entity !== this.player) {
+    if (modelKey && modelKey.startsWith('qm/') && !modelKey.startsWith('qm/tm_') && entity.glbNode && entity !== this.player) {
       const tpl = this.modelCache[modelKey] || { userData: {} };
       const minY = tpl.userData.minY || 0, hgt = tpl.userData.rawHeight || 1;
       (entity.materials || []).forEach((m) => patch(m, minY, hgt));

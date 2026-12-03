@@ -27,20 +27,20 @@
     // Meadows
     meadow_slime:   { model: Q('blob_greenblob'), height: 1.15, speed: 4.2, hp: 0.85, dmg: 0.8 },
     field_rat:      { model: Q('basic_rat'), height: 0.58, speed: 6.2, hp: 0.7, dmg: 0.85, death: 'flop' },
-    cluckbeast:     { model: Q('blob_chicken'), height: 1.25, speed: 5.0, hp: 0.9, dmg: 0.9 },
+    cluckbeast:     { model: Q('tm_cluckbeast'), height: 1.15, speed: 5.0, hp: 0.9, dmg: 0.9 },
     bog_hopper:     { model: Q('basic_frog'), height: 1.0, speed: 4.6, hp: 1.0, dmg: 1.0, hop: true },   // no walk clip: procedural hops
     bubble_ooze:    { model: Q('blob_pinkblob'), height: 1.35, speed: 4.0, hp: 1.15, dmg: 0.95 },
     thornwing:      { model: Q('basic_wasp'), height: 1.0, speed: 6.6, hp: 0.75, dmg: 1.05, hover: 1.2, ranged: true },
     sporecap:       { model: Q('blob_mushnub'), height: 1.3, speed: 4.4, hp: 1.1, dmg: 1.0 },
     sporecap_brute: { model: Q('blob_mushnub_evolved'), height: 1.9, speed: 4.4, hp: 1.3, dmg: 1.2 },
     // Whisperwood
-    prowler:        { model: Q('blob_cat'), height: 1.25, speed: 6.4, hp: 0.95, dmg: 1.1 },
-    thicket_hound:  { model: Q('blob_dog'), height: 1.25, speed: 6.6, hp: 1.0, dmg: 1.05 },
+    prowler:        { model: Q('tm_prowler'), height: 1.05, speed: 6.4, hp: 0.95, dmg: 1.1 },
+    thicket_hound:  { model: Q('tm_thicket_hound'), height: 1.0, speed: 6.6, hp: 1.0, dmg: 1.05 },
     webspinner:     { model: Q('basic_spider'), height: 1.0, speed: 5.6, hp: 1.0, dmg: 1.1, ranged: true },
     moss_viper:     { model: Q('basic_snake'), height: 1.0, speed: 5.0, hp: 0.95, dmg: 1.15 },
     venomfang:      { model: Q('basic_snake_angry'), height: 1.5, speed: 5.4, hp: 1.2, dmg: 1.25 },
-    thumper:        { model: Q('big_bunny'), height: 2.4, speed: 5.0, hp: 1.35, dmg: 1.2 },
-    glade_pecker:   { model: Q('fly_pigeon'), height: 1.2, speed: 6.0, hp: 0.85, dmg: 1.0, hover: 1.3 },
+    thumper:        { model: Q('tm_thumper'), height: 1.6, speed: 5.0, hp: 1.35, dmg: 1.2 },
+    glade_pecker:   { model: Q('tm_glade_pecker'), height: 0.65, speed: 6.0, hp: 0.85, dmg: 1.0, hover: 1.3 },
     birbling:       { model: Q('blob_birb'), height: 1.2, speed: 5.2, hp: 0.95, dmg: 1.0 },
     monkroose:      { model: Q('big_monkroose'), height: 2.6, speed: 5.4, hp: 1.3, dmg: 1.2 },
     // Catacombs
