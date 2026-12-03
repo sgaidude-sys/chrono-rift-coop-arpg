@@ -379,32 +379,32 @@
     const slateSteelMat = animeMat(0x6e7e9c, { metal: true });
     const silverEdgeMat = animeMat(0xc4d0e3, { metal: true });
     const goldMat = animeMat(0xd6ab52, { metal: true });
-    const runeMat = animeMat(0x4cb0eb, { emissive: 0x2c8cd0, emissiveIntensity: 0.22, metal: true, keepEm: true });
+    const runeMat = animeMat(0x4cb0eb, { emissive: 0x2c8cd0, emissiveIntensity: 0.14, metal: true, keepEm: true });
 
-    // Swept valkyrie blade-feathers arching gracefully from the upper leading wing-spar
+    // Sleek ~1.55m total wingspan: swept valkyrie blade-feathers arching gracefully from the upper leading wing-spar
     const bladeSpecs = [
-      { x: 0.34, y: 0.22, z: -0.06, len: 1.05, w: 0.088, rotZ: 1.02, rotX: -0.22 },
-      { x: 0.30, y: 0.14, z: -0.08, len: 0.96, w: 0.082, rotZ: 1.32, rotX: -0.24 },
-      { x: 0.24, y: 0.06, z: -0.09, len: 0.86, w: 0.076, rotZ: 1.62, rotX: -0.26 },
-      { x: 0.18, y: -0.02, z: -0.09, len: 0.74, w: 0.070, rotZ: 1.92, rotX: -0.26 },
-      { x: 0.12, y: -0.09, z: -0.08, len: 0.62, w: 0.062, rotZ: 2.22, rotX: -0.24 },
-      { x: 0.07, y: -0.15, z: -0.06, len: 0.50, w: 0.054, rotZ: 2.48, rotX: -0.20 }
+      { x: 0.24, y: 0.16, z: -0.05, len: 0.72, w: 0.068, rotZ: 1.02, rotX: -0.22 },
+      { x: 0.21, y: 0.10, z: -0.07, len: 0.66, w: 0.062, rotZ: 1.32, rotX: -0.24 },
+      { x: 0.17, y: 0.04, z: -0.08, len: 0.59, w: 0.058, rotZ: 1.62, rotX: -0.26 },
+      { x: 0.13, y: -0.02, z: -0.08, len: 0.52, w: 0.052, rotZ: 1.92, rotX: -0.26 },
+      { x: 0.09, y: -0.07, z: -0.07, len: 0.44, w: 0.048, rotZ: 2.22, rotX: -0.24 },
+      { x: 0.05, y: -0.11, z: -0.05, len: 0.36, w: 0.042, rotZ: 2.48, rotX: -0.20 }
     ];
 
     const pivots = [];
     [-1, 1].forEach((side) => {
       const pivot = new THREE.Group();
-      pivot.position.set(side * 0.11, 0.08, -0.04);
+      pivot.position.set(side * 0.10, 0.07, -0.04);
 
       // Articulated armored wing-spar boom along the top leading edge
-      const spar1 = new THREE.Mesh(makeSwordFeatherGeo(0.46, 0.08, 0.045), armorMat);
-      spar1.position.set(side * 0.04, 0.02, 0.01);
+      const spar1 = new THREE.Mesh(makeSwordFeatherGeo(0.34, 0.062, 0.036), armorMat);
+      spar1.position.set(side * 0.035, 0.02, 0.01);
       spar1.rotation.z = -side * 1.05;
       spar1.rotation.x = -0.18;
-      const sparTrim = new THREE.Mesh(makeSwordFeatherGeo(0.40, 0.045, 0.054), goldMat);
+      const sparTrim = new THREE.Mesh(makeSwordFeatherGeo(0.30, 0.036, 0.044), goldMat);
       sparTrim.position.copy(spar1.position);
       sparTrim.rotation.copy(spar1.rotation);
-      const paul = new THREE.Mesh(new THREE.OctahedronGeometry(0.082, 0), goldMat);
+      const paul = new THREE.Mesh(new THREE.OctahedronGeometry(0.068, 0), goldMat);
       paul.scale.set(1.15, 0.85, 0.65);
       pivot.add(spar1, sparTrim, paul);
 
@@ -415,10 +415,10 @@
         bGroup.rotation.x = sp.rotX;
         bGroup.rotation.y = side * 0.14;
 
-        const mainBlade = new THREE.Mesh(makeSwordFeatherGeo(sp.len, sp.w, 0.026), idx % 2 === 0 ? slateSteelMat : silverEdgeMat);
-        const coreSpine = new THREE.Mesh(makeSwordFeatherGeo(sp.len * 0.58, sp.w * 0.54, 0.036), armorMat);
-        const lockCap = new THREE.Mesh(makeSwordFeatherGeo(sp.len * 0.22, sp.w * 0.68, 0.042), goldMat);
-        const inlay = new THREE.Mesh(makeSwordFeatherGeo(sp.len * 0.36, sp.w * 0.22, 0.040), runeMat);
+        const mainBlade = new THREE.Mesh(makeSwordFeatherGeo(sp.len, sp.w, 0.022), idx % 2 === 0 ? slateSteelMat : silverEdgeMat);
+        const coreSpine = new THREE.Mesh(makeSwordFeatherGeo(sp.len * 0.58, sp.w * 0.54, 0.030), armorMat);
+        const lockCap = new THREE.Mesh(makeSwordFeatherGeo(sp.len * 0.22, sp.w * 0.68, 0.035), goldMat);
+        const inlay = new THREE.Mesh(makeSwordFeatherGeo(sp.len * 0.34, sp.w * 0.22, 0.034), runeMat);
         inlay.position.y = sp.len * 0.16;
         bGroup.add(mainBlade, coreSpine, lockCap, inlay);
         pivot.add(bGroup);
@@ -426,8 +426,8 @@
 
       // 3 inner overlapping shoulder armor vanes
       for (let k = 0; k < 3; k++) {
-        const cov = new THREE.Mesh(makeSwordFeatherGeo(0.36 - k * 0.04, 0.085, 0.026), k === 0 ? goldMat : armorMat);
-        cov.position.set(side * (0.08 + k * 0.05), 0.06 - k * 0.07, 0.01);
+        const cov = new THREE.Mesh(makeSwordFeatherGeo(0.26 - k * 0.035, 0.066, 0.022), k === 0 ? goldMat : armorMat);
+        cov.position.set(side * (0.06 + k * 0.038), 0.04 - k * 0.055, 0.01);
         cov.rotation.z = -side * (1.28 + k * 0.34);
         cov.rotation.x = -0.16;
         pivot.add(cov);
@@ -442,12 +442,12 @@
       customUpdate(dt, t, moving) {
         const sweepTarget = moving ? 0.38 : 0.08;
         this._sw = (this._sw || 0) + (sweepTarget - (this._sw || 0)) * Math.min(1, dt * 6);
-        const breath = Math.sin(t * (moving ? 5.2 : 2.1)) * (moving ? 0.07 : 0.04);
+        const breath = Math.sin(t * (moving ? 5.2 : 2.1)) * (moving ? 0.065 : 0.035);
         for (let i = 0; i < pivots.length; i++) {
           const p = pivots[i];
-          p.pivot.rotation.y = p.side * (-0.32 - this._sw - breath);
+          p.pivot.rotation.y = p.side * (-0.34 - this._sw - breath);
           p.pivot.rotation.x = moving ? -0.16 : 0.03;
-          p.pivot.rotation.z = -p.side * (breath * 0.45);
+          p.pivot.rotation.z = -p.side * (breath * 0.4);
         }
       }
     };
@@ -463,35 +463,35 @@
     const featherMat = animeMat(0xffffff, { map: tex, side: THREE.DoubleSide, alphaTest: 0.42, roughness: 0.82, metalness: 0.06 });
     const boneMat = animeMat(0x1f2433, { metal: true });
 
-    // Gently curved feather plane (curved along its length so feathers have natural 3D camber)
-    const fGeo = new THREE.PlaneGeometry(0.24, 1.0, 2, 5);
+    // Gently curved sleek feather plane
+    const fGeo = new THREE.PlaneGeometry(0.19, 1.0, 2, 5);
     fGeo.translate(0, 0.5, 0);
     const gp = fGeo.attributes.position;
     for (let i = 0; i < gp.count; i++) {
       const y = gp.getY(i);
-      gp.setZ(i, -Math.pow(y, 1.6) * 0.14);
+      gp.setZ(i, -Math.pow(y, 1.6) * 0.12);
     }
     fGeo.computeVertexNormals();
 
     const pivots = [];
     [-1, 1].forEach((side) => {
       const pivot = new THREE.Group();
-      pivot.position.set(side * 0.11, 0.09, -0.04);
+      pivot.position.set(side * 0.10, 0.07, -0.04);
 
-      const ridge = new THREE.Mesh(makeTaperedSpireGeo(0.55, 0.032), boneMat);
+      const ridge = new THREE.Mesh(makeTaperedSpireGeo(0.40, 0.026), boneMat);
       ridge.rotation.z = -side * 1.1;
       ridge.rotation.x = -0.15;
       pivot.add(ridge);
 
-      // 9 primary fanned feathers along arch
+      // 9 primary fanned feathers along sleek arch (~1.55m span)
       for (let i = 0; i < 9; i++) {
         const u = i / 8;
         const f = new THREE.Mesh(fGeo, featherMat);
-        const len = 1.15 - u * 0.58;
-        const wScale = 1.0 - u * 0.26;
+        const len = 0.78 - u * 0.38;
+        const wScale = 0.94 - u * 0.24;
         f.scale.set(wScale, len, 1);
-        f.position.set(side * (0.06 + u * 0.34), 0.08 - Math.pow(u, 1.3) * 0.22, -0.02 - u * 0.04);
-        f.rotation.z = -side * (0.62 + u * 1.55);
+        f.position.set(side * (0.04 + u * 0.24), 0.06 - Math.pow(u, 1.3) * 0.16, -0.02 - u * 0.03);
+        f.rotation.z = -side * (0.66 + u * 1.50);
         f.rotation.x = -0.18 - (1 - u) * 0.12;
         f.rotation.y = side * (0.18 + u * 0.06);
         pivot.add(f);
@@ -500,9 +500,9 @@
       for (let i = 0; i < 7; i++) {
         const u = i / 6;
         const c = new THREE.Mesh(fGeo, featherMat);
-        c.scale.set(0.85, 0.56 - u * 0.16, 1);
-        c.position.set(side * (0.04 + u * 0.28), 0.11 - u * 0.12, 0.02 - u * 0.02);
-        c.rotation.z = -side * (0.72 + u * 1.4);
+        c.scale.set(0.80, 0.40 - u * 0.12, 1);
+        c.position.set(side * (0.03 + u * 0.20), 0.08 - u * 0.09, 0.02 - u * 0.02);
+        c.rotation.z = -side * (0.74 + u * 1.38);
         c.rotation.x = -0.1;
         c.rotation.y = side * 0.12;
         pivot.add(c);
@@ -518,17 +518,17 @@
       customUpdate(dt, t, moving) {
         const sweepTarget = moving ? 0.38 : 0.05;
         this._sw = (this._sw || 0) + (sweepTarget - (this._sw || 0)) * Math.min(1, dt * 5);
-        const flap = Math.sin(t * (moving ? 6.5 : 2.2)) * (moving ? 0.19 : 0.065);
+        const flap = Math.sin(t * (moving ? 6.5 : 2.2)) * (moving ? 0.17 : 0.055);
         for (let i = 0; i < pivots.length; i++) {
           const p = pivots[i];
-          p.pivot.rotation.y = p.side * (-0.26 - this._sw - flap);
-          p.pivot.rotation.z = -p.side * (flap * 0.35);
+          p.pivot.rotation.y = p.side * (-0.28 - this._sw - flap);
+          p.pivot.rotation.z = -p.side * (flap * 0.3);
         }
       }
     };
   }
 
-  // ---- custom sculpted anime crowns & filigree halo (no neon donut, no spinning coin) ----------
+  // ---- custom sculpted anime crowns & filigree halo (refined regal proportions) ----------------
   function buildCustomCrown(styleId) {
     const root = new THREE.Group();
     const mats = [];
@@ -536,28 +536,25 @@
     if (styleId === 'cr_valkyrie') {
       const goldMat = animeMat(0xdcb45c, { metal: true });
       const silverMat = animeMat(0xdce4f0, { metal: true });
-      const gemMat = animeMat(0x286fe6, { emissive: 0x1a4cb0, emissiveIntensity: 0.18, metal: true, keepEm: true });
+      const gemMat = animeMat(0x286fe6, { emissive: 0x1a4cb0, emissiveIntensity: 0.14, metal: true, keepEm: true });
       mats.push(goldMat, silverMat, gemMat);
 
-      // Sleek curved brow circlet
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.174, 0.164, 0.038, 18, 1, true), goldMat);
-      band.position.y = 0.018;
-      // Front V crest + sapphire gem
-      const crest = new THREE.Mesh(makeTaperedSpireGeo(0.125, 0.036), goldMat);
-      crest.position.set(0, 0.022, 0.168);
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.162, 0.154, 0.032, 18, 1, true), goldMat);
+      band.position.y = 0.016;
+      const crest = new THREE.Mesh(makeTaperedSpireGeo(0.095, 0.028), goldMat);
+      crest.position.set(0, 0.02, 0.156);
       crest.rotation.x = 0.22;
-      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.028, 0), gemMat);
-      gem.scale.set(0.85, 1.35, 0.55);
-      gem.position.set(0, 0.048, 0.184);
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.022, 0), gemMat);
+      gem.scale.set(0.85, 1.3, 0.55);
+      gem.position.set(0, 0.042, 0.170);
       root.add(band, crest, gem);
 
-      // Twin swept-back temple wing-fins (3 tapered blades per side, flared clearly past hair/helm)
       [-1, 1].forEach((side) => {
         for (let k = 0; k < 3; k++) {
-          const fin = new THREE.Mesh(makeSwordFeatherGeo(0.26 - k * 0.045, 0.062, 0.020), k === 0 ? silverMat : goldMat);
-          fin.position.set(side * 0.172, 0.048 + k * 0.022, 0.04 - k * 0.03);
+          const fin = new THREE.Mesh(makeSwordFeatherGeo(0.185 - k * 0.035, 0.048, 0.016), k === 0 ? silverMat : goldMat);
+          fin.position.set(side * 0.158, 0.042 + k * 0.018, 0.035 - k * 0.025);
           fin.rotation.x = -1.05 - k * 0.12;
-          fin.rotation.z = -side * (0.42 + k * 0.10);
+          fin.rotation.z = -side * (0.40 + k * 0.10);
           root.add(fin);
         }
       });
@@ -567,34 +564,32 @@
     if (styleId === 'cr_archon') {
       const ironMat = animeMat(0x232634, { metal: true });
       const goldMat = animeMat(0xcfa149, { metal: true });
-      const rubyMat = animeMat(0xb82238, { emissive: 0x701020, emissiveIntensity: 0.18, metal: true, keepEm: true });
+      const rubyMat = animeMat(0xb82238, { emissive: 0x701020, emissiveIntensity: 0.14, metal: true, keepEm: true });
       mats.push(ironMat, goldMat, rubyMat);
 
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.168, 0.158, 0.042, 16, 1, true), ironMat);
-      band.position.y = 0.02;
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.160, 0.152, 0.036, 16, 1, true), ironMat);
+      band.position.y = 0.018;
       root.add(band);
 
-      // 5 sharp gothic spires across front brow
       [-0.78, -0.38, 0, 0.38, 0.78].forEach((ang, idx) => {
         const isCtr = idx === 2;
-        const h = isCtr ? 0.165 : (Math.abs(idx - 2) === 1 ? 0.105 : 0.078);
-        const sp = new THREE.Mesh(makeTaperedSpireGeo(h, isCtr ? 0.032 : 0.022), isCtr ? goldMat : ironMat);
-        sp.position.set(Math.sin(ang) * 0.164, 0.034, Math.cos(ang) * 0.164);
+        const h = isCtr ? 0.120 : (Math.abs(idx - 2) === 1 ? 0.078 : 0.060);
+        const sp = new THREE.Mesh(makeTaperedSpireGeo(h, isCtr ? 0.026 : 0.018), isCtr ? goldMat : ironMat);
+        sp.position.set(Math.sin(ang) * 0.156, 0.030, Math.cos(ang) * 0.156);
         sp.rotation.x = 0.12;
         root.add(sp);
       });
-      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.024, 0), rubyMat);
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.020, 0), rubyMat);
       gem.scale.set(0.8, 1.3, 0.6);
-      gem.position.set(0, 0.052, 0.175);
+      gem.position.set(0, 0.046, 0.166);
       root.add(gem);
 
-      // Twin curved segmented obsidian-gold horns curving gracefully upward & back
       [-1, 1].forEach((side) => {
         const hornCurve = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(side * 0.15, 0.035, 0.04),
-          new THREE.Vector3(side * 0.25, 0.11, -0.01),
-          new THREE.Vector3(side * 0.28, 0.22, -0.09),
-          new THREE.Vector3(side * 0.21, 0.30, -0.16)
+          new THREE.Vector3(side * 0.145, 0.030, 0.035),
+          new THREE.Vector3(side * 0.210, 0.085, -0.01),
+          new THREE.Vector3(side * 0.225, 0.165, -0.07),
+          new THREE.Vector3(side * 0.180, 0.220, -0.12)
         ]);
         const segs = 7;
         for (let s = 0; s < segs; s++) {
@@ -602,7 +597,7 @@
           const p0 = hornCurve.getPoint(t0), p1 = hornCurve.getPoint(t1);
           const dir = _v2.copy(p1).sub(p0);
           const len = dir.length();
-          const r = 0.032 * (1 - t0 * 0.78);
+          const r = 0.026 * (1 - t0 * 0.78);
           const seg = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.76, r, len * 1.06, 7), s % 2 === 1 ? goldMat : ironMat);
           seg.position.copy(p0).addScaledVector(dir, 0.5);
           seg.quaternion.setFromUnitVectors(_u.set(0, 1, 0), dir.normalize());
@@ -612,29 +607,28 @@
       return { root, mats, styleId };
     }
 
-    // cr_sunburst: Celestial Filigree Halo mounted behind the head
+    // cr_sunburst: refined 0.22m Celestial Filigree Halo mounted behind the head
     const goldMat = animeMat(0xdab358, { metal: true });
     const darkGoldMat = animeMat(0x8e6b2a, { metal: true });
     const enamelMat = animeMat(0x213d76, { metal: true });
     mats.push(goldMat, darkGoldMat, enamelMat);
 
     const spin = new THREE.Group();
-    const outerRing = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.014, 6, 32), goldMat);
-    const innerRing = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.010, 6, 24), darkGoldMat);
+    const outerRing = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.011, 6, 32), goldMat);
+    const innerRing = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.008, 6, 24), darkGoldMat);
     spin.add(outerRing, innerRing);
 
-    // 8 sharp compass-star sunburst rays
     for (let k = 0; k < 8; k++) {
       const a = (k / 8) * Math.PI * 2;
       const isMajor = (k % 2 === 0);
-      const ray = new THREE.Mesh(makeTaperedSpireGeo(isMajor ? 0.16 : 0.10, isMajor ? 0.022 : 0.015), goldMat);
-      ray.position.set(Math.cos(a) * 0.275, Math.sin(a) * 0.275, 0);
+      const ray = new THREE.Mesh(makeTaperedSpireGeo(isMajor ? 0.105 : 0.065, isMajor ? 0.018 : 0.012), goldMat);
+      ray.position.set(Math.cos(a) * 0.215, Math.sin(a) * 0.215, 0);
       ray.rotation.z = a - Math.PI * 0.5;
       spin.add(ray);
       if (isMajor) {
-        const stud = new THREE.Mesh(new THREE.OctahedronGeometry(0.024, 0), enamelMat);
+        const stud = new THREE.Mesh(new THREE.OctahedronGeometry(0.019, 0), enamelMat);
         stud.scale.set(0.9, 0.9, 0.45);
-        stud.position.set(Math.cos(a) * 0.235, Math.sin(a) * 0.235, 0);
+        stud.position.set(Math.cos(a) * 0.185, Math.sin(a) * 0.185, 0);
         spin.add(stud);
       }
     }
@@ -642,7 +636,7 @@
     return { root, spin, mats, styleId };
   }
 
-  // ---- sculpted cape collar, shoulder brooches & chest chain ---------------------------------
+  // ---- sculpted cape collar, shoulder brooches & chest chain (tailored fit) -------------------
   function buildCapeHardware(styleId) {
     const cfg = CAPE_STYLES[styleId] || CAPE_STYLES.cp_commander;
     const g = new THREE.Group();
@@ -650,44 +644,41 @@
     const collarMat = animeMat(cfg.collar, { roughness: 0.85, metalness: 0.05, side: THREE.DoubleSide });
     const trimMat = animeMat(cfg.hardware, { metal: true });
 
-    // High curved anime mantle collar wrapping behind the neck
-    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.205, 0.095, 14, 1, true, Math.PI * 0.62, Math.PI * 0.76), collarMat);
-    collar.position.set(0, 0.025, 0.05);
-    const collarTrim = new THREE.Mesh(new THREE.TorusGeometry(0.188, 0.012, 5, 14, Math.PI * 0.76), trimMat);
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.185, 0.075, 14, 1, true, Math.PI * 0.62, Math.PI * 0.76), collarMat);
+    collar.position.set(0, 0.02, 0.045);
+    const collarTrim = new THREE.Mesh(new THREE.TorusGeometry(0.168, 0.010, 5, 14, Math.PI * 0.76), trimMat);
     collarTrim.rotation.x = Math.PI / 2;
     collarTrim.rotation.z = -Math.PI * 0.62;
-    collarTrim.position.set(0, 0.072, 0.05);
+    collarTrim.position.set(0, 0.058, 0.045);
     g.add(collar, collarTrim);
 
-    // Twin sculpted octagonal shoulder brooches
     [-1, 1].forEach((side) => {
-      const clasp = new THREE.Mesh(new THREE.OctahedronGeometry(0.044, 0), metalMat);
+      const clasp = new THREE.Mesh(new THREE.OctahedronGeometry(0.034, 0), metalMat);
       clasp.scale.set(1.0, 1.2, 0.45);
-      clasp.position.set(side * 0.185, -0.015, 0.02);
+      clasp.position.set(side * 0.168, -0.015, 0.02);
       g.add(clasp);
     });
 
-    // Thin catenary chest chain linking the shoulder brooches
     const chainCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-0.18, -0.015, 0.02),
-      new THREE.Vector3(-0.08, -0.07, 0.14),
-      new THREE.Vector3(0.08, -0.07, 0.14),
-      new THREE.Vector3(0.18, -0.015, 0.02)
+      new THREE.Vector3(-0.164, -0.015, 0.02),
+      new THREE.Vector3(-0.07, -0.06, 0.12),
+      new THREE.Vector3(0.07, -0.06, 0.12),
+      new THREE.Vector3(0.164, -0.015, 0.02)
     ]);
-    const chain = new THREE.Mesh(new THREE.TubeGeometry(chainCurve, 10, 0.008, 5, false), metalMat);
+    const chain = new THREE.Mesh(new THREE.TubeGeometry(chainCurve, 10, 0.007, 5, false), metalMat);
     g.add(chain);
     return g;
   }
 
-  // Fit presets for Sketchfab base GLBs (zero neon wash; seated crown; calibrated scale)
+  // Fit presets for Sketchfab base GLBs (sleek balanced scale, zero neon wash)
   const ASSET_DIR = 'assets/models/cosmetics/';
   const DEMON_CLS = { berserker: 1, ranger: 1 };
-  let WING_LIFT = 0.48;
+  let WING_LIFT = 0.36;
   window.CR_WINGLIFT = (v) => { WING_LIFT = v; };
   const FIT = {
-    wings_angel: { k: 1.75 / 459, cx: 0, cy: 231, cz: -28, tintColor: 0xf4efe4, tintAmt: 0.25, metal: false },
-    wings_demon: { k: 1.85 / 441, cx: -4, cy: 249, cz: 45, tintColor: 0x4b2a3b, tintAmt: 0.45, metal: false },
-    crown_fantasy: { k: 0.35 / 0.19, cx: 0, cy: 0.054, cz: 0.404, tintColor: 0xdfba66, tintAmt: 0.55, metal: true }
+    wings_angel: { k: 1.28 / 459, cx: 0, cy: 231, cz: -28, tintColor: 0xf4efe4, tintAmt: 0.25, metal: false },
+    wings_demon: { k: 1.34 / 441, cx: -4, cy: 249, cz: 45, tintColor: 0x4b2a3b, tintAmt: 0.45, metal: false },
+    crown_fantasy: { k: 0.29 / 0.19, cx: 0, cy: 0.054, cz: 0.404, tintColor: 0xdfba66, tintAmt: 0.55, metal: true }
   };
   const HEAD_OFFSET = {
     vanguard: { up: 0.205, fwd: 0.015 },
@@ -838,13 +829,13 @@
           const k = gfx().em * (myth ? 0.30 + 0.10 * Math.abs(Math.sin(t * 4.5)) : 0.24 + 0.07 * Math.sin(t * 2.8));
           for (let j = 0; j < h.mats.length; j++) h.mats[j].emissiveIntensity = k;
         }
-        if (emit && this.vfxSparks && Math.random() < gfx().spark * 0.5 && (h.r >= R_LEG || Math.random() < 0.35)) {
+        if (emit && this.vfxSparks && Math.random() < gfx().spark * 0.4 && (h.r >= R_LEG || Math.random() < 0.25)) {
           _b.setFromObject(h.holder);
           if (_b.isEmpty()) continue;
           _b.getCenter(_v);
-          _v.x += (Math.random() - 0.5) * 0.25; _v.y += (Math.random() - 0.3) * 0.4; _v.z += (Math.random() - 0.5) * 0.25;
+          _v.x += (Math.random() - 0.5) * 0.2; _v.y += (Math.random() - 0.3) * 0.35; _v.z += (Math.random() - 0.5) * 0.2;
           const col = RCOL[RID[h.r]];
-          this.vfxSparks(_v, myth ? 2 : 1, { cols: myth ? [col, 0xffd2e0, 0xffffff] : [col, 0xfff3d4], speed: [0.4, 1.4], life: [0.35, 0.65], grav: myth ? 0 : -2.2, width: 0.03 });
+          this.vfxSparks(_v, 1, { cols: myth ? [col, 0xffd2e0, 0xffffff] : [col, 0xfff3d4], speed: [0.3, 1.1], life: [0.35, 0.65], grav: myth ? 0 : -2.2, width: 0.028 });
         }
       }
       this.armorTick(ent, F, dt, t);
@@ -852,7 +843,7 @@
       if (F.pw.length && this.vfxSparks && gfx().aura > 0) {
         st.aura -= dt;
         if (st.aura <= 0) {
-          st.aura = 0.36 / gfx().aura;
+          st.aura = 0.45 / gfx().aura;
           const pw = F.pw[Math.floor(Math.random() * F.pw.length)];
           const A = AURA[pw];
           if (A) {
@@ -860,7 +851,7 @@
             if (A.at === 'feet') _v.set(p.x + (Math.random() - 0.5) * 0.9, (p.y || 0) + 0.1, p.z + (Math.random() - 0.5) * 0.9);
             else if (A.at === 'orbit') { const a = t * 2.2 + Math.random() * 0.4; _v.set(p.x + Math.cos(a) * 0.8, (p.y || 0) + 1.1, p.z + Math.sin(a) * 0.8); }
             else _v.set(p.x + (Math.random() - 0.5) * 0.6, (p.y || 0) + 0.6 + Math.random() * h * 0.6, p.z + (Math.random() - 0.5) * 0.6);
-            this.vfxSparks(_v, A.crackle ? 3 : 2, { cols: A.c, speed: A.sp, life: A.crackle ? [0.12, 0.25] : [0.5, 0.9], grav: A.grav, width: A.crackle ? 0.028 : 0.04 });
+            this.vfxSparks(_v, A.crackle ? 2 : 1, { cols: A.c, speed: A.sp, life: A.crackle ? [0.12, 0.22] : [0.45, 0.85], grav: A.grav, width: 0.028 });
           }
         }
       }
@@ -896,14 +887,14 @@
       return (chestR >= R_EPIC && !hasBuiltInCloak) ? 'cp_commander' : null;
     },
 
-    // ---- armor, cape, wings, crown ------------------------------------------------------------
+    // ---- armor, cape, wings, crown (strict mutual exclusion + built-in accessory hiding) -----
     armorScan(ent, F) {
-      const A = ent._armor || (ent._armor = { parts: [], bones: {}, builtinCloaks: [], key: '', cape: null, emit: 0 });
+      const A = ent._armor || (ent._armor = { parts: [], bones: {}, builtinBack: [], builtinHead: [], builtinHalo: [], key: '', cape: null, emit: 0 });
       const glb = ent.glbNode || ent.meshRoot;
       const wp = this.wingPref(ent), crp = this.crownPref(ent), cpp = this.capePref(ent);
       const key = `${F.a.join(',')}|${glb ? glb.uuid : ''}|${wp}|${crp}|${cpp}|${FXL}`;
       if (A.key === key && A.parts.every(pt => pt.mesh.parent)) return A;
-      A.key = key; A.parts = []; A.bones = {}; A.builtinCloaks = []; A.capeFit = undefined;
+      A.key = key; A.parts = []; A.bones = {}; A.builtinBack = []; A.builtinHead = []; A.builtinHalo = []; A.capeFit = undefined;
       if (!ent.meshRoot) return A;
 
       let hasCloak = false;
@@ -913,7 +904,14 @@
         let q = o.parent, inWeapon = false;
         while (q && q !== ent.meshRoot) { if (q.userData && q.userData.isAttachedWeapon) { inWeapon = true; break; } q = q.parent; }
         if (inWeapon || o.userData.flairFx) return;
-        if (/Cloak/i.test(o.name)) { hasCloak = true; A.builtinCloaks.push(o); }
+        if (/Cloak/i.test(o.name)) hasCloak = true;
+        if (/^(Vanguard_Paladin_Cloak|Vanguard_Cloak_Clasp|Ranger_Quiver|Ranger_Quiver_Rim|Ranger_QuiverArrow_|Ranger_ArrowFletch_)/i.test(o.name)) {
+          A.builtinBack.push(o);
+        } else if (/^(Arcanist_Halo|Arcanist_InnerHalo)$/i.test(o.name)) {
+          A.builtinHalo.push(o);
+        } else if (/^(Vanguard_Helm_Crown|Vanguard_Plume_|Arcanist_Hat_|Arcanist_Crown_|Berserker_WarHelm|Berserker_HelmRim|Berserker_HornBase_|Berserker_HornTip_)/i.test(o.name)) {
+          A.builtinHead.push(o);
+        }
         const sl = meshSlot(o.name);
         if (sl < 0) return;
         if (!o.userData.flairOwn) { o.material = Array.isArray(o.material) ? o.material.map(m => m.clone()) : o.material.clone(); o.userData.flairOwn = true; }
@@ -937,29 +935,40 @@
       });
 
       const chest = F.a[1] || 0, head = F.a[0] || 0;
-      const wantCape = this.resolveCape(ent, chest, hasCloak);
-      // Hide built-in hero cloak when a custom Wardrobe cape is chosen so they never double-clip
-      const showBuiltin = !wantCape || !CAPE_STYLES[cpp];
-      A.builtinCloaks.forEach((o) => { o.visible = showBuiltin; });
+      const expW = (wp === 'wg_seraph' || wp === 'wg_abyssal' || wp === 'wg_blades' || wp === 'wg_raven' || wp === 'angel' || wp === 'demon');
+      const expC = !!CAPE_STYLES[cpp];
+      let wantW = this.resolveWing(ent, chest) || '';
+      let wantCape = this.resolveCape(ent, chest, hasCloak) || '';
+      // Back slot mutual exclusion: Cape OR Wings, never both at once
+      if (expW) wantCape = '';
+      else if (expC) wantW = '';
+      else if (wantW) wantCape = '';
 
-      if (A.capeKey !== (wantCape || '')) {
+      const wantC = this.resolveCrown(ent, head) || '';
+      const isBrowCrown = wantC === 'cr_sovereign' || wantC === 'cr_valkyrie' || wantC === 'cr_archon';
+
+      // Hide class built-in accessories cleanly when replaced by Wardrobe cosmetics
+      A.builtinBack.forEach((o) => { o.visible = !(wantW || expC); });
+      A.builtinHead.forEach((o) => { o.visible = !isBrowCrown; });
+      A.builtinHalo.forEach((o) => { o.visible = !(wantC === 'cr_sunburst' || wantW); });
+
+      if (A.capeKey !== wantCape) {
         if (A.cape) {
           this.scene.remove(A.cape);
           A.cape.traverse((o) => { if (o.isMesh) { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); } });
           A.cape = null;
         }
-        A.capeKey = wantCape || '';
+        A.capeKey = wantCape;
       }
       if (wantCape && !A.cape && A.bones.spine_03) {
-        const g = new THREE.PlaneGeometry(0.66, 1.04, 12, 16);
-        g.translate(0, -0.52, 0);
+        const g = new THREE.PlaneGeometry(0.58, 0.96, 12, 16);
+        g.translate(0, -0.48, 0);
         const gp = g.attributes.position;
         for (let i = 0; i < gp.count; i++) {
-          const d = -gp.getY(i) / 1.04;
-          gp.setX(i, gp.getX(i) * (0.58 + 0.56 * d));
+          const d = -gp.getY(i) / 0.96;
+          gp.setX(i, gp.getX(i) * (0.58 + 0.50 * d));
         }
         const tex = capeTexture(wantCape);
-        // Zero emissive glow: painterly anime cel cloth with crisp dark folds
         const mat = animeMat(0xffffff, { map: tex, roughness: 0.88, metalness: 0.04, side: THREE.DoubleSide, alphaTest: 0.5 });
         const cape = new THREE.Mesh(g, mat);
         cape.userData.flairFx = true;
@@ -971,9 +980,7 @@
         this.scene.add(cape);
       }
 
-      const wantW = this.resolveWing(ent, chest) || '';
       if (A.wingsKey !== wantW) { this.cosDrop(A, 'wings'); A.wingsKey = wantW; }
-      const wantC = this.resolveCrown(ent, head) || '';
       if (A.crownKey !== wantC) { this.cosDrop(A, 'crown'); A.crownKey = wantC; }
       return A;
     },
@@ -1101,15 +1108,15 @@
         } else if (W.customUpdate && W.root.visible) {
           W.customUpdate(dt, t, moving);
         }
-        // Subtle delicate feather motes on sprinting Seraph/Raven only when gfx().spark > 0
-        if ((W.styleId === 'wg_seraph' || W.styleId === 'wg_raven') && moving && gfx().spark > 0 && this.vfxSparks && W.root.visible) {
+        // Restrained sprint feather motes in Full gear-fx mode only
+        if ((W.styleId === 'wg_seraph' || W.styleId === 'wg_raven') && moving && gfx().spark >= 0.8 && this.vfxSparks && W.root.visible) {
           W.spark = (W.spark || 0) - dt;
           if (W.spark <= 0) {
-            W.spark = 0.28 / gfx().spark;
+            W.spark = 0.55;
             const side = Math.random() < 0.5 ? -1 : 1, rx = Math.cos(by), rz = -Math.sin(by);
             const c = W.styleId === 'wg_seraph' ? [0xf8f0dc, 0xe8d08e] : [0x2c3654, 0x8ea0c8];
-            _v.set(W.root.position.x + rx * side * (0.45 + Math.random() * 0.45) - fx * 0.3, W.root.position.y + 0.1 + Math.random() * 0.5, W.root.position.z + rz * side * (0.45 + Math.random() * 0.45) - fz * 0.3);
-            this.vfxSparks(_v, 1, { cols: c, speed: [0.15, 0.5], life: [0.55, 0.95], grav: 0.75, width: 0.045 });
+            _v.set(W.root.position.x + rx * side * (0.35 + Math.random() * 0.35) - fx * 0.25, W.root.position.y + 0.1 + Math.random() * 0.4, W.root.position.z + rz * side * (0.35 + Math.random() * 0.35) - fz * 0.25);
+            this.vfxSparks(_v, 1, { cols: c, speed: [0.15, 0.45], life: [0.55, 0.9], grav: 0.75, width: 0.035 });
           }
         }
       }
@@ -1124,8 +1131,8 @@
         const hOff = HEAD_OFFSET[ent.classId] || HEAD_OFFSET.vanguard;
         A.bones.Head.getWorldPosition(_v);
         if (C.styleId === 'cr_sunburst') {
-          C.root.position.set(_v.x - fx * 0.18, _v.y + hOff.up + 0.08, _v.z - fz * 0.18);
-          C.root.rotation.set(-0.26, by, 0, 'YXZ');
+          C.root.position.set(_v.x - fx * 0.17, _v.y + hOff.up + 0.06, _v.z - fz * 0.17);
+          C.root.rotation.set(-0.24, by, 0, 'YXZ');
           if (C.spin && vis) C.spin.rotation.z += dt * 0.22;
         } else {
           C.root.position.set(_v.x + fx * hOff.fwd, _v.y + hOff.up, _v.z + fz * hOff.fwd);
@@ -1179,7 +1186,7 @@
       }
       A.emit -= dt;
       if (A.emit <= 0 && this.vfxSparks && gfx().spark > 0) {
-        A.emit = 0.28 / gfx().spark;
+        A.emit = 0.38 / gfx().spark;
         const hot = [];
         for (let s = 0; s < 5; s++) if ((F.a[s] || 0) >= R_LEG) hot.push(s);
         if (hot.length) {
@@ -1188,7 +1195,7 @@
           if (bone) {
             bone.getWorldPosition(_v);
             const col = RCOL[RID[F.a[s]]];
-            this.vfxSparks(_v, F.a[s] >= R_MYTH ? 2 : 1, { cols: [col, 0xffffff], speed: [0.3, 1.1], life: [0.4, 0.75], grav: -2.0, width: 0.035 });
+            this.vfxSparks(_v, 1, { cols: [col, 0xffffff], speed: [0.25, 0.95], life: [0.4, 0.7], grav: -2.0, width: 0.028 });
           }
         }
       }
@@ -1226,12 +1233,12 @@
         A._lift = (A._lift || 0) + (lift - (A._lift || 0)) * Math.min(1, dt * 4.5);
         const pos = A.cape.geometry.attributes.position, base = A.cape.userData.base;
         for (let i = 0; i < pos.count; i++) {
-          const bx = base[i * 3], by = base[i * 3 + 1], d = -by / 1.04;
-          const wave = Math.sin(t * (moving ? 9.5 : 2.8) + d * 4.5 + bx * 3.8) * (moving ? 0.065 : 0.03) * d;
-          const edgeCurl = Math.cos(t * 4.0 + d * 3.0) * 0.022 * Math.abs(bx) * d;
-          pos.setX(i, bx + (-A._turn * 0.075 * d * d));
-          pos.setZ(i, -(A._lift * d * d * 0.92) + wave + edgeCurl);
-          pos.setY(i, by * (1 - A._lift * 0.24 * d));
+          const bx = base[i * 3], by = base[i * 3 + 1], d = -by / 0.96;
+          const wave = Math.sin(t * (moving ? 9.5 : 2.8) + d * 4.5 + bx * 3.8) * (moving ? 0.06 : 0.028) * d;
+          const edgeCurl = Math.cos(t * 4.0 + d * 3.0) * 0.02 * Math.abs(bx) * d;
+          pos.setX(i, bx + (-A._turn * 0.07 * d * d));
+          pos.setZ(i, -(A._lift * d * d * 0.88) + wave + edgeCurl);
+          pos.setY(i, by * (1 - A._lift * 0.22 * d));
         }
         pos.needsUpdate = true;
         A.cape.geometry.computeVertexNormals();

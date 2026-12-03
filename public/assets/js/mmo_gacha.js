@@ -303,7 +303,10 @@
             const id = tryBtn.dataset.try, c = COS[id];
             if (c) {
               this._cosPreview = this._cosPreview || {};
-              this._cosPreview[c.kind] = this._cosPreview[c.kind] === id ? '' : id;
+              const next = this._cosPreview[c.kind] === id ? '' : id;
+              this._cosPreview[c.kind] = next;
+              if (next && c.kind === 'cape') this._cosPreview.wing = 'none';
+              if (next && c.kind === 'wing') this._cosPreview.cape = 'none';
               this.gcRender();
             }
             return;
@@ -379,7 +382,11 @@
         if (id === 'w_none') this._cosPreview.wing = 'none';
         else if (id === 'c_none') this._cosPreview.crown = 'none';
         else if (id === 'p_none') this._cosPreview.cape = 'none';
-        else if (COS[id]) this._cosPreview[COS[id].kind] = id;
+        else if (COS[id]) {
+          this._cosPreview[COS[id].kind] = id;
+          if (COS[id].kind === 'wing') this._cosPreview.cape = 'none';
+          if (COS[id].kind === 'cape') this._cosPreview.wing = 'none';
+        }
       });
     },
 
@@ -419,8 +426,8 @@
       const body = m.querySelector('.gc-body');
       if (this._gcTab === 'coll') {
         const wearKinds = [
-          ['cape', 'Capes & Mantles'],
-          ['wing', 'Wings'],
+          ['cape', 'Capes & Mantles (Back — replaces Wings)'],
+          ['wing', 'Wings (Back — replaces Cape)'],
           ['crown', 'Crowns & Headgear']
         ];
         const cosKinds = [['trail', 'Trail dyes'], ['aura', 'Auras'], ['title', 'Titles']];
@@ -612,6 +619,8 @@
       if (this._cosPreview) delete this._cosPreview[c.kind];
       const def = (c.kind === 'cape' || c.kind === 'wing' || c.kind === 'crown') ? 'auto' : '';
       G[c.kind] = G[c.kind] === id ? def : id;
+      if (c.kind === 'cape' && G.cape === id) { G.wing = 'none'; if (this._cosPreview) delete this._cosPreview.wing; }
+      if (c.kind === 'wing' && G.wing === id) { G.cape = 'none'; if (this._cosPreview) delete this._cosPreview.cape; }
       this.saveMMOState && this.saveMMOState();
       this.gcRender();
       this.broadcastPlayerState && this.broadcastPlayerState(false);
@@ -653,13 +662,13 @@
       if (!A || !ent.meshRoot || !ent.meshRoot.visible || ent.dead || !this.vfxSparks) return;
       ent._gcAura = (ent._gcAura || 0) - dt;
       if (ent._gcAura > 0) return;
-      ent._gcAura = A.star >= 5 ? 0.16 : 0.22;
+      ent._gcAura = A.star >= 5 ? 0.30 : 0.42;
       const p = ent.pos, y = p.y || 0;
-      if (A.at === 'orbit') { const a = t * 1.8 + Math.random() * 6.28; _v.set(p.x + Math.cos(a) * (0.6 + Math.random() * 0.5), y + 0.4 + Math.random() * 1.4, p.z + Math.sin(a) * (0.6 + Math.random() * 0.5)); }
-      else if (A.at === 'above') _v.set(p.x + (Math.random() - 0.5) * 1.6, y + 2.4 + Math.random() * 0.4, p.z + (Math.random() - 0.5) * 1.6);
-      else if (A.at === 'feet') _v.set(p.x + (Math.random() - 0.5) * 1.0, y + 0.1, p.z + (Math.random() - 0.5) * 1.0);
-      else _v.set(p.x + (Math.random() - 0.5) * 0.7, y + 0.5 + Math.random() * 1.2, p.z + (Math.random() - 0.5) * 0.7);
-      this.vfxSparks(_v, A.star >= 5 ? 3 : 2, { cols: A.c, speed: A.sp, life: A.life, grav: A.grav, width: 0.05 });
+      if (A.at === 'orbit') { const a = t * 1.8 + Math.random() * 6.28; _v.set(p.x + Math.cos(a) * (0.6 + Math.random() * 0.45), y + 0.45 + Math.random() * 1.3, p.z + Math.sin(a) * (0.6 + Math.random() * 0.45)); }
+      else if (A.at === 'above') _v.set(p.x + (Math.random() - 0.5) * 1.5, y + 2.3 + Math.random() * 0.4, p.z + (Math.random() - 0.5) * 1.5);
+      else if (A.at === 'feet') _v.set(p.x + (Math.random() - 0.5) * 0.9, y + 0.1, p.z + (Math.random() - 0.5) * 0.9);
+      else _v.set(p.x + (Math.random() - 0.5) * 0.65, y + 0.5 + Math.random() * 1.1, p.z + (Math.random() - 0.5) * 0.65);
+      this.vfxSparks(_v, A.star >= 5 ? 2 : 1, { cols: A.c, speed: A.sp, life: A.life, grav: A.grav, width: 0.032 });
     },
 
     updateMMOWorld(dt) {
