@@ -231,9 +231,9 @@
       const oaks = V.oak || [], pines = V.pine || [], rocks = V.rock || [], bushes = V.bush || [];
       const groups = {};
       const put = (key, x, z, s, r) => { if (!key || !this.propInst[key]) return; (groups[key] = groups[key] || []).push({ x, z, s, r }); };
-      // trees: a loose grove ring 28-48 m out
+      // trees: a loose grove ring 34-54 m out so expanded Bastion walls breathe cleanly
       for (let k = 0; k < 220 && placed.filter(q => q.tree).length < 30; k++) {
-        const a = rnd() * Math.PI * 2, rr = 28 + rnd() * 20;
+        const a = rnd() * Math.PI * 2, rr = 34 + rnd() * 20;
         const x = Math.cos(a) * rr, z = 9 + Math.sin(a) * rr;
         if (!clearOf(x, z, 1.5) || !spaced(x, z, 6.5)) continue;
         const useOak = oaks.length && rnd() < 0.55;
@@ -252,7 +252,7 @@
       }
       // rocks: small groups between the trees
       for (let k = 0; k < 160 && placed.filter(q => q.rock).length < 14; k++) {
-        const a = rnd() * Math.PI * 2, rr = 26 + rnd() * 24;
+        const a = rnd() * Math.PI * 2, rr = 32 + rnd() * 22;
         const x = Math.cos(a) * rr, z = 9 + Math.sin(a) * rr;
         if (!clearOf(x, z, 0.5) || !spaced(x, z, 3.2) || !rocks.length) continue;
         const s = 0.55 + rnd() * 0.5;

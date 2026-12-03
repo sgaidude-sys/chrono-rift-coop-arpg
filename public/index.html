@@ -11,10 +11,10 @@
           (IndexedDB 'cr-cache'; bump GROUND_KEY whenever ChronoWorld.bakeGround changes)
        2. start downloading the models the first fight needs, so they overlap the bake -->
   <script>(function () {
-    var GROUND_KEY = 'ground-v1', A = 'assets/';
+    var GROUND_KEY = 'ground-v2', A = 'assets/';
     function db() { return new Promise(function (res, rej) { var r = indexedDB.open('cr-cache', 1); r.onupgradeneeded = function () { r.result.createObjectStore('kv'); }; r.onsuccess = function () { res(r.result); }; r.onerror = function () { rej(r.error); }; }); }
     function get(d) { return new Promise(function (res) { try { var q = d.transaction('kv', 'readonly').objectStore('kv').get(GROUND_KEY); q.onsuccess = function () { res(q.result || null); }; q.onerror = function () { res(null); }; } catch (e) { res(null); } }); }
-    function band(j0, j1) { return new Promise(function (res, rej) { var w = new Worker(A + 'js/ground_worker.js?v=2'); w.onmessage = function (e) { w.terminate(); if (e.data && e.data.error) rej(e.data.error); else res(e.data); }; w.onerror = function (e) { w.terminate(); rej(e); }; w.postMessage({ j0: j0, j1: j1 }); }); }
+    function band(j0, j1) { return new Promise(function (res, rej) { var w = new Worker(A + 'js/ground_worker.js?v=3'); w.onmessage = function (e) { w.terminate(); if (e.data && e.data.error) rej(e.data.error); else res(e.data); }; w.onerror = function (e) { w.terminate(); rej(e); }; w.postMessage({ j0: j0, j1: j1 }); }); }
     // N must match ChronoWorld.groundRes() (1152 for the current world); one band per core, up to 4
     function bake() { var N = 1152, k = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)), parts = [];
       for (var i = 0; i < k; i++) parts.push(band(Math.floor(N * i / k), Math.floor(N * (i + 1) / k)));
@@ -2630,7 +2630,7 @@
         this.destructibles = [];
         this.interactables = [];
         if (!this.worldObstacles) this.worldObstacles = [];
-        this.worldProps = [];
+        if (!this.worldProps) this.worldProps = [];
         this.propCache = {};
         this.deployedZones = [];
         this.flameGlowSprites = [];
@@ -3273,11 +3273,54 @@
         g.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = g;
         ctx.fillRect(0, 0, 64, 64);
-        return new THREE.CanvasTexture(c);
+        const t = new THREE.CanvasTexture(c);
+        t._isWarmFlame = /#ffd|rgba\(255,\s*2[0-4]\d/i.test(String(innerHex || ''));
+        return t;
       }
 
       addFlameGlowSprite(x, y, z, scale = 1.6, tex = null, phase = 0) {
         if (!tex) return;
+        const isWarm = !!tex._isWarmFlame || (tex === this._warmFlameTex);
+        if (isWarm) {
+          if (!this._flameQuadGeo) this._flameQuadGeo = new THREE.PlaneGeometry(1, 1.35);
+          const mat = new THREE.ShaderMaterial({
+            uniforms: { uTime: { value: 0 }, uPhase: { value: phase } },
+            vertexShader: `
+              #include <common>
+              varying vec2 vUv;
+              void main() {
+                vUv = uv;
+                vec3 transformed = position;
+                #include <project_vertex>
+              }`,
+            fragmentShader: `
+              uniform float uTime; uniform float uPhase;
+              varying vec2 vUv;
+              float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+              float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+                return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
+              void main() {
+                vec2 p = vec2(vUv.x * 2.0 - 1.0, vUv.y);
+                float t = uTime * 3.4 + uPhase;
+                float sway = (vn(vec2(p.y * 2.8 - t, uPhase)) - 0.5) * 0.45 * p.y;
+                float w = mix(0.56, 0.11, pow(max(1e-4, p.y), 0.68));
+                float body = exp(-pow(max(1e-4, abs(p.x - sway) / max(w, 0.05)), 2.0) * 3.2) * smoothstep(0.0, 0.16, p.y) * smoothstep(1.0, 0.25, p.y);
+                float halo = exp(-dot(p - vec2(0.0, 0.34), p - vec2(0.0, 0.34)) * 4.4) * 0.55;
+                float core = exp(-dot((p - vec2(sway * 0.6, 0.28)) * vec2(1.6, 1.1), (p - vec2(sway * 0.6, 0.28)) * vec2(1.6, 1.1)) * 12.0);
+                vec3 c = vec3(1.0, 0.38, 0.06) * (body * 1.45 + halo) + vec3(1.0, 0.88, 0.46) * (core * 1.2 + body * 0.55);
+                float a = clamp(body * 0.95 + halo * 0.65, 0.0, 0.95);
+                gl_FragColor = vec4(min(c, vec3(2.4)), a);
+              }`,
+            transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+          });
+          const mesh = new THREE.Mesh(this._flameQuadGeo, mat);
+          mesh.position.set(x, y, z);
+          mesh.scale.setScalar(scale * 0.88);
+          mesh.renderOrder = 8;
+          this.scene.add(mesh);
+          this.flameGlowSprites.push({ isShaderFlame: true, sprite: mesh, mesh, mat, baseScale: scale * 0.88, baseY: y, phase });
+          return;
+        }
         const mat = new THREE.SpriteMaterial({
           map: tex,
           transparent: true,
@@ -3294,7 +3337,7 @@
       }
 
       initPortalVortexAndAtmosphere() {
-        // 1. Animated GLSL Swirling Cosmic Vortex Disc + Floating Rune Ring inside prop_astral_portal.glb at (0, 2.2, 0)
+        // 1. Animated GLSL Swirling Cosmic Vortex Disc + Engraved GLSL Rune Rings inside prop_astral_portal.glb
         this.portalVortexGroup = new THREE.Group();
         this.portalVortexGroup.position.set(0, 2.2, 0);
 
@@ -3306,55 +3349,77 @@
           side: THREE.DoubleSide,
           blending: THREE.AdditiveBlending,
           vertexShader: `
+            #include <common>
             varying vec2 vUv;
             void main() {
               vUv = uv * 2.0 - 1.0;
-              gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+              vec3 transformed = position;
+              #include <project_vertex>
             }
           `,
           fragmentShader: `
             uniform float uTime;
             varying vec2 vUv;
+            float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
             void main() {
               float r = length(vUv);
               if (r > 1.0) discard;
-              float ang = atan(vUv.y, vUv.x);
-              float swirl = ang + (1.0 - r) * 6.5 - uTime * 2.6;
+              float ang = atan(vUv.y, max(abs(vUv.x), 1e-4) * (vUv.x >= 0.0 ? 1.0 : -1.0));
+              float swirl = ang + (1.0 - r) * 6.8 - uTime * 2.6;
               float arms = sin(swirl * 3.0) * 0.5 + 0.5;
+              float fila = pow(max(1e-4, sin(swirl * 6.0 + r * 8.0) * 0.5 + 0.5), 2.5);
               float ripples = sin(r * 16.0 - uTime * 5.0 + ang * 2.0) * 0.5 + 0.5;
-              float core = smoothstep(0.45, 0.0, r);
+              float core = exp(-r * r * 7.5);
               float rim = smoothstep(1.0, 0.72, r);
-              float ring = smoothstep(0.12, 0.0, abs(r - 0.82));
+              float ring = smoothstep(0.11, 0.0, abs(r - 0.84));
+              vec2 starCell = floor(vec2(ang * 10.0 - uTime * 1.4, r * 14.0));
+              float stardust = step(0.92, h21(starCell)) * (0.5 + 0.5 * sin(uTime * 6.0 + h21(starCell + 3.1) * 20.0));
 
               vec3 deepVoid = vec3(0.24, 0.08, 0.65);
               vec3 cyanArc  = vec3(0.22, 0.92, 1.0);
               vec3 goldArc  = vec3(1.0, 0.82, 0.42);
-              vec3 col = mix(deepVoid, cyanArc, arms * 0.75 + ripples * 0.25);
-              col = mix(col, goldArc, core * 0.75 + ring * 0.55);
-              float alpha = clamp((0.35 + 0.65 * arms) * rim * (0.65 + 0.35 * ripples) + core * 0.6, 0.0, 0.95);
-              gl_FragColor = vec4(col * 1.45, alpha);
+              vec3 col = mix(deepVoid, cyanArc, arms * 0.68 + fila * 0.35 + ripples * 0.22);
+              col = mix(col, goldArc, core * 0.75 + ring * 0.55) + vec3(0.85, 0.95, 1.0) * stardust * 0.9;
+              float alpha = clamp((0.35 + 0.65 * arms) * rim * (0.65 + 0.35 * ripples) + core * 0.65, 0.0, 0.95);
+              gl_FragColor = vec4(min(col * 1.45, vec3(2.8)), alpha);
             }
           `
         });
         const vortexDisc = new THREE.Mesh(new THREE.CircleGeometry(1.38, 40), vortexMat);
         this.portalVortexGroup.add(vortexDisc);
 
-        const runeRingMat = new THREE.MeshBasicMaterial({
-          color: 0x38e8ff,
-          transparent: true,
-          opacity: 0.78,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false
+        const runeRingMat = new THREE.ShaderMaterial({
+          uniforms: this.portalVortexUniforms,
+          transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+          vertexShader: `
+            #include <common>
+            varying vec2 vL;
+            void main() {
+              vL = uv * 2.0 - 1.0;
+              vec3 transformed = position;
+              #include <project_vertex>
+            }`,
+          fragmentShader: `
+            uniform float uTime;
+            varying vec2 vL;
+            void main() {
+              float r = length(vL);
+              if (r > 1.0 || r < 0.62) discard;
+              float ang = atan(vL.y, max(abs(vL.x), 1e-4) * (vL.x >= 0.0 ? 1.0 : -1.0));
+              float outer = smoothstep(0.036, 0.0, abs(r - 0.94));
+              float inner = smoothstep(0.028, 0.0, abs(r - 0.72));
+              float glyphs = step(0.25, sin((ang - uTime * 0.65) * 24.0)) * smoothstep(0.75, 0.79, r) * smoothstep(0.91, 0.87, r);
+              float arc = smoothstep(0.2, 1.0, sin(ang * 2.0 + uTime * 2.2)) * smoothstep(0.05, 0.0, abs(r - 0.83));
+              vec3 col = mix(vec3(0.22, 0.91, 1.0), vec3(0.96, 0.79, 0.42), inner + arc * 0.65);
+              float a = outer * 0.9 + inner * 0.8 + glyphs * 0.72 + arc * 0.55;
+              gl_FragColor = vec4(min(col * (1.25 + arc * 0.5), vec3(2.6)), clamp(a, 0.0, 0.95));
+            }`
         });
-        const outerRuneRing = new THREE.Mesh(new THREE.TorusGeometry(1.48, 0.045, 8, 44), runeRingMat);
-        const innerRuneRing = new THREE.Mesh(
-          new THREE.TorusGeometry(1.18, 0.03, 8, 36),
-          new THREE.MeshBasicMaterial({ color: 0xf3c86b, transparent: true, opacity: 0.68, blending: THREE.AdditiveBlending, depthWrite: false })
-        );
-        this.portalOuterRing = outerRuneRing;
-        this.portalInnerRing = innerRuneRing;
-        this.portalVortexGroup.add(outerRuneRing);
-        this.portalVortexGroup.add(innerRuneRing);
+        const engravedRing = new THREE.Mesh(new THREE.PlaneGeometry(3.3, 3.3), runeRingMat);
+        engravedRing.position.z = 0.04;
+        this.portalOuterRing = engravedRing;
+        this.portalInnerRing = null;
+        this.portalVortexGroup.add(engravedRing);
         this.scene.add(this.portalVortexGroup);
 
         // 2. Soft Additive Flickering Flame/Torch Glow Sprites
@@ -3365,12 +3430,10 @@
         this._arcaneGlowTex = arcaneGlowTex;
         this._violetGlowTex = violetGlowTex;
 
-        // Torches, Blacksmith Anvil Forge, Cauldron & Revive Shrine
-        this.addFlameGlowSprite(-5.5, 2.35, 4.0, 1.85, warmFlameTex, 0.4);
-        this.addFlameGlowSprite(5.5, 2.35, 4.0, 1.85, warmFlameTex, 1.9);
-        this.addFlameGlowSprite(-8.8, 1.25, 7.4, 1.75, warmFlameTex, 2.7);
-        this.addFlameGlowSprite(10.2, 1.35, 6.2, 1.95, arcaneGlowTex, 1.1);
-        this.addFlameGlowSprite(8.8, 2.55, 7.4, 2.25, arcaneGlowTex, 3.4);
+        // Blacksmith Anvil Forge, Cauldron & Revive Shrine (torches are mounted inside placeBrazierPost)
+        this.addFlameGlowSprite(-9.1, 1.15, 7.6, 1.75, warmFlameTex, 2.7);
+        this.addFlameGlowSprite(10.4, 1.25, 6.0, 1.95, arcaneGlowTex, 1.1);
+        this.addFlameGlowSprite(9.0, 2.55, 7.4, 2.25, arcaneGlowTex, 3.4);
 
         // 3. Glowing Astral Crystal Pillars / Runic Obelisks around the Archon Boss Citadel (z = -40..-58)
         const obeliskCoords = [
@@ -3406,8 +3469,31 @@
           g.add(crystal);
 
           const halo = new THREE.Mesh(
-            new THREE.TorusGeometry(1.05, 0.045, 8, 24),
-            new THREE.MeshBasicMaterial({ color: ob.col, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending })
+            new THREE.PlaneGeometry(2.5, 2.5),
+            new THREE.ShaderMaterial({
+              uniforms: { uColor: { value: new THREE.Color(ob.col) } },
+              vertexShader: `
+                #include <common>
+                varying vec2 vL;
+                void main() {
+                  vL = uv * 2.0 - 1.0;
+                  vec3 transformed = position;
+                  #include <project_vertex>
+                }`,
+              fragmentShader: `
+                uniform vec3 uColor;
+                varying vec2 vL;
+                void main() {
+                  float r = length(vL);
+                  if (r > 1.0 || r < 0.65) discard;
+                  float ang = atan(vL.y, max(abs(vL.x), 1e-4) * (vL.x >= 0.0 ? 1.0 : -1.0));
+                  float rim = smoothstep(0.06, 0.0, abs(r - 0.86));
+                  float ticks = 0.6 + 0.4 * sin(ang * 8.0);
+                  float a = rim * ticks * 0.9;
+                  gl_FragColor = vec4(min(uColor * (1.4 + rim), vec3(2.4)), clamp(a, 0.0, 0.92));
+                }`,
+              transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+            })
           );
           halo.position.y = 3.2;
           halo.rotation.x = Math.PI / 2.4;
@@ -3701,54 +3787,150 @@
         this.placeWorldProps();
       }
 
+      placeBrazierPost(x, z, scale = 1.0, flameTex = null, phase = 0, addObstacle = true) {
+        if (!this._brazierShared) {
+          const stoneMat = new THREE.MeshStandardMaterial({ color: 0x3b404e, roughness: 0.85, metalness: 0.12 });
+          const ironMat = new THREE.MeshStandardMaterial({ color: 0x262933, roughness: 0.5, metalness: 0.65 });
+          const emberMat = new THREE.MeshStandardMaterial({ color: 0xff6a1a, emissive: 0xff5a12, emissiveIntensity: 1.5, roughness: 0.4 });
+          this._brazierShared = {
+            stoneMat, ironMat, emberMat,
+            plinthGeo: new THREE.CylinderGeometry(0.42, 0.54, 0.28, 8).translate(0, 0.14, 0),
+            collarGeo: new THREE.CylinderGeometry(0.24, 0.36, 0.22, 8).translate(0, 0.39, 0),
+            shaftGeo: new THREE.CylinderGeometry(0.11, 0.16, 1.32, 8).translate(0, 1.16, 0),
+            bowlGeo: new THREE.CylinderGeometry(0.48, 0.22, 0.36, 8).translate(0, 1.94, 0),
+            emberGeo: new THREE.CylinderGeometry(0.36, 0.20, 0.12, 8).translate(0, 2.08, 0)
+          };
+        }
+        const B = this._brazierShared;
+        const g = new THREE.Group();
+        g.position.set(x, 0, z);
+        g.scale.setScalar(scale);
+        g.add(
+          new THREE.Mesh(B.plinthGeo, B.stoneMat),
+          new THREE.Mesh(B.collarGeo, B.ironMat),
+          new THREE.Mesh(B.shaftGeo, B.ironMat),
+          new THREE.Mesh(B.bowlGeo, B.ironMat),
+          new THREE.Mesh(B.emberGeo, B.emberMat)
+        );
+        const dx = x - this.player.pos.x, dz = z - this.player.pos.z;
+        g.visible = (dx * dx + dz * dz) <= 12100;
+        this.scene.add(g);
+        if (this.worldProps) this.worldProps.push(g);
+        if (addObstacle && this.worldObstacles) this.worldObstacles.push({ x, z, r: 0.45 * scale });
+        const tex = flameTex || this._warmFlameTex || (this._warmFlameTex = this.createGlowSpriteTex('rgba(255, 225, 130, 0.95)', 'rgba(255, 105, 25, 0.42)'));
+        this.addFlameGlowSprite(x, 2.22 * scale, z, 1.45 * scale, tex, phase);
+        return g;
+      }
+
+      placeBannerStandard(x, z, scale = 1.15, yaw = 0) {
+        if (!this._bannerPoleShared) {
+          this._bannerPoleShared = {
+            stoneMat: new THREE.MeshStandardMaterial({ color: 0x3b404e, roughness: 0.85, metalness: 0.12 }),
+            poleMat: new THREE.MeshStandardMaterial({ color: 0x2c231c, roughness: 0.65, metalness: 0.35 }),
+            goldMat: new THREE.MeshStandardMaterial({ color: 0xd8a84e, roughness: 0.35, metalness: 0.78 }),
+            baseGeo: new THREE.CylinderGeometry(0.24, 0.32, 0.24, 8).translate(0, 0.12, 0),
+            poleGeo: new THREE.CylinderGeometry(0.055, 0.075, 3.35, 8).translate(0, 1.80, 0),
+            tipGeo: new THREE.OctahedronGeometry(0.14, 0).translate(0, 3.55, 0)
+          };
+        }
+        const S = this._bannerPoleShared;
+        const g = new THREE.Group();
+        g.position.set(x, 0, z);
+        g.scale.setScalar(scale);
+        g.rotation.y = yaw;
+        g.add(
+          new THREE.Mesh(S.baseGeo, S.stoneMat),
+          new THREE.Mesh(S.poleGeo, S.poleMat),
+          new THREE.Mesh(S.tipGeo, S.goldMat)
+        );
+        const dx = x - this.player.pos.x, dz = z - this.player.pos.z;
+        g.visible = (dx * dx + dz * dz) <= 12100;
+        this.scene.add(g);
+        if (this.worldProps) this.worldProps.push(g);
+        const mount = (tpl) => {
+          const b = tpl.clone();
+          b.position.set(0, 2.55, 0);
+          g.add(b);
+        };
+        if (this.propCache && this.propCache['prop_banner.glb']) {
+          mount(this.propCache['prop_banner.glb']);
+        } else if (this.mmoLoadProp) {
+          this.mmoLoadProp('prop_banner.glb', mount);
+        } else if (this.loader) {
+          this.loader.load('assets/models/props/prop_banner.glb', (gltf) => {
+            gltf.scene.traverse(c => { if (c.isMesh) { c.castShadow = false; c.receiveShadow = false; } });
+            if (this.propCache) this.propCache['prop_banner.glb'] = gltf.scene;
+            mount(gltf.scene);
+          }, undefined, () => {});
+        }
+        return g;
+      }
+
       placeWorldProps() {
         const placements = [
           // Custom Blender Centerpieces
           { file: 'prop_astral_portal.glb', x: 0, z: 0, scale: 1.18, yaw: 0 },
-          { file: 'prop_revive_shrine.glb', x: 8.8, z: 7.4, scale: 1.15, yaw: -0.4 },
+          { file: 'prop_revive_shrine.glb', x: 9.0, z: 7.4, scale: 1.15, yaw: -0.4 },
 
-          // COMPLETE ASSEMBLED 3D MEDIEVAL VILLAGE HOUSES & WATCHTOWERS (Ashenvale Town Square Background!)
-          { file: 'bg_medieval_house.glb', x: -19, z: 9, scale: 1.35, yaw: Math.PI / 2 },
-          { file: 'bg_medieval_house.glb', x: -19, z: 20, scale: 1.35, yaw: Math.PI / 2 },
-          { file: 'bg_medieval_house.glb', x: 19, z: 9, scale: 1.35, yaw: -Math.PI / 2 },
-          { file: 'bg_medieval_house.glb', x: 19, z: 20, scale: 1.35, yaw: -Math.PI / 2 },
-          { file: 'bg_medieval_house.glb', x: -10, z: 26, scale: 1.4, yaw: Math.PI },
-          { file: 'bg_medieval_house.glb', x: 10, z: 26, scale: 1.4, yaw: Math.PI },
+          // North Citadel Gatehouse (Portal Flanks & Outer Keep Wings)
+          { file: 'bg_medieval_tower.glb', x: -11.5, z: -2.5, scale: 1.25, yaw: 0.25 },
+          { file: 'bg_medieval_tower.glb', x: 11.5, z: -2.5, scale: 1.25, yaw: -0.25 },
+          { file: 'bg_medieval_house.glb', x: -20.5, z: -1.5, scale: 1.18, yaw: 0.35 },
+          { file: 'bg_medieval_house.glb', x: 20.5, z: -1.5, scale: 1.18, yaw: -0.35 },
+          { file: 'bg_fence_iron.glb', x: -7.2, z: -2.8, scale: 1.25, yaw: 0 },
+          { file: 'bg_fence_iron.glb', x: -4.8, z: -2.8, scale: 1.25, yaw: 0 },
+          { file: 'bg_fence_iron.glb', x: 4.8, z: -2.8, scale: 1.25, yaw: 0 },
+          { file: 'bg_fence_iron.glb', x: 7.2, z: -2.8, scale: 1.25, yaw: 0 },
+          { file: 'bg_fence_iron.glb', x: -14.2, z: 1.8, scale: 1.25, yaw: 1.15 },
+          { file: 'bg_fence_iron.glb', x: 14.2, z: 1.8, scale: 1.25, yaw: -1.15 },
 
-          // Medieval Bastion Guard Watchtowers framing the North & South Gates
-          { file: 'bg_medieval_tower.glb', x: -14, z: -2, scale: 1.35, yaw: 0 },
-          { file: 'bg_medieval_tower.glb', x: 14, z: -2, scale: 1.35, yaw: 0 },
-          { file: 'bg_medieval_tower.glb', x: -18, z: 28, scale: 1.35, yaw: 0 },
-          { file: 'bg_medieval_tower.glb', x: 18, z: 28, scale: 1.35, yaw: 0 },
+          // West District (Blacksmith Forge & Guildhall Row, facing East)
+          { file: 'bg_medieval_house.glb', x: -18.5, z: 8.2, scale: 1.22, yaw: Math.PI / 2 },
+          { file: 'bg_medieval_house.glb', x: -18.5, z: 19.8, scale: 1.22, yaw: Math.PI / 2 },
+          { file: 'bg_market_stall.glb', x: -12.5, z: 15.2, scale: 1.22, yaw: Math.PI / 2 - 0.18 },
+          { file: 'bg_market_stall.glb', x: -12.2, z: 19.6, scale: 1.22, yaw: Math.PI / 2 - 0.35 },
 
-          // Village Market Bazaar Stalls & Anchored Perimeter Fences (no lone floating fences in north plaza)
-          { file: 'bg_market_stall.glb', x: -12, z: 16, scale: 1.3, yaw: 0.6 },
-          { file: 'bg_market_stall.glb', x: 12, z: 16, scale: 1.3, yaw: -0.6 },
-          { file: 'bg_fence_iron.glb', x: -16.5, z: 3.5, scale: 1.25, yaw: Math.PI / 2 },
-          { file: 'bg_fence_iron.glb', x: 16.5, z: 3.5, scale: 1.25, yaw: Math.PI / 2 },
-          { file: 'bg_fence_wood.glb', x: -15, z: 14, scale: 1.3, yaw: Math.PI / 2 },
-          { file: 'bg_fence_wood.glb', x: 15, z: 14, scale: 1.3, yaw: Math.PI / 2 },
-          { file: 'prop_wall_arch.glb', x: -9.5, z: -3.2, scale: 1.35, yaw: 0.12 },
-          { file: 'prop_wall_arch.glb', x: 9.5, z: -3.2, scale: 1.35, yaw: -0.12 },
+          // East District (Cleric Sanctuary & Apothecary Row, facing West)
+          { file: 'bg_medieval_house.glb', x: 18.5, z: 8.2, scale: 1.22, yaw: -Math.PI / 2 },
+          { file: 'bg_medieval_house.glb', x: 18.5, z: 19.8, scale: 1.22, yaw: -Math.PI / 2 },
+          { file: 'bg_market_stall.glb', x: 12.5, z: 15.2, scale: 1.22, yaw: -Math.PI / 2 + 0.18 },
+          { file: 'bg_market_stall.glb', x: 12.2, z: 19.6, scale: 1.22, yaw: -Math.PI / 2 + 0.35 },
 
-          // Blacksmith Forge & Sanctuary Props (positioned beside NPC stations to prevent mesh clipping)
-          { file: 'prop_anvil.glb', x: -8.8, z: 7.4, scale: 1.5, yaw: 0.5 },
-          { file: 'prop_weaponstand.glb', x: -9.8, z: 6.0, scale: 1.35, yaw: 0.3 },
-          { file: 'prop_cauldron.glb', x: 10.2, z: 6.2, scale: 1.4, yaw: -0.4 },
-          { file: 'prop_bookstand.glb', x: -5.8, z: 13.5, scale: 1.45, yaw: 2.6 },
-          { file: 'prop_banner.glb', x: -3.2, z: 1.2, scale: 1.3, yaw: 0 },
-          { file: 'prop_banner.glb', x: 3.2, z: 1.2, scale: 1.3, yaw: 0 },
-          { file: 'prop_wagon.glb', x: -4, z: 22, scale: 1.25, yaw: 0.4 },
-          { file: 'prop_torch.glb', x: -5.5, z: 4, scale: 1.4, yaw: 0 },
-          { file: 'prop_torch.glb', x: 5.5, z: 4, scale: 1.4, yaw: 0 },
+          // South District (Merchant Row & South Gatehouse — wide 12m clear South Boulevard)
+          { file: 'bg_medieval_house.glb', x: -11.2, z: 29.8, scale: 1.22, yaw: Math.PI },
+          { file: 'bg_medieval_house.glb', x: 11.2, z: 29.8, scale: 1.22, yaw: Math.PI },
+          { file: 'bg_medieval_tower.glb', x: -21.2, z: 29.5, scale: 1.22, yaw: 0.4 },
+          { file: 'bg_medieval_tower.glb', x: 21.2, z: 29.5, scale: 1.22, yaw: -0.4 },
+          { file: 'prop_house_corner.glb', x: -5.6, z: 26.2, scale: 1.35, yaw: 0 },
+          { file: 'prop_house_corner.glb', x: 5.6, z: 26.2, scale: 1.35, yaw: Math.PI / 2 },
+          { file: 'bg_fence_wood.glb', x: -5.8, z: 33.6, scale: 1.25, yaw: Math.PI / 2 },
+          { file: 'bg_fence_wood.glb', x: -5.8, z: 36.1, scale: 1.25, yaw: Math.PI / 2 },
+          { file: 'bg_fence_wood.glb', x: 5.8, z: 33.6, scale: 1.25, yaw: Math.PI / 2 },
+          { file: 'bg_fence_wood.glb', x: 5.8, z: 36.1, scale: 1.25, yaw: Math.PI / 2 },
 
+          // Anchored Station & Courtyard Dressing (tightly clustered against buildings/stations)
+          { file: 'prop_anvil.glb', x: -9.1, z: 7.6, scale: 1.45, yaw: 0.5 },
+          { file: 'prop_weaponstand.glb', x: -10.2, z: 6.2, scale: 1.35, yaw: 0.3 },
+          { file: 'prop_cauldron.glb', x: 10.4, z: 6.0, scale: 1.4, yaw: -0.4 },
+          { file: 'prop_bookstand.glb', x: -6.0, z: 13.5, scale: 1.45, yaw: 2.6 },
+          { file: 'prop_wagon.glb', x: -8.5, z: 22.8, scale: 1.15, yaw: 1.35 },
+          { file: 'prop_barrel.glb', x: -13.2, z: 13.0, scale: 1.2, yaw: 0.2 },
+          { file: 'prop_crate.glb', x: -13.4, z: 21.8, scale: 1.15, yaw: 0.5 },
+          { file: 'prop_barrel.glb', x: 13.2, z: 13.0, scale: 1.2, yaw: -0.4 },
+          { file: 'prop_crate.glb', x: 13.4, z: 21.8, scale: 1.15, yaw: -0.2 },
+          { file: 'prop_barrel.glb', x: -6.5, z: 23.8, scale: 1.15, yaw: 0.8 },
+          { file: 'prop_crate.glb', x: 8.5, z: 22.8, scale: 1.15, yaw: 0.1 },
+          { file: 'prop_barrel.glb', x: 9.6, z: 23.2, scale: 1.15, yaw: -0.7 }
         ];
 
         const obstacleRadiusByFile = {
-          'bg_medieval_house.glb': 3.8,
-          'bg_medieval_tower.glb': 2.3,
-          'bg_market_stall.glb': 1.8,
-          'bg_scifi_citadel_wall.glb': 2.4,
+          'bg_medieval_house.glb': 4.8,
+          'bg_medieval_tower.glb': 3.2,
+          'bg_market_stall.glb': 1.9,
+          'bg_scifi_citadel_wall.glb': 2.8,
+          'prop_house_corner.glb': 0.7,
+          'prop_barrel.glb': 0.55,
+          'prop_crate.glb': 0.6,
           'prop_astral_portal.glb': 1.05,
           'prop_revive_shrine.glb': 1.0,
           'prop_anvil.glb': 0.95,
@@ -3761,7 +3943,20 @@
           'prop_access_point.glb': 1.0
         };
         if (!this.worldObstacles) this.worldObstacles = [];
-        this.worldProps = [];
+        if (!this.worldProps) this.worldProps = [];
+
+        // 6 Grounded Bastion Brazier Posts + 4 Full-Height Banner Standards
+        this.placeBrazierPost(-5.2, 2.8, 1.05, this._warmFlameTex, 0.4);
+        this.placeBrazierPost(5.2, 2.8, 1.05, this._warmFlameTex, 1.9);
+        this.placeBrazierPost(-11.0, 11.2, 1.05, this._warmFlameTex, 3.1);
+        this.placeBrazierPost(11.0, 11.2, 1.05, this._warmFlameTex, 4.6);
+        this.placeBrazierPost(-5.8, 25.0, 1.1, this._warmFlameTex, 5.4);
+        this.placeBrazierPost(5.8, 25.0, 1.1, this._warmFlameTex, 6.2);
+
+        this.placeBannerStandard(-4.4, 0.6, 1.15, -Math.PI * 0.25);
+        this.placeBannerStandard(4.4, 0.6, 1.15, Math.PI * 1.25);
+        this.placeBannerStandard(-6.4, 26.2, 1.2, 0);
+        this.placeBannerStandard(6.4, 26.2, 1.2, Math.PI);
 
         placements.forEach((p) => {
           const obsR = obstacleRadiusByFile[p.file];
@@ -3846,7 +4041,7 @@
               }
               const dx = p.x - this.player.pos.x;
               const dz = p.z - this.player.pos.z;
-              obj.visible = (dx * dx + dz * dz) <= 3025; // 55m distance cull
+              obj.visible = (dx * dx + dz * dz) <= 12100; // 110m distance cull (keeps settlements intact)
               this.scene.add(obj);
               this.worldProps.push(obj);
             });
@@ -5178,14 +5373,18 @@
               void main() {
                 vec3 transformed = position;
                 #include <project_vertex>
-                vN = normalize(normalMatrix * normal);
+                vec3 nn = normalMatrix * normal;
+                float nl = length(nn);
+                vN = nl > 1e-4 ? nn / nl : vec3(0.0, 1.0, 0.0);
                 vV = -mvPosition.xyz;
               }`,
             fragmentShader: `
               uniform vec3 uColor; uniform float uFade;
               varying vec3 vN; varying vec3 vV;
               void main() {
-                float ndv = min(1.0, abs(dot(normalize(vN), normalize(vV))));
+                vec3 nN = vN / max(length(vN), 1e-4);
+                vec3 nV = vV / max(length(vV), 1e-4);
+                float ndv = min(1.0, abs(dot(nN, nV)));
                 float f = pow(max(1e-4, 1.0 - ndv), 1.5);
                 vec3 c = (uColor * (0.7 + f * 1.3) + vec3(1.0) * f * 0.8) * uFade;
                 gl_FragColor = vec4(c, clamp((0.55 + f * 0.45) * uFade, 0.0, 1.0));
@@ -5230,7 +5429,9 @@
               vLocal = position;
               vec3 transformed = position;
               #include <project_vertex>
-              vN = normalize(normalMatrix * normal);
+              vec3 nn = normalMatrix * normal;
+              float nl = length(nn);
+              vN = nl > 1e-4 ? nn / nl : vec3(0.0, 1.0, 0.0);
               vV = -mvPosition.xyz;
             }`,
           fragmentShader: `
@@ -5238,7 +5439,9 @@
             varying vec3 vN; varying vec3 vV; varying vec3 vLocal;
             void main() {
               float crownFade = smoothstep(0.80, 0.08, vLocal.y);
-              float ndv = min(1.0, abs(dot(normalize(vN), normalize(vV))));
+              vec3 nN = vN / max(length(vN), 1e-4);
+              vec3 nV = vV / max(length(vV), 1e-4);
+              float ndv = min(1.0, abs(dot(nN, nV)));
               float fres = pow(max(1e-4, 1.0 - ndv), 2.2) * crownFade;
               float ang = atan(vLocal.z, max(abs(vLocal.x), 1e-4) * (vLocal.x >= 0.0 ? 1.0 : -1.0));
               float meridians = smoothstep(0.92, 0.99, sin(ang * 12.0 - uTime * 1.4)) * crownFade;
@@ -5325,7 +5528,9 @@
                   position.z * r + cos(uv.y * 4.0 - uTime * 9.0 + uSeed) * 0.25 * uv.y
                 );
                 #include <project_vertex>
-                vN = normalize(normalMatrix * normal);
+                vec3 nn = normalMatrix * normal;
+                float nl = length(nn);
+                vN = nl > 1e-4 ? nn / nl : vec3(0.0, 1.0, 0.0);
                 vV = -mvPosition.xyz;
               }`,
             fragmentShader: `
@@ -5341,7 +5546,9 @@
                 float ribbon = n1 * 0.65 + n2 * 0.35;
                 float torn = smoothstep(0.16 + vUv.y * 0.45, 0.85, ribbon);
                 float env = smoothstep(0.0, 0.16, vUv.y) * pow(max(1e-4, 1.0 - vUv.y), 1.15);
-                float ndv = min(1.0, abs(dot(normalize(vN), normalize(vV))));
+                vec3 nN = vN / max(length(vN), 1e-4);
+                vec3 nV = vV / max(length(vV), 1e-4);
+                float ndv = min(1.0, abs(dot(nN, nV)));
                 float fres = 0.4 + 0.6 * pow(max(1e-4, 1.0 - ndv), 1.3);
                 float a = torn * env * fres * uFade;
                 vec3 col = mix(uColor * 1.6, uCore * 1.8, torn * smoothstep(0.55, 0.0, vUv.y)) * a;
@@ -5581,6 +5788,10 @@
       }
 
       spawnTelegraphCircle(pos, radius, duration, colorHex = 0xff3b5c, onComplete = null) {
+        if (this.spawnBossTelegraph) {
+          this.spawnBossTelegraph('circle', { x: pos.x, z: pos.z, radius }, duration, colorHex, onComplete);
+          return;
+        }
         const group = new THREE.Group();
         group.position.copy(pos);
         group.position.y = 0.05;
@@ -8969,8 +9180,14 @@
           for (let i = 0; i < this.flameGlowSprites.length; i++) {
             const fg = this.flameGlowSprites[i];
             const flick = 0.88 + 0.14 * Math.sin(elapsed * 7.5 + fg.phase) + 0.06 * Math.cos(elapsed * 13.0 + fg.phase * 1.7);
-            fg.sprite.scale.set(fg.baseScale * flick, fg.baseScale * flick, 1);
-            fg.sprite.material.opacity = 0.68 + 0.22 * flick;
+            if (fg.isShaderFlame) {
+              fg.mat.uniforms.uTime.value = elapsed;
+              if (this.camera) fg.mesh.quaternion.copy(this.camera.quaternion);
+              fg.mesh.scale.set(fg.baseScale * flick, fg.baseScale * (0.94 + 0.14 * flick), 1);
+            } else if (fg.sprite) {
+              fg.sprite.scale.set(fg.baseScale * flick, fg.baseScale * flick, 1);
+              fg.sprite.material.opacity = 0.68 + 0.22 * flick;
+            }
           }
         }
         if (this.bossCrystalPylons) {
@@ -8993,7 +9210,7 @@
           posAttr.needsUpdate = true;
         }
 
-        // Distance-cull off-zone world props every 15 frames (55m radius = 3025 sq meters)
+        // Distance-cull off-zone world props every 15 frames (110m radius = 12100 sq meters)
         if ((++this.frameCount % 15) === 0) {
           const px = this.player.pos.x;
           const pz = this.player.pos.z;
@@ -9001,7 +9218,7 @@
             const prop = this.worldProps[i];
             const dx = prop.position.x - px;
             const dz = prop.position.z - pz;
-            prop.visible = (dx * dx + dz * dz) <= 3025;
+            prop.visible = (dx * dx + dz * dz) <= 12100;
           }
         }
 
@@ -10877,18 +11094,18 @@
   </script>
   <script src="assets/js/mmo_icons.js?v=2"></script>
   <script src="assets/js/mmo_data.js?v=19"></script>
-  <script src="assets/js/world_core.js?v=22"></script>
-  <script src="assets/js/mmo_world.js?v=34"></script>
+  <script src="assets/js/world_core.js?v=23"></script>
+  <script src="assets/js/mmo_world.js?v=37"></script>
   <script src="assets/js/mmo_rpg.js?v=17"></script>
   <script src="assets/js/mmo_audio.js?v=14"></script>
-  <script src="assets/js/mmo_vfx.js?v=16"></script>
+  <script src="assets/js/mmo_vfx.js?v=17"></script>
   <script src="assets/js/mmo_mobile.js?v=19"></script>
   <script src="assets/js/mmo_sky.js?v=16"></script>
-  <script src="assets/js/mmo_terrain.js?v=18"></script>
-  <script src="assets/js/mmo_foliage.js?v=26"></script>
+  <script src="assets/js/mmo_terrain.js?v=19"></script>
+  <script src="assets/js/mmo_foliage.js?v=27"></script>
   <script src="assets/js/mmo_rocks.js?v=4"></script>
   <script src="assets/js/mmo_props.js?v=5"></script>
-  <script src="assets/js/mmo_water.js?v=3"></script>
+  <script src="assets/js/mmo_water.js?v=4"></script>
   <script src="assets/js/mmo_music.js?v=1"></script>
   <script src="assets/js/mmo_combatfx.js?v=7"></script>
   <script src="assets/js/mmo_grounding.js?v=5"></script>
@@ -10897,7 +11114,7 @@
   <script src="assets/js/mmo_realism.js?v=1"></script>
   <script src="assets/js/mmo_hud.js?v=5"></script>
   <script src="assets/js/mmo_combat.js?v=10"></script>
-  <script src="assets/js/mmo_skillvfx.js?v=7"></script>
+  <script src="assets/js/mmo_skillvfx.js?v=8"></script>
   <script src="assets/js/mmo_talents.js?v=6"></script>
   <script src="assets/js/mmo_ui.js?v=13"></script>
   <script src="assets/js/mmo_tutorial.js?v=4"></script>
@@ -10905,7 +11122,7 @@
   <script src="assets/js/mmo_epic.js?v=4"></script>
   <script src="assets/js/mmo_travel.js?v=9"></script>
   <script src="assets/js/mmo_party.js?v=4"></script>
-  <script src="assets/js/mmo_envmodels.js?v=7"></script>
+  <script src="assets/js/mmo_envmodels.js?v=8"></script>
   <script src="assets/js/mmo_bossmodels.js?v=3"></script>
   <script src="assets/js/mmo_sfx.js?v=2"></script>
   <script src="assets/js/mmo_roles.js?v=1"></script>
@@ -10915,7 +11132,7 @@
   <script src="assets/js/mmo_flow.js?v=1"></script>
   <script src="assets/js/mmo_moves.js?v=6"></script>
   <script src="assets/js/mmo_kits.js?v=2"></script>
-  <script src="assets/js/mmo_overdrive.js?v=5"></script>
+  <script src="assets/js/mmo_overdrive.js?v=6"></script>
   <script src="assets/js/mmo_feel.js?v=2"></script>
   <script src="assets/js/mmo_mobilehud.js?v=6"></script>
   <script src="assets/js/mmo_net.js?v=14"></script>
@@ -10939,8 +11156,8 @@
   <script src="assets/js/mmo_wander.js?v=2"></script>
   <script src="assets/js/mmo_fame.js?v=12"></script>
   <script src="assets/js/mmo_ascend.js?v=4"></script>
-  <script src="assets/js/mmo_bossfx.js?v=14"></script>
-  <script src="assets/js/mmo_giants.js?v=15"></script>
+  <script src="assets/js/mmo_bossfx.js?v=15"></script>
+  <script src="assets/js/mmo_giants.js?v=16"></script>
   <script src="assets/js/mmo_mobfx.js?v=4"></script>
   <script src="assets/js/mmo_bossopen.js?v=12"></script>
   <script src="assets/js/mmo_return.js?v=2"></script>

@@ -270,6 +270,91 @@
       ent._odAura = { group, mats: [sigilMat, wispsMat], geos: [sigilGeo, wispsGeo] };
     },
 
+    // Crimson-magma Warlord Frenzy flame aura (reuses sculpted helical wisp geometry — zero cylinders)
+    frenzyAura(ent, on) {
+      if (ent._frenzyAura) {
+        const A = ent._frenzyAura;
+        if (A.group && A.group.parent) A.group.parent.remove(A.group);
+        if (A.geos) A.geos.forEach(g => g.dispose());
+        if (A.mats) A.mats.forEach(m => m.dispose());
+        ent._frenzyAura = null;
+      }
+      if (!on || !ent.meshRoot) return;
+      const col = new THREE.Color(0xff3b1c);
+      const group = new THREE.Group();
+      const sigilGeo = new THREE.PlaneGeometry(2.8, 2.8, 6, 6);
+      sigilGeo.rotateX(-Math.PI / 2);
+      const sigilMat = new THREE.ShaderMaterial({
+        uniforms: { uTime: { value: 0 }, uColor: { value: col } },
+        vertexShader: `
+          #include <common>
+          varying vec2 vL;
+          void main() {
+            vL = position.xz / 1.4;
+            vec3 transformed = position;
+            #include <project_vertex>
+          }`,
+        fragmentShader: `
+          uniform float uTime; uniform vec3 uColor;
+          varying vec2 vL;
+          void main() {
+            float r = length(vL);
+            if (r > 1.0) discard;
+            float ang = atan(vL.y, max(abs(vL.x), 1e-4) * (vL.x >= 0.0 ? 1.0 : -1.0));
+            float outer = smoothstep(0.05, 0.0, abs(r - 0.90));
+            float spikes = step(0.15, sin((ang - uTime * 3.2) * 8.0)) * smoothstep(0.62, 0.72, r) * smoothstep(0.92, 0.78, r);
+            float core = smoothstep(0.85, 0.0, r) * (0.14 + 0.06 * sin(uTime * 9.0));
+            float a = outer * 0.95 + spikes * 0.65 + core;
+            vec3 c = uColor * (a * 1.75) + vec3(1.0, 0.82, 0.38) * (outer * 0.55 + spikes * 0.35);
+            gl_FragColor = vec4(min(c, vec3(2.8)), clamp(a, 0.0, 0.92));
+          }`,
+        transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+      });
+      const sigil = new THREE.Mesh(sigilGeo, sigilMat);
+      sigil.position.y = 0.05; sigil.renderOrder = 7;
+
+      const wispsGeo = this.buildAuraWispsGeo();
+      const wispsMat = new THREE.ShaderMaterial({
+        uniforms: { uTime: { value: 0 }, uAlpha: { value: 0.9 }, uColor: { value: col } },
+        vertexShader: `
+          #include <common>
+          uniform float uTime;
+          attribute float aAlong; attribute float aAcross; attribute float aPhase;
+          varying float vAlong; varying float vAcross; varying float vPhase;
+          void main() {
+            vAlong = aAlong; vAcross = aAcross; vPhase = aPhase;
+            vec3 transformed = position * 0.88;
+            vec2 rad = normalize(vec2(position.x, position.z) + vec2(1e-4));
+            float wave = sin(aAlong * 7.0 - uTime * 8.0 + aPhase);
+            transformed.xz += rad * (0.11 * wave * aAlong);
+            transformed.y += sin(uTime * 8.5 + aPhase) * 0.07 * aAlong;
+            #include <project_vertex>
+          }`,
+        fragmentShader: `
+          uniform float uTime; uniform float uAlpha; uniform vec3 uColor;
+          varying float vAlong; varying float vAcross; varying float vPhase;
+          float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+          float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
+          void main() {
+            float across = 1.0 - smoothstep(0.15, 1.0, abs(vAcross));
+            float env = smoothstep(0.0, 0.14, vAlong) * pow(max(1e-4, 1.0 - vAlong), 0.85);
+            float n = vn(vec2(vAlong * 5.0 - uTime * 5.2 + vPhase, vAcross * 2.2));
+            float tongue = smoothstep(0.16 + vAlong * 0.44, 0.84, n);
+            float core = exp(-abs(vAcross) * 4.5);
+            float a = across * env * (0.45 + 0.78 * tongue) * uAlpha;
+            vec3 c = uColor * (a * 1.85) + vec3(1.0, 0.84, 0.4) * (core * env * (0.35 + 0.7 * tongue) * 0.9) * uAlpha;
+            gl_FragColor = vec4(min(c, vec3(2.8)), clamp(a, 0.0, 1.0));
+          }`,
+        transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+      });
+      const wisps = new THREE.Mesh(wispsGeo, wispsMat);
+      wisps.renderOrder = 8;
+      group.add(sigil); group.add(wisps);
+      ent.meshRoot.add(group);
+      ent._frenzyAura = { group, mats: [sigilMat, wispsMat], geos: [sigilGeo, wispsGeo] };
+    },
+
     updateMMOWorld(dt) {
       orig.updateMMOWorld.call(this, dt);
       const ents = [this.player];
@@ -277,7 +362,14 @@
       const t = performance.now() / 1000;
       for (let i = 0; i < ents.length; i++) {
         const e = ents[i];
-        if (!e || !((e._overdriveT || 0) > 0)) continue;
+        if (!e) continue;
+        const frOn = !e.dead && (e.frenzyTimer || 0) > 0;
+        if (frOn && !e._frenzyAura) this.frenzyAura(e, true);
+        else if (!frOn && e._frenzyAura) this.frenzyAura(e, false);
+        if (e._frenzyAura && e._frenzyAura.mats) {
+          e._frenzyAura.mats.forEach((m) => { if (m.uniforms.uTime) m.uniforms.uTime.value = t; });
+        }
+        if (!((e._overdriveT || 0) > 0)) continue;
         e._overdriveT = Math.max(0, e._overdriveT - dt);
         if (e === this.player) e.synergy = 0;                       // no synergy builds while awakened
         if (e === this.player && e.cooldowns) {

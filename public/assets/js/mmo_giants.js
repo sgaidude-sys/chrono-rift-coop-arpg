@@ -518,15 +518,154 @@
         if (m.enraged && m.materials) m.materials.forEach((mat) => { if (mat.emissive) { mat.emissive.setHex(0x8a1010); mat.emissiveIntensity = 0.9; } });
         this.playEntityAnim(m, 'Taunt', true);
         m.attackAnimTimer = 1.4;
-        const T = this.bossTheme ? this.bossTheme(m) : { main: 0xc84bff, core: 0xfff6dc };
-        try {
-          if (this.spawnShockwaveRing) this.spawnShockwaveRing(m.pos, 22, T.main, 0.9);
-          if (this.vfxFlash) this.vfxFlash(new THREE.Vector3(m.pos.x, 4, m.pos.z), 12, T.main, T.core, 0.5);
-          if (this.vfxLight) this.vfxLight(m.pos, 26, T.main, 2.4, 0.9);
-          this.screenShake = Math.max(this.screenShake || 0, 0.9);
-          if (this.addChatMessage) this.addChatMessage(m.name, `⚠️ ${m.name} casts off the knight's shell and rises as the Chrono Titan!`, 'sys-boss');
-        } catch (e) { /* effects are optional */ }
+        this.playMalakorTitanVfx(m);
+        if (this.addChatMessage) this.addChatMessage(m.name, `⚠️ ${m.name} casts off the knight's shell and rises as the Chrono Titan!`, 'sys-boss');
       });
+    },
+
+    // 8 sculpted helical chrono void-flame ribbons spiraling up around Malakor's Titan silhouette
+    spawnMalakorAscension(pos) {
+      if (!this.scene) return;
+      const STRIPS = 8, SEGS = 24;
+      const P = [], A = [], C = [], PH = [], I = [];
+      for (let s = 0; s < STRIPS; s++) {
+        const ang0 = (s / STRIPS) * Math.PI * 2;
+        const phase = s * 0.785398;
+        const rBase = 2.6 + (s % 2) * 1.15;
+        const twist = 3.8 + (s % 3) * 0.7;
+        const maxH = 16.5 + (s % 2) * 3.2;
+        const baseV = s * (SEGS + 1) * 2;
+        for (let i = 0; i <= SEGS; i++) {
+          const t = i / SEGS;
+          const ang = ang0 + t * twist;
+          const r = rBase * (1.25 - 0.55 * t) * (1.0 + 0.18 * Math.sin(t * Math.PI * 2.0));
+          const y = t * maxH;
+          const cx = Math.cos(ang) * r, cz = Math.sin(ang) * r;
+          const w = (0.42 + 0.16 * (s % 2)) * Math.pow(Math.max(1e-4, Math.sin(t * Math.PI)), 0.65);
+          const wx = (Math.cos(ang) * 0.38 - Math.sin(ang) * 0.45) * w;
+          const wy = 0.76 * w;
+          const wz = (Math.sin(ang) * 0.38 + Math.cos(ang) * 0.45) * w;
+          P.push(cx - wx, y - wy, cz - wz, cx + wx, y + wy, cz + wz);
+          A.push(t, t); C.push(-1, 1); PH.push(phase, phase);
+          if (i < SEGS) {
+            const v0 = baseV + i * 2;
+            I.push(v0, v0 + 1, v0 + 2, v0 + 1, v0 + 3, v0 + 2);
+          }
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+      geo.setAttribute('aAlong', new THREE.Float32BufferAttribute(A, 1));
+      geo.setAttribute('aAcross', new THREE.Float32BufferAttribute(C, 1));
+      geo.setAttribute('aPhase', new THREE.Float32BufferAttribute(PH, 1));
+      geo.setIndex(I);
+      const mat = new THREE.ShaderMaterial({
+        uniforms: {
+          uTime: { value: 0 }, uFade: { value: 1 },
+          uVoid: { value: new THREE.Color(0xc84bff) },
+          uGold: { value: new THREE.Color(0xffd56b) },
+          uCyan: { value: new THREE.Color(0x38e8ff) }
+        },
+        vertexShader: `
+          #include <common>
+          uniform float uTime;
+          attribute float aAlong; attribute float aAcross; attribute float aPhase;
+          varying float vAlong; varying float vAcross; varying float vPhase;
+          void main() {
+            vAlong = aAlong; vAcross = aAcross; vPhase = aPhase;
+            vec3 transformed = position;
+            float s = sin(aAlong * 7.0 - uTime * 7.5 + aPhase);
+            vec2 rad = vec2(position.x, position.z);
+            float rl = length(rad);
+            if (rl > 1e-4) transformed.xz += (rad / rl) * (0.35 * s * aAlong);
+            #include <project_vertex>
+          }`,
+        fragmentShader: `
+          uniform float uTime; uniform float uFade; uniform vec3 uVoid; uniform vec3 uGold; uniform vec3 uCyan;
+          varying float vAlong; varying float vAcross; varying float vPhase;
+          float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+          float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
+          void main() {
+            float across = 1.0 - smoothstep(0.14, 1.0, abs(vAcross));
+            float env = smoothstep(0.0, 0.12, vAlong) * pow(max(1e-4, 1.0 - vAlong), 0.72);
+            float n = vn(vec2(vAlong * 5.0 - uTime * 4.8 + vPhase, vAcross * 2.4));
+            float tongue = smoothstep(0.16 + vAlong * 0.42, 0.86, n);
+            float core = exp(-abs(vAcross) * 4.8);
+            float a = across * env * (0.4 + 0.85 * tongue) * uFade;
+            vec3 c = mix(uVoid, uCyan, smoothstep(0.3, 0.9, vAlong) * 0.45) * (a * 1.75) + uGold * (core * env * (0.4 + 0.7 * tongue) * 1.25) * uFade;
+            gl_FragColor = vec4(min(c, vec3(3.0)), clamp(a, 0.0, 1.0));
+          }`,
+        transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(pos.x, 0, pos.z);
+      mesh.frustumCulled = false;
+      mesh.renderOrder = 14;
+      this.scene.add(mesh);
+      (this._malakorHelices || (this._malakorHelices = [])).push({ mesh, geo, mat, t: 0, dur: 2.35 });
+    },
+
+    playMalakorTitanVfx(m) {
+      if (!m || !m.pos) return;
+      const p = new THREE.Vector3(m.pos.x, 0, m.pos.z);
+      const T = this.bossTheme ? this.bossTheme(m) : { main: 0xc84bff, accent: 0xffd56b, core: 0xfff6dc };
+      m._titanRiseT = 0.001;
+      if (m.meshRoot) m.meshRoot.scale.setScalar(0.55);
+      // Stage 0: Temporal implosion & knight shell shatter
+      if (this.slowMo) this.slowMo(0.28, 0.85);
+      if (this.epicFreeze) this.epicFreeze(0.11);
+      if (this.epicCallout) this.epicCallout('CHRONO TITAN AWAKENS', '#c84bff');
+      if (this.epicLines) this.epicLines(0.75, 900);
+      if (this.epicFlash) this.epicFlash(0.55, 620, '#e8c4ff');
+      if (this.epicBoom) this.epicBoom(0.65, 1.0);
+      if (this.fovPunch) this.fovPunch(-5.5);
+      this.screenShake = Math.max(this.screenShake || 0, 0.95);
+      if (this.vfxShock) this.vfxShock(p, 2.5, 4.5, 0xc84bff, 0xffd56b, { r0: 16, dur: 0.42 });
+      if (this.vfxRune) {
+        this.vfxRune(p, 15, 0xc84bff, 0xffd56b, 2.6);
+        this.vfxRune(p, 9.5, 0xffd56b, 0xffffff, 2.2);
+      }
+      if (this.spawnChronoMirrorShatter) this.spawnChronoMirrorShatter(new THREE.Vector3(p.x, 3.5, p.z));
+      if (this.vfxSparks) {
+        this.vfxSparks(new THREE.Vector3(p.x, 4.0, p.z), 80, { cols: [0xc84bff, 0xffd56b, 0x38e8ff, 0xffffff], speed: [8, 22], life: [0.45, 1.05], grav: 9, width: 0.085, jitter: 2.0 });
+      }
+      // Stage 1: Sky-splitting beam + 8 helical void-gold ribbons + branching chrono lightning
+      const stage1 = () => {
+        this.spawnMalakorAscension(p);
+        if (this.spawnLightPillar) {
+          this.spawnLightPillar(p, 0xc84bff, 2.6, 2.8, 42);
+          this.spawnLightPillar(p, 0xffd56b, 2.0, 1.35, 38);
+        }
+        if (this.spawnLightningArc) {
+          for (let i = 0; i < 6; i++) {
+            const a = (i / 6) * Math.PI * 2 + 0.25;
+            const r = 7.5 + (i % 2) * 3.5;
+            const start = new THREE.Vector3(p.x + Math.cos(a) * 1.4, 6 + (i % 3) * 2.5, p.z + Math.sin(a) * 1.4);
+            const end = new THREE.Vector3(p.x + Math.cos(a) * r, 0.2, p.z + Math.sin(a) * r);
+            this.spawnLightningArc(start, end, i % 3 === 0 ? 0xffd56b : (i % 2 === 0 ? 0x38e8ff : 0xc84bff), { width: 0.2, dur: 0.55 });
+          }
+        }
+      };
+      // Stage 2: Titan emergence crystal crater + cataclysmic shockwaves
+      const stage2 = () => {
+        if (this.spawnShockPillars) this.spawnShockPillars(p, 10, 8.5, 0xc84bff, 0xffd56b);
+        if (this.vfxShock) {
+          this.vfxShock(p, 26, 6.5, 0xc84bff, 0xffffff, { r0: 2.5, dur: 0.95 });
+          this.vfxShock(p, 18, 3.8, 0xffd56b, 0xffffff, { r0: 1.5, dur: 0.75 });
+        }
+        if (this.vfxGroundRing) this.vfxGroundRing(p, 2.0, 24, 0xc84bff, 0xffd56b, 0.85);
+        this.spawnShockwaveRing && this.spawnShockwaveRing(p, 22, T.main, 0.9);
+        if (this.vfxFlash) this.vfxFlash(new THREE.Vector3(p.x, 5, p.z), 13, 0xc84bff, 0xfff6dc, 0.55);
+        if (this.vfxLight) this.vfxLight(p, 28, 0xc84bff, 2.5, 1.2);
+      };
+      if (this.vfxLater) {
+        this.vfxLater(0.08, stage1);
+        this.vfxLater(0.32, stage2);
+      } else {
+        stage1();
+        stage2();
+      }
     },
 
     // Malakor can't be killed before the titan has risen: a big hit that takes the knight from above a third of
@@ -547,6 +686,20 @@
       let show = null, best = 1e9;
       (this.monsters || []).forEach((m) => {
         if (m.isBoss && m.bossDef && m.bossDef.type === 'malakor' && !m.dead && RIGGED_ON) this.malakorForm(m);
+        if (m._titanRiseT > 0 && !m.dead && m.meshRoot) {
+          m._titanRiseT += dt;
+          const k = Math.min(1, m._titanRiseT / 1.0);
+          const ease = 1 - Math.pow(1 - k, 3);
+          m.meshRoot.scale.setScalar(0.55 + 0.45 * ease);
+          if (k >= 1) m._titanRiseT = 0;
+        }
+        if (m._mForm === 'titan' && !m.dead && !this._ultraLow && this.vfxSparks) {
+          m._titanEmbT = (m._titanEmbT || 0) - dt;
+          if (m._titanEmbT <= 0) {
+            m._titanEmbT = 0.22;
+            this.vfxSparks(new THREE.Vector3(m.pos.x, 1.2, m.pos.z), 4, { cols: [0xc84bff, 0xffd56b, 0x38e8ff], speed: [1.5, 3.8], life: [0.6, 1.2], grav: -3.5, width: 0.06, jitter: 2.2 });
+          }
+        }
         if (MODELS[m.modelKey] && m.glbNode && m._gmNode !== m.glbNode) { m._gmNode = m.glbNode; this.giantDress(m); }
         if (m._gm) {
           const G = m._gm;
@@ -573,6 +726,19 @@
       });
       this.renderGiantHud(show);
       this.giantCamera(show && !show._scripted ? show : null, dt);          // the opening frames its own dragon (mmo_bossopen.js)
+      if (this._malakorHelices) {
+        for (let i = this._malakorHelices.length - 1; i >= 0; i--) {
+          const h = this._malakorHelices[i];
+          h.t += dt;
+          const k = h.t / h.dur;
+          h.mat.uniforms.uTime.value = h.t;
+          h.mat.uniforms.uFade.value = k < 0.14 ? k / 0.14 : Math.max(0, 1 - (k - 0.14) / 0.86);
+          if (h.t >= h.dur) {
+            this.scene.remove(h.mesh); h.geo.dispose(); h.mat.dispose();
+            this._malakorHelices.splice(i, 1);
+          }
+        }
+      }
     },
 
     // ---- wing beats: heard, not just seen -----------------------------------------------------------

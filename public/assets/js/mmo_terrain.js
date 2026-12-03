@@ -120,6 +120,7 @@ gl_Position = projectionMatrix * mvPosition;`;
     uniform sampler2D uCtrlA;
     uniform sampler2D uCtrlB;
     uniform vec4 uArenas[12];
+    uniform vec4 uHamlets[8];
     uniform vec3 uRimColor;
     uniform float uRimStrength;
     uniform float uAlbedoScale;
@@ -175,19 +176,48 @@ gl_Position = projectionMatrix * mvPosition;`;
     col = mix(col, vec3(0.93, 0.95, 1.0), snow);
     col *= 0.94 + n3 * 0.12;
 
-    // Ashenvale Bastion plaza: procedural flagstones + carved rune rings
-    float dPlaza = length(gUv - vec2(0.0, 9.5));
-    float roadNS = smoothstep(3.8, 2.2, abs(gUv.x)) * smoothstep(-60.0, -44.0, gUv.y) * smoothstep(60.0, 40.0, gUv.y);
-    float roadEW = smoothstep(3.5, 2.0, abs(gUv.y - 9.5)) * smoothstep(-28.0, -21.0, gUv.x) * smoothstep(28.0, 21.0, gUv.x);
-    float townPave = clamp(smoothstep(13.2, 10.6, dPlaza) + roadNS + roadEW, 0.0, 1.0);
+    // Ashenvale Bastion plaza: procedural flagstones + carved rune rings + biome hamlet courtyards
+    float dPlaza = length(gUv - vec2(0.0, 12.5));
+    float dPlazaCenter = length(gUv - vec2(0.0, 9.5));
+    float coreSq = smoothstep(23.2, 19.8, dPlaza);
+    float northEsp = smoothstep(16.5, 13.0, abs(gUv.x)) * smoothstep(-6.5, -2.5, gUv.y) * smoothstep(14.0, 8.0, gUv.y);
+    float southBlvd = smoothstep(5.8, 3.6, abs(gUv.x)) * smoothstep(12.0, 16.0, gUv.y) * smoothstep(46.0, 34.0, gUv.y);
+    float sideWings = smoothstep(23.5, 20.5, abs(gUv.x)) * smoothstep(2.0, 5.5, gUv.y) * smoothstep(32.0, 27.5, gUv.y);
+    float townPave = clamp(max(max(coreSq, northEsp), max(southBlvd, sideWings)), 0.0, 1.0);
     vec2 fq = gUv * 0.62;
     fq.x += mod(floor(fq.y), 2.0) * 0.5;
     vec2 fid = floor(fq), ff = fract(fq);
     float grout = smoothstep(0.0, 0.07, min(min(ff.x, 1.0 - ff.x), min(ff.y, 1.0 - ff.y)));
     vec3 flag = mix(vec3(0.60, 0.56, 0.50), vec3(0.74, 0.69, 0.60), gHash(fid)) * mix(0.72, 1.0, grout);
-    flag = mix(flag, vec3(0.70, 0.66, 0.58), clamp(smoothstep(0.55, 0.08, abs(dPlaza - 11.4)) * 0.65 + smoothstep(0.36, 0.05, abs(dPlaza - 7.4)) * 0.55, 0.0, 0.75));
+    float bastionCurb = smoothstep(0.55, 0.08, abs(dPlazaCenter - 12.6)) * 0.65 + smoothstep(0.36, 0.05, abs(dPlazaCenter - 7.4)) * 0.55 + smoothstep(0.5, 0.08, abs(dPlaza - 20.2)) * 0.55;
+    vec3 townFlag = mix(flag, vec3(0.70, 0.66, 0.58), clamp(bastionCurb, 0.0, 0.78));
     float townW = smoothstep(70.0, 48.0, length(gUv));
-    col = mix(col, flag, smoothstep(0.26, 0.76, townPave) * townW);
+    col = mix(col, townFlag, smoothstep(0.26, 0.76, townPave) * townW);
+
+    for (int hi = 0; hi < 8; hi++) {
+      vec4 hm = uHamlets[hi];
+      float dH = length(gUv - hm.xy);
+      float rH = hm.z;
+      float hMask = smoothstep(rH + 2.4, rH - 1.2, dH);
+      if (hMask > 0.001) {
+        vec3 hCol;
+        if (hm.w > 0.75) {
+          vec2 aUv = gUv * 0.48;
+          vec2 af = fract(aUv);
+          float seam = smoothstep(0.0, 0.06, min(min(af.x, 1.0 - af.x), min(af.y, 1.0 - af.y)));
+          vec3 slateA = mix(vec3(0.24, 0.28, 0.40), vec3(0.32, 0.38, 0.54), gHash(floor(aUv)));
+          hCol = slateA * mix(0.68, 1.0, seam);
+          float hCurb = smoothstep(0.55, 0.08, abs(dH - (rH - 1.6))) + smoothstep(0.35, 0.05, abs(dH - 8.5)) * 0.65;
+          hCol = mix(hCol, vec3(0.38, 0.68, 0.85), clamp(hCurb * 0.65, 0.0, 0.75));
+        } else {
+          vec3 baseStone = hm.w > 0.25 ? flag * vec3(0.58, 0.56, 0.62) : flag;
+          float hCurb = smoothstep(0.55, 0.08, abs(dH - (rH - 1.6))) + smoothstep(0.35, 0.05, abs(dH - 8.5)) * 0.6;
+          vec3 curbTint = hm.w > 0.25 ? vec3(0.46, 0.44, 0.50) : vec3(0.76, 0.72, 0.64);
+          hCol = mix(baseStone, curbTint, clamp(hCurb * 0.65, 0.0, 0.75));
+        }
+        col = mix(col, hCol, hMask);
+      }
+    }
 
     lavaW = smoothstep(0.08, 0.16, ca.r - ca.g) * smoothstep(0.32, 0.22, ca.g);
     // albedo calibrated for the HDR sun + sky fill so ACES keeps colours saturated (not washed out)

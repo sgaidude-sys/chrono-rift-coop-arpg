@@ -198,6 +198,7 @@
           const zone = this.zones[zr.i];
           if (this.roadDist(x, z) < 12) continue;
           if (dist2(x, z, zone.outpost[0], zone.outpost[1]) < 60 * 60) continue;
+          if (zone.id === 'meadows' && dist2(x, z, zone.center[0], zone.center[1]) < 58 * 58) continue;
           if (dist2(x, z, zone.bossPos[0], zone.bossPos[1]) < 95 * 95) continue;
           if (zone.worldBossPos && dist2(x, z, zone.worldBossPos[0], zone.worldBossPos[1]) < 110 * 110) continue;
           if (zone.sites.some(s => dist2(x, z, s[0], s[1]) < 30 * 30)) continue;
@@ -310,6 +311,7 @@
         if (rd < 9) continue;
         const pz = this.zones[zr.i];
         if (dist2(x, z, pz.outpost[0], pz.outpost[1]) < 42 * 42) continue;
+        if (pz.id === 'meadows' && dist2(x, z, pz.center[0], pz.center[1]) < 42 * 42) continue;
         if (dist2(x, z, pz.bossPos[0], pz.bossPos[1]) < 52 * 52) continue;
         if (pz.worldBossPos && dist2(x, z, pz.worldBossPos[0], pz.worldBossPos[1]) < 64 * 64) continue;
         if (pz.sites.some(s => dist2(x, z, s[0], s[1]) < 16 * 16)) continue;
@@ -467,7 +469,7 @@
     const roadFlat = 1 - smooth(8, 40, rd);
     let flat = Math.max(1 - smooth(85, 170, d0), roadFlat);
     const zone = this.zones[zr.i];
-    flat = Math.max(flat, near(zone.outpost, 55, 110), near(zone.bossPos, 42, 90), near(zone.worldBossPos, 50, 100), near(zone.waypoint, 20, 40));
+    flat = Math.max(flat, near(zone.outpost, 55, 110), near(zone.center, 45, 95), near(zone.bossPos, 42, 90), near(zone.worldBossPos, 50, 100), near(zone.waypoint, 20, 40));
     for (let k = 0; k < zone.sites.length; k++) flat = Math.max(flat, near(zone.sites[k], 16, 38));
     // mountain ranges on impassable zone borders and the world rim (never across a road pass)
     const edge = W.half - Math.max(Math.abs(x), Math.abs(z));

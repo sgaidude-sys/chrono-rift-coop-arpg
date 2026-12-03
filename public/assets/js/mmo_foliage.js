@@ -368,6 +368,7 @@
     uniform sampler2D uCtrlA;
     uniform sampler2D uCtrlB;
     uniform float uWorldHalf;
+    uniform vec4 uHamlets[8];
     uniform vec3 uSunDir;
     uniform vec3 uSunCol;
     uniform vec3 uAmbCol;
@@ -409,8 +410,17 @@
       float mask = smoothstep(0.45, 0.75, grassW) * (1.0 - smoothstep(0.22, 0.45, ca.a));
       mask *= smoothstep(0.84, 0.92, tn.y) * (1.0 - smoothstep(14.0, 18.0, th));          // slope + peaks
       mask *= smoothstep(uWaterLevel + 0.3, uWaterLevel + 0.9, th);                       // lakes / beaches
-      float dPlaza = length(w - vec2(0.0, 9.5));
-      mask *= smoothstep(15.0, 19.0, dPlaza) * smoothstep(5.0, 7.0, abs(w.x)) + step(60.0, length(w));
+      float dPlaza = length(w - vec2(0.0, 12.5));
+      float coreClear = smoothstep(20.5, 24.0, dPlaza);
+      float northClear = 1.0 - smoothstep(13.5, 17.0, abs(w.x)) * smoothstep(-7.0, -2.5, w.y) * smoothstep(14.5, 8.0, w.y);
+      float southClear = 1.0 - smoothstep(4.0, 6.2, abs(w.x)) * smoothstep(12.0, 16.0, w.y) * smoothstep(45.0, 34.0, w.y);
+      float wingClear = 1.0 - smoothstep(20.5, 24.0, abs(w.x)) * smoothstep(1.5, 5.5, w.y) * smoothstep(32.5, 27.5, w.y);
+      mask *= min(min(coreClear, northClear), min(southClear, wingClear));
+      for (int hi = 0; hi < 8; hi++) {
+        vec4 hm = uHamlets[hi];
+        float dH = length(w - hm.xy);
+        mask *= smoothstep(hm.z - 1.5, hm.z + 2.8, dH);
+      }
       mask = clamp(mask, 0.0, 1.0);
       // natural clumping / lushness patches (very few bald spots)
       float patchN = gn(w * 0.055);
@@ -611,6 +621,7 @@
         uCamPos: { value: new THREE.Vector3() },
         uPlayerPos: { value: new THREE.Vector3() },
         uCtrlA: G.uCtrlA, uCtrlB: G.uCtrlB, uWorldHalf: G.uWorldHalf,
+        uHamlets: G.uHamlets || { value: Array.from({ length: 8 }, () => new THREE.Vector4(99999, 99999, 1, 0)) },
         uSunDir: { value: new THREE.Vector3(0, 1, 0) },
         uSunCol: { value: new THREE.Color(1, 1, 1) },
         uAmbCol: { value: new THREE.Color(0.5, 0.6, 0.7) },

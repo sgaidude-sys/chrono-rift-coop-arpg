@@ -2,7 +2,7 @@
  * The page <head> starts one worker per CPU core (up to 4), each with a row range, while the
  * rest of the game downloads; bands come back as transferred arrays and are merged. */
 self.window = self;                 // mmo_data.js / world_core.js attach to window
-importScripts('mmo_data.js?v=16', 'world_core.js?v=22');
+importScripts('mmo_data.js?v=16', 'world_core.js?v=23');
 self.onmessage = function (e) {
   try {
     const b = self.ChronoWorld.bakeGround(new self.ChronoWorld.WorldGen(), e.data.j0, e.data.j1);

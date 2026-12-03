@@ -428,7 +428,7 @@
       p.innerHTML = `<div class="r" style="justify-content:space-between"><h6>VFX LAB · BOSS OVERHAUL</h6><span class="s" id="vl-stat">dodged 0 · burned 0</span></div>
         <div class="r"><button type="button" id="vl-play">Play once</button><button type="button" id="vl-loop" class="on">⟳ Loop</button>
         <button type="button" id="vl-q-auto" class="on">Auto</button><button type="button" id="vl-q-full">Full</button><button type="button" id="vl-q-phone">Phone</button></div>
-        <div class="r"><button type="button" id="vl-sh-meteors">Meteors</button><button type="button" id="vl-sh-donut">Donut</button><button type="button" id="vl-sh-rings">Rings</button><button type="button" id="vl-sh-cleave">Cleave</button><button type="button" id="vl-sh-lava">Lava / Frost</button></div>
+        <div class="r"><button type="button" id="vl-sh-meteors">Meteors</button><button type="button" id="vl-sh-donut">Donut</button><button type="button" id="vl-sh-rings">Rings</button><button type="button" id="vl-sh-cleave">Cleave</button><button type="button" id="vl-sh-lava">Lava / Frost</button><button type="button" id="vl-sh-malakor">Malakor Titan</button></div>
         <div class="r"><label>Warning <input type="range" id="vl-warn" min="0.8" max="2.5" step="0.1" value="1.5"><span class="v" id="vl-warn-v">1.5s</span></label>
         <label>Length <input type="range" id="vl-len" min="20" max="50" step="2" value="36"><span class="v" id="vl-len-v">36m</span></label>
         <label>Speed <input type="range" id="vl-speed" min="0.3" max="1.5" step="0.1" value="1"><span class="v" id="vl-speed-v">1.0×</span></label></div>`;
@@ -443,6 +443,7 @@
       $('vl-sh-rings').addEventListener('click', () => { stopLoop(); this.labShowcase('rings'); });
       $('vl-sh-cleave').addEventListener('click', () => { stopLoop(); this.labShowcase('cleave'); });
       $('vl-sh-lava').addEventListener('click', () => { stopLoop(); this.labShowcase('lava'); });
+      $('vl-sh-malakor').addEventListener('click', () => { stopLoop(); this.labShowcase('malakor'); });
       const q = (k) => { L.quality = k; ['auto', 'full', 'phone'].forEach((n) => $('vl-q-' + n).classList.toggle('on', n === k)); this._bfxLite = k === 'auto' ? null : k === 'phone'; };
       ['auto', 'full', 'phone'].forEach((n) => $('vl-q-' + n).addEventListener('click', () => q(n)));
       const sl = (id, key, fmt) => $(id).addEventListener('input', (e) => { L[key] = +e.target.value; $(id + '-v').textContent = fmt(L[key]); });
@@ -483,6 +484,10 @@
         if (this.spawnBossTelegraph) {
           this.spawnBossTelegraph('line', { x: hp.x - fwd.z * 6, z: hp.z + fwd.x * 6, yaw: yaw + Math.PI * 0.5, width: 2.6, length: 12 }, 1.2, 0xff9a3c, () => {});
         }
+      } else if (kind === 'malakor') {
+        const m = mock('malakor', 'MALAKOR');
+        m.pos.set(hp.x + fwd.x * 7, 0, hp.z + fwd.z * 7);
+        if (this.playMalakorTitanVfx) this.playMalakorTitanVfx(m);
       }
     },
 

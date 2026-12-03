@@ -37,16 +37,67 @@
   };
 
   const ZONE_PARTICLES = {
-    town: { color: 0xffd06b, size: 0.32, count: 160, vy: 0.25, drift: 0.35, twinkle: 1 },
-    meadows: { color: 0xd8ff7a, size: 0.3, count: 220, vy: 0.12, drift: 0.5, twinkle: 1 },
-    whisperwood: { color: 0x9dff6b, size: 0.34, count: 260, vy: 0.08, drift: 0.6, twinkle: 1 },
-    catacombs: { color: 0x5effc2, size: 0.38, count: 220, vy: 0.45, drift: 0.2, twinkle: 0.6 },
-    badlands: { color: 0xe8b47a, size: 0.22, count: 320, vy: -0.05, drift: 2.6, twinkle: 0 },
-    frostpeak: { color: 0xffffff, size: 0.3, count: 520, vy: -2.2, drift: 0.7, twinkle: 0 },
-    breach: { color: 0x6ff0ff, size: 0.32, count: 260, vy: 0.6, drift: 0.3, twinkle: 1 },
-    infernal: { color: 0xff7a2a, size: 0.34, count: 360, vy: 1.6, drift: 0.6, twinkle: 0.7 },
-    citadel: { color: 0xd28bff, size: 0.34, count: 280, vy: 0.5, drift: 0.4, twinkle: 1 }
+    town:        { color: 0xffd06b, color2: 0xfff0c2, size: 1.05, count: 160, vy: 0.25, drift: 0.35, twinkle: 1, mode: 0 },
+    meadows:     { color: 0xd8ff7a, color2: 0xffd86b, size: 1.00, count: 220, vy: 0.14, drift: 0.55, twinkle: 1, mode: 0 },
+    whisperwood: { color: 0x9dff6b, color2: 0x4ef0c8, size: 1.12, count: 260, vy: 0.10, drift: 0.65, twinkle: 1, mode: 0 },
+    catacombs:   { color: 0x5effc2, color2: 0x8ad8ff, size: 1.22, count: 220, vy: 0.45, drift: 0.25, twinkle: 1, mode: 0 },
+    badlands:    { color: 0xe8b47a, color2: 0xffd088, size: 0.78, count: 320, vy: -0.05, drift: 2.6, twinkle: 0, mode: 2 },
+    frostpeak:   { color: 0xffffff, color2: 0xbfeaff, size: 1.05, count: 520, vy: -2.2, drift: 0.75, twinkle: 0, mode: 1 },
+    breach:      { color: 0x6ff0ff, color2: 0xb266ff, size: 1.10, count: 260, vy: 0.6, drift: 0.35, twinkle: 1, mode: 0 },
+    infernal:    { color: 0xff7a2a, color2: 0xffd56b, size: 1.15, count: 360, vy: 1.6, drift: 0.65, twinkle: 1, mode: 3 },
+    citadel:     { color: 0xd28bff, color2: 0xffd56b, size: 1.12, count: 280, vy: 0.5, drift: 0.45, twinkle: 1, mode: 0 }
   };
+
+  const ZP_VERT = `
+    #include <common>
+    uniform float uTime;
+    uniform float uSize;
+    uniform float uVy;
+    uniform float uDrift;
+    uniform float uTwinkle;
+    uniform vec3 uPlayerPos;
+    attribute vec4 aSeed;
+    varying float vAlpha;
+    varying float vMix;
+    varying float vPhase;
+    void main() {
+      vMix = aSeed.x;
+      vPhase = aSeed.y * 6.2831853;
+      float spd = 0.6 + aSeed.z * 0.8;
+      vec3 local = position;
+      local.x += sin(uTime * 0.6 + aSeed.y * 40.0) * uDrift * 2.5 + (uDrift > 2.0 ? uTime * uDrift : 0.0);
+      local.z += cos(uTime * 0.5 + aSeed.z * 30.0) * uDrift * 1.8;
+      local.y += uTime * uVy * spd;
+      vec2 relXZ = mod((local.xz - uPlayerPos.xz) + 35.0, 70.0) - 35.0;
+      float relY = mod(local.y, 17.5) + 0.35;
+      vec3 transformed = vec3(uPlayerPos.x + relXZ.x, relY, uPlayerPos.z + relXZ.y);
+      #include <project_vertex>
+      float edgeFade = smoothstep(35.0, 26.0, max(abs(relXZ.x), abs(relXZ.y)));
+      float tw = uTwinkle > 0.5 ? (0.48 + 0.52 * sin(uTime * (1.8 + aSeed.w * 2.6) + vPhase)) : 0.85;
+      vAlpha = edgeFade * tw;
+      gl_PointSize = clamp(uSize * (160.0 / max(2.0, -mvPosition.z)) * (0.7 + aSeed.w * 0.5), 2.0, 24.0);
+    }`;
+  const ZP_FRAG = `
+    uniform vec3 uColor;
+    uniform vec3 uColor2;
+    uniform float uMode;
+    varying float vAlpha;
+    varying float vMix;
+    varying float vPhase;
+    void main() {
+      vec2 uv = gl_PointCoord * 2.0 - 1.0;
+      float d = length(uv);
+      if (d > 1.0) discard;
+      float core = exp(-d * d * 4.8);
+      float shape = core;
+      if (uMode < 0.5 || uMode > 2.5) {
+        float star = (exp(-abs(uv.x) * 10.0) * exp(-abs(uv.y) * 2.4) + exp(-abs(uv.y) * 10.0) * exp(-abs(uv.x) * 2.4)) * 0.55;
+        shape = core * 0.85 + star;
+      }
+      vec3 col = mix(uColor, uColor2, vMix) * (shape * 1.45) + vec3(1.0) * (exp(-d * d * 12.0) * 0.45);
+      float a = clamp(shape * vAlpha, 0.0, 0.92);
+      gl_FragColor = vec4(min(col, vec3(2.2)), a);
+    }`;
 
   function softDotTexture() {
     const c = document.createElement('canvas');
@@ -146,27 +197,46 @@
       mat.needsUpdate = true;
     },
 
-    // ---- zone atmosphere particles (follow the hero, wrap inside a box) ----------
+    // ---- zone atmosphere particles (GPU-wrapped around hero, terrain-aware) ----
     buildZoneParticles() {
       const N = 520;
       const pos = new Float32Array(N * 3);
-      const seed = new Float32Array(N);
+      const aSeed = new Float32Array(N * 4);
       for (let i = 0; i < N; i++) {
         pos[i * 3] = (Math.random() - 0.5) * 70;
-        pos[i * 3 + 1] = Math.random() * 18;
+        pos[i * 3 + 1] = Math.random() * 17.5;
         pos[i * 3 + 2] = (Math.random() - 0.5) * 70;
-        seed[i] = Math.random();
+        aSeed[i * 4] = Math.random();
+        aSeed[i * 4 + 1] = Math.random();
+        aSeed[i * 4 + 2] = Math.random();
+        aSeed[i * 4 + 3] = Math.random();
       }
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      const mat = new THREE.PointsMaterial({
-        map: this._dotTex, color: 0xffffff, size: 0.3, transparent: true, opacity: 0.9,
-        depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true
+      geo.setAttribute('aSeed', new THREE.BufferAttribute(aSeed, 4));
+      const cfg = ZONE_PARTICLES.town;
+      const mat = new THREE.ShaderMaterial({
+        uniforms: {
+          uTime: { value: 0 },
+          uSize: { value: cfg.size },
+          uVy: { value: cfg.vy },
+          uDrift: { value: cfg.drift },
+          uTwinkle: { value: cfg.twinkle },
+          uMode: { value: cfg.mode },
+          uColor: { value: new THREE.Color(cfg.color) },
+          uColor2: { value: new THREE.Color(cfg.color2) },
+          uPlayerPos: { value: new THREE.Vector3() }
+        },
+        vertexShader: ZP_VERT,
+        fragmentShader: ZP_FRAG,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
       });
       const pts = new THREE.Points(geo, mat);
       pts.frustumCulled = false;
       this.scene.add(pts);
-      this.zoneParticles = { pts, geo, mat, seed, N, cfg: ZONE_PARTICLES.town, key: 'town' };
+      this.zoneParticles = { pts, geo, mat, N, cfg, key: 'town' };
     },
 
     updateZoneParticles(dt) {
@@ -175,32 +245,22 @@
       const key = this._mmoZoneKey || 'town';
       if (key !== zp.key) {
         zp.key = key;
-        zp.cfg = ZONE_PARTICLES[key] || ZONE_PARTICLES.meadows;
-        zp.mat.color.setHex(zp.cfg.color);
-        zp.mat.size = zp.cfg.size;
+        const c = zp.cfg = ZONE_PARTICLES[key] || ZONE_PARTICLES.meadows;
+        const u = zp.mat.uniforms;
+        u.uColor.value.setHex(c.color);
+        u.uColor2.value.setHex(c.color2 || c.color);
+        u.uSize.value = c.size;
+        u.uVy.value = c.vy;
+        u.uDrift.value = c.drift;
+        u.uTwinkle.value = c.twinkle;
+        u.uMode.value = c.mode || 0;
       }
       const c = zp.cfg;
-      const n = Math.min(zp.N, this.fxLow ? Math.round(c.count * 0.5) : c.count);
+      const n = Math.min(zp.N, (this.fxLow || this._ultraLow) ? Math.round(c.count * 0.48) : c.count);
       zp.geo.setDrawRange(0, n);
-      const arr = zp.geo.attributes.position.array;
-      const t = this.clock.getElapsedTime();
-      const px = this.player.pos.x, pz = this.player.pos.z;
-      zp.pts.position.set(0, 0, 0);
-      for (let i = 0; i < n; i++) {
-        const s = zp.seed[i];
-        const o = i * 3;
-        arr[o] += (Math.sin(t * 0.6 + s * 40) * c.drift + (c.drift > 2 ? c.drift : 0)) * dt;
-        arr[o + 1] += c.vy * (0.6 + s * 0.8) * dt;
-        arr[o + 2] += Math.cos(t * 0.5 + s * 30) * c.drift * 0.6 * dt;
-        // wrap around the hero
-        let dx = arr[o] - px, dz = arr[o + 2] - pz;
-        if (dx > 35) arr[o] -= 70; else if (dx < -35) arr[o] += 70;
-        if (dz > 35) arr[o + 2] -= 70; else if (dz < -35) arr[o + 2] += 70;
-        if (arr[o + 1] > 18) arr[o + 1] = 0.2; else if (arr[o + 1] < 0.1) arr[o + 1] = 17.5;
-      }
-      zp.geo.attributes.position.needsUpdate = true;
-      if (c.twinkle) zp.mat.opacity = 0.7 + 0.25 * Math.sin(t * 2.3);
-      else zp.mat.opacity = 0.85;
+      const u = zp.mat.uniforms;
+      u.uTime.value = this.clock ? this.clock.getElapsedTime() : performance.now() * 0.001;
+      if (this.player && this.player.pos) u.uPlayerPos.value.copy(this.player.pos);
     },
 
     // ---- elite / boss auras ---------------------------------------------------

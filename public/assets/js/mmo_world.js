@@ -187,6 +187,8 @@
       this._addSerial = 0;
       this._lastCampTick = 0;
       this._lastCombatTime = 0;
+      this._qaWp = (typeof URLSearchParams !== 'undefined' && typeof location !== 'undefined') ? (new URLSearchParams(location.search).get('wp') || '') : '';
+      this._qaWpDone = false;
       this.scene.fog.density = 0.0062;
       this.camera.far = 420;
       this.camera.updateProjectionMatrix();
@@ -237,17 +239,22 @@
 
       // Arenas glow rings on the ground
       const arenas = [];
+      const hamlets = [];
       wg.zones.forEach((z) => {
         arenas.push(new THREE.Vector4(z.bossPos[0], z.bossPos[1], 22, 0));
         if (z.worldBossPos) arenas.push(new THREE.Vector4(z.worldBossPos[0], z.worldBossPos[1], 30, 1));
+        const hStyle = (z.id === 'breach' || z.id === 'citadel') ? 1.0 : ((z.id === 'catacombs' || z.id === 'infernal') ? 0.5 : 0.0);
+        hamlets.push(new THREE.Vector4(z.center[0], z.center[1], 23.5, hStyle));
       });
       while (arenas.length < 12) arenas.push(new THREE.Vector4(99999, 99999, 1, 0));
+      while (hamlets.length < 8) hamlets.push(new THREE.Vector4(99999, 99999, 1, 0));
 
       const U = this.groundUniforms;
       U.uCtrlA = { value: this.worldCtrlA };
       U.uCtrlB = { value: this.worldCtrlB };
       U.uWorldHalf = { value: half };
       U.uArenas = { value: arenas.slice(0, 12) };
+      U.uHamlets = { value: hamlets.slice(0, 8) };
 
       this.groundMesh.geometry.dispose();
       const gg = new THREE.PlaneGeometry(2 * half + 400, 2 * half + 400, 1, 1);
@@ -266,8 +273,10 @@
             uniform sampler2D uTexPlaza; uniform sampler2D uTexCobble; uniform sampler2D uTexGrass;
             uniform sampler2D uTexCatacomb; uniform sampler2D uTexScifi; uniform sampler2D uCtrlA; uniform sampler2D uCtrlB;
             uniform vec4 uArenas[12];
+            uniform vec4 uHamlets[8];
             varying vec3 vGroundWorldPos;
-            float gN(vec2 p) { return sin(p.x * 0.37 + sin(p.y * 0.29)) * 0.5 + cos(p.y * 0.41 - sin(p.x * 0.23)) * 0.5; }`)
+            float gN(vec2 p) { return sin(p.x * 0.37 + sin(p.y * 0.29)) * 0.5 + cos(p.y * 0.41 - sin(p.x * 0.23)) * 0.5; }
+            float gHashW(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }`)
           .replace('#include <map_fragment>', `#include <map_fragment>
             vec2 gUv = vGroundWorldPos.xz;
             vec2 cUv = gUv / (2.0 * uWorldHalf) + 0.5;
@@ -285,18 +294,45 @@
             biome *= ca.rgb * 1.6 * (0.9 + macroN * 0.14) * (0.93 + microN * 0.12);
             float roadM = smoothstep(0.3, 0.75, ca.a + (microN - 0.5) * 0.25);
             vec3 col = mix(biome, sCobble, roadM);
-            // Ashenvale Bastion plaza (hand-built town core)
-            float dPlaza = length(gUv - vec2(0.0, 9.5));
-            float roadNS = smoothstep(3.8, 2.2, abs(gUv.x)) * smoothstep(-60.0, -44.0, gUv.y) * smoothstep(60.0, 40.0, gUv.y);
-            float roadEW = smoothstep(3.5, 2.0, abs(gUv.y - 9.5)) * smoothstep(-28.0, -21.0, gUv.x) * smoothstep(28.0, 21.0, gUv.x);
-            float plazaCore = smoothstep(13.2, 10.6, dPlaza);
-            float townRoad = clamp(plazaCore + roadNS + roadEW, 0.0, 1.0);
-            vec3 plazaCol = mix(sCobble, pow(texture2D(uTexPlaza, gUv * 0.36).rgb, vec3(1.03)) * vec3(0.98, 0.93, 0.86), smoothstep(12.2, 8.8, dPlaza));
-            float outerCurb = smoothstep(0.55, 0.08, abs(dPlaza - 11.4));
-            float innerCurb = smoothstep(0.36, 0.05, abs(dPlaza - 7.4));
+            // Ashenvale Bastion plaza & wings (hand-built town core)
+            float dPlaza = length(gUv - vec2(0.0, 12.5));
+            float dPlazaCenter = length(gUv - vec2(0.0, 9.5));
+            float coreSq = smoothstep(23.2, 19.8, dPlaza);
+            float northEsp = smoothstep(16.5, 13.0, abs(gUv.x)) * smoothstep(-6.5, -2.5, gUv.y) * smoothstep(14.0, 8.0, gUv.y);
+            float southBlvd = smoothstep(5.8, 3.6, abs(gUv.x)) * smoothstep(12.0, 16.0, gUv.y) * smoothstep(46.0, 34.0, gUv.y);
+            float sideWings = smoothstep(23.5, 20.5, abs(gUv.x)) * smoothstep(2.0, 5.5, gUv.y) * smoothstep(32.0, 27.5, gUv.y);
+            float townRoad = clamp(max(max(coreSq, northEsp), max(southBlvd, sideWings)), 0.0, 1.0);
+            vec3 texP = pow(max(vec3(1e-4), texture2D(uTexPlaza, gUv * 0.36).rgb), vec3(1.03)) * vec3(0.98, 0.93, 0.86);
+            vec3 plazaCol = mix(sCobble, texP, smoothstep(21.0, 11.0, dPlaza));
+            float outerCurb = smoothstep(0.55, 0.08, abs(dPlazaCenter - 12.6)) + smoothstep(0.5, 0.08, abs(dPlaza - 20.2)) * 0.75;
+            float innerCurb = smoothstep(0.36, 0.05, abs(dPlazaCenter - 7.4));
             plazaCol = mix(plazaCol, vec3(0.76, 0.72, 0.64), clamp(outerCurb * 0.65 + innerCurb * 0.55, 0.0, 0.75));
             float townW = smoothstep(70.0, 48.0, length(gUv));
             col = mix(col, mix(col, plazaCol * 0.84, smoothstep(0.26, 0.76, townRoad)), townW);
+            for (int hi = 0; hi < 8; hi++) {
+              vec4 hm = uHamlets[hi];
+              float dH = length(gUv - hm.xy);
+              float rH = hm.z;
+              float hMask = smoothstep(rH + 2.4, rH - 1.2, dH);
+              if (hMask > 0.001) {
+                vec3 hCol;
+                if (hm.w > 0.75) {
+                  vec2 aUv = gUv * 0.48;
+                  vec2 af = fract(aUv);
+                  float seam = smoothstep(0.0, 0.06, min(min(af.x, 1.0 - af.x), min(af.y, 1.0 - af.y)));
+                  vec3 slateA = mix(vec3(0.24, 0.28, 0.40), vec3(0.32, 0.38, 0.54), gHashW(floor(aUv)));
+                  hCol = slateA * mix(0.68, 1.0, seam);
+                  float hCurb = smoothstep(0.55, 0.08, abs(dH - (rH - 1.6))) + smoothstep(0.35, 0.05, abs(dH - 8.5)) * 0.65;
+                  hCol = mix(hCol, vec3(0.38, 0.68, 0.85), clamp(hCurb * 0.65, 0.0, 0.75));
+                } else {
+                  vec3 baseStone = hm.w > 0.25 ? (plazaCol * 0.84 * vec3(0.58, 0.56, 0.62)) : (plazaCol * 0.84);
+                  float hCurb = smoothstep(0.55, 0.08, abs(dH - (rH - 1.6))) + smoothstep(0.35, 0.05, abs(dH - 8.5)) * 0.6;
+                  vec3 curbTint = hm.w > 0.25 ? vec3(0.46, 0.44, 0.50) : vec3(0.76, 0.72, 0.64);
+                  hCol = mix(baseStone, curbTint, clamp(hCurb * 0.65, 0.0, 0.75));
+                }
+                col = mix(col, hCol, hMask);
+              }
+            }
             float scifiW = cb.b / wsum;
             float lava = smoothstep(0.08, 0.16, ca.r - ca.g) * smoothstep(0.32, 0.22, ca.g);
             diffuseColor.rgb *= col;`)
@@ -411,8 +447,9 @@
       });
       this.worldObstacles = (this.worldObstacles || []).filter(o => !(o.z < -36 && o.z > -62 && Math.abs(o.x) < 20));
       (this.flameGlowSprites || []).forEach((fg) => {
-        if (fg.sprite.position.z < -36 && fg.sprite.position.z > -62) {
-          fg.sprite.position.x += ox; fg.sprite.position.z += oz;
+        const obj = fg && (fg.sprite || fg.mesh);
+        if (obj && obj.position.z < -36 && obj.position.z > -62) {
+          obj.position.x += ox; obj.position.z += oz;
         }
       });
     },
@@ -432,17 +469,216 @@
       }, undefined, () => {});
     },
 
-    placeMMOProp(file, x, z, scale, yaw, obstacleR) {
+    placeMMOProp(file, x, z, scale, yaw, obstacleR, yOffset = 0) {
       this.mmoLoadProp(file, (tpl) => {
         const o = tpl.clone();
-        o.position.set(x, 0, z);
+        o.position.set(x, yOffset, z);
         o.scale.setScalar(scale);
         o.rotation.y = yaw;
-        o.visible = false;
+        if (obstacleR && obstacleR >= 1.8 && this.contactShadowGeo && this.contactShadowMat) {
+          const ao = new THREE.Mesh(this.contactShadowGeo, this.contactShadowMat);
+          const aoSize = (obstacleR * 2.4) / scale;
+          ao.scale.set(aoSize, 1, aoSize);
+          ao.position.y = (0.02 - yOffset) / scale;
+          o.add(ao);
+        }
+        const px = this.player ? this.player.pos.x : 0;
+        const pz = this.player ? this.player.pos.z : 0;
+        const dx = x - px, dz = z - pz;
+        o.visible = (dx * dx + dz * dz) <= 12100;
         this.scene.add(o);
         this.worldProps.push(o);
       });
       if (obstacleR) this.worldObstacles.push({ x, z, r: obstacleR });
+    },
+
+    buildZoneHamlet(z, glowTex, blueTex) {
+      const wg = this.worldGen;
+      const [cx, cz] = z.center;
+      const wpX = cx + 8, wpZ = cz + 6;
+      const hasQG = z.id !== 'meadows';
+      const qgX = cx - 3, qgZ = cz + 2;
+      const placed = [];
+
+      const fits = (x, zPos, obsR, minRoad, minBuildingGap = 1.9) => {
+        if (wg.roadDist(x, zPos) < minRoad) return false;
+        if (Math.hypot(x - wpX, zPos - wpZ) < obsR + 4.8) return false;
+        if (hasQG && Math.hypot(x - qgX, zPos - qgZ) < obsR + 3.6) return false;
+        if (wg.terrainHeight(x, zPos) < -1.2) return false;
+        for (let i = 0; i < placed.length; i++) {
+          if (Math.hypot(x - placed[i].x, zPos - placed[i].z) < placed[i].r + obsR + minBuildingGap) return false;
+        }
+        return true;
+      };
+
+      const pickSlot = (rMin, rMax, obsR, minRoad = 9.0, preferAng = null, targetDelta = 0) => {
+        const radii = rMin === rMax ? [rMin] : [rMin, (rMin + rMax) * 0.5, rMax];
+        for (let pass = 0; pass < 2; pass++) {
+          const roadReq = pass === 0 ? minRoad : Math.max(7.2, minRoad - 1.6);
+          const gapReq = pass === 0 ? 1.9 : 1.1;
+          let best = null, bestScore = -1e9;
+          for (let ri = 0; ri < radii.length; ri++) {
+            const rad = radii[ri];
+            for (let deg = 0; deg < 360; deg += 5) {
+              const a = deg * (Math.PI / 180);
+              const x = cx + Math.cos(a) * rad, zPos = cz + Math.sin(a) * rad;
+              if (!fits(x, zPos, obsR, roadReq, gapReq)) continue;
+              const rdL = wg.roadDist(cx + Math.cos(a - 0.26) * rad, cz + Math.sin(a - 0.26) * rad);
+              const rdR = wg.roadDist(cx + Math.cos(a + 0.26) * rad, cz + Math.sin(a + 0.26) * rad);
+              let score = Math.min(18, Math.min(rdL, rdR)) * 0.8 + Math.min(20, wg.roadDist(x, zPos)) * 0.5;
+              if (preferAng !== null) {
+                const da = Math.abs(Math.atan2(Math.sin(a - preferAng), Math.cos(a - preferAng)));
+                score -= Math.abs(da - targetDelta) * 8.0;
+              }
+              if (score > bestScore) { bestScore = score; best = { x, z: zPos, a, r: obsR }; }
+            }
+          }
+          if (best) return best;
+        }
+        return null;
+      };
+
+      const addStruct = (file, rMin, rMax, scale, obsR, preferAng = null, targetDelta = 0, yawExtra = 0) => {
+        const slot = pickSlot(rMin, rMax, obsR, 9.0, preferAng, targetDelta);
+        if (!slot) return null;
+        const yaw = Math.atan2(cx - slot.x, cz - slot.z) + yawExtra;
+        this.placeMMOProp(file, slot.x, slot.z, scale, yaw, obsR);
+        const rec = { file, x: slot.x, z: slot.z, r: obsR, a: slot.a };
+        placed.push(rec);
+        return rec;
+      };
+
+      const addAnchored = (anchor, inDist, sideDeg, file, scale, obsR, yawToCenter = true) => {
+        if (!anchor) return null;
+        const dirC = Math.atan2(cz - anchor.z, cx - anchor.x);
+        const tries = [sideDeg, -sideDeg, sideDeg * 1.6, -sideDeg * 1.6, 0];
+        for (let i = 0; i < tries.length; i++) {
+          const ang = dirC + (tries[i] * Math.PI / 180);
+          const x = anchor.x + Math.cos(ang) * inDist, zPos = anchor.z + Math.sin(ang) * inDist;
+          if (!fits(x, zPos, obsR, 7.4, 0.35)) continue;
+          const yaw = yawToCenter ? Math.atan2(cx - x, cz - zPos) : (dirC + Math.PI * 0.5);
+          this.placeMMOProp(file, x, zPos, scale, yaw, obsR);
+          const rec = { file, x, z: zPos, r: obsR, a: Math.atan2(zPos - cz, x - cx) };
+          placed.push(rec);
+          return rec;
+        }
+        return null;
+      };
+
+      const addBanner = (x, zPos, scale, yaw) => {
+        if (this.placeBannerStandard) this.placeBannerStandard(x, zPos, scale, yaw);
+        else this.placeMMOProp('prop_banner.glb', x, zPos, scale, yaw, 0, 2.35);
+      };
+      const addBrazier = (x, zPos, scale, tex, phase) => {
+        if (this.placeBrazierPost) this.placeBrazierPost(x, zPos, scale, tex, phase);
+        else { this.placeMMOProp('prop_torch.glb', x, zPos, scale * 1.2, 0, 0.35); this.addFlameGlowSprite(x, 2.2 * scale, zPos, 1.5 * scale, tex, phase); }
+      };
+
+      const isSciFi = z.id === 'breach';
+      const isCitadel = z.id === 'citadel';
+      const isInfernal = z.id === 'infernal';
+      const isCatacombs = z.id === 'catacombs';
+      const primaryTex = (isSciFi || isCitadel) ? blueTex : glowTex;
+
+      let h1 = null;
+      if (isSciFi) {
+        // Astral Breach Sci-Fi Compound
+        h1 = addStruct('bg_scifi_citadel_wall.glb', 16.5, 19.5, 1.18, 3.6);
+        addStruct('bg_scifi_citadel_wall.glb', 16.5, 19.5, 1.18, 3.6, h1 ? h1.a : 0, Math.PI * 0.52);
+        addStruct('bg_scifi_citadel_wall.glb', 16.5, 19.5, 1.18, 3.6, h1 ? h1.a : 0, -Math.PI * 0.52);
+        addStruct('prop_column_pipes.glb', 14.5, 17.0, 1.2, 1.1, h1 ? h1.a : 0, Math.PI * 0.26);
+        addStruct('prop_column_pipes.glb', 14.5, 17.0, 1.2, 1.1, h1 ? h1.a : 0, -Math.PI * 0.26);
+        addAnchored(h1, 4.4, 28, 'prop_access_point.glb', 1.25, 0.9);
+        addAnchored(h1, 4.5, -28, 'prop_access_point.glb', 1.25, 0.9);
+        addAnchored(h1, 4.0, 48, 'prop_crate.glb', 1.15, 0.6);
+        addAnchored(h1, 4.2, -48, 'bg_fence_iron.glb', 1.2, 0.7, false);
+        // Astral columns framing the Waypoint Shrine
+        for (let k = 0; k < 4; k++) {
+          const ca = (k * Math.PI * 0.5) + Math.PI * 0.25;
+          const ax = wpX + Math.cos(ca) * 3.4, az = wpZ + Math.sin(ca) * 3.4;
+          if (wg.roadDist(ax, az) >= 7.2) { this.placeMMOProp('prop_column_astra.glb', ax, az, 1.15, -ca, 0.7); placed.push({ file: 'prop_column_astra.glb', x: ax, z: az, r: 0.7, a: ca }); }
+        }
+      } else if (isCitadel) {
+        // Chrono Citadel Temporal Bastion
+        h1 = addStruct('bg_medieval_house.glb', 17.5, 20.5, 1.06, 4.5);
+        addStruct('bg_medieval_tower.glb', 16.5, 19.5, 1.16, 3.1, h1 ? h1.a : 0, Math.PI * 0.32);
+        addStruct('bg_scifi_citadel_wall.glb', 16.5, 19.5, 1.16, 3.5, h1 ? h1.a : 0, -Math.PI * 0.55);
+        addStruct('bg_scifi_citadel_wall.glb', 16.5, 19.5, 1.16, 3.5, h1 ? h1.a : 0, Math.PI * 0.85);
+        const s1 = addStruct('bg_market_stall.glb', 12.5, 15.0, 1.1, 1.9, h1 ? h1.a : 0, -Math.PI * 0.25);
+        addAnchored(h1, 5.2, 24, 'prop_access_point.glb', 1.2, 0.9);
+        addAnchored(s1 || h1, 2.8, 35, 'prop_crate.glb', 1.15, 0.6);
+        addAnchored(s1 || h1, 2.8, -35, 'prop_barrel.glb', 1.15, 0.55);
+        for (let k = 0; k < 4; k++) {
+          const ca = (k * Math.PI * 0.5) + Math.PI * 0.25;
+          const ax = wpX + Math.cos(ca) * 3.4, az = wpZ + Math.sin(ca) * 3.4;
+          if (wg.roadDist(ax, az) >= 7.2) { this.placeMMOProp('prop_column_astra.glb', ax, az, 1.15, -ca, 0.7); placed.push({ file: 'prop_column_astra.glb', x: ax, z: az, r: 0.7, a: ca }); }
+        }
+      } else if (isInfernal) {
+        // Infernal Rift Obsidian War Bastion
+        h1 = addStruct('bg_medieval_house.glb', 17.5, 20.5, 1.06, 4.5);
+        addStruct('bg_medieval_tower.glb', 16.5, 19.5, 1.15, 3.1, h1 ? h1.a : 0, Math.PI * 0.34);
+        addStruct('bg_scifi_citadel_wall.glb', 16.5, 19.5, 1.10, 3.4, h1 ? h1.a : 0, -Math.PI * 0.55);
+        addStruct('bg_dungeon_cage_arch.glb', 15.5, 18.5, 1.12, 2.5, h1 ? h1.a : 0, Math.PI * 0.85);
+        const s1 = addStruct('bg_market_stall.glb', 12.5, 15.0, 1.10, 1.9, h1 ? h1.a : 0, -Math.PI * 0.24);
+        addAnchored(h1, 5.4, 24, 'prop_anvil.glb', 1.4, 0.9);
+        addAnchored(h1, 5.4, -24, 'prop_weaponstand.glb', 1.3, 0.85);
+        addAnchored(s1 || h1, 3.0, 38, 'prop_cauldron.glb', 1.35, 0.9);
+        addAnchored(s1 || h1, 2.9, -38, 'bg_fence_iron.glb', 1.2, 0.7, false);
+        addAnchored(s1 || h1, 3.2, 62, 'prop_barrel.glb', 1.15, 0.55);
+        addAnchored(s1 || h1, 3.2, -62, 'prop_crate.glb', 1.15, 0.6);
+      } else {
+        // Medieval Frontier / Gothic Garrison Hamlets (meadows, whisperwood, catacombs, badlands, frostpeak)
+        h1 = addStruct('bg_medieval_house.glb', 17.5, 20.5, 1.12, 4.5);
+        const h2 = addStruct('bg_medieval_house.glb', 17.5, 21.0, 1.04, 4.4, h1 ? h1.a : 0, Math.PI * 0.68);
+        addStruct('bg_medieval_tower.glb', 16.5, 19.5, isCatacombs ? 1.15 : 1.08, 3.0, h1 ? h1.a : 0, Math.PI * 0.34);
+        if (isCatacombs) addStruct('bg_dungeon_cage_arch.glb', 15.5, 18.5, 1.15, 2.5, h1 ? h1.a : 0, -Math.PI * 0.58);
+        const s1 = addStruct('bg_market_stall.glb', 12.2, 15.0, 1.12, 1.9, h1 ? h1.a : 0, -Math.PI * 0.22);
+        const s2 = addStruct('bg_market_stall.glb', 12.2, 15.0, 1.06, 1.85, h2 ? h2.a : (h1 ? h1.a + 1.5 : 1.5), Math.PI * 0.24);
+        const anchorA = s1 || h1;
+        addAnchored(h1, 5.4, 22, 'prop_wagon.glb', 1.08, 1.55, false);
+        addAnchored(anchorA, 2.9, 32, 'prop_barrel.glb', 1.18, 0.55);
+        addAnchored(anchorA, 3.1, -32, 'prop_crate.glb', 1.18, 0.6);
+        addAnchored(h2 || h1, 5.2, -26, isCatacombs ? 'prop_weaponstand.glb' : 'prop_anvil.glb', 1.35, 0.9);
+        addAnchored(s2 || h2 || h1, 2.8, 40, isCatacombs ? 'prop_cauldron.glb' : 'prop_barrel.glb', 1.18, 0.6);
+        addAnchored(s2 || h2 || h1, 2.8, -40, 'prop_crate.glb', 1.15, 0.6);
+        const fenceFile = isCatacombs ? 'bg_fence_iron.glb' : 'bg_fence_wood.glb';
+        addAnchored(h1, 5.1, 52, fenceFile, 1.2, 0.7, false);
+        addAnchored(h1, 5.1, -52, fenceFile, 1.2, 0.7, false);
+      }
+
+      // 4 Grounded Braziers + 2 Full-Height Banner Standards framing Shrine & Courtyard
+      const dxW = cx - wpX, dzW = cz - wpZ, dLen = Math.hypot(dxW, dzW) || 1;
+      const fx = dxW / dLen, fz = dzW / dLen, px = -fz, pz = fx;
+      let brazierCount = 0;
+      const tryBrazier = (bx, bz) => {
+        if (brazierCount >= 4) return;
+        if (!fits(bx, bz, 0.5, 5.2, 0.45)) return;
+        addBrazier(bx, bz, 1.0, primaryTex, z.idx * 1.3 + brazierCount * 1.1);
+        placed.push({ file: '_brazier', x: bx, z: bz, r: 0.5, a: Math.atan2(bz - cz, bx - cx) });
+        brazierCount++;
+      };
+      tryBrazier(wpX + fx * 2.8 + px * 3.5, wpZ + fz * 2.8 + pz * 3.5);
+      tryBrazier(wpX + fx * 2.8 - px * 3.5, wpZ + fz * 2.8 - pz * 3.5);
+      for (let bi = 0; bi < 4 && brazierCount < 4; bi++) {
+        const slot = pickSlot(9.5, 13.5, 0.5, 6.0, (h1 ? h1.a : 0) + (bi - 1.5) * 0.65, 0);
+        if (slot) tryBrazier(slot.x, slot.z);
+      }
+      if (!isSciFi) {
+        let bannerCount = 0;
+        const tryBanner = (bx, bz, byaw) => {
+          if (bannerCount >= 2) return;
+          if (!fits(bx, bz, 0.45, 5.2, 0.45)) return;
+          addBanner(bx, bz, 1.15, byaw);
+          placed.push({ file: '_banner', x: bx, z: bz, r: 0.45, a: Math.atan2(bz - cz, bx - cx) });
+          bannerCount++;
+        };
+        tryBanner(wpX + fx * 1.4 + px * 4.2, wpZ + fz * 1.4 + pz * 4.2, Math.atan2(px, pz));
+        tryBanner(wpX + fx * 1.4 - px * 4.2, wpZ + fz * 1.4 - pz * 4.2, Math.atan2(-px, -pz));
+        for (let bni = 0; bni < 3 && bannerCount < 2; bni++) {
+          const slot = pickSlot(10.0, 14.5, 0.45, 6.2, (h1 ? h1.a : 0) + (bni === 0 ? 0.32 : -0.32), 0);
+          if (slot) tryBanner(slot.x, slot.z, Math.atan2(cx - slot.x, cz - slot.z));
+        }
+      }
     },
 
     buildOutpostsAndArenas() {
@@ -451,35 +687,20 @@
       const blueTex = this.createGlowSpriteTex('#9ef0ff', 'rgba(56,232,255,0.5)');
       this.waypoints = [{ id: 'town', name: 'Ashenvale Bastion', zone: 'meadows', x: 0, z: 4, isTown: true }];
       wg.zones.forEach((z) => {
+        this.buildZoneHamlet(z, glowTex, blueTex);
         if (z.id !== 'meadows') {
-          const [cx, cz] = z.outpost;
-          // Outpost: watchtower, palisade, banners, torches, stall, campfire
-          this.placeMMOProp('bg_medieval_tower.glb', cx - 14, cz - 10, 1.2, 0.3, 2.6);
-          this.placeMMOProp('bg_market_stall.glb', cx + 12, cz - 6, 1.15, -0.7, 2.0);
-          this.placeMMOProp('prop_banner.glb', cx - 4, cz - 4, 1.2, 0, 0);
-          this.placeMMOProp('prop_banner.glb', cx + 4, cz - 4, 1.2, 0, 0);
-          this.placeMMOProp('prop_torch.glb', cx - 6, cz + 6, 1.3, 0, 0.3);
-          this.placeMMOProp('prop_torch.glb', cx + 6, cz + 6, 1.3, 0, 0.3);
-          this.placeMMOProp('prop_wagon.glb', cx - 10, cz + 4, 1.1, 0.8, 1.6);
-          this.placeMMOProp('prop_barrel.glb', cx + 9, cz + 3, 1.2, 0, 0.5);
-          this.placeMMOProp('prop_crate.glb', cx + 10, cz + 4.5, 1.2, 0.4, 0.5);
-          this.addFlameGlowSprite(cx - 6, 2.3, cz + 6, 1.8, glowTex, 0.4);
-          this.addFlameGlowSprite(cx + 6, 2.3, cz + 6, 1.8, glowTex, 1.7);
           this.waypoints.push({ id: 'wp_' + z.id, name: z.name, zone: z.id, x: z.waypoint[0], z: z.waypoint[1] });
         } else {
           this.waypoints.push({ id: 'wp_meadows', name: 'Meadow Watch', zone: 'meadows', x: z.center[0] + 8, z: z.center[1] + 6 });
-          this.placeMMOProp('prop_torch.glb', z.center[0] + 2, z.center[1], 1.3, 0, 0.3);
-          this.placeMMOProp('prop_banner.glb', z.center[0] + 14, z.center[1] + 2, 1.2, 0, 0);
-          this.addFlameGlowSprite(z.center[0] + 2, 2.3, z.center[1], 1.8, glowTex, 0.9);
         }
-        // Boss arena: ring of ruined pillars + braziers
+        // Boss arena: ring of ruined pillars + grounded braziers
         const [bx, bz] = z.bossPos;
         for (let k = 0; k < 10; k++) {
           const a = (k / 10) * Math.PI * 2;
           const px = bx + Math.cos(a) * 25, pz = bz + Math.sin(a) * 25;
           if (k % 2 === 0) {
-            this.placeMMOProp('prop_torch.glb', px, pz, 1.6, 0, 0.35);
-            this.addFlameGlowSprite(px, 2.8, pz, 2.2, glowTex, k);
+            if (this.placeBrazierPost) this.placeBrazierPost(px, pz, 1.25, glowTex, k);
+            else { this.placeMMOProp('prop_torch.glb', px, pz, 1.6, 0, 0.35); this.addFlameGlowSprite(px, 2.8, pz, 2.2, glowTex, k); }
           } else {
             this.placeMMOProp('prop_column_astra.glb', px, pz, 1.2, a, 0.9);
           }
@@ -587,6 +808,17 @@
     // =========================================================================
     updateMMOWorld(dt) {
       if (!this.worldGen) return;
+      if (this._qaWp && !this._qaWpDone && this.isInWorld && this.player && this.player.pos) {
+        const z = this.worldGen.zoneById[this._qaWp];
+        this._qaWpDone = true;
+        if (z) {
+          this.player.pos.set(z.center[0] + 3, 0, z.center[1] + 9);
+          if (this.player.vel) this.player.vel.set(0, 0, 0);
+          this.frameCount = 14;
+          if (this.updatePropStreaming) this.updatePropStreaming(true);
+          if (this.updateTerrainGround) this.updateTerrainGround(true);
+        }
+      }
       this.updatePropStreaming(false);
       this.updateZoneTracking(dt);
       const now = performance.now();

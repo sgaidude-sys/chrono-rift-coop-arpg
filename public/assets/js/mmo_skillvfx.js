@@ -847,13 +847,17 @@
           this.vfxArc(_v.set(ent.pos.x, (ent.pos.y || 0) + 1.05, ent.pos.z), ent.yaw, 2.8, C.main, C.core, { arc: 1.9, dur: 0.24, r0: 0.62 });
           this.vfxFlash(muzzle.clone(), 2.2, C.main, C.core, 0.18);
           this.vfxSparks(muzzle.clone(), 18, { dir: fwd.clone(), cone: 0.35, cols: [C.main, C.elem, C.core], speed: [8, 17], life: [0.16, 0.35], grav: 4, width: 0.045 });
+          if (this.vfxGroundRing) this.vfxGroundRing(ent.pos, 0.35, 2.6, C.main, C.core, 0.26);
           this.vfxLight(ent.pos, 7, C.main, 0.9, 0.28);
         }
       } else if (cls === 'arcanist') {
         const muzzle = _v.set(ent.pos.x + fwd.x * 0.85, (ent.pos.y || 0) + 1.15, ent.pos.z + fwd.z * 0.85);
-        this.vfxFlash(muzzle, isFinisher ? 2.1 : 1.45, C.main, C.core, 0.18);
-        this.vfxSparks(muzzle.clone(), isFinisher ? 16 : 6, { dir: fwd.clone(), cone: 0.25, cols: [C.main, C.elem, C.core], speed: [4, 10], life: [0.18, 0.42], grav: 2, width: 0.04 });
-        if (isFinisher) this.vfxRune(ent.pos, 2.2, C.main, C.core, 0.55);
+        this.vfxFlash(muzzle, isFinisher ? 2.4 : 1.55, C.main, C.core, 0.18);
+        this.vfxSparks(muzzle.clone(), isFinisher ? 18 : 8, { dir: fwd.clone(), cone: 0.25, cols: [C.main, C.elem, C.core], speed: [4, 11], life: [0.18, 0.42], grav: 2, width: 0.042 });
+        if (isFinisher) {
+          this.vfxRune(ent.pos, 2.4, C.main, C.core, 0.55);
+          if (this.vfxGroundRing) this.vfxGroundRing(ent.pos, 0.3, 2.5, C.elem, C.core, 0.28);
+        }
       } else if (cls === 'berserker') {
         const spot = _v.set(ent.pos.x + fwd.x * 1.9, (ent.pos.y || 0) + 0.9, ent.pos.z + fwd.z * 1.9);
         this.vfxSparks(spot, 14, { dir: fwd.clone(), cone: 0.1, cols: [0xff3b5c, 0xffaa33, 0xffffff], speed: [6, 15], life: [0.2, 0.44], grav: 9, width: 0.05 });
@@ -903,15 +907,25 @@
       } else if (cls === 'ranger') {
         if (slot === 2) {
           this.fxChargedBurst(ent, fwd, C, local, { cone: 0.9 });
-          this.vfxArc(_v.set(ent.pos.x, 1.05, ent.pos.z), ent.yaw, 3.4, C.elem, C.core, { arc: 2.4, dur: 0.26, r0: 0.5 });
+          this.vfxArc(_v.set(ent.pos.x, 1.05, ent.pos.z), ent.yaw, 3.6, C.elem, C.core, { arc: 2.5, dur: 0.26, r0: 0.5 });
+          this.vfxArc(_v.set(ent.pos.x, 1.25, ent.pos.z), ent.yaw, 3.1, 0x38e8ff, C.core, { tilt: 0.28, dir: -1, arc: 2.1, dur: 0.22, r0: 0.55 });
+          this.vfxFlash(_v.set(ent.pos.x + fwd.x * 1.1, 1.15, ent.pos.z + fwd.z * 1.1), 2.8, 0x38e8ff, 0xffffff, 0.2);
+          this.vfxSparks(_v.set(ent.pos.x + fwd.x * 0.9, 1.15, ent.pos.z + fwd.z * 0.9), 26, { dir: fwd.clone(), cone: 0.52, cols: [0x38e8ff, 0xffffff, C.main], speed: [12, 24], life: [0.18, 0.4], grav: 4, width: 0.045 });
         } else if (slot === 3) {
           this.fxDashSlash(ent, from, ent.leapEnd ? ent.leapEnd.clone() : ent.pos.clone(), C, local, { evade: true });
           this.vfxShock(_v.set(from.x, 0, from.z), 2.8, 0.7, C.main, C.core, { dur: 0.28 });
+          if (this.vfxGroundRing) this.vfxGroundRing(from, 0.4, 3.2, 0x2ee68a, 0xffffff, 0.34);
+          this.vfxSparks(_v.set(from.x, 0.6, from.z), 20, { cols: [0x2ee68a, 0x38e8ff, 0xffffff], speed: [2, 6], life: [0.35, 0.75], grav: -3.5, width: 0.055, jitter: 0.5 });
         } else if (slot === 4) {
           this.fxChargedBurst(ent, new THREE.Vector3(fwd.x * 0.35, 1, fwd.z * 0.35).normalize(), C, local, { target: aim, targetR: 5.2, cone: 0.9 });
-          // the volley's three waves land with emerald-cyan sky beams and shock impacts
+          // the volley's three waves land with emerald-cyan sky shafts and shock impacts
           [0.14, 0.43, 0.72].forEach((d, i) => this.vfxLater(d, () => {
             this.fxGroundSlam(aim, C, 0.8, local && i === 2, { pillars: 4, camera: i === 2 });
+            if (this.vfxGroundRing) this.vfxGroundRing(aim, 0.5, 5.2, C.main, C.core, 0.32);
+            for (let s = 0; s < 3; s++) {
+              const a = s * 2.094 + i * 0.8;
+              this.vfxPillar(_v.set(aim.x + Math.cos(a) * 1.9, 0, aim.z + Math.sin(a) * 1.9), 8.5, 0.16, C.elem, C.core, s * 0.03);
+            }
             this.vfxFlash(_v.set(aim.x, 0.9, aim.z), 3.6, C.elem, C.core, 0.24);
           }));
         }
@@ -919,17 +933,23 @@
         if (slot === 2) {
           this.fxChargedBurst(ent, fwd, C, local, { target: aim, targetR: 5.0 });
           this.vfxLater(0.50, () => {
-            this.vfxFlash(_v.set(aim.x, 1.2, aim.z), 4.4, C.main, C.core, 0.28);
-            this.vfxShock(_v.set(aim.x, 0, aim.z), 5.2, 1.9, C.main, C.elem, { dur: 0.42 });
+            this.vfxFlash(_v.set(aim.x, 1.2, aim.z), 4.6, C.main, C.core, 0.28);
+            this.vfxShock(_v.set(aim.x, 0, aim.z), 5.4, 2.0, C.main, C.elem, { dur: 0.42 });
+            this.vfxShock(_v.set(aim.x, 0, aim.z), 0.8, 2.2, 0x38e8ff, 0xffffff, { r0: 5.4, dur: 0.36 });
             this.vfxLight(aim, 12, C.main, 1.7, 0.45);
             if (this.spawnLightningArc) {
-              this.spawnLightningArc(aim, _v.set(aim.x + 2.8, 1.6, aim.z + 2.2), 0xb266ff, { width: 0.14 });
-              this.spawnLightningArc(aim, _v.set(aim.x - 2.6, 1.8, aim.z - 2.4), 0x38e8ff, { width: 0.14 });
+              this.spawnLightningArc(aim, _v.set(aim.x + 2.8, 1.6, aim.z + 2.2), 0xb266ff, { width: 0.15 });
+              this.spawnLightningArc(aim, _v.set(aim.x - 2.6, 1.8, aim.z - 2.4), 0x38e8ff, { width: 0.15 });
+              this.spawnLightningArc(aim, _v.set(aim.x + 0.4, 3.2, aim.z - 2.8), 0xffffff, { width: 0.12 });
             }
           });
         } else if (slot === 3) {
           this.fxDashSlash(ent, from, ent.pos.clone(), C, local);
-          if (this.spawnLightningArc) this.spawnLightningArc(from, ent.pos, 0x38e8ff, { width: 0.16, dur: 0.3 });
+          if (this.spawnLightningArc) {
+            this.spawnLightningArc(from, ent.pos, 0x38e8ff, { width: 0.16, dur: 0.32 });
+            this.spawnLightningArc(from, ent.pos, 0xb266ff, { width: 0.12, dur: 0.28 });
+          }
+          this.vfxRune(ent.pos, 3.2, 0x38e8ff, 0xffffff, 0.7);
           this.vfxFlash(_v.set(ent.pos.x, 1.15, ent.pos.z), 3.2, 0x38e8ff, 0xffffff, 0.24);
         } else if (slot === 4) this.fxGroundSlam(ent.pos, C, 1.6, local, { pillars: 9, fov: 4 });
       } else if (cls === 'berserker') {

@@ -95,13 +95,13 @@
 
       vec3 V = normalize(uCamPos - vW);
       float ndv = clamp(dot(N, V), 0.0, 1.0);
-      float fres = 0.04 + 0.96 * pow(1.0 - ndv, 4.0);   // Fresnel
+      float fres = 0.04 + 0.96 * pow(max(1e-4, 1.0 - ndv), 4.0);   // Fresnel
 
       // ---- reflection: the same gradient the sky dome uses ----
       vec3 R = reflect(-V, N);
       float ry = max(R.y, 0.0);
-      vec3 skyC = mix(uHorizonColor, uZenithColor, pow(smoothstep(-0.03, 0.42, ry), 0.5));
-      float sd = max(dot(R, uKeyDir), 0.0);
+      vec3 skyC = mix(uHorizonColor, uZenithColor, pow(max(1e-4, smoothstep(-0.03, 0.42, ry)), 0.5));
+      float sd = max(dot(R, uKeyDir), 1e-4);
       skyC += uKeyCol * (pow(sd, 24.0) * 0.12 + pow(sd, 6.0) * 0.04);  // warm halo around the sun
       // stylised (banded) sun / moon glint -> HDR, picked up by the bloom pass
       float glint = smoothstep(0.9955, 0.9975, sd) * 5.0 + smoothstep(0.975, 0.99, sd) * 0.6;
@@ -116,10 +116,11 @@
       vec3 light = uKeyCol * (0.35 + 0.25 * ndl) + uAmbCol;
       vec3 col = bodyC * (light * 0.72 + 0.05);
       // caustic shimmer in the shallows
-      float caus = smoothstep(0.62, 0.95, wn(p * 1.3 + g * 9.0 + uTime * 0.25)) * (1.0 - dk);
-      col += uKeyCol * caus * 0.10;
+      float caus = smoothstep(0.58, 0.95, wn(p * 1.3 + g * 9.0 + uTime * 0.25)) * (1.0 - dk);
+      col += uKeyCol * caus * 0.18;
       col = mix(col, skyC, fres * 0.75);
       col += uKeyCol * glint;
+      col = min(col, vec3(3.2));
 
       // ---- shoreline foam from (waterLevel - terrain height): no depth buffer ----
       float n = wn(p * 0.45 + vec2(uTime * 0.12, -uTime * 0.09));
