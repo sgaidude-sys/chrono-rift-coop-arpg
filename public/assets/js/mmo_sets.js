@@ -1,13 +1,20 @@
 /* =============================================================================
  * Chrono-Rift — armor sets & the level reward track (reasons to play 30+ minutes and come back)
  *
- *  • ZONE ARMOR SETS: every zone has its own 5-piece set (head, chest, hands, legs, feet).
- *    Pieces drop from that zone's elites (12%), bosses (45%) and world bosses (always); the first
- *    elite of a zone always drops one, and 8 elite/boss kills without a piece guarantee the next.
- *    A missing piece is preferred, so a set fills up. Bonuses: 2 pieces = themed stats,
- *    4 pieces = a set burst (every 8th hit blasts everything around the hero), 5 pieces = +10%
- *    power and max HP and an aura. Set pieces take the set's colour on the hero.
- *    Collection per hero in mmoState.setLog { setId: [slots found] } and mmoState.setPity.
+ *  • ZONE ARMOR SETS (a wardrobe, not gear): every zone has its own 5-piece set (head, chest, hands,
+ *    legs, feet). Pieces drop from that zone's elites (12%), bosses (45%) and world bosses (always);
+ *    the first elite of a zone always drops one, and 8 elite/boss kills without a piece guarantee
+ *    the next. A piece goes straight into the hero's set collection: it never takes a bag slot and
+ *    never replaces equipped gear. The hero WEARS ONE SET at a time (Journey > Sets): its collected
+ *    pieces give the bonuses (2 = themed stats, 4 = a set burst every 8th hit, 5 = +10% power and
+ *    max HP and an aura) and colour the matching armor on the hero (can be hidden).
+ *    Collection per hero in mmoState.setLog { setId: [slots found] }, mmoState.setPity,
+ *    mmoState.setActive (the worn set) and mmoState.setLook (false = no set colours).
+ *  • ZONE CLIMATES: six zones have a climate (miasma, heat, cold, void, brimstone, time distortion).
+ *    Away from rest a climate meter fills and weakens the hero; resting (standing still out of
+ *    combat) or leaving the zone lowers it. COLLECTING the previous zone's set protects: 2 pieces
+ *    halve the climate, 4 make the hero immune (the pieces don't have to be worn). A tonic, bought
+ *    from the meter, gives 3 minutes of immunity for gold, so nobody is hard stuck.
  *  • LEVEL REWARD TRACK: every level up gives something (gold + a potion), milestones give gear,
  *    free Rift pulls, trails, auras and titles. The next reward is always shown (XP bar on
  *    desktop, the HUD pill on phones). Heroes above level 2 when this arrived get the
@@ -38,6 +45,20 @@
   ];
   const SET = {}; SETS.forEach((s) => { SET[s.id] = s; s.hex = '#' + s.col.toString(16).padStart(6, '0'); });
   const setOfZone = (zid) => SETS.find((s) => s.zone === zid);
+
+  // zone -> climate; `set` is the set (from the zone before) whose collected pieces protect against it
+  const CLIMATES = {
+    catacombs: { id: 'miasma', name: 'Choking Miasma', icon: '☠️', set: 'thorn', col: '#9be36b', hurt: 'drains your health (never below half)' },
+    badlands: { id: 'heat', name: 'Scorching Heat', icon: '🔥', set: 'bone', col: '#ff9a3d', hurt: 'drains your stamina' },
+    frostpeak: { id: 'cold', name: 'Biting Cold', icon: '❄️', set: 'ember', col: '#8fe3ff', hurt: 'slows you and weakens your attacks' },
+    breach: { id: 'void', name: 'Void Pull', icon: '🌀', set: 'frost', col: '#b07bff', hurt: 'drains your health (never below a quarter)' },
+    infernal: { id: 'brim', name: 'Brimstone', icon: '🌋', set: 'star', col: '#ff5a3d', hurt: 'burns your health and you take more damage' },
+    citadel: { id: 'time', name: 'Time Distortion', icon: '⏳', set: 'hell', col: '#4fffd6', hurt: 'makes your skill cooldowns run slower' }
+  };
+  const setZoneName = (g, set) => (g.worldGen && g.worldGen.zoneById && g.worldGen.zoneById[set.zone] ? g.worldGen.zoneById[set.zone].name : set.zone);
+  const climateGuardedBy = (setId) => Object.keys(CLIMATES).find((z) => CLIMATES[z].set === setId);
+  const CLIMATE_FILL = 1 / 75;      // an unprotected hero's meter fills in 75 s
+  const TONIC_TIME = 180;           // seconds of immunity per tonic
   const affixLabel = (k, v) => { const a = M.AFFIXES.find((x) => x.id === k); return a ? a.label(v) : `+${v} ${k}`; };
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -121,6 +142,32 @@
   body.cr-prologue #cr-trk-pill, body.cr-lyra-call #cr-trk-pill, body.cr-acct-on #cr-trk-pill, body.cr-title-on #cr-trk-pill, body.hs-open #cr-trk-pill, body.epic-cine #cr-trk-pill, body.menu-open #cr-trk-pill { display: none !important; }
   .cr-set-trk { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(243,200,107,.18); font: 600 11px/1.4 'Plus Jakarta Sans', Inter, sans-serif; color: #e9e4d8; pointer-events: auto; cursor: pointer; }
   .cr-set-trk b { color: #ffd56b; }
+  #cr-journey .set.worn { border-color: currentColor; box-shadow: inset 0 0 0 1px rgba(255,255,255,.05), 0 0 14px rgba(0,0,0,.4); }
+  #cr-journey .set .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  #cr-journey .set .wear { font: 800 10.5px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .06em; padding: 4px 9px; border-radius: 2px; cursor: pointer;
+    color: #F5F2EB; background: rgba(28,33,46,.9); border: 1px solid rgba(154,164,184,.35); }
+  #cr-journey .set .wear.on { color: #1a1406; background: var(--sc); border-color: var(--sc); cursor: default; opacity: 1; }
+  #cr-journey .set .wear:disabled:not(.on) { opacity: .4; cursor: default; }
+  #cr-journey .set .cl { font-size: 10.5px; line-height: 1.4; margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,.08); color: #a9a3b8; }
+  #cr-journey .set .cl b { color: #F5F2EB; }
+  #cr-journey .look { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: #cbbf9f; cursor: pointer; margin-left: 8px; }
+  #cr-climate { position: fixed; z-index: 15; left: 50%; transform: translateX(-50%); top: calc(150px + env(safe-area-inset-top)); display: none; align-items: center; gap: 8px;
+    padding: 5px 10px; border-radius: 2px; background: rgba(11,14,22,.9); border: 1px solid rgba(154,164,184,.24); border-left: 2px solid var(--cc, #8fe3ff);
+    font: 600 11px/1.2 'Plus Jakarta Sans', Inter, sans-serif; color: #F5F2EB; box-shadow: 0 3px 12px rgba(0,0,0,.5); pointer-events: auto; user-select: none; -webkit-user-select: none; }
+  #cr-climate.on { display: flex; }
+  #cr-climate .ic { font-size: 16px; }
+  #cr-climate .bar { width: 90px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.1); overflow: hidden; }
+  #cr-climate .bar i { display: block; height: 100%; width: 0; background: var(--cc, #8fe3ff); transition: width .3s linear; }
+  #cr-climate .sm { display: block; font-size: 9.5px; color: #a9a3b8; font-weight: 600; }
+  #cr-climate.bad .bar i { box-shadow: 0 0 8px var(--cc); }
+  #cr-climate button { font: 800 10px 'Plus Jakarta Sans', Inter, sans-serif; padding: 4px 7px; border-radius: 2px; cursor: pointer; color: #1a1406; background: #ffd56b; border: 0; white-space: nowrap; }
+  #cr-climate button[disabled] { opacity: .45; cursor: default; }
+  body.cr-prologue #cr-climate, body.cr-acct-on #cr-climate, body.cr-title-on #cr-climate, body.hs-open #cr-climate, body.epic-cine #cr-climate, body.menu-open #cr-climate { display: none !important; }
+  /* phones: the top is full (minimap, quests, banners): sit just above the thumb controls */
+  body.touch-ui #cr-climate { top: auto; bottom: calc(232px + env(safe-area-inset-bottom)); font-size: 10px; gap: 6px; padding: 4px 8px; max-width: calc(100vw - 16px); }
+  body.touch-ui #cr-climate .sm { display: none; }
+  @media (orientation: landscape) { body.touch-ui #cr-climate { bottom: calc(22px + env(safe-area-inset-bottom)); } }
+  body.touch-ui #cr-climate .bar { width: 60px; }
   .cr-set-tip { margin-top: 6px; padding-top: 5px; border-top: 1px solid rgba(255,255,255,.12); font-size: 11px; line-height: 1.45; }
   `;
 
@@ -134,8 +181,15 @@
       if (e.target === j) { g.closeJourney(); return; }
       const t = e.target.closest('[data-tab]'); if (t) { g._jTab = t.dataset.tab; g.renderJourney(); return; }
       if (e.target.closest('[data-a="x"]')) g.closeJourney();
+      const w = e.target.closest('[data-wear]'); if (w && !w.disabled) { g.wearSet(w.dataset.wear); return; }
+      if (e.target.closest('[data-a="look"]')) { const S = g.mmoState; if (S) { S.setLook = S.setLook === false; g.wearSet(S.setActive); } }
     });
     document.body.appendChild(j);
+    const cl = document.createElement('div'); cl.id = 'cr-climate';
+    cl.innerHTML = '<span class="ic"></span><span><span class="nm"></span><span class="sm"></span></span><span class="bar"><i></i></span><button type="button" data-a="tonic"></button>';
+    ['pointerdown', 'touchstart', 'mousedown'].forEach((ev) => cl.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }));
+    cl.addEventListener('click', (e) => { if (e.target.closest('[data-a="tonic"]')) g.buyClimateTonic(); else g.openJourney('sets'); });
+    document.body.appendChild(cl);
     const pill = document.createElement('div'); pill.id = 'cr-trk-pill';
     pill.innerHTML = '<span class="ic">🎁</span><span><span class="tx"></span><span class="sm"></span></span>';
     ['pointerdown', 'touchstart', 'mousedown'].forEach((ev) => pill.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }));
@@ -159,16 +213,56 @@
   const _v = (typeof THREE !== 'undefined') ? new THREE.Vector3() : null;
   const orig = {};
   ['recalcPlayerStats', 'rollMobLoot', 'pickupItem', 'itemTooltipHtml', 'equipItem', 'unequipItem', 'applyDamageToMonster', 'gainXP', 'armorScan',
-    'updateMMOWorld', 'updateStoryTrackerUI', 'renderInventoryModal', 'updateHUDAndMinimap'].forEach((k) => { orig[k] = GP[k]; });
+    'updateMMOWorld', 'updateStoryTrackerUI', 'renderInventoryModal', 'updateHUDAndMinimap', 'getMoveSpeedMult', 'damagePlayer'].forEach((k) => { orig[k] = GP[k]; });
 
   Object.assign(GP, {
     // ---------------------------------------------------------------------------------------------
     // sets: counting, bonuses
     // ---------------------------------------------------------------------------------------------
+    // the bonuses come from the WORN set's collected pieces (equipped gear has nothing to do with it)
     setCounts() {
-      const eq = (this.mmoState && this.mmoState.equip) || {}, n = {};
-      SLOTS.forEach((s) => { const it = eq[s]; if (it && it.set && SET[it.set]) n[it.set] = (n[it.set] || 0) + 1; });
+      const S = this.mmoState, n = {};
+      if (!S) return n;
+      this.setWardrobeInit();
+      const id = S.setActive;
+      if (id && SET[id]) n[id] = ((S.setLog || {})[id] || []).length;
       return n;
+    },
+
+    // once per save: pieces picked up as gear before the wardrobe count as collected, and the
+    // fullest set is worn
+    setWardrobeInit() {
+      const S = this.mmoState;
+      if (!S || S.setWardrobe) return;
+      S.setWardrobe = 1;
+      S.setLog = S.setLog || {};
+      const add = (it) => { if (it && it.set && SET[it.set] && SLOTS.includes(it.slot)) { const l = S.setLog[it.set] || (S.setLog[it.set] = []); if (!l.includes(it.slot)) l.push(it.slot); } };
+      Object.values(S.equip || {}).forEach(add);
+      (S.inventory || []).forEach(add);
+      if (!S.setActive) {
+        let best = null; SETS.forEach((set) => { const k = (S.setLog[set.id] || []).length; if (k && (!best || k > (S.setLog[best] || []).length)) best = set.id; });
+        S.setActive = best;
+      }
+    },
+
+    wearSet(id) {
+      const S = this.mmoState; if (!S || (id && !SET[id])) return;
+      S.setActive = id || null;
+      this.recalcPlayerStats(false);
+      this._armorSetKey = null;
+      if (this.player) { if (this.player._armor) this.player._armor.key = ''; }
+      this.saveMMOState();
+      if (id && this.showLootToast) this.showLootToast(`◆ Wearing the ${SET[id].name} set`);
+      this.renderJourney();
+    },
+
+    // how well the collection guards against a zone's climate: 0, 0.5 or 1 (a tonic is always 1)
+    climateProtection(zid) {
+      const C = CLIMATES[zid]; if (!C) return 1;
+      const S = this.mmoState || {};
+      if ((S.tonicUntil || 0) > Date.now()) return 1;
+      const k = ((S.setLog || {})[C.set] || []).length;
+      return k >= 4 ? 1 : k >= 2 ? 0.5 : 0;
     },
 
     recalcPlayerStats(fullHeal) {
@@ -198,15 +292,6 @@
     // ---------------------------------------------------------------------------------------------
     // drops
     // ---------------------------------------------------------------------------------------------
-    makeSetPiece(set, L, slot) {
-      const p = this.player;
-      const it = this.generateItem({ ilvl: Math.max(set.lv[0], Math.min(set.lv[1] + 1, L)), rarity: 'epic', slot, cls: p.classId });
-      it.set = set.id;
-      it.name = `${set.name} ${it.baseName}`;
-      it.value = Math.round((it.value || 50) * 1.5);
-      return it;
-    },
-
     rollMobLoot(mob) {
       const r = orig.rollMobLoot.apply(this, arguments);
       try {
@@ -225,32 +310,58 @@
           if (!log.length || S.setPity[set.id] >= 8) drop = true;           // first elite of a zone / bad-luck protection
         }
         if (!drop) return r;
-        S.setPity[set.id] = 0;
         const missing = SLOTS.filter((s) => !log.includes(s));
-        const slot = missing.length && Math.random() < 0.8 ? missing[Math.floor(Math.random() * missing.length)] : SLOTS[Math.floor(Math.random() * 5)];
-        const it = this.makeSetPiece(set, mob.level || p.level || 1, slot);
-        this.spawnItemDrop(mob.pos, it, 0, null);
+        if (!missing.length) return r;                                      // set complete: nothing more to find
+        S.setPity[set.id] = 0;
+        const slot = missing[Math.floor(Math.random() * missing.length)];
         if (this.vfxPillar) this.vfxPillar(mob.pos.clone(), 9, 1.0, set.col, 0xffffff, 0);
+        this.collectSetPiece(set, slot);
       } catch (e) { /* loot is best effort */ }
       return r;
     },
 
+    // a set piece goes into the collection (no bag slot); the first set found is worn straight away
+    collectSetPiece(set, slot) {
+      const S = this.mmoState; if (!S || !set || !SLOTS.includes(slot)) return;
+      this.setWardrobeInit();
+      S.setLog = S.setLog || {};
+      const log = S.setLog[set.id] || (S.setLog[set.id] = []);
+      if (log.includes(slot)) return;
+      log.push(slot);
+      if (!S.setActive) S.setActive = set.id;
+      if (S.setActive === set.id) { this.recalcPlayerStats(false); if (this.player && this.player._armor) this.player._armor.key = ''; }
+      this.saveMMOState();
+      if (window.CR_ENG) CR_ENG.bits |= 128;
+      if (this.spawnFloatingText && this.player) this.spawnFloatingText(this.player.pos, `◆ ${set.name} ${slot}`, set.hex, 17);
+      this.setPieceCard(set, slot, `${set.name} ${slot[0].toUpperCase() + slot.slice(1)}`);
+    },
+
+    setPieceCard(set, slot, title) {
+      const log = ((this.mmoState && this.mmoState.setLog) || {})[set.id] || [];
+      const zg = climateGuardedBy(set.id), C = zg && CLIMATES[zg];
+      const zn = zg && this.worldGen && this.worldGen.zoneById && this.worldGen.zoneById[zg] ? this.worldGen.zoneById[zg].name : zg;
+      const guard = C ? (log.length >= 4 ? `<br>${C.icon} You are now immune to ${C.name} (${esc(zn)}).` : log.length >= 2 ? `<br>${C.icon} ${C.name} (${esc(zn)}) is halved. 4 pieces: immune.` : `<br>${C.icon} 2 pieces halve ${C.name} in ${esc(zn)}.`) : '';
+      const worn = this.mmoState && this.mmoState.setActive === set.id;
+      this._cardTab = 'sets';
+      const done = log.length >= 5;
+      card(this, `<div class="k">${done ? 'SET COMPLETE!' : 'SET PIECE COLLECTED'}</div><div class="big">${SLOT_ICON[slot] || '🛡️'}</div>
+        <div class="h" style="color:${set.hex}">${esc(title)}</div><div class="s">${esc(set.name)} collection: <b>${log.length}/5</b>${worn ? '' : ' · wear it in the Journey'}${guard}</div>
+        <div class="nx">${done ? 'Full set: +10% power and max HP and an aura while worn.' : log.length < 2 ? '2 pieces: ' + Object.entries(set.b2()).map(([k, v]) => affixLabel(k, v)).join(', ') : log.length < 4 ? `4 pieces: ${set.burst} (blast every 8th hit)` : '5 pieces: +10% power and max HP'}</div>`, 7000);
+    },
+
+    // set pieces from before the wardrobe can still be on the ground or in a bag: picking one up
+    // collects it like a drop (the item itself stays plain gear)
     pickupItem(it) {
       const ok = orig.pickupItem.apply(this, arguments);
       if (ok && it && it.set && SET[it.set] && this.mmoState) {
+        this.setWardrobeInit();
         const S = this.mmoState; S.setLog = S.setLog || {};
         const log = S.setLog[it.set] || (S.setLog[it.set] = []);
-        const isNew = !log.includes(it.slot);
-        if (isNew) log.push(it.slot);
-        this.saveMMOState();
-        if (window.CR_ENG) CR_ENG.bits |= 128;
-        const set = SET[it.set];
-        if (isNew) {
-          this._cardTab = 'sets';
-          const done = log.length >= 5;
-          card(this, `<div class="k">${done ? 'SET COMPLETE!' : 'SET PIECE FOUND'}</div><div class="big">${SLOT_ICON[it.slot] || '🛡️'}</div>
-            <div class="h" style="color:${set.hex}">${esc(it.name)}</div><div class="s">${esc(set.name)} collection: <b>${log.length}/5</b></div>
-            <div class="nx">${done ? 'Equip all 5 for the full set bonus and aura!' : log.length < 2 ? '2 pieces: ' + Object.entries(set.b2()).map(([k, v]) => affixLabel(k, v)).join(', ') : log.length < 4 ? `4 pieces: ${set.burst} (blast every 8th hit)` : '5 pieces: +10% power & HP + aura'}</div>`, 7000);
+        if (!log.includes(it.slot)) {
+          log.push(it.slot);
+          if (!S.setActive) S.setActive = it.set;
+          this.saveMMOState();
+          this.setPieceCard(SET[it.set], it.slot, it.name);
         }
       }
       return ok;
@@ -268,8 +379,8 @@
     itemTooltipHtml(it, compare) {
       let html = orig.itemTooltipHtml.apply(this, arguments);
       if (it && it.set && SET[it.set]) {
-        const set = SET[it.set], n = (this.setCounts()[set.id] || 0);
-        html += `<div class="cr-set-tip"><div style="color:${set.hex};font-weight:800">◆ ${esc(set.name)} Set (${n}/5 equipped)</div>${this.setBonusLines(set, n)}</div>`;
+        const set = SET[it.set];
+        html += `<div class="cr-set-tip"><div style="color:${set.hex};font-weight:800">◆ ${esc(set.name)} piece</div><div style="color:#8f889e">Collected in your set wardrobe (Journey). Set bonuses come from the set you wear there, not from this item.</div></div>`;
       }
       return html;
     },
@@ -305,7 +416,12 @@
     // 4-piece burst
     // ---------------------------------------------------------------------------------------------
     applyDamageToMonster(mob, baseDmg, isHeavy, attacker, fromNetwork) {
-      const r = orig.applyDamageToMonster.apply(this, arguments);
+      let r;
+      if (this._climateWeak && !fromNetwork && (!attacker || attacker === this.player) && typeof baseDmg === 'number') {
+        const args = Array.prototype.slice.call(arguments);
+        args[1] = baseDmg * (1 - this._climateWeak);                       // Biting Cold: weaker attacks
+        r = orig.applyDamageToMonster.apply(this, args);
+      } else r = orig.applyDamageToMonster.apply(this, arguments);
       if (this._setBursting || fromNetwork || (attacker && attacker !== this.player) || !mob) return r;
       const n = this._setCounts; if (!n) return r;
       let set = null; Object.keys(n).forEach((id) => { if (n[id] >= 4) set = SET[id]; });
@@ -334,19 +450,21 @@
     // ---------------------------------------------------------------------------------------------
     armorScan(ent, F) {
       if (ent !== this.player || !this.mmoState || !_c) return orig.armorScan.apply(this, arguments);
-      const eq = this.mmoState.equip || {};
-      const n = this._setCounts || {};
-      const key = SLOTS.map((s) => (eq[s] && eq[s].set) || '').join(',');
+      // the worn set colours the armor pieces it has a collected piece for (purely a look; the gear
+      // underneath is whatever is equipped). mmoState.setLook === false hides it
+      const S = this.mmoState, id = S.setLook === false ? null : S.setActive;
+      const set = id && SET[id], got = set ? ((S.setLog || {})[id] || []) : [];
+      const key = set ? id + ':' + got.slice().sort().join(',') : '';
       const A0 = ent._armor;
       if (A0 && A0._sk !== key) A0.key = '';                              // rebuild from the base look
       const prevParts = A0 && A0.parts;
       const A = orig.armorScan.apply(this, arguments);
       if (!A || (A.parts === prevParts && A._sk === key)) return A;
       A._sk = key;
+      if (!set) return A;
+      const full = got.length >= 5;
       A.parts.forEach((pt) => {
-        const it = eq[SLOTS[pt.sl]];
-        if (!it || !it.set || !SET[it.set] || /Cloak|Cape/i.test(pt.mesh.name)) return;   // cloth keeps its colour
-        const set = SET[it.set], full = (n[it.set] || 0) >= 5;
+        if (!got.includes(SLOTS[pt.sl]) || /Cloak|Cape/i.test(pt.mesh.name)) return;   // cloth keeps its colour
         pt.mats.forEach((m) => {
           m.color.lerp(_c.setHex(set.col), full ? 0.4 : 0.3);
           if (m.emissive) { m.emissive.setHex(set.col); m.emissiveIntensity = full ? 0.14 : 0.06; }
@@ -366,6 +484,93 @@
       const a = Math.random() * Math.PI * 2;
       _v.set(p.pos.x + Math.cos(a) * 0.7, (p.pos.y || 0) + 0.1, p.pos.z + Math.sin(a) * 0.7);
       this.vfxSparks(_v, 2, { cols: [set.col, 0xffffff], speed: [0.3, 0.9], life: [0.6, 1.0], grav: -2.4, width: 0.045 });
+    },
+
+    // ---------------------------------------------------------------------------------------------
+    // zone climates
+    // ---------------------------------------------------------------------------------------------
+    climateTick(dt) {
+      const p = this.player, S = this.mmoState, el = document.getElementById('cr-climate');
+      this._climateSlow = 0; this._climateWeak = 0; this._climateVuln = 0;
+      const z = this.isInWorld && p && S && this.currentMMOZone ? this.currentMMOZone() : null;
+      const C = z && CLIMATES[z.id];
+      const off = !C || p.dead || p.hp <= 0 || this.cutsceneActive || !!(window.CR_ACCOUNT && CR_ACCOUNT.playing && CR_ACCOUNT.playing.prologue);
+      const K = this._climate || (this._climate = { v: 0, zone: null, still: 0, lx: 0, lz: 0, ui: 0 });
+      // entering a climate zone: say what it does and what protects
+      if (!off && K.zone !== z.id) {
+        K.zone = z.id;
+        const set = SET[C.set], k = ((S.setLog || {})[C.set] || []).length, prot = this.climateProtection(z.id);
+        const how = prot >= 1 ? `Your ${set.name} pieces make you immune.` : `${C.name} ${C.hurt}. ${set.name} pieces (from ${setZoneName(this, set)}) protect: 2 halve it, 4 make you immune (you have ${k}). Rest to recover, or buy a tonic.`;
+        if (this.addChatMessage) this.addChatMessage('Climate', `${C.icon} ${z.name}: ${how}`, 'sys-boss');
+        if (prot < 1 && this.showLootToast) this.showLootToast(`${C.icon} ${C.name}: ${C.hurt}`);
+      } else if (!C) K.zone = null;
+      if (off) { K.v = Math.max(0, K.v - dt / 10); if (el) el.classList.remove('on'); return; }
+      const prot = this.climateProtection(z.id);
+      // resting = standing still and out of a fight for 2 s
+      const moved = Math.hypot(p.pos.x - K.lx, p.pos.z - K.lz) > 0.02; K.lx = p.pos.x; K.lz = p.pos.z;
+      const fighting = performance.now() - Math.max(this._lastCombatAt || -1e9, this._lastCombatTime || -1e9) < 5000;
+      K.still = moved || fighting ? 0 : K.still + dt;
+      if (prot >= 1) K.v = Math.max(0, K.v - dt / 8);
+      else if (K.still > 2) K.v = Math.max(0, K.v - dt / 25);
+      else K.v = Math.min(1, K.v + dt * CLIMATE_FILL);
+      // the effects start at 40% and are full at 100%; protection scales them down
+      const k = Math.max(0, Math.min(1, (K.v - 0.4) / 0.6)) * (1 - prot);
+      if (k > 0) {
+        const drain = (rate, floor) => { const f = p.maxHp * floor; if (p.hp > f) p.hp = Math.max(f, p.hp - p.maxHp * rate * k * dt); };
+        if (C.id === 'miasma') drain(0.012, 0.5);
+        else if (C.id === 'heat') { if (this.stamina !== undefined) this.stamina = Math.max(0, this.stamina - 9 * k * dt); }
+        else if (C.id === 'cold') { this._climateSlow = 0.3 * k; this._climateWeak = 0.2 * k; }
+        else if (C.id === 'void') drain(0.02, 0.25);
+        else if (C.id === 'brim') { drain(0.015, 0.25); this._climateVuln = 0.2 * k; }
+        else if (C.id === 'time' && p.cooldowns) [2, 3, 4].forEach((sl) => { if (p.cooldowns[sl] > 0) p.cooldowns[sl] += 0.35 * k * dt; });
+      }
+      // the meter
+      K.ui -= dt; if (!el || K.ui > 0) return;
+      K.ui = 0.25;
+      const set = SET[C.set], have = ((S.setLog || {})[C.set] || []).length;
+      const tonic = Math.max(0, Math.round(((S.tonicUntil || 0) - Date.now()) / 1000));
+      el.style.setProperty('--cc', C.col);
+      el.querySelector('.ic').textContent = C.icon;
+      el.querySelector('.nm').textContent = prot >= 1 ? `${C.name}: protected` : `${C.name} ${Math.round(K.v * 100)}%`;
+      el.querySelector('.sm').textContent = tonic ? `Tonic: ${Math.floor(tonic / 60)}:${String(tonic % 60).padStart(2, '0')} left` :
+        prot >= 1 ? `${set.name} ${have}/5 · immune` : `${set.name} ${have}/5 · ${prot > 0 ? 'halved' : 'unprotected'} · rest to recover`;
+      el.querySelector('.bar').style.display = prot >= 1 ? 'none' : '';
+      el.querySelector('.bar i').style.width = Math.round(K.v * 100) + '%';
+      el.classList.toggle('bad', k > 0);
+      const b = el.querySelector('button'), cost = this.climateTonicCost(z);
+      b.style.display = prot >= 1 ? 'none' : '';
+      b.textContent = `Tonic ${cost}g`;
+      b.disabled = (p.gold || 0) < cost;
+      el.classList.add('on');
+    },
+
+    climateTonicCost(z) { return 40 + ((z && z.lv && z.lv[0]) || 10) * 10; },
+
+    buyClimateTonic() {
+      const p = this.player, S = this.mmoState, z = this.currentMMOZone ? this.currentMMOZone() : null;
+      if (!p || !S || !z || !CLIMATES[z.id]) return;
+      const cost = this.climateTonicCost(z);
+      if ((p.gold || 0) < cost) { if (this.showLootToast) this.showLootToast(`Not enough gold for a tonic (${cost}g)`); return; }
+      p.gold -= cost;
+      S.tonicUntil = Math.max(Date.now(), S.tonicUntil || 0) + TONIC_TIME * 1000;
+      if (this._climate) this._climate.ui = 0;
+      this.saveMMOState();
+      if (this.showLootToast) this.showLootToast(`🧪 Climate tonic: immune for ${TONIC_TIME / 60} minutes (−${cost} gold)`);
+      if (this.spawnFloatingText) this.spawnFloatingText(p.pos, 'TONIC!', '#ffd56b', 17);
+    },
+
+    getMoveSpeedMult() {
+      const b = orig.getMoveSpeedMult ? orig.getMoveSpeedMult.apply(this, arguments) : 1;
+      return b * (1 - (this._climateSlow || 0));                           // Biting Cold
+    },
+
+    damagePlayer(dmg) {
+      if (this._climateVuln && typeof dmg === 'number') {                  // Brimstone
+        const args = Array.prototype.slice.call(arguments);
+        args[0] = Math.round(dmg * (1 + this._climateVuln));
+        return orig.damagePlayer.apply(this, args);
+      }
+      return orig.damagePlayer.apply(this, arguments);
     },
 
     // ---------------------------------------------------------------------------------------------
@@ -484,15 +689,20 @@
         body.innerHTML = h + '</div>';
         return;
       }
+      this.setWardrobeInit();
       const log = S.setLog || {};
-      let h = `<div class="tip">Each zone has its own armor set. Pieces drop from that zone's elites and bosses. Collect and wear them for set bonuses.</div><div class="sets">`;
+      let h = `<div class="tip">Set pieces drop from each zone's elites and bosses and go straight into this collection: no bag space, and your equipped gear is untouched. Wear one set for its bonuses and look. Collecting a set also protects you from the next zone's climate (2 pieces: halved, 4: immune).<label class="look" data-a="look"><input type="checkbox" ${S.setLook === false ? '' : 'checked'} style="pointer-events:none"> Show set colours on my armor</label></div><div class="sets">`;
       SETS.forEach((set) => {
-        const got = log[set.id] || [], have = n[set.id] || 0, lock = L < set.lv[0] - 2 && !got.length;
-        const z = this.worldGen && this.worldGen.zoneById ? this.worldGen.zoneById[set.zone] : null;
-        h += `<div class="set ${lock ? 'lock' : ''}"><div class="n" style="color:${set.hex}">${esc(set.name)}</div>
-          <div class="z">${esc(z ? z.name : set.zone)} · Lv ${set.lv[0]}–${set.lv[1]} · ${got.length}/5 found</div>
-          <div class="pcs" style="color:${set.hex}">${SLOTS.map((s) => `<span class="pc ${got.includes(s) ? 'got' : ''} ${eq[s] && eq[s].set === set.id ? 'eq' : ''}" title="${s}"><img src="${ICON_BASE}${SLOT_FILE[s]}.webp" alt="${s}" decoding="async"/></span>`).join('')}</div>
-          <div class="bn">${this.setBonusLines(set, have)}</div></div>`;
+        const got = log[set.id] || [], worn = S.setActive === set.id, have = worn ? got.length : 0, lock = L < set.lv[0] - 2 && !got.length;
+        const zn = (zid) => (this.worldGen && this.worldGen.zoneById && this.worldGen.zoneById[zid] ? this.worldGen.zoneById[zid].name : zid);
+        const cz = climateGuardedBy(set.id), C = cz && CLIMATES[cz];
+        const prot = C ? (got.length >= 4 ? '<b>immune</b>' : got.length >= 2 ? '<b>halved</b> (4 pieces: immune)' : 'not yet (2 pieces: halved)') : '';
+        h += `<div class="set ${lock ? 'lock' : ''} ${worn ? 'worn' : ''}" style="color:${set.hex};--sc:${set.hex}"><div class="row"><div class="n">${esc(set.name)}</div>
+          <button type="button" class="wear ${worn ? 'on' : ''}" data-wear="${worn ? '' : set.id}" ${worn || !got.length ? 'disabled' : ''}><span>${worn ? '✓ WORN' : 'WEAR'}</span></button></div>
+          <div class="z">${esc(zn(set.zone))} · Lv ${set.lv[0]}–${set.lv[1]} · ${got.length}/5 collected</div>
+          <div class="pcs">${SLOTS.map((sl) => `<span class="pc ${got.includes(sl) ? 'got' : ''} ${worn && got.includes(sl) ? 'eq' : ''}" title="${sl}"><img src="${ICON_BASE}${SLOT_FILE[sl]}.webp" alt="${sl}" decoding="async"></span>`).join('')}</div>
+          <div class="bn">${this.setBonusLines(set, have)}</div>
+          ${C ? `<div class="cl">${C.icon} Guards against <b>${C.name}</b> in ${esc(zn(cz))}: ${prot}</div>` : ''}</div>`;
       });
       body.innerHTML = h + '</div>';
     },
@@ -567,9 +777,10 @@
         }
         this.setAuraTick(dt);
         this.updateTrackPill(dt);
+        this.climateTick(dt);
       } catch (e) { if (!this._setErr) { this._setErr = true; console.warn('[sets]', e); } }
     }
   });
 
-  window.CR_SETS = { SETS, MILES };
+  window.CR_SETS = { SETS, MILES, CLIMATES };
 })();
