@@ -32,16 +32,18 @@
   const SLOT_FILE = { head: 'gear_head', chest: 'gear_chest', hands: 'gear_hands', legs: 'gear_legs', feet: 'gear_feet' };
   const vitAt = (L) => Math.round(30 * Math.pow(1.08, L - 1));
 
-  // zone -> set (stats of the 2-piece bonus are themed per set)
+  // zone -> set (stats of the 2-piece bonus are themed per set). A set is named and coloured after the
+  // climate it guards against (the NEXT zone's), so "farm the Frostward set in the Badlands before
+  // Frostpeak" reads plainly; the ids stay the same so saves keep their pieces.
   const SETS = [
     { id: 'dawn', zone: 'meadows', name: 'Dawnwarden', col: 0xffd56b, lv: [1, 6], burst: 'Dawn Flare', b2: (L) => ({ vit: vitAt(6), armorpct: 10 }) },
-    { id: 'thorn', zone: 'whisperwood', name: 'Thornweave', col: 0x5be38b, lv: [6, 12], burst: 'Thorn Burst', b2: () => ({ leech: 2, speed: 6 }) },
-    { id: 'bone', zone: 'catacombs', name: 'Bonewrought', col: 0xd7c8ff, lv: [12, 18], burst: 'Grave Nova', b2: () => ({ crit: 5, critdmg: 15 }) },
-    { id: 'ember', zone: 'badlands', name: 'Emberforged', col: 0xff8a3d, lv: [18, 25], burst: 'Ember Blast', b2: () => ({ power: 8, haste: 5 }) },
-    { id: 'frost', zone: 'frostpeak', name: 'Frostbound', col: 0x8fe3ff, lv: [25, 32], burst: 'Frost Shatter', b2: () => ({ armorpct: 20, vit: vitAt(32) }) },
-    { id: 'star', zone: 'breach', name: 'Starfall', col: 0xb07bff, lv: [32, 39], burst: 'Starfall', b2: () => ({ haste: 10, crit: 5 }) },
-    { id: 'hell', zone: 'infernal', name: 'Hellbrand', col: 0xff4b4b, lv: [39, 46], burst: 'Hellfire Ring', b2: () => ({ power: 12, leech: 3 }) },
-    { id: 'chrono', zone: 'citadel', name: 'Chronoguard', col: 0x4fffd6, lv: [46, 50], burst: 'Time Rupture', b2: () => ({ haste: 12, power: 10, speed: 6 }) }
+    { id: 'thorn', zone: 'whisperwood', name: 'Miasmaward', col: 0x9be36b, lv: [6, 12], burst: 'Cleansing Burst', b2: () => ({ leech: 2, speed: 6 }) },
+    { id: 'bone', zone: 'catacombs', name: 'Sunshroud', col: 0xff9a3d, lv: [12, 18], burst: 'Solar Nova', b2: () => ({ crit: 5, critdmg: 15 }) },
+    { id: 'ember', zone: 'badlands', name: 'Frostward', col: 0x8fe3ff, lv: [18, 25], burst: 'Frost Shatter', b2: () => ({ power: 8, haste: 5 }) },
+    { id: 'frost', zone: 'frostpeak', name: 'Voidanchor', col: 0xb07bff, lv: [25, 32], burst: 'Void Collapse', b2: () => ({ armorpct: 20, vit: vitAt(32) }) },
+    { id: 'star', zone: 'breach', name: 'Ashwalker', col: 0xff5a3d, lv: [32, 39], burst: 'Hellfire Ring', b2: () => ({ haste: 10, crit: 5 }) },
+    { id: 'hell', zone: 'infernal', name: 'Timewarden', col: 0x4fffd6, lv: [39, 46], burst: 'Time Rupture', b2: () => ({ power: 12, leech: 3 }) },
+    { id: 'chrono', zone: 'citadel', name: 'Riftsovereign', col: 0xffe9a8, lv: [46, 50], burst: 'Rift Sunder', b2: () => ({ haste: 12, power: 10, speed: 6 }) }
   ];
   const SET = {}; SETS.forEach((s) => { SET[s.id] = s; s.hex = '#' + s.col.toString(16).padStart(6, '0'); });
   const setOfZone = (zid) => SETS.find((s) => s.zone === zid);
@@ -57,6 +59,7 @@
   };
   const setZoneName = (g, set) => (g.worldGen && g.worldGen.zoneById && g.worldGen.zoneById[set.zone] ? g.worldGen.zoneById[set.zone].name : set.zone);
   const climateGuardedBy = (setId) => Object.keys(CLIMATES).find((z) => CLIMATES[z].set === setId);
+  const SET_PITY = 8;               // pity points that guarantee the next set piece
   const CLIMATE_FILL = 1 / 75;      // an unprotected hero's meter fills in 75 s
   const TONIC_TIME = 180;           // seconds of immunity per tonic
   const affixLabel = (k, v) => { const a = M.AFFIXES.find((x) => x.id === k); return a ? a.label(v) : `+${v} ${k}`; };
@@ -304,11 +307,14 @@
         const big = mob.isElite || mob.isBoss || mob.isWorldBoss;
         S.setPity = S.setPity || {}; S.setLog = S.setLog || {};
         const log = S.setLog[set.id] || [];
-        let drop = mob.isWorldBoss ? true : mob.isBoss ? Math.random() < 0.45 : mob.isElite ? Math.random() < 0.12 : Math.random() < 0.006;
-        if (big) {
-          S.setPity[set.id] = (S.setPity[set.id] || 0) + 1;
-          if (!log.length || S.setPity[set.id] >= 8) drop = true;           // first elite of a zone / bad-luck protection
-        }
+        // zones without a world boss have no sure source, so their elites, boss and mobs drop more
+        const noWB = !(z.worldBoss || (M.ZONES && (M.ZONES.find((q) => q.id === z.id) || {}).worldBoss));
+        const ch = noWB ? { boss: 0.7, elite: 0.25, mob: 0.015 } : { boss: 0.45, elite: 0.12, mob: 0.006 };
+        let drop = mob.isWorldBoss ? true : mob.isBoss ? Math.random() < ch.boss : mob.isElite ? Math.random() < ch.elite : Math.random() < ch.mob;
+        // bad-luck protection: elites and bosses add a full point, every other kill a share of one;
+        // 8 points guarantee the next piece (so steady mob farming always pays off too)
+        S.setPity[set.id] = (S.setPity[set.id] || 0) + (big ? 1 : (noWB ? 0.12 : 0.08));
+        if ((big && !log.length) || S.setPity[set.id] >= SET_PITY) drop = true;   // first elite of a zone too
         if (!drop) return r;
         const missing = SLOTS.filter((s) => !log.includes(s));
         if (!missing.length) return r;                                      // set complete: nothing more to find
@@ -691,7 +697,7 @@
       }
       this.setWardrobeInit();
       const log = S.setLog || {};
-      let h = `<div class="tip">Set pieces drop from each zone's elites and bosses and go straight into this collection: no bag space, and your equipped gear is untouched. Wear one set for its bonuses and look. Collecting a set also protects you from the next zone's climate (2 pieces: halved, 4: immune).<label class="look" data-a="look"><input type="checkbox" ${S.setLook === false ? '' : 'checked'} style="pointer-events:none"> Show set colours on my armor</label></div><div class="sets">`;
+      let h = `<div class="tip">Set pieces drop from each zone's elites, bosses and (rarely) its other foes, and every kill there counts toward a guaranteed piece. They go straight into this collection: no bag space, and your equipped gear is untouched. Wear one set for its bonuses and look. Collecting a set also protects you from the next zone's climate (2 pieces: halved, 4: immune).<label class="look" data-a="look"><input type="checkbox" ${S.setLook === false ? '' : 'checked'} style="pointer-events:none"> Show set colours on my armor</label></div><div class="sets">`;
       SETS.forEach((set) => {
         const got = log[set.id] || [], worn = S.setActive === set.id, have = worn ? got.length : 0, lock = L < set.lv[0] - 2 && !got.length;
         const zn = (zid) => (this.worldGen && this.worldGen.zoneById && this.worldGen.zoneById[zid] ? this.worldGen.zoneById[zid].name : zid);
@@ -699,7 +705,7 @@
         const prot = C ? (got.length >= 4 ? '<b>immune</b>' : got.length >= 2 ? '<b>halved</b> (4 pieces: immune)' : 'not yet (2 pieces: halved)') : '';
         h += `<div class="set ${lock ? 'lock' : ''} ${worn ? 'worn' : ''}" style="color:${set.hex};--sc:${set.hex}"><div class="row"><div class="n">${esc(set.name)}</div>
           <button type="button" class="wear ${worn ? 'on' : ''}" data-wear="${worn ? '' : set.id}" ${worn || !got.length ? 'disabled' : ''}><span>${worn ? '✓ WORN' : 'WEAR'}</span></button></div>
-          <div class="z">${esc(zn(set.zone))} · Lv ${set.lv[0]}–${set.lv[1]} · ${got.length}/5 collected</div>
+          <div class="z">${esc(zn(set.zone))} · Lv ${set.lv[0]}–${set.lv[1]} · ${got.length}/5 collected${got.length < 5 && got.length ? ` · guaranteed piece ${Math.round(100 * Math.min(1, ((S.setPity || {})[set.id] || 0) / SET_PITY))}%` : ''}</div>
           <div class="pcs">${SLOTS.map((sl) => `<span class="pc ${got.includes(sl) ? 'got' : ''} ${worn && got.includes(sl) ? 'eq' : ''}" title="${sl}"><img src="${ICON_BASE}${SLOT_FILE[sl]}.webp" alt="${sl}" decoding="async"></span>`).join('')}</div>
           <div class="bn">${this.setBonusLines(set, have)}</div>
           ${C ? `<div class="cl">${C.icon} Guards against <b>${C.name}</b> in ${esc(zn(cz))}: ${prot}</div>` : ''}</div>`;
