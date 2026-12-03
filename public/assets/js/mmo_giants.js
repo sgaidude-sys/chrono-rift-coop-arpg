@@ -82,7 +82,7 @@
   // and animated they stay off (?giants=on shows them for testing). The giants keep their animated models.
   const TRIPO_ON = new URLSearchParams(location.search).get('giants') === 'on';
   const RIGGED_ON = new URLSearchParams(location.search).get('giants') !== 'off';
-  const TITAN_PHASE = 2;   // Malakor's phases: 0 (100%), 1 (66%), 2 (33%, enraged): the titan arrives with the last
+  const TITAN_PHASE = 2;   // Malakor's phases: 0 (100%), 1 (66%), 2 (33%, enraged): the titan arrives with the last, on a fresh health bar
   // the rigged giants (skeleton + clips): on by default, standing on the ground, and bigger than before
   if (BM && RIGGED_ON) {
     (M.ZONES || []).forEach((z) => {
@@ -503,6 +503,10 @@
         if (want === 'titan') {
           m._knightSpeed = m._knightSpeed || m.speed;
           m.desiredHeight = 13; m.speed = 0;             // rooted on its pedestal: it fights where it rises
+          // the titan is a second fight, not the knight's last sliver: it rises with a full health bar.
+          // Every peer refills on its own rise; incoming hits only ever lower hp, so peers that rise late catch up
+          m.hp = m.maxHp; m._plateDirty = true;
+          if (m.nameplateSprite) m.nameplateSprite.userData.lastKey = '';
         } else {
           m.desiredHeight = 9; if (m._knightSpeed) m.speed = m._knightSpeed;
         }
