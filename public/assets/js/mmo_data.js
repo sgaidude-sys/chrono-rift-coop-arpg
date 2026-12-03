@@ -26,13 +26,13 @@
   const MOB_TYPES = {
     // Meadows
     meadow_slime:   { model: Q('blob_greenblob'), height: 1.15, speed: 4.2, hp: 0.85, dmg: 0.8 },
-    field_rat:      { model: Q('basic_rat'), height: 0.58, speed: 6.2, hp: 0.7, dmg: 0.85, death: 'flop' },
+    field_rat:      { model: Q('tm_rift_rat'), height: 0.6, speed: 6.2, hp: 0.7, dmg: 0.85, death: 'flop' },
     cluckbeast:     { model: Q('tm_cluckbeast'), height: 1.15, speed: 5.0, hp: 0.9, dmg: 0.9 },
     bog_hopper:     { model: Q('basic_frog'), height: 1.0, speed: 4.6, hp: 1.0, dmg: 1.0, hop: true },   // no walk clip: procedural hops
     bubble_ooze:    { model: Q('blob_pinkblob'), height: 1.35, speed: 4.0, hp: 1.15, dmg: 0.95 },
     thornwing:      { model: Q('basic_wasp'), height: 1.0, speed: 6.6, hp: 0.75, dmg: 1.05, hover: 1.2, ranged: true },
-    sporecap:       { model: Q('blob_mushnub'), height: 1.3, speed: 4.4, hp: 1.1, dmg: 1.0 },
-    sporecap_brute: { model: Q('blob_mushnub_evolved'), height: 1.9, speed: 4.4, hp: 1.3, dmg: 1.2 },
+    sporecap:       { model: Q('tm_sporecap'), height: 1.4, speed: 4.4, hp: 1.1, dmg: 1.0 },
+    sporecap_brute: { model: Q('tm_sporecap'), height: 2.1, speed: 4.4, hp: 1.3, dmg: 1.2 },
     // Whisperwood
     prowler:        { model: Q('tm_prowler'), height: 1.05, speed: 6.4, hp: 0.95, dmg: 1.1 },
     thicket_hound:  { model: Q('tm_thicket_hound'), height: 1.0, speed: 6.6, hp: 1.0, dmg: 1.05 },
@@ -42,7 +42,7 @@
     thumper:        { model: Q('tm_thumper'), height: 1.6, speed: 5.0, hp: 1.35, dmg: 1.2 },
     glade_pecker:   { model: Q('tm_glade_pecker'), height: 0.65, speed: 6.0, hp: 0.85, dmg: 1.0, hover: 1.3 },
     birbling:       { model: Q('blob_birb'), height: 1.2, speed: 5.2, hp: 0.95, dmg: 1.0 },
-    monkroose:      { model: Q('big_monkroose'), height: 2.6, speed: 5.4, hp: 1.3, dmg: 1.2 },
+    monkroose:      { model: Q('tm_monkroose'), height: 2.6, speed: 5.4, hp: 1.3, dmg: 1.2 },
     // Catacombs
     restless_bones: { model: Q('more_skeleton'), height: 1.9, speed: 5.0, hp: 1.05, dmg: 1.1 },
     crypt_bat:      { model: Q('more_bat'), height: 1.1, speed: 6.8, hp: 0.8, dmg: 1.0, hover: 1.4 },
@@ -162,7 +162,7 @@
       ],
       elites: [{ type: 'venomfang', name: 'Venomfang Matriarch', lv: 11 }, { type: 'monkroose', name: 'Banana Bandit Kroo', lv: 10 }],
       boss: {
-        type: 'big_monkroose', model: Q('big_monkroose'), name: 'Grimtooth', title: 'The Monkroose King', lv: 13, height: 5.2,
+        type: 'big_monkroose', model: Q('tm_monkroose'), name: 'Grimtooth', title: 'The Monkroose King', lv: 13, height: 5.2,
         phases: [
           { hp: 1.0, gap: 3.0, rotation: ['charge', 'cleave', 'charge', 'slam'] },
           { hp: 0.5, gap: 2.6, rotation: ['charge', 'quake', 'cleave', 'meteors'], say: 'The canopy trembles!' }

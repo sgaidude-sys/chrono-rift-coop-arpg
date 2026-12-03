@@ -26,11 +26,15 @@
   const W = M.WORLD || {};
   const WL = W.waterLevel !== undefined ? W.waterLevel : -2.0;
   const SWIM_IN = 1.32, SWIM_OUT = 1.18;      // water depth hysteresis (m)
+  // phones load the lighter copies (fewer triangles, smaller textures)
+  const PHONE = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || new URLSearchParams(location.search).get('fx') === 'low';
+  const LITE = PHONE ? '_lite' : '';
   const MOUNTS = {
-    land: { id: 'land', key: 'B', name: 'Ashen Steed', model: 'mount/horse', file: 'models/mounts/horse.glb', clips: { idle: 'Idle', move: 'Gallop' }, unlock: 5, speed: 1.9, height: 2.2, seat: 0.65, seatZ: -0.25, tint: 0xffffff },
-    // model units: ~16.5 long, head toward +z; saddle between the wing roots at (0, 2.7, -2)
-    fly: { id: 'fly', key: 'N', name: 'Ember Drake', model: 'mount/ember_drake', file: 'models/mounts/ember_drake.glb', clips: { idle: 'Fly 2', move: 'Fly' },
-      unlock: 15, speed: 2.7, scale: 0.33, offset: [0, -2.7 * 0.33, 2 * 0.33], seat: -0.41, seatZ: -0.9, alt: 11, idleRate: 0.7, tint: 0xffffff }
+    // armoured grey steed (Tripo, animated in Blender): ~1 unit long, 0.83 tall; saddle seat at 0.64, just behind the middle
+    land: { id: 'land', key: 'B', name: 'Ashen Steed', model: 'mount/ashen_steed', file: 'models/mounts/ashen_steed' + LITE + '.glb?v=1', clips: { idle: 'Idle_Loop', move: 'Gallop' }, unlock: 5, speed: 1.9, height: 2.2, seat: 0.8, seatZ: -0.08, tint: 0xffffff },
+    // ember drake (Tripo, laid flat and animated in Blender): wingspan ~1, belly at y = 0, head toward +z; back at (0, 0.165, 0.05)
+    fly: { id: 'fly', key: 'N', name: 'Ember Drake', model: 'mount/drake', file: 'models/mounts/drake' + LITE + '.glb?v=1', clips: { idle: 'Idle_Loop', move: 'Fly' },
+      unlock: 15, speed: 2.7, scale: 8, offset: [0, 0, 0], seat: 8 * 0.165 - 0.9, seatZ: 8 * 0.05, alt: 11, idleRate: 1, tint: 0xffffff }
   };
   const ICON = {
     land: '<svg viewBox="0 0 24 24"><path d="M4 15c1-4 4-6 8-6h3l3-3 1 4-2 2v3l-2 3M8 15v4M14 17v2M6 9l2-3"/></svg>',

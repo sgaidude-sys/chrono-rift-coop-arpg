@@ -70,7 +70,8 @@
     'giant/leviathan': { file: 'giants/leviathan' + sfx + '.glb?v=2', rigged: true },
     // the scythe is part of the model (child of the right-hand bone, placed in Blender): no runtime weapon
     'giant/malakor_knight': { file: 'giants/malakor_knight' + sfx + '.glb?v=2', rigged: true },
-    'giant/malakor_titan': { file: 'giants/malakor_titan' + sfx + '.glb', motion: 'arms' }
+    // the titan: a blade-armed colossus rooted on its pedestal (rigged in Blender); Malakor becomes it in his last phase
+    'giant/malakor_titan': { file: 'giants/malakor_titan' + sfx + '.glb?v=2', rigged: true }
   };
   const BM = window.CR_BOSSMODELS && CR_BOSSMODELS.DEFS;
   // Ignaroth also flies: its own clips for the opening's scripted flight (mmo_bossopen.js)
@@ -81,6 +82,7 @@
   // and animated they stay off (?giants=on shows them for testing). The giants keep their animated models.
   const TRIPO_ON = new URLSearchParams(location.search).get('giants') === 'on';
   const RIGGED_ON = new URLSearchParams(location.search).get('giants') !== 'off';
+  const TITAN_PHASE = 2;   // Malakor's phases: 0 (100%), 1 (66%), 2 (33%, enraged): the titan arrives with the last
   // the rigged giants (skeleton + clips): on by default, standing on the ground, and bigger than before
   if (BM && RIGGED_ON) {
     (M.ZONES || []).forEach((z) => {
@@ -481,9 +483,47 @@
       (this.loader || new THREE.GLTFLoader()).load(base + id + '.glb', (gl) => { this._gWeapons[id] = gl.scene; put(gl.scene); }, undefined, () => {});
     },
 
+    // Malakor: the knight, then in his last phase (a third of his health left) the titan. Checked every frame from
+    // the shared phase, so co-op peers, late joiners and a reset fight all show the right form
+    malakorForm(m) {
+      const phase = (m.bossState && m.bossState.phase) || 0;
+      const want = phase >= TITAN_PHASE ? 'titan' : 'knight';
+      if ((m._mForm || 'knight') === want || m._mFormBusy) return;
+      const key = want === 'titan' ? 'giant/malakor_titan' : 'giant/malakor_knight';
+      m._mFormBusy = true;
+      this.ensureMobModel(key, (ok) => {
+        m._mFormBusy = false;
+        if (!ok || m.dead) return;
+        m._mForm = want;
+        if (want === 'titan') {
+          m._knightSpeed = m._knightSpeed || m.speed;
+          m.desiredHeight = 13; m.speed = 0;             // rooted on its pedestal: it fights where it rises
+        } else {
+          m.desiredHeight = 9; if (m._knightSpeed) m.speed = m._knightSpeed;
+        }
+        m.modelKey = key;
+        this.applyMobModel(m);
+        if (m.nameplateSprite) m.nameplateSprite.position.y = m.desiredHeight + (m.hover || 0) + 0.55;
+        if (want !== 'titan') return;
+        // the new model's materials missed the enrage glow the phase change gave the knight
+        if (m.enraged && m.materials) m.materials.forEach((mat) => { if (mat.emissive) { mat.emissive.setHex(0x8a1010); mat.emissiveIntensity = 0.9; } });
+        this.playEntityAnim(m, 'Taunt', true);
+        m.attackAnimTimer = 1.4;
+        const T = this.bossTheme ? this.bossTheme(m) : { main: 0xc84bff, core: 0xfff6dc };
+        try {
+          if (this.spawnShockwaveRing) this.spawnShockwaveRing(m.pos, 22, T.main, 0.9);
+          if (this.vfxFlash) this.vfxFlash(new THREE.Vector3(m.pos.x, 4, m.pos.z), 12, T.main, T.core, 0.5);
+          if (this.vfxLight) this.vfxLight(m.pos, 26, T.main, 2.4, 0.9);
+          this.screenShake = Math.max(this.screenShake || 0, 0.9);
+          if (this.addChatMessage) this.addChatMessage(m.name, `⚠️ ${m.name} casts off the knight's shell and rises as the Chrono Titan!`, 'sys-boss');
+        } catch (e) { /* effects are optional */ }
+      });
+    },
+
     updateGiants(dt) {
       let show = null, best = 1e9;
       (this.monsters || []).forEach((m) => {
+        if (m.isBoss && m.bossDef && m.bossDef.type === 'malakor' && !m.dead && RIGGED_ON) this.malakorForm(m);
         if (MODELS[m.modelKey] && m.glbNode && m._gmNode !== m.glbNode) { m._gmNode = m.glbNode; this.giantDress(m); }
         if (m._gm) {
           const G = m._gm;
