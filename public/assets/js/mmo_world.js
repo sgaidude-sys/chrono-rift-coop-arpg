@@ -475,6 +475,7 @@
         o.position.set(x, yOffset, z);
         o.scale.setScalar(scale);
         o.rotation.y = yaw;
+        o.userData.propFile = file;
         if (obstacleR && obstacleR >= 1.8 && this.contactShadowGeo && this.contactShadowMat) {
           const ao = new THREE.Mesh(this.contactShadowGeo, this.contactShadowMat);
           const aoSize = (obstacleR * 2.4) / scale;

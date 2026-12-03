@@ -75,8 +75,12 @@
   const orig = { initMMOWorld: GP.initMMOWorld, updateMMOWorld: GP.updateMMOWorld };
   const U = window.CR_ENV_VORTEX = window.CR_ENV_VORTEX || {
     uVortexPos: { value: new THREE.Vector4(0, 0, 0, 1) },
-    uVortexCfg: { value: new THREE.Vector4(0, 0, 0, 0) }
+    uVortexCfg: { value: new THREE.Vector4(0, 0, 0, 0) },
+    uSlashLine: { value: new THREE.Vector4(0, 0, 0, 1) },
+    uSlashCfg: { value: new THREE.Vector4(0, 0, 0, 0) }
   };
+  U.uSlashLine = U.uSlashLine || { value: new THREE.Vector4(0, 0, 0, 1) };
+  U.uSlashCfg = U.uSlashCfg || { value: new THREE.Vector4(0, 0, 0, 0) };
   U.uWindT = U.uWindT || { value: 0 };
 
   function makeMaterial(src, cfg, key) {
@@ -305,6 +309,8 @@
         inst.instanceMatrix.needsUpdate = true;
         if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
         inst.userData.envShadow = !!(src.userData && src.userData.envShadow);
+        inst.userData.townDecorKey = key;
+        inst.userData.townDecorList = list;
         inst.castShadow = src.castShadow; inst.receiveShadow = false;
         this.scene.add(inst);
         return inst;

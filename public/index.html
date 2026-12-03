@@ -3805,6 +3805,7 @@
         const g = new THREE.Group();
         g.position.set(x, 0, z);
         g.scale.setScalar(scale);
+        g.userData.propFile = 'brazier_post';
         g.add(
           new THREE.Mesh(B.plinthGeo, B.stoneMat),
           new THREE.Mesh(B.collarGeo, B.ironMat),
@@ -3837,6 +3838,7 @@
         const g = new THREE.Group();
         g.position.set(x, 0, z);
         g.scale.setScalar(scale);
+        g.userData.propFile = 'banner_standard';
         g.rotation.y = yaw;
         g.add(
           new THREE.Mesh(S.baseGeo, S.stoneMat),
@@ -4031,6 +4033,7 @@
               obj.position.set(p.x, 0, p.z);
               obj.scale.setScalar(p.scale);
               obj.rotation.y = p.yaw;
+              obj.userData.propFile = p.file;
               const obsR = obstacleRadiusByFile[p.file];
               if (obsR && this.contactShadowMat) {
                 const ao = new THREE.Mesh(this.contactShadowGeo, this.contactShadowMat);
@@ -6294,14 +6297,16 @@
           if (!isRemotePeer && this.triggerImpact) this.triggerImpact(0.75, 0.065);
           else this.screenShake = 0.75;
 
-          const fxEl = document.getElementById('screen-fx');
-          fxEl.classList.add('synergy-flash');
-          setTimeout(() => fxEl.classList.remove('synergy-flash'), 450);
+          if (!this.triggerSuperSpell) {
+            const fxEl = document.getElementById('screen-fx');
+            fxEl.classList.add('synergy-flash');
+            setTimeout(() => fxEl.classList.remove('synergy-flash'), 450);
 
-          const ultCol = ent.classId === 'vanguard' ? 0xffe08a : ent.classId === 'berserker' ? 0xff5533 : ent.classId === 'ranger' ? 0x55ffb8 : 0xc084ff;
-          this.spawnVFXFlipbook('explosion', ent.pos, 7.6, 0.85, ultCol, false, { depthTest: false });
-          this.spawnVFXFlipbook('eldenring', ent.pos, 9.5, 0.95, 0xf3c86b, true);
-          this.spawnShockwaveRing(ent.pos, 11.5, ultCol, 0.55);
+            const ultCol = ent.classId === 'vanguard' ? 0xffe08a : ent.classId === 'berserker' ? 0xff5533 : ent.classId === 'ranger' ? 0x55ffb8 : 0xc084ff;
+            this.spawnVFXFlipbook('explosion', ent.pos, 7.6, 0.85, ultCol, false, { depthTest: false });
+            this.spawnVFXFlipbook('eldenring', ent.pos, 9.5, 0.95, 0xf3c86b, true);
+            this.spawnShockwaveRing(ent.pos, 11.5, ultCol, 0.55);
+          }
 
           // Awakened Overdrive (mmo_overdrive.js) adds the minor heal; no more full heal
           this.aiAllies.forEach(a => { a.hp = Math.min(a.maxHp, a.hp + a.maxHp * 0.15); });
@@ -9216,6 +9221,7 @@
           const pz = this.player.pos.z;
           for (let i = 0; i < this.worldProps.length; i++) {
             const prop = this.worldProps[i];
+            if (prop.userData && prop.userData._sliced) { prop.visible = false; continue; }
             const dx = prop.position.x - px;
             const dz = prop.position.z - pz;
             prop.visible = (dx * dx + dz * dz) <= 12100;
@@ -9320,10 +9326,15 @@
           // While Hero Selection Modal is open, gently orbit the camera so the 3D Village & Sky Dome shine behind the UI!
           const heroModalOpen = this.ui.heroModal ? this.ui.heroModal.classList.contains('active') : false;
           const activeYaw = heroModalOpen ? Math.sin(elapsed * 0.28) * 0.55 : this.cameraYaw;
-          const activeZoom = heroModalOpen ? 14.5 : this.cameraZoom;
+          let activeZoom = heroModalOpen ? 14.5 : this.cameraZoom;
           // Spherical orbit: pitch 0.645 rad reproduces the classic ARPG angle; lower values swing
           // the camera down toward the horizon so the sky comes into view.
-          const pitch = heroModalOpen ? 0.532 : (this.cameraPitch === undefined ? 0.6454 : this.cameraPitch);
+          let pitch = heroModalOpen ? 0.532 : (this.cameraPitch === undefined ? 0.6454 : this.cameraPitch);
+          if (!heroModalOpen && (this._superCamBlend || 0) > 0.001) {
+            const sb = Math.min(1, Math.max(0, this._superCamBlend));
+            if (typeof this._superCamPitch === 'number') pitch += (this._superCamPitch - pitch) * sb;
+            if (typeof this._superCamZoom === 'number') activeZoom += (this._superCamZoom - activeZoom) * sb;
+          }
           const orbitR = activeZoom * 1.064;
           const horiz = Math.cos(pitch) * orbitR;
           this._camOffset.set(
@@ -11095,14 +11106,14 @@
   <script src="assets/js/mmo_icons.js?v=2"></script>
   <script src="assets/js/mmo_data.js?v=19"></script>
   <script src="assets/js/world_core.js?v=23"></script>
-  <script src="assets/js/mmo_world.js?v=38"></script>
+  <script src="assets/js/mmo_world.js?v=39"></script>
   <script src="assets/js/mmo_rpg.js?v=17"></script>
   <script src="assets/js/mmo_audio.js?v=14"></script>
   <script src="assets/js/mmo_vfx.js?v=17"></script>
   <script src="assets/js/mmo_mobile.js?v=19"></script>
   <script src="assets/js/mmo_sky.js?v=17"></script>
   <script src="assets/js/mmo_terrain.js?v=19"></script>
-  <script src="assets/js/mmo_foliage.js?v=28"></script>
+  <script src="assets/js/mmo_foliage.js?v=29"></script>
   <script src="assets/js/mmo_rocks.js?v=4"></script>
   <script src="assets/js/mmo_props.js?v=5"></script>
   <script src="assets/js/mmo_water.js?v=4"></script>
@@ -11122,7 +11133,7 @@
   <script src="assets/js/mmo_epic.js?v=4"></script>
   <script src="assets/js/mmo_travel.js?v=9"></script>
   <script src="assets/js/mmo_party.js?v=4"></script>
-  <script src="assets/js/mmo_envmodels.js?v=9"></script>
+  <script src="assets/js/mmo_envmodels.js?v=10"></script>
   <script src="assets/js/mmo_bossmodels.js?v=3"></script>
   <script src="assets/js/mmo_sfx.js?v=2"></script>
   <script src="assets/js/mmo_roles.js?v=2"></script>
@@ -11133,7 +11144,7 @@
   <script src="assets/js/mmo_moves.js?v=6"></script>
   <script src="assets/js/mmo_kits.js?v=2"></script>
   <script src="assets/js/mmo_overdrive.js?v=7"></script>
-  <script src="assets/js/mmo_superspells.js?v=1"></script>
+  <script src="assets/js/mmo_superspells.js?v=2"></script>
   <script src="assets/js/mmo_feel.js?v=2"></script>
   <script src="assets/js/mmo_mobilehud.js?v=6"></script>
   <script src="assets/js/mmo_net.js?v=14"></script>
