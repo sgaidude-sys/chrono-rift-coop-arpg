@@ -22,6 +22,8 @@
   const FAMS = ['critter', 'slime', 'beast', 'insect', 'undead', 'brute', 'demon', 'alien', 'drake'];
   const SFX = ['hit_0', 'hit_1', 'hit_2', 'crit_0', 'crit_1', 'crit_2', 'swing_0', 'swing_1', 'swing_2', 'swing_heavy',
     'body_fall_0', 'body_fall_1', 'parry_0', 'parry_1', 'bone_snap', 'impact_low', 'impact_mid', 'impact_big'];
+  const SUPER_SFX = ['super_cleave', 'super_judgement_cast', 'super_hammer_slam',
+    'super_singularity_loop', 'super_singularity_boom', 'super_tornado_gale', 'super_thunder'];
   const VOICES = [];
   FAMS.forEach((f) => { VOICES.push(`cr_${f}_hurt_0`, `cr_${f}_death_0`); });
   const rnd = (a, b) => a + Math.random() * (b - a);
@@ -45,9 +47,26 @@
   AP.preloadSamples = function () {
     orig.preloadSamples.call(this);
     const b = this.base + 'sfx/fs/';
-    const v = '?v=2';                // bump when a file is replaced under the same name
+    const v = '?v=3';                // bump when a file is replaced under the same name
     SFX.forEach(k => this.loadSfxOverride('fs_' + k, b + k + '.mp3' + v));
     VOICES.forEach(k => this.loadSfxOverride('vo_' + k, b + k + '.mp3' + v));
+    SUPER_SFX.forEach(k => this.loadSfxOverride(k, this.base + 'sfx/' + k + '.mp3' + v));
+  };
+
+  AP.playSuperSpell = function (key, pos, vol = 0.72, rate = 1.0, local = true) {
+    if (local && this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+    if (!this.ctx || this.muted) return false;
+    const fire = () => (local ? this.playSample(key, rate, vol) : this.playAt(key, pos, rate, vol * 0.75, 65));
+    if (this.buffers[key]) return fire();
+    this.loadBuffer(key, this.base + 'sfx/' + key + '.mp3?v=3').then((buf) => { if (buf && !this.muted) fire(); });
+    return true;
+  };
+
+  AP.playUI = AP.playUI || function (kind) {
+    if (!this.ctx || this.muted) return;
+    if (kind === 'loot') return this.playLootChime && this.playLootChime();
+    const k = kind === 'open' ? 'ui_open' : (kind === 'close' ? 'ui_close' : 'ui_select');
+    this.playSample(k, kind === 'click' ? rnd(0.96, 1.04) : 1.0, kind === 'open' || kind === 'close' ? 0.34 : 0.28);
   };
 
   AP.fsKey = function (base, n) {
@@ -105,5 +124,5 @@
     return r;
   };
 
-  window.CR_SFX = { SFX, VOICES };
+  window.CR_SFX = { SFX, VOICES, SUPER_SFX };
 })();

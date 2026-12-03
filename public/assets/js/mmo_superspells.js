@@ -1439,7 +1439,7 @@
       });
     },
 
-    spawnStormLightning(cx, cz, topY, botY, colHex) {
+    spawnStormLightning(cx, cz, topY, botY, colHex, local = true) {
       const S = this._super;
       if (!S) return;
       const a1 = Math.random() * Math.PI * 2;
@@ -1459,6 +1459,7 @@
       this.scene.add(mesh);
       S.bolts.push({ mesh, geo, mat, age: 0, dur: 0.14 });
       if (this.vfxLight) this.vfxLight(bot, 22, colHex || 0x7ceeff, 2.5, 0.18);
+      if (this.audio && this.audio.playSuperSpell) this.audio.playSuperSpell('super_thunder', bot, 0.48, 0.92 + Math.random() * 0.18, local);
     },
 
     spawnStreamParticles(cx, cy, cz, count, opts = {}) {
@@ -2050,6 +2051,7 @@
       const colCore = new THREE.Color(opts.colCore || 0xffe4b8);
       const seamHex = opts.seamHex || 0xff4e22;
 
+      if (this.audio && this.audio.playSuperSpell) this.audio.playSuperSpell('super_cleave', origin, 0.78, 1.0, local);
       if (local) this.triggerSuperCamera(0.24, 13.0, 2.0);
 
       if (local) {
@@ -2167,6 +2169,7 @@
         // ---- VANGUARD: SOVEREIGN JUDGEMENT (Golden Sky Seals + Colossal Paladin Warhammer + Epic Detonation) ----
         const center = ent.pos.clone().addScaledVector(fwd, 13.5);
         const gy = this.superGroundY(center.x, center.z);
+        if (this.audio && this.audio.playSuperSpell) this.audio.playSuperSpell('super_judgement_cast', center, 0.72, 1.0, local);
         if (local) this.triggerSuperCamera(0.22, 15.0, 2.7);
 
         this.spawnSkyMagicCircles(center, {
@@ -2200,6 +2203,7 @@
           tick: (t) => {
             if (!impactDone && t >= 0.48) {
               impactDone = true;
+              if (this.audio && this.audio.playSuperSpell) this.audio.playSuperSpell('super_hammer_slam', center, 0.88, 1.0, local);
               if (local) {
                 this.triggerImpact && this.triggerImpact(1.0, 0.085);
                 this.triggerSuperQuake(1.65, 1.25, { freq: 52, roll: 0.055, verticalBias: 1.65 });
@@ -2248,6 +2252,7 @@
         // ---- ARCANIST: SINGULARITY CATACLYSM (Spacetime Gravity Well + Infall Streams + Supernova Collapse) ----
         const center = ent.pos.clone().addScaledVector(fwd, 11.0);
         const gy = this.superGroundY(center.x, center.z);
+        if (this.audio && this.audio.playSuperSpell) this.audio.playSuperSpell('super_singularity_loop', center, 0.74, 1.0, local);
         if (local) this.triggerSuperCamera(0.24, 15.0, 3.6);
 
         this.spawnSkyMagicCircles(center, {
@@ -2369,6 +2374,7 @@
       } else if (cls === 'ranger') {
         // ---- RANGER: TEMPEST SOVEREIGN (Brooding Supercell + Violent F5 Multi-Vortex Tornado + Lightning) ----
         const center = ent.pos.clone().addScaledVector(fwd, 10.5);
+        if (this.audio && this.audio.playSuperSpell) this.audio.playSuperSpell('super_tornado_gale', center, 0.74, 1.0, local);
         if (local) this.triggerSuperCamera(0.22, 15.2, 4.0);
         this.spawnSkyMagicCircles(center, {
           colors: [0x38f2b8, 0x55e8ff, 0x22c8ff],
@@ -2463,6 +2469,10 @@
     triggerDualSuper(mid) {
       if (!this._super || !mid) return;
       const lite = this.isSuperLite();
+      if (this.audio && this.audio.ctx) {
+        this.audio.playSample && this.audio.playSample('summon', 1.0, 0.55);
+        this.audio.playSample && this.audio.playSample('chime', 1.0, 0.45, 0.18);
+      }
       this.triggerSuperCamera(0.20, 14.5, 2.2);
       this.spawnSkyMagicCircles(mid, {
         color: 0x7fe3ff, accent: 0xffd56b, layers: lite ? 2 : 3, radius: 14.0, heightScale: 1.15, dur: 2.8
@@ -2810,6 +2820,7 @@
         if (!bh.detonated && bh.age >= bh.dur - 0.05) {
           bh.detonated = true;
           bh.vortexRef.active = false;
+          if (this.audio && this.audio.playSuperSpell) this.audio.playSuperSpell('super_singularity_boom', bh.center, 0.86, 1.0, bh.local);
           // Convert surviving infall streams & sucked props into violent outward supernova fling
           for (let si = 0; si < S.streamItems.length; si++) {
             const st = S.streamItems[si];
@@ -2908,7 +2919,7 @@
         if (tn.nextBolt <= 0 && u < 0.85) {
           tn.nextBolt = 0.32 + Math.random() * 0.24;
           tn.flash = 1.0;
-          this.spawnStormLightning(tn.x, tn.z, gy + 14.5, gy + 0.4, 0xb4f8ff);
+          this.spawnStormLightning(tn.x, tn.z, gy + 14.5, gy + 0.4, 0xb4f8ff, tn.local);
           if (tn.local) this.triggerSuperQuake(0.65, 0.18, { freq: 55, roll: 0.03 });
         }
 
@@ -3365,6 +3376,7 @@
         moveToGlade: () => moveToGlade(),
         cast: (cls) => {
           if (!this.player) return;
+          if (this.audio && this.audio.init) this.audio.init();
           if (cls === 'dual') this.triggerDualSuper(this.player.pos.clone().add(new THREE.Vector3(Math.sin(this.player.yaw) * 8, 0, Math.cos(this.player.yaw) * 8)));
           else this.triggerSuperSpell(this.player, true, cls);
           updateStat();
