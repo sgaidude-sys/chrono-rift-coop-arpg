@@ -186,8 +186,20 @@
       // ---- shard pool ----
       const geo = new THREE.OctahedronGeometry(1, 0);
       geo.scale(0.45, 1.35, 0.45);
-      const mat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      const mat = new THREE.MeshPhongMaterial({
+        color: 0xffffff,
+        specular: 0xffffff,
+        shininess: 110,
+        flatShading: true
+      });
       mat.userData.noOcclude = true;
+      const prevShardCompile = mat.onBeforeCompile;
+      mat.onBeforeCompile = function (shader, r) {
+        if (prevShardCompile) prevShardCompile.call(this, shader, r);
+        const OUT = 'gl_FragColor = vec4( outgoingLight, diffuseColor.a );';
+        shader.fragmentShader = shader.fragmentShader.replace(OUT, `outgoingLight += diffuseColor.rgb * 0.72;\n${OUT}`);
+      };
+      mat.customProgramCacheKey = () => 'cr-shard-phong1';
       const inst = new THREE.InstancedMesh(geo, mat, 320);
       inst.setColorAt(0, new THREE.Color(1, 1, 1));
       inst.count = 0;
@@ -267,6 +279,22 @@
       }
       if ((mob.isBoss || mob.isElite) && this.spawnLightPillar) this.spawnLightPillar(mob.pos, color, mob.isBoss ? 1.6 : 0.9, mob.isBoss ? 1.2 : 0.6, mob.isBoss ? 22 : 12);
       this.spawnShockwaveRing(mob.pos, (mob.isBoss ? 5.5 : 2.4) * 0.8, color, 0.25);
+      if (this.vfxFlash) {
+        this.vfxFlash(new THREE.Vector3(mob.pos.x, h * 0.55, mob.pos.z), mob.isBoss ? 5.2 : (mob.isElite ? 3.0 : 1.9), color, 0xffffff, 0.24);
+      }
+      if (this.vfxSparks) {
+        this.vfxSparks(new THREE.Vector3(mob.pos.x, h * 0.45, mob.pos.z), mob.isBoss ? 48 : (mob.isElite ? 26 : 14), {
+          cols: [0xffffff, color, color],
+          speed: [5, 14],
+          life: [0.24, 0.56],
+          grav: 10,
+          width: 0.055,
+          jitter: 0.35
+        });
+      }
+      if ((mob.isBoss || mob.isElite) && this.vfxLight) {
+        this.vfxLight(mob.pos, mob.isBoss ? 14 : 8, color, mob.isBoss ? 1.8 : 1.1, 0.5);
+      }
       return true;
     },
 

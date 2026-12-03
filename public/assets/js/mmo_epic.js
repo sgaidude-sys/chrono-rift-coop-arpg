@@ -92,13 +92,14 @@
     varying vec2 vUv;
     void main() {
       float y = vUv.y;
-      float fade = pow(1.0 - y, 2.2) * smoothstep(0.0, 0.03, y);
+      float fade = pow(max(1e-4, 1.0 - y), 2.2) * smoothstep(0.0, 0.03, y);
       float s1 = 0.5 + 0.5 * sin(vUv.x * 380.0 + y * 6.0 - uT * 1.4);
       float s2 = 0.5 + 0.5 * sin(vUv.x * 150.0 - y * 18.0 + uT * 3.2);
+      float hex = 0.5 + 0.5 * sin(vUv.x * 240.0 + y * 24.0) * sin(vUv.x * 240.0 - y * 24.0);
       float rise = 0.55 + 0.45 * sin(y * 22.0 - uT * 4.0 + vUv.x * 40.0);
-      float band = smoothstep(0.1, 0.0, abs(y - 0.06)) * 0.9;
-      vec3 col = uColor * (fade * (0.35 + 0.65 * s1 * s2) * rise * 1.4 + band) + vec3(1.0) * band * 0.25;
-      gl_FragColor = vec4(col * uA, 1.0);
+      float band = smoothstep(0.1, 0.0, abs(y - 0.06)) * 0.95;
+      vec3 col = uColor * (fade * (0.32 + 0.58 * s1 * s2 + 0.22 * hex) * rise * 1.35 + band) + vec3(1.0) * band * 0.28;
+      gl_FragColor = vec4(min(col * uA, vec3(2.8)), clamp((fade * 0.72 + band * 0.6) * uA, 0.0, 1.0));
     }`;
 
   const GP = ChronoRiftCoOpGame.prototype;
@@ -338,8 +339,11 @@
       this.epicBoom(world ? 0.75 : 1, world ? 1.0 : 0.8);
       this.screenShake = Math.max(this.screenShake || 0, world ? 0.85 : 0.6);
       if (this.fovPunch) this.fovPunch(world ? 7 : 5);
-      const C = world ? 0xff2a4a : 0xffc75a, base = m.homePos || m.pos;
+      const T = this.bossTheme ? this.bossTheme(m) : null;
+      const C = T ? T.main : (world ? 0xff2a4a : 0xffc75a), base = m.homePos || m.pos;
       if (this.vfxRune) this.vfxRune(_v.set(m.pos.x, 0.05, m.pos.z), 9 + (world ? 4 : 0), C, 0xffffff, 1.8);
+      if (this.vfxFlash) this.vfxFlash(_v.set(m.pos.x, 2.2, m.pos.z), world ? 7.5 : 5.5, C, 0xffffff, 0.35);
+      if (this.vfxLight) this.vfxLight(m.pos, 18, C, 1.7, 0.8);
       if (this.vfxShock) {
         this.vfxShock(_v.set(m.pos.x, 0, m.pos.z), m.arenaR || 24, 4, C, 0xffffff, { r0: 3, dur: 0.9 });
         this.vfxShock(_v.set(base.x, 0, base.z), m.arenaR || 24, 9, C, 0xffffff, { r0: (m.arenaR || 24) * 0.4, dur: 1.4 });
@@ -368,7 +372,10 @@
       this.epicLines(0.6, 600);
       this.epicBoom(0.85, 0.9);
       this.screenShake = Math.max(this.screenShake || 0, 0.75);
-      const C = red ? 0xff2a4a : 0xffb347;
+      const T = this.bossTheme ? this.bossTheme(m) : null;
+      const C = (ph.enrage || m.enraged) ? 0xff2a4a : (T ? T.main : (red ? 0xff2a4a : 0xffb347));
+      if (this.vfxFlash) this.vfxFlash(_v.set(m.pos.x, 2.5, m.pos.z), 7.0, C, 0xffffff, 0.35);
+      if (this.vfxLight) this.vfxLight(m.pos, 18, C, 1.9, 0.75);
       for (let i = 0; i < 8; i++) {
         const a = i / 8 * Math.PI * 2;
         if (this.vfxPillar) this.vfxPillar(_v.set(m.pos.x + Math.cos(a) * 7, 0, m.pos.z + Math.sin(a) * 7), 12, 0.9, C, 0xffffff, i * 0.04);
@@ -407,8 +414,11 @@
       setTimeout(() => this.epicImpact(0.8, 0.45), 650);
       this.screenShake = Math.max(this.screenShake || 0, 0.9);
       if (this.fovPunch) this.fovPunch(-4);
-      const C = world ? 0xff6b8a : 0xffd56b;
+      const T = this.bossTheme ? this.bossTheme(m) : null;
+      const C = T ? T.main : (world ? 0xff6b8a : 0xffd56b);
       const h = m.desiredHeight || 5;
+      if (this.vfxFlash) this.vfxFlash(_v.set(m.pos.x, h * 0.65, m.pos.z), 9.0, C, 0xffffff, 0.42);
+      if (this.vfxLight) this.vfxLight(m.pos, 22, C, 2.2, 1.0);
       if (this.spawnLightPillar) this.spawnLightPillar(m.pos.clone(), C, 3.2, 3.2, 40);
       for (let i = 0; i < 10; i++) {
         const a = i / 10 * Math.PI * 2;
@@ -431,8 +441,9 @@
       const R = m.arenaR || 24, base = m.homePos || m.pos;
       const geo = new THREE.CylinderGeometry(R, R, 9, 128, 1, true);
       geo.translate(0, 4.5, 0);
+      const bCol = this.bossTheme ? this.bossTheme(m).main : (m.isWorldBoss ? 0xff2a4a : 0xffc75a);
       const mat = new THREE.ShaderMaterial({
-        uniforms: Object.assign({ uColor: { value: new THREE.Color(m.isWorldBoss ? 0xff2a4a : 0xffc75a) }, uT: { value: 0 }, uA: { value: 0 } }, TU),
+        uniforms: Object.assign({ uColor: { value: new THREE.Color(bCol) }, uT: { value: 0 }, uA: { value: 0 } }, TU),
         vertexShader: BARRIER_V, fragmentShader: BARRIER_F, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide
       });
       const mesh = new THREE.Mesh(geo, mat);

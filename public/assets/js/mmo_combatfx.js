@@ -122,14 +122,51 @@
   const TRAIL_FRAG = `
     uniform vec3 uColor;
     uniform float uAlpha;
+    uniform float uTime;
     varying float vAge;
     varying float vSide;
+    float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+    float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
     void main() {
       float life = 1.0 - clamp(vAge, 0.0, 1.0);
-      float a = pow(life, 1.6) * mix(0.15, 1.0, smoothstep(0.0, 0.85, vSide)) * uAlpha;
-      // crescent: white-hot leading edge near the tip, element colour inward
-      vec3 col = mix(uColor, vec3(1.0), smoothstep(0.7, 1.0, vSide) * life * 0.85);
-      gl_FragColor = vec4(col * 1.9, a);
+      float n = vn(vec2(vAge * 9.0 - uTime * 8.0, vSide * 3.5));
+      float erode = smoothstep(0.15 + vAge * 0.55, 0.85, n);
+      float blade = smoothstep(0.76, 0.98, vSide);
+      float body = mix(0.15, 1.0, smoothstep(0.0, 0.85, vSide)) * (0.45 + 0.55 * erode);
+      float a = pow(max(1e-4, life), 1.45) * max(body, blade * 0.95) * uAlpha;
+      // razor white-hot leading edge near tip, saturated elemental body inward
+      vec3 col = mix(uColor * 1.15, vec3(1.0, 0.98, 0.92), blade * life * 0.9) * 2.1;
+      gl_FragColor = vec4(col, a);
+    }`;
+
+  const BOLT_PTS = 15;
+  const BOLT_VERT = `
+    #include <common>
+    attribute float aAlong;
+    attribute float aAcross;
+    varying float vAlong;
+    varying float vAcross;
+    void main() {
+      vAlong = aAlong;
+      vAcross = aAcross;
+      vec3 transformed = position;
+      #include <project_vertex>
+    }`;
+  const BOLT_FRAG = `
+    uniform vec3 uColor;
+    uniform float uAlpha;
+    uniform float uFlicker;
+    varying float vAlong;
+    varying float vAcross;
+    void main() {
+      float d = abs(vAcross);
+      float ends = sin(clamp(vAlong, 0.0, 1.0) * 3.14159265);
+      float core = exp(-d * 6.5) * (0.65 + 0.35 * ends);
+      float corona = exp(-d * 2.1) * (0.45 + 0.55 * ends);
+      float a = clamp((core * 1.15 + corona * 0.8) * uAlpha * uFlicker, 0.0, 1.0);
+      vec3 col = uColor * corona * 1.85 + vec3(0.96, 0.98, 1.0) * core * 2.25;
+      gl_FragColor = vec4(col, a);
     }`;
 
   function catmull(p0, p1, p2, p3, t, out) {
@@ -159,7 +196,7 @@
       geo.setAttribute('aAge', this.ageAttr);
       geo.setAttribute('aSide', new THREE.BufferAttribute(side, 1));
       geo.setDrawRange(0, 0);
-      this.uniforms = { uColor: { value: new THREE.Color(1, 1, 1) }, uAlpha: { value: 1 } };
+      this.uniforms = { uColor: { value: new THREE.Color(1, 1, 1) }, uAlpha: { value: 1 }, uTime: { value: 0 } };
       const mat = new THREE.ShaderMaterial({
         uniforms: this.uniforms, vertexShader: TRAIL_VERT, fragmentShader: TRAIL_FRAG,
         transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending
@@ -324,7 +361,7 @@
         const st = document.createElement('style');
         st.id = 'cfx-style';
         st.textContent = `
-          .dmg-pop { position: absolute; left: 0; top: 0; font-family: 'Cinzel', serif; font-weight: 900;
+          .dmg-pop { position: absolute; left: 0; top: 0; font-family: 'Cinzel', serif; font-weight: 700;
             white-space: nowrap; pointer-events: none; will-change: transform, opacity; opacity: 0;
             letter-spacing: 0.5px; line-height: 1; }
           .dmg-pop small { display: block; font-size: 0.55em; letter-spacing: 1.5px; margin-bottom: 2px; text-align: center; }`;
@@ -349,16 +386,42 @@
       // ---- weapon trails (pool of 6) ----
       this._trails = [];
       for (let i = 0; i < 6; i++) this._trails.push(new WeaponTrail(this.scene));
-      // ---- lightning arcs (pool of 8 jagged lines) ----
+      // ---- lightning bolts (pool of 14 crossed-ribbon meshes) ----
       this._arcs = [];
-      const arcMat = new THREE.LineBasicMaterial({ color: 0xd2a8ff, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false });
-      for (let i = 0; i < 8; i++) {
+      const alongAttr = new Float32Array(BOLT_PTS * 4);
+      const acrossAttr = new Float32Array(BOLT_PTS * 4);
+      const boltIdx = [];
+      for (let i = 0; i < BOLT_PTS; i++) {
+        const al = i / (BOLT_PTS - 1);
+        const o = i * 4;
+        alongAttr[o] = alongAttr[o + 1] = alongAttr[o + 2] = alongAttr[o + 3] = al;
+        acrossAttr[o] = -1; acrossAttr[o + 1] = 1;
+        acrossAttr[o + 2] = -1; acrossAttr[o + 3] = 1;
+        if (i < BOLT_PTS - 1) {
+          boltIdx.push(o, o + 1, o + 4, o + 1, o + 5, o + 4);
+          boltIdx.push(o + 2, o + 3, o + 6, o + 3, o + 7, o + 6);
+        }
+      }
+      const sharedAlong = new THREE.BufferAttribute(alongAttr, 1);
+      const sharedAcross = new THREE.BufferAttribute(acrossAttr, 1);
+      for (let i = 0; i < 14; i++) {
         const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(10 * 3), 3).setUsage(THREE.DynamicDrawUsage));
-        const line = new THREE.Line(g, arcMat.clone());
-        line.frustumCulled = false; line.visible = false; line.renderOrder = 9;
-        this.scene.add(line);
-        this._arcs.push({ line, t: 0 });
+        g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(BOLT_PTS * 4 * 3), 3).setUsage(THREE.DynamicDrawUsage));
+        g.setAttribute('aAlong', sharedAlong);
+        g.setAttribute('aAcross', sharedAcross);
+        g.setIndex(boltIdx);
+        const u = { uColor: { value: new THREE.Color(0xd2a8ff) }, uAlpha: { value: 1 }, uFlicker: { value: 1 } };
+        const mat = new THREE.ShaderMaterial({
+          uniforms: u, vertexShader: BOLT_VERT, fragmentShader: BOLT_FRAG,
+          transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+        });
+        const mesh = new THREE.Mesh(g, mat);
+        mesh.frustumCulled = false; mesh.visible = false; mesh.renderOrder = 14;
+        this.scene.add(mesh);
+        this._arcs.push({
+          mesh, uniforms: u, t: 0, dur: 0.28, rejittered: false,
+          a: new THREE.Vector3(), b: new THREE.Vector3(), ay: 1.2, by: 1.2, width: 0.14
+        });
       }
       this._lastImpactAt = 0;
     },
@@ -551,19 +614,22 @@
           });
         } finally { this._inReaction = false; this._dmgCtx = null; }
       };
-      // shared burst: two-tone shockwave + label
+      // shared burst: two-tone ground shockwave + hit flash
       this.spawnShockwaveRing(pos, 5.2, R.color, 0.42);
-      this.spawnShockwaveRing(pos, 3.4, ELEM[el].color, 0.3);
-      this.spawnVFXFlipbook('impact', pos, 3.2, 0.32, R.color, false, { depthTest: false });
-      this.spawnHitSparks(pos, new THREE.Vector3(0, 1, 0), R.color, 22);
+      this.spawnShockwaveRing(pos, 3.4, ELEM[el].color, 0.30);
+      if (this.vfxFlash) this.vfxFlash(_v.set(pos.x, (pos.y || 0) + 1.05, pos.z), 3.0, R.color, 0xffffff, 0.22);
+      else this.spawnHitSparks(pos, new THREE.Vector3(0, 1, 0), R.color, 18);
       if (this.audio && this.audio.playSample) this.audio.playSample(R.key === 'freeze' || R.key === 'superconduct' ? 'ice_freeze' : (R.key === 'overload' ? 'fire_impact' : 'chime'), 1.0, 0.55);
       const dmg = Math.max(1, Math.round(baseDmg * 0.8));
       switch (R.key) {
         case 'electro_charged': {
           const chain = nearby(7).sort((a, b) => a.pos.distanceToSquared(pos) - b.pos.distanceToSquared(pos)).slice(0, 3);
           let from = pos;
-          chain.forEach((m) => { this.spawnLightningArc(from, m.pos, 0xc9a0ff); from = m.pos; });
-          this.spawnLightningArc(pos, _v.copy(pos).add(new THREE.Vector3(0, 3, 0)), 0xffffff);
+          chain.forEach((m) => { this.spawnLightningArc(from, m.pos, 0xc080ff, { width: 0.16 }); from = m.pos; });
+          this.spawnLightningArc(pos, _v.copy(pos).add(new THREE.Vector3(0, 3.4, 0)), 0x88f4ff, { width: 0.15, by: 0.2 });
+          if (this.vfxShock) this.vfxShock(pos, 4.6, 1.4, 0xc070ff, 0x88f4ff, { dur: 0.36 });
+          if (this.vfxSparks) this.vfxSparks(_v.set(pos.x, (pos.y || 0) + 1.0, pos.z), 28, { cols: [0xc070ff, 0x88f4ff, 0xffffff], speed: [7, 16], life: [0.18, 0.42], grav: 6, width: 0.055 });
+          if (this.vfxLight) this.vfxLight(pos, 9, 0xb878ff, 1.4, 0.35);
           hitOthers(chain, Math.round(baseDmg * 0.6), false);
           mob.stunTimer = Math.max(mob.stunTimer || 0, 0.6);
           this.triggerImpact(0.32, 0.04);
@@ -571,40 +637,128 @@
         }
         case 'overload':
           hitOthers(nearby(4.8), dmg, true);
-          this.spawnVFXFlipbook('explosion', pos, 6.0, 0.5, 0xff6a3d, false, { depthTest: false });
+          if (this.vfxShock) this.vfxShock(pos, 5.4, 2.2, 0xff5a1a, 0xfff0a0, { dur: 0.46 });
+          if (this.vfxRune) this.vfxRune(pos, 4.8, 0xff6a2a, 0xffe08a, 0.65);
+          if (this.vfxFlash) this.vfxFlash(_v.set(pos.x, (pos.y || 0) + 1.1, pos.z), 4.2, 0xff6a3d, 0xffffff, 0.28);
+          if (this.vfxSparks) this.vfxSparks(_v.set(pos.x, (pos.y || 0) + 0.5, pos.z), 46, { dir: new THREE.Vector3(0, 1, 0), cone: 0.15, cols: [0xff5a1a, 0xffaa33, 0xffffff], speed: [8, 19], life: [0.28, 0.62], grav: 11, width: 0.065, jitter: 0.7 });
+          if (this.vfxLight) this.vfxLight(pos, 12, 0xff5a1a, 1.7, 0.45);
           this.triggerImpact(0.55, 0.05);
           break;
         case 'superconduct':
           [mob].concat(nearby(4.5)).forEach(m => { m._shredUntil = performance.now() + 8000; });
           hitOthers(nearby(4.5), Math.round(baseDmg * 0.5), false);
+          if (this.vfxShock) this.vfxShock(pos, 4.8, 1.3, 0x88d8ff, 0xe0b0ff, { dur: 0.45 });
+          if (this.vfxRune) this.vfxRune(pos, 4.5, 0x9cf2ff, 0xd8a8ff, 0.85);
+          this.spawnLightningArc(pos, _v.copy(pos).add(new THREE.Vector3(2.2, 0.4, 1.4)), 0xd0a0ff, { width: 0.11, isBranch: true });
+          this.spawnLightningArc(pos, _v.copy(pos).add(new THREE.Vector3(-1.9, 0.6, -1.6)), 0x9cf2ff, { width: 0.11, isBranch: true });
+          if (this.vfxSparks) this.vfxSparks(_v.set(pos.x, (pos.y || 0) + 0.9, pos.z), 26, { cols: [0x9cf2ff, 0xe0b0ff, 0xffffff], speed: [4, 11], life: [0.35, 0.72], grav: 1.8, drag: 4.5, width: 0.05 });
+          if (this.vfxLight) this.vfxLight(pos, 9, 0x88d8ff, 1.3, 0.4);
           this.triggerImpact(0.3, 0.04);
           break;
-        case 'freeze':
-          [mob].concat(nearby(2.5)).forEach((m) => { m.stunTimer = Math.max(m.stunTimer || 0, m.isBoss ? 0.9 : 2.6); });
+        case 'freeze': {
+          const targets = [mob].concat(nearby(2.5));
+          targets.forEach((m) => {
+            const st = m.isBoss ? 0.9 : 2.6;
+            m.stunTimer = Math.max(m.stunTimer || 0, st);
+            if (this.spawnFrostCrystalStasis) this.spawnFrostCrystalStasis(m, m.isBoss ? 0.9 : 2.5);
+          });
+          if (this.vfxFlash) this.vfxFlash(_v.set(pos.x, (pos.y || 0) + 1.0, pos.z), 3.0, 0x9cf2ff, 0xffffff, 0.26);
+          if (this.vfxRune) this.vfxRune(pos, 2.8, 0x9cf2ff, 0xffffff, 0.8);
+          if (this.vfxSparks) this.vfxSparks(_v.set(pos.x, (pos.y || 0) + 0.5, pos.z), 24, { dir: new THREE.Vector3(0, 1, 0), cone: 0.2, cols: [0xffffff, 0x9cf2ff, 0x58d8ff], speed: [5, 13], life: [0.28, 0.6], grav: 8, width: 0.055 });
           this.spawnShockwaveRing(pos, 2.4, 0xdffcff, 0.6);
           this.triggerImpact(0.28, 0.04);
           break;
-        default: // melt / vaporize: the amplified hit already landed
+        }
+        case 'melt':
+          if (this.vfxFlash) this.vfxFlash(_v.set(pos.x, (pos.y || 0) + 1.2, pos.z), 3.8, 0xffaa44, 0xffffff, 0.26);
+          if (this.vfxShock) this.vfxShock(pos, 3.4, 1.6, 0xff8833, 0xe8f8ff, { dur: 0.34 });
+          if (this.vfxSparks) this.vfxSparks(_v.set(pos.x, (pos.y || 0) + 0.9, pos.z), 30, { cols: [0xff9a3d, 0xffd56b, 0xe0f8ff], speed: [5, 14], life: [0.26, 0.58], grav: -1.2, drag: 3.8, width: 0.06 });
+          if (this.vfxLight) this.vfxLight(pos, 9, 0xff9a3d, 1.4, 0.35);
+          this.triggerImpact(0.4, 0.04);
+          break;
+        default: // vaporize: boiling hydro-steam eruption
+          if (this.vfxPillar) this.vfxPillar(pos, 4.8, 0.85, 0x52ccff, 0xffffff, 0);
+          if (this.vfxFlash) this.vfxFlash(_v.set(pos.x, (pos.y || 0) + 1.1, pos.z), 3.4, 0x52ccff, 0xffffff, 0.24);
+          if (this.vfxSparks) this.vfxSparks(_v.set(pos.x, (pos.y || 0) + 0.7, pos.z), 32, { dir: new THREE.Vector3(0, 1, 0), cone: 0.1, cols: [0x52ccff, 0xd8f8ff, 0xffffff], speed: [4, 12], life: [0.3, 0.65], grav: -2.2, drag: 3.6, width: 0.06 });
+          if (this.vfxLight) this.vfxLight(pos, 9, 0x52ccff, 1.35, 0.35);
           this.triggerImpact(0.4, 0.04);
       }
     },
 
-    spawnLightningArc(a, b, color) {
-      const slot = this._arcs.find(s => !s.line.visible) || this._arcs[0];
-      const arr = slot.line.geometry.attributes.position.array;
-      const ay = 1.2, by = 1.2;
-      for (let i = 0; i < 10; i++) {
-        const k = i / 9;
-        const j = (i === 0 || i === 9) ? 0 : 0.55;
-        arr[i * 3] = a.x + (b.x - a.x) * k + (Math.random() - 0.5) * j;
-        arr[i * 3 + 1] = (a.y || 0) + ay + ((b.y || 0) + by - (a.y || 0) - ay) * k + (Math.random() - 0.5) * j;
-        arr[i * 3 + 2] = a.z + (b.z - a.z) * k + (Math.random() - 0.5) * j;
+    _fillBoltSlot(slot) {
+      const a = slot.a, b = slot.b;
+      const pts = slot._pts || (slot._pts = Array.from({ length: BOLT_PTS }, () => new THREE.Vector3()));
+      const ax = a.x, ay = (a.y || 0) + slot.ay, az = a.z;
+      const bx = b.x, by = (b.y || 0) + slot.by, bz = b.z;
+      for (let i = 0; i < BOLT_PTS; i++) {
+        const k = i / (BOLT_PTS - 1);
+        const jit = (i === 0 || i === BOLT_PTS - 1) ? 0 : 0.62 * Math.sin(k * Math.PI);
+        pts[i].set(
+          ax + (bx - ax) * k + (Math.random() - 0.5) * jit,
+          ay + (by - ay) * k + (Math.random() - 0.5) * jit * 0.75,
+          az + (bz - az) * k + (Math.random() - 0.5) * jit
+        );
       }
-      slot.line.geometry.attributes.position.needsUpdate = true;
-      slot.line.material.color.setHex(color);
-      slot.line.material.opacity = 1;
-      slot.line.visible = true;
-      slot.t = 0.28;
+      const arr = slot.mesh.geometry.attributes.position.array;
+      const wBase = slot.width || 0.14;
+      for (let i = 0; i < BOLT_PTS; i++) {
+        const k = i / (BOLT_PTS - 1);
+        const hw = wBase * (0.42 + 0.58 * Math.sin(k * Math.PI));
+        const pPrev = pts[Math.max(0, i - 1)];
+        const pNext = pts[Math.min(BOLT_PTS - 1, i + 1)];
+        _v.copy(pNext).sub(pPrev);
+        if (_v.lengthSq() < 1e-6) _v.set(0, 1, 0); else _v.normalize();
+        // horizontal perp A
+        _v2.set(-_v.z, 0, _v.x);
+        if (_v2.lengthSq() < 1e-4) _v2.set(1, 0, 0); else _v2.normalize();
+        // orthogonal perp B
+        const bxv = _v.y * _v2.z - _v.z * _v2.y;
+        const byv = _v.z * _v2.x - _v.x * _v2.z;
+        const bzv = _v.x * _v2.y - _v.y * _v2.x;
+        const bl = Math.hypot(bxv, byv, bzv) || 1;
+        const px = pts[i].x, py = pts[i].y, pz = pts[i].z;
+        const axx = _v2.x * hw, axy = _v2.y * hw, axz = _v2.z * hw;
+        const bxx = (bxv / bl) * hw, bxy = (byv / bl) * hw, bxz = (bzv / bl) * hw;
+        const o = i * 12;
+        arr[o]     = px - axx; arr[o + 1]  = py - axy; arr[o + 2]  = pz - axz;
+        arr[o + 3] = px + axx; arr[o + 4]  = py + axy; arr[o + 5]  = pz + axz;
+        arr[o + 6] = px - bxx; arr[o + 7]  = py - bxy; arr[o + 8]  = pz - bxz;
+        arr[o + 9] = px + bxx; arr[o + 10] = py + bxy; arr[o + 11] = pz + bxz;
+      }
+      slot.mesh.geometry.attributes.position.needsUpdate = true;
+      return pts;
+    },
+
+    spawnLightningArc(a, b, color = 0xc9a0ff, opts = {}) {
+      if (!this._arcs || !this._arcs.length) return;
+      const slot = this._arcs.find(s => !s.mesh.visible) || this._arcs.reduce((p, c) => (c.t < p.t ? c : p), this._arcs[0]);
+      slot.a.copy(a); slot.b.copy(b);
+      slot.ay = opts.ay !== undefined ? opts.ay : 1.2;
+      slot.by = opts.by !== undefined ? opts.by : 1.2;
+      slot.width = opts.width || 0.14;
+      slot.dur = opts.dur || 0.28;
+      slot.t = slot.dur;
+      slot.rejittered = false;
+      slot.uniforms.uColor.value.setHex(color);
+      slot.uniforms.uAlpha.value = 1;
+      slot.uniforms.uFlicker.value = 1;
+      const pts = this._fillBoltSlot(slot);
+      slot.mesh.visible = true;
+      if (!opts.isBranch) {
+        const dist = Math.hypot(b.x - a.x, b.z - a.z);
+        if (dist > 2.2) {
+          const branches = dist > 4.2 ? 2 : 1;
+          for (let br = 0; br < branches; br++) {
+            const idx = 4 + Math.floor(Math.random() * 6);
+            const mid = pts[idx];
+            const ang = Math.random() * Math.PI * 2;
+            const len = 1.1 + Math.random() * 1.2;
+            const bA = new THREE.Vector3(mid.x, mid.y, mid.z);
+            const bB = new THREE.Vector3(mid.x + Math.cos(ang) * len, Math.max(0.2, mid.y + (Math.random() - 0.5) * 1.1), mid.z + Math.sin(ang) * len);
+            this.spawnLightningArc(bA, bB, color, { width: slot.width * 0.58, dur: slot.dur * 0.72, ay: 0, by: 0, isBranch: true });
+          }
+        }
+      }
     },
 
     updateElements(dt) {
@@ -631,13 +785,18 @@
           if (dx * dx + dz * dz < 3600 && getDepth(m.pos.x, m.pos.z) > 0.15) this.setMobAura(m, 'hydro');
         }
       }
-      // lightning arcs flicker out
+      // lightning bolts flicker out + mid-life jagged re-jitter
       for (let i = 0; i < this._arcs.length; i++) {
         const s = this._arcs[i];
-        if (!s.line.visible) continue;
+        if (!s.mesh.visible) continue;
         s.t -= dt;
-        if (s.t <= 0) { s.line.visible = false; continue; }
-        s.line.material.opacity = Math.min(1, s.t / 0.12) * (0.6 + Math.random() * 0.4);
+        if (s.t <= 0) { s.mesh.visible = false; continue; }
+        if (!s.rejittered && s.t < s.dur * 0.55) {
+          s.rejittered = true;
+          this._fillBoltSlot(s);
+        }
+        s.uniforms.uAlpha.value = Math.min(1, s.t / (s.dur * 0.45));
+        s.uniforms.uFlicker.value = 0.72 + Math.random() * 0.45;
       }
       // the hero's own infusion icon
       const inf = this.player._infusion;
@@ -716,10 +875,26 @@
         const c = ent._elemCast;
         const col = c && c.el ? ELEM[c.el].color : 0xfff2cc;
         tr.uniforms.uColor.value.setHex(col);
+        tr.uniforms.uTime.value = now * 0.001;
         h.updateWorldMatrix(true, false);
         _v.copy(h.userData.trailBase).applyMatrix4(h.matrixWorld);
         _v2.copy(h.userData.trailTip).applyMatrix4(h.matrixWorld);
         tr.push(_v, _v2, now);
+        if (ent === this.player && !this._ultraLow && this.vfxSparks) {
+          if (!ent._prevTipPos) ent._prevTipPos = _v2.clone();
+          else if (_v2.distanceToSquared(ent._prevTipPos) > 0.0676 && now - (ent._trailSparkAt || 0) > 42) {
+            ent._trailSparkAt = now;
+            this.vfxSparks(_v2, 2, {
+              cols: [col, 0xffffff],
+              speed: [2.5, 6.5],
+              life: [0.16, 0.34],
+              grav: 6,
+              width: 0.038,
+              jitter: 0.08
+            });
+          }
+          ent._prevTipPos.copy(_v2);
+        }
       }
       for (let i = 0; i < this._trails.length; i++) {
         const tr = this._trails[i];

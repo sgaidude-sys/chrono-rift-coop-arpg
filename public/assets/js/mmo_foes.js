@@ -74,15 +74,46 @@
   // shared meshes (never disposed: a handful per colour)
   const GEO = {};
   const MAT = {};
-  function ringMat(col, op) {
-    const k = col + ':' + op;
-    return MAT[k] || (MAT[k] = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  function ringMat(col, op, r0, r1) {
+    const innerR = Math.max(0.1, (r0 || 0.8) / Math.max(0.1, r1 || 1));
+    const k = col + ':' + op + ':' + innerR.toFixed(2);
+    return MAT[k] || (MAT[k] = new THREE.ShaderMaterial({
+      uniforms: { uColor: { value: new THREE.Color(col) }, uOp: { value: op }, uInner: { value: innerR } },
+      vertexShader: `
+        #include <common>
+        varying vec2 vL;
+        void main() {
+          vL = position.xz;
+          vec3 transformed = position;
+          #include <project_vertex>
+        }`,
+      fragmentShader: `
+        uniform vec3 uColor; uniform float uOp; uniform float uInner;
+        varying vec2 vL;
+        void main() {
+          float r = length(vL);
+          if (r > 1.0) discard;
+          float ang = atan(vL.y, max(abs(vL.x), 1e-4) * (vL.x >= 0.0 ? 1.0 : -1.0));
+          float band = smoothstep(uInner - 0.06, uInner + 0.03, r) * smoothstep(1.0, 0.93, r);
+          float core = smoothstep(0.045, 0.0, abs(r - (uInner + 1.0) * 0.5));
+          float ticks = 0.68 + 0.32 * sin(ang * 12.0);
+          float a = (band * 0.65 * ticks + core * 0.85) * uOp;
+          vec3 c = uColor * (band * 1.2 + core * 1.4) + vec3(1.0) * core * 0.28;
+          gl_FragColor = vec4(min(c * uOp, vec3(2.2)), clamp(a, 0.0, 0.9));
+        }`,
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+    }));
   }
   function ring(col, r0, r1, op) {
-    const k = 'r' + r0 + ':' + r1;
-    const g = GEO[k] || (GEO[k] = new THREE.RingGeometry(r0, r1, 36));
-    const m = new THREE.Mesh(g, ringMat(col, op));
-    m.rotation.x = -Math.PI / 2; m.position.y = 0.07; m.renderOrder = 5;
+    if (!GEO.ringPlane) {
+      const g = new THREE.PlaneGeometry(2, 2, 8, 8);
+      g.rotateX(-Math.PI / 2);
+      g.userData.shared = true;
+      GEO.ringPlane = g;
+    }
+    const m = new THREE.Mesh(GEO.ringPlane, ringMat(col, op, r0, r1));
+    m.scale.setScalar(r1);
+    m.position.y = 0.07; m.renderOrder = 5;
     return m;
   }
 
@@ -145,28 +176,122 @@
       add(ring(col, 0.8 * s, 0.95 * s, 0.5));
       if (m.affixes && m.affixes[1]) add(ring(AFFIX[m.affixes[1]].col, 1.0 * s, 1.12 * s, 0.42));
       if (m.foeRole === 'bulwark') {
-        const g = GEO.shield || (GEO.shield = new THREE.CylinderGeometry(0.62, 0.62, 0.09, 6));
-        const mat = MAT.shield || (MAT.shield = new THREE.MeshStandardMaterial({ color: 0xc9a04a, metalness: 0.75, roughness: 0.35, emissive: 0x3a2a08, emissiveIntensity: 0.6 }));
+        const g = GEO.shield || (GEO.shield = new THREE.SphereGeometry(0.92, 18, 12, Math.PI * 0.5 - 0.68, 1.36, Math.PI * 0.5 - 0.58, 1.16));
+        const mat = MAT.shield || (MAT.shield = new THREE.ShaderMaterial({
+          uniforms: { uColor: { value: new THREE.Color(0xf3c86b) } },
+          vertexShader: `
+            #include <common>
+            varying vec2 vUv;
+            void main() {
+              vUv = uv;
+              vec3 transformed = position;
+              #include <project_vertex>
+            }`,
+          fragmentShader: `
+            uniform vec3 uColor;
+            varying vec2 vUv;
+            float hexDist(vec2 p) { p = abs(p); return max(dot(p, normalize(vec2(1.0, 1.7320508))), p.x); }
+            float hexGrid(vec2 uv) {
+              vec2 r = vec2(1.0, 1.7320508), h = r * 0.5;
+              vec2 a = mod(uv, r) - h, b = mod(uv - h, r) - h;
+              vec2 gv = dot(a, a) < dot(b, b) ? a : b;
+              return smoothstep(0.09, 0.02, 0.5 - hexDist(gv));
+            }
+            void main() {
+              vec2 p = vUv * 2.0 - 1.0;
+              float hd = hexDist(p * 1.06);
+              if (hd > 0.94) discard;
+              float rim = smoothstep(0.08, 0.0, abs(hd - 0.86));
+              float inner = smoothstep(0.045, 0.0, abs(hd - 0.56)) * 0.75;
+              float hex = hexGrid(p * 3.4);
+              float base = (0.14 + hex * 0.45 + rim * 1.35 + inner) * smoothstep(0.94, 0.80, hd);
+              vec3 c = uColor * base * 1.65 + vec3(1.0) * rim * 0.65;
+              gl_FragColor = vec4(min(c, vec3(2.8)), clamp(base * 0.95, 0.0, 0.92));
+            }`,
+          transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+        }));
         const sh = new THREE.Mesh(g, mat);
-        sh.rotation.x = Math.PI / 2;
         sh.scale.setScalar(s);
-        sh.position.set(0, h * 0.45 + (m.hover || 0), 0.75 * s + 0.2);
-        sh.castShadow = true;
+        sh.position.set(0, h * 0.48 + (m.hover || 0), 0.16 * s);
+        sh.renderOrder = 10;
         add(sh);
         // the guarded side, drawn on the ground (easy to read from the top-down camera)
-        const ag = GEO.arc || (GEO.arc = new THREE.RingGeometry(1.05, 1.35, 28, 1, -Math.PI / 2 - 0.95, 1.9));
-        const arc = new THREE.Mesh(ag, ringMat(0xf3c86b, 0.55));
-        arc.rotation.x = -Math.PI / 2; arc.position.y = 0.09; arc.scale.setScalar(s); arc.renderOrder = 5;
+        const ag = GEO.arcPlane || (GEO.arcPlane = (() => { const pl = new THREE.PlaneGeometry(2.7, 2.7, 8, 8); pl.rotateX(-Math.PI / 2); pl.userData.shared = true; return pl; })());
+        const arcMat = MAT.arc || (MAT.arc = new THREE.ShaderMaterial({
+          uniforms: { uColor: { value: new THREE.Color(0xf3c86b) } },
+          vertexShader: `
+            #include <common>
+            varying vec2 vL;
+            void main() {
+              vL = position.xz / 1.35;
+              vec3 transformed = position;
+              #include <project_vertex>
+            }`,
+          fragmentShader: `
+            uniform vec3 uColor;
+            varying vec2 vL;
+            void main() {
+              float r = length(vL);
+              if (r > 1.0 || r < 0.70) discard;
+              float ang = atan(vL.x, max(abs(vL.y), 1e-4) * (vL.y >= 0.0 ? 1.0 : -1.0));
+              if (abs(ang) > 1.02) discard;
+              float arcBand = smoothstep(0.70, 0.78, r) * smoothstep(1.0, 0.94, r);
+              float edge = smoothstep(0.055, 0.0, abs(r - 0.92)) + smoothstep(0.08, 0.0, 1.02 - abs(ang)) * arcBand * 0.6;
+              float a = (arcBand * 0.42 + edge * 0.78) * 0.85;
+              vec3 c = uColor * (arcBand * 1.15 + edge * 1.55) + vec3(1.0) * edge * 0.35;
+              gl_FragColor = vec4(min(c, vec3(2.4)), clamp(a, 0.0, 0.9));
+            }`,
+          transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+        }));
+        const arc = new THREE.Mesh(ag, arcMat);
+        arc.position.y = 0.09; arc.scale.setScalar(s); arc.renderOrder = 6;
         add(arc);
         m.foe.shield = sh; m.foe.arc = arc;
       }
       if (m.affixes && m.affixes.includes('warded')) {
-        const g = GEO.ward || (GEO.ward = new THREE.SphereGeometry(1, 20, 14));
-        const mat = MAT.ward || (MAT.ward = new THREE.MeshBasicMaterial({ color: 0x7fe3ff, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }));
+        const g = GEO.ward || (GEO.ward = new THREE.SphereGeometry(1, 22, 14));
+        const mat = MAT.ward || (MAT.ward = new THREE.ShaderMaterial({
+          uniforms: { uTime: { value: 0 }, uColor: { value: new THREE.Color(0x7fe3ff) } },
+          vertexShader: `
+            #include <common>
+            varying vec3 vN; varying vec3 vV; varying vec2 vUv;
+            void main() {
+              vUv = uv;
+              vec3 transformed = position;
+              #include <project_vertex>
+              vec3 nn = normalMatrix * normal;
+              float nl = length(nn);
+              vN = nl > 1e-4 ? nn / nl : vec3(0.0, 1.0, 0.0);
+              vV = -mvPosition.xyz;
+            }`,
+          fragmentShader: `
+            uniform float uTime; uniform vec3 uColor;
+            varying vec3 vN; varying vec3 vV; varying vec2 vUv;
+            float hexDist(vec2 p) { p = abs(p); return max(dot(p, normalize(vec2(1.0, 1.7320508))), p.x); }
+            float hexGrid(vec2 uv) {
+              vec2 r = vec2(1.0, 1.7320508), h = r * 0.5;
+              vec2 a = mod(uv, r) - h, b = mod(uv - h, r) - h;
+              vec2 gv = dot(a, a) < dot(b, b) ? a : b;
+              return smoothstep(0.08, 0.018, 0.5 - hexDist(gv));
+            }
+            void main() {
+              vec3 nN = vN / max(length(vN), 1e-4);
+              vec3 nV = vV / max(length(vV), 1e-4);
+              float ndv = min(1.0, abs(dot(nN, nV)));
+              float fres = pow(max(1e-4, 1.0 - ndv), 2.1);
+              float hex = hexGrid(vec2(vUv.x * 12.0 + uTime * 0.3, vUv.y * 6.0 - uTime * 0.25));
+              float scan = smoothstep(0.10, 0.0, abs(vUv.y - fract(uTime * 0.45)));
+              float a = fres * 0.65 + hex * (0.14 + fres * 0.45) + scan * 0.25;
+              vec3 c = uColor * (a * 1.45) + vec3(1.0) * (fres * 0.35 + scan * 0.22);
+              gl_FragColor = vec4(min(c, vec3(2.4)), clamp(a, 0.0, 0.85));
+            }`,
+          transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+        }));
         const b = new THREE.Mesh(g, mat);
         b.scale.setScalar(h * 0.75 + 0.6);
         b.position.y = h * 0.5 + (m.hover || 0);
         b.visible = false;
+        b.renderOrder = 9;
         add(b);
         m.foe.bubble = b;
       }
@@ -263,6 +388,9 @@
             if (this.foeStrike(m, 1.6, true)) this.foePush(fx, fz, 13, 0.25);
           }
           if (this.vfxShock) this.vfxShock(_v.set(p.x + fx * len, 0, p.z + fz * len), 3, 1.2, ROLES.charger.col, 0xffffff, { r0: 0.5, dur: 0.4 });
+          if (this.vfxFlash) this.vfxFlash(_v.set(p.x + fx * len, 0.9, p.z + fz * len), 2.8, ROLES.charger.col, 0xffffff, 0.24);
+          if (this.vfxSparks) this.vfxSparks(_v.set(p.x + fx * len, 0.7, p.z + fz * len), 18, { cols: [ROLES.charger.col, 0xffffff], speed: [6, 13], life: [0.22, 0.48], grav: 8, width: 0.05 });
+          if (this.vfxLight) this.vfxLight(_v.set(p.x + fx * len, 0, p.z + fz * len), 8, ROLES.charger.col, 1.1, 0.35);
         });
       } else if (k === 'mend') {
         const w = 1.6, R = 12;
@@ -273,6 +401,8 @@
         this.spawnBossTelegraph('circle', { x: m.pos.x, z: m.pos.z, radius: R }, w, ROLES.mender.col, () => {
           if (F.st !== st || m.dead) return;
           F.st = null;
+          if (this.vfxRune) this.vfxRune(m.pos, R * 0.9, ROLES.mender.col, 0xffffff, 0.85);
+          if (this.vfxLight) this.vfxLight(m.pos, R, ROLES.mender.col, 1.2, 0.45);
           for (let i = 0; i < this.monsters.length; i++) {
             const o = this.monsters[i];
             if (o.dead || o.isBoss) continue;
@@ -281,12 +411,16 @@
             if (host) o.hp = Math.min(o.maxHp, o.hp + heal);
             this.foeText(o, `+${heal}`, '#7dffb0', 13);
             if (this.vfxPillar) this.vfxPillar(_v.set(o.pos.x, 0, o.pos.z), 4, 0.6, ROLES.mender.col, 0xffffff, 0);
+            if (this.vfxSparks) this.vfxSparks(_v.set(o.pos.x, 0.6, o.pos.z), 8, { cols: [ROLES.mender.col, 0xffffff], speed: [2, 6], life: [0.3, 0.65], grav: -3, width: 0.045 });
           }
         });
       } else if (k === 'molten') {
         const R = 3.2, w = 1.1;
         this.spawnBossTelegraph('circle', { x: p.tx, z: p.tz, radius: R }, w, AFFIX.molten.col, () => {
           if (this.vfxShock) this.vfxShock(_v.set(p.tx, 0, p.tz), R, 2, AFFIX.molten.col, 0xffd56b, { r0: 0.4, dur: 0.45 });
+          if (this.vfxFlash) this.vfxFlash(_v.set(p.tx, 0.9, p.tz), 3.4, AFFIX.molten.col, 0xffd56b, 0.24);
+          if (this.vfxSparks) this.vfxSparks(_v.set(p.tx, 0.5, p.tz), 22, { cols: [0xffd56b, AFFIX.molten.col, 0xffffff], speed: [6, 14], life: [0.25, 0.55], grav: 9, width: 0.055 });
+          if (this.vfxLight) this.vfxLight(_v.set(p.tx, 0, p.tz), 9, AFFIX.molten.col, 1.4, 0.45);
           const pl = this.player;
           if (Math.hypot(pl.pos.x - p.tx, pl.pos.z - p.tz) <= R && pl.pos.y <= 0.9) this.foeStrike(m, 1.1, false);
           this.foeFirePatch(m, p.tx, p.tz, R * 0.85, 3.5);
@@ -299,6 +433,10 @@
         this.spawnBossTelegraph('circle', { x: cx, z: cz, radius: R }, w, AFFIX.frost.col, () => {
           if (m.dead) return;
           if (this.vfxShock) this.vfxShock(_v.set(m.pos.x, 0, m.pos.z), R, 2.4, AFFIX.frost.col, 0xffffff, { r0: 1, dur: 0.5 });
+          if (this.vfxRune) this.vfxRune(m.pos, R * 0.92, AFFIX.frost.col, 0xffffff, 0.75);
+          if (this.vfxFlash) this.vfxFlash(_v.set(m.pos.x, 1.0, m.pos.z), 4.0, AFFIX.frost.col, 0xffffff, 0.25);
+          if (this.vfxSparks) this.vfxSparks(_v.set(m.pos.x, 0.6, m.pos.z), 28, { cols: [AFFIX.frost.col, 0xffffff], speed: [6, 15], life: [0.28, 0.6], grav: 8, width: 0.05 });
+          if (this.vfxLight) this.vfxLight(m.pos, 10, AFFIX.frost.col, 1.3, 0.45);
           const pl = this.player;
           if (Math.hypot(pl.pos.x - m.pos.x, pl.pos.z - m.pos.z) <= R && this.foeStrike(m, 0.9, false)) {
             this._foeSlow = 3;
@@ -311,6 +449,8 @@
         this.spawnBossTelegraph('circle', { x: m.pos.x, z: m.pos.z, radius: R }, w, AFFIX.vortex.col, () => {
           if (m.dead) return;
           if (this.vfxShock) this.vfxShock(_v.set(m.pos.x, 0, m.pos.z), 4, 3, AFFIX.vortex.col, 0xffffff, { r0: R, dur: 0.45 });
+          if (this.vfxFlash) this.vfxFlash(_v.set(m.pos.x, 1.1, m.pos.z), 4.2, AFFIX.vortex.col, 0xffffff, 0.24);
+          if (this.vfxSparks) this.vfxSparks(_v.set(m.pos.x, 0.7, m.pos.z), 26, { cols: [AFFIX.vortex.col, 0xffffff], speed: [5, 13], life: [0.25, 0.55], grav: 3, width: 0.05 });
           const pl = this.player;
           const dx = m.pos.x - pl.pos.x, dz = m.pos.z - pl.pos.z, d = Math.hypot(dx, dz);
           if (d <= R && d > 2.6) {
@@ -324,9 +464,11 @@
         F.wardT = 4;
         this.foeText(m, 'WARDED', '#9ff0ff', 16);
         if (this.vfxShock) this.vfxShock(_v.set(m.pos.x, 0, m.pos.z), 3, 2.5, AFFIX.warded.col, 0xffffff, { r0: 0.5, dur: 0.4 });
+        if (this.vfxFlash) this.vfxFlash(_v.set(m.pos.x, 1.1, m.pos.z), 2.8, AFFIX.warded.col, 0xffffff, 0.22);
       } else if (k === 'brood') {
         this.foeText(m, 'THE BROOD SPLITS!', '#c6f08a', 16);
         if (this.vfxShock) this.vfxShock(_v.set(m.pos.x, 0, m.pos.z), 5, 2, AFFIX.brood.col, 0xffffff, { r0: 0.5, dur: 0.5 });
+        if (this.vfxSparks) this.vfxSparks(_v.set(m.pos.x, 0.7, m.pos.z), 22, { cols: [AFFIX.brood.col, 0xffffff], speed: [5, 12], life: [0.3, 0.65], grav: 7, width: 0.05 });
         if (host && Array.isArray(p.adds) && this.getMobById) p.adds.forEach(aid => this.getMobById(aid));
       }
     },
@@ -338,11 +480,49 @@
     },
 
     foeFirePatch(m, x, z, r, dur) {
-      const mesh = new THREE.Mesh(GEO.fire || (GEO.fire = new THREE.CircleGeometry(1, 28)),
-        new THREE.MeshBasicMaterial({ color: 0xff5a1a, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false }));
-      mesh.rotation.x = -Math.PI / 2; mesh.position.set(x, 0.08, z); mesh.scale.setScalar(r); mesh.renderOrder = 4;
+      if (!GEO.fire) {
+        const g = new THREE.PlaneGeometry(2, 2, 10, 10);
+        g.rotateX(-Math.PI / 2);
+        g.userData.shared = true;
+        GEO.fire = g;
+      }
+      const mat = new THREE.ShaderMaterial({
+        uniforms: { uTime: { value: 0 }, uAlpha: { value: 1 }, uSeed: { value: Math.random() * 50 } },
+        vertexShader: `
+          #include <common>
+          varying vec2 vL;
+          void main() {
+            vL = position.xz;
+            vec3 transformed = position;
+            #include <project_vertex>
+          }`,
+        fragmentShader: `
+          uniform float uTime; uniform float uAlpha; uniform float uSeed;
+          varying vec2 vL;
+          float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+          float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
+          void main() {
+            float r = length(vL);
+            if (r > 1.0) discard;
+            float n1 = vn(vL * 3.8 + vec2(uTime * 0.8, -uTime * 1.1) + uSeed);
+            float n2 = vn(vL * 7.6 - vec2(uTime * 1.2, uTime * 0.9) - uSeed);
+            float n = n1 * 0.65 + n2 * 0.35;
+            float edge = smoothstep(1.0, 0.62, r + (n - 0.5) * 0.35);
+            if (edge < 0.02) discard;
+            float fissure = smoothstep(0.45, 0.85, n);
+            float rim = smoothstep(0.08, 0.0, abs(r - 0.82)) * 0.65;
+            vec3 crust = vec3(0.22, 0.05, 0.02);
+            vec3 magma = mix(vec3(1.0, 0.32, 0.04), vec3(1.0, 0.88, 0.38), fissure);
+            vec3 c = mix(crust, magma * 1.65, fissure * 0.9 + 0.1) + vec3(1.0, 0.45, 0.1) * rim;
+            gl_FragColor = vec4(min(c, vec3(2.6)) * uAlpha, edge * 0.88 * uAlpha);
+          }`,
+        transparent: true, depthWrite: false, side: THREE.DoubleSide
+      });
+      const mesh = new THREE.Mesh(GEO.fire, mat);
+      mesh.position.set(x, 0.08, z); mesh.scale.setScalar(r); mesh.renderOrder = 6;
       this.scene.add(mesh);
-      (this._foeFires || (this._foeFires = [])).push({ mesh, x, z, r, t: dur, dur, tick: 0, m });
+      (this._foeFires || (this._foeFires = [])).push({ mesh, x, z, r, t: dur, dur, tick: 0, embT: 0, m });
     },
 
     // ---- per-frame -----------------------------------------------------------------------------
@@ -356,6 +536,7 @@
       const p = this.player;
       const host = this.foeHost();
       const W = (window.MMO && window.MMO.WORLD && window.MMO.WORLD.half) || 2400;
+      const nowT = this.clock ? this.clock.getElapsedTime() : performance.now() * 0.001;
       // hero displacement (charge knock / vortex pull) and chill
       if (this._foePushV && this._foePushV.t > 0 && p && !p.dead) {
         const v = this._foePushV; v.t -= dt;
@@ -368,8 +549,16 @@
       if (this._foeFires) {
         for (let i = this._foeFires.length - 1; i >= 0; i--) {
           const f = this._foeFires[i];
-          f.t -= dt; f.tick -= dt;
-          f.mesh.material.opacity = 0.18 + 0.22 * Math.min(1, f.t / 0.8) + Math.sin(f.t * 14) * 0.05;
+          f.t -= dt; f.tick -= dt; f.embT = (f.embT || 0) - dt;
+          if (f.mesh.material.uniforms) {
+            f.mesh.material.uniforms.uTime.value = nowT;
+            f.mesh.material.uniforms.uAlpha.value = Math.min(1, f.t / 0.55);
+          }
+          if (f.embT <= 0 && this.vfxSparks && !this._ultraLow) {
+            f.embT = 0.14;
+            const a = Math.random() * 6.28, rr = Math.random() * f.r * 0.75;
+            this.vfxSparks(_v.set(f.x + Math.cos(a) * rr, 0.25, f.z + Math.sin(a) * rr), 2, { cols: [0xffd56b, 0xff5a1a], speed: [1.5, 4], life: [0.3, 0.65], grav: -3.5, width: 0.045 });
+          }
           if (f.tick <= 0 && p && !p.dead && p.hp > 0 && Math.hypot(p.pos.x - f.x, p.pos.z - f.z) <= f.r && p.pos.y <= 0.6 && !(p.dodgeTimer > 0)) {
             f.tick = 0.5;
             this.damagePlayer(Math.max(1, Math.round((f.m.dmg || 10) * 0.18)), 'Burning ground', f.m.level);
@@ -388,7 +577,14 @@
         if (F.guardDownT > 0) F.guardDownT -= dt;
         if (m.foeRole === 'bulwark' && (!this.foeGrounded(m) || m.staggerTimer > 0)) F.guardDownT = 4;
         if (F.shield) { const up = this.foeGuardUp(m); F.shield.visible = up; if (F.arc) F.arc.visible = up; }
-        if (F.wardT > 0) { F.wardT -= dt; if (F.bubble) { F.bubble.visible = F.wardT > 0; F.bubble.rotation.y += dt; } }
+        if (F.wardT > 0) {
+          F.wardT -= dt;
+          if (F.bubble) {
+            F.bubble.visible = F.wardT > 0;
+            F.bubble.rotation.y += dt;
+            if (F.bubble.material.uniforms) F.bubble.material.uniforms.uTime.value = nowT;
+          }
+        }
         else if (F.bubble && F.bubble.visible) F.bubble.visible = false;
         if (F.st) {
           F.st.t += dt;

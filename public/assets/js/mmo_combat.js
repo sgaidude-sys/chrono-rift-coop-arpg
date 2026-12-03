@@ -84,6 +84,52 @@
         this.scene.add(sp);
         this._glints.push({ sp, t: 0 });
       }
+      // directional Aegis hex-ward guard shield
+      const shieldGeo = new THREE.SphereGeometry(1.05, 22, 14, Math.PI * 0.5 - 0.72, 1.44, Math.PI * 0.5 - 0.62, 1.24);
+      shieldGeo.translate(0, 0, -0.25);
+      const shieldMat = new THREE.ShaderMaterial({
+        uniforms: {
+          uTime: { value: 0 }, uAlpha: { value: 0 }, uImpact: { value: 0 },
+          uColor: { value: new THREE.Color(0x9fe0ff) }
+        },
+        vertexShader: `
+          #include <common>
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            vec3 transformed = position;
+            #include <project_vertex>
+          }`,
+        fragmentShader: `
+          uniform float uTime; uniform float uAlpha; uniform float uImpact; uniform vec3 uColor;
+          varying vec2 vUv;
+          float hexDist(vec2 p) { p = abs(p); return max(dot(p, normalize(vec2(1.0, 1.7320508))), p.x); }
+          float hexGrid(vec2 uv) {
+            vec2 r = vec2(1.0, 1.7320508), h = r * 0.5;
+            vec2 a = mod(uv, r) - h, b = mod(uv - h, r) - h;
+            vec2 gv = dot(a, a) < dot(b, b) ? a : b;
+            return smoothstep(0.08, 0.015, 0.5 - hexDist(gv));
+          }
+          void main() {
+            vec2 p = vUv * 2.0 - 1.0;
+            float hd = hexDist(p * 1.08);
+            if (hd > 0.94) discard;
+            float rim = smoothstep(0.065, 0.0, abs(hd - 0.88));
+            float inner = smoothstep(0.04, 0.0, abs(hd - 0.62)) * 0.75;
+            float hex = hexGrid(p * 3.8 + vec2(0.0, uTime * 0.35));
+            float ripple = smoothstep(0.14, 0.0, abs(hd - (0.92 - uImpact * 0.85))) * uImpact;
+            float base = (0.16 + hex * 0.58 + rim * 1.45 + inner * 0.9 + ripple * 1.45) * smoothstep(0.94, 0.82, hd);
+            vec3 c = min(uColor * base * 1.75 + vec3(1.0) * (rim * 0.8 + ripple * 0.95), vec3(3.2));
+            gl_FragColor = vec4(c * uAlpha, clamp(base * uAlpha, 0.0, 1.0));
+          }`,
+        transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+      });
+      this._guardShield = new THREE.Mesh(shieldGeo, shieldMat);
+      this._guardShield.visible = false;
+      this._guardShield.frustumCulled = false;
+      this._guardShield.renderOrder = 14;
+      this.scene.add(this._guardShield);
+      this._guardShieldImpact = 0;
       // boss posture bar
       const track = document.querySelector('#boss-hud .boss-hp-track');
       if (track && !document.getElementById('boss-posture-fill')) {
@@ -215,7 +261,10 @@
       if (this.onRollStart) this.onRollStart(origin);
       this.haptic && this.haptic(12);
       this.audio && this.audio.playSwing && this.audio.playSwing(false);
-      this.spawnShockwaveRing(new THREE.Vector3(p.pos.x, 0.05, p.pos.z), 1.2, 0xbfe6ff, 0.2);
+      this.spawnShockwaveRing(new THREE.Vector3(p.pos.x, 0.05, p.pos.z), 1.4, 0xbfe6ff, 0.22);
+      const rCol = p.classId === 'ranger' ? 0x2ee68a : p.classId === 'arcanist' ? 0xb266ff : p.classId === 'berserker' ? 0xff3b5c : 0xf3c86b;
+      if (this.vfxRibbon) this.vfxRibbon(p, rCol, 0xffffff, { follow: 0.28, fadeDur: 0.25, lo: 0.3, hi: 1.5 });
+      if (this.vfxSparks) this.vfxSparks(_v.set(p.pos.x, 0.4, p.pos.z), 10, { cols: [rCol, 0xffffff], speed: [3, 8], life: [0.18, 0.36], grav: 6, width: 0.04 });
       const slot = document.getElementById('slot-jump');
       if (slot) { slot.classList.add('triggered'); setTimeout(() => slot.classList.remove('triggered'), 140); }
       this.broadcastPlayerState && this.broadcastPlayerState(false);
@@ -408,11 +457,17 @@
       const at = _v2.set(p.pos.x, 1.25, p.pos.z);
       const dir = attacker ? _v.copy(attacker.pos).sub(p.pos).setY(0).normalize() : _v.set(Math.sin(p.yaw), 0, Math.cos(p.yaw));
       const hitPos = at.clone().addScaledVector(dir, 0.7);
-      this.spawnHitSparks(hitPos, dir.clone(), 0xffd56b, 30);
+      if (this._guardShield) {
+        this._guardShield.material.uniforms.uColor.value.setHex(0xffd56b);
+        this._guardShieldImpact = 1.0;
+      }
+      if (this.vfxFlash) this.vfxFlash(hitPos, 4.0, 0xffd56b, 0xffffff, 0.24);
+      if (this.vfxShock) this.vfxShock(hitPos, 3.6, 0.9, 0xffd56b, 0xffffff, { axis: dir.clone(), dur: 0.30, r0: 0.3 });
+      if (this.vfxArc) this.vfxArc(hitPos, Math.atan2(dir.x, dir.z), 2.8, 0xffd56b, 0xffffff, { tilt: 0.85, arc: 2.2, dur: 0.26, r0: 0.45 });
+      if (this.vfxLight) this.vfxLight(hitPos, 10, 0xffd56b, 1.6, 0.35);
+      this.spawnHitSparks(hitPos, dir.clone(), 0xffd56b, 32);
       this.spawnHitSparks(hitPos, dir.clone().negate(), 0xfff2c4, 14);
-      this.spawnShockwaveRing(new THREE.Vector3(hitPos.x, 0.9, hitPos.z), 3.4, 0xffe08a, 0.3);
-      this.spawnShockwaveRing(new THREE.Vector3(hitPos.x, 0.9, hitPos.z), 1.8, 0xffffff, 0.22);
-      this.spawnVFXFlipbook && this.spawnVFXFlipbook('impact', hitPos, 2.2, 0.22, 0xffd56b, false, { depthTest: false });
+      this.spawnShockwaveRing(new THREE.Vector3(hitPos.x, 0.05, hitPos.z), 3.6, 0xffe08a, 0.3);
       this.spawnFloatingText(p.pos, 'PARRY!', '#ffd56b', 22);
       // 50 ms freeze frame + a sharp shake
       this.hitStopTimer = Math.max(this.hitStopTimer || 0, 0.05);
@@ -436,8 +491,13 @@
       const p = this.player;
       const dir = attacker ? _v.copy(attacker.pos).sub(p.pos).setY(0).normalize() : _v.set(Math.sin(p.yaw), 0, Math.cos(p.yaw));
       const at = new THREE.Vector3(p.pos.x, 1.15, p.pos.z).addScaledVector(dir, 0.6);
-      this.spawnHitSparks(at, dir.clone(), 0xcfe3ff, 10);
-      this.spawnShockwaveRing(new THREE.Vector3(at.x, 0.9, at.z), 1.4, 0xcfe3ff, 0.18);
+      if (this._guardShield) {
+        this._guardShield.material.uniforms.uColor.value.setHex(0x88d4ff);
+        this._guardShieldImpact = 0.85;
+      }
+      if (this.vfxLight) this.vfxLight(at, 6, 0x88d4ff, 0.85, 0.22);
+      this.spawnHitSparks(at, dir.clone(), 0xcfe3ff, 12);
+      this.spawnShockwaveRing(new THREE.Vector3(at.x, 0.05, at.z), 1.6, 0xcfe3ff, 0.2);
       this.spawnFloatingText(p.pos, 'BLOCKED', '#cfe3ff', 13);
       if (this.audio && this.audio.playSample && !this.audio.playSample('fs_impact_mid', 1.45, 0.2)) this.audio.playSample('mecha_impact', 1.25, 0.45);
       this.screenShake = Math.max(this.screenShake || 0, 0.18);
@@ -450,7 +510,10 @@
       if (this.stamina !== undefined) this.stamina = 0;
       this._exhausted = true;
       this.spawnFloatingText(p.pos, 'GUARD BROKEN!', '#ff5a3c', 18);
-      this.spawnShockwaveRing(new THREE.Vector3(p.pos.x, 0.9, p.pos.z), 2.4, 0xff5a3c, 0.3);
+      if (this.vfxFlash) this.vfxFlash(_v.set(p.pos.x, 1.15, p.pos.z), 3.4, 0xff3b3b, 0xffffff, 0.25);
+      if (this.vfxShock) this.vfxShock(_v.set(p.pos.x, 0, p.pos.z), 3.2, 1.2, 0xff3b3b, 0xffa8a8, { dur: 0.32 });
+      this.spawnHitSparks(p.pos, new THREE.Vector3(0, 1, 0), 0xff4b4b, 28);
+      this.spawnShockwaveRing(new THREE.Vector3(p.pos.x, 0.05, p.pos.z), 2.6, 0xff5a3c, 0.3);
       orig.playEntityAnim.call(this, p, 'Hit_Knockback', true);
       if (this.triggerImpact) this.triggerImpact(0.5, 0.06);
       if (this.audio && this.audio.playSample) this.audio.playSample('sfx_impact', 0.8, 0.6);
@@ -487,6 +550,9 @@
       if (dur > 1) {
         this.playEntityAnim(mob, mob.actions && mob.actions.Hit_Knockback ? 'Hit_Knockback' : 'Hit_Chest', true);
         const top = new THREE.Vector3(mob.pos.x, 0, mob.pos.z);
+        if (this.vfxFlash) this.vfxFlash(_v.set(mob.pos.x, 1.1, mob.pos.z), mob.isBoss ? 4.5 : 2.8, 0xffd56b, 0xffffff, 0.24);
+        if (this.vfxShock) this.vfxShock(top, mob.isBoss ? 6.5 : 3.4, 1.6, 0xffd56b, 0xffffff, { dur: 0.4 });
+        this.spawnHitSparks(mob.pos, new THREE.Vector3(0, 1, 0), 0xffd56b, 24);
         this.spawnShockwaveRing(top, mob.isBoss ? 6 : 3.2, 0xffd56b, 0.45);
         this.spawnFloatingText(mob.pos, 'STAGGERED!', '#ffd56b', mob.isBoss ? 26 : 19);
         if (this.audio && this.audio.playAt) this.audio.playAt('sfx_impact', mob.pos, 0.7, 0.6, 60);
@@ -525,8 +591,17 @@
         args[2] = true;
         orig.applyDamageToMonster.apply(this, args);
         this.spawnFloatingText(mob.pos, 'CRITICAL RIPOSTE!', '#fff2c4', mob.isBoss ? 26 : 22);
-        this.spawnShockwaveRing(new THREE.Vector3(mob.pos.x, 0.6, mob.pos.z), mob.isBoss ? 7 : 4.5, 0xfff2c4, 0.4);
-        this.spawnHitSparks(new THREE.Vector3(mob.pos.x, 1.2, mob.pos.z), new THREE.Vector3(0, 1, 0), 0xffd56b, 34);
+        const rx = mob.pos.x, rz = mob.pos.z, ry = (mob.pos.y || 0) + 1.2;
+        const rYaw = this.player ? this.player.yaw : 0;
+        if (this.vfxArc) {
+          this.vfxArc(_v.set(rx, ry, rz), rYaw, mob.isBoss ? 5.2 : 3.8, 0xffd56b, 0xffffff, { tilt: 0.8, arc: 2.6, dur: 0.32, r0: 0.45 });
+          this.vfxArc(_v.set(rx, ry, rz), rYaw, mob.isBoss ? 5.0 : 3.6, 0xff5533, 0xffffff, { tilt: -0.8, arc: 2.6, dur: 0.32, dir: -1, r0: 0.45 });
+        }
+        if (this.vfxFlash) this.vfxFlash(_v.set(rx, ry, rz), mob.isBoss ? 6.0 : 5.0, 0xffd56b, 0xffffff, 0.28);
+        if (this.vfxShock) this.vfxShock(_v.set(rx, 0, rz), mob.isBoss ? 7 : 4.5, 2.0, 0xffd56b, 0xffffff, { dur: 0.42 });
+        if (this.vfxLight) this.vfxLight(mob.pos, 14, 0xffd56b, 1.8, 0.45);
+        this.spawnShockwaveRing(new THREE.Vector3(rx, 0.05, rz), mob.isBoss ? 7 : 4.5, 0xfff2c4, 0.4);
+        this.spawnHitSparks(new THREE.Vector3(rx, 1.2, rz), new THREE.Vector3(0, 1, 0), 0xffd56b, 42);
         this.hitStopTimer = Math.max(this.hitStopTimer || 0, 0.085);
         this.screenShake = Math.max(this.screenShake || 0, 0.6);
         if (!mob.dead) this.staggerMob(mob, 0.35, true);      // the opening closes after the riposte
@@ -638,8 +713,12 @@
     },
 
     glintFlash(m) {
-      // the telegraph: bright golden glint + a short emissive flash on the attacker
+      // the telegraph: bright golden glint + crisp starburst flash + short emissive pulse
       this.glintAt(m, 0.75, 0xffe2a0, 1);
+      if (this.vfxFlash) {
+        const gh = (m.plateY !== undefined ? m.plateY - 0.6 : (m.desiredHeight || 1.8)) * 0.75 / 0.8;
+        this.vfxFlash(_v.set(m.pos.x, Math.max(0.9, gh), m.pos.z), m.isBoss ? 3.2 : 1.9, 0xff9a33, 0xffffff, 0.24);
+      }
       if (m.materials) {
         m.materials.forEach((mat) => {
           if (!mat.emissive) return;
@@ -732,6 +811,22 @@
       this.consumeBuffer();
       this.updatePosture(dt);
       this.updateWindups(dt);
+      if (this._guardShield && this.player) {
+        if (this._guardShieldImpact > 0) this._guardShieldImpact = Math.max(0, this._guardShieldImpact - dt * 4.0);
+        const activeBlock = this._blocking && !(this._guardBrokenT > 0) && !this.player.dead;
+        const show = activeBlock || this._guardShieldImpact > 0.02;
+        this._guardShield.visible = show;
+        if (show) {
+          const p = this.player;
+          const u = this._guardShield.material.uniforms;
+          if (activeBlock && this._guardShieldImpact <= 0.02) u.uColor.value.setHex(0x9fe0ff);
+          this._guardShield.position.set(p.pos.x, (p.pos.y || 0) + 1.05, p.pos.z);
+          this._guardShield.rotation.y = p.yaw;
+          u.uTime.value = this._cTime;
+          u.uImpact.value = this._guardShieldImpact;
+          u.uAlpha.value = Math.min(1, (activeBlock ? 0.36 : 0) + this._guardShieldImpact * 0.72);
+        }
+      }
     }
   });
 })();

@@ -47,6 +47,8 @@
         p.vy = Math.max(p.vy || 0, 2.4);
         p._hoverBudget -= 0.3;
         p._hoverUntil = performance.now() + 450;
+        if (this.vfxShock) this.vfxShock(_v.set(p.pos.x, Math.max(0.1, p.pos.y - 0.1), p.pos.z), 1.5, 0.32, 0x2ee68a, 0xffffff, { dur: 0.24, r0: 0.25 });
+        if (this.vfxSparks) this.vfxSparks(_v.set(p.pos.x, p.pos.y + 0.15, p.pos.z), 10, { dir: new THREE.Vector3(0, -1, 0), cone: 0.2, cols: [0x2ee68a, 0xffffff], speed: [3, 7], life: [0.2, 0.4], grav: 2, width: 0.04 });
         if (!this._hoverTxt || performance.now() - this._hoverTxt > 1500) { this._hoverTxt = performance.now(); this.spawnFloatingText(p.pos.clone().add(_v.set(0, 2.4, 0)), 'HOVER FIRE', '#2ee68a', 14); }
       }
       const r = orig.useSkill.apply(this, arguments);
@@ -65,13 +67,25 @@
       const p = this.player;
       p.leapHeight = 0.8;                 // flatten the hop: it is a dive, not a jump
       p.vy = -26;
+      if (this.vfxRibbon) this.vfxRibbon(p, 0xff3b5c, 0xffd56b, { follow: 0.38, fadeDur: 0.3 });
+      if (this.vfxSparks) {
+        this.vfxSparks(_v.set(p.pos.x, p.pos.y + 0.5, p.pos.z), 22, { dir: new THREE.Vector3(0, -1, 0), cone: 0.4, cols: [0xff3b5c, 0xffaa33, 0xffffff], speed: [5, 12], life: [0.22, 0.45], grav: 6, width: 0.05 });
+      }
       this.spawnFloatingText(p.pos.clone().add(_v.set(0, 2.6, 0)), 'METEOR CRASH!', '#ff5a3c', 20);
       setTimeout(() => {
         if (!this.isInWorld || p.dead) return;
         const at = p.pos.clone(); at.y = 0;
         if (this.ccArea) this.ccArea(at, 6.5, 'slam', {}, p);
         this.damageEnemiesInRadius(at, 6.5, Math.round(this.getWeaponStats().dmg * 1.3), true, p);
-        if (this.vfxShock) this.vfxShock(_v.set(at.x, 0, at.z), 7.5, 2.4, 0xff3b5c, 0xffd56b, { r0: 1, dur: 0.5 });
+        if (this.vfxRune) this.vfxRune(at, 6.5, 0xff3b5c, 0xffd56b, 1.0);
+        if (this.vfxFlash) this.vfxFlash(_v.set(at.x, 1.0, at.z), 5.2, 0xff5522, 0xffffff, 0.3);
+        if (this.vfxShock) {
+          this.vfxShock(_v.set(at.x, 0, at.z), 7.5, 2.4, 0xff3b5c, 0xffd56b, { r0: 1, dur: 0.5 });
+          this.vfxShock(_v.set(at.x, 0, at.z), 4.6, 1.1, 0xffd56b, 0xffffff, { r0: 0.5, dur: 0.35 });
+        }
+        if (this.vfxPillar) this.vfxPillar(_v.set(at.x, 0, at.z), 9.0, 0.9, 0xff5a1a, 0xffd56b, 0);
+        if (this.vfxSparks) this.vfxSparks(_v.set(at.x, 0.5, at.z), 65, { dir: new THREE.Vector3(0, 1, 0), cone: 0.25, cols: [0xff3b5c, 0xffaa33, 0xffffff], speed: [9, 22], life: [0.32, 0.78], grav: 14, width: 0.065, jitter: 1.2 });
+        if (this.vfxLight) this.vfxLight(at, 15, 0xff5a1a, 1.9, 0.6);
         if (this.spawnShockPillars) this.spawnShockPillars(at, 9, 4.2, 0xff3b5c, 0xff8a22);
         if (this.triggerImpact) this.triggerImpact(0.8, 0.06); else this.screenShake = Math.max(this.screenShake || 0, 0.7);
         if (this.styleAdd) this.styleAdd(10);
@@ -82,6 +96,9 @@
     kitPlough(ent, start) {
       const fx = Math.sin(ent.yaw), fz = Math.cos(ent.yaw);
       const len = 5.4;
+      const fwd = new THREE.Vector3(fx, 0, fz);
+      if (this.vfxShock) this.vfxShock(_v.set(start.x + fx * 1.5, 1.0, start.z + fz * 1.5), 3.0, 1.1, 0xf3c86b, 0xffffff, { axis: fwd, dur: 0.36, r0: 0.4 });
+      if (this.vfxSparks) this.vfxSparks(_v.set(start.x + fx * 2.5, 0.6, start.z + fz * 2.5), 20, { dir: fwd, cone: 0.2, cols: [0xf3c86b, 0xffffff], speed: [7, 15], life: [0.2, 0.45], grav: 10, width: 0.05, jitter: 0.8 });
       for (let i = 0; i < this.monsters.length; i++) {
         const m = this.monsters[i];
         if (m.dead || m.isBoss) continue;
@@ -114,7 +131,12 @@
     kitShieldCounter(ent, local) {
       const at = ent.pos.clone(); at.y = 0;
       if (this.vfxShock) this.vfxShock(_v.set(at.x, 0, at.z), 5.5, 1.8, 0xf3c86b, 0xffffff, { r0: 0.8, dur: 0.4 });
-      if (this.spawnShockwaveRing) this.spawnShockwaveRing(new THREE.Vector3(at.x, 0.9, at.z), 5, 0xffe08a, 0.3);
+      if (this.vfxRune) this.vfxRune(at, 5.2, 0xf3c86b, 0xffffff, 0.85);
+      if (this.vfxFlash) this.vfxFlash(_v.set(at.x, 1.2, at.z), 4.2, 0xffd56b, 0xffffff, 0.25);
+      if (this.vfxPillar) this.vfxPillar(at, 6.5, 0.8, 0xf3c86b, 0xffffff, 0);
+      if (this.vfxSparks) this.vfxSparks(_v.set(at.x, 0.7, at.z), 36, { cols: [0xf3c86b, 0xffffff], speed: [8, 17], life: [0.22, 0.5], grav: 9, width: 0.055 });
+      if (this.vfxLight) this.vfxLight(at, 11, 0xf3c86b, 1.6, 0.4);
+      if (this.spawnShockwaveRing) this.spawnShockwaveRing(new THREE.Vector3(at.x, 0.05, at.z), 5, 0xffe08a, 0.3);
       if (this.ccArea) this.ccArea(at, 5, 'slam', {}, ent);
       if (local) {
         this.damageEnemiesInRadius(at, 5, Math.round(this.getWeaponStats().dmg * 1.2), true, ent);
@@ -128,6 +150,8 @@
       if (!this.ccArea) return;
       const at = ent.pos.clone();
       this.ccArea(at, 7.2, 'launch', { vy: 6.5 }, ent);
+      if (this.vfxFlash) this.vfxFlash(_v.set(at.x, 1.3, at.z), 4.2, 0x38e8ff, 0xffffff, 0.28);
+      if (this.vfxSparks) this.vfxSparks(_v.set(at.x, 0.6, at.z), 28, { dir: new THREE.Vector3(0, 1, 0), cone: 0.1, cols: [0x38e8ff, 0xb266ff, 0xffffff], speed: [4, 11], life: [0.45, 0.95], grav: -1.8, width: 0.05, jitter: 3.5 });
       setTimeout(() => {
         if (!this.isInWorld) return;
         this.ccArea(at, 7.6, 'hold', { dur: 2.5 }, ent);

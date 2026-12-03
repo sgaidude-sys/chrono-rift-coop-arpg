@@ -272,7 +272,15 @@
       this.spawnFloatingText(at.clone().setY((m.desiredHeight || 6) * 0.7), `${part.name.toUpperCase()} BROKEN!`, '#ffd56b', 30);
       this.screenShake = Math.max(this.screenShake || 0, 0.55);
       if (this.spawnShockwaveRing) this.spawnShockwaveRing(at, 10, 0xffd56b, 0.6);
-      if (this.vfxSparks) this.vfxSparks(at.clone().setY(3), 40, { cols: [0xffd56b, 0xffffff, 0xff8a2a], speed: [6, 16], life: [0.5, 1.1], width: 0.09 });
+      if (this.vfxShock) this.vfxShock(at, 9, 3.2, 0xffb347, 0xffffff, { r0: 1.0, dur: 0.55 });
+      if (this.vfxRune) this.vfxRune(at, 7.5, 0xffd56b, 0xffffff, 1.1);
+      if (this.vfxFlash) this.vfxFlash(new THREE.Vector3(at.x, 3.2, at.z), 6.2, 0xffd56b, 0xffffff, 0.34);
+      if (this.vfxArc) {
+        this.vfxArc(new THREE.Vector3(at.x, 2.8, at.z), (m.yaw || 0), 7.5, 0xffd56b, 0xffffff, { tilt: 0.42, arc: 2.8, dur: 0.4 });
+        this.vfxArc(new THREE.Vector3(at.x, 3.0, at.z), (m.yaw || 0) + 0.5, 7.0, 0xff7a2a, 0xffffff, { tilt: -0.42, arc: 2.6, dir: -1, dur: 0.36 });
+      }
+      if (this.vfxLight) this.vfxLight(at, 16, 0xffb347, 1.8, 0.55);
+      if (this.vfxSparks) this.vfxSparks(at.clone().setY(3), 56, { cols: [0xffd56b, 0xffffff, 0xff8a2a], speed: [7, 18], life: [0.5, 1.15], width: 0.09, jitter: 1.1 });
       if (this.slowMo) this.slowMo(0.35, 0.45);
       if (this.haptic) this.haptic([30, 40, 50]);
       try {
@@ -292,6 +300,9 @@
           this.giantBanner('WINGS BROKEN!', `${m.name} is crippled · now you can topple it`);
           this.screenShake = Math.max(this.screenShake || 0, 0.8);
           if (this.spawnShockwaveRing) this.spawnShockwaveRing(at, 18, 0xff8a2a, 0.8);
+          if (this.vfxShock) this.vfxShock(at, 16, 4.5, 0xff8a2a, 0xffffff, { r0: 1.5, dur: 0.75 });
+          if (this.spawnShockPillars) this.spawnShockPillars(at, 8, 6.2, 0xff8a2a, 0xffd56b);
+          if (this.vfxPillar) this.vfxPillar(at, 10, 1.2, 0xff8a2a, 0xffffff, 0);
         } else if (!both) this.giantBanner(`${part.name.toUpperCase()} BROKEN!`, 'Break the other wing to ground it');
       } else if (part.effect === 'weaken') {
         S.weakened = true;
@@ -315,6 +326,12 @@
       this.screenShake = Math.max(this.screenShake || 0, 0.9);
       const at = new THREE.Vector3(m.pos.x, 0, m.pos.z);
       if (this.spawnShockwaveRing) this.spawnShockwaveRing(at, 16, 0xffd56b, 0.8);
+      if (this.vfxShock) this.vfxShock(at, 18, 4.8, 0xffd56b, 0xffffff, { r0: 2.0, dur: 0.78 });
+      if (this.vfxRune) this.vfxRune(at, 12, 0xffd56b, 0xffffff, 1.3);
+      if (this.spawnShockPillars) this.spawnShockPillars(at, 9, 7.0, 0xffd56b, 0xff8a2a);
+      if (this.vfxFlash) this.vfxFlash(new THREE.Vector3(at.x, 2.2, at.z), 7.5, 0xffd56b, 0xffffff, 0.36);
+      if (this.vfxSparks) this.vfxSparks(new THREE.Vector3(at.x, 1.5, at.z), 70, { cols: [0xffd56b, 0xffffff, 0xff8a2a], speed: [8, 22], life: [0.45, 1.1], grav: 12, width: 0.085, jitter: 2.4 });
+      if (this.vfxLight) this.vfxLight(at, 18, 0xffd56b, 2.0, 0.7);
       if (this.slowMo) this.slowMo(0.3, 0.6);
       if (this.haptic) this.haptic([40, 30, 60]);
       if (window.CR_HAPPY) window.CR_HAPPY();

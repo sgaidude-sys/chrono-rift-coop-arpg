@@ -154,7 +154,7 @@
         return clamp(color, 0.0, 1.0);
       }
       void main() {
-        vec3 c = texture2D(tDiffuse, vUv).rgb;
+        vec3 c = clamp(texture2D(tDiffuse, vUv).rgb, vec3(0.0), vec3(12.0));
         c = ACESFilmic(c);
         float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
         c = mix(vec3(l), c, uSat);                                   // vivid, anime-style saturation

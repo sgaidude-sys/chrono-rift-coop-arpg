@@ -81,7 +81,7 @@
       }
       float a = max(edge, inside + prog * 0.34);
       vec3 c = mix(uColor * (0.8 + 0.5 * prog), vec3(1.0, 0.9, 0.8), edge * 0.45);
-      gl_FragColor = vec4(c, a * uAlpha);
+      gl_FragColor = vec4(min(c, vec3(2.8)), clamp(a * uAlpha, 0.0, 1.0));
     }`;
   const SCORCH_F = `
     ${NOISE}
@@ -93,10 +93,10 @@
       float shape = smoothstep(1.0, 0.55, across + (n - 0.5) * 0.7) * smoothstep(0.0, 0.04, vL.y) * smoothstep(1.0, 0.96, vL.y);
       if (shape < 0.01) discard;
       float cracks = smoothstep(0.035, 0.0, abs(fbm(vW * 0.9 + uSeed * 3.0) - 0.5));
-      float heat = exp(-uAge * 0.55);                       // the glow cools first, the char stays
-      vec3 glow = mix(vec3(1.0, 0.25, 0.04), vec3(1.0, 0.75, 0.3), cracks) * (cracks * 1.6 + 0.25) * heat;
+      float heat = exp(-uAge * 0.52);                       // the glow cools first, the char stays
+      vec3 glow = mix(vec3(1.0, 0.28, 0.04), vec3(1.0, 0.82, 0.34), cracks) * (cracks * 1.9 + 0.3) * heat;
       vec3 c = vec3(0.07, 0.04, 0.03) + glow;
-      gl_FragColor = vec4(c, shape * uAlpha * (0.88 + 0.12 * heat));
+      gl_FragColor = vec4(min(c, vec3(2.8)), clamp(shape * uAlpha * (0.88 + 0.12 * heat), 0.0, 1.0));
     }`;
 
   // ---- fire sheet: vertical curtain (aG = 0) + burning ground strip (aG = 1) ----
@@ -372,6 +372,7 @@
           if (mv.nextEmb <= 0) {
             mv.nextEmb = mv.lite ? 0.12 : 0.06;
             this.vfxSparks(p, mv.lite ? 5 : 12, { cols: [0xffd27a, 0xff8a2a, 0xff4a1a], speed: [3, 9], life: [0.6, 1.3], width: 0.08, drag: 2.2, grav: -2.5, upBias: 1.2, jitter: 2.5 });
+            if (!mv.lite && this.vfxShock && Math.random() < 0.38) this.vfxShock(p, 4.2, 1.4, 0xff6a1a, 0xffd27a, { r0: 0.4, dur: 0.34 });
             if (!mv.lite || Math.random() < 0.3) this.vfxLight(p, 12, 0xff5a1a, 0.9, 0.5, 2.2);
           }
           if (mv.onPass) mv.onPass(mv.lastU, u, mv);
@@ -424,9 +425,10 @@
           #cr-vfxlab button{padding:3px 8px}#cr-vfxlab label{flex:1 1 110px}}`;
       document.head.appendChild(st);
       const p = document.createElement('div'); p.id = 'cr-vfxlab';
-      p.innerHTML = `<div class="r" style="justify-content:space-between"><h6>VFX LAB · IGNAROTH · DIVE BURN</h6><span class="s" id="vl-stat">dodged 0 · burned 0</span></div>
+      p.innerHTML = `<div class="r" style="justify-content:space-between"><h6>VFX LAB · BOSS OVERHAUL</h6><span class="s" id="vl-stat">dodged 0 · burned 0</span></div>
         <div class="r"><button type="button" id="vl-play">Play once</button><button type="button" id="vl-loop" class="on">⟳ Loop</button>
         <button type="button" id="vl-q-auto" class="on">Auto</button><button type="button" id="vl-q-full">Full</button><button type="button" id="vl-q-phone">Phone</button></div>
+        <div class="r"><button type="button" id="vl-sh-meteors">Meteors</button><button type="button" id="vl-sh-donut">Donut</button><button type="button" id="vl-sh-rings">Rings</button><button type="button" id="vl-sh-cleave">Cleave</button><button type="button" id="vl-sh-lava">Lava / Frost</button></div>
         <div class="r"><label>Warning <input type="range" id="vl-warn" min="0.8" max="2.5" step="0.1" value="1.5"><span class="v" id="vl-warn-v">1.5s</span></label>
         <label>Length <input type="range" id="vl-len" min="20" max="50" step="2" value="36"><span class="v" id="vl-len-v">36m</span></label>
         <label>Speed <input type="range" id="vl-speed" min="0.3" max="1.5" step="0.1" value="1"><span class="v" id="vl-speed-v">1.0×</span></label></div>`;
@@ -435,10 +437,53 @@
       const $ = (id) => p.querySelector('#' + id);
       $('vl-play').addEventListener('click', () => { L.loop = false; $('vl-loop').classList.remove('on'); this.labPlay(); });
       $('vl-loop').addEventListener('click', () => { L.loop = !L.loop; $('vl-loop').classList.toggle('on', L.loop); L.wait = 0.3; });
+      const stopLoop = () => { L.loop = false; $('vl-loop').classList.remove('on'); };
+      $('vl-sh-meteors').addEventListener('click', () => { stopLoop(); this.labShowcase('meteors'); });
+      $('vl-sh-donut').addEventListener('click', () => { stopLoop(); this.labShowcase('donut'); });
+      $('vl-sh-rings').addEventListener('click', () => { stopLoop(); this.labShowcase('rings'); });
+      $('vl-sh-cleave').addEventListener('click', () => { stopLoop(); this.labShowcase('cleave'); });
+      $('vl-sh-lava').addEventListener('click', () => { stopLoop(); this.labShowcase('lava'); });
       const q = (k) => { L.quality = k; ['auto', 'full', 'phone'].forEach((n) => $('vl-q-' + n).classList.toggle('on', n === k)); this._bfxLite = k === 'auto' ? null : k === 'phone'; };
       ['auto', 'full', 'phone'].forEach((n) => $('vl-q-' + n).addEventListener('click', () => q(n)));
       const sl = (id, key, fmt) => $(id).addEventListener('input', (e) => { L[key] = +e.target.value; $(id + '-v').textContent = fmt(L[key]); });
       sl('vl-warn', 'warn', (v) => v.toFixed(1) + 's'); sl('vl-len', 'len', (v) => v + 'm'); sl('vl-speed', 'speed', (v) => v.toFixed(1) + '×');
+    },
+
+    labShowcase(kind) {
+      if (!this.player || !this.runBossAbility) return;
+      const hp = this.player.pos;
+      const yaw = this.player.yaw || 0;
+      const fwd = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+      const bPos = new THREE.Vector3(hp.x + fwd.x * 5.5, 0, hp.z + fwd.z * 5.5);
+      const mock = (typeKey, name) => ({
+        id: 'vfxlab_' + typeKey, typeKey, name, level: 28, dmg: 0, desiredHeight: 6,
+        yaw: Math.atan2(hp.x - bPos.x, hp.z - bPos.z), targetYaw: 0,
+        pos: bPos.clone(), dead: false, meshRoot: null, enraged: false,
+        bossDef: { type: typeKey, names: {} }
+      });
+      if (kind === 'meteors') {
+        const pts = [];
+        for (let i = 0; i < 4; i++) {
+          const a = (i / 4) * Math.PI * 2 + 0.4;
+          pts.push([hp.x + Math.cos(a) * 5.2, hp.z + Math.sin(a) * 5.2]);
+        }
+        this.runBossAbility(mock('ember_wyrm', 'Ignaroth'), 'meteors', { pts });
+      } else if (kind === 'donut') {
+        const m = mock('leviathan', 'Abyssal Leviathan');
+        m.pos.set(hp.x, 0, hp.z);
+        this.runBossAbility(m, 'nova', {});
+      } else if (kind === 'rings') {
+        this.runBossAbility(mock('storm_sovereign', 'Hywirl'), 'quake', {});
+      } else if (kind === 'cleave') {
+        this.runBossAbility(mock('malakor', 'MALAKOR'), 'cleave', { yaw: Math.atan2(hp.x - bPos.x, hp.z - bPos.z) });
+      } else if (kind === 'lava') {
+        const lx = hp.x + fwd.x * 4.5, lz = hp.z + fwd.z * 4.5;
+        if (this.foeFirePatch) this.foeFirePatch({ dmg: 0, level: 1 }, lx, lz, 3.6, 5.0);
+        if (this.vfxShock) this.vfxShock(new THREE.Vector3(lx, 0, lz), 4.0, 2.2, 0xff5a1a, 0xffd56b, { r0: 0.4, dur: 0.48 });
+        if (this.spawnBossTelegraph) {
+          this.spawnBossTelegraph('line', { x: hp.x - fwd.z * 6, z: hp.z + fwd.x * 6, yaw: yaw + Math.PI * 0.5, width: 2.6, length: 12 }, 1.2, 0xff9a3c, () => {});
+        }
+      }
     },
 
     // lay the line across the screen, through the hero, so it has to be dodged

@@ -1425,15 +1425,39 @@
       this.spawnShockwaveRing(m.pos, 12, 0xff3b5c, 0.6);
     },
 
+    bossTheme(m) {
+      const k = (m && (m.typeKey || (m.bossDef && m.bossDef.type))) || '';
+      const THEMES = {
+        big_mushroomking: { main: 0x38e882, accent: 0xc6ff4a, core: 0xf4ffd8 },
+        big_monkroose:    { main: 0xff5a22, accent: 0xffb347, core: 0xfff0d0 },
+        puglin_chief:     { main: 0xff421a, accent: 0xff9e2c, core: 0xffe8b0 },
+        skullcrusher:     { main: 0xff7a2a, accent: 0xffe066, core: 0xfff8d8 },
+        ember_wyrm:       { main: 0xff3b14, accent: 0xffa82a, core: 0xfff0b8 },
+        yeti_brute:       { main: 0x4cd4ff, accent: 0xa8ecff, core: 0xf0fcff },
+        storm_sovereign:  { main: 0x38c8ff, accent: 0x90f0ff, core: 0xf2fbff },
+        cyclops:          { main: 0x7c5cff, accent: 0x38e8ff, core: 0xedf6ff },
+        azure_hellion:    { main: 0x268aff, accent: 0x7fe8ff, core: 0xebf8ff },
+        leviathan:        { main: 0x9b44ff, accent: 0x38d8ff, core: 0xf2e4ff },
+        malakor:          { main: 0xc84bff, accent: 0xffd56b, core: 0xfff6dc }
+      };
+      const base = THEMES[k] || { main: 0xff3b5c, accent: 0xff9a3c, core: 0xffe8cc };
+      if (m && m.enraged) return { main: 0xff2442, accent: base.main, core: 0xffe8d0 };
+      return base;
+    },
+
     onBossPhase(m, phaseIdx) {
       const def = m.bossDef;
       const ph = def && def.phases[phaseIdx];
       if (!ph) return;
       if (ph.enrage) m.enraged = true;
+      const T = this.bossTheme(m);
       const say = ph.say || 'grows furious!';
       this.addChatMessage(m.name, `🔥 Phase ${phaseIdx + 1}: "${say}"${ph.enrage ? ' — ENRAGED!' : ''}`, 'sys-boss');
       this.spawnFloatingText(m.pos.clone().add(new THREE.Vector3(0, m.desiredHeight || 3, 0)), ph.enrage ? 'ENRAGED!' : `PHASE ${phaseIdx + 1}`, '#ff3b5c', 26);
-      this.spawnShockwaveRing(m.pos, 14, ph.enrage ? 0xff2a2a : 0xffb347, 0.7);
+      this.spawnShockwaveRing(m.pos, 14, ph.enrage ? 0xff2a2a : T.main, 0.7);
+      if (this.vfxRune) this.vfxRune(m.pos, 9.5, T.main, T.core, 1.4);
+      if (this.vfxFlash) this.vfxFlash(new THREE.Vector3(m.pos.x, 1.8, m.pos.z), 6.2, T.main, T.core, 0.34);
+      if (this.vfxLight) this.vfxLight(m.pos, 16, T.main, 1.8, 0.65);
       this.screenShake = Math.max(this.screenShake, 0.5);
       this.audio.playSpell('ult');
       if (ph.enrage && m.materials) {
@@ -1460,24 +1484,42 @@
       if (castName) this.showBossCast(m, castName, ab.hint, wind);
       const ox = m.pos.x, oz = m.pos.z;
       const yaw = m.yaw;
-      const red = 0xff3b5c;
+      const T = this.bossTheme(m);
+      const warnCol = m.enraged ? 0xff2442 : 0xff3b5c;
       switch (ab.shape) {
         case 'cone': {
-          this.spawnBossTelegraph('cone', { x: ox, z: oz, radius: ab.radius, arc: ab.arc, yaw }, wind, red, () => {
+          this.spawnBossTelegraph('cone', { x: ox, z: oz, radius: ab.radius, arc: ab.arc, yaw }, wind, warnCol, () => {
             const dx = this.player.pos.x - ox, dz = this.player.pos.z - oz;
             const d = Math.hypot(dx, dz);
             let diff = Math.atan2(dx, dz) - yaw;
             while (diff > Math.PI) diff -= 2 * Math.PI;
             while (diff < -Math.PI) diff += 2 * Math.PI;
-            this.spawnSlashArc(new THREE.Vector3(ox, 0, oz), yaw, ab.radius, 0xff6a3a, 0, true);
+            const origin = new THREE.Vector3(ox, 0, oz);
+            const fwd = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+            if (this.vfxArc) {
+              this.vfxArc(new THREE.Vector3(ox, 1.05, oz), yaw, ab.radius * 0.96, T.main, T.core, { arc: ab.arc, tilt: 0.14, r0: 0.28, dur: 0.36 });
+              this.vfxArc(new THREE.Vector3(ox, 1.32, oz), yaw, ab.radius * 0.88, T.accent, T.core, { arc: ab.arc * 0.92, tilt: -0.18, dir: -1, r0: 0.34, dur: 0.32 });
+            } else {
+              this.spawnSlashArc(origin, yaw, ab.radius, T.main, 0, true);
+            }
+            if (this.vfxFlash) this.vfxFlash(new THREE.Vector3(ox + fwd.x * 1.4, 1.2, oz + fwd.z * 1.4), ab.radius * 0.55, T.main, T.core, 0.24);
+            if (this.vfxSparks) this.vfxSparks(new THREE.Vector3(ox + fwd.x * 1.2, 1.0, oz + fwd.z * 1.2), 34, { dir: fwd, cone: Math.cos(ab.arc * 0.5), cols: [T.core, T.accent, T.main], speed: [8, 19], life: [0.22, 0.52], grav: 6, width: 0.06 });
+            if (this.vfxLight) this.vfxLight(origin, ab.radius * 1.3, T.main, 1.4, 0.35);
             if (d <= ab.radius && Math.abs(diff) <= ab.arc / 2) this.bossHit(m, ab.mult, castName || 'Swipe');
           });
           break;
         }
         case 'circle': {
-          this.spawnBossTelegraph('circle', { x: ox, z: oz, radius: ab.radius }, wind, red, () => {
-            this.spawnVFXFlipbook('explosion', new THREE.Vector3(ox, 0, oz), ab.radius * 1.4, 0.55, 0xff7a3a, true);
-            this.spawnShockwaveRing(new THREE.Vector3(ox, 0, oz), ab.radius, 0xff7a3a, 0.4);
+          this.spawnBossTelegraph('circle', { x: ox, z: oz, radius: ab.radius }, wind, warnCol, () => {
+            const c = new THREE.Vector3(ox, 0, oz);
+            if (this.spawnShockPillars) this.spawnShockPillars(c, Math.min(9, Math.max(5, Math.round(ab.radius * 0.8))), ab.radius * 0.72, T.main, T.accent);
+            if (this.vfxShock) this.vfxShock(c, ab.radius * 1.05, Math.max(1.8, ab.radius * 0.32), T.main, T.core, { r0: ab.radius * 0.18, dur: 0.5 });
+            if (this.vfxRune) this.vfxRune(c, ab.radius * 0.98, T.accent, T.core, 0.9);
+            if (this.vfxFlash) this.vfxFlash(new THREE.Vector3(ox, 1.2, oz), ab.radius * 0.78, T.main, T.core, 0.28);
+            if (this.vfxSparks) this.vfxSparks(new THREE.Vector3(ox, 0.5, oz), 44, { cols: [T.core, T.accent, T.main], speed: [7, 18], life: [0.3, 0.7], grav: 11, width: 0.065, jitter: ab.radius * 0.35 });
+            if (this.vfxLight) this.vfxLight(c, ab.radius * 1.6, T.main, 1.7, 0.55);
+            this.spawnVFXFlipbook('explosion', c, ab.radius * 1.25, 0.55, T.main, true);
+            this.spawnShockwaveRing(c, ab.radius, T.accent, 0.42);
             this.screenShake = Math.max(this.screenShake, 0.45);
             if (Math.hypot(this.player.pos.x - ox, this.player.pos.z - oz) <= ab.radius) this.bossHit(m, ab.mult, castName);
           });
@@ -1485,8 +1527,11 @@
         }
         case 'donut': {
           this.spawnBossTelegraph('donut', { x: ox, z: oz, inner: ab.inner, radius: ab.radius }, wind, 0xc84bff, () => {
-            this.spawnShockwaveRing(new THREE.Vector3(ox, 0, oz), ab.radius, 0xc84bff, 0.6);
-            this.spawnVFXFlipbook('eldenring', new THREE.Vector3(ox, 0, oz), ab.radius * 1.6, 0.7, 0xc84bff, true);
+            const c = new THREE.Vector3(ox, 0, oz);
+            if (this.spawnBossDonutBlast) this.spawnBossDonutBlast(c, ab.inner, ab.radius, T);
+            if (this.vfxRune) this.vfxRune(c, ab.radius * 0.96, T.main, T.core, 1.0);
+            if (this.vfxLight) this.vfxLight(c, ab.radius * 1.5, T.main, 1.6, 0.65);
+            this.spawnShockwaveRing(c, ab.radius, T.accent, 0.6);
             this.screenShake = Math.max(this.screenShake, 0.5);
             const d = Math.hypot(this.player.pos.x - ox, this.player.pos.z - oz);
             if (d > ab.inner && d <= ab.radius) this.bossHit(m, ab.mult, castName);
@@ -1497,32 +1542,54 @@
           const tx = params.tx, tz = params.tz;
           const dir = Math.atan2(tx - ox, tz - oz);
           m.yaw = dir;
-          this.spawnBossTelegraph('line', { x: ox, z: oz, width: ab.width, length: ab.length, yaw: dir }, wind, red, () => {
+          this.spawnBossTelegraph('line', { x: ox, z: oz, width: ab.width, length: ab.length, yaw: dir }, wind, warnCol, () => {
             const ex = ox + Math.sin(dir) * (ab.length - 2), ez = oz + Math.cos(dir) * (ab.length - 2);
             if (this.isRoomHost || this.remotePeers.size === 0) m._dash = { fx: ox, fz: oz, tx: ex, tz: ez, t: 0, dur: 0.38 };
             const dx = this.player.pos.x - ox, dz = this.player.pos.z - oz;
             const along = dx * Math.sin(dir) + dz * Math.cos(dir);
             const side = dx * Math.cos(dir) - dz * Math.sin(dir);
-            this.spawnShockwaveRing(new THREE.Vector3(ex, 0, ez), 4, 0xff3b5c, 0.35);
+            const dest = new THREE.Vector3(ex, 0, ez);
+            if (this.vfxRibbon) {
+              this.vfxRibbon(m, T.main, T.core, { from: new THREE.Vector3(ox, 0, oz), to: dest, lo: 0.25, hi: Math.min(3.2, (m.desiredHeight || 4) * 0.65), fadeDur: 0.45 });
+            }
+            if (this.vfxShock) this.vfxShock(dest, Math.max(3.6, ab.width * 1.15), 1.8, T.main, T.core, { r0: 0.5, dur: 0.45 });
+            if (this.vfxFlash) this.vfxFlash(new THREE.Vector3(ex, 1.1, ez), 4.2, T.main, T.core, 0.26);
+            if (this.vfxSparks) this.vfxSparks(new THREE.Vector3(ex, 0.7, ez), 28, { dir: new THREE.Vector3(Math.sin(dir), 0.25, Math.cos(dir)).normalize(), cone: 0.3, cols: [T.core, T.accent, T.main], speed: [8, 17], life: [0.25, 0.55], grav: 8, width: 0.055 });
+            if (this.vfxLight) this.vfxLight(dest, 10, T.main, 1.5, 0.45);
+            this.spawnShockwaveRing(dest, 4.2, T.main, 0.35);
             if (along >= -1 && along <= ab.length && Math.abs(side) <= ab.width / 2) this.bossHit(m, ab.mult, castName);
           });
           break;
         }
         case 'meteors': {
+          const flight = Math.min(0.45, wind * 0.48);
           (params.pts || []).forEach((pt) => {
+            const c = new THREE.Vector3(pt[0], 0, pt[1]);
+            if (this.spawnBossMeteor) {
+              if (this.vfxLater) this.vfxLater(Math.max(0, wind - flight), () => this.spawnBossMeteor(c, ab.radius, flight, T));
+              else this.spawnBossMeteor(c, ab.radius, flight, T);
+            }
             this.spawnBossTelegraph('circle', { x: pt[0], z: pt[1], radius: ab.radius }, wind, 0xff8a2a, () => {
-              const c = new THREE.Vector3(pt[0], 0, pt[1]);
-              this.spawnVFXFlipbook('explosion', c, ab.radius * 1.5, 0.5, 0xff8a2a, true);
-              this.spawnShockwaveRing(c, ab.radius, 0xffb347, 0.3);
+              if (this.vfxShock) this.vfxShock(c, ab.radius * 1.15, 2.1, T.main, T.core, { r0: 0.4, dur: 0.44 });
+              if (this.vfxPillar) this.vfxPillar(c, 7.5, Math.max(0.45, ab.radius * 0.22), T.main, T.core, 0);
+              if (this.vfxFlash) this.vfxFlash(new THREE.Vector3(pt[0], 1.1, pt[1]), ab.radius * 0.9, T.accent, T.core, 0.28);
+              if (this.vfxSparks) this.vfxSparks(new THREE.Vector3(pt[0], 0.4, pt[1]), 34, { cols: [T.core, T.accent, T.main], speed: [8, 19], life: [0.3, 0.72], grav: 12, width: 0.06, jitter: ab.radius * 0.3 });
+              if (this.vfxLight) this.vfxLight(c, ab.radius * 2.2, T.accent, 1.8, 0.55);
+              this.spawnVFXFlipbook('explosion', c, ab.radius * 1.35, 0.5, T.accent, true);
+              this.spawnShockwaveRing(c, ab.radius, T.accent, 0.34);
+              this.screenShake = Math.max(this.screenShake, 0.35);
               if (Math.hypot(this.player.pos.x - pt[0], this.player.pos.z - pt[1]) <= ab.radius) this.bossHit(m, ab.mult, castName);
             });
           });
           break;
         }
         case 'rings': {
-          this.spawnBossTelegraph('circle', { x: ox, z: oz, radius: 3.5 }, wind, 0xffd56b, () => {
+          this.spawnBossTelegraph('circle', { x: ox, z: oz, radius: 3.5 }, wind, T.accent, () => {
+            const c = new THREE.Vector3(ox, 0, oz);
+            if (this.vfxFlash) this.vfxFlash(new THREE.Vector3(ox, 1.2, oz), 4.6, T.accent, T.core, 0.3);
+            if (this.vfxLight) this.vfxLight(c, 12, T.accent, 1.4, 0.5);
             for (let k = 0; k < ab.rings; k++) {
-              this.bossFx.push({ kind: 'ring', x: ox, z: oz, r: 1.5, speed: ab.speed, reach: ab.reach, delay: k * ab.gap, hit: false, m, mult: ab.mult, label: castName, mesh: null });
+              this.bossFx.push({ kind: 'ring', x: ox, z: oz, r: 1.5, speed: ab.speed, reach: ab.reach, delay: k * ab.gap, hit: false, m, mult: ab.mult, label: castName, mesh: null, theme: T, sparkT: 0 });
             }
             this.screenShake = Math.max(this.screenShake, 0.4);
           });
@@ -1533,20 +1600,25 @@
           const a0 = params.a0 || 0;
           const lines = [];
           for (let k = 0; k < n; k++) lines.push(a0 + (k / n) * Math.PI * 2);
-          this.spawnBossTelegraph('rays', { x: ox, z: oz, angles: lines, length: 22 }, wind, 0xff3b5c, () => {
+          this.spawnBossTelegraph('rays', { x: ox, z: oz, angles: lines, length: 22 }, wind, warnCol, () => {
+            const c = new THREE.Vector3(ox, 1.1, oz);
+            if (this.vfxFlash) this.vfxFlash(c, 4.4, T.main, T.core, 0.28);
+            if (this.vfxShock) this.vfxShock(new THREE.Vector3(ox, 0, oz), 4.2, 1.3, T.main, T.core, { r0: 0.6, dur: 0.36 });
+            if (this.vfxLight) this.vfxLight(c, 11, T.main, 1.5, 0.4);
             lines.forEach((a) => {
               const dir = new THREE.Vector3(Math.sin(a), 0, Math.cos(a));
-              this.spawnProjectile(new THREE.Vector3(ox, 1.1, oz), dir, ab.speed, Math.round(m.dmg * ab.mult * (m.enraged ? 1.25 : 1)), 0xff5a3a, false, false, { life: 1.9, srcLevel: m.level });
+              this.spawnProjectile(new THREE.Vector3(ox, 1.1, oz), dir, ab.speed, Math.round(m.dmg * ab.mult * (m.enraged ? 1.25 : 1)), T.main, false, false, { life: 1.9, srcLevel: m.level, trailColor: T.accent });
             });
           });
           break;
         }
         case 'spin': {
-          this.spawnBossTelegraph('circle', { x: ox, z: oz, radius: ab.radius }, wind, 0xff3b5c, () => {
+          this.spawnBossTelegraph('circle', { x: ox, z: oz, radius: ab.radius }, wind, warnCol, () => {
             m._spinT = ab.duration;
+            if (this.spawnWhirlwindTornado) this.spawnWhirlwindTornado(m, ab.duration);
             const ticks = Math.floor(ab.duration / ab.tick);
             for (let k = 0; k < ticks; k++) {
-              this.bossFx.push({ kind: 'pulse', delay: k * ab.tick, m, radius: ab.radius, mult: ab.mult, label: castName });
+              this.bossFx.push({ kind: 'pulse', delay: k * ab.tick, m, radius: ab.radius, mult: ab.mult, label: castName, theme: T });
             }
           });
           break;
@@ -1557,7 +1629,12 @@
             if (!mm) return;
             const x = +mm[1], z = +mm[2];
             this.spawnBossTelegraph('circle', { x, z, radius: 1.8 }, wind, 0xb266ff, () => {
-              this.spawnVFXFlipbook('vortex', new THREE.Vector3(x, 0, z), 3.5, 0.5, 0xb266ff, true);
+              const pt = new THREE.Vector3(x, 0, z);
+              this.spawnVFXFlipbook('vortex', pt, 3.5, 0.55, T.main, true);
+              if (this.vfxRune) this.vfxRune(pt, 2.2, T.main, T.core, 0.9);
+              if (this.vfxPillar) this.vfxPillar(pt, 5.5, 0.5, T.accent, T.core, 0);
+              if (this.vfxFlash) this.vfxFlash(new THREE.Vector3(x, 1.0, z), 2.8, T.main, T.core, 0.25);
+              if (this.vfxSparks) this.vfxSparks(new THREE.Vector3(x, 0.4, z), 18, { cols: [T.core, T.main, T.accent], speed: [3, 9], life: [0.35, 0.75], grav: -3, width: 0.05 });
               if (this.isRoomHost || this.remotePeers.size === 0) {
                 const add = this.getMobById(id);
                 if (add) { add.aggroTimer = 10; add.isAdd = true; }
@@ -1569,64 +1646,283 @@
       }
     },
 
+    // ---- donut wave + blazing meteor projectiles ---------------------------------
+    spawnBossDonutBlast(pos, inner, outer, theme) {
+      const T = theme || { main: 0xc84bff, accent: 0x38e8ff, core: 0xffffff };
+      if (!this._donutBlastGeo) {
+        this._donutBlastGeo = new THREE.PlaneGeometry(2, 2, 20, 20);
+        this._donutBlastGeo.rotateX(-Math.PI / 2);
+        this._donutBlastGeo.userData.shared = true;
+      }
+      const mat = new THREE.ShaderMaterial({
+        uniforms: {
+          uT: { value: 0 },
+          uInner: { value: Math.max(0.05, inner / Math.max(0.1, outer)) },
+          uColor: { value: new THREE.Color(T.main) },
+          uAccent: { value: new THREE.Color(T.accent) }
+        },
+        vertexShader: `
+          #include <common>
+          varying vec2 vL;
+          void main() {
+            vL = position.xz;
+            vec3 transformed = position;
+            #include <project_vertex>
+          }`,
+        fragmentShader: `
+          uniform float uT; uniform float uInner; uniform vec3 uColor; uniform vec3 uAccent;
+          varying vec2 vL;
+          float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+          float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
+          void main() {
+            float r = length(vL);
+            if (r > 1.0 || r < uInner * 0.92) discard;
+            float ang = atan(vL.y, max(abs(vL.x), 1e-4) * (vL.x >= 0.0 ? 1.0 : -1.0));
+            float n = vn(vec2(ang * 7.0 + uT * 6.0, r * 10.0 - uT * 8.0));
+            float innerMask = smoothstep(uInner * 0.94, min(0.98, uInner + 0.07), r);
+            float outerMask = smoothstep(1.0, 0.88, r);
+            float band = innerMask * outerMask;
+            float crest = smoothstep(0.045, 0.0, abs(r - uInner)) + smoothstep(0.05, 0.0, abs(r - 0.94));
+            float fade = (1.0 - smoothstep(0.32, 1.0, uT));
+            float e = (band * (0.45 + 0.75 * n) + crest * 0.85) * fade;
+            vec3 c = mix(uColor, uAccent, n * 0.65) * e * 1.7 + vec3(1.0) * crest * fade * 0.55;
+            gl_FragColor = vec4(min(c, vec3(2.8)), clamp(e, 0.0, 1.0));
+          }`,
+        transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+      });
+      const mesh = new THREE.Mesh(this._donutBlastGeo, mat);
+      mesh.position.set(pos.x, 0.14, pos.z);
+      mesh.scale.setScalar(outer);
+      mesh.renderOrder = 12;
+      this.scene.add(mesh);
+      this.bossFx.push({ kind: 'donutBlast', mesh, mat, t: 0, dur: 0.78 });
+      const midR = (inner + outer) * 0.5;
+      const nPillars = (this.gfxQuality === 'low' || this._ultraLow) ? 4 : 8;
+      for (let i = 0; i < nPillars; i++) {
+        const a = (i / nPillars) * Math.PI * 2;
+        const px = pos.x + Math.cos(a) * midR, pz = pos.z + Math.sin(a) * midR;
+        if (this.vfxPillar) this.vfxPillar(new THREE.Vector3(px, 0, pz), 4.8, Math.max(0.35, (outer - inner) * 0.16), T.main, T.core, i * 0.025);
+        if (this.vfxSparks && !this._ultraLow) this.vfxSparks(new THREE.Vector3(px, 0.6, pz), 8, { cols: [T.core, T.main, T.accent], speed: [5, 13], life: [0.25, 0.55], grav: 8, width: 0.05 });
+      }
+    },
+
+    spawnBossMeteor(targetPos, radius, flightDur, theme) {
+      const T = theme || { main: 0xff5a1a, accent: 0xffd56b, core: 0xffffff };
+      if (!this._meteorGeo) {
+        const g = new THREE.OctahedronGeometry(0.85, 1);
+        const pos = g.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+          const jag = 0.78 + 0.36 * Math.abs(Math.sin(x * 7.3 + y * 5.1 + z * 9.7));
+          pos.setXYZ(i, x * jag, y * jag * 1.15, z * jag);
+        }
+        g.computeVertexNormals();
+        g.userData.shared = true;
+        this._meteorGeo = g;
+      }
+      const mat = new THREE.ShaderMaterial({
+        uniforms: { uTime: { value: 0 }, uColor: { value: new THREE.Color(T.main) }, uCore: { value: new THREE.Color(T.accent) } },
+        vertexShader: `
+          #include <common>
+          varying vec3 vN; varying vec3 vV; varying vec3 vLocal;
+          void main() {
+            vLocal = position;
+            vec3 transformed = position;
+            #include <project_vertex>
+            vec3 nn = normalMatrix * normal;
+            float nl = length(nn);
+            vN = nl > 1e-4 ? nn / nl : vec3(0.0, 1.0, 0.0);
+            vV = -mvPosition.xyz;
+          }`,
+        fragmentShader: `
+          uniform float uTime; uniform vec3 uColor; uniform vec3 uCore;
+          varying vec3 vN; varying vec3 vV; varying vec3 vLocal;
+          void main() {
+            vec3 nN = vN / max(length(vN), 1e-4);
+            vec3 nV = vV / max(length(vV), 1e-4);
+            float ndv = min(1.0, abs(dot(nN, nV)));
+            float fres = pow(max(1e-4, 1.0 - ndv), 1.6);
+            float crack = smoothstep(0.25, 0.85, sin(vLocal.x * 9.0 + uTime * 7.0) * sin(vLocal.y * 9.0 - uTime * 5.0));
+            vec3 c = mix(vec3(0.16, 0.07, 0.05), uColor * 1.6, crack) + uCore * (fres * 1.35 + crack * 0.5);
+            gl_FragColor = vec4(min(c, vec3(2.8)), 1.0);
+          }`
+      });
+      const mesh = new THREE.Mesh(this._meteorGeo, mat);
+      const scale = Math.max(0.65, Math.min(1.6, radius * 0.28));
+      mesh.scale.setScalar(scale);
+      mesh.renderOrder = 14;
+      const start = new THREE.Vector3(targetPos.x - 8, 21, targetPos.z - 6);
+      mesh.position.copy(start);
+      this.scene.add(mesh);
+      this.bossFx.push({ kind: 'meteor', start, target: targetPos.clone(), t: 0, dur: Math.max(0.22, flightDur), theme: T, mesh, mat, sparkT: 0 });
+    },
+
     // ---- telegraph meshes --------------------------------------------------------
     spawnBossTelegraph(shape, o, duration, color, onDone) {
+      if (!this._teleGeo) {
+        const disc = new THREE.PlaneGeometry(2, 2, 18, 18); disc.rotateX(-Math.PI / 2); disc.userData.shared = true;
+        const line = new THREE.PlaneGeometry(1, 1, 6, 20); line.rotateX(-Math.PI / 2); line.translate(0, 0, 0.5); line.userData.shared = true;
+        const ray = new THREE.PlaneGeometry(1, 1, 2, 16); ray.rotateX(-Math.PI / 2); ray.translate(0, 0, 0.5); ray.userData.shared = true;
+        this._teleGeo = { disc, line, ray };
+      }
+      const shapeIdx = shape === 'donut' ? 1 : shape === 'cone' ? 2 : shape === 'line' ? 3 : shape === 'rays' ? 4 : 0;
+      const makeTeleMat = () => new THREE.ShaderMaterial({
+        uniforms: {
+          uProgress: { value: 0 },
+          uFlash: { value: 0 },
+          uAlpha: { value: 0 },
+          uTime: { value: 0 },
+          uShape: { value: shapeIdx },
+          uColor: { value: new THREE.Color(color || 0xff3b5c) },
+          uSafeColor: { value: new THREE.Color(0x2ee68a) },
+          uParam: {
+            value: new THREE.Vector4(
+              shape === 'donut' ? Math.max(0.05, (o.inner || 1) / Math.max(0.1, o.radius || 5)) : 0,
+              shape === 'cone' ? Math.max(0.05, (o.arc || 1.7) * 0.5) : 0,
+              o.width || 2,
+              o.length || o.radius || 5
+            )
+          }
+        },
+        vertexShader: `
+          #include <common>
+          varying vec2 vL;
+          void main() {
+            vL = position.xz;
+            vec3 transformed = position;
+            #include <project_vertex>
+          }`,
+        fragmentShader: `
+          uniform float uProgress; uniform float uFlash; uniform float uAlpha; uniform float uTime; uniform float uShape;
+          uniform vec3 uColor; uniform vec3 uSafeColor; uniform vec4 uParam;
+          varying vec2 vL;
+          void main() {
+            float prog = clamp(uProgress, 0.0, 1.0);
+            float baseA = 0.0, rimA = 0.0, sweepA = 0.0, safeA = 0.0;
+            if (uShape < 0.5) {
+              float r = length(vL);
+              if (r > 1.0) discard;
+              float ang = atan(vL.y, max(abs(vL.x), 1e-4) * (vL.x >= 0.0 ? 1.0 : -1.0));
+              float rim = smoothstep(0.055, 0.0, abs(r - 0.965));
+              float dash = step(0.15, sin((ang + uTime * 1.4) * 14.0)) * smoothstep(0.04, 0.0, abs(r - 0.86));
+              float fillMask = step(r, prog);
+              float wave = smoothstep(0.05, 0.0, abs(r - prog)) * step(0.02, prog);
+              baseA = 0.14;
+              sweepA = fillMask * 0.24 + wave * 0.55;
+              rimA = rim * 0.92 + dash * 0.55;
+            } else if (uShape < 1.5) {
+              float r = length(vL);
+              if (r > 1.0) discard;
+              float innerR = uParam.x;
+              if (r < innerR) {
+                float safeRim = smoothstep(0.045, 0.0, abs(r - innerR * 0.95));
+                safeA = 0.16 + safeRim * 0.78;
+              } else {
+                float outerRim = smoothstep(0.045, 0.0, abs(r - 0.97));
+                float innerRim = smoothstep(0.04, 0.0, abs(r - innerR));
+                float shrinkR = mix(0.98, innerR, prog);
+                float wave = smoothstep(0.055, 0.0, abs(r - shrinkR));
+                float fill = step(shrinkR, r) * 0.26;
+                baseA = 0.16;
+                sweepA = fill + wave * 0.6;
+                rimA = outerRim * 0.92 + innerRim * 0.7;
+              }
+            } else if (uShape < 2.5) {
+              float r = length(vL);
+              if (r > 1.0) discard;
+              float ang = atan(vL.x, max(abs(vL.y), 1e-4) * (vL.y >= 0.0 ? 1.0 : -1.0));
+              float halfA = uParam.y;
+              if (abs(ang) > halfA) discard;
+              float outerRim = smoothstep(0.055, 0.0, abs(r - 0.965));
+              float sideDist = (halfA - abs(ang)) * max(r, 0.08);
+              float sideRim = 1.0 - smoothstep(0.015, 0.055, sideDist);
+              float fill = step(r, prog) * 0.28;
+              float wave = smoothstep(0.05, 0.0, abs(r - prog)) * step(0.02, prog);
+              baseA = 0.16;
+              sweepA = fill + wave * 0.58;
+              rimA = max(outerRim, sideRim) * 0.92;
+            } else if (uShape < 3.5) {
+              float dx = 0.5 - abs(vL.x);
+              float dz = min(vL.y, 1.0 - vL.y);
+              float sideEdge = 1.0 - smoothstep(0.03, 0.09, dx);
+              float endEdge = 1.0 - smoothstep(0.015, 0.045, dz);
+              float chev = fract(vL.y * max(2.0, uParam.w * 0.28) - abs(vL.x) * 1.4 - uTime * 1.9);
+              float chevBand = smoothstep(0.55, 0.65, chev) * (1.0 - smoothstep(0.85, 0.95, chev));
+              float fill = step(vL.y, prog) * 0.28;
+              float wave = smoothstep(0.045, 0.0, abs(vL.y - prog)) * step(0.02, prog);
+              baseA = 0.14 + chevBand * 0.18;
+              sweepA = fill + wave * 0.62;
+              rimA = max(sideEdge, endEdge) * 0.92;
+            } else {
+              float edge = smoothstep(0.5, 0.3, abs(vL.x));
+              float core = exp(-abs(vL.x) * 4.5);
+              float dash = 0.65 + 0.35 * sin(vL.y * 28.0 - uTime * 12.0);
+              baseA = edge * 0.25 * dash;
+              sweepA = core * (0.45 + 0.55 * prog) * dash;
+              rimA = core * prog * 0.55;
+            }
+            float a = clamp(baseA + sweepA + rimA + safeA, 0.0, 0.92) * uAlpha;
+            if (a < 0.01) discard;
+            vec3 col = uColor * (0.85 + sweepA * 1.2 + rimA * 0.55) + vec3(1.0, 0.92, 0.85) * (rimA * 0.42 + uFlash * 0.9);
+            if (safeA > 0.01) col = mix(col, uSafeColor * 1.15, clamp(safeA * 1.4, 0.0, 1.0));
+            gl_FragColor = vec4(min(col, vec3(2.8)), a);
+          }`,
+        transparent: true, depthWrite: false, side: THREE.DoubleSide
+      });
+
       const group = new THREE.Group();
-      group.position.set(o.x, 0.06, o.z);
-      const fillMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide });
-      const edgeMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide });
-      let fill = null;
-      if (shape === 'circle') {
-        const g = new THREE.CircleGeometry(o.radius, 40); g.rotateX(-Math.PI / 2);
-        group.add(new THREE.Mesh(g, fillMat));
-        const e = new THREE.RingGeometry(o.radius * 0.94, o.radius, 40); e.rotateX(-Math.PI / 2);
-        group.add(new THREE.Mesh(e, edgeMat));
-        const f = new THREE.CircleGeometry(o.radius, 40); f.rotateX(-Math.PI / 2);
-        fill = new THREE.Mesh(f, fillMat.clone()); fill.material.opacity = 0.32; fill.scale.setScalar(0.02);
-      } else if (shape === 'donut') {
-        const g = new THREE.RingGeometry(o.inner, o.radius, 56); g.rotateX(-Math.PI / 2);
-        group.add(new THREE.Mesh(g, fillMat));
-        const e = new THREE.RingGeometry(o.inner - 0.25, o.inner, 40); e.rotateX(-Math.PI / 2);
-        group.add(new THREE.Mesh(e, new THREE.MeshBasicMaterial({ color: 0x2ee68a, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide })));
-        const f = new THREE.RingGeometry(o.radius - 0.4, o.radius, 56); f.rotateX(-Math.PI / 2);
-        fill = new THREE.Mesh(f, edgeMat.clone());
-        fill.userData.shrink = true;
-      } else if (shape === 'cone') {
-        const g = new THREE.CircleGeometry(o.radius, 28, -o.arc / 2, o.arc); g.rotateX(-Math.PI / 2);
-        group.add(new THREE.Mesh(g, fillMat));
-        const f = new THREE.CircleGeometry(o.radius, 28, -o.arc / 2, o.arc); f.rotateX(-Math.PI / 2);
-        fill = new THREE.Mesh(f, fillMat.clone()); fill.material.opacity = 0.34; fill.scale.setScalar(0.02);
-        group.rotation.y = o.yaw - Math.PI / 2;
-      } else if (shape === 'line') {
-        const g = new THREE.PlaneGeometry(o.width, o.length); g.rotateX(-Math.PI / 2); g.translate(0, 0, o.length / 2);
-        group.add(new THREE.Mesh(g, fillMat));
-        const f = new THREE.PlaneGeometry(o.width, o.length); f.rotateX(-Math.PI / 2); f.translate(0, 0, o.length / 2);
-        fill = new THREE.Mesh(f, fillMat.clone()); fill.material.opacity = 0.34; fill.scale.set(1, 1, 0.02);
-        fill.userData.lineFill = true;
-        group.rotation.y = o.yaw;
-      } else if (shape === 'rays') {
-        o.angles.forEach((a) => {
-          const g = new THREE.PlaneGeometry(0.55, o.length); g.rotateX(-Math.PI / 2); g.translate(0, 0, o.length / 2);
-          const mesh = new THREE.Mesh(g, edgeMat);
+      group.position.set(o.x, 0.08, o.z);
+      const mats = [];
+      if (shape === 'rays') {
+        const mat = makeTeleMat();
+        mats.push(mat);
+        (o.angles || []).forEach((a) => {
+          const mesh = new THREE.Mesh(this._teleGeo.ray, mat);
+          mesh.scale.set(0.65, 1, o.length || 22);
           mesh.rotation.y = a;
+          mesh.renderOrder = 8;
+          mesh.frustumCulled = false;
           group.add(mesh);
         });
+      } else {
+        const mat = makeTeleMat();
+        mats.push(mat);
+        const geo = shape === 'line' ? this._teleGeo.line : this._teleGeo.disc;
+        const mesh = new THREE.Mesh(geo, mat);
+        if (shape === 'line') {
+          mesh.scale.set(o.width || 2, 1, o.length || 10);
+          group.rotation.y = o.yaw || 0;
+        } else {
+          mesh.scale.setScalar(o.radius || 4);
+          if (shape === 'cone') group.rotation.y = o.yaw || 0;
+        }
+        mesh.renderOrder = 8;
+        mesh.frustumCulled = false;
+        group.add(mesh);
       }
-      if (fill) group.add(fill);
       this.scene.add(group);
-      this.bossFx.push({ kind: 'tele', group, fill, elapsed: 0, duration, onDone, mats: [fillMat, edgeMat] });
+      this.bossFx.push({ kind: 'tele', group, mats, elapsed: 0, duration: Math.max(0.05, duration), onDone });
     },
 
     updateBossFx(dt) {
+      const nowT = this.clock ? this.clock.getElapsedTime() : performance.now() * 0.001;
       for (let i = this.bossFx.length - 1; i >= 0; i--) {
         const fx = this.bossFx[i];
         if (fx.kind === 'tele') {
           fx.elapsed += dt;
           const k = Math.min(1, fx.elapsed / fx.duration);
-          if (fx.fill) {
-            if (fx.fill.userData.lineFill) fx.fill.scale.set(1, 1, Math.max(0.02, k));
-            else if (fx.fill.userData.shrink) { const s = 1 - k * (1 - 0.2); fx.fill.scale.setScalar(Math.max(0.2, s)); }
-            else fx.fill.scale.setScalar(Math.max(0.02, k));
+          const fadeIn = Math.min(1, fx.elapsed / 0.12);
+          const fadeOut = fx.elapsed >= fx.duration ? Math.max(0, 1 - (fx.elapsed - fx.duration) / 0.18) : 1;
+          const flash = fx.elapsed >= fx.duration ? Math.max(0, 1 - (fx.elapsed - fx.duration) / 0.14) : 0;
+          if (fx.mats) {
+            for (let m = 0; m < fx.mats.length; m++) {
+              const u = fx.mats[m].uniforms;
+              u.uProgress.value = k;
+              u.uTime.value = nowT;
+              u.uAlpha.value = fadeIn * fadeOut;
+              u.uFlash.value = flash;
+            }
           }
           if (fx.elapsed >= fx.duration && !fx.done) {
             fx.done = true;
@@ -1634,20 +1930,91 @@
           }
           if (fx.elapsed >= fx.duration + 0.18) {
             this.scene.remove(fx.group);
-            fx.group.traverse((n) => { if (n.geometry) n.geometry.dispose(); if (n.material) n.material.dispose(); });
+            fx.group.traverse((n) => {
+              if (n.geometry && (!n.geometry.userData || !n.geometry.userData.shared)) n.geometry.dispose();
+              if (n.material) n.material.dispose();
+            });
+            this.bossFx.splice(i, 1);
+          }
+        } else if (fx.kind === 'donutBlast') {
+          fx.t += dt;
+          const k = Math.min(1, fx.t / fx.dur);
+          fx.mat.uniforms.uT.value = k;
+          if (k >= 1) {
+            this.scene.remove(fx.mesh);
+            fx.mat.dispose();
+            this.bossFx.splice(i, 1);
+          }
+        } else if (fx.kind === 'meteor') {
+          fx.t += dt;
+          const k = Math.min(1, fx.t / fx.dur);
+          const ease = k * k;
+          fx.mesh.position.lerpVectors(fx.start, fx.target, ease);
+          fx.mesh.rotation.x += dt * 7;
+          fx.mesh.rotation.y += dt * 5;
+          fx.mat.uniforms.uTime.value = nowT;
+          fx.sparkT -= dt;
+          if (fx.sparkT <= 0 && this.vfxSparks && !this._ultraLow) {
+            fx.sparkT = 0.04;
+            const T = fx.theme;
+            this.vfxSparks(fx.mesh.position, 4, { cols: [T.core, T.accent, T.main], speed: [2, 6], life: [0.22, 0.45], grav: -3, width: 0.065, jitter: 0.35 });
+          }
+          if (k >= 1) {
+            this.scene.remove(fx.mesh);
+            fx.mat.dispose();
             this.bossFx.splice(i, 1);
           }
         } else if (fx.kind === 'ring') {
           if (fx.delay > 0) { fx.delay -= dt; continue; }
+          const T = fx.theme || { main: 0xffd56b, accent: 0xff9a3c, core: 0xffffff };
           if (!fx.mesh) {
-            const g = new THREE.RingGeometry(0.86, 1.0, 64); g.rotateX(-Math.PI / 2);
-            fx.mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffd56b, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
-            fx.mesh.position.set(fx.x, 0.12, fx.z);
+            if (!this._bossWaveGeo) {
+              const g = new THREE.CylinderGeometry(1, 1.12, 0.95, 48, 4, true);
+              g.translate(0, 0.475, 0);
+              g.userData.shared = true;
+              this._bossWaveGeo = g;
+            }
+            const mat = new THREE.ShaderMaterial({
+              uniforms: { uTime: { value: 0 }, uFade: { value: 1 }, uColor: { value: new THREE.Color(T.main) }, uCore: { value: new THREE.Color(T.core) } },
+              vertexShader: `
+                #include <common>
+                uniform float uTime;
+                varying vec2 vUv;
+                void main() {
+                  vUv = uv;
+                  vec3 transformed = position;
+                  transformed.y *= 1.0 + 0.14 * sin(uv.x * 37.699 + uTime * 10.0);
+                  #include <project_vertex>
+                }`,
+              fragmentShader: `
+                uniform float uTime; uniform float uFade; uniform vec3 uColor; uniform vec3 uCore;
+                varying vec2 vUv;
+                void main() {
+                  float y = vUv.y;
+                  float base = pow(max(1e-4, 1.0 - y), 1.65) * smoothstep(0.0, 0.14, y);
+                  float crest = smoothstep(0.22, 0.0, abs(y - 0.18));
+                  float streak = 0.65 + 0.35 * sin(vUv.x * 50.265 - uTime * 9.0 + y * 6.0);
+                  vec3 c = (uColor * base * streak * 1.65 + uCore * crest * 0.95) * uFade;
+                  gl_FragColor = vec4(min(c, vec3(2.8)), clamp((base + crest * 0.7) * uFade, 0.0, 1.0));
+                }`,
+              transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+            });
+            fx.mesh = new THREE.Mesh(this._bossWaveGeo, mat);
+            fx.mesh.position.set(fx.x, 0.04, fx.z);
+            fx.mesh.renderOrder = 11;
+            fx.mesh.frustumCulled = false;
             this.scene.add(fx.mesh);
           }
           fx.r += fx.speed * dt;
-          fx.mesh.scale.setScalar(fx.r);
-          fx.mesh.material.opacity = Math.max(0, 0.95 - fx.r / fx.reach * 0.6);
+          fx.mesh.scale.set(fx.r, 1, fx.r);
+          fx.mesh.material.uniforms.uTime.value = nowT;
+          fx.mesh.material.uniforms.uFade.value = Math.max(0.05, 1.0 - (fx.r / fx.reach) * 0.65);
+          fx.sparkT -= dt;
+          if (fx.sparkT <= 0 && this.vfxSparks && !this._ultraLow) {
+            fx.sparkT = 0.09;
+            const a = Math.random() * Math.PI * 2;
+            this.vfxSparks(new THREE.Vector3(fx.x + Math.cos(a) * fx.r, 0.45, fx.z + Math.sin(a) * fx.r), 2, { cols: [T.core, T.main], speed: [2, 5], life: [0.2, 0.4], grav: 6, width: 0.045 });
+          }
           if (!fx.hit) {
             const d = Math.hypot(this.player.pos.x - fx.x, this.player.pos.z - fx.z);
             if (Math.abs(d - fx.r) < 0.9) {
@@ -1658,15 +2025,22 @@
           }
           if (fx.r >= fx.reach) {
             this.scene.remove(fx.mesh);
-            fx.mesh.geometry.dispose(); fx.mesh.material.dispose();
+            fx.mesh.material.dispose();
             this.bossFx.splice(i, 1);
           }
         } else if (fx.kind === 'pulse') {
           fx.delay -= dt;
           if (fx.delay <= 0) {
             const m = fx.m;
+            const T = fx.theme || { main: 0xff3b5c, accent: 0xffa83c, core: 0xffffff };
             if (!m.dead) {
-              this.spawnShockwaveRing(m.pos, fx.radius, 0xff3b5c, 0.25);
+              if (this.vfxArc) {
+                const p = new THREE.Vector3(m.pos.x, 1.0, m.pos.z);
+                this.vfxArc(p, Math.random() * 6.28, fx.radius * 0.92, T.main, T.core, { arc: 3.1, tilt: 0.16, r0: 0.35, dur: 0.32 });
+                this.vfxArc(p, Math.random() * 6.28, fx.radius * 0.84, T.accent, T.core, { arc: 2.8, tilt: -0.16, dir: -1, r0: 0.42, dur: 0.28 });
+              }
+              if (this.vfxSparks) this.vfxSparks(new THREE.Vector3(m.pos.x, 0.9, m.pos.z), 16, { cols: [T.core, T.accent, T.main], speed: [6, 14], life: [0.22, 0.45], grav: 6, width: 0.05 });
+              this.spawnShockwaveRing(m.pos, fx.radius, T.main, 0.25);
               if (Math.hypot(this.player.pos.x - m.pos.x, this.player.pos.z - m.pos.z) <= fx.radius) this.bossHit(m, fx.mult, fx.label);
             }
             this.bossFx.splice(i, 1);

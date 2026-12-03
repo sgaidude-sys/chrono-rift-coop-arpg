@@ -150,6 +150,7 @@
           const t = local ? this.dirMoveTarget(10, 0.55, 0) : null;
           if (t) dist = Math.max(1.5, Math.min(9.5, Math.hypot(t.pos.x - ent.pos.x, t.pos.z - ent.pos.z) - 1.4));
           anim('Sword_Dash');
+          if (this.vfxRibbon) this.vfxRibbon(ent, col, 0xffffff, { follow: 0.24, fadeDur: 0.30, lo: 0.25, hi: 1.75 });
           if (local) this.dirDash(ent, fwd, dist, 0.2, () => {
             this.damageEnemiesInCone(ent.pos, fwd, 3.4, 0.2, Math.round(w.dmg * 1.4), true, ent);
             this.dirImpact(ent.pos, col, 0.3);
@@ -159,6 +160,7 @@
         } else if (cls === 'ranger') {
           // Slide Shot: slide in, then a point-blank blast that spikes foes down
           anim('Spell_Simple_Shoot');
+          if (this.vfxRibbon) this.vfxRibbon(ent, col, 0xffffff, { follow: 0.22, fadeDur: 0.28, lo: 0.2, hi: 1.4 });
           if (local) this.dirDash(ent, fwd, 3.5, 0.18, () => {
             this.damageEnemiesInCone(ent.pos, fwd, 5, 0.45, Math.round(w.dmg * 1.5), true, ent);
             this.dirImpact(ent.pos.clone().addScaledVector(fwd, 2), col, 0.28);
@@ -166,6 +168,7 @@
           setTimeout(() => {
             const c = ent.pos.clone().addScaledVector(fwd, 2.2);
             if (this.ccArea) this.ccArea(c, 3.2, 'slam', {}, ent);
+            if (this.vfxShock) this.vfxShock(_v.set(ent.pos.x + fwd.x * 0.9, 1.0, ent.pos.z + fwd.z * 0.9), 2.8, 0.75, col, 0xffffff, { axis: fwd.clone(), dur: 0.28, r0: 0.25 });
             if (this.vfxArc) this.vfxArc(_v.set(c.x, 0.9, c.z), ent.yaw, 3.6, col, 0xffffff, { arc: 1.4 });
           }, 200);
         } else {
@@ -173,6 +176,9 @@
           anim('Spell_Simple_Enter');
           const from = ent.pos.clone();
           if (local) { this.dirDash(ent, fwd, 5.5, 0.08); ent.dodgeTimer = Math.max(ent.dodgeTimer || 0, 0.2); }
+          if (this.vfxRibbon) this.vfxRibbon(ent, col, 0x38e8ff, { follow: 0.16, fadeDur: 0.32 });
+          if (this.vfxFlash) this.vfxFlash(_v.set(from.x, 1.05, from.z), 2.4, col, 0xffffff, 0.22);
+          if (this.vfxRune) this.vfxRune(from, 2.2, col, 0x38e8ff, 0.65);
           if (this.spawnShockwaveRing) this.spawnShockwaveRing(new THREE.Vector3(from.x, 0.05, from.z), 1.8, col, 0.25);
           setTimeout(() => {
             if (this.ccArea) this.ccArea(ent.pos, 6, 'vacuum', { dur: 0.3, str: 22, stop: 1.2 }, ent);
@@ -185,9 +191,12 @@
           // Rising Strike: an upward cut that launches, and the hero hops up after it
           anim('Sword_Regular_C');
           setTimeout(() => {
+            const cSpot = ent.pos.clone().addScaledVector(fwd, 1.8);
             if (local) this.damageEnemiesInCone(ent.pos, fwd, 4.2, 0.25, Math.round(w.dmg * 1.15), false, ent);
-            if (this.ccArea) this.ccArea(ent.pos.clone().addScaledVector(fwd, 1.8), 3.2, 'launch', {}, ent);
+            if (this.ccArea) this.ccArea(cSpot, 3.2, 'launch', {}, ent);
             if (this.vfxArc) this.vfxArc(_v.set(ent.pos.x, 1.2, ent.pos.z).addScaledVector(fwd, 1.2), ent.yaw, 2.6, col, 0xffffff, { tilt: 1.35, arc: 2.0 });
+            if (this.vfxShock) this.vfxShock(_v.set(cSpot.x, 0, cSpot.z), 3.0, 1.4, col, 0xffffff, { dur: 0.34 });
+            if (this.vfxSparks) this.vfxSparks(_v.set(cSpot.x, 0.6, cSpot.z), 18, { dir: new THREE.Vector3(0, 1, 0), cone: 0.25, cols: [col, 0xffffff], speed: [7, 15], life: [0.24, 0.5], grav: 10, width: 0.05 });
             if (local && ent.grounded !== false) { ent.vy = 8.2; ent.grounded = false; ent.isJumping = true; ent.jumpTimer = 0; }
           }, 110);
         } else if (cls === 'ranger') {
@@ -199,6 +208,7 @@
           setTimeout(() => {
             if (this.ccArea) this.ccArea(at, 3.4, 'launch', {}, ent);
             if (local) this.damageEnemiesInRadius(at, 3.4, Math.round(w.dmg * 1.35), true, ent);
+            if (this.vfxPillar) this.vfxPillar(_v.set(at.x, 0, at.z), 5.5, 0.85, col, 0xffffff, 0);
             this.dirImpact(at, col, 0.35);
           }, 520);
         } else {
@@ -209,6 +219,8 @@
           setTimeout(() => {
             if (this.ccArea) { this.ccArea(c, 4.2, 'vacuum', { dur: 0.15, str: 30, stop: 0.6 }, ent); this.ccArea(c, 3.4, 'launch', {}, ent); }
             if (local) this.damageEnemiesInRadius(c, 3.4, Math.round(w.dmg * 1.2), false, ent);
+            if (this.vfxShock) this.vfxShock(_v.set(c.x, 0, c.z), 3.6, 1.5, col, 0x38e8ff, { dur: 0.38 });
+            if (this.vfxSparks) this.vfxSparks(_v.set(c.x, 0.5, c.z), 20, { dir: new THREE.Vector3(0, 1, 0), cone: 0.2, cols: [col, 0x38e8ff, 0xffffff], speed: [6, 13], life: [0.3, 0.6], grav: -2.0, width: 0.05 });
             if (this.vfxPillar) this.vfxPillar(_v.set(c.x, 0, c.z), 6, 1.4, col, 0xffffff, 0);
           }, 260);
         }
@@ -216,6 +228,7 @@
         // Rift Breaker: an overhead smash that spikes airborne foes and floors the rest
         const airborne = local ? (ent.pos.y > 0.5) : false;
         anim(ranged ? 'Spell_Simple_Shoot' : 'Sword_Heavy_Combo');
+        if (airborne && this.vfxRibbon) this.vfxRibbon(ent, col, 0xffffff, { follow: 0.18, fadeDur: 0.25 });
         if (local && airborne) ent.vy = -22;                         // dive with it
         const c = ranged ? (this.getClampedAimPos ? this.getClampedAimPos(ent, 8, 5) : ent.pos.clone().addScaledVector(fwd, 5)) : null;
         // foes already airborne where the smash will land hang there until it connects (no frame-perfect timing)
@@ -225,6 +238,9 @@
           const at = c || ent.pos.clone().addScaledVector(fwd, 2);
           if (this.ccArea) this.ccArea(at, 3.6, 'slam', {}, ent);
           if (local) this.damageEnemiesInRadius(at, 3.6, Math.round(w.dmg * 1.55), true, ent);
+          if (this.vfxArc) this.vfxArc(_v.set(at.x, 1.1, at.z), ent.yaw, 3.2, col, 0xffffff, { pitch: 1.2, arc: 2.3, dur: 0.3 });
+          if (this.vfxRune) this.vfxRune(at, 3.6, col, 0xffffff, 0.75);
+          if (this.vfxShock) this.vfxShock(_v.set(at.x, 0, at.z), 4.0, 1.5, col, 0xffffff, { dur: 0.36 });
           this.dirImpact(at, col, 0.45);
           if (this.spawnShockPillars) this.spawnShockPillars(at, 5, 2.2, col, 0xffffff);
         }, airborne ? 140 : 230);
@@ -243,6 +259,8 @@
 
     dirImpact(at, col, kick) {
       if (this.spawnShockwaveRing) this.spawnShockwaveRing(new THREE.Vector3(at.x, 0.06, at.z), 3.2, col, 0.28);
+      if (this.vfxFlash) this.vfxFlash(_v.set(at.x, 1.0, at.z), 2.8, col, 0xffffff, 0.22);
+      if (this.vfxLight) this.vfxLight(at, 8, col, 1.25, 0.35);
       if (this.vfxSparks) this.vfxSparks(_v.set(at.x, 0.9, at.z), 16, { cols: [0xffffff, col], speed: [4, 9], life: [0.2, 0.45], grav: 6, width: 0.05 });
       const p = this.player;
       if (Math.hypot(at.x - p.pos.x, at.z - p.pos.z) < 16) {

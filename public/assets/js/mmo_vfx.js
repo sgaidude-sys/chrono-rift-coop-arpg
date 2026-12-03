@@ -207,31 +207,82 @@
     upgradeEntityToGLB(entity, modelKey, scale) {
       origUpgrade.call(this, entity, modelKey, scale);
       if (!entity.typeKey || !(entity.isElite || entity.isBoss) || !entity.meshRoot) return;
-      const R = entity.isWorldBoss ? 7.5 : (entity.isBoss ? 5 : 1.8);
-      const col = entity.isWorldBoss ? 0xc84bff : (entity.isBoss ? 0xff3b3b : 0xffc34a);
-      const g = new THREE.RingGeometry(R * 0.82, R, 48);
-      g.rotateX(-Math.PI / 2);
-      const ring = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-      ring.position.y = 0.05;
-      const g2 = new THREE.RingGeometry(R * 0.5, R * 0.56, 6);
-      g2.rotateX(-Math.PI / 2);
-      const rune = new THREE.Mesh(g2, ring.material.clone());
-      rune.material.opacity = 0.45;
-      rune.position.y = 0.06;
-      entity.meshRoot.add(ring, rune);
-      entity._aura = { ring, rune };
+      const R = entity.isWorldBoss ? 7.8 : (entity.isBoss ? 5.2 : 1.9);
+      const theme = (entity.isBoss && this.bossTheme) ? this.bossTheme(entity) : null;
+      const col = theme ? theme.main : (entity.isWorldBoss ? 0xc84bff : (entity.isBoss ? 0xff3b3b : 0xffc34a));
+      const tier = entity.isWorldBoss ? 2.0 : (entity.isBoss ? 1.0 : 0.0);
+      if (!this._bossAuraGeo) {
+        const g = new THREE.PlaneGeometry(2, 2, 10, 10);
+        g.rotateX(-Math.PI / 2);
+        g.userData.shared = true;
+        this._bossAuraGeo = g;
+      }
+      const mat = new THREE.ShaderMaterial({
+        uniforms: {
+          uTime: { value: 0 },
+          uEnrage: { value: entity.enraged ? 1.0 : 0.0 },
+          uTier: { value: tier },
+          uColor: { value: new THREE.Color(col) }
+        },
+        vertexShader: `
+          #include <common>
+          varying vec2 vL;
+          void main() {
+            vL = position.xz;
+            vec3 transformed = position;
+            #include <project_vertex>
+          }`,
+        fragmentShader: `
+          uniform float uTime; uniform float uEnrage; uniform float uTier; uniform vec3 uColor;
+          varying vec2 vL;
+          void main() {
+            float r = length(vL);
+            if (r > 1.0) discard;
+            float ang = atan(vL.y, max(abs(vL.x), 1e-4) * (vL.x >= 0.0 ? 1.0 : -1.0));
+            float rot = uTime * (0.55 + uTier * 0.25 + uEnrage * 0.9);
+            float outer = smoothstep(0.042, 0.0, abs(r - 0.93));
+            float inner = smoothstep(0.032, 0.0, abs(r - 0.66)) * 0.78;
+            float ticks = step(0.42, sin((ang + rot) * (uTier > 0.5 ? 16.0 : 12.0))) * smoothstep(0.70, 0.75, r) * smoothstep(0.90, 0.85, r);
+            float poly = 0.0;
+            if (uTier > 0.5) {
+              for (int k = 0; k < 8; k++) {
+                float th = float(k) * 0.785398 - rot * 0.8;
+                poly += smoothstep(0.022, 0.0, abs(dot(vL, vec2(cos(th), sin(th))) - 0.36)) * step(r, 0.68);
+              }
+            } else {
+              for (int k = 0; k < 6; k++) {
+                float th = float(k) * 1.047197 - rot * 0.8;
+                poly += smoothstep(0.026, 0.0, abs(dot(vL, vec2(cos(th), sin(th))) - 0.35)) * step(r, 0.66);
+              }
+            }
+            float pulse = 0.82 + 0.18 * sin(uTime * (2.6 + uEnrage * 4.5));
+            float glow = smoothstep(0.95, 0.25, r) * (0.10 + uTier * 0.06);
+            float intensity = (outer * 1.15 + inner + ticks * 0.68 + min(poly, 1.0) * 0.7 + glow) * pulse;
+            vec3 baseCol = mix(uColor, vec3(1.0, 0.14, 0.22), uEnrage * 0.82);
+            vec3 c = baseCol * intensity * (1.25 + uTier * 0.22) + vec3(1.0) * (outer * 0.35 + min(poly, 1.0) * 0.2) * pulse;
+            gl_FragColor = vec4(min(c, vec3(2.6)), clamp(intensity, 0.0, 0.92));
+          }`,
+        transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+      });
+      const mesh = new THREE.Mesh(this._bossAuraGeo, mat);
+      mesh.position.y = 0.06;
+      mesh.scale.setScalar(R);
+      mesh.renderOrder = 6;
+      entity.meshRoot.add(mesh);
+      entity._aura = { mesh, mat };
     },
 
     updateAuras(dt) {
-      const t = this.clock.getElapsedTime();
+      const t = this.clock ? this.clock.getElapsedTime() : 0;
       for (let i = 0; i < this.monsters.length; i++) {
         const m = this.monsters[i];
-        if (!m._aura) continue;
         const a = m._aura;
-        a.ring.visible = a.rune.visible = !m.dead;
-        a.rune.rotation.y += dt * (m.enraged ? 2.4 : 0.8);
-        a.ring.material.opacity = 0.35 + 0.25 * Math.sin(t * (m.enraged ? 7 : 2.5) + i);
-        if (m.enraged) a.ring.material.color.setHex(0xff1a1a);
+        if (!a || !a.mesh) continue;
+        a.mesh.visible = !m.dead;
+        if (a.mesh.visible && a.mat) {
+          a.mat.uniforms.uTime.value = t + i * 0.37;
+          a.mat.uniforms.uEnrage.value = m.enraged ? 1.0 : 0.0;
+        }
       }
     },
 
@@ -243,18 +294,88 @@
     },
 
     spawnLightPillar(pos, color, dur = 2.5, radius = 1.6, height = 26) {
-      const geo = new THREE.CylinderGeometry(radius, radius * 1.4, height, 24, 1, true);
-      geo.translate(0, height / 2, 0);
-      const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-      const m = new THREE.Mesh(geo, mat);
+      if (!this._pillarBeamGeo) {
+        this._pillarBeamGeo = new THREE.CylinderGeometry(1, 1, 1, 28, 10, true);
+        this._pillarBeamGeo.translate(0, 0.5, 0);
+        this._pillarRingGeo = new THREE.PlaneGeometry(2, 2, 12, 12);
+        this._pillarRingGeo.rotateX(-Math.PI / 2);
+      }
+      const col = new THREE.Color(color);
+      const coreCol = new THREE.Color(0xffffff).lerp(col, 0.25);
+      const mat = new THREE.ShaderMaterial({
+        uniforms: { uTime: { value: 0 }, uAlpha: { value: 0 }, uColor: { value: col }, uCore: { value: coreCol } },
+        vertexShader: `
+          #include <common>
+          varying vec2 vUv;
+          varying vec3 vN;
+          varying vec3 vV;
+          void main() {
+            vUv = uv;
+            float rad = mix(1.45, 0.58, pow(max(1e-4, uv.y), 0.55));
+            vec3 transformed = vec3(position.x * rad, position.y, position.z * rad);
+            #include <project_vertex>
+            vec3 nn = normalMatrix * normal;
+            float nl = length(nn);
+            vN = nl > 1e-4 ? nn / nl : vec3(0.0, 1.0, 0.0);
+            vV = -mvPosition.xyz;
+          }`,
+        fragmentShader: `
+          uniform float uTime; uniform float uAlpha; uniform vec3 uColor; uniform vec3 uCore;
+          varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+          void main() {
+            vec3 nN = vN / max(length(vN), 1e-4);
+            vec3 nV = vV / max(length(vV), 1e-4);
+            float ndotv = min(1.0, abs(dot(nN, nV)));
+            float softEdge = pow(max(1e-4, ndotv), 1.55);
+            float innerCore = pow(max(1e-4, ndotv), 3.8);
+            float s1 = 0.5 + 0.5 * sin(vUv.x * 25.1327 + vUv.y * 8.0 - uTime * 5.0);
+            float s2 = 0.5 + 0.5 * sin(vUv.x * 50.2655 - vUv.y * 12.0 - uTime * 8.5);
+            float streaks = 0.35 + 0.65 * pow(max(1e-4, s1 * 0.6 + s2 * 0.4), 1.3);
+            float env = smoothstep(0.0, 0.08, vUv.y) * pow(max(1e-4, 1.0 - vUv.y), 1.45);
+            float a = softEdge * env * streaks * uAlpha;
+            vec3 c = (uColor * 1.45 * streaks + uCore * innerCore * 1.55) * softEdge * env * uAlpha;
+            gl_FragColor = vec4(min(c, vec3(3.2)), clamp(a, 0.0, 1.0));
+          }`,
+        transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+      });
+      const m = new THREE.Mesh(this._pillarBeamGeo, mat);
       m.position.set(pos.x, 0, pos.z);
+      m.scale.set(radius, height, radius);
+      m.renderOrder = 12;
       this.scene.add(m);
-      const ringG = new THREE.RingGeometry(0.2, 1.0, 48); ringG.rotateX(-Math.PI / 2);
-      const ring = new THREE.Mesh(ringG, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-      ring.position.set(pos.x, 0.1, pos.z);
+
+      const ringMat = new THREE.ShaderMaterial({
+        uniforms: { uTime: { value: 0 }, uAlpha: { value: 1 }, uColor: { value: col }, uCore: { value: coreCol } },
+        vertexShader: `
+          #include <common>
+          varying vec2 vL;
+          void main() {
+            vL = position.xz;
+            vec3 transformed = position;
+            #include <project_vertex>
+          }`,
+        fragmentShader: `
+          uniform float uTime; uniform float uAlpha; uniform vec3 uColor; uniform vec3 uCore;
+          varying vec2 vL;
+          void main() {
+            float r = length(vL);
+            if (r > 1.0) discard;
+            float outer = smoothstep(0.06, 0.0, abs(r - 0.92));
+            float inner = smoothstep(0.05, 0.0, abs(r - 0.58)) * 0.7;
+            float glow = smoothstep(0.95, 0.0, r) * 0.22;
+            float shimmer = 0.8 + 0.2 * sin(atan(vL.y, max(abs(vL.x), 1e-4)) * 8.0 - uTime * 6.0);
+            float a = (outer * shimmer + inner + glow) * uAlpha;
+            vec3 c = uColor * (outer * 1.6 + inner + glow) + uCore * outer * 0.9;
+            gl_FragColor = vec4(c * uAlpha, clamp(a, 0.0, 1.0));
+          }`,
+        transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+      });
+      const ring = new THREE.Mesh(this._pillarRingGeo, ringMat);
+      ring.position.set(pos.x, 0.08, pos.z);
+      ring.renderOrder = 11;
       this.scene.add(ring);
       this._pillars = this._pillars || [];
-      this._pillars.push({ m, ring, t: 0, dur });
+      this._pillars.push({ m, ring, t: 0, dur, radius, height });
     },
 
     updatePillars(dt) {
@@ -263,14 +384,17 @@
         const p = this._pillars[i];
         p.t += dt;
         const k = p.t / p.dur;
-        p.m.material.opacity = k < 0.15 ? k / 0.15 * 0.32 : Math.max(0, 0.32 * (1 - (k - 0.15) / 0.85));
-        p.m.scale.set(1 + k * 0.4, 1, 1 + k * 0.4);
-        p.m.rotation.y += dt;
-        p.ring.scale.setScalar(1 + k * 9);
-        p.ring.material.opacity = Math.max(0, 0.6 * (1 - k * 1.6));
+        const alpha = k < 0.14 ? k / 0.14 : Math.max(0, 1 - (k - 0.14) / 0.86);
+        const wScale = p.radius * (1 + k * 0.38);
+        p.m.scale.set(Math.max(0.05, wScale), Math.max(0.1, p.height), Math.max(0.05, wScale));
+        p.m.material.uniforms.uTime.value = p.t;
+        p.m.material.uniforms.uAlpha.value = alpha * 0.92;
+        p.ring.scale.setScalar(Math.max(0.6, p.radius * (0.8 + k * 4.2)));
+        p.ring.material.uniforms.uTime.value = p.t;
+        p.ring.material.uniforms.uAlpha.value = Math.max(0, 1 - k * 1.25);
         if (k >= 1) {
           this.scene.remove(p.m); this.scene.remove(p.ring);
-          p.m.geometry.dispose(); p.m.material.dispose(); p.ring.geometry.dispose(); p.ring.material.dispose();
+          p.m.material.dispose(); p.ring.material.dispose();
           this._pillars.splice(i, 1);
         }
       }
@@ -283,12 +407,41 @@
       const idx = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'].indexOf(item.rarity);
       if (idx < 2) return;
       const ld = this.lootDrops[this.lootDrops.length - 1];
-      const col = new THREE.Color(window.MMO.RARITIES[idx].color).getHex();
-      const g = new THREE.RingGeometry(0.5, 0.9 + idx * 0.15, 32); g.rotateX(-Math.PI / 2);
-      const halo = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-      halo.position.y = 0.05;
+      const col = new THREE.Color(window.MMO.RARITIES[idx].color);
+      if (!this._lootHaloGeo) {
+        this._lootHaloGeo = new THREE.PlaneGeometry(2, 2, 6, 6);
+        this._lootHaloGeo.rotateX(-Math.PI / 2);
+      }
+      const haloMat = new THREE.ShaderMaterial({
+        uniforms: { uColor: { value: col }, uBoost: { value: 0.75 + idx * 0.18 } },
+        vertexShader: `
+          #include <common>
+          varying vec2 vL;
+          void main() {
+            vL = position.xz;
+            vec3 transformed = position;
+            #include <project_vertex>
+          }`,
+        fragmentShader: `
+          uniform vec3 uColor; uniform float uBoost;
+          varying vec2 vL;
+          void main() {
+            float r = length(vL);
+            if (r > 1.0) discard;
+            float ring1 = smoothstep(0.075, 0.0, abs(r - 0.88));
+            float ring2 = smoothstep(0.055, 0.0, abs(r - 0.62)) * 0.75;
+            float core = smoothstep(0.88, 0.0, r) * 0.25;
+            float a = (ring1 + ring2 + core) * 0.92;
+            vec3 c = uColor * (ring1 * 1.6 + ring2 * 1.2 + core) * uBoost + vec3(1.0) * ring1 * 0.45;
+            gl_FragColor = vec4(c, clamp(a, 0.0, 1.0));
+          }`,
+        transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+      });
+      const halo = new THREE.Mesh(this._lootHaloGeo, haloMat);
+      halo.scale.setScalar(0.95 + idx * 0.16);
+      halo.position.y = 0.06;
       ld.group.add(halo);
-      if (idx >= 3) this.spawnLightPillar(ld.pos, col, 1.6, 0.5, 14);
+      if (idx >= 3) this.spawnLightPillar(ld.pos, col.getHex(), 1.6, 0.5, 14);
     },
 
     // ---- see-through cutout: props between the camera and the hero become transparent

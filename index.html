@@ -4451,8 +4451,11 @@
         if (!this._vfxPlaneGeo) {
           this._vfxPlaneGeo = new THREE.PlaneGeometry(1, 1);
         }
+        if (!this._vfxGroundGeo) {
+          this._vfxGroundGeo = new THREE.PlaneGeometry(1, 1, 8, 8);
+        }
         const isGroundRune = groundFlat || vfxKey === 'eldenring' || vfxKey === 'vortex';
-        const useDepthTest = isGroundRune ? true : (opts.depthTest !== undefined ? opts.depthTest : false);
+        const useDepthTest = isGroundRune ? true : (opts.depthTest !== undefined ? opts.depthTest : true);
         const f0 = meta.frames[0];
         const col0 = f0 % meta.cols;
         const row0 = Math.floor(f0 / meta.cols);
@@ -4464,10 +4467,12 @@
             uOpacity: { value: 1.0 }
           },
           vertexShader: `
+            #include <common>
             varying vec2 vUv;
             void main() {
               vUv = uv;
-              gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+              vec3 transformed = position;
+              #include <project_vertex>
             }
           `,
           fragmentShader: `
@@ -4479,10 +4484,12 @@
             void main() {
               vec2 uv = uUvRect.xy + vUv * uUvRect.zw;
               vec4 smp = texture2D(uMap, uv);
-              float lum = max(smp.r, max(smp.g, smp.b));
-              float alpha = clamp(max(smp.a, lum) * 1.45, 0.0, 1.0) * uOpacity;
-              if (alpha < 0.01) discard;
-              gl_FragColor = vec4(smp.rgb * uColor * 2.1, alpha);
+              float edgeMask = smoothstep(0.50, 0.36, length(vUv - 0.5));
+              float alpha = clamp(smp.a * 1.25, 0.0, 1.0) * edgeMask * uOpacity;
+              if (alpha < 0.02) discard;
+              float lum = max(smp.r, max(smp.g, smp.b)) * smp.a;
+              vec3 col = smp.rgb * uColor * 1.75 + vec3(1.0) * pow(max(1e-4, lum), 2.4) * 0.45;
+              gl_FragColor = vec4(min(col, vec3(2.8)), alpha);
             }
           `,
           transparent: true,
@@ -4492,7 +4499,7 @@
           blending: THREE.AdditiveBlending
         });
 
-        const mesh = new THREE.Mesh(this._vfxPlaneGeo, mat);
+        const mesh = new THREE.Mesh(isGroundRune ? this._vfxGroundGeo : this._vfxPlaneGeo, mat);
         mesh.position.copy(pos);
         if (isGroundRune) {
           mesh.position.y = 0.08;
@@ -4520,6 +4527,10 @@
       }
 
       spawnShockwaveRing(pos, maxRadius = 2.6, colorHex = 0xffd56b, duration = 0.32) {
+        if (this.vfxGroundRing) {
+          this.vfxGroundRing(pos, Math.max(0.22, maxRadius * 0.14), maxRadius, colorHex, 0xffffff, duration);
+          return;
+        }
         if (!this._shockRingGeo) {
           this._shockRingGeo = new THREE.RingGeometry(0.62, 1.0, 28);
           this._shockRingGeo.rotateX(-Math.PI / 2);
@@ -4550,6 +4561,13 @@
       }
 
       spawnWhirlwindRings(origin, radius = 4.4, colorHex = 0xff3b5c) {
+        if (this.vfxArc) {
+          const p = new THREE.Vector3(origin.x, (origin.y || 0) + 0.95, origin.z);
+          this.vfxArc(p, Math.random() * 6.28, radius, colorHex, 0xffd56b, { tilt: 0.14, arc: 3.14, dir: 1, dur: 0.34, r0: 0.42 });
+          this.vfxArc(p, Math.random() * 6.28, radius * 0.85, 0xff9944, 0xffffff, { tilt: -0.16, arc: 2.9, dir: -1, dur: 0.30, r0: 0.48 });
+          if (this.vfxGroundRing) this.vfxGroundRing(origin, 0.8, radius * 1.05, colorHex, 0xffaa33, 0.36);
+          return;
+        }
         for (let r = 0; r < 2; r++) {
           const geo = new THREE.RingGeometry(radius * (0.45 + r * 0.25), radius * (0.72 + r * 0.28), 36);
           geo.rotateX(-Math.PI / 2);
@@ -4576,29 +4594,107 @@
         }
       }
 
-      spawnShockPillars(center, count = 6, radius = 2.8, colorHex = 0xf3c86b, emissiveHex = 0xff9922) {
-        if (!this._pillarGeo) {
-          this._pillarGeo = new THREE.ConeGeometry(0.42, 2.4, 5);
-          this._pillarGeo.translate(0, 1.0, 0);
+      _pushFacetedCrystal(pos, sides, r0, r1, h1, o1x, o1z, r2, h2, o2x, o2z, hTop, tx, tz, warp) {
+        const ring = (r, y, ox, oz, wScale) => {
+          const pts = [];
+          for (let i = 0; i < sides; i++) {
+            const a = (i / sides) * Math.PI * 2 + (warp || 0);
+            const jit = 0.84 + ((i * 7 + sides) % 5) * 0.08;
+            pts.push([ox + Math.cos(a) * r * jit * (wScale || 1), y, oz + Math.sin(a) * r * jit * (wScale || 1)]);
+          }
+          return pts;
+        };
+        const R0 = ring(r0, -0.18, 0, 0, 1);
+        const R1 = ring(r1, h1, o1x, o1z, 1);
+        const R2 = ring(r2, h2, o2x, o2z, 1);
+        const tri = (a, b, c) => pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+        for (let i = 0; i < sides; i++) {
+          const j = (i + 1) % sides;
+          tri(R0[i], R1[i], R0[j]); tri(R1[i], R1[j], R0[j]);
+          tri(R1[i], R2[i], R1[j]); tri(R2[i], R2[j], R1[j]);
+          tri(R2[i], [tx, hTop, tz], R2[j]);
         }
-        for (let i = 0; i < count; i++) {
-          const ang = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
-          const dist = radius * (0.72 + Math.random() * 0.35);
-          const mat = new THREE.MeshStandardMaterial({
-            color: colorHex,
-            emissive: emissiveHex,
-            emissiveIntensity: 0.95,
-            roughness: 0.35,
-            metalness: 0.25,
-            transparent: true,
-            opacity: 0.96
+      }
+
+      buildJaggedSpireGeo() {
+        const pos = [];
+        // Main tall curved basalt/crystal fang
+        this._pushFacetedCrystal(pos, 5, 0.44, 0.34, 1.05, 0.08, 0.04, 0.16, 2.05, 0.18, -0.04, 2.72, 0.24, -0.06, 0.1);
+        // Fractured flanking splinter A
+        this._pushFacetedCrystal(pos, 5, 0.28, 0.21, 0.52, -0.26, 0.22, 0.10, 0.96, -0.44, 0.38, 1.24, -0.54, 0.46, 0.7);
+        // Fractured flanking splinter B
+        this._pushFacetedCrystal(pos, 4, 0.24, 0.17, 0.40, 0.22, -0.24, 0.08, 0.72, 0.38, -0.36, 0.94, 0.46, -0.42, 1.3);
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.computeVertexNormals();
+        return g;
+      }
+
+      buildIcePrismClusterGeo() {
+        const pos = [];
+        // Tall chiseled hexagonal central quartz prism
+        this._pushFacetedCrystal(pos, 6, 0.42, 0.38, 1.45, 0.04, 0.02, 0.28, 1.88, 0.06, 0.04, 2.42, 0.08, 0.05, 0.0);
+        // Tilted secondary quartz shard
+        this._pushFacetedCrystal(pos, 6, 0.28, 0.25, 0.88, 0.44, 0.26, 0.16, 1.25, 0.62, 0.38, 1.66, 0.74, 0.45, 0.4);
+        // Counter-tilted quartz shard
+        this._pushFacetedCrystal(pos, 6, 0.24, 0.21, 0.72, -0.40, -0.28, 0.13, 1.05, -0.56, -0.40, 1.42, -0.66, -0.48, 0.9);
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.computeVertexNormals();
+        return g;
+      }
+
+      spawnShockPillars(center, count = 6, radius = 2.8, colorHex = 0xf3c86b, emissiveHex = 0xff9922) {
+        if (!this._pillarGeo) this._pillarGeo = this.buildJaggedSpireGeo();
+        const cBase = new THREE.Color(colorHex);
+        const cEm = new THREE.Color(emissiveHex);
+        const touchScale = (this.gfxQuality === 'low') ? Math.max(3, Math.ceil(count * 0.6)) : count;
+        for (let i = 0; i < touchScale; i++) {
+          const ang = (i / touchScale) * Math.PI * 2 + (Math.random() - 0.5) * 0.28;
+          const dist = radius * (0.70 + Math.random() * 0.36);
+          const px = center.x + Math.cos(ang) * dist;
+          const pz = center.z + Math.sin(ang) * dist;
+          const mat = new THREE.ShaderMaterial({
+            uniforms: { uColor: { value: cBase }, uEmissive: { value: cEm }, uOpacity: { value: 1.0 } },
+            vertexShader: `
+              #include <common>
+              varying vec3 vN; varying vec3 vV; varying float vY; varying vec3 vPos;
+              void main() {
+                vPos = position;
+                vY = clamp(position.y / 2.6, 0.0, 1.0);
+                vec3 transformed = position;
+                #include <project_vertex>
+                vN = normalize(normalMatrix * normal);
+                vV = -mvPosition.xyz;
+              }`,
+            fragmentShader: `
+              uniform vec3 uColor; uniform vec3 uEmissive; uniform float uOpacity;
+              varying vec3 vN; varying vec3 vV; varying float vY; varying vec3 vPos;
+              void main() {
+                float ndv = min(1.0, abs(dot(normalize(vN), normalize(vV))));
+                float fres = pow(max(1e-4, 1.0 - ndv), 1.75);
+                float baseGlow = smoothstep(0.55, 0.0, vY);
+                float tipHot = pow(max(1e-4, vY), 2.5);
+                float vWave = 0.5 + 0.5 * sin(vPos.y * 9.0 + atan(vPos.z, max(abs(vPos.x), 1e-4) * (vPos.x >= 0.0 ? 1.0 : -1.0)) * 3.0);
+                float vein = pow(max(1e-4, vWave), 8.0);
+                vec3 rock = uColor * (0.24 + 0.38 * max(0.0, normalize(vN).y + 0.35));
+                vec3 c = rock + uEmissive * (baseGlow * 1.15 + fres * 1.4 + vein * 0.9) + vec3(1.0, 0.96, 0.85) * (fres * tipHot * 1.4 + tipHot * 0.6);
+                gl_FragColor = vec4(min(c, vec3(3.2)), clamp(uOpacity, 0.0, 1.0));
+              }`,
+            transparent: true
           });
           const mesh = new THREE.Mesh(this._pillarGeo, mat);
-          mesh.position.set(center.x + Math.cos(ang) * dist, -1.2, center.z + Math.sin(ang) * dist);
-          mesh.rotation.set((Math.random() - 0.5) * 0.24, ang, (Math.random() - 0.5) * 0.24);
-          const s = 0.85 + Math.random() * 0.45;
+          mesh.position.set(px, -1.2, pz);
+          mesh.rotation.set((Math.random() - 0.5) * 0.22, ang, (Math.random() - 0.5) * 0.22);
+          const s = 0.85 + Math.random() * 0.48;
           mesh.scale.set(s, s * 1.15, s);
           this.scene.add(mesh);
+          if (this.vfxSparks) {
+            this.vfxSparks(new THREE.Vector3(px, 0.35, pz), 5, {
+              dir: new THREE.Vector3(0, 1, 0), cone: 0.3, cols: [colorHex, emissiveHex, 0xffffff],
+              speed: [5, 11], life: [0.22, 0.46], grav: 12, width: 0.045, jitter: 0.2
+            });
+          }
           this.vfxSprites.push({
             mesh,
             isMesh: true,
@@ -4610,30 +4706,87 @@
         }
       }
 
+      createGhostShaderMat(colorHex, skinned, sharedUniforms) {
+        const mat = new THREE.ShaderMaterial({
+          uniforms: sharedUniforms,
+          vertexShader: `
+            #include <common>
+            #include <skinning_pars_vertex>
+            varying vec3 vN; varying vec3 vV; varying float vH;
+            void main() {
+              #include <beginnormal_vertex>
+              #include <skinbase_vertex>
+              #include <skinnormal_vertex>
+              #include <defaultnormal_vertex>
+              #include <begin_vertex>
+              #include <skinning_vertex>
+              vH = clamp(transformed.y * 0.55, 0.0, 1.0);
+              #include <project_vertex>
+              vN = normalize(transformedNormal);
+              vV = -mvPosition.xyz;
+            }`,
+          fragmentShader: `
+            uniform vec3 uColor; uniform float uFade; uniform float uTime;
+            varying vec3 vN; varying vec3 vV; varying float vH;
+            void main() {
+              float ndv = min(1.0, abs(dot(normalize(vN), normalize(vV))));
+              float fres = pow(max(1e-4, 1.0 - ndv), 1.7);
+              float scan = 0.78 + 0.22 * sin(vH * 38.0 - uTime * 18.0);
+              float a = clamp((0.12 + fres * 1.15) * scan * uFade, 0.0, 1.0);
+              vec3 c = (uColor * (0.95 + fres * 1.6) + vec3(0.95, 0.98, 1.0) * pow(max(1e-4, fres), 2.8) * 0.9) * uFade;
+              gl_FragColor = vec4(min(c, vec3(3.0)), a);
+            }`,
+          transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+        });
+        if (skinned) mat.skinning = true;
+        return mat;
+      }
+
+      cloneHeroGhost(ent, colorHex, baseFade) {
+        if (!ent || !ent.glbNode) return null;
+        const uniforms = { uColor: { value: new THREE.Color(colorHex) }, uFade: { value: baseFade }, uTime: { value: 0 } };
+        const skinnedMat = this.createGhostShaderMat(colorHex, true, uniforms);
+        const staticMat = this.createGhostShaderMat(colorHex, false, uniforms);
+        const clone = cloneSkinnedModel(ent.glbNode);
+        const skeletons = [];
+        clone.traverse((node) => {
+          node.frustumCulled = false;
+          if (node.isSprite || (node.geometry && (node.geometry === this.contactShadowGeo || node.geometry.type === 'RingGeometry'))) {
+            node.visible = false;
+            return;
+          }
+          if (node.isMesh) {
+            node.castShadow = false;
+            node.receiveShadow = false;
+            if (node.isSkinnedMesh) {
+              node.material = skinnedMat;
+              if (node.skeleton) skeletons.push(node.skeleton);
+            } else {
+              node.material = staticMat;
+            }
+          }
+        });
+        return { node: clone, uniforms, mats: [skinnedMat, staticMat], skeletons };
+      }
+
       spawnHeroAfterimage(ent, pos, yaw, colorHex = 0xf3c86b, duration = 0.46) {
+        const ghost = this.cloneHeroGhost(ent, colorHex, 0.85);
+        if (!ghost) {
+          if (this.vfxSparks) this.vfxSparks(new THREE.Vector3(pos.x, 1.0, pos.z), 10, { cols: [colorHex, 0xffffff], speed: [3, 7], life: [0.2, 0.4], width: 0.045 });
+          return;
+        }
         const g = new THREE.Group();
         g.position.copy(pos);
         g.rotation.y = yaw;
-        const ghostMat = new THREE.MeshBasicMaterial({
-          color: colorHex,
-          transparent: true,
-          opacity: 0.65,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false
-        });
-        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.22, 0.95, 8), ghostMat);
-        body.position.y = 0.95;
-        const head = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 1), ghostMat);
-        head.position.y = 1.6;
-        const shield = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.72, 0.12), ghostMat);
-        shield.position.set(-0.35, 1.05, 0.32);
-        g.add(body); g.add(head); g.add(shield);
+        g.add(ghost.node);
         this.scene.add(g);
         this.vfxSprites.push({
           mesh: g,
           isMesh: true,
           isAfterimage: true,
-          mat: ghostMat,
+          uniforms: ghost.uniforms,
+          mats: ghost.mats,
+          skeletons: ghost.skeletons,
           elapsed: 0,
           duration
         });
@@ -4662,43 +4815,138 @@
           group.add(cloth);
         }
 
-        const ringGeo = new THREE.RingGeometry(5.55, 5.95, 48);
+        const ringGeo = new THREE.PlaneGeometry(12.2, 12.2, 16, 16);
         ringGeo.rotateX(-Math.PI / 2);
-        const ringMat = new THREE.MeshBasicMaterial({
-          color: 0xf3c86b,
-          side: THREE.DoubleSide,
-          transparent: true,
-          opacity: 0.75,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false
+        const ringMat = new THREE.ShaderMaterial({
+          uniforms: { uTime: { value: 0 }, uFade: { value: 1 }, uColor: { value: new THREE.Color(0xf3c86b) } },
+          vertexShader: `
+            #include <common>
+            varying vec2 vL;
+            void main() {
+              vL = position.xz / 6.0;
+              vec3 transformed = position;
+              #include <project_vertex>
+            }`,
+          fragmentShader: `
+            uniform float uTime; uniform float uFade; uniform vec3 uColor;
+            varying vec2 vL;
+            void main() {
+              float r = length(vL);
+              if (r > 1.0) discard;
+              float ang = atan(vL.y, max(abs(vL.x), 1e-4) * (vL.x >= 0.0 ? 1.0 : -1.0));
+              float outerRim = smoothstep(0.032, 0.0, abs(r - 0.965));
+              float innerRim = smoothstep(0.024, 0.0, abs(r - 0.84)) * 0.78;
+              float midRim = smoothstep(0.02, 0.0, abs(r - 0.50)) * 0.6;
+              float teeth = step(0.35, sin((ang + uTime * 0.45) * 12.0)) * smoothstep(0.84, 0.88, r) * smoothstep(0.965, 0.92, r);
+              float star8 = pow(max(1e-4, cos((ang - uTime * 0.25) * 4.0)), 18.0) * smoothstep(0.84, 0.45, r) * smoothstep(0.18, 0.35, r);
+              float core = smoothstep(0.96, 0.1, r) * (0.04 + 0.04 * sin(uTime * 3.2 - r * 5.0));
+              float I = (outerRim * 1.4 + innerRim + midRim + teeth * 0.75 + star8 * 0.85 + core) * uFade;
+              vec3 col = uColor * I * 1.45 + vec3(1.0, 0.96, 0.85) * (outerRim + star8 * 0.5) * uFade * 0.85;
+              gl_FragColor = vec4(min(col, vec3(2.8)), clamp(I, 0.0, 1.0));
+            }`,
+          side: THREE.DoubleSide, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
         });
         const ring = new THREE.Mesh(ringGeo, ringMat);
         ring.position.y = 0.08;
+        ring.renderOrder = 10;
         group.add(ring);
 
-        const domeGeo = new THREE.SphereGeometry(5.8, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.5);
-        const domeMat = new THREE.MeshBasicMaterial({
-          color: 0xffd56b,
-          transparent: true,
-          opacity: 0.12,
-          side: THREE.DoubleSide,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false
+        const domeGeo = new THREE.SphereGeometry(5.8, 32, 18, 0, Math.PI * 2, 0, Math.PI * 0.5);
+        const domeMat = new THREE.ShaderMaterial({
+          uniforms: { uTime: { value: 0 }, uFade: { value: 1 }, uColor: { value: new THREE.Color(0xffd56b) } },
+          vertexShader: `
+            #include <common>
+            varying vec3 vN; varying vec3 vV; varying vec3 vLocal;
+            void main() {
+              vLocal = position / 5.8;
+              vec3 transformed = position;
+              #include <project_vertex>
+              vN = normalize(normalMatrix * normal);
+              vV = -mvPosition.xyz;
+            }`,
+          fragmentShader: `
+            uniform float uTime; uniform float uFade; uniform vec3 uColor;
+            varying vec3 vN; varying vec3 vV; varying vec3 vLocal;
+            float hexDist(vec2 p) {
+              p = abs(p);
+              return max(dot(p, normalize(vec2(1.0, 1.7320508))), p.x);
+            }
+            float hexGrid(vec2 uv) {
+              vec2 r = vec2(1.0, 1.7320508);
+              vec2 h = r * 0.5;
+              vec2 a = mod(uv, r) - h;
+              vec2 b = mod(uv - h, r) - h;
+              vec2 gv = dot(a, a) < dot(b, b) ? a : b;
+              float d = 0.5 - hexDist(gv);
+              return smoothstep(0.055, 0.01, d);
+            }
+            void main() {
+              float crownFade = smoothstep(0.76, 0.08, vLocal.y);
+              float ndv = min(1.0, abs(dot(normalize(vN), normalize(vV))));
+              float fres = pow(max(1e-4, 1.0 - ndv), 2.2) * crownFade;
+              float base = smoothstep(0.22, 0.0, vLocal.y);
+              float ang = atan(vLocal.z, max(abs(vLocal.x), 1e-4) * (vLocal.x >= 0.0 ? 1.0 : -1.0));
+              float hex = hexGrid(vec2(ang * 3.8, vLocal.y * 5.2 - uTime * 0.45)) * crownFade;
+              float wave = smoothstep(0.14, 0.0, abs(vLocal.y - fract(uTime * 0.42))) * crownFade;
+              float a = (fres * 0.65 + base * 0.52 + hex * (0.24 + 0.45 * fres + 0.35 * wave)) * uFade;
+              vec3 col = uColor * (a * 1.45) + vec3(1.0, 0.96, 0.85) * (fres * 0.5 + base * 0.4) * uFade;
+              gl_FragColor = vec4(min(col, vec3(2.8)), clamp(a, 0.0, 0.9));
+            }`,
+          transparent: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false
         });
         const dome = new THREE.Mesh(domeGeo, domeMat);
+        dome.renderOrder = 11;
         group.add(dome);
+
+        // 4 floating curved golden Aegis rune-ribbon arcs orbiting the perimeter
+        const orbitGroup = new THREE.Group();
+        const arcGeo = new THREE.CylinderGeometry(5.55, 5.55, 0.42, 12, 1, true, 0, 0.65);
+        const orbitMat = new THREE.ShaderMaterial({
+          uniforms: { uTime: { value: 0 }, uFade: { value: 1 }, uColor: { value: new THREE.Color(0xffd56b) } },
+          vertexShader: `
+            #include <common>
+            varying vec2 vUv;
+            void main() {
+              vUv = uv;
+              vec3 transformed = position;
+              #include <project_vertex>
+            }`,
+          fragmentShader: `
+            uniform float uTime; uniform float uFade; uniform vec3 uColor;
+            varying vec2 vUv;
+            void main() {
+              float endFade = sin(clamp(vUv.x, 0.0, 1.0) * 3.14159265);
+              float vFade = sin(clamp(vUv.y, 0.0, 1.0) * 3.14159265);
+              float glyph = 0.45 + 0.55 * sin(vUv.x * 36.0 - uTime * 4.0);
+              float a = endFade * vFade * glyph * uFade;
+              gl_FragColor = vec4(uColor * 1.8 * a + vec3(1.0) * vFade * endFade * 0.3 * uFade, clamp(a, 0.0, 1.0));
+            }`,
+          transparent: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false
+        });
+        for (let a = 0; a < 4; a++) {
+          const arcMesh = new THREE.Mesh(arcGeo, orbitMat);
+          arcMesh.rotation.y = (a / 4) * Math.PI * 2;
+          arcMesh.position.y = 1.05 + (a % 2) * 0.55;
+          orbitGroup.add(arcMesh);
+        }
+        group.add(orbitGroup);
 
         this.scene.add(group);
         this.deployedZones.push({
           type: 'phalanx_banner',
           group,
           ring,
+          dome,
+          orbitGroup,
+          arcGeo,
           ringMat,
           domeMat,
+          orbitMat,
           pos: group.position.clone(),
           radius: 6.0,
           owner,
           tickAccum: 0.25,
+          sparkAccum: 0,
           elapsed: 0,
           duration
         });
@@ -4708,36 +4956,49 @@
         const g = new THREE.Group();
         g.position.copy(pos);
         g.rotation.y = yaw;
-        const decoyMat = new THREE.MeshBasicMaterial({
-          color: 0x2ee68a,
-          transparent: true,
-          opacity: 0.78,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false
-        });
-        const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.18, 0.92, 8), decoyMat);
-        torso.position.y = 0.92;
-        const head = new THREE.Mesh(new THREE.OctahedronGeometry(0.20, 1), decoyMat);
-        head.position.y = 1.56;
-        const ringGeo = new THREE.RingGeometry(0.8, 3.6, 32);
+        const decoyEnt = owner && owner.glbNode ? owner : (this.player && this.player.glbNode ? this.player : null);
+        const ghost = decoyEnt ? this.cloneHeroGhost(decoyEnt, 0x2ee68a, 0.95) : null;
+        if (ghost) g.add(ghost.node);
+
+        const ringGeo = new THREE.PlaneGeometry(7.6, 7.6, 12, 12);
         ringGeo.rotateX(-Math.PI / 2);
-        const ringMat = new THREE.MeshBasicMaterial({
-          color: 0x2ee68a,
-          side: THREE.DoubleSide,
-          transparent: true,
-          opacity: 0.32,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false
+        const ringMat = new THREE.ShaderMaterial({
+          uniforms: { uT: { value: 0 }, uTime: { value: 0 }, uColor: { value: new THREE.Color(0x2ee68a) } },
+          vertexShader: `
+            #include <common>
+            varying vec2 vL;
+            void main() {
+              vL = position.xz / 3.8;
+              vec3 transformed = position;
+              #include <project_vertex>
+            }`,
+          fragmentShader: `
+            uniform float uT; uniform float uTime; uniform vec3 uColor;
+            varying vec2 vL;
+            void main() {
+              float r = length(vL);
+              if (r > 1.0) discard;
+              float outer = smoothstep(0.035, 0.0, abs(r - 0.94));
+              float charge = smoothstep(0.045, 0.0, abs(r - (1.0 - uT * 0.82)));
+              float ang = atan(vL.y, max(abs(vL.x), 1e-4) * (vL.x >= 0.0 ? 1.0 : -1.0));
+              float ticks = step(0.4, sin(ang * 8.0 + uTime * 7.0)) * smoothstep(0.84, 0.94, r);
+              float a = outer * 0.8 + charge * 1.15 + ticks * 0.6;
+              vec3 col = uColor * a * 1.5 + vec3(0.85, 1.0, 0.95) * charge * 0.8;
+              gl_FragColor = vec4(col, clamp(a, 0.0, 1.0));
+            }`,
+          side: THREE.DoubleSide, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
         });
         const ring = new THREE.Mesh(ringGeo, ringMat);
-        ring.position.y = 0.06;
-        g.add(torso); g.add(head); g.add(ring);
+        ring.position.y = 0.07;
+        g.add(ring);
         this.scene.add(g);
         this.vfxSprites.push({
           mesh: g,
           isMesh: true,
           isDecoy: true,
-          mat: decoyMat,
+          uniforms: ghost ? ghost.uniforms : null,
+          mats: ghost ? ghost.mats : null,
+          skeletons: ghost ? ghost.skeletons : null,
           ring,
           ringMat,
           originPos: pos.clone(),
@@ -4753,15 +5014,36 @@
         if (!mob || mob.dead) return;
         mob.huntersMarkTimer = duration;
         if (mob.huntersMarkMesh) return;
-        const geo = new THREE.RingGeometry(0.85, 1.12, 24);
+        const geo = new THREE.PlaneGeometry(2.5, 2.5, 4, 4);
         geo.rotateX(-Math.PI / 2);
-        const mat = new THREE.MeshBasicMaterial({
-          color: 0x38e8ff,
-          side: THREE.DoubleSide,
-          transparent: true,
-          opacity: 0.88,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false
+        const mat = new THREE.ShaderMaterial({
+          uniforms: { uColor: { value: new THREE.Color(0x38e8ff) } },
+          vertexShader: `
+            #include <common>
+            varying vec2 vL;
+            void main() {
+              vL = position.xz / 1.25;
+              vec3 transformed = position;
+              #include <project_vertex>
+            }`,
+          fragmentShader: `
+            uniform vec3 uColor;
+            varying vec2 vL;
+            void main() {
+              float r = length(vL);
+              if (r > 1.0) discard;
+              float ring = smoothstep(0.055, 0.0, abs(r - 0.84));
+              float inner = smoothstep(0.04, 0.0, abs(r - 0.56)) * 0.65;
+              // 4 inward crosshair chevrons
+              vec2 p = abs(vL);
+              float cx = smoothstep(0.045, 0.0, p.x) * step(0.55, p.y) * step(p.y, 0.98);
+              float cy = smoothstep(0.045, 0.0, p.y) * step(0.55, p.x) * step(p.x, 0.98);
+              float cross = max(cx, cy);
+              float a = ring + inner + cross * 1.1;
+              vec3 c = uColor * a * 1.55 + vec3(0.85, 1.0, 1.0) * (ring * 0.5 + cross * 0.8);
+              gl_FragColor = vec4(c, clamp(a, 0.0, 1.0));
+            }`,
+          side: THREE.DoubleSide, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
         });
         const mesh = new THREE.Mesh(geo, mat);
         mesh.position.y = 0.09;
@@ -4773,39 +5055,74 @@
         const g = new THREE.Group();
         g.position.set(targetPos.x, 1.25, targetPos.z);
 
-        const coreMat = new THREE.MeshBasicMaterial({
-          color: 0x2a0845,
-          transparent: true,
-          opacity: 0.94
+        const coreGeo = new THREE.SphereGeometry(0.62, 18, 14);
+        const coreMat = new THREE.ShaderMaterial({
+          uniforms: { uColor: { value: new THREE.Color(0xb266ff) }, uCyan: { value: new THREE.Color(0x38e8ff) } },
+          vertexShader: `
+            #include <common>
+            varying vec3 vN; varying vec3 vV;
+            void main() {
+              vec3 transformed = position;
+              #include <project_vertex>
+              vN = normalize(normalMatrix * normal);
+              vV = -mvPosition.xyz;
+            }`,
+          fragmentShader: `
+            uniform vec3 uColor; uniform vec3 uCyan;
+            varying vec3 vN; varying vec3 vV;
+            void main() {
+              float ndv = min(1.0, abs(dot(normalize(vN), normalize(vV))));
+              float rim = pow(max(1e-4, 1.0 - ndv), 2.2);
+              vec3 voidC = vec3(0.05, 0.01, 0.12);
+              vec3 c = mix(voidC, mix(uColor, uCyan, 0.35) * 1.9, rim);
+              gl_FragColor = vec4(c, 0.96);
+            }`,
+          transparent: true
         });
-        const core = new THREE.Mesh(new THREE.SphereGeometry(0.62, 16, 12), coreMat);
-        const auraMat = new THREE.MeshBasicMaterial({
-          color: 0xb266ff,
-          transparent: true,
-          opacity: 0.58,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false
+        const core = new THREE.Mesh(coreGeo, coreMat);
+
+        const diskGeo = new THREE.PlaneGeometry(5.0, 5.0, 12, 12);
+        diskGeo.rotateX(-Math.PI / 2);
+        const diskMat = new THREE.ShaderMaterial({
+          uniforms: { uTime: { value: 0 }, uColor: { value: new THREE.Color(0xb266ff) }, uCyan: { value: new THREE.Color(0x38e8ff) } },
+          vertexShader: `
+            #include <common>
+            varying vec2 vL;
+            void main() {
+              vL = position.xz / 2.5;
+              vec3 transformed = position;
+              transformed.y -= 0.48 * exp(-dot(vL, vL) * 2.6);
+              #include <project_vertex>
+            }`,
+          fragmentShader: `
+            uniform float uTime; uniform vec3 uColor; uniform vec3 uCyan;
+            varying vec2 vL;
+            void main() {
+              float r = length(vL);
+              if (r > 1.0 || r < 0.15) discard;
+              float ang = atan(vL.y, max(abs(vL.x), 1e-4) * (vL.x >= 0.0 ? 1.0 : -1.0));
+              float spiral = 0.5 + 0.5 * sin(ang * 3.0 + log(max(r, 0.05)) * 6.0 - uTime * 11.0);
+              float spiral2 = 0.5 + 0.5 * sin(ang * 5.0 - log(max(r, 0.05)) * 4.0 - uTime * 7.5);
+              float photonRing = smoothstep(0.06, 0.0, abs(r - 0.28)) * 1.3;
+              float env = smoothstep(0.15, 0.28, r) * pow(max(1e-4, 1.0 - r), 1.35);
+              float I = env * (0.35 + 0.95 * pow(max(1e-4, spiral * 0.7 + spiral2 * 0.3), 1.4)) + photonRing;
+              vec3 col = mix(uColor, uCyan, spiral2 * 0.55) * I * 1.65 + vec3(1.0) * photonRing * 0.7;
+              gl_FragColor = vec4(col, clamp(I, 0.0, 1.0));
+            }`,
+          transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
         });
-        const aura = new THREE.Mesh(new THREE.SphereGeometry(0.95, 16, 12), auraMat);
-        const ring1 = new THREE.Mesh(
-          new THREE.TorusGeometry(1.45, 0.055, 8, 32),
-          new THREE.MeshBasicMaterial({ color: 0xb266ff, transparent: true, opacity: 0.88, blending: THREE.AdditiveBlending, depthWrite: false })
-        );
-        const ring2 = new THREE.Mesh(
-          new THREE.TorusGeometry(1.95, 0.045, 8, 32),
-          new THREE.MeshBasicMaterial({ color: 0x38e8ff, transparent: true, opacity: 0.80, blending: THREE.AdditiveBlending, depthWrite: false })
-        );
-        ring1.rotation.x = Math.PI / 2.6;
-        ring2.rotation.y = Math.PI / 3;
-        g.add(core); g.add(aura); g.add(ring1); g.add(ring2);
+        const disk = new THREE.Mesh(diskGeo, diskMat);
+        disk.rotation.x = 0.42;
+        g.add(core); g.add(disk);
         this.scene.add(g);
 
         this.vfxSprites.push({
           mesh: g,
           isMesh: true,
           isSingularity: true,
-          ring1,
-          ring2,
+          disk,
+          diskMat,
+          sparkAccum: 0,
           targetPos: targetPos.clone(),
           dmg,
           owner,
@@ -4818,29 +5135,78 @@
       spawnChronoMirrorShatter(origin) {
         const g = new THREE.Group();
         g.position.set(origin.x, 1.15, origin.z);
-        const ring = new THREE.Mesh(
-          new THREE.TorusGeometry(1.15, 0.06, 8, 28),
-          new THREE.MeshBasicMaterial({ color: 0x38e8ff, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false })
-        );
+        const riftGeo = new THREE.PlaneGeometry(2.6, 2.6, 1, 1);
+        const riftMat = new THREE.ShaderMaterial({
+          uniforms: { uFade: { value: 1 }, uColor: { value: new THREE.Color(0x38e8ff) }, uAlt: { value: new THREE.Color(0xc878ff) } },
+          vertexShader: `
+            #include <common>
+            varying vec2 vUv;
+            void main() {
+              vUv = uv * 2.0 - 1.0;
+              vec3 transformed = position;
+              #include <project_vertex>
+            }`,
+          fragmentShader: `
+            uniform float uFade; uniform vec3 uColor; uniform vec3 uAlt;
+            varying vec2 vUv;
+            void main() {
+              float r = length(vUv);
+              if (r > 1.0) discard;
+              float ring = smoothstep(0.08, 0.0, abs(r - (1.0 - uFade * 0.55)));
+              float core = exp(-r * r * 5.0);
+              vec3 c = (mix(uColor, uAlt, r) * (ring * 1.5 + core) + vec3(1.0) * ring * 0.6) * uFade;
+              gl_FragColor = vec4(c, clamp((ring + core) * uFade, 0.0, 1.0));
+            }`,
+          transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+        });
+        const ring = new THREE.Mesh(riftGeo, riftMat);
         ring.rotation.x = Math.PI / 2;
         g.add(ring);
         const shards = [];
-        const shardGeo = new THREE.OctahedronGeometry(0.24, 0);
-        for (let i = 0; i < 8; i++) {
-          const ang = (i / 8) * Math.PI * 2;
-          const sMat = new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0x38e8ff : 0xc878ff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+        const shardGeo = new THREE.OctahedronGeometry(0.26, 0).scale(0.55, 1.45, 0.28).toNonIndexed();
+        shardGeo.computeVertexNormals();
+        for (let i = 0; i < 12; i++) {
+          const ang = (i / 12) * Math.PI * 2;
+          const sMat = new THREE.ShaderMaterial({
+            uniforms: { uColor: { value: new THREE.Color(i % 2 === 0 ? 0x38e8ff : 0xc878ff) }, uFade: { value: 1 } },
+            vertexShader: `
+              #include <common>
+              varying vec3 vN; varying vec3 vV;
+              void main() {
+                vec3 transformed = position;
+                #include <project_vertex>
+                vN = normalize(normalMatrix * normal);
+                vV = -mvPosition.xyz;
+              }`,
+            fragmentShader: `
+              uniform vec3 uColor; uniform float uFade;
+              varying vec3 vN; varying vec3 vV;
+              void main() {
+                float ndv = min(1.0, abs(dot(normalize(vN), normalize(vV))));
+                float f = pow(max(1e-4, 1.0 - ndv), 1.5);
+                vec3 c = (uColor * (0.7 + f * 1.3) + vec3(1.0) * f * 0.8) * uFade;
+                gl_FragColor = vec4(c, clamp((0.55 + f * 0.45) * uFade, 0.0, 1.0));
+              }`,
+            transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+          });
           const s = new THREE.Mesh(shardGeo, sMat);
-          s.position.set(Math.cos(ang) * 0.7, (i % 3 - 1) * 0.35, Math.sin(ang) * 0.7);
-          s.userData.dir = new THREE.Vector3(Math.cos(ang), 0.35, Math.sin(ang));
+          s.position.set(Math.cos(ang) * 0.65, ((i % 3) - 1) * 0.35, Math.sin(ang) * 0.65);
+          s.userData.dir = new THREE.Vector3(Math.cos(ang), 0.3 + (i % 2) * 0.25, Math.sin(ang));
           g.add(s);
           shards.push(s);
         }
         this.scene.add(g);
+        if (this.vfxSparks) {
+          this.vfxSparks(new THREE.Vector3(origin.x, 1.15, origin.z), 20, {
+            cols: [0x38e8ff, 0xc878ff, 0xffffff], speed: [4, 11], life: [0.2, 0.45], grav: 6, width: 0.045, jitter: 0.5
+          });
+        }
         this.vfxSprites.push({
           mesh: g,
           isMesh: true,
           isMirrorShatter: true,
           ring,
+          riftMat,
           shards,
           shardGeo,
           elapsed: 0,
@@ -4851,25 +5217,75 @@
       spawnChronoStasisDome(origin, maxRadius = 7.0, duration = 1.65) {
         const g = new THREE.Group();
         g.position.set(origin.x, 0.02, origin.z);
-        const domeGeo = new THREE.SphereGeometry(1, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.5);
-        const shellMat = new THREE.MeshBasicMaterial({
-          color: 0x38e8ff,
-          transparent: true,
-          opacity: 0.24,
-          side: THREE.DoubleSide,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false
+        const domeGeo = new THREE.SphereGeometry(1, 32, 18, 0, Math.PI * 2, 0, Math.PI * 0.5);
+        const domeMat = new THREE.ShaderMaterial({
+          uniforms: { uTime: { value: 0 }, uFade: { value: 1 }, uColor: { value: new THREE.Color(0x38e8ff) }, uAlt: { value: new THREE.Color(0xa6b8ff) } },
+          vertexShader: `
+            #include <common>
+            varying vec3 vN; varying vec3 vV; varying vec3 vLocal;
+            void main() {
+              vLocal = position;
+              vec3 transformed = position;
+              #include <project_vertex>
+              vN = normalize(normalMatrix * normal);
+              vV = -mvPosition.xyz;
+            }`,
+          fragmentShader: `
+            uniform float uTime; uniform float uFade; uniform vec3 uColor; uniform vec3 uAlt;
+            varying vec3 vN; varying vec3 vV; varying vec3 vLocal;
+            void main() {
+              float crownFade = smoothstep(0.80, 0.08, vLocal.y);
+              float ndv = min(1.0, abs(dot(normalize(vN), normalize(vV))));
+              float fres = pow(max(1e-4, 1.0 - ndv), 2.2) * crownFade;
+              float ang = atan(vLocal.z, max(abs(vLocal.x), 1e-4) * (vLocal.x >= 0.0 ? 1.0 : -1.0));
+              float meridians = smoothstep(0.92, 0.99, sin(ang * 12.0 - uTime * 1.4)) * crownFade;
+              float wave = smoothstep(0.10, 0.0, abs(vLocal.y - fract(uTime * 0.65))) * crownFade;
+              float base = smoothstep(0.16, 0.0, vLocal.y);
+              float a = (fres * 0.65 + meridians * 0.35 + wave * 0.55 + base * 0.48) * uFade;
+              vec3 col = mix(uColor, uAlt, wave * 0.5) * (a * 1.45) + vec3(0.95, 1.0, 1.0) * (fres * 0.45 + wave * 0.4) * uFade;
+              gl_FragColor = vec4(min(col, vec3(2.8)), clamp(a, 0.0, 0.92));
+            }`,
+          transparent: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false
         });
-        const wireMat = new THREE.MeshBasicMaterial({
-          color: 0xa6f6ff,
-          wireframe: true,
-          transparent: true,
-          opacity: 0.38,
-          depthWrite: false
+        const shell = new THREE.Mesh(domeGeo, domeMat);
+
+        const clockGeo = new THREE.PlaneGeometry(2, 2, 16, 16);
+        clockGeo.rotateX(-Math.PI / 2);
+        const clockMat = new THREE.ShaderMaterial({
+          uniforms: { uTime: { value: 0 }, uFade: { value: 1 }, uColor: { value: new THREE.Color(0x38e8ff) }, uAlt: { value: new THREE.Color(0xc898ff) } },
+          vertexShader: `
+            #include <common>
+            varying vec2 vL;
+            void main() {
+              vL = position.xz;
+              vec3 transformed = position;
+              #include <project_vertex>
+            }`,
+          fragmentShader: `
+            uniform float uTime; uniform float uFade; uniform vec3 uColor; uniform vec3 uAlt;
+            varying vec2 vL;
+            void main() {
+              float r = length(vL);
+              if (r > 1.0) discard;
+              float ang = atan(vL.y, max(abs(vL.x), 1e-4) * (vL.x >= 0.0 ? 1.0 : -1.0));
+              float outer = smoothstep(0.028, 0.0, abs(r - 0.96));
+              float inner = smoothstep(0.02, 0.0, abs(r - 0.72)) * 0.75;
+              float gear = step(0.45, sin((ang - uTime * 0.8) * 16.0)) * smoothstep(0.46, 0.50, r) * smoothstep(0.60, 0.56, r);
+              float ticks = smoothstep(0.88, 0.99, sin(ang * 12.0)) * step(0.76, r) * step(r, 0.94);
+              // Two sweeping clock hands
+              float a1 = fract((ang - uTime * 2.2) / 6.2831853);
+              float a2 = fract((ang + uTime * 0.85) / 6.2831853);
+              float hand1 = smoothstep(0.012, 0.0, min(a1, 1.0 - a1)) * step(r, 0.92);
+              float hand2 = smoothstep(0.016, 0.0, min(a2, 1.0 - a2)) * step(r, 0.62);
+              float I = (outer + inner + gear * 0.65 + ticks * 0.8 + hand1 * 1.15 + hand2 * 0.95) * uFade;
+              vec3 col = mix(uColor, uAlt, hand2 * 0.65) * I * 1.55 + vec3(1.0) * (hand1 + outer) * uFade * 0.55;
+              gl_FragColor = vec4(col, clamp(I, 0.0, 1.0));
+            }`,
+          transparent: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false
         });
-        const shell = new THREE.Mesh(domeGeo, shellMat);
-        const wire = new THREE.Mesh(domeGeo, wireMat);
-        g.add(shell); g.add(wire);
+        const clock = new THREE.Mesh(clockGeo, clockMat);
+        clock.position.y = 0.05;
+        g.add(shell); g.add(clock);
         g.scale.setScalar(0.5);
         this.scene.add(g);
         this.vfxSprites.push({
@@ -4877,7 +5293,8 @@
           isMesh: true,
           isStasisDome: true,
           domeGeo,
-          mats: [shellMat, wireMat],
+          clockGeo,
+          mats: [domeMat, clockMat],
           maxRadius,
           elapsed: 0,
           duration
@@ -4887,35 +5304,62 @@
       spawnWhirlwindTornado(ent, duration = 0.72) {
         const g = new THREE.Group();
         g.position.copy(ent.pos);
-        const ribbonMats = [];
-        const ribbonGeos = [];
-        for (let r = 0; r < 3; r++) {
-          const radius = 1.8 + r * 1.15;
-          const torusGeo = new THREE.TorusGeometry(radius, 0.14 - r * 0.02, 8, 32, Math.PI * 1.45);
-          torusGeo.rotateX(Math.PI / 2);
-          const mat = new THREE.MeshBasicMaterial({
-            color: r === 0 ? 0xffaa33 : (r === 1 ? 0xff3b5c : 0xff6622),
-            transparent: true,
-            opacity: 0.9,
-            blending: THREE.AdditiveBlending,
-            depthWrite: false
+        const mkFunnel = (rTop, rBot, h, c1, c2, speed, seed) => {
+          const geo = new THREE.CylinderGeometry(1, 1, h, 40, 14, true);
+          geo.translate(0, h * 0.5 + 0.1, 0);
+          const mat = new THREE.ShaderMaterial({
+            uniforms: { uTime: { value: 0 }, uFade: { value: 1 }, uSpeed: { value: speed }, uR0: { value: rBot }, uR1: { value: rTop }, uSeed: { value: seed }, uColor: { value: new THREE.Color(c1) }, uCore: { value: new THREE.Color(c2) } },
+            vertexShader: `
+              #include <common>
+              uniform float uTime; uniform float uR0; uniform float uR1; uniform float uSeed;
+              varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+              void main() {
+                vUv = uv;
+                float r = mix(uR0, uR1, pow(max(1e-4, uv.y), 1.45)) + sin(uv.y * 7.0 - uTime * 11.0 + uSeed) * 0.32 * uv.y;
+                vec3 transformed = vec3(
+                  position.x * r + sin(uv.y * 4.0 - uTime * 9.0 + uSeed) * 0.25 * uv.y,
+                  position.y,
+                  position.z * r + cos(uv.y * 4.0 - uTime * 9.0 + uSeed) * 0.25 * uv.y
+                );
+                #include <project_vertex>
+                vN = normalize(normalMatrix * normal);
+                vV = -mvPosition.xyz;
+              }`,
+            fragmentShader: `
+              uniform float uTime; uniform float uFade; uniform float uSpeed; uniform vec3 uColor; uniform vec3 uCore;
+              varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+              float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+              float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+                return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
+              void main() {
+                float twist = vUv.x * 6.2831853 + vUv.y * 5.8 - uTime * uSpeed;
+                float n1 = vn(vec2(twist * 1.4, vUv.y * 4.5 - uTime * 4.5));
+                float n2 = vn(vec2(twist * 2.8, vUv.y * 8.0 - uTime * 7.5));
+                float ribbon = n1 * 0.65 + n2 * 0.35;
+                float torn = smoothstep(0.16 + vUv.y * 0.45, 0.85, ribbon);
+                float env = smoothstep(0.0, 0.16, vUv.y) * pow(max(1e-4, 1.0 - vUv.y), 1.15);
+                float ndv = min(1.0, abs(dot(normalize(vN), normalize(vV))));
+                float fres = 0.4 + 0.6 * pow(max(1e-4, 1.0 - ndv), 1.3);
+                float a = torn * env * fres * uFade;
+                vec3 col = mix(uColor * 1.6, uCore * 1.8, torn * smoothstep(0.55, 0.0, vUv.y)) * a;
+                gl_FragColor = vec4(min(col, vec3(3.0)), clamp(a, 0.0, 1.0));
+              }`,
+            transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
           });
-          const mesh = new THREE.Mesh(torusGeo, mat);
-          mesh.position.y = 0.65 + r * 0.55;
-          mesh.rotation.y = r * 2.1;
-          mesh.rotation.z = (r % 2 === 0 ? 0.16 : -0.16);
-          g.add(mesh);
-          ribbonMats.push(mat);
-          ribbonGeos.push(torusGeo);
-        }
+          return { mesh: new THREE.Mesh(geo, mat), geo, mat };
+        };
+        const outer = mkFunnel(4.4, 1.05, 2.85, 0xff3b5c, 0xffaa33, 12.0, 0.0);
+        const inner = mkFunnel(3.05, 0.72, 2.45, 0xff7722, 0xfff0b0, 17.0, 2.5);
+        g.add(outer.mesh); g.add(inner.mesh);
         this.scene.add(g);
         this.vfxSprites.push({
           mesh: g,
           isMesh: true,
           isTornado: true,
           targetEntity: ent,
-          ribbonMats,
-          ribbonGeos,
+          sparkAccum: 0,
+          ribbonMats: [outer.mat, inner.mat],
+          ribbonGeos: [outer.geo, inner.geo],
           elapsed: 0,
           duration
         });
@@ -4923,30 +5367,36 @@
 
       spawnFrostCrystalStasis(mob, duration = 4.0) {
         if (!mob || !mob.meshRoot) return;
+        if (!this._iceClusterGeo) this._iceClusterGeo = this.buildIcePrismClusterGeo();
         const group = new THREE.Group();
-        const outerGeo = new THREE.OctahedronGeometry(mob.isBoss ? 1.85 : 1.05, 0);
-        const outerMat = new THREE.MeshBasicMaterial({
-          color: 0x38e8ff,
-          transparent: true,
-          opacity: 0.36,
-          depthWrite: false,
-          blending: THREE.AdditiveBlending
+        const iceMat = new THREE.ShaderMaterial({
+          uniforms: { uFade: { value: 1 }, uColor: { value: new THREE.Color(0x38e8ff) }, uCore: { value: new THREE.Color(0xdcfaff) } },
+          vertexShader: `
+            #include <common>
+            varying vec3 vN; varying vec3 vV; varying float vY;
+            void main() {
+              vY = clamp(position.y / 2.4, 0.0, 1.0);
+              vec3 transformed = position;
+              #include <project_vertex>
+              vN = normalize(normalMatrix * normal);
+              vV = -mvPosition.xyz;
+            }`,
+          fragmentShader: `
+            uniform float uFade; uniform vec3 uColor; uniform vec3 uCore;
+            varying vec3 vN; varying vec3 vV; varying float vY;
+            void main() {
+              float ndv = min(1.0, abs(dot(normalize(vN), normalize(vV))));
+              float fres = pow(max(1e-4, 1.0 - ndv), 1.6);
+              float facet = 0.45 + 0.55 * max(0.0, normalize(vN).y + 0.5);
+              vec3 c = (uColor * facet * 1.18 + uCore * (fres * 1.45 + pow(max(1e-4, vY), 2.4) * 0.55)) * uFade;
+              gl_FragColor = vec4(min(c, vec3(3.0)), clamp((0.48 + fres * 0.48) * uFade, 0.0, 0.95));
+            }`,
+          transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
         });
-        const wireMat = new THREE.MeshBasicMaterial({
-          color: 0xb8f6ff,
-          wireframe: true,
-          transparent: true,
-          opacity: 0.85,
-          depthWrite: false
-        });
-        const solid = new THREE.Mesh(outerGeo, outerMat);
-        solid.scale.set(0.85, 1.55, 0.85);
-        solid.position.y = mob.isBoss ? 1.6 : 1.05;
-        const wire = new THREE.Mesh(outerGeo, wireMat);
-        wire.scale.set(0.88, 1.58, 0.88);
-        wire.position.y = solid.position.y;
-        group.add(solid);
-        group.add(wire);
+        const sc = mob.isBoss ? 1.85 : 1.05;
+        const mesh = new THREE.Mesh(this._iceClusterGeo, iceMat);
+        mesh.scale.setScalar(sc);
+        group.add(mesh);
         group.position.copy(mob.pos);
         this.scene.add(group);
         this.vfxSprites.push({
@@ -4954,14 +5404,36 @@
           isMesh: true,
           isCrystalStasis: true,
           targetMob: mob,
-          mats: [outerMat, wireMat],
-          geo: outerGeo,
+          iceMat,
           elapsed: 0,
           duration
         });
       }
 
       spawnSlashArc(origin, yaw, radius = 2.8, colorHex = 0xf3c86b, comboIdx = 0, isHeavy = false) {
+        if (this.vfxArc) {
+          const pos = new THREE.Vector3(origin.x, (origin.y || 0) + 1.08, origin.z);
+          const comboTilts = [0.38, -0.40, 0.08];
+          const tilt = isHeavy ? 0.14 : comboTilts[comboIdx % 3];
+          const dir = (comboIdx % 2 === 0) ? 1 : -1;
+          const arcSpan = isHeavy ? 2.85 : (comboIdx % 3 === 2 ? 2.65 : 2.15);
+          const dur = isHeavy ? 0.34 : (comboIdx % 3 === 2 ? 0.28 : 0.22);
+          this.vfxArc(pos, yaw, radius, colorHex, 0xfff8e6, {
+            tilt, arc: arcSpan, dir, dur, r0: isHeavy ? 0.44 : 0.52
+          });
+          if (isHeavy || comboIdx % 3 === 2) {
+            this.vfxArc(pos, yaw, radius * 0.84, colorHex, 0xffffff, {
+              tilt: -tilt * 0.45, arc: arcSpan * 0.85, dir, dur: dur * 0.82, r0: 0.62
+            });
+          }
+          if (this.vfxSparks) {
+            const fwd = new THREE.Vector3(Math.sin(yaw), 0.12, Math.cos(yaw)).normalize();
+            this.vfxSparks(pos.clone().addScaledVector(fwd, radius * 0.55), isHeavy ? 14 : 7, {
+              dir: fwd, cone: 0.2, cols: [0xfff8e6, colorHex], speed: [6, 14], life: [0.16, 0.34], grav: 8, width: 0.045, jitter: 0.35
+            });
+          }
+          return;
+        }
         const segments = 24;
         const arcHalf = isHeavy ? Math.PI * 0.65 : Math.PI * 0.45;
         const positions = new Float32Array((segments + 1) * 2 * 3);
@@ -5058,6 +5530,25 @@
       }
 
       spawnHitSparks(pos, dir, colorHex = 0xffd56b, count = 14) {
+        if (this.vfxSparks) {
+          const p = new THREE.Vector3(pos.x, (pos.y || 0) + 1.02, pos.z);
+          const baseDir = dir ? dir.clone().normalize() : null;
+          this.vfxSparks(p, Math.max(6, Math.round(count * 1.15)), {
+            dir: baseDir,
+            cone: baseDir ? -0.1 : -1,
+            cols: [0xffffff, colorHex, colorHex],
+            speed: [6.5, 15.5],
+            life: [0.20, 0.44],
+            grav: 11.5,
+            drag: 3.2,
+            width: 0.055,
+            jitter: 0.22
+          });
+          if (count >= 10 && this.vfxFlash) {
+            this.vfxFlash(p, count >= 18 ? 1.85 : 1.25, colorHex, 0xffffff, 0.16);
+          }
+          return;
+        }
         const baseDir = dir ? dir.clone().normalize() : new THREE.Vector3(0, 1, 0);
         if (!this._sparkGeo) {
           this._sparkGeo = new THREE.BoxGeometry(0.11, 0.11, 0.56);
@@ -5593,9 +6084,10 @@
           fxEl.classList.add('synergy-flash');
           setTimeout(() => fxEl.classList.remove('synergy-flash'), 450);
 
-          this.spawnVFXFlipbook('explosion', ent.pos, 8.5, 0.85, 0x38e8ff, false, { depthTest: false });
+          const ultCol = ent.classId === 'vanguard' ? 0xffe08a : ent.classId === 'berserker' ? 0xff5533 : ent.classId === 'ranger' ? 0x55ffb8 : 0xc084ff;
+          this.spawnVFXFlipbook('explosion', ent.pos, 7.6, 0.85, ultCol, false, { depthTest: false });
           this.spawnVFXFlipbook('eldenring', ent.pos, 9.5, 0.95, 0xf3c86b, true);
-          this.spawnShockwaveRing(ent.pos, 11.5, 0x38e8ff, 0.55);
+          this.spawnShockwaveRing(ent.pos, 11.5, ultCol, 0.55);
 
           // Awakened Overdrive (mmo_overdrive.js) adds the minor heal; no more full heal
           this.aiAllies.forEach(a => { a.hp = Math.min(a.maxHp, a.hp + a.maxHp * 0.15); });
@@ -5629,22 +6121,202 @@
         if (!root) return;
         root.traverse((n) => {
           if (!n.userData || !n.userData.ownsGPU) return;
-          if (n.geometry) n.geometry.dispose();
-          if (n.material) (Array.isArray(n.material) ? n.material : [n.material]).forEach((m) => m.dispose());
+          if (n.geometry && !n.userData.sharedGeo) n.geometry.dispose();
+          if (n.material && !n.userData.sharedMat) (Array.isArray(n.material) ? n.material : [n.material]).forEach((m) => m.dispose());
         });
+      }
+
+      getProjectileVisuals(colorHex) {
+        if (!this._projTimeU) this._projTimeU = { value: 0 };
+        if (!this._projMatCache) { this._projMatCache = {}; this._projMatKeys = []; }
+        if (!this._projCoreGeo) {
+          this._projCoreGeo = new THREE.SphereGeometry(0.25, 16, 12);
+          // Crossed undulating flame-ribbon tail planes extending behind along -Z
+          const tA = new THREE.PlaneGeometry(0.46, 1.75, 2, 10);
+          tA.rotateX(Math.PI / 2);
+          tA.translate(0, 0, -0.875);
+          const tB = new THREE.PlaneGeometry(0.46, 1.75, 2, 10);
+          tB.rotateX(Math.PI / 2);
+          tB.rotateZ(Math.PI / 2);
+          tB.translate(0, 0, -0.875);
+          const pa = tA.attributes.position.array, pb = tB.attributes.position.array;
+          const ua = tA.attributes.uv.array, ub = tB.attributes.uv.array;
+          const vCountA = pa.length / 3;
+          const ia = Array.from(tA.index.array), ib = Array.from(tB.index.array).map(v => v + vCountA);
+          const posT = new Float32Array(pa.length + pb.length);
+          posT.set(pa, 0); posT.set(pb, pa.length);
+          const uvT = new Float32Array(ua.length + ub.length);
+          uvT.set(ua, 0); uvT.set(ub, ua.length);
+          const tailGeo = new THREE.BufferGeometry();
+          tailGeo.setAttribute('position', new THREE.BufferAttribute(posT, 3));
+          tailGeo.setAttribute('uv', new THREE.BufferAttribute(uvT, 2));
+          tailGeo.setIndex(ia.concat(ib));
+          this._projTailGeo = tailGeo;
+          this._projCrescentGeo = new THREE.RingGeometry(0.45, 1.18, 24, 3, -Math.PI * 0.45, Math.PI * 0.90);
+          this._projCrescentGeo.rotateX(-Math.PI / 2);
+          this._projCrescentGeo.rotateY(-Math.PI / 2);
+          const dg = new THREE.PlaneGeometry(0.52, 0.52);
+          const dg2 = dg.clone().rotateX(Math.PI / 2);
+          const p1 = dg.attributes.position.array, p2 = dg2.attributes.position.array;
+          const u1 = dg.attributes.uv.array, u2 = dg2.attributes.uv.array;
+          const i1 = Array.from(dg.index.array), i2 = Array.from(dg2.index.array).map(v => v + 4);
+          const pos = new Float32Array(p1.length + p2.length);
+          pos.set(p1, 0); pos.set(p2, p1.length);
+          const uv = new Float32Array(u1.length + u2.length);
+          uv.set(u1, 0); uv.set(u2, u1.length);
+          const merged = new THREE.BufferGeometry();
+          merged.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+          merged.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+          merged.setIndex(i1.concat(i2));
+          this._projDaggerGleamGeo = merged;
+        }
+        const key = (colorHex >>> 0).toString(16);
+        if (this._projMatCache[key]) return this._projMatCache[key];
+        if (this._projMatKeys.length >= 48) {
+          const oldKey = this._projMatKeys.shift();
+          const old = this._projMatCache[oldKey];
+          if (old) {
+            if (old.orbMat) old.orbMat.dispose();
+            if (old.tailMat) old.tailMat.dispose();
+            if (old.crescentMat) old.crescentMat.dispose();
+            if (old.daggerMat) old.daggerMat.dispose();
+            delete this._projMatCache[oldKey];
+          }
+        }
+        const col = new THREE.Color(colorHex);
+        const coreCol = new THREE.Color(0xffffff).lerp(col, 0.25);
+        const orbMat = new THREE.ShaderMaterial({
+          uniforms: { uTime: this._projTimeU, uColor: { value: col }, uCore: { value: coreCol } },
+          vertexShader: `
+            #include <common>
+            uniform float uTime;
+            varying vec3 vN;
+            varying vec3 vV;
+            varying vec3 vPos;
+            void main() {
+              vPos = position;
+              float boil = 0.048 * sin(uTime * 19.0 + position.x * 11.0 + position.z * 9.0) * cos(uTime * 15.0 + position.y * 12.0);
+              vec3 transformed = position + normal * boil;
+              #include <project_vertex>
+              vN = normalize(normalMatrix * normal);
+              vV = -mvPosition.xyz;
+            }`,
+          fragmentShader: `
+            uniform float uTime; uniform vec3 uColor; uniform vec3 uCore;
+            varying vec3 vN; varying vec3 vV; varying vec3 vPos;
+            void main() {
+              float ndv = min(1.0, abs(dot(normalize(vN), normalize(vV))));
+              float fres = pow(max(1e-4, 1.0 - ndv), 1.55);
+              float plasma = 0.82 + 0.18 * sin(uTime * 20.0 + vPos.y * 12.0 + vPos.x * 8.0);
+              vec3 c = mix(uCore * 1.45, uColor * 1.8, fres) * (1.1 + fres * 1.2) * plasma;
+              gl_FragColor = vec4(c, clamp(0.75 + fres * 0.25, 0.0, 1.0));
+            }`,
+          transparent: true,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending
+        });
+        const tailMat = new THREE.ShaderMaterial({
+          uniforms: { uTime: this._projTimeU, uColor: { value: col }, uCore: { value: coreCol } },
+          vertexShader: `
+            #include <common>
+            uniform float uTime;
+            varying vec2 vUv;
+            void main() {
+              vUv = uv;
+              float along = clamp(uv.y, 0.0, 1.0);
+              vec3 transformed = position;
+              float back = 1.0 - along;
+              transformed.x += sin(uTime * 22.0 + along * 9.0) * 0.14 * back;
+              transformed.y += cos(uTime * 19.0 + along * 8.0) * 0.09 * back;
+              #include <project_vertex>
+            }`,
+          fragmentShader: `
+            uniform float uTime; uniform vec3 uColor; uniform vec3 uCore;
+            varying vec2 vUv;
+            void main() {
+              float along = max(1e-4, clamp(vUv.y, 0.0, 1.0));
+              float across = 1.0 - smoothstep(0.08, 1.0, abs(vUv.x * 2.0 - 1.0));
+              float wisp = 0.55 + 0.45 * sin(along * 18.0 - uTime * 26.0 + vUv.x * 8.0);
+              float a = pow(along, 1.55) * across * wisp * 0.88;
+              vec3 c = mix(uColor * 1.45, uCore * 1.45, pow(along, 2.5));
+              gl_FragColor = vec4(c, clamp(a, 0.0, 1.0));
+            }`,
+          transparent: true,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending
+        });
+        const crescentMat = new THREE.ShaderMaterial({
+          uniforms: { uTime: this._projTimeU, uColor: { value: col }, uCore: { value: coreCol } },
+          vertexShader: `
+            #include <common>
+            varying vec3 vLocal;
+            void main() {
+              vLocal = position;
+              vec3 transformed = position;
+              #include <project_vertex>
+            }`,
+          fragmentShader: `
+            uniform float uTime; uniform vec3 uColor; uniform vec3 uCore;
+            varying vec3 vLocal;
+            void main() {
+              float radial = clamp((length(vLocal.xz) - 0.45) / (1.18 - 0.45), 0.0, 1.0);
+              float theta = atan(vLocal.x, vLocal.z);
+              float arcMask = smoothstep(1.42, 0.25, abs(theta));
+              float rim = smoothstep(0.68, 0.94, radial) * smoothstep(1.0, 0.95, radial);
+              float body = smoothstep(0.05, 0.75, radial) * (1.0 - smoothstep(0.95, 1.0, radial));
+              float streak = 0.72 + 0.28 * sin(theta * 14.0 - uTime * 18.0 + radial * 6.0);
+              float a = arcMask * (body * 0.75 * streak + rim * 0.95);
+              vec3 c = mix(uColor * 1.65, uCore * 1.75, rim);
+              gl_FragColor = vec4(c, clamp(a, 0.0, 1.0));
+            }`,
+          transparent: true,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending
+        });
+        const daggerMat = new THREE.ShaderMaterial({
+          uniforms: { uColor: { value: col }, uCore: { value: coreCol } },
+          vertexShader: `
+            #include <common>
+            varying vec2 vUv;
+            void main() {
+              vUv = uv;
+              vec3 transformed = position;
+              #include <project_vertex>
+            }`,
+          fragmentShader: `
+            uniform vec3 uColor; uniform vec3 uCore;
+            varying vec2 vUv;
+            void main() {
+              vec2 p = vUv * 2.0 - 1.0;
+              float d = length(p);
+              float star = exp(-abs(p.x) * 8.0) * exp(-abs(p.y) * 2.0) + exp(-abs(p.y) * 8.0) * exp(-abs(p.x) * 2.0);
+              float core = exp(-d * d * 10.0);
+              float a = clamp(star * 0.85 + core * 0.95, 0.0, 1.0) * smoothstep(1.0, 0.6, d);
+              vec3 c = mix(uColor * 1.5, uCore * 1.6, core);
+              gl_FragColor = vec4(c, a);
+            }`,
+          transparent: true,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending
+        });
+        const entry = { orbMat, tailMat, crescentMat, daggerMat };
+        this._projMatCache[key] = entry;
+        this._projMatKeys.push(key);
+        return entry;
       }
 
       spawnProjectile(origin, dir, speed, dmg, colorHex, fromPlayer = true, visualOnly = false, opts = {}) {
         let mesh;
         const normDir = dir.clone().normalize();
+        const mats = this.getProjectileVisuals(colorHex || 0xffffff);
         if (opts.isCrescent) {
-          const geo = new THREE.RingGeometry(0.55, 1.05, 16, 1, -Math.PI * 0.42, Math.PI * 0.84);
-          geo.rotateX(-Math.PI / 2);
-          mesh = new THREE.Mesh(
-            geo,
-            new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false })
-          );
+          mesh = new THREE.Mesh(this._projCrescentGeo, mats.crescentMat);
           mesh.userData.ownsGPU = true;
+          mesh.userData.sharedGeo = true;
+          mesh.userData.sharedMat = true;
           mesh.position.copy(origin);
           mesh.rotation.y = Math.atan2(normDir.x, normDir.z);
         } else {
@@ -5656,35 +6328,64 @@
             const isArrow = mKey === 'weapon_Arrow';
             mesh.scale.setScalar((mKey === 'weapon_Dagger_2' ? 0.85 : (isArrow ? 1.35 : 1.05)) / rawDim);
             if (isArrow) {
-              // A real arrow: wooden shaft, steel head, red fletching + a thin pale wind streak
-              // behind it (no glowing plasma ball, no blob trail)
+              // A real arrow: wooden shaft, steel head, red fletching + a sleek tapered wind streak
               if (!this._arrowStreakGeo) {
-                const g = new THREE.CylinderGeometry(0.012, 0.045, 1, 6, 1, true);
+                const g = new THREE.CylinderGeometry(0.055, 0.012, 1, 8, 1, true);
                 g.rotateX(Math.PI / 2);
                 g.translate(0, 0, -0.5);            // extends backwards from the nock
                 this._arrowStreakGeo = g;
-                this._arrowStreakMat = new THREE.MeshBasicMaterial({ color: 0xeafff6, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false });
+                this._arrowStreakMat = new THREE.ShaderMaterial({
+                  vertexShader: `
+                    #include <common>
+                    varying vec2 vUv;
+                    void main() {
+                      vUv = uv;
+                      vec3 transformed = position;
+                      #include <project_vertex>
+                    }`,
+                  fragmentShader: `
+                    varying vec2 vUv;
+                    void main() {
+                      float along = max(1e-4, clamp(vUv.y, 0.0, 1.0));
+                      float a = pow(along, 1.65) * 0.48 * smoothstep(1.0, 0.90, along);
+                      gl_FragColor = vec4(0.88, 0.99, 1.0, a);
+                    }`,
+                  transparent: true,
+                  side: THREE.DoubleSide,
+                  depthWrite: false,
+                  blending: THREE.AdditiveBlending
+                });
               }
               const streak = new THREE.Mesh(this._arrowStreakGeo, this._arrowStreakMat);
+              streak.userData.ownsGPU = true;
+              streak.userData.sharedGeo = true;
+              streak.userData.sharedMat = true;
               const k = rawDim / 1.35;                // undo the arrow's scale -> metres
-              streak.scale.set(k, k, 1.9 * k);
+              streak.scale.set(k, k, 2.2 * k);
               mesh.add(streak);
               opts = Object.assign({}, opts, { trailColor: 0 });
             } else {
-              // Glowing tip aura so thrown daggers stand out sharply in flight
-              const glow = new THREE.Mesh(
-                new THREE.SphereGeometry(0.16 * rawDim, 6, 6),
-                new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending, depthWrite: false })
-              );
-              glow.userData.ownsGPU = true;   // the cloned model itself shares the cache's GPU data
+              // Crisp cross-gleam star so thrown daggers cut sharply in flight
+              const glow = new THREE.Mesh(this._projDaggerGleamGeo, mats.daggerMat);
+              glow.scale.setScalar(rawDim * 0.95);
+              glow.userData.ownsGPU = true;
+              glow.userData.sharedGeo = true;
+              glow.userData.sharedMat = true;
               mesh.add(glow);
             }
           } else {
-            mesh = new THREE.Mesh(
-              new THREE.SphereGeometry(0.24, 8, 8),
-              new THREE.MeshBasicMaterial({ color: colorHex })
-            );
-            mesh.userData.ownsGPU = true;
+            mesh = new THREE.Group();
+            const core = new THREE.Mesh(this._projCoreGeo, mats.orbMat);
+            const tail = new THREE.Mesh(this._projTailGeo, mats.tailMat);
+            core.userData.ownsGPU = true;
+            core.userData.sharedGeo = true;
+            core.userData.sharedMat = true;
+            tail.userData.ownsGPU = true;
+            tail.userData.sharedGeo = true;
+            tail.userData.sharedMat = true;
+            mesh.add(core);
+            mesh.add(tail);
+            if (opts.scale && opts.scale !== 1) mesh.scale.setScalar(opts.scale);
           }
           mesh.position.copy(origin);
           mesh.lookAt(origin.clone().add(normDir));
@@ -5695,6 +6396,7 @@
           dir: normDir,
           speed,
           dmg,
+          colorHex: colorHex || 0xffffff,
           fromPlayer,
           visualOnly,
           pierce: !!opts.pierce,
@@ -9233,7 +9935,7 @@
           if (m.slowTimer > 0) m.slowTimer = Math.max(0, m.slowTimer - dt);
           if (m.huntersMarkTimer > 0) {
             m.huntersMarkTimer = Math.max(0, m.huntersMarkTimer - dt);
-            if (m.huntersMarkMesh) m.huntersMarkMesh.rotation.z += dt * 3.5;
+            if (m.huntersMarkMesh) m.huntersMarkMesh.rotation.y += dt * 3.0;
             if (m.huntersMarkTimer <= 0 && m.huntersMarkMesh) {
               if (m.huntersMarkMesh.parent) m.huntersMarkMesh.parent.remove(m.huntersMarkMesh);
               m.huntersMarkMesh.geometry.dispose();
@@ -9520,11 +10222,33 @@
           const z = this.deployedZones[i];
           z.elapsed += dt;
           z.tickAccum -= dt;
-          const pulse = 1 + Math.sin(z.elapsed * 5.0) * 0.04;
-          if (z.ring) z.ring.scale.setScalar(pulse);
-          const fade = z.elapsed > z.duration - 0.8 ? Math.max(0, (z.duration - z.elapsed) / 0.8) : 1.0;
-          if (z.ringMat) z.ringMat.opacity = 0.72 * fade;
-          if (z.domeMat) z.domeMat.opacity = 0.12 * fade;
+          z.sparkAccum = (z.sparkAccum || 0) + dt;
+          const fade = z.elapsed > z.duration - 0.8 ? Math.max(0, (z.duration - z.elapsed) / 0.8) : Math.min(1, z.elapsed * 3.5);
+          if (z.ringMat && z.ringMat.uniforms) {
+            z.ringMat.uniforms.uTime.value = z.elapsed;
+            z.ringMat.uniforms.uFade.value = fade;
+          } else if (z.ringMat) {
+            z.ringMat.opacity = 0.72 * fade;
+          }
+          if (z.domeMat && z.domeMat.uniforms) {
+            z.domeMat.uniforms.uTime.value = z.elapsed;
+            z.domeMat.uniforms.uFade.value = fade;
+          } else if (z.domeMat) {
+            z.domeMat.opacity = 0.12 * fade;
+          }
+          if (z.orbitGroup) z.orbitGroup.rotation.y += dt * 1.15;
+          if (z.orbitMat && z.orbitMat.uniforms) {
+            z.orbitMat.uniforms.uTime.value = z.elapsed;
+            z.orbitMat.uniforms.uFade.value = fade;
+          }
+          if (z.sparkAccum >= 0.25 && this.vfxSparks && !this._ultraLow) {
+            z.sparkAccum = 0;
+            const ang = Math.random() * 6.283;
+            const rr = 1.5 + Math.random() * 3.9;
+            this.vfxSparks(new THREE.Vector3(z.pos.x + Math.cos(ang) * rr, 0.3, z.pos.z + Math.sin(ang) * rr), 2, {
+              cols: [0xffd56b, 0xfff8dc], speed: [0.8, 2.2], life: [0.6, 1.0], grav: -2.2, width: 0.04, jitter: 0.2
+            });
+          }
 
           if (this.player.pos.distanceTo(z.pos) <= z.radius) {
             this.player.bannerBuffTimer = Math.max(this.player.bannerBuffTimer || 0, 0.25);
@@ -9545,10 +10269,17 @@
           }
           if (z.elapsed >= z.duration) {
             this.scene.remove(z.group);
+            if (z.ring && z.ring.geometry) z.ring.geometry.dispose();
+            if (z.dome && z.dome.geometry) z.dome.geometry.dispose();
+            if (z.arcGeo) z.arcGeo.dispose();
+            if (z.ringMat) z.ringMat.dispose();
+            if (z.domeMat) z.domeMat.dispose();
+            if (z.orbitMat) z.orbitMat.dispose();
             this.deployedZones.splice(i, 1);
           }
         }
 
+        if (this._projTimeU) this._projTimeU.value += dt;
         for (let i = this.projectiles.length - 1; i >= 0; i--) {
           const pr = this.projectiles[i];
           pr.life -= dt;
@@ -9571,20 +10302,26 @@
           pr.mesh.position.addScaledVector(pr.dir, pr.speed * dt);
           if (pr.trailColor) {
             pr.trailAccum = (pr.trailAccum || 0) + dt;
-            if (pr.trailAccum >= 0.025) {
+            if (pr.trailAccum >= 0.028) {
               pr.trailAccum = 0;
-              if (!this._trailGeo) this._trailGeo = new THREE.SphereGeometry(0.11, 5, 4);
-              const tMat = new THREE.MeshBasicMaterial({ color: pr.trailColor, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false });
-              const tMesh = new THREE.Mesh(this._trailGeo, tMat);
-              tMesh.position.copy(pr.mesh.position);
-              this.scene.add(tMesh);
-              this.vfxSprites.push({ mesh: tMesh, isMesh: true, isCometTrail: true, elapsed: 0, duration: 0.18 });
+              if (this.vfxSparks) {
+                this.vfxSparks(pr.mesh.position, 2, {
+                  cols: [pr.trailColor, 0xffffff],
+                  speed: [0.5, 2.2],
+                  life: [0.14, 0.26],
+                  grav: -0.5,
+                  drag: 2.8,
+                  width: 0.045,
+                  jitter: 0.12
+                });
+              }
             }
           }
           if (pr.spinDagger) {
             pr.mesh.rotation.y += dt * 18;
           }
           let removeProj = false;
+          let hitImpact = false;
 
           if (pr.fromPlayer) {
             if (pr.dmg > 0) {
@@ -9604,6 +10341,7 @@
                       this.applyHuntersMark(m, 6.0);
                     }
                   }
+                  hitImpact = true;
                   if (!pr.pierce || (pr.hitMobIds && pr.hitMobIds.size >= (pr.maxPierces || 1))) {
                     removeProj = true;
                     break;
@@ -9618,8 +10356,24 @@
             const xzDist = Math.hypot(this.player.pos.x - pr.mesh.position.x, this.player.pos.z - pr.mesh.position.z);
             if (xzDist < 1.15 && Math.abs((this.player.pos.y + 1.0) - pr.mesh.position.y) < 1.25 && this.player.dodgeTimer <= 0) {
               if (this.defendProjectile) this.defendProjectile(pr); else this.damagePlayer(pr.dmg, 'Projectile', pr.srcLevel);
+              hitImpact = true;
               removeProj = true;
             }
+          }
+
+          if (hitImpact && removeProj) {
+            const impCol = pr.colorHex || pr.trailColor || 0xffe8a8;
+            if (this.vfxSparks) {
+              this.vfxSparks(pr.mesh.position, 8, {
+                cols: [impCol, 0xffffff],
+                speed: [4, 11],
+                life: [0.16, 0.34],
+                grav: 8,
+                width: 0.045,
+                jitter: 0.14
+              });
+            }
+            if (this.vfxFlash) this.vfxFlash(pr.mesh.position, 1.15, impCol, 0xffffff, 0.14);
           }
 
           if (removeProj || pr.life <= 0) {
@@ -9713,17 +10467,18 @@
           } else if (v.isCrystalStasis) {
             if (v.targetMob && !v.targetMob.dead) {
               v.mesh.position.copy(v.targetMob.pos);
-              v.mesh.rotation.y += dt * 0.9;
+              v.mesh.rotation.y += dt * 0.5;
             }
             const fade = t > 0.85 ? (1 - (t - 0.85) / 0.15) : 1;
-            if (v.mats) {
-              v.mats[0].opacity = 0.36 * fade;
-              v.mats[1].opacity = 0.85 * fade;
-            }
+            if (v.iceMat) v.iceMat.uniforms.uFade.value = fade;
             if (t >= 1 || !v.targetMob || v.targetMob.dead) {
+              if (this.vfxSparks && v.targetMob) {
+                this.vfxSparks(new THREE.Vector3(v.mesh.position.x, 1.0, v.mesh.position.z), 14, {
+                  cols: [0xffffff, 0x9cf2ff, 0x58d8ff], speed: [4, 11], life: [0.22, 0.48], grav: 12, width: 0.05
+                });
+              }
               this.scene.remove(v.mesh);
-              if (v.geo) v.geo.dispose();
-              if (v.mats) v.mats.forEach(m => m.dispose());
+              if (v.iceMat) v.iceMat.dispose();
               this.vfxSprites.splice(i, 1);
             }
           } else if (v.isPillar) {
@@ -9732,7 +10487,8 @@
             } else if (t > 0.72) {
               const sink = (t - 0.72) / 0.28;
               v.mesh.position.y = -sink * 1.4;
-              v.mesh.material.opacity = 1 - sink;
+              if (v.mesh.material.uniforms && v.mesh.material.uniforms.uOpacity) v.mesh.material.uniforms.uOpacity.value = 1 - sink;
+              else v.mesh.material.opacity = 1 - sink;
             } else {
               v.mesh.position.y = 0;
             }
@@ -9742,20 +10498,35 @@
               this.vfxSprites.splice(i, 1);
             }
           } else if (v.isAfterimage) {
-            v.mat.opacity = (1 - t) * 0.65;
+            if (v.uniforms) {
+              v.uniforms.uFade.value = (1 - t) * 0.85;
+              v.uniforms.uTime.value = v.elapsed;
+            }
             if (t >= 1) {
               this.scene.remove(v.mesh);
-              v.mesh.children.forEach(c => c.geometry.dispose());
-              v.mat.dispose();
+              if (v.mats) v.mats.forEach(m => m.dispose());
+              if (v.skeletons) v.skeletons.forEach(sk => sk.dispose && sk.dispose());
               this.vfxSprites.splice(i, 1);
             }
           } else if (v.isDecoy) {
             v.mesh.rotation.y += dt * 4.5;
-            v.ring.scale.setScalar(0.55 + t * 0.55);
-            v.ringMat.opacity = 0.28 + t * 0.55;
+            if (v.uniforms) {
+              v.uniforms.uFade.value = (1 - t * 0.3) * (0.78 + 0.22 * Math.sin(v.elapsed * 26));
+              v.uniforms.uTime.value = v.elapsed;
+            }
+            if (v.ringMat && v.ringMat.uniforms) {
+              v.ringMat.uniforms.uT.value = t;
+              v.ringMat.uniforms.uTime.value = v.elapsed;
+            } else if (v.ringMat) {
+              v.ring.scale.setScalar(0.55 + t * 0.55);
+              v.ringMat.opacity = 0.28 + t * 0.55;
+            }
             if (t >= 1) {
-              this.spawnVFXFlipbook('anima', v.originPos, 4.2, 0.45, 0x2ee68a, false, { depthTest: false });
-              this.spawnShockwaveRing(v.originPos, 4.0, 0x2ee68a, 0.34);
+              if (this.vfxFlash) this.vfxFlash(new THREE.Vector3(v.originPos.x, 1.0, v.originPos.z), 3.6, 0x2ee68a, 0xffffff, 0.24);
+              if (this.vfxShock) this.vfxShock(v.originPos, 4.2, 1.5, 0x2ee68a, 0x88ffdd, { dur: 0.36 });
+              if (this.vfxSparks) this.vfxSparks(new THREE.Vector3(v.originPos.x, 0.8, v.originPos.z), 30, { cols: [0x2ee68a, 0x38e8ff, 0xffffff], speed: [6, 15], life: [0.22, 0.5], grav: 8, width: 0.05 });
+              if (this.vfxLight) this.vfxLight(v.originPos, 10, 0x2ee68a, 1.5, 0.4);
+              this.spawnShockwaveRing(v.originPos, 4.2, 0x2ee68a, 0.34);
               if (v.canDealLocalDamage) {
                 this.monsters.forEach((m) => {
                   if (!m.dead && m.pos.distanceTo(v.originPos) <= 4.2) {
@@ -9765,16 +10536,26 @@
                 });
               }
               this.scene.remove(v.mesh);
-              v.mesh.children.forEach(c => c.geometry.dispose());
-              v.mat.dispose();
-              v.ringMat.dispose();
+              if (v.ring && v.ring.geometry) v.ring.geometry.dispose();
+              if (v.mats) v.mats.forEach(m => m.dispose());
+              if (v.skeletons) v.skeletons.forEach(sk => sk.dispose && sk.dispose());
+              if (v.ringMat) v.ringMat.dispose();
               this.vfxSprites.splice(i, 1);
             }
           } else if (v.isSingularity) {
-            v.ring1.rotation.z += dt * 9.0;
-            v.ring2.rotation.x -= dt * 7.5;
-            const orbScale = 0.8 + Math.sin(t * Math.PI) * 0.45;
+            if (v.diskMat && v.diskMat.uniforms) v.diskMat.uniforms.uTime.value = v.elapsed;
+            if (v.disk) v.disk.rotation.y += dt * 4.5;
+            const orbScale = 0.85 + Math.sin(t * Math.PI) * 0.42;
             v.mesh.scale.setScalar(orbScale);
+            v.sparkAccum = (v.sparkAccum || 0) + dt;
+            if (v.sparkAccum >= 0.045 && this.vfxSparks && !this._ultraLow) {
+              v.sparkAccum = 0;
+              const ang = Math.random() * 6.283;
+              const rr = 3.8 + Math.random() * 1.4;
+              const sp = new THREE.Vector3(v.targetPos.x + Math.cos(ang) * rr, 0.9 + (Math.random() - 0.5) * 0.6, v.targetPos.z + Math.sin(ang) * rr);
+              const pullDir = new THREE.Vector3(-Math.cos(ang), 0.15, -Math.sin(ang)).normalize();
+              this.vfxSparks(sp, 3, { dir: pullDir, cone: 0.9, cols: [0xb266ff, 0x38e8ff, 0xffffff], speed: [8, 13], life: [0.24, 0.38], grav: 0, width: 0.045 });
+            }
             // Visibly pull nearby non-boss monsters inward over 0.5s before imploding
             if (v.canDealLocalDamage) {
               this.monsters.forEach((m) => {
@@ -9789,7 +10570,11 @@
               });
             }
             if (t >= 1) {
-              this.spawnVFXFlipbook('explosion', v.targetPos, 5.4, 0.52, 0xb266ff, false, { depthTest: false });
+              if (this.vfxFlash) this.vfxFlash(new THREE.Vector3(v.targetPos.x, 1.2, v.targetPos.z), 4.6, 0xb266ff, 0xffffff, 0.28);
+              if (this.vfxShock) this.vfxShock(v.targetPos, 5.4, 2.0, 0xb266ff, 0x38e8ff, { dur: 0.42 });
+              if (this.vfxRune) this.vfxRune(v.targetPos, 5.2, 0xb266ff, 0x38e8ff, 0.75);
+              if (this.vfxSparks) this.vfxSparks(new THREE.Vector3(v.targetPos.x, 1.1, v.targetPos.z), 44, { cols: [0xb266ff, 0x38e8ff, 0xffffff], speed: [7, 17], life: [0.24, 0.56], grav: 6, width: 0.055 });
+              if (this.vfxLight) this.vfxLight(v.targetPos, 12, 0xb266ff, 1.7, 0.45);
               this.spawnShockwaveRing(v.targetPos, 5.2, 0xb266ff, 0.38);
               if (v.canDealLocalDamage) {
                 this.monsters.forEach((m) => {
@@ -9803,40 +10588,54 @@
               this.vfxSprites.splice(i, 1);
             }
           } else if (v.isMirrorShatter) {
-            v.ring.scale.setScalar(1 + t * 1.6);
-            v.ring.material.opacity = (1 - t) * 0.9;
+            v.ring.scale.setScalar(1 + t * 1.4);
+            if (v.riftMat && v.riftMat.uniforms) v.riftMat.uniforms.uFade.value = 1 - t;
             v.shards.forEach((s) => {
-              s.position.addScaledVector(s.userData.dir, dt * 4.5);
-              s.rotation.x += dt * 8;
-              s.rotation.y += dt * 10;
-              s.material.opacity = 1 - t;
+              s.position.addScaledVector(s.userData.dir, dt * 5.0);
+              s.rotation.x += dt * 9;
+              s.rotation.y += dt * 11;
+              if (s.material.uniforms) s.material.uniforms.uFade.value = 1 - t;
             });
             if (t >= 1) {
               this.scene.remove(v.mesh);
               v.ring.geometry.dispose();
-              v.ring.material.dispose();
+              if (v.riftMat) v.riftMat.dispose();
               v.shardGeo.dispose();
               v.shards.forEach(s => s.material.dispose());
               this.vfxSprites.splice(i, 1);
             }
           } else if (v.isStasisDome) {
-            const expand = Math.min(1, t * 2.8);
+            const expand = Math.min(1, 1 - Math.pow(1 - Math.min(1, t * 3.0), 3));
             v.mesh.scale.setScalar(0.5 + expand * (v.maxRadius - 0.5));
-            v.mesh.rotation.y += dt * 0.8;
-            const fade = t > 0.65 ? (1 - (t - 0.65) / 0.35) : 1;
-            v.mats[0].opacity = 0.22 * fade;
-            v.mats[1].opacity = 0.36 * fade;
+            const fade = t > 0.72 ? (1 - (t - 0.72) / 0.28) : 1;
+            v.mats.forEach(m => {
+              if (m.uniforms) { m.uniforms.uTime.value = v.elapsed; m.uniforms.uFade.value = fade; }
+            });
             if (t >= 1) {
               this.scene.remove(v.mesh);
               v.domeGeo.dispose();
+              if (v.clockGeo) v.clockGeo.dispose();
               v.mats.forEach(m => m.dispose());
               this.vfxSprites.splice(i, 1);
             }
           } else if (v.isTornado) {
             if (v.targetEntity) v.mesh.position.copy(v.targetEntity.pos);
-            v.mesh.rotation.y += dt * 16.0;
-            const fade = t > 0.7 ? (1 - (t - 0.7) / 0.3) : 1;
-            v.ribbonMats.forEach(m => { m.opacity = 0.88 * fade; });
+            v.mesh.rotation.y += dt * 4.0;
+            const fade = t > 0.7 ? (1 - (t - 0.7) / 0.3) : Math.min(1, t * 5.0);
+            v.ribbonMats.forEach(m => {
+              if (m.uniforms) { m.uniforms.uTime.value = v.elapsed; m.uniforms.uFade.value = fade; }
+            });
+            v.sparkAccum = (v.sparkAccum || 0) + dt;
+            if (v.sparkAccum >= 0.05 && this.vfxSparks && !this._ultraLow) {
+              v.sparkAccum = 0;
+              const ang = Math.random() * 6.283;
+              const rr = 1.6 + Math.random() * 2.4;
+              const pPos = new THREE.Vector3(v.mesh.position.x + Math.cos(ang) * rr, 0.7 + Math.random() * 1.4, v.mesh.position.z + Math.sin(ang) * rr);
+              this.vfxSparks(pPos, 4, {
+                dir: new THREE.Vector3(-Math.sin(ang), 0.55, Math.cos(ang)).normalize(),
+                cone: 0.4, cols: [0xff3b5c, 0xffaa33, 0xffffff], speed: [7, 13], life: [0.18, 0.38], grav: 2, width: 0.05
+              });
+            }
             if (t >= 1) {
               this.scene.remove(v.mesh);
               v.ribbonGeos.forEach(g => g.dispose());
@@ -10076,31 +10875,31 @@
   <script src="public/assets/js/mmo_icons.js?v=2"></script>
   <script src="public/assets/js/mmo_data.js?v=17"></script>
   <script src="public/assets/js/world_core.js?v=22"></script>
-  <script src="public/assets/js/mmo_world.js?v=30"></script>
+  <script src="public/assets/js/mmo_world.js?v=32"></script>
   <script src="public/assets/js/mmo_rpg.js?v=17"></script>
   <script src="public/assets/js/mmo_audio.js?v=14"></script>
-  <script src="public/assets/js/mmo_vfx.js?v=12"></script>
+  <script src="public/assets/js/mmo_vfx.js?v=16"></script>
   <script src="public/assets/js/mmo_mobile.js?v=19"></script>
-  <script src="public/assets/js/mmo_sky.js?v=15"></script>
+  <script src="public/assets/js/mmo_sky.js?v=16"></script>
   <script src="public/assets/js/mmo_terrain.js?v=18"></script>
   <script src="public/assets/js/mmo_foliage.js?v=26"></script>
   <script src="public/assets/js/mmo_rocks.js?v=4"></script>
   <script src="public/assets/js/mmo_props.js?v=5"></script>
   <script src="public/assets/js/mmo_water.js?v=3"></script>
   <script src="public/assets/js/mmo_music.js?v=1"></script>
-  <script src="public/assets/js/mmo_combatfx.js?v=6"></script>
+  <script src="public/assets/js/mmo_combatfx.js?v=7"></script>
   <script src="public/assets/js/mmo_grounding.js?v=5"></script>
   <script src="public/assets/js/mmo_anime.js?v=5"></script>
-  <script src="public/assets/js/mmo_polish.js?v=12"></script>
+  <script src="public/assets/js/mmo_polish.js?v=13"></script>
   <script src="public/assets/js/mmo_realism.js?v=1"></script>
   <script src="public/assets/js/mmo_hud.js?v=5"></script>
-  <script src="public/assets/js/mmo_combat.js?v=7"></script>
-  <script src="public/assets/js/mmo_skillvfx.js?v=2"></script>
+  <script src="public/assets/js/mmo_combat.js?v=10"></script>
+  <script src="public/assets/js/mmo_skillvfx.js?v=7"></script>
   <script src="public/assets/js/mmo_talents.js?v=6"></script>
   <script src="public/assets/js/mmo_ui.js?v=13"></script>
   <script src="public/assets/js/mmo_tutorial.js?v=4"></script>
-  <script src="public/assets/js/mmo_social.js?v=3"></script>
-  <script src="public/assets/js/mmo_epic.js?v=3"></script>
+  <script src="public/assets/js/mmo_social.js?v=4"></script>
+  <script src="public/assets/js/mmo_epic.js?v=4"></script>
   <script src="public/assets/js/mmo_travel.js?v=8"></script>
   <script src="public/assets/js/mmo_party.js?v=4"></script>
   <script src="public/assets/js/mmo_envmodels.js?v=7"></script>
@@ -10111,15 +10910,15 @@
   <script src="public/assets/js/mmo_cc.js?v=3"></script>
   <script src="public/assets/js/mmo_style.js?v=3"></script>
   <script src="public/assets/js/mmo_flow.js?v=1"></script>
-  <script src="public/assets/js/mmo_moves.js?v=5"></script>
-  <script src="public/assets/js/mmo_kits.js?v=1"></script>
-  <script src="public/assets/js/mmo_overdrive.js?v=1"></script>
+  <script src="public/assets/js/mmo_moves.js?v=6"></script>
+  <script src="public/assets/js/mmo_kits.js?v=2"></script>
+  <script src="public/assets/js/mmo_overdrive.js?v=5"></script>
   <script src="public/assets/js/mmo_feel.js?v=2"></script>
   <script src="public/assets/js/mmo_mobilehud.js?v=6"></script>
   <script src="public/assets/js/mmo_net.js?v=14"></script>
   <script src="public/assets/js/mmo_netbatch.js?v=6"></script>
   <script src="public/assets/js/mmo_teach.js?v=7"></script>
-  <script src="public/assets/js/mmo_foes.js?v=1"></script>
+  <script src="public/assets/js/mmo_foes.js?v=3"></script>
   <script src="public/assets/js/mmo_legend.js?v=2"></script>
   <script src="public/assets/js/mmo_rewards.js?v=10"></script>
   <script src="public/assets/js/mmo_flair.js?v=10"></script>
@@ -10137,8 +10936,8 @@
   <script src="public/assets/js/mmo_wander.js?v=2"></script>
   <script src="public/assets/js/mmo_fame.js?v=12"></script>
   <script src="public/assets/js/mmo_ascend.js?v=4"></script>
-  <script src="public/assets/js/mmo_bossfx.js?v=12"></script>
-  <script src="public/assets/js/mmo_giants.js?v=10"></script>
+  <script src="public/assets/js/mmo_bossfx.js?v=14"></script>
+  <script src="public/assets/js/mmo_giants.js?v=11"></script>
   <script src="public/assets/js/mmo_mobfx.js?v=3"></script>
   <script src="public/assets/js/mmo_bossopen.js?v=12"></script>
   <script src="public/assets/js/mmo_return.js?v=2"></script>

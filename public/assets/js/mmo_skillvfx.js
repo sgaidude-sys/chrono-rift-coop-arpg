@@ -69,14 +69,23 @@
     varying vec2 vL;
     void main() {
       float d = length(vL);
-      float a = atan(vL.y, vL.x);
+      float a = atan(vL.y, max(abs(vL.x), 1e-4) * (vL.x >= 0.0 ? 1.0 : -1.0));
       float k = 1.0 - uT;
-      float core = exp(-d * d * 22.0) * k;
-      float glow = exp(-d * 5.0) * k * k;
-      float rays = pow(max(0.0, 1.0 - abs(sin(a * 3.0 + uSeed))), 26.0) + 0.6 * pow(max(0.0, 1.0 - abs(sin(a * 4.0 - uSeed * 1.7))), 40.0);
-      rays *= exp(-d * 2.2) * k * k;
-      vec3 col = uCore * core * 1.6 + uColor * (glow * 0.6 + rays * 1.5);
-      gl_FragColor = vec4(col * smoothstep(1.0, 0.7, d), 1.0);
+      float snap = k * k;
+      float core = exp(-d * d * 26.0) * k;
+      float glow = exp(-d * 4.8) * snap;
+      // Sharp 4-point primary anime cross + rotated 4-point secondary flare
+      float c = cos(uSeed * 0.5), s = sin(uSeed * 0.5);
+      vec2 p = vec2(vL.x * c - vL.y * s, vL.x * s + vL.y * c);
+      float cross4 = exp(-abs(p.x) * (20.0 + 18.0 * d)) * exp(-abs(p.y) * 2.4)
+                   + exp(-abs(p.y) * (20.0 + 18.0 * d)) * exp(-abs(p.x) * 2.4);
+      float diag = pow(max(1e-4, 1.0 - abs(sin((a + uSeed * 0.5) * 2.0 + 0.7854))), 22.0) * exp(-d * 3.0);
+      // Snappy inner shock-halo ring
+      float haloR = clamp(uT * 0.85, 0.04, 0.92);
+      float halo = smoothstep(0.08, 0.0, abs(d - haloR)) * (1.0 - smoothstep(0.55, 1.0, uT)) * 0.95;
+      float star = (cross4 * 1.15 + diag * 0.8) * snap;
+      vec3 col = uCore * (core * 1.65 + cross4 * snap * 0.65 + halo * 0.5) + uColor * (glow * 0.65 + star * 1.45 + halo * 1.05);
+      gl_FragColor = vec4(min(col * smoothstep(1.0, 0.72, d), vec3(3.2)), 1.0);
     }`;
 
   const SPARK_V = `
@@ -112,8 +121,9 @@
     varying float vA; varying vec3 vCol; varying float vU; varying float vV;
     void main() {
       float across = 1.0 - vV * vV;
-      float b = vA * (0.25 + 0.75 * vU) * across;
-      vec3 col = vCol * b * 2.2 + vec3(1.0) * pow(across, 8.0) * vU * vA * 0.55;
+      float head = smoothstep(0.45, 1.0, vU);
+      float b = vA * (0.28 + 0.72 * vU) * across;
+      vec3 col = vCol * b * 2.35 + vec3(1.0, 0.99, 0.95) * (pow(max(1e-4, across), 5.0) * head * vA * 1.15);
       gl_FragColor = vec4(col, 1.0);
     }`;
 
@@ -136,17 +146,20 @@
     varying float vA; varying float vR;
     void main() {
       float a = uDir > 0.0 ? vA : 1.0 - vA;
-      float head = 1.0 - pow(1.0 - clamp(uT * 2.2, 0.0, 1.0), 3.0);
-      float tail = head - 0.8;
+      float head = 1.0 - pow(max(1e-4, 1.0 - clamp(uT * 2.35, 0.0, 1.0)), 3.0);
+      float tail = head - 0.82;
       float m = clamp((a - tail) / max(0.001, head - tail), 0.0, 1.0);
       m *= 1.0 - smoothstep(head, head + 0.05, a);
-      float thick = 0.16 + 0.5 * sin(3.14159 * vA);
-      float band = smoothstep(1.0 - thick, 1.0 - thick + 0.3, vR) * smoothstep(1.0, 0.88, vR);
-      float n = vn(vec2(vA * 11.0 - uTime * 10.0 + uSeed, vR * 4.0));
-      float streak = smoothstep(0.2, 0.85, n) * 0.85 + 0.15;
-      float edge = smoothstep(0.86, 0.96, vR) * smoothstep(1.0, 0.965, vR);
+      float thick = 0.16 + 0.54 * sin(3.14159 * vA);
+      float band = smoothstep(1.0 - thick, 1.0 - thick + 0.28, vR) * smoothstep(1.0, 0.89, vR);
+      float n1 = vn(vec2(vA * 10.0 - uTime * 11.0 + uSeed, vR * 4.5));
+      float n2 = vn(vec2(vA * 22.0 - uTime * 18.0 - uSeed, vR * 8.0));
+      float n = n1 * 0.65 + n2 * 0.35;
+      float dissolve = smoothstep(uT * 0.85 - 0.15, uT * 0.85 + 0.25, n);
+      float streak = (smoothstep(0.18, 0.86, n) * 0.88 + 0.12) * mix(1.0, dissolve, smoothstep(0.28, 0.95, uT));
+      float edge = smoothstep(0.84, 0.95, vR) * smoothstep(1.0, 0.965, vR);
       float fade = 1.0 - smoothstep(0.45, 1.0, uT);
-      vec3 col = uColor * m * band * streak * fade * 1.15 + uCore * edge * m * fade * 1.3;
+      vec3 col = uColor * m * band * streak * fade * 1.32 + uCore * edge * m * fade * 1.55;
       gl_FragColor = vec4(col, 1.0);
     }`;
 
@@ -167,8 +180,8 @@
     void main() {
       float r = length(vL);
       if (r > 1.0) discard;
-      float ang = atan(vL.y, vL.x);
-      float grow = 1.0 - pow(1.0 - clamp(uT * 3.2, 0.0, 1.0), 3.0);
+      float ang = atan(vL.y, max(abs(vL.x), 1e-4) * (vL.x >= 0.0 ? 1.0 : -1.0));
+      float grow = 1.0 - pow(max(1e-4, 1.0 - clamp(uT * 3.2, 0.0, 1.0)), 3.0);
       float vis = smoothstep(grow + 0.03, grow - 0.03, r);
       float rings = ring(r, 0.965, 0.014) + ring(r, 0.905, 0.006) + ring(r, 0.64, 0.010) * 0.8 + ring(r, 0.33, 0.008) * 0.6;
       // glyph band
@@ -190,18 +203,73 @@
       float fill = smoothstep(0.97, 0.0, r) * 0.05 + smoothstep(0.35, 0.0, r) * 0.08;
       float fade = 1.0 - smoothstep(0.45, 1.0, uT);
       float I = (rings + glyph * 0.85 + min(hex, 1.0) * 0.7 + fill) * vis * fade;
-      vec3 col = uColor * I * 1.9 + uCore * rings * vis * fade * 0.45;
+      vec3 col = uColor * I * 1.65 + uCore * rings * vis * fade * 0.45;
+      gl_FragColor = vec4(min(col, vec3(3.0)), 1.0);
+    }`;
+
+  const GRING_V = `
+    ${V_TERRAIN_MESH}
+    varying vec2 vL;
+    void main() {
+      vL = position.xz;
+      vec4 w = crWorld(position);
+      w.y += 0.08;
+      gl_Position = projectionMatrix * viewMatrix * w;
+    }`;
+  const GRING_F = `
+    ${NOISE}
+    uniform float uT; uniform float uSeed; uniform float uThick; uniform vec3 uColor; uniform vec3 uCore;
+    varying vec2 vL;
+    void main() {
+      float r = length(vL);
+      if (r > 1.0 || r < 0.01) discard;
+      float ang = atan(vL.y, max(abs(vL.x), 1e-4) * (vL.x >= 0.0 ? 1.0 : -1.0));
+      float n = vn(vec2(ang * 5.0 + uSeed, r * 7.0 - uT * 6.0));
+      float outerIn = 1.0 - uThick;
+      float wave = smoothstep(outerIn, 0.95, r) * smoothstep(1.0, 0.955, r);
+      float rim = smoothstep(0.92, 0.968, r) * smoothstep(1.0, 0.972, r);
+      float innerHarm = smoothstep(0.055, 0.0, abs(r - 0.68)) * (0.45 + 0.55 * n) * (1.0 - uT);
+      float wisps = smoothstep(0.28, 0.88, n);
+      float fade = (1.0 - uT) * (1.0 - uT * 0.4);
+      float burst = 1.0 + max(0.0, 1.0 - uT * 5.0) * 0.65;
+      float energy = (wave * (0.45 + 0.65 * wisps) + innerHarm * 0.55) * fade * burst;
+      vec3 col = uColor * energy * 1.45 + uCore * rim * fade * burst * 1.35;
       gl_FragColor = vec4(col, 1.0);
     }`;
 
-  const CYL_V = `
+  const SHOCK_V = `
     ${V_TERRAIN_MESH}
+    uniform float uTime; uniform float uSeed;
     varying vec2 vUv; varying vec3 vN; varying vec3 vV;
     void main() {
       vUv = uv;
-      vec4 w = crWorld(position);
+      float flare = 1.0 + 0.48 * pow(max(1e-4, uv.y), 1.55) + 0.08 * sin(uv.x * 37.699 + uTime * 9.0 + uSeed) * uv.y;
+      vec3 p = vec3(position.x * flare, position.y, position.z * flare);
+      vec4 w = crWorld(p);
       vec4 mv = viewMatrix * w;
-      vN = normalize(normalMatrix * normal);
+      vec3 nn = normalMatrix * normal;
+      float nl = length(nn);
+      vN = nl > 1e-4 ? nn / nl : vec3(0.0, 1.0, 0.0);
+      vV = -mv.xyz;
+      gl_Position = projectionMatrix * mv;
+    }`;
+  const PILLAR_V = `
+    ${V_TERRAIN_MESH}
+    uniform float uTime; uniform float uSeed;
+    varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+    void main() {
+      vUv = uv;
+      float rad = mix(1.35, 0.22, pow(max(1e-4, uv.y), 0.82)) * (1.0 + 0.16 * sin(uv.y * 9.0 - uTime * 13.0 + uSeed));
+      vec3 p = vec3(
+        position.x * rad + sin(uv.y * 5.0 - uTime * 8.0 + uSeed) * 0.14 * uv.y,
+        position.y,
+        position.z * rad + cos(uv.y * 5.0 - uTime * 8.0 + uSeed) * 0.14 * uv.y
+      );
+      vec4 w = crWorld(p);
+      vec4 mv = viewMatrix * w;
+      vec3 nn = normalMatrix * normal;
+      float nl = length(nn);
+      vN = nl > 1e-4 ? nn / nl : vec3(0.0, 1.0, 0.0);
       vV = -mv.xyz;
       gl_Position = projectionMatrix * mv;
     }`;
@@ -210,27 +278,41 @@
     uniform float uT; uniform float uTime; uniform float uSeed; uniform vec3 uColor; uniform vec3 uCore;
     varying vec2 vUv; varying vec3 vN; varying vec3 vV;
     void main() {
-      float fres = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 1.4);
-      float prof = pow(1.0 - vUv.y, 2.2) * smoothstep(0.0, 0.06, vUv.y + 0.02);
-      float n = vn(vec2(vUv.x * 40.0 + uSeed, vUv.y * 3.0 - uTime * 4.0));
+      vec3 nN = vN / max(length(vN), 1e-4);
+      vec3 nV = vV / max(length(vV), 1e-4);
+      float ndv = min(1.0, abs(dot(nN, nV)));
+      float fres = pow(max(1e-4, 1.0 - ndv), 1.4);
+      float uy = max(1e-4, 1.0 - vUv.y);
+      float prof = pow(uy, 2.0) * smoothstep(0.0, 0.05, vUv.y + 0.015);
+      float baseRim = pow(uy, 10.0);
+      float n1 = vn(vec2(vUv.x * 36.0 + uSeed, vUv.y * 3.0 - uTime * 4.5));
+      float n2 = vn(vec2(vUv.x * 16.0 - uSeed * 0.7, vUv.y * 6.0 - uTime * 8.0));
+      float rip = n1 * 0.6 + n2 * 0.4;
+      float erode = smoothstep(0.18 + vUv.y * 0.72, 0.88, rip);
+      float burst = 1.0 + smoothstep(0.18, 0.0, uT) * 0.65;
       float fade = (1.0 - uT) * (1.0 - uT);
-      float I = prof * (0.5 + 0.5 * n) * (0.35 + fres) * fade;
-      vec3 col = mix(uColor, uCore, pow(1.0 - vUv.y, 8.0) * 0.5) * I * 1.15;
-      gl_FragColor = vec4(col, 1.0);
+      float I = prof * (0.22 + 0.85 * erode) * (0.35 + fres) * fade * burst;
+      vec3 col = (mix(uColor, uCore, baseRim * 0.65) * I + uCore * baseRim * fade * 0.55) * 1.25;
+      gl_FragColor = vec4(min(col, vec3(3.2)), 1.0);
     }`;
   const PILLAR_F = `
     ${NOISE}
     uniform float uT; uniform float uTime; uniform float uSeed; uniform vec3 uColor; uniform vec3 uCore;
     varying vec2 vUv; varying vec3 vN; varying vec3 vV;
     void main() {
-      float fres = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 1.3);
-      float s = vn(vec2(vUv.x * 12.0 + uSeed, vUv.y * 2.5 - uTime * 6.0));
-      float streak = smoothstep(0.35, 0.95, s);
-      float prof = smoothstep(0.0, 0.1, vUv.y) * pow(1.0 - vUv.y, 1.4);
+      vec3 nN = vN / max(length(vN), 1e-4);
+      vec3 nV = vV / max(length(vV), 1e-4);
+      float ndv = min(1.0, abs(dot(nN, nV)));
+      float softEdge = pow(max(1e-4, ndv), 0.65);
+      float fres = pow(max(1e-4, 1.0 - ndv), 1.3);
+      float s1 = vn(vec2(vUv.x * 12.0 + uSeed, vUv.y * 3.2 - uTime * 7.0));
+      float s2 = vn(vec2(vUv.x * 24.0 - uSeed * 0.5, vUv.y * 6.0 - uTime * 11.0));
+      float streak = smoothstep(0.32, 0.92, s1 * 0.65 + s2 * 0.35);
+      float prof = smoothstep(0.0, 0.12, vUv.y) * pow(max(1e-4, 1.0 - vUv.y), 1.25);
       float fade = 1.0 - smoothstep(0.35, 1.0, uT);
-      float I = (0.3 + streak * 1.2) * prof * (0.35 + fres) * fade;
-      vec3 col = mix(uColor, uCore, streak * 0.2) * I * 1.1;
-      gl_FragColor = vec4(col, 1.0);
+      float I = (0.18 + streak * 1.35) * prof * (0.35 + fres * 0.8) * softEdge * fade;
+      vec3 col = mix(uColor, uCore, streak * 0.32) * I * 1.2;
+      gl_FragColor = vec4(min(col, vec3(3.2)), 1.0);
     }`;
 
   const RIB_V = `
@@ -248,10 +330,11 @@
     uniform float uFade; uniform float uTime; uniform vec3 uColor; uniform vec3 uCore;
     varying float vT; varying float vS;
     void main() {
-      float edge = pow(abs(vS - 0.5) * 2.0, 2.5);
+      float edge = pow(max(1e-4, abs(vS - 0.5) * 2.0), 2.5);
       float n = vn(vec2(vT * 9.0 - uTime * 7.0, vS * 3.0));
-      float I = pow(1.0 - vT, 1.6) * (0.25 + 0.75 * edge) * (0.6 + 0.4 * n) * uFade;
-      vec3 col = uColor * I * 1.1 + uCore * edge * pow(1.0 - vT, 5.0) * uFade * 0.7;
+      float vt = max(1e-4, 1.0 - vT);
+      float I = pow(vt, 1.6) * (0.25 + 0.75 * edge) * (0.6 + 0.4 * n) * uFade;
+      vec3 col = uColor * I * 1.1 + uCore * edge * pow(vt, 5.0) * uFade * 0.7;
       gl_FragColor = vec4(col, 1.0);
     }`;
 
@@ -325,7 +408,7 @@
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform vec4 uHitRim;')
       .replace(OUT, `if (uHitRim.a > 0.001) {
-          float hrF = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 2.0);
+          float hrF = pow(max(1e-4, 1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0)), 2.0);
           outgoingLight = mix(outgoingLight, uHitRim.rgb, uHitRim.a * (0.15 + 0.45 * hrF));
           outgoingLight += uHitRim.rgb * uHitRim.a * hrF * 1.3;
         }
@@ -340,10 +423,10 @@
 
     initSkillVfx() {
       const S = this.scene;
-      const V = this._svx = { t: 0, flashes: [], arcs: [], runes: [], shocks: [], pillars: [], ribbons: [], lights: [], rims: [], timers: [] };
+      const V = this._svx = { t: 0, flashes: [], arcs: [], runes: [], grings: [], shocks: [], pillars: [], ribbons: [], lights: [], rims: [], timers: [] };
       // flashes
       const quad = new THREE.PlaneGeometry(1, 1);
-      for (let i = 0; i < 8; i++) {
+      for (let i = 0; i < 14; i++) {
         const mat = addMat(FLASH_V, FLASH_F, { uScale: { value: 1 }, uT: { value: 0 }, uSeed: { value: 0 }, uColor: { value: col3(0xffffff) }, uCore: { value: col3(0xffffff) } }, { key: 'flash', noDepth: true });
         const m = new THREE.Mesh(quad, mat);
         m.frustumCulled = false; m.visible = false; m.renderOrder = 16;
@@ -351,7 +434,7 @@
       }
       // arcs
       const ag = arcGeometry();
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < 12; i++) {
         const mat = addMat(ARC_V, ARC_F, { uArc: { value: 2.4 }, uR0: { value: 0.55 }, uT: { value: 0 }, uTime: { value: 0 }, uSeed: { value: 0 }, uDir: { value: 1 }, uColor: { value: col3(0xffffff) }, uCore: { value: col3(0xffffff) } }, { key: 'arc', side: THREE.DoubleSide });
         const m = new THREE.Mesh(ag, mat);
         m.frustumCulled = false; m.visible = false; m.renderOrder = 15;
@@ -359,24 +442,32 @@
       }
       // rune rings
       const rg = new THREE.PlaneGeometry(2, 2, 24, 24); rg.rotateX(-Math.PI / 2);
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < 8; i++) {
         const mat = addMat(RUNE_V, RUNE_F, { uT: { value: 0 }, uRot: { value: 0 }, uSeed: { value: 0 }, uColor: { value: col3(0xffffff) }, uCore: { value: col3(0xffffff) } }, { key: 'rune' });
         const m = new THREE.Mesh(rg, mat);
         m.frustumCulled = false; m.visible = false; m.renderOrder = 12;
         S.add(m); V.runes.push({ m, t: 0, dur: 0.9, spin: 1 });
       }
-      // shock walls (open cylinder, base at y = 0)
-      const cg = new THREE.CylinderGeometry(1, 1, 1, 56, 1, true); cg.translate(0, 0.5, 0);
-      for (let i = 0; i < 6; i++) {
-        const mat = addMat(CYL_V, SHOCK_F, { uT: { value: 0 }, uTime: { value: 0 }, uSeed: { value: 0 }, uColor: { value: col3(0xffffff) }, uCore: { value: col3(0xffffff) } }, { key: 'shock', side: THREE.DoubleSide });
+      // terrain-conforming ground shockwave rings
+      const grg = new THREE.PlaneGeometry(2, 2, 16, 16); grg.rotateX(-Math.PI / 2);
+      for (let i = 0; i < 14; i++) {
+        const mat = addMat(GRING_V, GRING_F, { uT: { value: 0 }, uSeed: { value: 0 }, uThick: { value: 0.22 }, uColor: { value: col3(0xffffff) }, uCore: { value: col3(0xffffff) } }, { key: 'gring', side: THREE.DoubleSide });
+        const m = new THREE.Mesh(grg, mat);
+        m.frustumCulled = false; m.visible = false; m.renderOrder = 11;
+        S.add(m); V.grings.push({ m, t: 0, dur: 0.36, r0: 0.25, r1: 3 });
+      }
+      // flared supersonic shockwave bells (8 height segments, sculpted in vertex shader)
+      const cg = new THREE.CylinderGeometry(1, 1, 1, 48, 8, true); cg.translate(0, 0.5, 0);
+      for (let i = 0; i < 10; i++) {
+        const mat = addMat(SHOCK_V, SHOCK_F, { uT: { value: 0 }, uTime: { value: 0 }, uSeed: { value: 0 }, uColor: { value: col3(0xffffff) }, uCore: { value: col3(0xffffff) } }, { key: 'shock', side: THREE.DoubleSide });
         const m = new THREE.Mesh(cg, mat);
         m.frustumCulled = false; m.visible = false; m.renderOrder = 13;
         S.add(m); V.shocks.push({ m, t: 0, dur: 0.45, r0: 0.5, r1: 5, h: 1 });
       }
-      // pillars
-      const pg = new THREE.CylinderGeometry(1, 0.7, 1, 20, 1, true); pg.translate(0, 0.5, 0);
+      // organic flame/energy plumes (10 height segments, flared/tapered/waved in vertex shader)
+      const pg = new THREE.CylinderGeometry(1, 1, 1, 24, 10, true); pg.translate(0, 0.5, 0);
       for (let i = 0; i < 16; i++) {
-        const mat = addMat(CYL_V, PILLAR_F, { uT: { value: 0 }, uTime: { value: 0 }, uSeed: { value: 0 }, uColor: { value: col3(0xffffff) }, uCore: { value: col3(0xffffff) } }, { key: 'pillar', side: THREE.DoubleSide });
+        const mat = addMat(PILLAR_V, PILLAR_F, { uT: { value: 0 }, uTime: { value: 0 }, uSeed: { value: 0 }, uColor: { value: col3(0xffffff) }, uCore: { value: col3(0xffffff) } }, { key: 'pillar', side: THREE.DoubleSide });
         const m = new THREE.Mesh(pg, mat);
         m.frustumCulled = false; m.visible = false; m.renderOrder = 13;
         S.add(m); V.pillars.push({ m, t: 0, dur: 0.7, delay: 0, h: 4, r: 0.4 });
@@ -473,6 +564,7 @@
       a.m.position.copy(pos);
       a.m.rotation.set(0, 0, 0);
       a.m.rotateY(yaw);
+      if (opts.pitch) a.m.rotateX(opts.pitch);
       if (opts.tilt) a.m.rotateZ(opts.tilt);
       a.m.scale.setScalar(radius);
       a.t = 0; a.dur = opts.dur || 0.42;
@@ -494,6 +586,19 @@
       r.m.visible = true;
     },
 
+    vfxGroundRing(pos, r0, r1, color, core, dur = 0.36, opts = {}) {
+      const V = this._svx; if (!V || !V.grings) return;
+      const g = V.grings.find(x => !x.m.visible) || V.grings[0];
+      g.m.position.set(pos.x, 0, pos.z);
+      g.t = 0; g.dur = dur; g.r0 = r0; g.r1 = r1;
+      g.m.scale.setScalar(Math.max(0.05, r0));
+      const u = g.m.material.uniforms;
+      u.uT.value = 0;
+      u.uColor.value.setHex(color); u.uCore.value.setHex(core || 0xffffff);
+      u.uThick.value = opts.thick || 0.22; u.uSeed.value = Math.random() * 50;
+      g.m.visible = true;
+    },
+
     vfxShock(pos, r1, h, color, core, opts = {}) {
       const V = this._svx; if (!V) return;
       const s = V.shocks.find(x => !x.m.visible) || V.shocks[0];
@@ -513,7 +618,7 @@
       p.t = -delay; p.dur = 0.75; p.h = h; p.r = r; p.pending = true;
       const u = p.m.material.uniforms;
       u.uColor.value.setHex(color); u.uCore.value.setHex(core || 0xffffff); u.uSeed.value = Math.random() * 40;
-      p.m.scale.set(r, 0.01, r);
+      p.m.scale.set(Math.max(0.05, r), 0.08, Math.max(0.05, r));
     },
 
     // sparks: o = {dir, cone (0..1 = cos half-angle), speed:[a,b], cols:[hex..], life:[a,b], width, drag, grav, jitter}
@@ -708,10 +813,12 @@
     // =========================================================================
     useSkill(slot, isRemoteOrAI, actor) {
       const ent = actor || this.player;
-      if (!this._svx || slot < 2 || !ent || !ent.pos) return orig.useSkill.apply(this, arguments);
+      if (!this._svx || typeof slot !== 'number' || slot < 1 || !ent || !ent.pos) return orig.useSkill.apply(this, arguments);
       const from = ent.pos.clone();
+      const comboIdx = (ent.attackCombo || 0) % 3;
       const local = ent === this.player && !isRemoteOrAI;
       const cdBefore = local && this.player.cooldowns ? (this.player.cooldowns[slot] || 0) : 0;
+      const atkBefore = ent.attackTimer || 0;
       // aim targets (computed the same way the skill does, before it runs)
       let aim = null;
       try {
@@ -719,10 +826,56 @@
         else if (ent.classId === 'arcanist' && slot === 2) aim = this.getClampedAimPos(ent, 10.5, 5.5);
       } catch (e) { aim = null; }
       const r = orig.useSkill.apply(this, arguments);
-      const cast = local ? (cdBefore <= 0 && (this.player.cooldowns[slot] || 0) > 0) : true;
+      const cast = local ? (cdBefore <= 0 && ((this.player.cooldowns[slot] || 0) > 0 || (slot === 1 && (ent.attackTimer || 0) > atkBefore))) : true;
       if (!cast) return r;
-      try { this.playSkillVfx(ent, slot, from, aim, local); } catch (e) { console.warn('[SkillVFX]', e); }
+      try {
+        if (slot === 1) this.playBasicVfx(ent, comboIdx, local);
+        else this.playSkillVfx(ent, slot, from, aim, local);
+      } catch (e) { console.warn('[SkillVFX]', e); }
       return r;
+    },
+
+    playBasicVfx(ent, comboIdx, local) {
+      const C = this.skillColors(ent, 2);
+      const cls = ent.classId;
+      const fwd = _v2.set(Math.sin(ent.yaw), 0, Math.cos(ent.yaw));
+      const isFinisher = comboIdx === 2;
+      if (cls === 'ranger') {
+        const muzzle = _v.set(ent.pos.x + fwd.x * 0.85, (ent.pos.y || 0) + 1.18, ent.pos.z + fwd.z * 0.85);
+        this.vfxShock(muzzle, 0.9, 0.25, C.main, C.core, { axis: fwd.clone(), dur: 0.18, r0: 0.12 });
+        if (isFinisher) {
+          this.vfxArc(_v.set(ent.pos.x, (ent.pos.y || 0) + 1.05, ent.pos.z), ent.yaw, 2.8, C.main, C.core, { arc: 1.9, dur: 0.24, r0: 0.62 });
+          this.vfxFlash(muzzle.clone(), 2.2, C.main, C.core, 0.18);
+          this.vfxSparks(muzzle.clone(), 18, { dir: fwd.clone(), cone: 0.35, cols: [C.main, C.elem, C.core], speed: [8, 17], life: [0.16, 0.35], grav: 4, width: 0.045 });
+          this.vfxLight(ent.pos, 7, C.main, 0.9, 0.28);
+        }
+      } else if (cls === 'arcanist') {
+        const muzzle = _v.set(ent.pos.x + fwd.x * 0.85, (ent.pos.y || 0) + 1.15, ent.pos.z + fwd.z * 0.85);
+        this.vfxFlash(muzzle, isFinisher ? 2.1 : 1.45, C.main, C.core, 0.18);
+        this.vfxSparks(muzzle.clone(), isFinisher ? 16 : 6, { dir: fwd.clone(), cone: 0.25, cols: [C.main, C.elem, C.core], speed: [4, 10], life: [0.18, 0.42], grav: 2, width: 0.04 });
+        if (isFinisher) this.vfxRune(ent.pos, 2.2, C.main, C.core, 0.55);
+      } else if (cls === 'berserker') {
+        const spot = _v.set(ent.pos.x + fwd.x * 1.9, (ent.pos.y || 0) + 0.9, ent.pos.z + fwd.z * 1.9);
+        this.vfxSparks(spot, 14, { dir: fwd.clone(), cone: 0.1, cols: [0xff3b5c, 0xffaa33, 0xffffff], speed: [6, 15], life: [0.2, 0.44], grav: 9, width: 0.05 });
+        this.vfxLight(spot, 7, 0xff5a22, 0.9, 0.24);
+        if (ent.frenzyTimer > 0) {
+          this.vfxShock(_v.set(spot.x, 0, spot.z), 3.8, 1.1, 0xff5522, 0xffd56b, { dur: 0.28 });
+          this.vfxFlash(spot.clone(), 2.8, 0xff5522, 0xffffff, 0.2);
+          if (local) this.cameraKick(spot, 0.65);
+        }
+      } else {
+        // Vanguard Sunsteel combo
+        const spot = _v.set(ent.pos.x + fwd.x * 1.8, (ent.pos.y || 0) + 0.95, ent.pos.z + fwd.z * 1.8);
+        if (isFinisher) {
+          this.vfxFlash(spot.clone(), 3.4, 0xffd56b, 0xffffff, 0.24);
+          this.vfxShock(_v.set(spot.x, 0, spot.z), 4.6, 1.0, 0xffe066, 0xffffff, { dur: 0.34 });
+          this.vfxSparks(spot.clone(), 26, { dir: fwd.clone(), cone: -0.1, cols: [0xffd56b, 0xfff8dc, 0xffffff], speed: [7, 16], life: [0.2, 0.48], grav: 10, width: 0.055 });
+          this.vfxLight(spot, 9, 0xffd56b, 1.25, 0.32);
+          if (local) this.cameraKick(spot, 0.8);
+        } else {
+          this.vfxSparks(spot.clone(), 6, { dir: fwd.clone(), cone: 0.25, cols: [0xffe699, 0xffffff], speed: [5, 11], life: [0.16, 0.32], grav: 8, width: 0.04 });
+        }
+      }
     },
 
     playSkillVfx(ent, slot, from, aim, local) {
@@ -732,24 +885,53 @@
       if (!aim) aim = ent.pos.clone().addScaledVector(fwd, 8);
       if (slot === 5) {
         this.fxGroundSlam(ent.pos, C, 2.1, local, { pillars: 10, fov: 7 });
+        this.vfxRune(ent.pos, 6.2, C.elem, C.core, 1.35);
+        if (this.spawnLightPillar) this.spawnLightPillar(ent.pos, C.main, 1.8, 1.6, 24);
         return;
       }
       if (cls === 'vanguard') {
-        if (slot === 2) { this.fxGroundSlam(ent.pos.clone().addScaledVector(fwd, 2.1), C, 1.1, local, { fov: 5 }); this.vfxArc(_v.set(ent.pos.x, 1.0, ent.pos.z), ent.yaw, 3.4, C.main, C.core, { tilt: 0.9, arc: 2.0 }); }
-        else if (slot === 3) this.fxDashSlash(ent, from, ent.pos.clone(), C, local);
-        else if (slot === 4) this.fxGroundSlam(ent.pos, C, 1.25, local, { pillars: 8, camera: false });
+        if (slot === 2) {
+          this.fxGroundSlam(ent.pos.clone().addScaledVector(fwd, 2.1), C, 1.1, local, { fov: 5 });
+          this.vfxArc(_v.set(ent.pos.x, 1.0, ent.pos.z), ent.yaw, 3.4, C.main, C.core, { pitch: 1.15, tilt: 0.12, arc: 2.2 });
+        } else if (slot === 3) {
+          this.fxDashSlash(ent, from, ent.pos.clone(), C, local);
+          this.vfxShock(_v.set(ent.pos.x, 1.0, ent.pos.z), 2.8, 0.9, C.main, C.core, { axis: fwd.clone(), dur: 0.34, r0: 0.4 });
+        } else if (slot === 4) {
+          this.fxGroundSlam(ent.pos, C, 1.25, local, { pillars: 8, camera: false });
+          if (this.spawnLightPillar) this.spawnLightPillar(ent.pos, 0xf3c86b, 1.4, 1.1, 20);
+        }
       } else if (cls === 'ranger') {
-        if (slot === 2) this.fxChargedBurst(ent, fwd, C, local, { cone: 0.9 });
-        else if (slot === 3) this.fxDashSlash(ent, from, ent.leapEnd ? ent.leapEnd.clone() : ent.pos.clone(), C, local, { evade: true });
-        else if (slot === 4) {
+        if (slot === 2) {
+          this.fxChargedBurst(ent, fwd, C, local, { cone: 0.9 });
+          this.vfxArc(_v.set(ent.pos.x, 1.05, ent.pos.z), ent.yaw, 3.4, C.elem, C.core, { arc: 2.4, dur: 0.26, r0: 0.5 });
+        } else if (slot === 3) {
+          this.fxDashSlash(ent, from, ent.leapEnd ? ent.leapEnd.clone() : ent.pos.clone(), C, local, { evade: true });
+          this.vfxShock(_v.set(from.x, 0, from.z), 2.8, 0.7, C.main, C.core, { dur: 0.28 });
+        } else if (slot === 4) {
           this.fxChargedBurst(ent, new THREE.Vector3(fwd.x * 0.35, 1, fwd.z * 0.35).normalize(), C, local, { target: aim, targetR: 5.2, cone: 0.9 });
-          // the volley's three waves land with pillars of light
-          [0.14, 0.43, 0.72].forEach((d, i) => this.vfxLater(d, () => this.fxGroundSlam(aim, C, 0.75, local && i === 2, { pillars: 3, camera: i === 2 })));
+          // the volley's three waves land with emerald-cyan sky beams and shock impacts
+          [0.14, 0.43, 0.72].forEach((d, i) => this.vfxLater(d, () => {
+            this.fxGroundSlam(aim, C, 0.8, local && i === 2, { pillars: 4, camera: i === 2 });
+            this.vfxFlash(_v.set(aim.x, 0.9, aim.z), 3.6, C.elem, C.core, 0.24);
+          }));
         }
       } else if (cls === 'arcanist') {
-        if (slot === 2) this.fxChargedBurst(ent, fwd, C, local, { target: aim, targetR: 5.0 });
-        else if (slot === 3) this.fxDashSlash(ent, from, ent.pos.clone(), C, local);
-        else if (slot === 4) this.fxGroundSlam(ent.pos, C, 1.6, local, { pillars: 9, fov: 4 });
+        if (slot === 2) {
+          this.fxChargedBurst(ent, fwd, C, local, { target: aim, targetR: 5.0 });
+          this.vfxLater(0.50, () => {
+            this.vfxFlash(_v.set(aim.x, 1.2, aim.z), 4.4, C.main, C.core, 0.28);
+            this.vfxShock(_v.set(aim.x, 0, aim.z), 5.2, 1.9, C.main, C.elem, { dur: 0.42 });
+            this.vfxLight(aim, 12, C.main, 1.7, 0.45);
+            if (this.spawnLightningArc) {
+              this.spawnLightningArc(aim, _v.set(aim.x + 2.8, 1.6, aim.z + 2.2), 0xb266ff, { width: 0.14 });
+              this.spawnLightningArc(aim, _v.set(aim.x - 2.6, 1.8, aim.z - 2.4), 0x38e8ff, { width: 0.14 });
+            }
+          });
+        } else if (slot === 3) {
+          this.fxDashSlash(ent, from, ent.pos.clone(), C, local);
+          if (this.spawnLightningArc) this.spawnLightningArc(from, ent.pos, 0x38e8ff, { width: 0.16, dur: 0.3 });
+          this.vfxFlash(_v.set(ent.pos.x, 1.15, ent.pos.z), 3.2, 0x38e8ff, 0xffffff, 0.24);
+        } else if (slot === 4) this.fxGroundSlam(ent.pos, C, 1.6, local, { pillars: 9, fov: 4 });
       } else if (cls === 'berserker') {
         if (slot === 2) {
           this.fxGroundSlam(ent.pos, C, 1.05, local, { pillars: 4 });
@@ -763,7 +945,11 @@
         } else if (slot === 3) {
           this.fxDashSlash(ent, from, ent.leapEnd ? ent.leapEnd.clone() : ent.pos.clone(), C, local);
           this.vfxLater(0.36, () => this.fxGroundSlam(ent.pos, C, 1.15, local, { fov: 6 }));
-        } else if (slot === 4) this.fxGroundSlam(ent.pos, C, 1.15, local, { pillars: 6, fov: 3 });
+        } else if (slot === 4) {
+          this.fxGroundSlam(ent.pos, C, 1.2, local, { pillars: 6, fov: 3 });
+          this.vfxFlash(_v.set(ent.pos.x, 1.2, ent.pos.z), 4.0, 0xff3b5c, 0xffd56b, 0.28);
+          this.vfxShock(_v.set(ent.pos.x, 0, ent.pos.z), 5.6, 2.1, 0xff5522, 0xffffff, { dur: 0.45 });
+        }
       }
     },
 
@@ -862,13 +1048,22 @@
         if (k >= 1) { r.m.visible = false; return; }
         const u = r.m.material.uniforms; u.uT.value = k; u.uRot.value = r.spin * (r.t * 1.4 + (1 - Math.exp(-r.t * 6)) * 1.2);
       });
+      V.grings.forEach((g) => {
+        if (!g.m.visible) return;
+        g.t += dt; const k = g.t / g.dur;
+        if (k >= 1) { g.m.visible = false; return; }
+        const e = 1 - Math.pow(1 - k, 3);
+        const rr = g.r0 + (g.r1 - g.r0) * e;
+        g.m.scale.setScalar(Math.max(0.05, rr));
+        g.m.material.uniforms.uT.value = k;
+      });
       V.shocks.forEach((s) => {
         if (!s.m.visible) return;
         s.t += dt; const k = s.t / s.dur;
         if (k >= 1) { s.m.visible = false; return; }
         const e = 1 - Math.pow(1 - k, 3);
         const rr = s.r0 + (s.r1 - s.r0) * e;
-        s.m.scale.set(rr, s.h * (1 - 0.6 * k), rr);
+        s.m.scale.set(Math.max(0.05, rr), Math.max(0.08, s.h * (1 - 0.6 * k)), Math.max(0.05, rr));
         const u = s.m.material.uniforms; u.uT.value = k; u.uTime.value = T;
       });
       V.pillars.forEach((p) => {
@@ -879,7 +1074,7 @@
         const k = p.t / p.dur;
         if (k >= 1) { p.m.visible = false; return; }
         const rise = 1 - Math.pow(1 - Math.min(1, k * 3.2), 3);
-        p.m.scale.set(p.r * (1 + 0.5 * k), p.h * rise, p.r * (1 + 0.5 * k));
+        p.m.scale.set(Math.max(0.05, p.r * (1 + 0.5 * k)), Math.max(0.08, p.h * rise), Math.max(0.05, p.r * (1 + 0.5 * k)));
         const u = p.m.material.uniforms; u.uT.value = k; u.uTime.value = T;
       });
       V.ribbons.forEach((R) => {
@@ -914,6 +1109,17 @@
         const flicker = 0.9 + 0.1 * Math.sin(L.t * 70 + i);
         P.set(L.x, L.y, L.z, L.r);
         Cc.copy(L.col).multiplyScalar(L.peak * env * flicker);
+      }
+      // Warlord Frenzy flame aura embers
+      if (this.player && this.player.frenzyTimer > 0 && !this._ultraLow) {
+        this._frenzyEmb = (this._frenzyEmb || 0) - dt;
+        if (this._frenzyEmb <= 0) {
+          this._frenzyEmb = 0.14;
+          const p = this.player.pos;
+          this.vfxSparks(_v.set(p.x, 0.55 + (p.y || 0), p.z), 3, {
+            cols: [0xff3b5c, 0xffaa33, 0xffffff], speed: [1.5, 3.8], life: [0.35, 0.65], grav: -3.2, width: 0.045, jitter: 0.55
+          });
+        }
       }
       // enemy rim flashes (0.1 s)
       for (let i = V.rims.length - 1; i >= 0; i--) {
