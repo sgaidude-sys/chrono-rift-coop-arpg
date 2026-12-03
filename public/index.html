@@ -2172,22 +2172,21 @@
 
       preloadSamples() {
         const b = this.base;
-        const v = '?v=3';
         const files = {
-          ui_select: b + 'ui_select.mp3' + v,
-          ui_open: b + 'ui_open.mp3' + v,
-          ui_close: b + 'ui_close.mp3' + v,
-          sfx_swipe: b + 'sfx_swipe.mp3' + v,
-          sfx_fire: b + 'sfx/fire_burst.mp3' + v,
-          sfx_impact: b + 'sfx/heavy_impact.mp3' + v
+          ui_select: b + 'ui_select.mp3',
+          ui_open: b + 'ui_open.mp3',
+          ui_close: b + 'ui_close.mp3',
+          sfx_swipe: b + 'sfx_swipe.mp3',
+          sfx_fire: b + 'sfx/fire_burst.mp3',
+          sfx_impact: b + 'sfx/heavy_impact.mp3'
         };
         ['grass', 'stone', 'metal', 'gravel'].forEach(s => {
-          files[`step_${s}_1`] = `${b}step/${s}_1.mp3${v}`;
-          files[`step_${s}_2`] = `${b}step/${s}_2.mp3${v}`;
+          files[`step_${s}_1`] = `${b}step/${s}_1.mp3`;
+          files[`step_${s}_2`] = `${b}step/${s}_2.mp3`;
         });
         ['fire_sizzle', 'fire_impact', 'fire_whoosh', 'ice_freeze', 'mecha_impact', 'rock_crumble', 'summon',
           'blink', 'arcane_orb', 'xeno_death', 'chime', 'goo_death', 'ult_swell'].forEach(k => {
-          files[k] = `${b}sfx/${k}.mp3${v}`;
+          files[k] = `${b}sfx/${k}.mp3`;
         });
         Object.entries(files).forEach(([key, url]) => this.loadBuffer(key, url));
       }
@@ -11136,7 +11135,7 @@
   <script src="assets/js/mmo_party.js?v=4"></script>
   <script src="assets/js/mmo_envmodels.js?v=10"></script>
   <script src="assets/js/mmo_bossmodels.js?v=3"></script>
-  <script src="assets/js/mmo_sfx.js?v=3"></script>
+  <script src="assets/js/mmo_sfx.js?v=2"></script>
   <script src="assets/js/mmo_roles.js?v=2"></script>
   <script src="assets/js/mmo_hunt.js?v=3"></script>
   <script src="assets/js/mmo_cc.js?v=3"></script>
@@ -11145,7 +11144,7 @@
   <script src="assets/js/mmo_moves.js?v=6"></script>
   <script src="assets/js/mmo_kits.js?v=2"></script>
   <script src="assets/js/mmo_overdrive.js?v=7"></script>
-  <script src="assets/js/mmo_superspells.js?v=7"></script>
+  <script src="assets/js/mmo_superspells.js?v=6"></script>
   <script src="assets/js/mmo_phonebatch.js?v=1"></script>
   <script src="assets/js/mmo_feel.js?v=2"></script>
   <script src="assets/js/mmo_mobilehud.js?v=6"></script>
