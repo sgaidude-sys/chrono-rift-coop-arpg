@@ -1,9 +1,11 @@
 /* =============================================================================
  * Chrono-Rift — Talent Constellations
  *
- *  Data:   3 branches (Parry Mastery / Elemental Arts / Agility & Stamina), each a
- *          small constellation of passive stat nodes and 2 KEYSTONES that change
- *          how combat plays. 1 talent point per hero level (cap 50; 43 ranks total).
+ *  Data:   per class, two constellations of its own plus the shared Agility & Stamina
+ *          (Vanguard: Parry Mastery + Warden, Arcanist: Elemental Arts + Chronomancy,
+ *          Berserker: Bloodlust + Earthshaker, Ranger: Marksman + Shadowcraft). Each holds
+ *          passive stat nodes and 2 KEYSTONES that change how combat plays, of which a hero
+ *          takes one. 1 talent point per hero level (cap 50) against 66 ranks: builds differ.
  *  State:  unlocked node ranks live per class in `player.talents` ({ nodeId: rank }),
  *          persisted to localStorage, mirrored into mmoState, best-effort synced to
  *          Supabase (`arpg_heroes.talents` jsonb, see README) and announced to co-op
@@ -18,87 +20,128 @@
   'use strict';
   const isTouch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
 
-  // ---------------------------------------------------------------------------
-  // Painted Stylized Anime Fantasy WebP medallions for Constellations
-  // ---------------------------------------------------------------------------
+  // painted medallions for the nodes
   const TAL_ASSET = (typeof ASSET_ROOT !== 'undefined' ? ASSET_ROOT : 'assets/') + 'icons/';
   const sig = (file) => `<img class="tal-img" src="${TAL_ASSET}${file}" alt=""/>`;
-  const SIGIL = {
-    // Parry Mastery
-    guard: 'crest_vanguard.webp',
-    g_steady: 'gear_shield.webp',
-    g_timing: 'skill_parry.webp',
-    g_posture: 'gear_hammer.webp',
-    g_bulwark: 'skill_vanguard_2.webp',
-    g_exec: 'gear_sword.webp',
-    gk_wave: 'skill_vanguard_4.webp',
-    gk_counter: 'skill_vanguard_1.webp',
-    // Elemental Arts
-    arts: 'crest_arcanist.webp',
-    e_focus: 'gear_tome.webp',
-    e_edge: 'skill_berserker_1.webp',
-    e_attune: 'ui_sigil.webp',
-    e_mastery: 'skill_arcanist_1.webp',
-    e_swift: 'skill_arcanist_2.webp',
-    ek_chain: 'skill_arcanist_3.webp',
-    ek_reso: 'skill_ult.webp',
-    // Agility & Stamina
-    agile: 'crest_ranger.webp',
-    a_wind: 'gear_feet.webp',
-    a_light: 'gear_dagger.webp',
-    a_fleet: 'skill_ranger_2.webp',
-    a_ghost: 'skill_dodge.webp',
-    a_moment: 'skill_ranger_3.webp',
-    ak_mirage: 'skill_ranger_4.webp',
-    ak_evade: 'ui_portal.webp'
-  };
 
   // ---------------------------------------------------------------------------
-  // Tree configuration (positions are % inside each branch field; y=100 bottom)
+  // Trees: every class has two constellations of its own plus the shared Agility & Stamina.
+  // Each constellation: a root, two paths of two nodes, and two keystones at the top of which a hero
+  // takes ONE. A constellation holds 22 ranks, a class 66, and a hero earns 50 points (1 per level),
+  // so a level 50 hero masters two constellations and dips into the third: builds differ.
+  // Layout (% inside the branch field, y = 100 bottom): root 50/88, paths 24/66 + 18/42 and 76/66 + 82/42,
+  // keystones 32/14 and 68/14.
   // ---------------------------------------------------------------------------
+  const KS_NEED = 10;   // points in a constellation before its keystone opens
+  const ms = (v, r) => `${Math.round(1000 * v * r)} ms`;
+  // one branch from a compact spec: [root, left1, right1, left2, right2, ksLeft, ksRight]
+  function branch(id, name, blurb, color, glow, crest, specs) {
+    const P = [[50, 88], [24, 66], [76, 66], [18, 42], [82, 42], [32, 14], [68, 14]];
+    const REQ = [null, 0, 0, 1, 2, 3, 4];
+    const nodes = specs.map((s, i) => {
+      const n = Object.assign({}, s, { x: P[i][0], y: P[i][1], icon: sig(s.icon) });
+      if (REQ[i] !== null) n.req = [specs[REQ[i]].id];
+      if (i >= 5) { n.ks = true; n.max = 1; n.need = KS_NEED; }
+      return n;
+    });
+    return { id, name, blurb, color, glow, icon: sig(crest), nodes };
+  }
   const BRANCHES = [
-    {
-      id: 'guard', name: 'Parry Mastery', icon: sig(SIGIL.guard), color: '#ffd56b', glow: 'rgba(255,213,107,0.55)',
-      blurb: 'Hold the line. Turn every blow back on its owner.',
-      nodes: [
-        { id: 'g_steady', name: 'Steady Guard', icon: sig(SIGIL.g_steady), max: 3, x: 50, y: 88, mods: { blockCost: 0.12 }, desc: (r) => `Blocking costs <b>${pct(0.12 * r)}</b> less stamina.` },
-        { id: 'g_timing', name: 'Keen Timing', icon: sig(SIGIL.g_timing), max: 2, x: 24, y: 66, req: ['g_steady'], mods: { parryWindow: 0.03 }, desc: (r) => `Perfect Parry window <b>+${(30 * r)} ms</b> (base 180 ms).` },
-        { id: 'g_posture', name: 'Iron Posture', icon: sig(SIGIL.g_posture), max: 3, x: 76, y: 66, req: ['g_steady'], mods: { postureDmg: 0.15 }, desc: (r) => `Hits, blocks and parries deal <b>${pct(0.15 * r)}</b> more posture damage.` },
-        { id: 'g_bulwark', name: 'Bulwark', icon: sig(SIGIL.g_bulwark), max: 2, x: 18, y: 42, req: ['g_timing'], mods: { blockDmg: 0.2 }, desc: (r) => `Damage taken while blocking <b>−${pct(0.2 * r)}</b>.` },
-        { id: 'g_exec', name: 'Executioner', icon: sig(SIGIL.g_exec), max: 2, x: 82, y: 42, req: ['g_posture'], mods: { riposte: 0.25 }, desc: (r) => `Critical Riposte damage <b>+${pct(0.25 * r)}</b>.` },
-        { id: 'gk_wave', name: 'Retribution Wave', icon: sig(SIGIL.gk_wave), max: 1, ks: true, x: 32, y: 14, req: ['g_bulwark'], need: 5, desc: () => `<b>Keystone.</b> A Perfect Parry unleashes an <b>elemental shockwave</b> (5.5 m, 150% weapon damage, heavy).` },
-        { id: 'gk_counter', name: 'Counter Stance', icon: sig(SIGIL.gk_counter), max: 1, ks: true, x: 68, y: 14, req: ['g_exec'], need: 5, desc: () => `<b>Keystone.</b> A Perfect Parry <b>resets your Heavy Skill</b> and empowers it: +30% damage for 3 s.` }
-      ]
-    },
-    {
-      id: 'arts', name: 'Elemental Arts', icon: sig(SIGIL.arts), color: '#7fe3ff', glow: 'rgba(127,227,255,0.55)',
-      blurb: 'Bend the elements. Every skill a storm.',
-      nodes: [
-        { id: 'e_focus', name: 'Sharpened Focus', icon: sig(SIGIL.e_focus), max: 3, x: 50, y: 88, mods: { critRate: 0.03 }, desc: (r) => `Crit rate <b>+${pct(0.03 * r)}</b>.` },
-        { id: 'e_edge', name: 'Ruinous Edge', icon: sig(SIGIL.e_edge), max: 3, x: 24, y: 66, req: ['e_focus'], mods: { critDmg: 0.15 }, desc: (r) => `Crit damage <b>+${pct(0.15 * r)}</b> (base 165%).` },
-        { id: 'e_attune', name: 'Attunement', icon: sig(SIGIL.e_attune), max: 3, x: 76, y: 66, req: ['e_focus'], mods: { skillDmg: 0.08 }, desc: (r) => `Skill damage <b>+${pct(0.08 * r)}</b>.` },
-        { id: 'e_mastery', name: 'Weapon Mastery', icon: sig(SIGIL.e_mastery), max: 2, x: 18, y: 42, req: ['e_edge'], mods: { basicDmg: 0.07 }, desc: (r) => `Basic attack damage <b>+${pct(0.07 * r)}</b>.` },
-        { id: 'e_swift', name: 'Swift Incantation', icon: sig(SIGIL.e_swift), max: 3, x: 82, y: 42, req: ['e_attune'], mods: { cdr: 0.05 }, desc: (r) => `Skill cooldowns <b>−${pct(0.05 * r)}</b>.` },
-        { id: 'ek_chain', name: 'Chain Arcana', icon: sig(SIGIL.ek_chain), max: 1, ks: true, x: 32, y: 14, req: ['e_mastery'], need: 5, desc: () => `<b>Keystone.</b> Critical skill hits <b>arc lightning</b> to 2 nearby enemies for 35% of the damage.` },
-        { id: 'ek_reso', name: 'Elemental Resonance', icon: sig(SIGIL.ek_reso), max: 1, ks: true, x: 68, y: 14, req: ['e_swift'], need: 5, desc: () => `<b>Keystone.</b> Every <b>3rd skill</b> cast releases an elemental nova (6 m, 120% weapon damage).` }
-      ]
-    },
-    {
-      id: 'agile', name: 'Agility & Stamina', icon: sig(SIGIL.agile), color: '#6dffb0', glow: 'rgba(109,255,176,0.5)',
-      blurb: 'Never be where the blade lands.',
-      nodes: [
-        { id: 'a_wind', name: 'Second Wind', icon: sig(SIGIL.a_wind), max: 3, x: 50, y: 88, mods: { stamRegen: 0.15 }, desc: (r) => `Stamina regeneration <b>+${pct(0.15 * r)}</b>.` },
-        { id: 'a_light', name: 'Light Feet', icon: sig(SIGIL.a_light), max: 2, x: 24, y: 66, req: ['a_wind'], mods: { rollCost: 0.15 }, desc: (r) => `Dodge rolls cost <b>${pct(0.15 * r)}</b> less stamina.` },
-        { id: 'a_fleet', name: 'Fleet', icon: sig(SIGIL.a_fleet), max: 2, x: 76, y: 66, req: ['a_wind'], mods: { moveSpeed: 0.04 }, desc: (r) => `Movement speed <b>+${pct(0.04 * r)}</b>.` },
-        { id: 'a_ghost', name: 'Ghost Step', icon: sig(SIGIL.a_ghost), max: 2, x: 18, y: 42, req: ['a_light'], mods: { iframes: 0.04 }, desc: (r) => `Dodge invulnerability <b>+${40 * r} ms</b> (base 250 ms).` },
-        { id: 'a_moment', name: 'Momentum', icon: sig(SIGIL.a_moment), max: 2, x: 82, y: 42, req: ['a_fleet'], mods: { momentum: 0.12 }, desc: (r) => `For 1.5 s after a dodge, your attacks deal <b>+${pct(0.12 * r)}</b> damage.` },
-        { id: 'ak_mirage', name: 'Mirage Step', icon: sig(SIGIL.ak_mirage), max: 1, ks: true, x: 32, y: 14, req: ['a_ghost'], need: 5, desc: () => `<b>Keystone.</b> Dodging leaves a <b>mirage clone</b> that detonates after 0.6 s (3.5 m, 120% weapon damage).` },
-        { id: 'ak_evade', name: 'Perfect Evasion', icon: sig(SIGIL.ak_evade), max: 1, ks: true, x: 68, y: 14, req: ['a_moment'], need: 5, desc: () => `<b>Keystone.</b> Dodging <i>through</i> an attack refunds <b>20 stamina</b>; your next hit within 3 s is a guaranteed crit with +30% damage.` }
-      ]
-    }
+    // ---- shared by every class --------------------------------------------------------------
+    branch('agile', 'Agility & Stamina', 'Never be where the blade lands.', '#6dffb0', 'rgba(109,255,176,0.5)', 'crest_ranger.webp', [
+      { id: 'a_wind', name: 'Second Wind', icon: 'gear_feet.webp', max: 5, mods: { stamRegen: 0.08 }, desc: (r) => `Stamina regeneration <b>+${pct(0.08 * r)}</b>.` },
+      { id: 'a_light', name: 'Light Feet', icon: 'gear_dagger.webp', max: 4, mods: { rollCost: 0.08 }, desc: (r) => `Dodge rolls cost <b>${pct(0.08 * r)}</b> less stamina.` },
+      { id: 'a_fleet', name: 'Fleet', icon: 'skill_ranger_2.webp', max: 4, mods: { moveSpeed: 0.02 }, desc: (r) => `Movement speed <b>+${pct(0.02 * r)}</b>.` },
+      { id: 'a_ghost', name: 'Ghost Step', icon: 'skill_dodge.webp', max: 4, mods: { iframes: 0.02 }, desc: (r) => `Dodge invulnerability <b>+${ms(0.02, r)}</b> (base 250 ms).` },
+      { id: 'a_moment', name: 'Momentum', icon: 'skill_ranger_3.webp', max: 4, mods: { momentum: 0.06 }, desc: (r) => `For 1.5 s after a dodge, your attacks deal <b>+${pct(0.06 * r)}</b> damage.` },
+      { id: 'ak_mirage', name: 'Mirage Step', icon: 'skill_ranger_4.webp', desc: () => `Dodging leaves a <b>mirage clone</b> that detonates after 0.6 s (3.5 m, 120% weapon damage).` },
+      { id: 'ak_evade', name: 'Perfect Evasion', icon: 'ui_portal.webp', desc: () => `Dodging <i>through</i> an attack refunds <b>20 stamina</b>; your next hit within 3 s is a guaranteed crit with +30% damage.` }
+    ]),
+    // ---- Vanguard ---------------------------------------------------------------------------
+    branch('guard', 'Parry Mastery', 'Hold the line. Turn every blow back on its owner.', '#ffd56b', 'rgba(255,213,107,0.55)', 'crest_vanguard.webp', [
+      { id: 'g_steady', name: 'Steady Guard', icon: 'gear_shield.webp', max: 5, mods: { blockCost: 0.06 }, desc: (r) => `Blocking costs <b>${pct(0.06 * r)}</b> less stamina.` },
+      { id: 'g_timing', name: 'Keen Timing', icon: 'skill_parry.webp', max: 4, mods: { parryWindow: 0.015 }, desc: (r) => `Perfect Parry window <b>+${ms(0.015, r)}</b> (base 180 ms).` },
+      { id: 'g_posture', name: 'Iron Posture', icon: 'gear_hammer.webp', max: 4, mods: { postureDmg: 0.1 }, desc: (r) => `Hits, blocks and parries deal <b>${pct(0.1 * r)}</b> more posture damage.` },
+      { id: 'g_bulwark', name: 'Bulwark', icon: 'skill_vanguard_2.webp', max: 4, mods: { blockDmg: 0.1 }, desc: (r) => `Damage taken while blocking <b>−${pct(0.1 * r)}</b>.` },
+      { id: 'g_exec', name: 'Executioner', icon: 'gear_sword.webp', max: 4, mods: { riposte: 0.12 }, desc: (r) => `Critical Riposte damage <b>+${pct(0.12 * r)}</b>.` },
+      { id: 'gk_wave', name: 'Retribution Wave', icon: 'skill_vanguard_4.webp', desc: () => `A Perfect Parry unleashes an <b>elemental shockwave</b> (5.5 m, 150% weapon damage, heavy).` },
+      { id: 'gk_counter', name: 'Counter Stance', icon: 'skill_vanguard_1.webp', desc: () => `A Perfect Parry <b>resets Seismic Slam</b> and empowers it: +30% damage for 3 s.` }
+    ]),
+    branch('warden', 'Warden', 'A wall for the party. The last one standing.', '#ffb35c', 'rgba(255,179,92,0.5)', 'skill_vanguard_3.webp', [
+      { id: 'w_hold', name: 'Stalwart', icon: 'gear_chest.webp', max: 5, mods: { dmgTaken: 0.02 }, desc: (r) => `All damage taken <b>−${pct(0.02 * r)}</b>.` },
+      { id: 'w_quake', name: 'Faultline', icon: 'skill_vanguard_2.webp', max: 4, mods: { slot2Dmg: 0.08 }, desc: (r) => `Seismic Slam damage <b>+${pct(0.08 * r)}</b>.` },
+      { id: 'w_rush', name: 'Juggernaut', icon: 'skill_vanguard_3.webp', max: 4, mods: { slot3Dmg: 0.08 }, desc: (r) => `Aegis Rush damage <b>+${pct(0.08 * r)}</b>.` },
+      { id: 'w_banner', name: 'Rallying Standard', icon: 'skill_vanguard_4.webp', max: 4, mods: { ultCdr: 0.06 }, desc: (r) => `Phalanx Banner cooldown <b>−${pct(0.06 * r)}</b>.` },
+      { id: 'w_giant', name: 'Giantsbane', icon: 'gear_spear.webp', max: 4, mods: { bossDmg: 0.05 }, desc: (r) => `Damage to elites and bosses <b>+${pct(0.05 * r)}</b>.` },
+      { id: 'wk_unbreak', name: 'Unbreakable', icon: 'crest_vanguard.webp', desc: () => `A killing blow leaves you at <b>1 HP</b> and <b>invulnerable for 2 s</b> instead. Once every 60 s.` },
+      { id: 'wk_slam', name: 'Iron Resolve', icon: 'gear_shield.webp', desc: () => `Seismic Slam <b>heals you 6% max HP</b> for each enemy it hits (up to 5).` }
+    ]),
+    // ---- Arcanist ---------------------------------------------------------------------------
+    branch('arts', 'Elemental Arts', 'Bend the elements. Every skill a storm.', '#7fe3ff', 'rgba(127,227,255,0.55)', 'crest_arcanist.webp', [
+      { id: 'e_focus', name: 'Sharpened Focus', icon: 'gear_tome.webp', max: 5, mods: { critRate: 0.02 }, desc: (r) => `Crit rate <b>+${pct(0.02 * r)}</b>.` },
+      { id: 'e_edge', name: 'Ruinous Edge', icon: 'skill_berserker_1.webp', max: 4, mods: { critDmg: 0.1 }, desc: (r) => `Crit damage <b>+${pct(0.1 * r)}</b> (base 165%).` },
+      { id: 'e_attune', name: 'Attunement', icon: 'ui_sigil.webp', max: 4, mods: { skillDmg: 0.06 }, desc: (r) => `Skill damage <b>+${pct(0.06 * r)}</b>.` },
+      { id: 'e_mastery', name: 'Weapon Mastery', icon: 'skill_arcanist_1.webp', max: 4, mods: { basicDmg: 0.04 }, desc: (r) => `Basic attack damage <b>+${pct(0.04 * r)}</b>.` },
+      { id: 'e_swift', name: 'Swift Incantation', icon: 'skill_arcanist_2.webp', max: 4, mods: { cdr: 0.04 }, desc: (r) => `Skill cooldowns <b>−${pct(0.04 * r)}</b>.` },
+      { id: 'ek_chain', name: 'Chain Arcana', icon: 'skill_arcanist_3.webp', desc: () => `Critical skill hits <b>arc lightning</b> to 2 nearby enemies for 35% of the damage.` },
+      { id: 'ek_reso', name: 'Elemental Resonance', icon: 'skill_ult.webp', desc: () => `Every <b>3rd skill</b> cast releases an elemental nova (6 m, 120% weapon damage).` }
+    ]),
+    branch('chrono', 'Chronomancy', 'Mend the hours. Stop the clock.', '#b8a4ff', 'rgba(184,164,255,0.5)', 'skill_arcanist_4.webp', [
+      { id: 'c_vortex', name: 'Event Horizon', icon: 'skill_arcanist_2.webp', max: 5, mods: { slot2Dmg: 0.08 }, desc: (r) => `Anima Vortex damage <b>+${pct(0.08 * r)}</b>.` },
+      { id: 'c_mend', name: 'Mending Hours', icon: 'ui_shard.webp', max: 4, mods: { healPower: 0.1 }, desc: (r) => `Your Time Sanctuary and Lifebloom heal <b>${pct(0.1 * r)}</b> more.` },
+      { id: 'c_blink', name: 'Riftstep', icon: 'skill_arcanist_3.webp', max: 4, mods: { slot3Dmg: 0.08 }, desc: (r) => `Chrono Blink damage <b>+${pct(0.08 * r)}</b>.` },
+      { id: 'c_freeze', name: 'Stopped Clock', icon: 'skill_arcanist_4.webp', max: 4, mods: { ultCdr: 0.06 }, desc: (r) => `Time Freeze cooldown <b>−${pct(0.06 * r)}</b>.` },
+      { id: 'c_shatter', name: 'Shatterpoint', icon: 'gear_scythe.webp', max: 4, mods: { vsCC: 0.06 }, desc: (r) => `Damage to stunned, slowed or frozen enemies <b>+${pct(0.06 * r)}</b>.` },
+      { id: 'ck_rewind', name: 'Rewind', icon: 'ui_portal.webp', desc: () => `When a hit drops you below 25% HP, time rewinds: <b>heal 35% max HP</b>. Once every 60 s.` },
+      { id: 'ck_haste', name: 'Haste Field', icon: 'skill_ult.webp', desc: () => `Casting Time Freeze <b>resets Anima Vortex and Chrono Blink</b>.` }
+    ]),
+    // ---- Berserker --------------------------------------------------------------------------
+    branch('blood', 'Bloodlust', 'Bleed them dry. Fight harder the closer you are to death.', '#ff5a5a', 'rgba(255,90,90,0.5)', 'crest_berserker.webp', [
+      { id: 'b_thirst', name: 'Bloodthirst', icon: 'skill_berserker_4.webp', max: 5, mods: { lifesteal: 0.006 }, desc: (r) => `Heal for <b>${(0.6 * r).toFixed(1)}%</b> of the damage you deal.` },
+      { id: 'b_rage', name: 'Berserk', icon: 'skill_berserker_1.webp', max: 4, mods: { lowHpDmg: 0.05 }, desc: (r) => `Below 50% HP, you deal <b>+${pct(0.05 * r)}</b> damage.` },
+      { id: 'b_cleave', name: 'Cleaver', icon: 'gear_axe.webp', max: 4, mods: { basicDmg: 0.05 }, desc: (r) => `Basic attack damage <b>+${pct(0.05 * r)}</b>.` },
+      { id: 'b_edge', name: 'Savage Edge', icon: 'gear_sword.webp', max: 4, mods: { critDmg: 0.1 }, desc: (r) => `Crit damage <b>+${pct(0.1 * r)}</b> (base 165%).` },
+      { id: 'b_frenzy', name: 'Endless Frenzy', icon: 'skill_berserker_4.webp', max: 4, mods: { ultCdr: 0.06 }, desc: (r) => `Warlord Frenzy cooldown <b>−${pct(0.06 * r)}</b>.` },
+      { id: 'bk_undying', name: 'Undying Rage', icon: 'ui_skull.webp', desc: () => `A killing blow instead <b>heals you to 30% HP</b> and you deal +30% damage for 3 s. Once every 60 s.` },
+      { id: 'bk_bath', name: 'Bloodbath', icon: 'skill_berserker_2.webp', desc: () => `Killing an enemy <b>heals 4% max HP</b> and <b>resets Blood Whirlwind</b> (at most every 3 s).` }
+    ]),
+    branch('quake', 'Earthshaker', 'Every landing a crater. Every swing an earthquake.', '#ffa04a', 'rgba(255,160,74,0.5)', 'skill_berserker_3.webp', [
+      { id: 'q_whirl', name: 'Firestorm', icon: 'skill_berserker_2.webp', max: 5, mods: { slot2Dmg: 0.08 }, desc: (r) => `Blood Whirlwind damage <b>+${pct(0.08 * r)}</b>.` },
+      { id: 'q_leap', name: 'Meteor Fist', icon: 'skill_berserker_3.webp', max: 4, mods: { slot3Dmg: 0.08 }, desc: (r) => `Crusher Leap damage <b>+${pct(0.08 * r)}</b>.` },
+      { id: 'q_break', name: 'Bonebreaker', icon: 'gear_hammer.webp', max: 4, mods: { postureDmg: 0.1 }, desc: (r) => `Hits deal <b>${pct(0.1 * r)}</b> more posture damage.` },
+      { id: 'q_pound', name: 'Ground and Pound', icon: 'gear_axe.webp', max: 4, mods: { vsCC: 0.06 }, desc: (r) => `Damage to stunned, slowed or frozen enemies <b>+${pct(0.06 * r)}</b>.` },
+      { id: 'q_titan', name: 'Titan Slayer', icon: 'ui_skull.webp', max: 4, mods: { bossDmg: 0.05 }, desc: (r) => `Damage to elites and bosses <b>+${pct(0.05 * r)}</b>.` },
+      { id: 'qk_after', name: 'Aftershock', icon: 'skill_berserker_3.webp', desc: () => `Crusher Leap's landing <b>erupts again</b> a moment later (6 m, 100% weapon damage).` },
+      { id: 'qk_tremor', name: 'Tremor', icon: 'gear_hammer.webp', desc: () => `Every <b>5th basic swing</b> quakes the ground around you (4.5 m, 90% weapon damage).` }
+    ]),
+    // ---- Ranger -----------------------------------------------------------------------------
+    branch('marks', 'Marksman', 'One arrow, one ending. From as far as you can see.', '#8dff7a', 'rgba(141,255,122,0.5)', 'crest_ranger.webp', [
+      { id: 'm_eye', name: 'Hawk Eye', icon: 'gear_bow.webp', max: 5, mods: { critRate: 0.02 }, desc: (r) => `Crit rate <b>+${pct(0.02 * r)}</b>.` },
+      { id: 'm_aim', name: 'Lethal Aim', icon: 'skill_ranger_1.webp', max: 4, mods: { critDmg: 0.1 }, desc: (r) => `Crit damage <b>+${pct(0.1 * r)}</b> (base 165%).` },
+      { id: 'm_long', name: 'Long Shot', icon: 'gear_bow.webp', max: 4, mods: { longShot: 0.05 }, desc: (r) => `Damage to enemies 9 m or more away <b>+${pct(0.05 * r)}</b>.` },
+      { id: 'm_quarry', name: "Hunter's Quarry", icon: 'skill_ranger_2.webp', max: 4, mods: { markDmg: 0.07 }, desc: (r) => `Damage to enemies under Hunter's Mark <b>+${pct(0.07 * r)}</b>.` },
+      { id: 'm_star', name: 'Falling Stars', icon: 'skill_ranger_4.webp', max: 4, mods: { ultCdr: 0.06 }, desc: (r) => `Starfall Rain cooldown <b>−${pct(0.06 * r)}</b>.` },
+      { id: 'mk_dead', name: 'Deadeye', icon: 'ui_crown.webp', desc: () => `Hits on enemies above 90% HP are <b>always critical</b> and deal +30% damage.` },
+      { id: 'mk_focus', name: "Hunter's Focus", icon: 'skill_ranger_2.webp', desc: () => `Every hit on a marked enemy cuts <b>Fan of Blades' cooldown by 0.5 s</b>.` }
+    ]),
+    branch('shadow', 'Shadowcraft', 'Strike from the dark. Gone before they turn.', '#5fe0d0', 'rgba(95,224,208,0.5)', 'skill_ranger_3.webp', [
+      { id: 's_fan', name: 'Whirling Steel', icon: 'skill_ranger_2.webp', max: 5, mods: { slot2Dmg: 0.08 }, desc: (r) => `Fan of Blades damage <b>+${pct(0.08 * r)}</b>.` },
+      { id: 's_vault', name: 'Shadow Bloom', icon: 'skill_ranger_3.webp', max: 4, mods: { slot3Dmg: 0.08 }, desc: (r) => `Shadow Vault damage <b>+${pct(0.08 * r)}</b>.` },
+      { id: 's_veil', name: 'Veil', icon: 'gear_head.webp', max: 4, mods: { dmgTaken: 0.02 }, desc: (r) => `All damage taken <b>−${pct(0.02 * r)}</b>.` },
+      { id: 's_cripple', name: 'Cripple', icon: 'gear_dagger.webp', max: 4, mods: { vsCC: 0.06 }, desc: (r) => `Damage to stunned, slowed or frozen enemies <b>+${pct(0.06 * r)}</b>.` },
+      { id: 's_quick', name: 'Quickdraw', icon: 'skill_ranger_1.webp', max: 4, mods: { cdr: 0.04 }, desc: (r) => `Skill cooldowns <b>−${pct(0.04 * r)}</b>.` },
+      { id: 'sk_vanish', name: 'Vanishing Act', icon: 'skill_dodge.webp', desc: () => `After Shadow Vault, your next hit within 3 s is a <b>guaranteed crit</b> with +30% damage.` },
+      { id: 'sk_trick', name: 'Smoke and Mirrors', icon: 'ui_portal.webp', desc: () => `A kill within 3 s of Shadow Vault <b>resets its cooldown</b>.` }
+    ])
   ];
+  // which constellations each class sees, left to right
+  const TREES = { vanguard: ['guard', 'warden', 'agile'], arcanist: ['arts', 'chrono', 'agile'], berserker: ['blood', 'quake', 'agile'], ranger: ['marks', 'shadow', 'agile'] };
+  const BRANCH = {};
+  BRANCHES.forEach(b => { BRANCH[b.id] = b; });
+  const treeOf = (cls) => (TREES[cls] || TREES.vanguard).map(id => BRANCH[id]);
   const NODE = {};
   BRANCHES.forEach(b => b.nodes.forEach(n => { n.branch = b.id; NODE[n.id] = n; }));
+  const ksPartner = (n) => n.ks ? BRANCH[n.branch].nodes.find(x => x.ks && x.id !== n.id) : null;
   function pct(v) { return Math.round(v * 100) + '%'; }
 
   // ---------------------------------------------------------------------------
@@ -256,7 +299,7 @@
     applyDamageToMonster: GP.applyDamageToMonster, getWeaponStats: GP.getWeaponStats, useSkill: GP.useSkill,
     getMoveSpeedMult: GP.getMoveSpeedMult, perfectParry: GP.perfectParry, bossHit: GP.bossHit,
     buildPlayerStatePayload: GP.buildPlayerStatePayload, saveHeroToSupabase: GP.saveHeroToSupabase,
-    loadOrInitHeroFromSupabase: GP.loadOrInitHeroFromSupabase
+    loadOrInitHeroFromSupabase: GP.loadOrInitHeroFromSupabase, damagePlayer: GP.damagePlayer
   };
 
   Object.assign(GP, {
@@ -284,9 +327,23 @@
       if (!this._talentStore) this.loadTalentStore();
       const cls = this.player.classId || 'vanguard';
       if (!this._talentStore[cls] || typeof this._talentStore[cls] !== 'object') this._talentStore[cls] = {};
-      // drop unknown ids (renamed nodes) so they can't hold points
-      Object.keys(this._talentStore[cls]).forEach((k) => { if (!NODE[k]) delete this._talentStore[cls][k]; });
-      this.player.talents = this._talentStore[cls];
+      // keep only this class's constellations (saves from the old shared tree, renamed nodes), clamp ranks
+      // to the node's max and keep one keystone per constellation; the points come back to spend
+      const T = this._talentStore[cls], own = {};
+      treeOf(cls).forEach(b => b.nodes.forEach(n => { own[n.id] = n; }));
+      let refunded = 0;
+      Object.keys(T).forEach((k) => {
+        const n = own[k], r = +T[k] || 0;
+        if (!n || r <= 0) { refunded += Math.max(0, r); delete T[k]; return; }
+        if (r > n.max) { refunded += r - n.max; T[k] = n.max; }
+        const mate = ksPartner(n);
+        if (mate && T[mate.id]) { refunded += r; delete T[k]; }
+      });
+      this.player.talents = T;
+      if (refunded > 0) {
+        this.saveTalentStore(false);
+        if (this.addChatMessage) this.addChatMessage('System', `✦ Talents are now class constellations: ${refunded} point${refunded === 1 ? '' : 's'} refunded. Press K to spend them.`, 'sys-synergy');
+      }
       this.recomputeTalents();
     },
 
@@ -310,9 +367,12 @@
     // why a node can't be bought right now (null = it can)
     talentBlocker(n) {
       const r = this.talentRank(n.id);
+      if ((TREES[this.player.classId] || TREES.vanguard).indexOf(n.branch) < 0) return 'Another class\'s constellation';
       if (r >= n.max) return 'Fully unlocked';
       if (this.talentPointsSpent() >= this.talentPointsTotal()) return 'No talent points left (earn 1 per level)';
       if (n.req && !n.req.some(id => this.talentRank(id) > 0)) return 'Requires ' + n.req.map(id => NODE[id].name).join(' or ');
+      const mate = ksPartner(n);
+      if (mate && this.talentRank(mate.id) > 0) return `One keystone per constellation: ${mate.name} is chosen (Reset Tree to swap)`;
       if (n.need && this.branchSpent(n.branch) < n.need) return `Requires ${n.need} points in this constellation (${this.branchSpent(n.branch)}/${n.need})`;
       return null;
     },
@@ -427,7 +487,18 @@
       let mult = 1;
       const skill = now < (this._skillWindowUntil || 0);
       mult *= 1 + (skill ? this.tv('skillDmg') : this.tv('basicDmg'));
+      if (skill && this._skillSlot) mult *= 1 + this.tv('slot' + this._skillSlot + 'Dmg');
       if (now < (this._momentumUntil || 0)) mult *= 1 + this.tv('momentum');
+      // class constellations: who and where the target is, and how hurt you are
+      const p = this.player;
+      if (mob.isBoss || mob.isElite) mult *= 1 + this.tv('bossDmg');
+      if (mob.stunTimer > 0 || mob.slowTimer > 0 || mob.freezeTimer > 0) mult *= 1 + this.tv('vsCC');
+      const marked = mob.huntersMarkTimer > 0;
+      if (marked) mult *= 1 + this.tv('markDmg');
+      if (this.tv('longShot') && mob.pos.distanceToSquared(p.pos) >= 81) mult *= 1 + this.tv('longShot');
+      if (p.maxHp && p.hp / p.maxHp < 0.5) mult *= 1 + this.tv('lowHpDmg');
+      if (now < (this._rageUntil || 0)) mult *= 1.3;
+      if (this.hasTalent('mk_dead') && mob.maxHp && mob.hp / mob.maxHp > 0.9 && !marked) { this._deadeye = true; mult *= 1.3; }
       if (now < (this._counterUntil || 0) && skill) mult *= 1.3;
       let forced = false;
       if (now < (this._evadeCritUntil || 0)) {
@@ -437,13 +508,15 @@
       // pre-roll the crit so bonus crit damage can be applied exactly
       let crit;
       if (mob.huntersMarkTimer > 0) crit = undefined;                    // the mark forces its own crit
-      else crit = !!isHeavy || forced || Math.random() < this.getWeaponStats().crit;
+      else crit = !!isHeavy || forced || this._deadeye || Math.random() < this.getWeaponStats().crit;
+      this._deadeye = false;
       if (crit) mult *= (1.65 + this.tv('critDmg')) / 1.65;
       const args = Array.prototype.slice.call(arguments);
       args[1] = baseDmg * mult;
       const hp0 = mob.hp;
       if (crit !== undefined) this._forceCrit = crit ? 1 : 0;
       try { orig.applyDamageToMonster.apply(this, args); } finally { this._forceCrit = undefined; }
+      this.talentAfterHit(mob, Math.max(0, hp0 - Math.max(0, mob.hp)), skill, marked);
       // Chain Arcana: critical skill hits arc to 2 more foes
       if (crit && skill && this.hasTalent('ek_chain') && !this._chainGuard) {
         const dealt = Math.max(1, hp0 - mob.hp);
@@ -464,6 +537,67 @@
       return undefined;
     },
 
+    // what the class keystones and lifesteal do once a hit of yours has landed
+    talentAfterHit(mob, dealt, skill, marked) {
+      const p = this.player, now = this.cNow();
+      if (dealt > 0 && this.tv('lifesteal') && p.hp > 0) p.hp = Math.min(p.maxHp, p.hp + dealt * this.tv('lifesteal'));
+      // Iron Resolve: Seismic Slam heals per enemy hit
+      if (skill && this._skillSlot === 2 && this._slamHits && this.hasTalent('wk_slam') && !this._slamHits.has(mob) && this._slamHits.size < 5) {
+        this._slamHits.add(mob);
+        this.talentHeal(p.maxHp * 0.06, this._slamHits.size === 1 ? 'IRON RESOLVE' : null);
+      }
+      // Hunter's Focus: hits on marked prey shorten Fan of Blades
+      if (marked && this.hasTalent('mk_focus') && p.cooldowns && now >= (this._focusCd || 0)) {
+        this._focusCd = now + 0.2;
+        p.cooldowns[2] = Math.max(0, (p.cooldowns[2] || 0) - 0.5);
+      }
+      // Tremor: every 5th basic swing (hits of one swing count once)
+      if (!skill && this.hasTalent('qk_tremor') && !this._talAoe && now - (this._swingAt || -9) > 0.22) {
+        this._swingAt = now;
+        this._swings = (this._swings || 0) + 1;
+        if (this._swings % 5 === 0) this.talentQuake(p.pos.clone(), 4.5, 0.9, 'TREMOR!');
+      }
+      if (mob.dead) this.onTalentKill(mob);
+    },
+
+    onTalentKill(mob) {
+      const p = this.player, now = this.cNow();
+      if (this.hasTalent('bk_bath') && now >= (this._bathCd || 0)) {
+        this._bathCd = now + 3;
+        this.talentHeal(p.maxHp * 0.04, 'BLOODBATH!');
+        if (p.cooldowns) p.cooldowns[2] = 0;
+      }
+      if (this.hasTalent('sk_trick') && now < (this._vaultUntil || 0) && p.cooldowns) {
+        this._vaultUntil = 0;
+        p.cooldowns[3] = 0;
+        this.spawnFloatingText(p.pos, 'VAULT READY!', '#5fe0d0', 16);
+      }
+    },
+
+    talentHeal(amount, label) {
+      const p = this.player;
+      if (!p || p.hp <= 0) return;
+      const add = Math.min(p.maxHp - p.hp, Math.round(amount));
+      p.hp += Math.max(0, add);
+      if (label) this.spawnFloatingText(p.pos, label, '#7dffb0', 17);
+      else if (add > 0) this.spawnFloatingText(p.pos, `+${add}`, '#7dffb0', 14);
+    },
+
+    // a ground slam around a point, from a keystone (Aftershock, Tremor)
+    talentQuake(at, radius, weaponMult, label) {
+      const p = this.player;
+      if (!p || p.dead) return;
+      const C = this.skillColors ? this.skillColors(p, 3) : null;
+      if (C && this.fxGroundSlam) this.fxGroundSlam(at, C, radius / 4.5, true, { pillars: 5, camera: false });
+      else if (this.spawnShockwaveRing) this.spawnShockwaveRing(at, radius, 0xffa04a, 0.4);
+      if (label) this.spawnFloatingText(at, label, '#ffa04a', 17);
+      const dmg = Math.round(this.getWeaponStats().dmg * weaponMult);
+      this._talAoe = true;
+      try {
+        this.monsters.forEach((m) => { if (!m.dead && m.pos.distanceTo(at) <= radius + (m.isBoss ? 1.2 : 0)) this.applyDamageToMonster(m, dmg, true, p); });
+      } finally { this._talAoe = false; }
+    },
+
     useSkill(slot, isRemoteOrAI, actor) {
       const ent = actor || this.player;
       const local = ent === this.player && !isRemoteOrAI && this._talentMods;
@@ -472,11 +606,23 @@
       const before = cd[slot] || 0;
       const prevWin = this._skillWindowUntil;
       // damage dealt inside the cast (and its delayed ticks) counts as skill damage
+      const prevSlot = this._skillSlot;
       this._skillWindowUntil = slot >= 2 ? this.cNow() + 1.1 : 0;
+      this._skillSlot = slot >= 2 ? slot : 0;
+      if (slot === 2) this._slamHits = new Set();
       const r = orig.useSkill.apply(this, arguments);
       const cast = before <= 0 && (cd[slot] || 0) > 0;
-      if (!cast) { this._skillWindowUntil = prevWin; return r; }
+      if (!cast) { this._skillWindowUntil = prevWin; this._skillSlot = prevSlot; return r; }
       if (slot >= 2 && slot <= 4 && this.tv('cdr') > 0) cd[slot] *= 1 - this.tv('cdr');
+      if (slot === 4 && this.tv('ultCdr') > 0) cd[4] *= 1 - this.tv('ultCdr');
+      const now = this.cNow(), p = this.player;
+      if (slot === 4 && this.hasTalent('ck_haste')) { cd[2] = 0; cd[3] = 0; this.spawnFloatingText(p.pos, 'HASTE FIELD!', '#b8a4ff', 17); }
+      if (slot === 3 && this.hasTalent('qk_after')) {
+        const go = () => this.talentQuake(p.pos.clone(), 6, 1.0, 'AFTERSHOCK!');
+        if (this.vfxLater) this.vfxLater(1.15, go); else setTimeout(go, 1150);
+      }
+      if (slot === 3 && this.hasTalent('sk_vanish')) { this._evadeCritUntil = now + 3; this._evadeConsumeAt = 0; }
+      if (slot === 3) this._vaultUntil = now + 3;
       if (slot === 2 && this.cNow() < (this._counterUntil || 0)) this.spawnFloatingText(this.player.pos, 'COUNTER!', '#ffd56b', 18);
       if (slot >= 2 && this.hasTalent('ek_reso')) {
         this._resoCount = (this._resoCount || 0) + 1;
@@ -493,7 +639,42 @@
       this.spawnFloatingText(p.pos, 'RESONANCE!', '#7fe3ff', 19);
       const dmg = Math.round(this.getWeaponStats().dmg * 1.2);
       this._skillWindowUntil = this.cNow() + 0.2;
+      this._skillSlot = 0;
       this.monsters.forEach((m) => { if (!m.dead && m.pos.distanceTo(p.pos) <= 6 + (m.isBoss ? 1.2 : 0)) this.applyDamageToMonster(m, dmg, true, p); });
+    },
+
+    // damage you take: class damage reduction, and the keystones that cheat death or rewind it
+    damagePlayer(dmg) {
+      const p = this.player;
+      if (!this._talentMods || !p || p.hp <= 0 || typeof dmg !== 'number') return orig.damagePlayer.apply(this, arguments);
+      const now = this.cNow();
+      if (now < (this._invulnUntil || 0)) return undefined;
+      const args = Array.prototype.slice.call(arguments);
+      let d = dmg * (1 - Math.min(0.5, this.tv('dmgTaken')));
+      let undying = false;
+      if (p.hp - d <= 0 && now >= (this._cheatCd || 0)) {
+        if (this.hasTalent('wk_unbreak')) {
+          this._cheatCd = now + 60; this._invulnUntil = now + 2; d = Math.max(0, p.hp - 1);
+          this.spawnFloatingText(p.pos, 'UNBREAKABLE!', '#ffd56b', 21);
+          if (this.vfxFlash) this.vfxFlash(new THREE.Vector3(p.pos.x, 1.1, p.pos.z), 3, 0xffd56b, 0xffffff, 0.3);
+        } else if (this.hasTalent('bk_undying')) {
+          this._cheatCd = now + 60; d = Math.max(0, p.hp - 1); undying = true;
+        }
+      }
+      args[0] = Math.round(d);
+      const r = orig.damagePlayer.apply(this, args);
+      if (undying && p.hp > 0) {
+        p.hp = Math.max(p.hp, Math.round(p.maxHp * 0.3));
+        this._rageUntil = now + 3;
+        this.spawnFloatingText(p.pos, 'UNDYING RAGE!', '#ff5a5a', 21);
+        if (this.vfxFlash) this.vfxFlash(new THREE.Vector3(p.pos.x, 1.1, p.pos.z), 3, 0xff3b3b, 0xffd0a0, 0.3);
+      }
+      if (this.hasTalent('ck_rewind') && p.hp > 0 && p.hp < p.maxHp * 0.25 && now >= (this._rewindCd || 0)) {
+        this._rewindCd = now + 60;
+        this.talentHeal(p.maxHp * 0.35, 'REWIND!');
+        if (this.vfxFlash) this.vfxFlash(new THREE.Vector3(p.pos.x, 1.1, p.pos.z), 3, 0xb8a4ff, 0xffffff, 0.3);
+      }
+      return r;
     },
 
     perfectParry(attacker) {
@@ -605,6 +786,7 @@
     toggleTalents() {
       const el = document.getElementById('talent-modal');
       if (el.classList.contains('active')) { this.closeModals(true); return; }
+      this.refreshTalentUI();                       // rebuilds the screen first if the hero's class changed
       this.openModal('talent-modal');
       this.renderTalentStars();
       this.refreshTalentUI();
@@ -614,7 +796,8 @@
       if (document.getElementById('talent-modal')) return;
       const m = document.createElement('div');
       m.id = 'talent-modal'; m.className = 'modal-backdrop';
-      const branchHtml = BRANCHES.map((b) => {
+      m.dataset.cls = this.player.classId || 'vanguard';
+      const branchHtml = treeOf(m.dataset.cls).map((b) => {
         const lines = [];
         b.nodes.forEach((n) => (n.req || []).forEach((rid) => {
           const a = NODE[rid];
@@ -685,9 +868,9 @@
       const n = NODE[id], tip = document.getElementById('tal-tip'), wrap = tip.parentNode;
       const r = this.talentRank(id);
       const block = this.talentBlocker(n);
-      const b = BRANCHES.find(x => x.id === n.branch);
+      const b = BRANCH[n.branch];
       tip.style.setProperty('--tip-bc', b.color);
-      let html = `<h4>${n.icon}<span>${n.name}</span></h4><div class="tt-sub">${n.ks ? 'Keystone' : 'Passive'} · ${b.name} · Rank ${r}/${n.max}</div>`;
+      let html = `<h4>${n.icon}<span>${n.name}</span></h4><div class="tt-sub">${n.ks ? 'Keystone · pick one of two' : 'Passive'} · ${b.name} · Rank ${r}/${n.max}</div>`;
       html += r > 0 ? `<div>${n.desc(r)}</div>` : `<div>${n.desc(1)}</div>`;
       if (r > 0 && r < n.max) html += `<div class="tt-next">Next rank: ${n.desc(r + 1)}</div>`;
       if (block && r < n.max) html += `<div class="tt-req">${block}</div>`;
@@ -727,14 +910,21 @@
         badge.textContent = avail;
         btn.classList.toggle('has-pts', avail > 0);
       }
-      const m = document.getElementById('talent-modal');
+      let m = document.getElementById('talent-modal');
       if (!m) return;
+      // the screen is built for one class: switching hero rebuilds it with that class's constellations
+      if (m.dataset.cls !== (this.player.classId || 'vanguard')) {
+        const open = m.classList.contains('active');
+        m.remove(); this.buildTalentModal();
+        m = document.getElementById('talent-modal');
+        if (open) { m.classList.add('active'); this.renderTalentStars(); }
+      }
       const HC = typeof HERO_CLASSES !== 'undefined' ? HERO_CLASSES : null;
       const cls = HC && HC[this.player.classId] ? (HC[this.player.classId].title || HC[this.player.classId].name) : this.player.classId;
       m.querySelector('#tal-class').textContent = `${cls || ''} · Lv.${this.player.level}`;
       m.querySelector('#tal-avail').textContent = avail;
       m.querySelector('#tal-spent').textContent = `${spent} / ${total} spent`;
-      BRANCHES.forEach((b) => {
+      treeOf(m.dataset.cls).forEach((b) => {
         const sec = m.querySelector(`.tal-branch[data-b="${b.id}"]`);
         sec.querySelector('.tal-bspent').textContent = this.branchSpent(b.id);
         b.nodes.forEach((n) => {
@@ -801,5 +991,5 @@
     }
   });
 
-  window.CR_TALENTS = { BRANCHES, NODE };
+  window.CR_TALENTS = { BRANCHES, NODE, TREES };
 })();

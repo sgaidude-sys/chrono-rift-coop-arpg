@@ -93,7 +93,7 @@
       const p = this.player;
       if (!p || p.dead || p.hp <= 0) return;
       if (Math.hypot(p.pos.x - caster.pos.x, p.pos.z - caster.pos.z) > SANCT_R) return;
-      this._roles.hots.push({ left: SANCT_TICKS, t: 0, amount: Math.round(p.maxHp * SANCT_TOTAL / SANCT_TICKS), from: caster === p ? '' : caster.name });
+      this._roles.hots.push({ left: SANCT_TICKS, t: 0, amount: Math.round(p.maxHp * SANCT_TOTAL / SANCT_TICKS * (caster === p && this.tv ? 1 + this.tv('healPower') : 1)), from: caster === p ? '' : caster.name });
     },
 
     applyDamageToMonster(mob, baseDmg, isHeavy, attacker, fromNetwork) {
@@ -101,7 +101,7 @@
       const r = orig.applyDamageToMonster.apply(this, arguments);
       if (!fromNetwork && mob && this._roles && this.player.classId === 'arcanist' && (!attacker || attacker === this.player)) {
         const dealt = Math.max(0, (hpBefore || 0) - Math.max(0, mob.hp || 0));
-        if (dealt > 0) this._roles.bloom += dealt * BLOOM;
+        if (dealt > 0) this._roles.bloom += dealt * BLOOM * (this.tv ? 1 + this.tv('healPower') : 1);   // Chronomancy: Mending Hours
       }
       return r;
     },
