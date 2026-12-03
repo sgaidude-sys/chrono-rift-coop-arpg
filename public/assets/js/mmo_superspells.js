@@ -1015,12 +1015,63 @@
   Object.assign(GP, {
     initMMOWorld() {
       orig.initMMOWorld.call(this);
+      // phones: don't read back every shader's compile log (that makes the browser wait for each compile
+      // and link to finish, one by one: a visible hitch whenever new effects first appear); ?shaderdebug keeps it
+      if (isTouch && this.renderer && this.renderer.debug && !QP.has('shaderdebug')) this.renderer.debug.checkShaderErrors = false;
       try { this.initSuperSpells(); } catch (e) { console.warn('[SuperSpells] init failed', e); }
       if (LAB) this.initSuperLab();
     },
 
     isSuperLite() {
       return !!(isTouch || QP.get('fx') === 'low' || this.gfxQuality === 'low' || this._superForceLite);
+    },
+
+    // Compile every Super Spell shader once, right after the hero pick (behind "Entering Ashenvale"),
+    // and KEEP those materials: each cast disposes its own materials when it ends, and three.js throws
+    // a compiled shader away once no material uses it, so without these keepers every ultimate
+    // recompiled 3-9 shaders mid-cast (a freeze on phones, every time). The pieces are added to the
+    // real scene for one compile (so lit materials get the scene's light setup), then removed.
+    superPrewarm() {
+      const S = this._super, r = this.renderer, cam = this.camera;
+      if (this._superWarm || !S || !r || !cam || !r.compile) return;
+      this._superWarm = true;
+      const grp = new THREE.Group(), geo = new THREE.PlaneGeometry(1, 1), made = [];
+      const add = (mat, geom) => { const m = new THREE.Mesh(geom || geo, mat); m.frustumCulled = false; grp.add(m); made.push(mat); };
+      try {
+        const SH = [
+          [SIMPLE_VERT, DUST_FRAG, THREE.FrontSide], [SIMPLE_VERT, SHOCK_DOME_FRAG, THREE.DoubleSide], [SIMPLE_VERT, PILLAR_FRAG, THREE.DoubleSide],
+          [FURROW_VERT, FURROW_FRAG, THREE.DoubleSide], [CEL_PUFF_VERT, CEL_PUFF_FRAG, THREE.FrontSide],
+          [SIMPLE_VERT, CLEAVE_INK_FRAG, THREE.DoubleSide], [SIMPLE_VERT, CLEAVE_CORE_FRAG, THREE.DoubleSide],
+          [SIMPLE_VERT, BH_LENS_FRAG, THREE.BackSide], [SIMPLE_VERT, BH_ACCRETION_FRAG, THREE.DoubleSide], [SIMPLE_VERT, WARP_SHELL_FRAG, THREE.BackSide],
+          [SPACETIME_GRID_VERT, SPACETIME_GRID_FRAG, THREE.DoubleSide], [SIMPLE_VERT, CLOUD_FRAG, THREE.DoubleSide],
+          [TORNADO_VERT, TORNADO_FRAG, THREE.DoubleSide], [TORNADO_VERT, TORNADO_VEIL_FRAG, THREE.DoubleSide], [SIMPLE_VERT, TORNADO_COLLAR_FRAG, THREE.DoubleSide]
+        ];
+        SH.forEach(([vs, fs, side]) => {
+          const m = new THREE.ShaderMaterial({ uniforms: Object.assign({}, TU), vertexShader: vs, fragmentShader: fs, transparent: true, depthWrite: false, side, fog: false });
+          m.userData.noTerrain = true; add(m);
+        });
+        // the plain sprites, streaks and sky circles
+        [THREE.DoubleSide, THREE.FrontSide].forEach((side) => [{ map: S.magicTex, fog: false }, { fog: false }, { map: S.magicTex }].forEach((o) =>
+          add(new THREE.MeshBasicMaterial(Object.assign({ transparent: true, depthWrite: false, side }, o)))));
+        // the shared instanced pools (debris shards, runes, streams): one instance each
+        Object.keys(S).forEach((k) => { const v = S[k]; if (v && v.isInstancedMesh) { const im = new THREE.InstancedMesh(v.geometry, v.material, 1); im.frustumCulled = false; grp.add(im); } });
+        // the sliced-prop material, once per variant the scenery uses (texture / vertex colours / cut-out)
+        const seen = {}, srcs = [];
+        Object.values(this.propInst || {}).forEach((inst) => { if (inst && inst.material) srcs.push(inst.material); });
+        (this.worldProps || []).slice(0, 40).forEach((o) => o && o.traverse && o.traverse((c) => { if (c.isMesh && c.material) srcs.push(c.material); }));
+        // plus the variants a cut can need wherever the hero stands (textured, vertex-coloured, cut-out leaves)
+        srcs.push({ map: S.magicTex }, { map: S.magicTex, alphaTest: 0.5 }, {}, { vertexColors: true });
+        srcs.forEach((src) => {
+          const sm = this.makeSliceMat(src, 1, 0xff4e22, 0x5a3b2a, null), k = sm.mat.customProgramCacheKey();
+          if (seen[k]) { sm.mat.dispose(); return; }
+          seen[k] = true; add(sm.mat);
+        });
+        grp.position.copy(cam.position);
+        this.scene.add(grp);
+        r.compile(this.scene, cam);
+      } catch (e) { /* compiles on first cast instead */ }
+      this.scene.remove(grp);
+      this._superKeep = made;      // never disposed: they hold the compiled shaders in three's cache
     },
 
     superGroundY(x, z) {
@@ -1947,9 +1998,12 @@
       // When looking along fwd: screenLeft = (fwd.z, 0, -fwd.x), screenRight = (-fwd.z, 0, fwd.x)
       const screenLeft = new THREE.Vector3(fwd.z, 0, -fwd.x).normalize();
       const screenRight = screenLeft.clone().negate();
-      const worldCutNormal = new THREE.Vector3(screenLeft.x * 0.56, 0.828, screenLeft.z * 0.56).normalize();
+      // the on-screen slash runs top-left -> bottom-right ("\"), so the cut does too: the plane is high on
+      // the left and low on the right (normal leans right), the top half slides down that slope to the
+      // right and topples clockwise over its low edge (a rotation about -fwd tips the top to the right)
+      const worldCutNormal = new THREE.Vector3(screenRight.x * 0.56, 0.828, screenRight.z * 0.56).normalize();
       const worldSlideDir = new THREE.Vector3(screenRight.x * 0.83 + fwd.x * 0.14, -0.54, screenRight.z * 0.83 + fwd.z * 0.14).normalize();
-      const fallAxis = fwd.clone().normalize();
+      const fallAxis = fwd.clone().negate().normalize();
 
       const maxHit = this.isSuperLite() ? 8 : 22;
       const n = Math.min(candidates.length, maxHit);
@@ -2015,7 +2069,7 @@
       inkMesh.rotation.order = 'YXZ';
       inkMesh.rotation.y = yaw;
       inkMesh.rotation.x = -Math.PI * 0.43;
-      inkMesh.rotation.z = -0.58;
+      inkMesh.rotation.z = 0.58;           // leans like the screen slash (top-left -> bottom-right)
       inkMesh.renderOrder = 20;
       this.scene.add(inkMesh);
 
@@ -3224,6 +3278,11 @@
 
     updateMMOWorld(dt) {
       orig.updateMMOWorld.call(this, dt);
+      // shaders compiled ~1.5 s after the hero is in the world (after the pick on the loading screen)
+      if (!this._superWarm && this.isInWorld && !(window.CR_PICKING && !window.CR_PICK_CLS)) {
+        this._superWarmT = (this._superWarmT || 0) + dt;
+        if (this._superWarmT > 1.5) this.superPrewarm();
+      }
       this.updateSuperSpells(dt);
       if (LAB) this.updateSuperLab(dt);
     },
