@@ -49,12 +49,16 @@
       this.odAura(ent, true);
       if (this.ccArea) this.ccArea(ent.pos, 8, 'launch', {}, ent);
       if (this.vfxShock) this.vfxShock(_v.set(ent.pos.x, 0, ent.pos.z), 9, 3, col, 0xffffff, { r0: 1, dur: 0.6 });
-      if (this.vfxRune) this.vfxRune(ent.pos, 6.5, col, 0xffffff, 1.15);
-      if (this.vfxFlash) this.vfxFlash(_v.set(ent.pos.x, 1.4, ent.pos.z), 5.0, col, 0xffffff, 0.3);
-      if (this.vfxSparks) this.vfxSparks(_v.set(ent.pos.x, 0.8, ent.pos.z), 55, { dir: new THREE.Vector3(0, 1, 0), cone: 0.1, cols: [col, 0xffffff], speed: [8, 20], life: [0.32, 0.75], grav: 8, width: 0.06, jitter: 0.7 });
-      if (this.vfxLight) this.vfxLight(ent.pos, 14, col, 1.8, 0.6);
-      if (this.spawnLightPillar) this.spawnLightPillar(ent.pos, col, 1.8, 1.6, 26);
-      else if (this.vfxPillar) this.vfxPillar(_v.set(ent.pos.x, 0, ent.pos.z), 14, 1.8, col, 0xffffff, 0);
+      if (this.triggerSuperSpell) {
+        this.triggerSuperSpell(ent, local);
+      } else {
+        if (this.vfxRune) this.vfxRune(ent.pos, 6.5, col, 0xffffff, 1.15);
+        if (this.vfxFlash) this.vfxFlash(_v.set(ent.pos.x, 1.4, ent.pos.z), 5.0, col, 0xffffff, 0.3);
+        if (this.vfxSparks) this.vfxSparks(_v.set(ent.pos.x, 0.8, ent.pos.z), 55, { dir: new THREE.Vector3(0, 1, 0), cone: 0.1, cols: [col, 0xffffff], speed: [8, 20], life: [0.32, 0.75], grav: 8, width: 0.06, jitter: 0.7 });
+        if (this.vfxLight) this.vfxLight(ent.pos, 14, col, 1.8, 0.6);
+        if (this.spawnLightPillar) this.spawnLightPillar(ent.pos, col, 1.8, 1.6, 26);
+        else if (this.vfxPillar) this.vfxPillar(_v.set(ent.pos.x, 0, ent.pos.z), 14, 1.8, col, 0xffffff, 0);
+      }
       if (local) {
         const p = this.player;
         const heal = Math.round(p.maxHp * HEAL);
@@ -83,6 +87,7 @@
       if (this.slowMo) this.slowMo(0.3, 0.9);
       if (this.epicFlash) this.epicFlash(0.75, 520, '#fff');
       if (this.epicCallout) this.epicCallout('DUAL CONVERGENCE', '#7fe3ff');
+      if (this.triggerDualSuper) this.triggerDualSuper(mid);
       if (this.vfxShock) this.vfxShock(_v.set(mid.x, 0, mid.z), 14, 5, 0x7fe3ff, 0xffffff, { r0: 2, dur: 0.9 });
       if (this.vfxRune) this.vfxRune(mid, 12, 0x7fe3ff, 0xffffff, 1.4);
       if (this.vfxFlash) this.vfxFlash(_v.set(mid.x, 1.6, mid.z), 7.0, 0x7fe3ff, 0xffffff, 0.38);

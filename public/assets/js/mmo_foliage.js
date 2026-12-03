@@ -16,6 +16,10 @@
   const CW = window.ChronoWorld;
   const isTouch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
   const LOW = isTouch || new URLSearchParams(location.search).get('fx') === 'low';
+  const VORTEX = window.CR_ENV_VORTEX = window.CR_ENV_VORTEX || {
+    uVortexPos: { value: new THREE.Vector4(0, 0, 0, 1) },
+    uVortexCfg: { value: new THREE.Vector4(0, 0, 0, 0) }
+  };
 
   // ---------------------------------------------------------------------------
   // Procedural tree generator
@@ -374,6 +378,8 @@
     uniform vec3 uAmbCol;
     uniform float uAlbedoScale;
     uniform float uWaterLevel;
+    uniform vec4 uVortexPos;
+    uniform vec4 uVortexCfg;
     varying vec3 vSunPart;
     varying vec3 vAmbPart;
     #include <fog_pars_vertex>
@@ -466,6 +472,21 @@
       float push = 1.0 - smoothstep(0.35, 1.7, dl);
       p.xz += (dp / (dl + 0.001)) * push * 0.55 * aH * aH * hgt;
       p.y -= push * 0.32 * aH * hgt;
+      if (uVortexCfg.x > 0.001) {
+        vec2 toV = uVortexPos.xz - w;
+        float vd = length(toV);
+        float vf = smoothstep(uVortexPos.w, 1.0, vd) * uVortexCfg.x;
+        vec2 dirIn = toV / max(vd, 0.001);
+        vec2 dirTan = vec2(-dirIn.y, dirIn.x);
+        if (uVortexCfg.z < 1.5) {
+          p.xz += dirIn * vf * 1.15 * aH * hgt;
+          p.y += vf * 0.65 * aH * hgt;
+        } else {
+          float whip = 0.65 + 0.35 * sin(uVortexCfg.w * 10.0 + vd * 0.7);
+          p.xz += (dirTan * 0.9 * whip + dirIn * 0.45) * vf * 1.1 * aH * hgt;
+          p.y -= vf * 0.25 * aH * hgt;
+        }
+      }
       vec3 world = vec3(w.x + p.x, th + p.y, w.y + p.z);
       vec4 mvPosition = viewMatrix * vec4(world, 1.0);
       gl_Position = projectionMatrix * mvPosition;
@@ -626,7 +647,9 @@
         uSunCol: { value: new THREE.Color(1, 1, 1) },
         uAmbCol: { value: new THREE.Color(0.5, 0.6, 0.7) },
         uAlbedoScale: G.uAlbedoScale || { value: 0.5 },
-        uWaterLevel: { value: window.MMO.WORLD.waterLevel !== undefined ? window.MMO.WORLD.waterLevel : -2.0 }
+        uWaterLevel: { value: window.MMO.WORLD.waterLevel !== undefined ? window.MMO.WORLD.waterLevel : -2.0 },
+        uVortexPos: VORTEX.uVortexPos,
+        uVortexCfg: VORTEX.uVortexCfg
       }, TU);
       const mat = new THREE.ShaderMaterial({
         uniforms: this.grassU,

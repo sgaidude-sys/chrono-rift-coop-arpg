@@ -181,6 +181,7 @@
       let hMin = Infinity, hMax = -Infinity, tall = 14;
       for (let k = 0; k < ch.props.length; k++) {
         const p = ch.props[k];
+        if (p._sliced) continue;
         if (far && p.t !== 'ridge' && p.t !== 'mesa') continue;
         const pk = this.propKeyFor ? this.propKeyFor(p) : ((p.t === 'oak' && this.treeVariants) ? this.treeVariants[Math.min(this.treeVariants.length - 1, Math.floor(p.c * this.treeVariants.length))] : p.t);
         if (!this.propInst[pk]) continue;
@@ -259,6 +260,21 @@
         this._propChunks = list;
         this._propVisSig = null;
       }
+      this.cullPropChunks();
+    },
+
+    refreshPropChunk(cx, cz) {
+      if (!this._chunkCache || !this._propChunks) return;
+      ['n', 'f'].forEach((suf) => {
+        const ck = cx + ',' + cz + suf;
+        if (!this._chunkCache.has(ck)) return;
+        const far = suf === 'f';
+        const blk = this.buildPropChunkBlock(cx, cz, far);
+        this._chunkCache.set(ck, blk);
+        const idx = this._propChunks.findIndex((b) => b.cx === cx && b.cz === cz && b.far === far);
+        if (idx >= 0) this._propChunks[idx] = blk;
+      });
+      this._propVisSig = null;
       this.cullPropChunks();
     },
 

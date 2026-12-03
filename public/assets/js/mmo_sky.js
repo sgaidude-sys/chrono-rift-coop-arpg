@@ -374,6 +374,15 @@
       const exposure = EXPOSURE + night * 0.22;
       if (this.finalPass) this.finalPass.uniforms.uExposure.value = exposure;
       this.renderer.toneMappingExposure = exposure;
+      const st = this._superSkyTint;
+      if (st && st.strength > 0.001) {
+        const k = Math.min(1, Math.max(0, st.strength));
+        U.uHorizonColor.value.lerp(st.horizon, k);
+        U.uZenithColor.value.lerp(st.zenith, k);
+        this.scene.fog.color.lerp(st.fog, k);
+        U.uFogColor.value.copy(this.scene.fog.color);
+        this.sunLight.intensity *= (1 - 0.35 * k);
+      }
       // HUD clock
       const mins = Math.floor(t * 24 * 60);
       const hh = String(Math.floor(mins / 60)).padStart(2, '0'), mm = String(mins % 60).padStart(2, '0');

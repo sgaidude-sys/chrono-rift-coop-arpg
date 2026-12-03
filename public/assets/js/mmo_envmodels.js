@@ -73,7 +73,11 @@
 
   const GP = ChronoRiftCoOpGame.prototype;
   const orig = { initMMOWorld: GP.initMMOWorld, updateMMOWorld: GP.updateMMOWorld };
-  const U = { uWindT: { value: 0 } };
+  const U = window.CR_ENV_VORTEX = window.CR_ENV_VORTEX || {
+    uVortexPos: { value: new THREE.Vector4(0, 0, 0, 1) },
+    uVortexCfg: { value: new THREE.Vector4(0, 0, 0, 0) }
+  };
+  U.uWindT = U.uWindT || { value: 0 };
 
   function makeMaterial(src, cfg, key) {
     const mat = new THREE.MeshStandardMaterial({
@@ -86,8 +90,9 @@
     mat.onBeforeCompile = (shader) => {
       if (window.injectTerrain) window.injectTerrain(shader, mat);
       shader.uniforms.uWindT = U.uWindT; shader.uniforms.uTintMix = tintMix; shader.uniforms.uSway = sway;
+      shader.uniforms.uVortexPos = U.uVortexPos; shader.uniforms.uVortexCfg = U.uVortexCfg;
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform float uWindT; uniform float uTintMix; uniform float uSway;')
+        .replace('#include <common>', '#include <common>\nuniform float uWindT; uniform float uTintMix; uniform float uSway; uniform vec4 uVortexPos; uniform vec4 uVortexCfg;')
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           #ifdef USE_INSTANCING
             float envPh = instanceMatrix[3][0] * 0.21 + instanceMatrix[3][2] * 0.17;
@@ -98,7 +103,36 @@
           float envBend = uSway * envH * envH;
           float envGust = 0.55 + 0.45 * sin(uWindT * 0.33 + envPh * 0.25);
           transformed.x += sin(uWindT * 1.35 + envPh) * envBend * envGust;
-          transformed.z += cos(uWindT * 1.05 + envPh * 1.3) * envBend * 0.6 * envGust;`)
+          transformed.z += cos(uWindT * 1.05 + envPh * 1.3) * envBend * 0.6 * envGust;
+          #ifdef USE_INSTANCING
+          if (uVortexCfg.x > 0.001 && uSway > 0.0001) {
+            vec2 instXZ = vec2(instanceMatrix[3][0], instanceMatrix[3][2]);
+            vec2 toV = uVortexPos.xz - instXZ;
+            float vd = length(toV);
+            float vf = smoothstep(uVortexPos.w, 1.5, vd) * uVortexCfg.x;
+            if (vf > 0.001) {
+              float vh = smoothstep(0.15, 5.2, envH);
+              vec2 dirIn = toV / max(vd, 0.001);
+              vec2 dirTan = vec2(-dirIn.y, dirIn.x);
+              vec2 colX = vec2(instanceMatrix[0][0], instanceMatrix[0][2]);
+              vec2 colZ = vec2(instanceMatrix[2][0], instanceMatrix[2][2]);
+              float lx2 = dot(colX, colX);
+              float lz2 = dot(colZ, colZ);
+              vec2 wDisp;
+              if (uVortexCfg.z < 1.5) {
+                float pull = min(vd * 0.72, 6.5) * vf * vh;
+                wDisp = dirIn * pull + dirTan * (1.2 * vf * vh * uVortexCfg.y);
+                transformed.y += (uVortexPos.y - envH) * 0.45 * vf * vh;
+              } else {
+                float osc = 0.7 + 0.35 * sin(uVortexCfg.w * 12.0 + envPh);
+                wDisp = (dirIn * 2.2 + dirTan * (3.1 * uVortexCfg.y)) * vf * vh * osc;
+                transformed.y -= 0.4 * vf * vh;
+              }
+              transformed.x += dot(wDisp, colX) / max(lx2, 0.0001);
+              transformed.z += dot(wDisp, colZ) / max(lz2, 0.0001);
+            }
+          }
+          #endif`)
         .replace('#include <color_vertex>', `#include <color_vertex>
           #ifdef USE_INSTANCING_COLOR
             vColor.xyz = mix(vec3(1.0), vColor.xyz, uTintMix);

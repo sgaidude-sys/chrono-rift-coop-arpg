@@ -906,6 +906,7 @@
           const obs = this.worldGen.chunk(cx + dx, cz + dz).obstacles;
           for (let i = 0; i < obs.length; i++) {
             const o = obs[i];
+            if (o._sliced) continue;
             const ddx = pos.x - o.x, ddz = pos.z - o.z;
             const minD = o.r + entityRadius;
             const dSq = ddx * ddx + ddz * ddz;
@@ -1693,6 +1694,7 @@
       this.spawnFloatingText(m.pos.clone().add(new THREE.Vector3(0, m.desiredHeight || 3, 0)), ph.enrage ? 'ENRAGED!' : `PHASE ${phaseIdx + 1}`, '#ff3b5c', 26);
       this.spawnShockwaveRing(m.pos, 14, ph.enrage ? 0xff2a2a : T.main, 0.7);
       if (this.vfxRune) this.vfxRune(m.pos, 9.5, T.main, T.core, 1.4);
+      if (this.spawnSkyMagicCircles) this.spawnSkyMagicCircles(m.pos, { color: T.main, accent: T.core, layers: 2, radius: 9, dur: 2.2, isBoss: true });
       if (this.vfxFlash) this.vfxFlash(new THREE.Vector3(m.pos.x, 1.8, m.pos.z), 6.2, T.main, T.core, 0.34);
       if (this.vfxLight) this.vfxLight(m.pos, 16, T.main, 1.8, 0.65);
       this.screenShake = Math.max(this.screenShake, 0.5);
@@ -1723,6 +1725,9 @@
       const yaw = m.yaw;
       const T = this.bossTheme(m);
       const warnCol = m.enraged ? 0xff2442 : 0xff3b5c;
+      if (wind >= 1.35 && key !== 'swipe' && this.spawnSkyMagicCircles) {
+        this.spawnSkyMagicCircles(m.pos, { color: warnCol, accent: T.core, layers: 2, radius: Math.min(11, (ab.radius || 7) * 0.9), dur: wind + 0.35, isBoss: true });
+      }
       switch (ab.shape) {
         case 'cone': {
           this.spawnBossTelegraph('cone', { x: ox, z: oz, radius: ab.radius, arc: ab.arc, yaw }, wind, warnCol, () => {

@@ -11,7 +11,7 @@
           (IndexedDB 'cr-cache'; bump GROUND_KEY whenever ChronoWorld.bakeGround changes)
        2. start downloading the models the first fight needs, so they overlap the bake -->
   <script>(function () {
-    var GROUND_KEY = 'ground-v2', A = 'public/assets/';
+    var GROUND_KEY = 'ground-v2', A = 'assets/';
     function db() { return new Promise(function (res, rej) { var r = indexedDB.open('cr-cache', 1); r.onupgradeneeded = function () { r.result.createObjectStore('kv'); }; r.onsuccess = function () { res(r.result); }; r.onerror = function () { rej(r.error); }; }); }
     function get(d) { return new Promise(function (res) { try { var q = d.transaction('kv', 'readonly').objectStore('kv').get(GROUND_KEY); q.onsuccess = function () { res(q.result || null); }; q.onerror = function () { res(null); }; } catch (e) { res(null); } }); }
     function band(j0, j1) { return new Promise(function (res, rej) { var w = new Worker(A + 'js/ground_worker.js?v=3'); w.onmessage = function (e) { w.terminate(); if (e.data && e.data.error) rej(e.data.error); else res(e.data); }; w.onerror = function (e) { w.terminate(); rej(e); }; w.postMessage({ j0: j0, j1: j1 }); }); }
@@ -75,7 +75,7 @@
   <!-- Three.js, GLTFLoader & Supabase JS -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
-  <script src="public/assets/js/gltf_dequant.js?v=2"></script>
+  <script src="assets/js/gltf_dequant.js?v=2"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
@@ -1284,10 +1284,10 @@
 <body>
   <div id="cr-boot"><div class="w"><div class="t">CHRONO-RIFT</div><div class="s">CHRONICLES OF ASHENVALE</div>
     <div id="cr-pick"><div class="pt">Choose your hero</div><div class="cards">
-      <button type="button" data-c="vanguard" style="--c:#f3c86b"><div class="ic"><img src="public/assets/icons/crest_vanguard.webp" alt=""></div><div class="n">Vanguard</div><div class="r">Sword &amp; Shield<br>Bastion guardian</div><span class="k">1</span></button>
-      <button type="button" data-c="ranger" style="--c:#7fe0a0"><div class="ic"><img src="public/assets/icons/crest_ranger.webp" alt=""></div><div class="n">Ranger</div><div class="r">Warbow &amp; Daggers<br>Swift marksman</div><span class="k">2</span></button>
-      <button type="button" data-c="arcanist" style="--c:#c4a3ff"><div class="ic"><img src="public/assets/icons/crest_arcanist.webp" alt=""></div><div class="n">Arcanist</div><div class="r">Astral Scythe<br>Rift sorcery</div><span class="k">3</span></button>
-      <button type="button" data-c="berserker" style="--c:#ff8a6b"><div class="ic"><img src="public/assets/icons/crest_berserker.webp" alt=""></div><div class="n">Berserker</div><div class="r">Twin Battleaxes<br>Relentless fury</div><span class="k">4</span></button>
+      <button type="button" data-c="vanguard" style="--c:#f3c86b"><div class="ic"><img src="assets/icons/crest_vanguard.webp" alt=""></div><div class="n">Vanguard</div><div class="r">Sword &amp; Shield<br>Bastion guardian</div><span class="k">1</span></button>
+      <button type="button" data-c="ranger" style="--c:#7fe0a0"><div class="ic"><img src="assets/icons/crest_ranger.webp" alt=""></div><div class="n">Ranger</div><div class="r">Warbow &amp; Daggers<br>Swift marksman</div><span class="k">2</span></button>
+      <button type="button" data-c="arcanist" style="--c:#c4a3ff"><div class="ic"><img src="assets/icons/crest_arcanist.webp" alt=""></div><div class="n">Arcanist</div><div class="r">Astral Scythe<br>Rift sorcery</div><span class="k">3</span></button>
+      <button type="button" data-c="berserker" style="--c:#ff8a6b"><div class="ic"><img src="assets/icons/crest_berserker.webp" alt=""></div><div class="n">Berserker</div><div class="r">Twin Battleaxes<br>Relentless fury</div><span class="k">4</span></button>
     </div></div>
     <div class="bar"><i></i></div><div class="m" id="cr-boot-msg">Loading the realm…</div></div></div>
   <script>(function () {
@@ -1718,7 +1718,7 @@
   </div>
 
   <script>
-    const ASSET_ROOT = 'public/assets/';
+    const ASSET_ROOT = 'assets/';
     // =========================================================================
     // 1. SUPABASE CONFIGURATION & CONNECTION
     // =========================================================================
@@ -1770,7 +1770,7 @@
         id: 'vanguard',
         title: 'Vanguard Knight',
         badge: 'V',
-        model: 'public/assets/models/heroes/hero_vanguard.glb',
+        model: 'assets/models/heroes/hero_vanguard.glb',
         defaultWeapon: 'Sword_Golden',
         defaultOffhand: 'Shield_Celtic_Golden',
         idleAnim: 'Idle_Shield_Loop',
@@ -1789,7 +1789,7 @@
         id: 'ranger',
         title: 'Shadow Ranger',
         badge: 'R',
-        model: 'public/assets/models/heroes/hero_ranger.glb',
+        model: 'assets/models/heroes/hero_ranger.glb',
         defaultWeapon: 'Bow_Golden',
         defaultOffhand: 'Dagger_2',
         idleAnim: 'Idle_Shield_Loop',
@@ -1808,7 +1808,7 @@
         id: 'arcanist',
         title: 'Reaper Arcanist',
         badge: 'A',
-        model: 'public/assets/models/heroes/hero_arcanist.glb',
+        model: 'assets/models/heroes/hero_arcanist.glb',
         defaultWeapon: 'Scythe',
         defaultOffhand: '',
         idleAnim: 'Spell_Simple_Idle_Loop',
@@ -1827,7 +1827,7 @@
         id: 'berserker',
         title: 'Berserker Warlord',
         badge: 'B',
-        model: 'public/assets/models/heroes/hero_berserker.glb',
+        model: 'assets/models/heroes/hero_berserker.glb',
         defaultWeapon: 'Axe_Double',
         defaultOffhand: 'Hammer_Double',
         idleAnim: 'Sword_Idle',
@@ -2023,7 +2023,7 @@
         title: 'Ashenvale Master Artisan',
         badge: '⚒️',
         modelKey: 'npc_blacksmith',
-        modelUrl: 'public/assets/models/npcs/npc_blacksmith.glb',
+        modelUrl: 'assets/models/npcs/npc_blacksmith.glb',
         x: -7.5,
         z: 8,
         yaw: 1.05,
@@ -2036,7 +2036,7 @@
         title: 'Sanctuary Sun-Priestess',
         badge: '✨',
         modelKey: 'npc_cleric',
-        modelUrl: 'public/assets/models/npcs/npc_cleric.glb',
+        modelUrl: 'assets/models/npcs/npc_cleric.glb',
         x: 7.5,
         z: 8,
         yaw: -1.05,
@@ -2049,7 +2049,7 @@
         title: 'Astral Rift Navigator',
         badge: '🌀',
         modelKey: 'hero_ranger',
-        modelUrl: 'public/assets/models/heroes/hero_ranger.glb',
+        modelUrl: 'assets/models/heroes/hero_ranger.glb',
         x: 2.4,
         z: 1.5,
         yaw: 0.15,
@@ -2062,7 +2062,7 @@
         title: 'Archivist of Ashenvale',
         badge: '📜',
         modelKey: 'npc_scholar',
-        modelUrl: 'public/assets/models/npcs/npc_scholar.glb',
+        modelUrl: 'assets/models/npcs/npc_scholar.glb',
         x: -4.5,
         z: 13.5,
         yaw: 2.45,
@@ -2090,7 +2090,7 @@
     // =========================================================================
     class ChronoAudioEngine {
       constructor() {
-        this.base = 'public/assets/audio/';
+        this.base = 'assets/audio/';
         this.ctx = null;
         this.muted = false;
         this.masterGain = null;
@@ -2788,11 +2788,11 @@
           t.generateMipmaps = true;
           return t;
         };
-        const texPlaza = loadTiledTex('public/assets/vfx/floor_plaza.webp');
-        const texCobble = loadTiledTex('public/assets/vfx/floor_cobble.webp');
-        const texGrass = loadTiledTex('public/assets/vfx/floor_grass.webp');
-        const texCatacomb = loadTiledTex('public/assets/vfx/floor_catacomb.webp');
-        const texScifi = loadTiledTex('public/assets/vfx/floor_scifi.webp');
+        const texPlaza = loadTiledTex('assets/vfx/floor_plaza.webp');
+        const texCobble = loadTiledTex('assets/vfx/floor_cobble.webp');
+        const texGrass = loadTiledTex('assets/vfx/floor_grass.webp');
+        const texCatacomb = loadTiledTex('assets/vfx/floor_catacomb.webp');
+        const texScifi = loadTiledTex('assets/vfx/floor_scifi.webp');
 
         // Shared soft radial contact shadow decal texture for grounded entities & props
         const aoCanvas = document.createElement('canvas');
@@ -3617,14 +3617,14 @@
       loadAllAssets() {
         const texLoader = new THREE.TextureLoader();
         const vfxList = {
-          anima: 'public/assets/vfx/effect_anima.png',
-          bighit: 'public/assets/vfx/effect_bighit.webp',
-          charged: 'public/assets/vfx/effect_charged.webp',
-          eldenring: 'public/assets/vfx/effect_eldenring.png',
-          explosion: 'public/assets/vfx/effect_explosion.webp',
-          impact: 'public/assets/vfx/effect_impact.webp',
-          smallhit: 'public/assets/vfx/effect_smallhit.webp',
-          vortex: 'public/assets/vfx/effect_vortex.webp'
+          anima: 'assets/vfx/effect_anima.png',
+          bighit: 'assets/vfx/effect_bighit.webp',
+          charged: 'assets/vfx/effect_charged.webp',
+          eldenring: 'assets/vfx/effect_eldenring.png',
+          explosion: 'assets/vfx/effect_explosion.webp',
+          impact: 'assets/vfx/effect_impact.webp',
+          smallhit: 'assets/vfx/effect_smallhit.webp',
+          vortex: 'assets/vfx/effect_vortex.webp'
         };
         // effect sheets wait for the hero model (hits show plain sparks until they arrive)
         (window.CR_HERO_READY || Promise.resolve()).then(() => Object.entries(vfxList).forEach(([k, url]) => {
@@ -3639,7 +3639,7 @@
         this.rebuildHeroMesh();
 
         this.loader.load(
-          'public/assets/models/animations_arpg.glb',
+          'assets/models/animations_arpg.glb',
           (gltf) => {
             gltf.animations.forEach((clip) => {
               this.registerAnimClip(clip.name, clip);
@@ -3655,7 +3655,7 @@
         );
 
         WEAPON_CATALOG.forEach((w) => {
-          const wUrl = `public/assets/models/weapons/${w.id}.glb`;
+          const wUrl = `assets/models/weapons/${w.id}.glb`;
           this.loader.load(
             wUrl,
             (gltf) => {
@@ -3690,7 +3690,7 @@
           );
         });
         this.loader.load(
-          'public/assets/models/weapons/Arrow.glb',
+          'assets/models/weapons/Arrow.glb',
           (gltf) => {
             gltf.scene.traverse(c => { c.frustumCulled = false; });
             const bbox = new THREE.Box3().setFromObject(gltf.scene);
@@ -3726,7 +3726,7 @@
         });
 
         ['npc_blacksmith', 'npc_cleric', 'npc_scholar'].forEach((nKey) => {
-          const nUrl = `public/assets/models/npcs/${nKey}.glb`;
+          const nUrl = `assets/models/npcs/${nKey}.glb`;
           this.loader.load(
             nUrl,
             (gltf) => {
@@ -3752,7 +3752,7 @@
           'monster_alien_scolitex', 'monster_alien_oculichrysalis', 'monster_alien_cyclop', 'boss_chrono_archon'
         ];
         monsterModels.forEach((mKey) => {
-          const mUrl = `public/assets/models/monsters/${mKey}.glb`;
+          const mUrl = `assets/models/monsters/${mKey}.glb`;
           this.loader.load(
             mUrl,
             (gltf) => {
@@ -3857,7 +3857,7 @@
         } else if (this.mmoLoadProp) {
           this.mmoLoadProp('prop_banner.glb', mount);
         } else if (this.loader) {
-          this.loader.load('public/assets/models/props/prop_banner.glb', (gltf) => {
+          this.loader.load('assets/models/props/prop_banner.glb', (gltf) => {
             gltf.scene.traverse(c => { if (c.isMesh) { c.castShadow = false; c.receiveShadow = false; } });
             if (this.propCache) this.propCache['prop_banner.glb'] = gltf.scene;
             mount(gltf.scene);
@@ -4003,7 +4003,7 @@
             return;
           }
           pendingPropCallbacks[file] = [cb];
-          const pUrl = `public/assets/models/props/${file}`;
+          const pUrl = `assets/models/props/${file}`;
           this.loader.load(
             pUrl,
             (gltf) => {
@@ -11092,76 +11092,77 @@
       window.crMark && crMark('build_end');
     });
   </script>
-  <script src="public/assets/js/mmo_icons.js?v=2"></script>
-  <script src="public/assets/js/mmo_data.js?v=19"></script>
-  <script src="public/assets/js/world_core.js?v=23"></script>
-  <script src="public/assets/js/mmo_world.js?v=37"></script>
-  <script src="public/assets/js/mmo_rpg.js?v=17"></script>
-  <script src="public/assets/js/mmo_audio.js?v=14"></script>
-  <script src="public/assets/js/mmo_vfx.js?v=17"></script>
-  <script src="public/assets/js/mmo_mobile.js?v=19"></script>
-  <script src="public/assets/js/mmo_sky.js?v=16"></script>
-  <script src="public/assets/js/mmo_terrain.js?v=19"></script>
-  <script src="public/assets/js/mmo_foliage.js?v=27"></script>
-  <script src="public/assets/js/mmo_rocks.js?v=4"></script>
-  <script src="public/assets/js/mmo_props.js?v=5"></script>
-  <script src="public/assets/js/mmo_water.js?v=4"></script>
-  <script src="public/assets/js/mmo_music.js?v=1"></script>
-  <script src="public/assets/js/mmo_combatfx.js?v=7"></script>
-  <script src="public/assets/js/mmo_grounding.js?v=5"></script>
-  <script src="public/assets/js/mmo_anime.js?v=6"></script>
-  <script src="public/assets/js/mmo_polish.js?v=13"></script>
-  <script src="public/assets/js/mmo_realism.js?v=1"></script>
-  <script src="public/assets/js/mmo_hud.js?v=5"></script>
-  <script src="public/assets/js/mmo_combat.js?v=10"></script>
-  <script src="public/assets/js/mmo_skillvfx.js?v=8"></script>
-  <script src="public/assets/js/mmo_talents.js?v=7"></script>
-  <script src="public/assets/js/mmo_ui.js?v=13"></script>
-  <script src="public/assets/js/mmo_tutorial.js?v=4"></script>
-  <script src="public/assets/js/mmo_social.js?v=4"></script>
-  <script src="public/assets/js/mmo_epic.js?v=4"></script>
-  <script src="public/assets/js/mmo_travel.js?v=9"></script>
-  <script src="public/assets/js/mmo_party.js?v=4"></script>
-  <script src="public/assets/js/mmo_envmodels.js?v=8"></script>
-  <script src="public/assets/js/mmo_bossmodels.js?v=3"></script>
-  <script src="public/assets/js/mmo_sfx.js?v=2"></script>
-  <script src="public/assets/js/mmo_roles.js?v=2"></script>
-  <script src="public/assets/js/mmo_hunt.js?v=3"></script>
-  <script src="public/assets/js/mmo_cc.js?v=3"></script>
-  <script src="public/assets/js/mmo_style.js?v=3"></script>
-  <script src="public/assets/js/mmo_flow.js?v=1"></script>
-  <script src="public/assets/js/mmo_moves.js?v=6"></script>
-  <script src="public/assets/js/mmo_kits.js?v=2"></script>
-  <script src="public/assets/js/mmo_overdrive.js?v=6"></script>
-  <script src="public/assets/js/mmo_feel.js?v=2"></script>
-  <script src="public/assets/js/mmo_mobilehud.js?v=6"></script>
-  <script src="public/assets/js/mmo_net.js?v=14"></script>
-  <script src="public/assets/js/mmo_netbatch.js?v=6"></script>
-  <script src="public/assets/js/mmo_teach.js?v=7"></script>
-  <script src="public/assets/js/mmo_foes.js?v=3"></script>
-  <script src="public/assets/js/mmo_legend.js?v=2"></script>
-  <script src="public/assets/js/mmo_rewards.js?v=10"></script>
-  <script src="public/assets/js/mmo_flair.js?v=13"></script>
-  <script src="public/assets/js/mmo_gacha.js?v=11"></script>
-  <script src="public/assets/js/mmo_inkcine.js?v=8"></script>
-  <script src="public/assets/js/mmo_account.js?v=7"></script>
-  <script src="public/assets/js/mmo_heroselect.js?v=7"></script>
-  <script src="public/assets/js/mmo_offline.js?v=2"></script>
-  <script src="public/assets/js/mmo_daily.js?v=5"></script>
-  <script src="public/assets/js/mmo_prologue.js?v=25"></script>
-  <script src="public/assets/js/mmo_friends.js?v=14"></script>
-  <script src="public/assets/js/mmo_engage.js?v=5"></script>
-  <script src="public/assets/js/mmo_sets.js?v=7"></script>
-  <script src="public/assets/js/mmo_paragon.js?v=4"></script>
-  <script src="public/assets/js/mmo_wander.js?v=2"></script>
-  <script src="public/assets/js/mmo_fame.js?v=12"></script>
-  <script src="public/assets/js/mmo_ascend.js?v=4"></script>
-  <script src="public/assets/js/mmo_bossfx.js?v=15"></script>
-  <script src="public/assets/js/mmo_giants.js?v=16"></script>
-  <script src="public/assets/js/mmo_mobfx.js?v=4"></script>
-  <script src="public/assets/js/mmo_bossopen.js?v=12"></script>
-  <script src="public/assets/js/mmo_return.js?v=2"></script>
-  <script src="public/assets/js/mmo_track.js?v=11"></script>
-  <script src="public/assets/js/mmo_crazy.js?v=7"></script>
+  <script src="assets/js/mmo_icons.js?v=2"></script>
+  <script src="assets/js/mmo_data.js?v=19"></script>
+  <script src="assets/js/world_core.js?v=23"></script>
+  <script src="assets/js/mmo_world.js?v=38"></script>
+  <script src="assets/js/mmo_rpg.js?v=17"></script>
+  <script src="assets/js/mmo_audio.js?v=14"></script>
+  <script src="assets/js/mmo_vfx.js?v=17"></script>
+  <script src="assets/js/mmo_mobile.js?v=19"></script>
+  <script src="assets/js/mmo_sky.js?v=17"></script>
+  <script src="assets/js/mmo_terrain.js?v=19"></script>
+  <script src="assets/js/mmo_foliage.js?v=28"></script>
+  <script src="assets/js/mmo_rocks.js?v=4"></script>
+  <script src="assets/js/mmo_props.js?v=5"></script>
+  <script src="assets/js/mmo_water.js?v=4"></script>
+  <script src="assets/js/mmo_music.js?v=1"></script>
+  <script src="assets/js/mmo_combatfx.js?v=7"></script>
+  <script src="assets/js/mmo_grounding.js?v=6"></script>
+  <script src="assets/js/mmo_anime.js?v=6"></script>
+  <script src="assets/js/mmo_polish.js?v=13"></script>
+  <script src="assets/js/mmo_realism.js?v=1"></script>
+  <script src="assets/js/mmo_hud.js?v=5"></script>
+  <script src="assets/js/mmo_combat.js?v=10"></script>
+  <script src="assets/js/mmo_skillvfx.js?v=8"></script>
+  <script src="assets/js/mmo_talents.js?v=7"></script>
+  <script src="assets/js/mmo_ui.js?v=13"></script>
+  <script src="assets/js/mmo_tutorial.js?v=4"></script>
+  <script src="assets/js/mmo_social.js?v=4"></script>
+  <script src="assets/js/mmo_epic.js?v=4"></script>
+  <script src="assets/js/mmo_travel.js?v=9"></script>
+  <script src="assets/js/mmo_party.js?v=4"></script>
+  <script src="assets/js/mmo_envmodels.js?v=9"></script>
+  <script src="assets/js/mmo_bossmodels.js?v=3"></script>
+  <script src="assets/js/mmo_sfx.js?v=2"></script>
+  <script src="assets/js/mmo_roles.js?v=2"></script>
+  <script src="assets/js/mmo_hunt.js?v=3"></script>
+  <script src="assets/js/mmo_cc.js?v=3"></script>
+  <script src="assets/js/mmo_style.js?v=3"></script>
+  <script src="assets/js/mmo_flow.js?v=1"></script>
+  <script src="assets/js/mmo_moves.js?v=6"></script>
+  <script src="assets/js/mmo_kits.js?v=2"></script>
+  <script src="assets/js/mmo_overdrive.js?v=7"></script>
+  <script src="assets/js/mmo_superspells.js?v=1"></script>
+  <script src="assets/js/mmo_feel.js?v=2"></script>
+  <script src="assets/js/mmo_mobilehud.js?v=6"></script>
+  <script src="assets/js/mmo_net.js?v=14"></script>
+  <script src="assets/js/mmo_netbatch.js?v=6"></script>
+  <script src="assets/js/mmo_teach.js?v=7"></script>
+  <script src="assets/js/mmo_foes.js?v=3"></script>
+  <script src="assets/js/mmo_legend.js?v=2"></script>
+  <script src="assets/js/mmo_rewards.js?v=10"></script>
+  <script src="assets/js/mmo_flair.js?v=13"></script>
+  <script src="assets/js/mmo_gacha.js?v=11"></script>
+  <script src="assets/js/mmo_inkcine.js?v=8"></script>
+  <script src="assets/js/mmo_account.js?v=7"></script>
+  <script src="assets/js/mmo_heroselect.js?v=7"></script>
+  <script src="assets/js/mmo_offline.js?v=2"></script>
+  <script src="assets/js/mmo_daily.js?v=5"></script>
+  <script src="assets/js/mmo_prologue.js?v=25"></script>
+  <script src="assets/js/mmo_friends.js?v=14"></script>
+  <script src="assets/js/mmo_engage.js?v=5"></script>
+  <script src="assets/js/mmo_sets.js?v=7"></script>
+  <script src="assets/js/mmo_paragon.js?v=4"></script>
+  <script src="assets/js/mmo_wander.js?v=2"></script>
+  <script src="assets/js/mmo_fame.js?v=12"></script>
+  <script src="assets/js/mmo_ascend.js?v=4"></script>
+  <script src="assets/js/mmo_bossfx.js?v=15"></script>
+  <script src="assets/js/mmo_giants.js?v=16"></script>
+  <script src="assets/js/mmo_mobfx.js?v=4"></script>
+  <script src="assets/js/mmo_bossopen.js?v=12"></script>
+  <script src="assets/js/mmo_return.js?v=2"></script>
+  <script src="assets/js/mmo_track.js?v=11"></script>
+  <script src="assets/js/mmo_crazy.js?v=7"></script>
 </body>
 </html>
