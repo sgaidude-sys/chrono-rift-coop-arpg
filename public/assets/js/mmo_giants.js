@@ -221,7 +221,8 @@
 
   const orig = {
     applyDamageToMonster: GP.applyDamageToMonster, updateBossAI: GP.updateBossAI, runBossAbility: GP.runBossAbility,
-    onBossEngaged: GP.onBossEngaged, onBossCastEvent: GP.onBossCastEvent, bossHit: GP.bossHit, updateMMOWorld: GP.updateMMOWorld
+    onBossEngaged: GP.onBossEngaged, onBossCastEvent: GP.onBossCastEvent, bossHit: GP.bossHit, updateMMOWorld: GP.updateMMOWorld,
+    handleMonsterDeath: GP.handleMonsterDeath
   };
 
   Object.assign(GP, {
@@ -486,6 +487,8 @@
     // Malakor: the knight, then in his last phase (a third of his health left) the titan. Checked every frame from
     // the shared phase, so co-op peers, late joiners and a reset fight all show the right form
     malakorForm(m) {
+      // fetch the titan as soon as Malakor is around, so it is ready when his last phase comes
+      if (!m._titanPre) { m._titanPre = true; this.ensureMobModel('giant/malakor_titan', (ok) => { if (!ok) m._titanDone = true; }); }
       const phase = (m.bossState && m.bossState.phase) || 0;
       const want = phase >= TITAN_PHASE ? 'titan' : 'knight';
       if ((m._mForm || 'knight') === want || m._mFormBusy) return;
@@ -493,8 +496,10 @@
       m._mFormBusy = true;
       this.ensureMobModel(key, (ok) => {
         m._mFormBusy = false;
-        if (!ok || m.dead) return;
+        if (!ok) { if (want === 'titan') m._titanDone = true; return; }   // no titan to show: let him die as the knight
+        if (m.dead) return;
         m._mForm = want;
+        m._titanDone = want === 'titan';
         if (want === 'titan') {
           m._knightSpeed = m._knightSpeed || m.speed;
           m.desiredHeight = 13; m.speed = 0;             // rooted on its pedestal: it fights where it rises
@@ -518,6 +523,20 @@
           if (this.addChatMessage) this.addChatMessage(m.name, `⚠️ ${m.name} casts off the knight's shell and rises as the Chrono Titan!`, 'sys-boss');
         } catch (e) { /* effects are optional */ }
       });
+    },
+
+    // Malakor can't be killed before the titan has risen: a big hit that takes the knight from above a third of
+    // his health to zero leaves him just under a third instead, which starts the last phase (and the titan).
+    // Every peer applies the same rule, so a client's killing blow doesn't end the fight on the host either.
+    // A late joiner that never saw the fight (no bossState) accepts the death as sent.
+    handleMonsterDeath(mob, fromNetwork, hitDir) {
+      if (mob && !mob.dead && RIGGED_ON && mob.isBoss && mob.bossDef && mob.bossDef.type === 'malakor' &&
+          mob.bossState && !mob._titanDone) {
+        mob.hp = Math.max(1, Math.floor(mob.maxHp * 0.32));
+        mob._plateDirty = true;
+        return undefined;
+      }
+      return orig.handleMonsterDeath.apply(this, arguments);
     },
 
     updateGiants(dt) {

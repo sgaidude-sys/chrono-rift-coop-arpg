@@ -1169,13 +1169,16 @@
       const { ctx, canvas, tex } = sp.userData;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       const col = this.conColor(m.level);
-      const lvTxt = m.isBoss ? `☠ ${m.level}` : (m.isElite ? `★${m.level}` : String(m.level));
+      // the level reads as a level ("Lv 1 Field Rat"), not as part of the name ("1 Field Rat")
+      const lvTxt = m.isBoss ? `☠ Lv ${m.level}` : (m.isElite ? `★ Lv ${m.level}` : `Lv ${m.level}`);
       ctx.font = 'bold 19px Inter, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.lineWidth = 4;
       ctx.strokeStyle = 'rgba(0,0,0,0.85)';
       const label = `${lvTxt}  ${m.name.replace(/^★ /, '')}`;
+      const tw = ctx.measureText(label).width;              // long names shrink to fit the plate
+      if (tw > 244) ctx.font = `bold ${Math.max(12, Math.floor(19 * 244 / tw))}px Inter, sans-serif`;
       ctx.strokeText(label, 128, 16);
       ctx.fillStyle = m.isElite || m.isBoss ? '#ffd56b' : '#ffffff';
       ctx.fillText(label, 128, 16);
