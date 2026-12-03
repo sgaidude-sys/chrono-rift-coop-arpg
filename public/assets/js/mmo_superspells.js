@@ -3,17 +3,20 @@
  *
  *  Turns each class's Awakened Overdrive (R / slot 5) into an anime-scale
  *  signature Super Spell with unified environment reactivity:
- *   • Vanguard  — SOVEREIGN CLEAVE: full-screen diagonal slash beam -> 3-layer
- *                 obsidian-ink & molten-gold curved anime crescent wave ->
+ *   • Berserker — WORLD-SPLITTER CLEAVE: full-screen diagonal slash beam -> 3-layer
+ *                 obsidian-ink & crimson-magma curved anime crescent wave ->
  *                 3D furrowed earth trench through parted grass -> clean 34°
  *                 diagonal halving of houses, towers, stalls, fences, trees,
  *                 rocks, boulders, bushes, pillars & crystals with Chrono-Rewind.
- *   • Berserker — CATACLYSM ERUPTION: sky-high crimson magic circles +
- *                 cel-shaded billowing anime fireball + shattered props.
- *   • Arcanist  — CHRONO SINGULARITY: event horizon + Fresnel lensing ring +
- *                 violet runic accretion disc + GPU spaghettifying forest.
+ *   • Vanguard  — SOVEREIGN JUDGEMENT: celestial golden sky seals + colossal
+ *                 plunging Paladin Warhammer + seismic screen quake +
+ *                 divine light pillar, shock-dome & volcanic solar detonation.
+ *   • Arcanist  — SINGULARITY CATACLYSM: event horizon + chromatic lensing +
+ *                 3D depressed spacetime gravity-well grid + relativistic jets +
+ *                 spaghettified infall physics + supernova collapse.
  *   • Ranger    — TEMPEST SOVEREIGN: stacked cyan sky circles + supercell
- *                 storm cloud + twisting tornado funnel + gale-whipped forest.
+ *                 storm cloud + multi-vortex F5 tornado + storm lightning +
+ *                 debris maelstrom collar + gale-whipped forest.
  *   • Co-op & Bosses: Dual Convergence sky seal + Boss Phase/Major Cast circles.
  *
  *  Test harness: ?superlab=1 spawns overlooking Bastion house/tower + grove
@@ -32,7 +35,9 @@
   const GP = ChronoRiftCoOpGame.prototype;
   const orig = {
     initMMOWorld: GP.initMMOWorld,
-    updateMMOWorld: GP.updateMMOWorld
+    updateMMOWorld: GP.updateMMOWorld,
+    applyCameraShake: GP.applyCameraShake,
+    cameraRig: GP.cameraRig
   };
 
   // All wilderness chunk prop types that cleave/cataclysm can halve
@@ -401,13 +406,17 @@
       } else {
         float r = length(vL) * 2.0;
         if (r > 1.0) discard;
-        mask = smoothstep(1.0, 0.55, r + (n - 0.5) * 0.35);
-        soil = vec3(0.10, 0.06, 0.04);
-        float crack = smoothstep(0.09, 0.0, abs(vn(vW * 1.4) - 0.5));
-        seam = (smoothstep(0.45, 0.0, r) + crack * 0.7) * mask;
+        float ang = atan(vL.y, abs(vL.x) > 1e-4 ? vL.x : (vL.x >= 0.0 ? 1e-4 : -1e-4));
+        float rays = abs(sin(ang * 7.0 + vn(vW * 0.65) * 4.5));
+        float star = pow(clamp(1.0 - rays, 0.0, 1.0), 4.0) * (1.0 - smoothstep(0.25, 0.98, r));
+        mask = smoothstep(1.0, 0.52, r + (n - 0.5) * 0.35);
+        soil = mix(vec3(0.05, 0.03, 0.025), vec3(0.18, 0.11, 0.06), smoothstep(0.55, 0.96, r) * n);
+        float crack = smoothstep(0.08, 0.0, abs(vn(vW * 1.45) - 0.5));
+        float rimBurn = smoothstep(0.62, 0.86, r) * smoothstep(1.0, 0.88, r) * (0.45 + 0.55 * n);
+        seam = (smoothstep(0.48, 0.0, r) + star * 1.35 + crack * 0.8 + rimBurn * 0.65) * mask;
       }
-      vec3 col = soil + uGlowCol * (seam * uHeat * 2.2);
-      gl_FragColor = vec4(min(col, vec3(2.6)), clamp(mask * uAlpha, 0.0, 1.0));
+      vec3 col = soil + uGlowCol * (seam * uHeat * 2.5);
+      gl_FragColor = vec4(min(col, vec3(3.0)), clamp(mask * uAlpha, 0.0, 1.0));
     }`;
 
   // Subtle Translucent Cel-Shaded Dust Puff (hugs ground outer banks without blocking split)
@@ -482,7 +491,45 @@
       gl_FragColor = vec4(min(c, vec3(2.8)), clamp(uAlpha, 0.0, 1.0));
     }`;
 
-  // Curved Interstellar Einstein Lensing Halo (Batch 2 Shot 3)
+  // Expanding Fresnel Plasma Shockwave Dome (Vanguard Impact & Arcanist Supernova)
+  const SHOCK_DOME_FRAG = `
+    uniform float uAge;
+    uniform float uAlpha;
+    uniform vec3 uColA;
+    uniform vec3 uColB;
+    varying vec3 vNormalV;
+    varying vec2 vUv;
+    void main() {
+      float rim = 1.0 - max(0.0, abs(vNormalV.z));
+      float shell = pow(rim, 2.4) * 1.15 + smoothstep(0.18, 0.0, abs(vUv.y - 0.55)) * 0.25;
+      float ribs = 0.72 + 0.28 * sin(vUv.x * 44.0 + uAge * 18.0);
+      float fade = (1.0 - smoothstep(0.22, 1.0, uAge));
+      float a = clamp(shell * ribs * fade * uAlpha * 0.65, 0.0, 0.78);
+      if (a < 0.01) discard;
+      vec3 c = mix(uColA, uColB, pow(rim, 2.4));
+      gl_FragColor = vec4(min(c * 1.8, vec3(2.5)), a);
+    }`;
+
+  // Sky-Piercing Divine Light Pillar (Vanguard Sovereign Judgement)
+  const PILLAR_FRAG = `
+    uniform float uTime;
+    uniform float uAlpha;
+    uniform vec3 uColA;
+    uniform vec3 uColB;
+    varying vec2 vUv;
+    varying vec3 vNormalV;
+    void main() {
+      float rim = max(0.0, abs(vNormalV.z));
+      float streak = 0.65 + 0.35 * sin(vUv.x * 36.0 - uTime * 14.0) * cos(vUv.y * 16.0 - uTime * 20.0);
+      float vEnv = smoothstep(0.0, 0.08, vUv.y) * smoothstep(1.0, 0.45, vUv.y);
+      float core = pow(rim, 1.8);
+      float a = clamp((core * 0.75 + 0.14) * streak * vEnv * uAlpha, 0.0, 0.85);
+      if (a < 0.01) discard;
+      vec3 c = mix(uColA, uColB, clamp(core * 1.1, 0.0, 1.0));
+      gl_FragColor = vec4(min(c * 2.0, vec3(2.6)), a);
+    }`;
+
+  // Curved Interstellar Einstein Lensing Halo with Chromatic Dispersion
   const BH_LENS_FRAG = `
     uniform float uTime;
     uniform float uAlpha;
@@ -492,14 +539,15 @@
     varying vec2 vUv;
     void main() {
       float rim = 1.0 - max(0.0, abs(vNormalV.z));
-      // Top & bottom curved photon-ring arcs + razor-sharp white Einstein ring
-      float vertArc = 0.72 + 0.55 * abs(vNormalV.y);
-      float einstein = smoothstep(0.56, 0.92, rim) * 1.65;
-      float halo = smoothstep(0.16, 0.78, rim) * 0.55;
-      float ripple = 0.86 + 0.14 * sin(rim * 22.0 - uTime * 9.0 + vNormalV.x * 5.0);
+      float vertArc = 0.78 + 0.62 * abs(vNormalV.y);
+      float einstein = smoothstep(0.64, 0.94, rim) * 1.45;
+      float halo = smoothstep(0.32, 0.80, rim) * 0.30;
+      float ripple = 0.85 + 0.15 * sin(rim * 26.0 - uTime * 11.0 + vNormalV.x * 5.0);
       float glow = (einstein + halo) * vertArc * ripple;
-      vec3 c = mix(uColA, uColB, smoothstep(0.52, 0.92, rim)) * glow;
-      gl_FragColor = vec4(min(c, vec3(3.2)), clamp(glow * uAlpha, 0.0, 1.0));
+      vec3 cyanShift = vec3(0.45, 0.92, 1.0);
+      vec3 c = mix(uColA, uColB, smoothstep(0.62, 0.94, rim));
+      c = mix(c, cyanShift, smoothstep(0.84, 0.99, rim) * 0.48) * glow;
+      gl_FragColor = vec4(min(c, vec3(2.8)), clamp(glow * uAlpha, 0.0, 0.95));
     }`;
 
   // Swirling Plasma Accretion Swirl Disc around Black Hole Horizon
@@ -515,7 +563,7 @@
       float r = length(p);
       if (r > 1.0 || r < 0.21) discard;
       float ang = atan(p.y, abs(p.x) > 1e-4 ? p.x : (p.x >= 0.0 ? 1e-4 : -1e-4));
-      float sw = ang + (1.0 - r) * 6.5 - uTime * 3.8;
+      float sw = ang + (1.0 - r) * 6.5 - uTime * 5.4;
       float n = vn(vec2(cos(sw) * 2.5, sin(sw) * 2.5) + r * 6.0);
       float innerRim = smoothstep(0.38, 0.22, r);
       float outerFade = smoothstep(1.0, 0.42, r);
@@ -524,14 +572,73 @@
       vec3 neonMag = vec3(0.88, 0.36, 1.0);
       vec3 hotWhite = vec3(1.0, 0.95, 0.88);
       vec3 c = mix(royalViolet, neonMag, bands);
-      c = mix(c, hotWhite, innerRim * 0.92);
-      gl_FragColor = vec4(min(c * 1.5, vec3(3.0)), clamp((bands * 0.72 + innerRim) * outerFade * uAlpha, 0.0, 1.0));
+      c = mix(c, hotWhite, innerRim * 0.95);
+      gl_FragColor = vec4(min(c * 1.65, vec3(3.2)), clamp((bands * 0.78 + innerRim) * outerFade * uAlpha, 0.0, 1.0));
     }`;
 
-  // Brooding Charcoal-Slate Supercell Storm Ceiling (Batch 2 Shots 1 & 2)
+  // 3D Einstein Spacetime Gravity-Well Funnel Beneath Black Hole
+  const SPACETIME_GRID_VERT = `
+    uniform float uTime;
+    uniform float uPull;
+    varying vec2 vL;
+    varying float vDepth;
+    void main() {
+      vL = position.xz;
+      float r = length(vL);
+      float edge = 1.0 - smoothstep(8.0, 13.8, r);
+      float well = -4.6 * uPull / (r * 0.22 + 0.65) * edge;
+      float rip = sin(r * 2.4 + uTime * 8.5) * 0.16 * edge * uPull;
+      vec3 p = position;
+      p.y += well + rip;
+      vDepth = clamp(-well / 4.2, 0.0, 1.0);
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+    }`;
+
+  const SPACETIME_GRID_FRAG = `
+    uniform float uTime;
+    uniform float uAlpha;
+    uniform float uPull;
+    varying vec2 vL;
+    varying float vDepth;
+    void main() {
+      float r = length(vL);
+      if (r > 13.8) discard;
+      float ang = atan(vL.y, abs(vL.x) > 1e-4 ? vL.x : (vL.x >= 0.0 ? 1e-4 : -1e-4));
+      float twistAng = ang + (14.0 - r) * 0.26 * uPull - uTime * 1.4;
+      float radialLines = pow(abs(cos(twistAng * 12.0)), 14.0);
+      float ringWave = pow(abs(sin(r * 1.55 + uTime * 3.8)), 10.0);
+      float grid = max(radialLines, ringWave);
+      float edgeFade = smoothstep(13.8, 7.5, r) * smoothstep(0.5, 2.2, r);
+      float a = clamp((grid * 0.82 + vDepth * 0.28) * edgeFade * uAlpha, 0.0, 0.92);
+      if (a < 0.01) discard;
+      vec3 outerCyan = vec3(0.32, 0.85, 1.0);
+      vec3 innerMag  = vec3(0.78, 0.28, 1.0);
+      vec3 coreWhite = vec3(1.0, 0.92, 1.0);
+      vec3 c = mix(outerCyan, innerMag, clamp(vDepth * 1.2, 0.0, 1.0));
+      c = mix(c, coreWhite, pow(vDepth, 2.2) * 0.75);
+      gl_FragColor = vec4(min(c * 1.9, vec3(3.0)), a);
+    }`;
+
+  // Outer Gravitational Refraction Ripple Sphere around Black Hole
+  const WARP_SHELL_FRAG = `
+    uniform float uTime;
+    uniform float uAlpha;
+    varying vec3 vNormalV;
+    void main() {
+      float rim = 1.0 - max(0.0, abs(vNormalV.z));
+      float rings = pow(0.5 + 0.5 * sin(rim * 26.0 + uTime * 14.0), 3.0);
+      float edge = smoothstep(0.42, 0.98, rim);
+      float a = clamp((rings * 0.26 + edge * 0.22) * edge * uAlpha, 0.0, 0.45);
+      if (a < 0.01) discard;
+      vec3 c = mix(vec3(0.45, 0.88, 1.0), vec3(0.92, 0.42, 1.0), rim);
+      gl_FragColor = vec4(min(c * 1.4, vec3(2.4)), a);
+    }`;
+
+  // Brooding Charcoal-Slate Supercell Storm Ceiling with Lightning Illumination
   const CLOUD_FRAG = `
     uniform float uTime;
     uniform float uAlpha;
+    uniform float uFlash;
     varying vec2 vUv;
     float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
     float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -542,21 +649,22 @@
       float r = length(p);
       if (r > 1.0) discard;
       float ang = atan(p.y, abs(p.x) > 1e-4 ? p.x : (p.x >= 0.0 ? 1e-4 : -1e-4));
-      float sw = ang + (1.0 - r) * 4.4 - uTime * 1.6;
+      float sw = ang + (1.0 - r) * 5.2 - uTime * 3.4;
       vec2 sp = vec2(cos(sw), sin(sw)) * (r * 3.8);
-      float n = fbm(sp + uTime * 0.25);
+      float n = fbm(sp + uTime * 0.48);
       float edge = smoothstep(1.0, 0.48, r + (n - 0.5) * 0.25);
-      vec3 darkStorm = vec3(0.11, 0.14, 0.19);
-      vec3 midStorm  = vec3(0.24, 0.28, 0.34);
-      vec3 hiStorm   = vec3(0.42, 0.47, 0.55);
-      vec3 eyeRim    = vec3(0.35, 0.62, 0.72);
+      vec3 darkStorm = vec3(0.08, 0.11, 0.16);
+      vec3 midStorm  = vec3(0.20, 0.25, 0.32);
+      vec3 hiStorm   = vec3(0.38, 0.45, 0.54);
+      vec3 eyeRim    = vec3(0.35, 0.72, 0.85);
       vec3 c = mix(darkStorm, midStorm, smoothstep(0.24, 0.58, n));
       c = mix(c, hiStorm, smoothstep(0.58, 0.88, n) * 0.65);
-      c = mix(c, eyeRim, smoothstep(0.24, 0.05, r) * 0.35);
-      gl_FragColor = vec4(c, clamp(edge * uAlpha * 0.96, 0.0, 1.0));
+      c = mix(c, eyeRim, smoothstep(0.28, 0.05, r) * 0.48);
+      c += vec3(0.55, 0.92, 1.0) * (uFlash * (0.45 + 0.55 * n) * (1.0 - r * 0.6));
+      gl_FragColor = vec4(min(c, vec3(2.4)), clamp(edge * uAlpha * 0.96, 0.0, 1.0));
     }`;
 
-  // Sculpted Coiled Dark Storm Funnel (NormalBlending opaque-mass look, Batch 2 Shot 2)
+  // Violent F5 Coiled Storm Funnel (3x Faster Twist + Wider Flared Mouth + S-Whip)
   const TORNADO_VERT = `
     uniform float uTime;
     uniform float uRise;
@@ -567,13 +675,14 @@
       vec3 p = position;
       float h = clamp(uv.y, 0.0, 1.0);
       float ang = uv.x * 6.28318;
-      float coil = sin(h * 30.0 - uTime * 8.0 + ang * 2.0) * (0.14 + h * 0.18);
-      float radial = (mix(1.05, 7.6, pow(h, 1.45)) + coil) * mix(0.45, 1.0, uRise);
+      float coil = sin(h * 34.0 - uTime * 22.0 + ang * 2.0) * (0.18 + h * 0.24)
+                 + cos(h * 48.0 - uTime * 28.0 + ang * 3.0) * 0.08;
+      float radial = (mix(1.35, 9.6, pow(h, 1.38)) + coil) * mix(0.45, 1.0, uRise);
       p.xz *= radial;
-      p.x += sin(h * 4.8 - uTime * 4.0) * (0.45 + h * 1.15);
-      p.z += cos(h * 4.1 - uTime * 3.4) * (0.35 + h * 1.05);
+      p.x += sin(h * 5.2 - uTime * 7.5) * (0.65 + h * 1.55);
+      p.z += cos(h * 4.6 - uTime * 6.8) * (0.55 + h * 1.45);
       p.y *= uRise;
-      vec3 bumpN = normalize(normal + vec3(cos(ang), 0.15, sin(ang)) * (coil * 1.4));
+      vec3 bumpN = normalize(normal + vec3(cos(ang), 0.18, sin(ang)) * (coil * 1.6));
       vNormalV = normalize(normalMatrix * bumpN);
       gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
     }`;
@@ -581,6 +690,7 @@
   const TORNADO_FRAG = `
     uniform float uTime;
     uniform float uAlpha;
+    uniform float uFlash;
     varying vec2 vUv;
     varying vec3 vNormalV;
     float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -589,20 +699,21 @@
     void main() {
       float u = vUv.x * 6.28318;
       float h = vUv.y;
-      float spiral = vn(vec2(vUv.x * 8.0 + h * 6.0 - uTime * 3.6, h * 11.0 - uTime * 2.1));
-      float coilBand = 0.5 + 0.5 * sin(u * 2.0 + h * 26.0 - uTime * 11.0);
+      float spiral = vn(vec2(vUv.x * 9.0 + h * 7.5 - uTime * 11.5, h * 12.0 - uTime * 5.8));
+      float coilBand = 0.5 + 0.5 * sin(u * 3.0 + h * 30.0 - uTime * 28.0);
       float ndl = dot(normalize(vNormalV), normalize(vec3(0.45, 0.65, 0.55))) * 0.5 + 0.5;
-      float density = clamp(spiral * 0.55 + coilBand * 0.28 + ndl * 0.35, 0.0, 1.0);
-      float env = smoothstep(0.0, 0.05, h) * smoothstep(1.0, 0.90, h);
-      vec3 shadowStorm = vec3(0.13, 0.15, 0.20);
-      vec3 midStorm    = vec3(0.28, 0.32, 0.39);
-      vec3 silverStorm = vec3(0.48, 0.54, 0.62);
-      vec3 c = mix(shadowStorm, midStorm, smoothstep(0.26, 0.60, density));
-      c = mix(c, silverStorm, smoothstep(0.60, 0.90, density));
-      gl_FragColor = vec4(c, clamp((0.76 + 0.22 * coilBand) * env * uAlpha, 0.0, 0.98));
+      float density = clamp(spiral * 0.52 + coilBand * 0.34 + ndl * 0.32, 0.0, 1.0);
+      float env = smoothstep(0.0, 0.04, h) * smoothstep(1.0, 0.88, h);
+      vec3 shadowStorm = vec3(0.06, 0.08, 0.12);
+      vec3 midStorm    = vec3(0.18, 0.23, 0.30);
+      vec3 silverStorm = vec3(0.42, 0.50, 0.60);
+      vec3 c = mix(shadowStorm, midStorm, smoothstep(0.24, 0.58, density));
+      c = mix(c, silverStorm, smoothstep(0.58, 0.88, density));
+      c += vec3(0.45, 0.90, 1.0) * (uFlash * (0.4 + 0.6 * coilBand));
+      gl_FragColor = vec4(min(c, vec3(2.4)), clamp((0.80 + 0.20 * coilBand) * env * uAlpha, 0.0, 0.98));
     }`;
 
-  // Translucent Swirling Wind-Shear Outer Veil wrapping the Dark Funnel
+  // High-Velocity Wind-Shear Outer Veil wrapping the F5 Funnel
   const TORNADO_VEIL_FRAG = `
     uniform float uTime;
     uniform float uAlpha;
@@ -613,18 +724,40 @@
       return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
     void main() {
       float h = vUv.y;
-      float s = vn(vec2(vUv.x * 10.0 + h * 7.0 - uTime * 5.2, h * 12.0 - uTime * 2.5));
-      float streak = smoothstep(0.62, 0.94, s) * smoothstep(0.0, 0.12, h) * smoothstep(1.0, 0.72, h);
+      float s = vn(vec2(vUv.x * 12.0 + h * 8.0 - uTime * 14.0, h * 14.0 - uTime * 6.5));
+      float streak = smoothstep(0.52, 0.92, s) * smoothstep(0.0, 0.10, h) * smoothstep(1.0, 0.68, h);
       if (streak < 0.02) discard;
-      vec3 c = mix(vec3(0.36, 0.85, 0.96), vec3(0.88, 0.96, 1.0), streak);
-      gl_FragColor = vec4(c, clamp(streak * 0.42 * uAlpha, 0.0, 1.0));
+      vec3 c = mix(vec3(0.32, 0.92, 0.98), vec3(0.92, 0.98, 1.0), streak);
+      gl_FragColor = vec4(min(c * 1.4, vec3(2.2)), clamp(streak * 0.56 * uAlpha, 0.0, 1.0));
     }`;
 
-  // Colossal Sculpted Radiant Golden Paladin Broadsword (~18m tall, unmistakable silhouette!)
-  function buildPaladinSwordGroup(alphaScale) {
+  // Churning Ground Maelstrom Debris Collar Skirt around Tornado Base
+  const TORNADO_COLLAR_FRAG = `
+    uniform float uTime;
+    uniform float uAlpha;
+    varying vec2 vUv;
+    float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+    float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
+    void main() {
+      float h = vUv.y;
+      float n = vn(vec2(vUv.x * 11.0 + h * 5.0 - uTime * 16.0, h * 8.0 - uTime * 4.5));
+      float env = smoothstep(0.0, 0.18, h) * smoothstep(1.0, 0.25, h);
+      float mask = smoothstep(0.25, 0.78, n) * env;
+      if (mask < 0.03) discard;
+      vec3 earth = vec3(0.16, 0.14, 0.12);
+      vec3 slate = vec3(0.30, 0.36, 0.42);
+      vec3 spray = vec3(0.45, 0.94, 0.88);
+      vec3 c = mix(earth, slate, n);
+      c = mix(c, spray, smoothstep(0.68, 0.95, n) * 0.65);
+      gl_FragColor = vec4(c, clamp(mask * 0.85 * uAlpha, 0.0, 0.94));
+    }`;
+
+  // Colossal Sculpted Radiant Golden & Dark-Bronze Paladin Warhammer (~19m tall, head-first slam!)
+  function buildPaladinHammerGroup(alphaScale) {
     const g = new THREE.Group();
     const darkBronzeMat = new THREE.MeshStandardMaterial({
-      color: 0x3b2608, emissive: new THREE.Color(0x5a3606), emissiveIntensity: 0.45,
+      color: 0x2a1804, emissive: new THREE.Color(0x3a2004), emissiveIntensity: 0.30,
       roughness: 0.35, metalness: 0.85
     });
     const goldBladeMat = new THREE.MeshStandardMaterial({
@@ -640,62 +773,146 @@
       roughness: 0.28, metalness: 0.88
     });
     const auraMat = new THREE.MeshBasicMaterial({
-      color: 0xffb830, transparent: true, opacity: 0.28 * alphaScale,
+      color: 0xffb830, transparent: true, opacity: 0.32 * alphaScale,
       blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false
     });
     [darkBronzeMat, goldBladeMat, whiteCoreMat, hiltMat, auraMat].forEach(m => { m.userData.noTerrain = true; });
 
-    // Outer dark-bronze bevel frame so sword stands out violently against golden light & sky
-    const edgeGeo = new THREE.CylinderGeometry(1.42, 0.06, 13.8, 4, 1);
-    edgeGeo.rotateY(Math.PI * 0.25);
-    edgeGeo.scale(1.18, 1.0, 0.16);
-    edgeGeo.translate(0, 6.9, 0);
-    const edgeBlade = new THREE.Mesh(edgeGeo, darkBronzeMat);
+    // Massive forged gold warhammer head centered around y=3.0 (striking down first!)
+    const headGeo = new THREE.BoxGeometry(6.8, 3.8, 3.6);
+    headGeo.translate(0, 3.0, 0);
+    const head = new THREE.Mesh(headGeo, goldBladeMat);
 
-    // Inner gleaming golden blade
-    const bladeGeo = new THREE.CylinderGeometry(1.05, 0.04, 13.5, 4, 1);
-    bladeGeo.rotateY(Math.PI * 0.25);
-    bladeGeo.scale(1.12, 1.0, 0.26);
-    bladeGeo.translate(0, 6.85, 0);
-    const blade = new THREE.Mesh(bladeGeo, goldBladeMat);
+    // High-contrast dark-bronze armor plates & ribs around hammer head
+    const ribCenterGeo = new THREE.BoxGeometry(7.2, 4.15, 1.35);
+    ribCenterGeo.translate(0, 3.0, 0);
+    const ribCenter = new THREE.Mesh(ribCenterGeo, darkBronzeMat);
 
-    // Blinding central fuller core
-    const fullerGeo = new THREE.CylinderGeometry(0.32, 0.03, 12.6, 4, 1);
-    fullerGeo.rotateY(Math.PI * 0.25);
-    fullerGeo.scale(0.85, 1.0, 0.34);
-    fullerGeo.translate(0, 7.1, 0);
-    const fuller = new THREE.Mesh(fullerGeo, whiteCoreMat);
+    const capTopGeo = new THREE.BoxGeometry(7.05, 0.72, 3.9);
+    capTopGeo.translate(0, 4.95, 0);
+    const capTop = new THREE.Mesh(capTopGeo, darkBronzeMat);
 
-    // Winged crossguard
-    const guardGeo = new THREE.BoxGeometry(5.6, 0.82, 0.95);
-    guardGeo.translate(0, 13.9, 0);
-    const guard = new THREE.Mesh(guardGeo, hiltMat);
+    const capBotGeo = new THREE.BoxGeometry(6.5, 0.68, 3.7);
+    capBotGeo.translate(0, 1.05, 0);
+    const capBot = new THREE.Mesh(capBotGeo, darkBronzeMat);
 
-    const guardTrimGeo = new THREE.BoxGeometry(6.1, 0.42, 1.15);
-    guardTrimGeo.translate(0, 13.9, 0);
-    const guardTrim = new THREE.Mesh(guardTrimGeo, darkBronzeMat);
+    // Dual octagonal striking faces on left (-X) and right (+X)
+    const faceGeoL = new THREE.CylinderGeometry(2.15, 2.45, 0.85, 8);
+    faceGeoL.rotateZ(Math.PI * 0.5);
+    faceGeoL.translate(-3.75, 3.0, 0);
+    const faceL = new THREE.Mesh(faceGeoL, hiltMat);
 
-    // Royal hilt & pommel crest
-    const gripGeo = new THREE.CylinderGeometry(0.28, 0.34, 3.6, 8);
-    gripGeo.translate(0, 15.9, 0);
-    const grip = new THREE.Mesh(gripGeo, darkBronzeMat);
+    const faceGeoR = new THREE.CylinderGeometry(2.45, 2.15, 0.85, 8);
+    faceGeoR.rotateZ(Math.PI * 0.5);
+    faceGeoR.translate(3.75, 3.0, 0);
+    const faceR = new THREE.Mesh(faceGeoR, hiltMat);
 
-    const pommelGeo = new THREE.OctahedronGeometry(0.75, 0);
-    pommelGeo.translate(0, 18.0, 0);
+    // Blinding white-gold rune cores on both striking faces + front/back solar crystals
+    const runeGeoL = new THREE.CylinderGeometry(1.35, 1.35, 0.25, 8);
+    runeGeoL.rotateZ(Math.PI * 0.5);
+    runeGeoL.translate(-4.2, 3.0, 0);
+    const runeL = new THREE.Mesh(runeGeoL, whiteCoreMat);
+
+    const runeGeoR = new THREE.CylinderGeometry(1.35, 1.35, 0.25, 8);
+    runeGeoR.rotateZ(Math.PI * 0.5);
+    runeGeoR.translate(4.2, 3.0, 0);
+    const runeR = new THREE.Mesh(runeGeoR, whiteCoreMat);
+
+    const gemGeo = new THREE.OctahedronGeometry(1.35, 0);
+    const gemF = new THREE.Mesh(gemGeo, hiltMat);
+    gemF.scale.set(1.0, 1.25, 0.45);
+    gemF.position.set(0, 3.0, 1.95);
+    const gemB = new THREE.Mesh(gemGeo, hiltMat);
+    gemB.scale.set(1.0, 1.25, 0.45);
+    gemB.position.set(0, 3.0, -1.95);
+
+    // Bottom impact spike & winged collar above head
+    const spikeGeo = new THREE.ConeGeometry(1.35, 2.4, 6);
+    spikeGeo.rotateX(Math.PI);
+    spikeGeo.translate(0, -0.2, 0);
+    const spike = new THREE.Mesh(spikeGeo, hiltMat);
+
+    const collarGeo = new THREE.BoxGeometry(3.8, 0.9, 2.4);
+    collarGeo.translate(0, 5.45, 0);
+    const collar = new THREE.Mesh(collarGeo, goldBladeMat);
+
+    // Towering dark-bronze haft with golden grip bands & crowned pommel (~18.6m total height)
+    const haftGeo = new THREE.CylinderGeometry(0.46, 0.56, 13.5, 8);
+    haftGeo.translate(0, 11.75, 0);
+    const haft = new THREE.Mesh(haftGeo, darkBronzeMat);
+
+    const bandGeo = new THREE.CylinderGeometry(0.68, 0.68, 0.52, 8);
+    const band1 = new THREE.Mesh(bandGeo, goldBladeMat); band1.position.y = 8.4;
+    const band2 = new THREE.Mesh(bandGeo, goldBladeMat); band2.position.y = 12.2;
+    const band3 = new THREE.Mesh(bandGeo, goldBladeMat); band3.position.y = 16.0;
+
+    const pommelGeo = new THREE.OctahedronGeometry(1.15, 0);
+    pommelGeo.translate(0, 18.8, 0);
     const pommel = new THREE.Mesh(pommelGeo, goldBladeMat);
 
-    // Subtle outer radiant aura shell
-    const auraGeo = new THREE.CylinderGeometry(1.75, 0.14, 14.2, 4, 1);
-    auraGeo.rotateY(Math.PI * 0.25);
-    auraGeo.scale(1.22, 1.0, 0.42);
-    auraGeo.translate(0, 7.1, 0);
+    // Additive golden slipstream / aura shell wrapping hammer head & haft
+    const auraGeo = new THREE.CylinderGeometry(1.6, 5.2, 16.5, 10, 1, true);
+    auraGeo.translate(0, 8.2, 0);
     const aura = new THREE.Mesh(auraGeo, auraMat);
 
-    g.add(edgeBlade, blade, fuller, guardTrim, guard, grip, pommel, aura);
+    g.add(head, ribCenter, capTop, capBot, faceL, faceR, runeL, runeR, gemF, gemB, spike, collar, haft, band1, band2, band3, pommel, aura);
     g.userData.mats = [darkBronzeMat, goldBladeMat, whiteCoreMat, hiltMat, auraMat];
-    g.userData.geos = [edgeGeo, bladeGeo, fullerGeo, guardGeo, guardTrimGeo, gripGeo, pommelGeo, auraGeo];
+    g.userData.geos = [headGeo, ribCenterGeo, capTopGeo, capBotGeo, faceGeoL, faceGeoR, runeGeoL, runeGeoR, gemGeo, spikeGeo, collarGeo, haftGeo, bandGeo, pommelGeo, auraGeo];
     g.userData.auraMat = auraMat;
     g.userData.coreMat = whiteCoreMat;
+    return g;
+  }
+
+  // Jagged 3D forked storm lightning bolt ribbon (Ranger Tempest Sovereign)
+  function buildLightningBoltGeo(topPos, botPos) {
+    const segs = 9;
+    const pts = [];
+    for (let i = 0; i <= segs; i++) {
+      const k = i / segs;
+      const p = new THREE.Vector3().lerpVectors(topPos, botPos, k);
+      if (i > 0 && i < segs) {
+        p.x += (Math.random() - 0.5) * 2.4;
+        p.z += (Math.random() - 0.5) * 2.4;
+      }
+      pts.push(p);
+    }
+    const pos = [];
+    const addChain = (chain, w0, w1) => {
+      for (let i = 0; i < chain.length - 1; i++) {
+        const a = chain[i], b = chain[i + 1];
+        const w = w0 + (w1 - w0) * (i / (chain.length - 1));
+        const dx = b.x - a.x, dz = b.z - a.z;
+        const len = Math.hypot(dx, dz) || 1;
+        const px = (-dz / len) * w, pz = (dx / len) * w;
+        const ox = px === 0 && pz === 0 ? w : px, oz = px === 0 && pz === 0 ? 0 : pz;
+        pos.push(
+          a.x - ox, a.y, a.z - oz,
+          a.x + ox, a.y, a.z + oz,
+          b.x + ox, b.y, b.z + oz,
+          a.x - ox, a.y, a.z - oz,
+          b.x + ox, b.y, b.z + oz,
+          b.x - ox, b.y, b.z - oz
+        );
+      }
+    };
+    addChain(pts, 0.24, 0.08);
+    // 2 jagged side forks
+    for (let f = 0; f < 2; f++) {
+      const idx = 2 + f * 3;
+      const start = pts[idx].clone();
+      const mid = start.clone().add(new THREE.Vector3((Math.random() - 0.5) * 3.4, -2.6, (Math.random() - 0.5) * 3.4));
+      const end = mid.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2.8, -2.4, (Math.random() - 0.5) * 2.8));
+      addChain([start, mid, end], 0.14, 0.03);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    return g;
+  }
+
+  // Narrow tapered 3D diamond/streak shard elongated along +Y (for Black Hole infall & Tornado wind streaks)
+  function buildStreamGeo() {
+    const g = new THREE.OctahedronGeometry(0.16, 0);
+    g.scale(0.55, 5.6, 0.55); // total height ~1.79m, slim width ~0.18m
     return g;
   }
 
@@ -733,7 +950,7 @@
     return el;
   }
 
-  // Warm heat-haze screen-edge vignette overlay during Cataclysm Eruption detonation (Shot 6)
+  // Warm heat-haze screen-edge vignette overlay during Cataclysm / Hammer detonation
   function ensureCataclysmGlowOverlay() {
     let el = document.getElementById('super-cataclysm-glow');
     if (el) return el;
@@ -741,6 +958,56 @@
     el.id = 'super-cataclysm-glow';
     el.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:415;opacity:0;'
       + 'background:radial-gradient(ellipse at center, rgba(255,120,20,0) 42%, rgba(255,90,15,0.42) 82%, rgba(255,140,30,0.68) 100%);';
+    document.body.appendChild(el);
+    return el;
+  }
+
+  // Radial white-gold or violet impact flash overlay on heavy ultimate detonations
+  function ensureImpactFlashOverlay(tintCss) {
+    let el = document.getElementById('super-impact-flash');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'super-impact-flash';
+      el.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:422;opacity:0;mix-blend-mode:screen;';
+      document.body.appendChild(el);
+    }
+    el.style.background = tintCss || 'radial-gradient(circle at 50% 48%, rgba(255,252,228,0.88) 0%, rgba(255,192,64,0.45) 45%, rgba(255,140,20,0) 82%)';
+    return el;
+  }
+
+  // Radial chromatic violet/cyan gravitational lensing overlay (Arcanist Spacetime Warp)
+  function ensureSpacetimeWarpOverlay() {
+    let el = document.getElementById('super-spacetime-warp');
+    if (el) return el;
+    el = document.createElement('div');
+    el.id = 'super-spacetime-warp';
+    el.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:416;opacity:0;overflow:hidden;'
+      + 'background:radial-gradient(circle at center, rgba(120,40,255,0) 36%, rgba(168,58,255,0.28) 70%, rgba(72,220,255,0.46) 92%, rgba(18,4,42,0.72) 100%);';
+    el.innerHTML = `<svg class="ss-rot" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:-45%;width:190%;height:190%;transform-origin:center;display:block">
+      <circle cx="50" cy="50" r="46" fill="none" stroke="rgba(192,108,255,0.36)" stroke-width="0.45" stroke-dasharray="6 4"/>
+      <circle cx="50" cy="50" r="39" fill="none" stroke="rgba(110,235,255,0.28)" stroke-width="0.32" stroke-dasharray="10 5"/>
+      <circle cx="50" cy="50" r="31" fill="none" stroke="rgba(255,220,255,0.22)" stroke-width="0.25" stroke-dasharray="3 7"/>
+    </svg>`;
+    document.body.appendChild(el);
+    return el;
+  }
+
+  // Perimeter diagonal anime wind-shear speedlines during Ranger F5 Tornado
+  function ensureWindLinesOverlay() {
+    let el = document.getElementById('super-wind-lines');
+    if (el) return el;
+    el = document.createElement('div');
+    el.id = 'super-wind-lines';
+    el.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:416;opacity:0;overflow:hidden;'
+      + 'background:radial-gradient(ellipse at center, rgba(40,220,200,0) 52%, rgba(45,190,220,0.22) 88%, rgba(18,42,58,0.48) 100%);';
+    const lines = [];
+    for (let i = 0; i < 20; i++) {
+      const a = (i / 20) * Math.PI * 2;
+      const x1 = 50 + Math.cos(a) * 56, y1 = 50 + Math.sin(a) * 56;
+      const x2 = 50 + Math.cos(a + 0.14) * 32, y2 = 50 + Math.sin(a + 0.14) * 32;
+      lines.push(`<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${i % 2 ? 'rgba(130,250,235,0.52)' : 'rgba(220,250,255,0.44)'}" stroke-width="${(0.28 + (i % 3) * 0.14).toFixed(2)}"/>`);
+    }
+    el.innerHTML = `<svg class="ss-rot" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:-45%;width:190%;height:190%;transform-origin:center;display:block">${lines.join('')}</svg>`;
     document.body.appendChild(el);
     return el;
   }
@@ -763,8 +1030,9 @@
     initSuperSpells() {
       if (this._super) return;
       const lite = this.isSuperLite();
-      const maxDebris = lite ? 56 : 140;
+      const maxDebris = lite ? 64 : 180;
       const maxRunes = lite ? 24 : 48;
+      const maxStreams = lite ? 80 : 200;
 
       const magicTex = buildMagicCircleTex();
       const runeTex = buildRuneCardTex();
@@ -796,14 +1064,35 @@
       runeInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       this.scene.add(runeInst);
 
+      // Shared 1-draw-call spaghettified Black Hole infall & Tornado wind-streak pool
+      const streamGeo = buildStreamGeo();
+      const streamMat = new THREE.MeshBasicMaterial({
+        color: 0xffffff, transparent: true, opacity: 0.92,
+        blending: THREE.AdditiveBlending, depthWrite: false, fog: false
+      });
+      streamMat.userData.noTerrain = true;
+      const streamInst = new THREE.InstancedMesh(streamGeo, streamMat, maxStreams);
+      for (let i = 0; i < maxStreams; i++) streamInst.setColorAt(i, new THREE.Color(1, 1, 1));
+      streamInst.count = 0;
+      streamInst.frustumCulled = false;
+      streamInst.castShadow = false;
+      streamInst.receiveShadow = false;
+      streamInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      this.scene.add(streamInst);
+
       const discGeo = new THREE.PlaneGeometry(2, 2);
       discGeo.rotateX(-Math.PI / 2);
       const furrowGeo = buildFurrowGeometry();
       const craterGeo = new THREE.PlaneGeometry(1, 1, 12, 12);
       craterGeo.rotateX(-Math.PI / 2);
-      const puffGeo = new THREE.IcosahedronGeometry(1.0, lite ? 1 : 2);
+      const puffGeo = new THREE.IcosahedronGeometry(1.0, 1);
       const dustGeo = new THREE.IcosahedronGeometry(1.0, 1);
       const bhSphereGeo = new THREE.SphereGeometry(1.0, lite ? 16 : 24, lite ? 12 : 18);
+      const domeGeo = new THREE.SphereGeometry(1.0, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.5);
+      const wellGeo = new THREE.PlaneGeometry(28, 28, lite ? 18 : 28, lite ? 18 : 28);
+      wellGeo.rotateX(-Math.PI / 2);
+      const collarGeo = new THREE.CylinderGeometry(4.8, 2.2, 3.4, 24, 6, true);
+      collarGeo.translate(0, 1.7, 0);
       const tornadoGeo = new THREE.CylinderGeometry(1.0, 0.85, 15.8, lite ? 20 : 28, 22, true);
       tornadoGeo.translate(0, 7.9, 0);
       const crescentGeo = buildCrescentWaveGeo();
@@ -813,9 +1102,11 @@
         magicTex, runeTex,
         debInst, debItems: [], maxDebris,
         runeInst, runeItems: [], maxRunes,
-        discGeo, furrowGeo, craterGeo, puffGeo, dustGeo, bhSphereGeo, tornadoGeo, crescentGeo, streakGeo,
+        streamInst, streamItems: [], maxStreams,
+        discGeo, furrowGeo, craterGeo, puffGeo, dustGeo, bhSphereGeo, domeGeo, wellGeo, collarGeo,
+        tornadoGeo, crescentGeo, streakGeo,
         skyCircles: [], gouges: [], puffs: [], dusts: [], blackHoles: [], tornadoes: [],
-        swords: [], cleaves: [], flashPlanes: [], slicedItems: [], timelines: [], slashTimers: []
+        hammers: [], shockDomes: [], bolts: [], cleaves: [], flashPlanes: [], slicedItems: [], timelines: [], slashTimers: []
       };
       this._superSkyTint = {
         strength: 0, target: 0, timer: 0,
@@ -828,6 +1119,68 @@
       this._superCamHold = 0;
       this._superCamPitch = 0.22;
       this._superCamZoom = 13.0;
+      this._superQuake = { amp: 0, dur: 0, age: 0, freq: 48, roll: 0.045, verticalBias: 1.0 };
+      this._superFovDelta = 0;
+      this._superFovTarget = 0;
+      this._superFovPunch = 0;
+    },
+
+    triggerSuperQuake(amp, dur, opts = {}) {
+      const q = this._superQuake;
+      if (!q) return;
+      const curRem = q.dur > 0 ? q.amp * Math.max(0, 1 - q.age / q.dur) : 0;
+      if (amp >= curRem || dur > q.dur - q.age) {
+        q.amp = Math.max(amp, curRem);
+        q.dur = Math.max(0.05, dur);
+        q.age = 0;
+        q.freq = opts.freq || 48;
+        q.roll = opts.roll !== undefined ? opts.roll : 0.045;
+        q.verticalBias = opts.verticalBias !== undefined ? opts.verticalBias : 1.0;
+      }
+      this.screenShake = Math.max(this.screenShake || 0, 0.35);
+    },
+
+    applyCameraShake(dt) {
+      if (orig.applyCameraShake) orig.applyCameraShake.call(this, dt);
+      const q = this._superQuake;
+      if (!q || q.dur <= 0 || q.age >= q.dur || !this.camera) return;
+      q.age += dt;
+      if (q.age >= q.dur) {
+        q.amp = 0; q.dur = 0; q.age = 0;
+        if ((this.screenShake || 0) <= 0.08) this.screenShake = 0;
+        return;
+      }
+      const env = Math.pow(Math.max(0, 1 - q.age / q.dur), 1.45);
+      const t = (this._shakeT || q.age * 32) * (q.freq / 32);
+      const nx = Math.sin(t * 1.13 + 0.4) * 0.6 + Math.sin(t * 2.71 + 1.9) * 0.4;
+      const ny = Math.sin(t * 1.37 + 2.3) * 0.6 + Math.cos(t * 2.93 + 0.7) * 0.4;
+      const nz = Math.sin(t * 0.91 + 3.5) * 0.65 + Math.cos(t * 1.97) * 0.35;
+      const cam = this.camera;
+      _v.set(1, 0, 0).applyQuaternion(cam.quaternion).multiplyScalar(nx * q.amp * env * 0.42);
+      _v2.set(0, 1, 0).applyQuaternion(cam.quaternion).multiplyScalar(ny * q.amp * env * 0.38 * (q.verticalBias || 1.0));
+      cam.position.add(_v).add(_v2);
+      cam.rotateZ(nz * q.roll * env);
+      this.screenShake = Math.max(this.screenShake || 0, 0.05);
+    },
+
+    cameraRig(dt, heroModalOpen) {
+      if (orig.cameraRig) orig.cameraRig.call(this, dt, heroModalOpen);
+      const cam = this.camera;
+      if (!cam) return;
+      const base = this._baseFov || cam.fov || 52;
+      if (!this._baseFov) this._baseFov = base;
+      this._superFovPunch = (this._superFovPunch || 0) * Math.exp(-dt * 6.5);
+      if (Math.abs(this._superFovPunch) < 0.02) this._superFovPunch = 0;
+      const S = this._super;
+      if (!S || (!S.blackHoles.length && !S.tornadoes.length)) this._superFovTarget = 0;
+      const goal = (this._superFovTarget || 0) + (this._superFovPunch || 0);
+      this._superFovDelta = (this._superFovDelta || 0) + (goal - (this._superFovDelta || 0)) * Math.min(1, dt * 7.5);
+      if (Math.abs(this._superFovDelta) < 0.02 && goal === 0) this._superFovDelta = 0;
+      const desiredFov = Math.max(38, Math.min(76, base + (this._sprinting && !heroModalOpen ? 5.5 : 0) + this._superFovDelta));
+      if (Math.abs(cam.fov - desiredFov) > 0.02) {
+        cam.fov = desiredFov;
+        cam.updateProjectionMatrix();
+      }
     },
 
     // Temporary smooth low-angle anime camera framing (returns cleanly after hold)
@@ -988,6 +1341,105 @@
       });
     },
 
+    spawnShockDome(pos, maxR, dur, colA, colB, alphaScale) {
+      const S = this._super;
+      if (!S || !pos) return;
+      const gy = this.superGroundY(pos.x, pos.z);
+      const mat = new THREE.ShaderMaterial({
+        uniforms: {
+          uAge: { value: 0 }, uAlpha: { value: alphaScale || 1.0 },
+          uColA: { value: new THREE.Color(colA || 0xffaa20) },
+          uColB: { value: new THREE.Color(colB || 0xfffbe0) }
+        },
+        vertexShader: SIMPLE_VERT, fragmentShader: SHOCK_DOME_FRAG,
+        transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false
+      });
+      mat.userData.noTerrain = true;
+      const mesh = new THREE.Mesh(S.domeGeo, mat);
+      mesh.position.set(pos.x, gy + 0.05, pos.z);
+      mesh.scale.setScalar(0.5);
+      mesh.renderOrder = 18;
+      this.scene.add(mesh);
+      S.shockDomes.push({ mesh, mat, maxR, age: 0, dur: dur || 0.55 });
+    },
+
+    spawnLightPillar(pos, height, rTop, rBot, dur, colA, colB, alphaScale) {
+      const S = this._super;
+      if (!S || !pos) return;
+      const gy = this.superGroundY(pos.x, pos.z);
+      const geo = new THREE.CylinderGeometry(rTop || 5.2, rBot || 2.4, height || 36.0, 20, 1, true);
+      geo.translate(0, (height || 36.0) * 0.5, 0);
+      const mat = new THREE.ShaderMaterial({
+        uniforms: {
+          uTime: { value: 0 }, uAlpha: { value: 0 },
+          uColA: { value: new THREE.Color(colA || 0xffb824) },
+          uColB: { value: new THREE.Color(colB || 0xfffce0) }
+        },
+        vertexShader: SIMPLE_VERT, fragmentShader: PILLAR_FRAG,
+        transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false
+      });
+      mat.userData.noTerrain = true;
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(pos.x, gy + 0.05, pos.z);
+      mesh.renderOrder = 17;
+      this.scene.add(mesh);
+      S.flashPlanes.push({
+        mesh, geo, mat, age: 0, dur: dur || 1.15, baseOp: alphaScale || 1.0, isPillar: true
+      });
+    },
+
+    spawnStormLightning(cx, cz, topY, botY, colHex) {
+      const S = this._super;
+      if (!S) return;
+      const a1 = Math.random() * Math.PI * 2;
+      const a2 = Math.random() * Math.PI * 2;
+      const rTop = 3.0 + Math.random() * 5.0;
+      const rBot = 1.0 + Math.random() * 4.5;
+      const top = new THREE.Vector3(cx + Math.cos(a1) * rTop, topY, cz + Math.sin(a1) * rTop);
+      const bot = new THREE.Vector3(cx + Math.cos(a2) * rBot, botY, cz + Math.sin(a2) * rBot);
+      const geo = buildLightningBoltGeo(top, bot);
+      const mat = new THREE.MeshBasicMaterial({
+        color: colHex || 0xb4f8ff, transparent: true, opacity: 0.98,
+        blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false
+      });
+      mat.userData.noTerrain = true;
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.renderOrder = 19;
+      this.scene.add(mesh);
+      S.bolts.push({ mesh, geo, mat, age: 0, dur: 0.14 });
+      if (this.vfxLight) this.vfxLight(bot, 22, colHex || 0x7ceeff, 2.5, 0.18);
+    },
+
+    spawnStreamParticles(cx, cy, cz, count, opts = {}) {
+      const S = this._super;
+      if (!S) return;
+      const cols = Array.isArray(opts.cols) ? opts.cols : [0xc866ff, 0x62eeff, 0xffffff];
+      const rMin = opts.rMin || 10.0, rMax = opts.rMax || 22.0;
+      for (let i = 0; i < count; i++) {
+        if (S.streamItems.length >= S.maxStreams) S.streamItems.shift();
+        const a = Math.random() * Math.PI * 2;
+        const rr = rMin + Math.random() * (rMax - rMin);
+        const yOff = opts.mode === 2 ? (0.4 + Math.random() * 11.5) : ((Math.random() - 0.35) * 9.5);
+        const px = cx + Math.cos(a) * rr, py = Math.max(this.superGroundY(cx, cz) + 0.4, cy + yOff), pz = cz + Math.sin(a) * rr;
+        const tanX = -Math.sin(a), tanZ = Math.cos(a);
+        const spd = opts.tanSpeed || 12.0;
+        const colHex = cols[i % cols.length];
+        _c.setHex(colHex);
+        S.streamItems.push({
+          x: px, y: py, z: pz,
+          vx: tanX * spd * (0.7 + Math.random() * 0.6),
+          vy: opts.upSpeed || (Math.random() - 0.5) * 2.0,
+          vz: tanZ * spd * (0.7 + Math.random() * 0.6),
+          s: (opts.scale || 1.0) * (0.7 + Math.random() * 0.7),
+          r: _c.r, g: _c.g, b: _c.b,
+          age: 0, life: opts.life || 1.6,
+          vortex: opts.vortex || null,
+          mode: opts.mode || 1,
+          rMax
+        });
+      }
+    },
+
     spawnGroundGouge(pos, opts = {}) {
       const S = this._super;
       if (!S) return;
@@ -1020,6 +1472,8 @@
       if (!S) return;
       const lite = this.isSuperLite();
       const radius = opts.radius || 8.5;
+      const hollow = opts.hollowCenter || 0;
+      const puffMult = opts.puffScaleMult || 1.0;
       const alphaScale = opts.alphaScale || 1.0;
       const gy = this.superGroundY(pos.x, pos.z);
       const coreCol = new THREE.Color(opts.coreCol || 0xfff8c4);
@@ -1027,10 +1481,10 @@
       const darkCol = new THREE.Color(opts.darkCol || 0x5e1106);
 
       // Structured 3-Part Volcanic Mushroom / Dome Composition:
-      // Ring 0: Ground blast collar; Ring 1: Rising core stem; Ring 2: Towering mushroom crown
-      const nCollar = lite ? 5 : 8;
-      const nStem = lite ? 2 : 3;
-      const nCrown = lite ? 5 : 9;
+      // Ring 0: Ground blast collar; Ring 1: Rising core stem (skipped when hollowCenter > 0); Ring 2: Crown
+      const nCollar = lite ? 4 : 6;
+      const nStem = hollow > 0 ? 0 : (lite ? 2 : 3);
+      const nCrown = lite ? 4 : 6;
       const total = nCollar + nStem + nCrown;
 
       for (let i = 0; i < total; i++) {
@@ -1049,37 +1503,37 @@
         let rx, ry, rz, vx, vy, vz, maxS, delay, dur;
         if (i < nCollar) {
           const a = (i / nCollar) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
-          const dist = radius * (0.28 + Math.random() * 0.30);
+          const dist = hollow + radius * (0.28 + Math.random() * 0.30);
           rx = Math.cos(a) * dist; rz = Math.sin(a) * dist;
           ry = 0.7 + Math.random() * 1.4;
-          vx = Math.cos(a) * (4.2 + Math.random() * 3.0);
-          vz = Math.sin(a) * (4.2 + Math.random() * 3.0);
+          vx = Math.cos(a) * (4.6 + Math.random() * 3.2);
+          vz = Math.sin(a) * (4.6 + Math.random() * 3.2);
           vy = 1.6 + Math.random() * 2.2;
-          maxS = radius * (0.28 + Math.random() * 0.14);
+          maxS = radius * (0.28 + Math.random() * 0.14) * puffMult;
           delay = 0.02 + Math.random() * 0.04;
-          dur = 1.15 + Math.random() * 0.35;
+          dur = 1.2 + Math.random() * 0.35;
         } else if (i < nCollar + nStem) {
           const k = i - nCollar;
           const a = Math.random() * Math.PI * 2;
           rx = Math.cos(a) * 0.9; rz = Math.sin(a) * 0.9;
           ry = 1.6 + k * 2.0;
-          vx = (Math.random() - 0.5) * 1.2; vz = (Math.random() - 0.5) * 1.2;
+          vx = Math.cos(a) * 0.8; vz = Math.sin(a) * 0.8;
           vy = 4.6 + Math.random() * 2.2;
-          maxS = radius * (0.34 + k * 0.06);
+          maxS = radius * (0.32 + k * 0.05) * puffMult;
           delay = 0;
           dur = 1.25;
         } else {
           const k = i - nCollar - nStem;
           const a = (k / nCrown) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
-          const dist = radius * (0.22 + Math.random() * 0.42);
+          const dist = hollow * 1.05 + radius * (0.22 + Math.random() * 0.42);
           rx = Math.cos(a) * dist; rz = Math.sin(a) * dist;
-          ry = 4.4 + Math.random() * 2.8;
-          vx = Math.cos(a) * (2.2 + Math.random() * 2.6);
-          vz = Math.sin(a) * (2.2 + Math.random() * 2.6);
+          ry = 4.2 + Math.random() * 2.4;
+          vx = Math.cos(a) * (2.8 + Math.random() * 2.8);
+          vz = Math.sin(a) * (2.8 + Math.random() * 2.8);
           vy = 4.2 + Math.random() * 3.4;
-          maxS = radius * (0.30 + Math.random() * 0.16);
+          maxS = radius * (0.28 + Math.random() * 0.14) * puffMult;
           delay = 0.04 + (k % 3) * 0.03;
-          dur = 1.3 + Math.random() * 0.4;
+          dur = 1.35 + Math.random() * 0.4;
         }
 
         mesh.position.set(pos.x + rx, gy + ry, pos.z + rz);
@@ -1090,13 +1544,15 @@
       }
 
       if (this.vfxShock) {
-        this.vfxShock(_v.set(pos.x, 0, pos.z), radius * 1.85, 4.2, 0xff6218, 0xfff5c0, { r0: 1.2, dur: 0.7 });
-        this.vfxShock(_v.set(pos.x, 4.5, pos.z), radius * 1.35, 3.2, 0xff9c14, 0xffffff, { r0: 0.8, dur: 0.55 });
+        const s1 = opts.shockCol1 || 0xff6218;
+        const s2 = opts.shockCol2 || 0xfff5c0;
+        this.vfxShock(_v.set(pos.x, 0, pos.z), radius * 2.05, 4.5, s1, s2, { r0: 1.2, dur: 0.72 });
+        this.vfxShock(_v.set(pos.x, 4.5, pos.z), radius * 1.45, 3.4, s2, 0xffffff, { r0: 0.8, dur: 0.58 });
       }
-      if (this.vfxLight) this.vfxLight(pos, 24, 0xff6a20, 2.8, 0.95);
-      // Large skyrocketing scorched masonry / basalt blocks flying through the fireball (Shot 6)
-      this.spawnDebrisBurst(pos.x, pos.z, lite ? 24 : 52, 16.5, 0x5c3e2e, {
-        spread: radius * 0.5, startY: 1.2, spreadY: 2.0, up: 15.0, scale: 1.45, life: 2.8
+      if (this.vfxLight) this.vfxLight(pos, 28, opts.lightCol || 0xff6a20, 3.2, 1.05);
+      // Large skyrocketing scorched masonry / basalt blocks flying through the fireball
+      this.spawnDebrisBurst(pos.x, pos.z, opts.debrisCount || (lite ? 24 : 56), opts.debrisSpeed || 17.5, 0x5c3e2e, {
+        spread: radius * 0.55, startY: 1.2, spreadY: 2.2, up: opts.debrisUp || 16.0, scale: 1.45, life: 2.9
       });
     },
 
@@ -1654,85 +2110,112 @@
           screenFilter: 'hue-rotate(-32deg) saturate(1.45)'
         });
       } else if (cls === 'vanguard') {
-        // ---- VANGUARD: SOVEREIGN JUDGEMENT (Golden Sky Seal + Colossal Falling Paladin Sword) ----
-        const center = ent.pos.clone().addScaledVector(fwd, 12.0);
+        // ---- VANGUARD: SOVEREIGN JUDGEMENT (Golden Sky Seals + Colossal Paladin Warhammer + Epic Detonation) ----
+        const center = ent.pos.clone().addScaledVector(fwd, 13.5);
         const gy = this.superGroundY(center.x, center.z);
-        if (local) this.triggerSuperCamera(0.22, 14.5, 2.5);
+        if (local) this.triggerSuperCamera(0.22, 15.0, 2.7);
 
         this.spawnSkyMagicCircles(center, {
           colors: [0xffb830, 0xffe066, 0xfff3b0, 0xffd24c],
-          heights: [1.1, 6.2, 11.4, 16.5],
-          radii: [9.5, 8.0, 10.8, 13.0],
+          heights: [1.1, 6.4, 12.2, 18.0],
+          radii: [10.0, 8.6, 11.6, 14.2],
           accent: 0xfff2a8,
           layers: lite ? 3 : 4,
-          radius: 9.5,
+          radius: 10.0,
           heightScale: 1.0,
-          dur: 2.5,
-          runeCount: lite ? 22 : 40,
+          dur: 2.8,
+          runeCount: lite ? 24 : 44,
           alphaScale
         });
-        if (local) this.setSuperSkyTint(0x6e5420, 0x1e1608, 0x4b3b18, 2.2);
+        if (local) this.setSuperSkyTint(0x6e5420, 0x1e1608, 0x4b3b18, 2.6);
 
-        // Colossal ~18m radiant golden broadsword plunging clearly in frame from sky seal to earth
-        const sword = buildPaladinSwordGroup(alphaScale);
-        sword.position.set(center.x, gy + 14.0, center.z);
-        sword.rotation.y = (ent.yaw || 0) + Math.PI * 0.18;
-        this.scene.add(sword);
-        S.swords.push({
-          group: sword, x: center.x, z: center.z, startY: 14.0,
-          age: 0, impactAt: 0.52, holdUntil: 2.35, dur: 2.85, alphaScale, hit: false
+        // Colossal ~19m forged gold & dark-bronze Paladin Great-Warhammer descending head-first
+        const hammer = buildPaladinHammerGroup(alphaScale);
+        hammer.position.set(center.x, gy + 26.0, center.z);
+        hammer.rotation.y = (ent.yaw || 0) + Math.PI * 0.16;
+        this.scene.add(hammer);
+        S.hammers.push({
+          group: hammer, x: center.x, z: center.z, startY: 26.0,
+          age: 0, impactAt: 0.48, holdUntil: 2.55, dur: 3.05, alphaScale, hit: false
         });
 
         let impactDone = false;
+        let aftershockDone = false;
         S.timelines.push({
-          age: 0, dur: 0.75,
+          age: 0, dur: 0.90,
           tick: (t) => {
-            if (!impactDone && t >= 0.52) {
+            if (!impactDone && t >= 0.48) {
               impactDone = true;
+              if (local) {
+                this.triggerImpact && this.triggerImpact(1.0, 0.085);
+                this.triggerSuperQuake(1.65, 1.25, { freq: 52, roll: 0.055, verticalBias: 1.65 });
+                this._superFovPunch = 9.5;
+                const fl = ensureImpactFlashOverlay('radial-gradient(circle at 50% 48%, rgba(255,252,224,0.82) 0%, rgba(255,190,60,0.38) 46%, rgba(255,140,20,0) 84%)');
+                fl.style.opacity = '0.55';
+                S.slashTimers.push({ age: 0, dur: 0.24, el: fl, noScale: true });
+                const glowOv = ensureCataclysmGlowOverlay();
+                glowOv.style.opacity = '0.65';
+                S.slashTimers.push({ age: 0, dur: 0.75, el: glowOv, noScale: true });
+                this.damageEnemiesInRadius && this.damageEnemiesInRadius(center, 13.0, Math.round(this.getWeaponStats().dmg * 0.60), true, ent);
+              }
+              this.spawnLightPillar(center, 34.0, 2.4, 1.3, 0.95, 0xffb824, 0xfffce0, alphaScale * 0.52);
+              this.spawnShockDome(center, 15.5, 0.54, 0xffaa20, 0xfffbe0, alphaScale);
               this.spawnCelExplosion(center, {
-                radius: 4.4, alphaScale, coreCol: 0xfff6c4, midCol: 0xffb824, darkCol: 0x6b3a06
+                radius: 6.4, hollowCenter: 4.2, puffScaleMult: 0.68, alphaScale,
+                coreCol: 0xffe488, midCol: 0xe84808, darkCol: 0x3b0c04,
+                shockCol1: 0xffaa22, shockCol2: 0xfff5c0, lightCol: 0xffaa28,
+                debrisCount: lite ? 28 : 65, debrisUp: 18.0, debrisSpeed: 18.5
               });
-              this.spawnGroundGouge(center, { radial: true, width: 18, length: 18, color: 0xffd250, dur: 10.5 });
+              if (this.vfxShock) {
+                this.vfxShock(_v.set(center.x, 0, center.z), 22.0, 5.2, 0xffb824, 0xfff8d0, { r0: 1.6, dur: 0.78 });
+                this.vfxShock(_v.set(center.x, 4.0, center.z), 16.0, 3.8, 0xffe066, 0xffffff, { r0: 1.0, dur: 0.62 });
+              }
+              if (this.vfxSparks) {
+                this.vfxSparks(_v.set(center.x, 1.8, center.z), lite ? 34 : 70, {
+                  cols: [0xffd24c, 0xff8c14, 0xffffff], speed: [10, 26], life: [0.35, 0.85], grav: 8, width: 0.065
+                });
+              }
+              if (this.vfxLight) this.vfxLight(center, 34, 0xffaa28, 3.8, 1.3);
+              this.spawnGroundGouge(center, { radial: true, width: 24, length: 24, color: 0xffb824, dur: 12.0 });
               if (window.CR_ENV_VORTEX && window.CR_ENV_VORTEX.uSlashLine) {
                 window.CR_ENV_VORTEX.uSlashLine.value.set(center.x, center.z, 1, 0);
-                window.CR_ENV_VORTEX.uSlashCfg.value.set(9.0, 9.0, 1.0, 1.0);
+                window.CR_ENV_VORTEX.uSlashCfg.value.set(12.0, 12.0, 1.0, 1.0);
               }
-              this.blastEnvironmentInRadius(center, 12.0, 0xffd250);
-              this.spawnDustBillow(center.x, center.z, lite ? 3 : 5, 1.8);
-              if (local) {
-                this.damageEnemiesInRadius && this.damageEnemiesInRadius(center, 11.0, Math.round(this.getWeaponStats().dmg * 0.55), true, ent);
-                this.triggerImpact && this.triggerImpact(0.75, 0.06);
-                this.screenShake = Math.max(this.screenShake || 0, 0.62);
-              }
+              this.blastEnvironmentInRadius(center, 15.0, 0xffc838);
+              this.spawnDustBillow(center.x, center.z, lite ? 4 : 7, 2.4);
+            }
+            if (!aftershockDone && t >= 0.62) {
+              aftershockDone = true;
+              if (this.vfxShock) this.vfxShock(_v.set(center.x, 0, center.z), 26.0, 4.5, 0xff9418, 0xfff0b0, { r0: 3.0, dur: 0.85 });
             }
           }
         });
       } else if (cls === 'arcanist') {
-        // ---- ARCANIST: SINGULARITY CATACLYSM (Interstellar Black Hole + Bento Forest + Detonation) ----
+        // ---- ARCANIST: SINGULARITY CATACLYSM (Spacetime Gravity Well + Infall Streams + Supernova Collapse) ----
         const center = ent.pos.clone().addScaledVector(fwd, 11.0);
         const gy = this.superGroundY(center.x, center.z);
-        if (local) this.triggerSuperCamera(0.24, 14.5, 3.6);
+        if (local) this.triggerSuperCamera(0.24, 15.0, 3.6);
 
         this.spawnSkyMagicCircles(center, {
           colors: [0x9e3cff, 0xff44b8, 0x7fe3ff],
-          heights: [1.5, 8.6, 15.2],
-          radii: [9.5, 10.5, 12.8],
+          heights: [1.5, 8.8, 15.6],
+          radii: [10.0, 11.2, 13.5],
           accent: 0xe688ff,
           layers: lite ? 2 : 3,
-          radius: 10.0,
+          radius: 10.5,
           heightScale: 1.0,
-          dur: 2.8,
-          runeCount: lite ? 18 : 34,
+          dur: 2.9,
+          runeCount: lite ? 20 : 38,
           alphaScale
         });
 
         const group = new THREE.Group();
-        group.position.set(center.x, gy + 4.2, center.z);
+        group.position.set(center.x, gy + 4.4, center.z);
 
         const coreMat = new THREE.MeshBasicMaterial({ color: 0x020106, fog: false });
         coreMat.userData.noTerrain = true;
         const coreMesh = new THREE.Mesh(S.bhSphereGeo, coreMat);
-        coreMesh.scale.setScalar(1.6);
+        coreMesh.scale.setScalar(1.75);
         coreMesh.renderOrder = 15;
 
         const lensMat = new THREE.ShaderMaterial({
@@ -1745,7 +2228,7 @@
         });
         lensMat.userData.noTerrain = true;
         const lensMesh = new THREE.Mesh(S.bhSphereGeo, lensMat);
-        lensMesh.scale.setScalar(2.65);
+        lensMesh.scale.setScalar(2.95);
         lensMesh.renderOrder = 16;
 
         const accMat = new THREE.ShaderMaterial({
@@ -1755,7 +2238,7 @@
         });
         accMat.userData.noTerrain = true;
         const accMesh = new THREE.Mesh(S.discGeo, accMat);
-        accMesh.scale.setScalar(8.4);
+        accMesh.scale.setScalar(9.2);
         accMesh.rotation.set(0.28, 0, -0.22);
         accMesh.renderOrder = 16;
 
@@ -1765,57 +2248,102 @@
         });
         ringMat.userData.noTerrain = true;
         const ringMesh = new THREE.Mesh(S.discGeo, ringMat);
-        ringMesh.scale.setScalar(7.8);
+        ringMesh.scale.setScalar(8.4);
         ringMesh.rotation.set(0.28, 0, -0.22);
         ringMesh.renderOrder = 17;
 
-        group.add(coreMesh, lensMesh, accMesh, ringMesh);
+        const warpMat = new THREE.ShaderMaterial({
+          uniforms: { uTime: { value: 0 }, uAlpha: { value: alphaScale } },
+          vertexShader: SIMPLE_VERT, fragmentShader: WARP_SHELL_FRAG,
+          transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.BackSide, fog: false
+        });
+        warpMat.userData.noTerrain = true;
+        const warpShellMesh = new THREE.Mesh(S.bhSphereGeo, warpMat);
+        warpShellMesh.scale.setScalar(5.8);
+        warpShellMesh.renderOrder = 14;
+
+        // Twin relativistic polar plasma jets shooting from top & bottom of singularity
+        const jetGeo = new THREE.CylinderGeometry(0.10, 0.58, 13.0, 10, 1, true);
+        const jetMat = new THREE.MeshBasicMaterial({
+          color: 0x80ecff, transparent: true, opacity: 0.36 * alphaScale,
+          blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false
+        });
+        jetMat.userData.noTerrain = true;
+        const jetTop = new THREE.Mesh(jetGeo, jetMat);
+        jetTop.position.set(0, 6.2, 0);
+        jetTop.rotation.set(0.28, 0, -0.22);
+        const jetBot = new THREE.Mesh(jetGeo, jetMat);
+        jetBot.position.set(0, -6.2, 0);
+        jetBot.rotation.set(Math.PI + 0.28, 0, -0.22);
+
+        group.add(coreMesh, lensMesh, accMesh, ringMesh, warpShellMesh, jetTop, jetBot);
         this.scene.add(group);
 
-        if (local) this.setSuperSkyTint(0x28134d, 0x080318, 0x1b0e36, 3.6);
-        const vortexRef = { x: center.x, y: gy + 4.2, z: center.z, mode: 1, active: true };
-        this.spawnDebrisBurst(center.x, center.z, lite ? 18 : 38, 8.5, 0xa56eff, {
-          spread: 9.5, up: 4.5, scale: 0.7, life: 2.8, vortex: vortexRef
+        // 3D Einstein spacetime gravity-well fabric depressed beneath singularity
+        const wellMat = new THREE.ShaderMaterial({
+          uniforms: { uTime: { value: 0 }, uAlpha: { value: 0 }, uPull: { value: 0 } },
+          vertexShader: SPACETIME_GRID_VERT, fragmentShader: SPACETIME_GRID_FRAG,
+          transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false
         });
-        this.spawnFloatingRunes(center.x, center.z, 7.6, 1.5, 7.0, lite ? 16 : 30, 0xe8a8ff);
+        wellMat.userData.noTerrain = true;
+        const wellMesh = new THREE.Mesh(S.wellGeo, wellMat);
+        wellMesh.position.set(center.x, gy + 0.35, center.z);
+        wellMesh.renderOrder = 12;
+        this.scene.add(wellMesh);
+
+        if (local) {
+          this.setSuperSkyTint(0x28134d, 0x080318, 0x1b0e36, 3.8);
+          this.triggerSuperQuake(0.32, 0.45, { freq: 34, roll: 0.015 });
+        }
+        const vortexRef = { x: center.x, y: gy + 4.4, z: center.z, mode: 1, active: true };
+        this.spawnDebrisBurst(center.x, center.z, lite ? 22 : 48, 9.5, 0xa56eff, {
+          spread: 11.5, up: 4.5, scale: 0.78, life: 3.1, vortex: vortexRef
+        });
+        this.spawnStreamParticles(center.x, gy + 4.4, center.z, lite ? 34 : 76, {
+          rMin: 11.0, rMax: 22.0, tanSpeed: 13.0, cols: [0xc866ff, 0x62eeff, 0xffffff],
+          scale: 1.05, life: 1.5, vortex: vortexRef, mode: 1
+        });
+        this.spawnFloatingRunes(center.x, center.z, 8.0, 1.5, 7.5, lite ? 18 : 34, 0xe8a8ff);
 
         S.blackHoles.push({
-          group, coreMat, lensMat, accMat, accMesh, ringMesh, ringMat, vortexRef,
-          cx: center.x, cy: 4.2, cz: center.z, center: center.clone(),
-          radius: 26.0, age: 0, dur: 2.65, detonated: false, nextPulse: 0.55, ent, local, alphaScale
+          group, coreMat, lensMat, accMat, accMesh, ringMesh, ringMat, warpShellMesh, warpMat,
+          jetGeo, jetMat, jetTop, jetBot, wellMesh, wellMat, vortexRef,
+          cx: center.x, cy: 4.4, cz: center.z, center: center.clone(),
+          radius: 28.0, age: 0, dur: 2.75, detonated: false, suckedProps: false,
+          streamAcc: 0, nextPulse: 0.55, ent, local, alphaScale
         });
       } else if (cls === 'ranger') {
-        // ---- RANGER: TEMPEST SOVEREIGN (Brooding Dark Storm Supercell + Coiled Tornado + Gale Forest) ----
+        // ---- RANGER: TEMPEST SOVEREIGN (Brooding Supercell + Violent F5 Multi-Vortex Tornado + Lightning) ----
         const center = ent.pos.clone().addScaledVector(fwd, 10.5);
-        if (local) this.triggerSuperCamera(0.22, 14.5, 3.8);
+        if (local) this.triggerSuperCamera(0.22, 15.2, 4.0);
         this.spawnSkyMagicCircles(center, {
           colors: [0x38f2b8, 0x55e8ff, 0x22c8ff],
-          heights: [1.2, 6.2, 11.4],
-          radii: [8.8, 9.6, 11.5],
+          heights: [1.2, 6.2, 11.6],
+          radii: [9.2, 10.4, 12.6],
           accent: 0x99ffff,
           layers: lite ? 2 : 3,
-          radius: 9.2,
+          radius: 9.8,
           heightScale: 1.0,
-          dur: 2.9,
-          runeCount: lite ? 18 : 32,
+          dur: 3.2,
+          runeCount: lite ? 20 : 36,
           alphaScale
         });
-        if (local) this.setSuperSkyTint(0x263242, 0x0f1621, 0x222d3c, 4.2);
+        if (local) this.setSuperSkyTint(0x202b3a, 0x0b111b, 0x1a2433, 4.6);
 
         const cloudMat = new THREE.ShaderMaterial({
-          uniforms: { uTime: { value: 0 }, uAlpha: { value: 0 } },
+          uniforms: { uTime: { value: 0 }, uAlpha: { value: 0 }, uFlash: { value: 0 } },
           vertexShader: SIMPLE_VERT, fragmentShader: CLOUD_FRAG,
           transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false
         });
         cloudMat.userData.noTerrain = true;
         const cloudMesh = new THREE.Mesh(S.discGeo, cloudMat);
-        cloudMesh.scale.setScalar(34);
+        cloudMesh.scale.setScalar(38);
         cloudMesh.renderOrder = 15;
         this.scene.add(cloudMesh);
 
-        // Dark sculpted coiled storm funnel (NormalBlending + depthWrite:true for real cloud mass!)
+        // Dark sculpted coiled F5 storm funnel (NormalBlending + depthWrite:true for real storm mass)
         const funMat = new THREE.ShaderMaterial({
-          uniforms: { uTime: { value: 0 }, uRise: { value: 0.05 }, uAlpha: { value: 0 } },
+          uniforms: { uTime: { value: 0 }, uRise: { value: 0.05 }, uAlpha: { value: 0 }, uFlash: { value: 0 } },
           vertexShader: TORNADO_VERT, fragmentShader: TORNADO_FRAG,
           transparent: true, depthWrite: true, side: THREE.DoubleSide, fog: false
         });
@@ -1824,7 +2352,7 @@
         funMesh.renderOrder = 14;
         this.scene.add(funMesh);
 
-        // Fast-spinning translucent cyan-white wind-shear veil around funnel
+        // High-velocity translucent cyan-white wind-shear veil around funnel
         const veilMat = new THREE.ShaderMaterial({
           uniforms: { uTime: { value: 0 }, uRise: { value: 0.05 }, uAlpha: { value: 0 } },
           vertexShader: TORNADO_VERT, fragmentShader: TORNADO_VEIL_FRAG,
@@ -1832,20 +2360,48 @@
         });
         veilMat.userData.noTerrain = true;
         const veilMesh = new THREE.Mesh(S.tornadoGeo, veilMat);
-        veilMesh.scale.set(1.18, 1.0, 1.18);
+        veilMesh.scale.set(1.22, 1.0, 1.22);
         veilMesh.renderOrder = 16;
         this.scene.add(veilMesh);
 
-        const vortexRef = { x: center.x, y: 4.5, z: center.z, mode: 2, active: true };
-        this.spawnDebrisBurst(center.x, center.z, lite ? 20 : 42, 8.5, 0x3b7d48, {
-          spread: 7.0, up: 7.5, scale: 0.55, life: 4.1, vortex: vortexRef
+        // Churning ground debris maelstrom collar skirt around tornado base
+        const collarMat = new THREE.ShaderMaterial({
+          uniforms: { uTime: { value: 0 }, uAlpha: { value: 0 } },
+          vertexShader: SIMPLE_VERT, fragmentShader: TORNADO_COLLAR_FRAG,
+          transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false
         });
-        this.spawnFloatingRunes(center.x, center.z, 5.6, 1.5, 14.5, lite ? 18 : 34, 0x80ffe0);
+        collarMat.userData.noTerrain = true;
+        const collarMesh = new THREE.Mesh(S.collarGeo, collarMat);
+        collarMesh.renderOrder = 15;
+        this.scene.add(collarMesh);
+
+        // 1-2 orbiting satellite multi-vortex sub-funnels
+        const subFunnels = [];
+        const subCount = lite ? 1 : 2;
+        for (let k = 0; k < subCount; k++) {
+          const sf = new THREE.Mesh(S.tornadoGeo, funMat);
+          sf.scale.set(0.28, 0.85, 0.28);
+          sf.renderOrder = 14;
+          this.scene.add(sf);
+          subFunnels.push({ mesh: sf, phase: k * Math.PI });
+        }
+
+        const vortexRef = { x: center.x, y: 5.5, z: center.z, mode: 2, active: true };
+        const gy0 = this.superGroundY(center.x, center.z);
+        this.spawnDebrisBurst(center.x, center.z, lite ? 24 : 52, 12.0, 0x3b7d48, {
+          spread: 8.5, up: 9.0, scale: 0.65, life: 4.3, vortex: vortexRef
+        });
+        this.spawnStreamParticles(center.x, gy0 + 4.5, center.z, lite ? 28 : 60, {
+          rMin: 2.2, rMax: 7.5, tanSpeed: 28.0, upSpeed: 6.5, cols: [0x38f2b8, 0x80f4ff, 0xffffff],
+          scale: 0.95, life: 1.4, vortex: vortexRef, mode: 2
+        });
+        this.spawnFloatingRunes(center.x, center.z, 6.2, 1.5, 14.5, lite ? 18 : 34, 0x80ffe0);
 
         S.tornadoes.push({
-          cloudMesh, cloudMat, funMesh, funMat, veilMesh, veilMat, vortexRef,
-          x: center.x, z: center.z, vx: fwd.x * 3.0, vz: fwd.z * 3.0,
-          age: 0, dur: 4.2, nextTick: 0.6, uprooted: false, ent, local, alphaScale
+          cloudMesh, cloudMat, funMesh, funMat, veilMesh, veilMat, collarMesh, collarMat, subFunnels, vortexRef,
+          x: center.x, z: center.z, vx: fwd.x * 3.4, vz: fwd.z * 3.4,
+          age: 0, dur: 4.5, nextTick: 0.55, nextBolt: 0.25, nextScar: 0.35, nextUproot: 0.55,
+          uprootCount: 0, streamAcc: 0, debAcc: 0, flash: 0, ent, local, alphaScale
         });
       }
     },
@@ -1906,12 +2462,19 @@
         if (tl.age >= tl.dur) S.timelines.splice(i, 1);
       }
 
-      // Cut-plane flash sheets & charging conduits
+      // Cut-plane flash sheets, charging conduits & divine light pillars
       for (let i = S.flashPlanes.length - 1; i >= 0; i--) {
         const fp = S.flashPlanes[i];
         fp.age += dt;
         const u = Math.min(1, fp.age / fp.dur);
-        if (fp.isPulse) {
+        if (fp.isPillar) {
+          const easeIn = Math.min(1, u / 0.14);
+          const fadeOut = u > 0.35 ? Math.max(0, 1 - (u - 0.35) / 0.65) : 1;
+          fp.mat.uniforms.uTime.value = nowT;
+          fp.mat.uniforms.uAlpha.value = easeIn * fadeOut * fp.baseOp;
+          const rSc = 0.65 + u * 0.65;
+          fp.mesh.scale.set(rSc, 0.3 + 0.7 * easeIn, rSc);
+        } else if (fp.isPulse) {
           fp.mat.opacity = fp.baseOp * Math.sin(u * Math.PI);
           fp.mesh.scale.set(0.4 + u * 0.9, 1, 0.4 + u * 0.9);
         } else {
@@ -1921,6 +2484,34 @@
           if (fp.mesh.parent) fp.mesh.parent.remove(fp.mesh);
           fp.geo.dispose(); fp.mat.dispose();
           S.flashPlanes.splice(i, 1);
+        }
+      }
+
+      // Expanding Fresnel Plasma Shockwave Domes
+      for (let i = S.shockDomes.length - 1; i >= 0; i--) {
+        const sd = S.shockDomes[i];
+        sd.age += dt;
+        const u = Math.min(1, sd.age / sd.dur);
+        const sc = 0.5 + sd.maxR * (1 - Math.pow(1 - u, 2.4));
+        sd.mesh.scale.set(sc, sc * 0.78, sc);
+        sd.mat.uniforms.uAge.value = u;
+        if (sd.age >= sd.dur) {
+          if (sd.mesh.parent) sd.mesh.parent.remove(sd.mesh);
+          sd.mat.dispose();
+          S.shockDomes.splice(i, 1);
+        }
+      }
+
+      // Jagged 3D Storm Lightning Bolts
+      for (let i = S.bolts.length - 1; i >= 0; i--) {
+        const b = S.bolts[i];
+        b.age += dt;
+        const u = Math.min(1, b.age / b.dur);
+        b.mat.opacity = (1 - u) * 0.98;
+        if (b.age >= b.dur) {
+          if (b.mesh.parent) b.mesh.parent.remove(b.mesh);
+          b.geo.dispose(); b.mat.dispose();
+          S.bolts.splice(i, 1);
         }
       }
 
@@ -2033,57 +2624,115 @@
         }
       }
 
-      // Plunging Radiant Paladin Swords (Vanguard Judgement)
-      for (let i = S.swords.length - 1; i >= 0; i--) {
-        const sw = S.swords[i];
-        sw.age += dt;
-        const gy = this.superGroundY(sw.x, sw.z);
-        if (sw.age < sw.impactAt) {
-          const u = sw.age / sw.impactAt;
-          const drop = u * u * u;
-          const curY = sw.startY * (1 - drop) - 1.2 * drop;
-          sw.group.position.set(sw.x, gy + curY, sw.z);
-          sw.group.scale.setScalar(0.85 + 0.15 * u);
-        } else if (sw.age < sw.holdUntil) {
-          // Embedded in earth with faint impact tremor fadeout
-          const shakeT = Math.max(0, 1 - (sw.age - sw.impactAt) / 0.45);
-          const jib = shakeT * Math.sin(sw.age * 70) * 0.03;
-          sw.group.position.set(sw.x, gy - 1.2, sw.z);
-          sw.group.rotation.z = jib;
-          sw.group.userData.auraMat.opacity = (0.32 + 0.15 * Math.sin(sw.age * 10)) * sw.alphaScale;
+      // Plunging Radiant Paladin Warhammers (Vanguard Judgement)
+      for (let i = S.hammers.length - 1; i >= 0; i--) {
+        const hm = S.hammers[i];
+        hm.age += dt;
+        const gy = this.superGroundY(hm.x, hm.z);
+        if (hm.age < hm.impactAt) {
+          const u = hm.age / hm.impactAt;
+          const drop = Math.pow(u, 3.2);
+          const curY = hm.startY * (1 - drop) + 0.5 * drop;
+          hm.group.position.set(hm.x, gy + curY, hm.z);
+          hm.group.scale.setScalar(0.88 + 0.14 * u);
+        } else if (hm.age < hm.holdUntil) {
+          const shakeT = Math.max(0, 1 - (hm.age - hm.impactAt) / 0.55);
+          const jib = shakeT * Math.sin(hm.age * 74) * 0.045;
+          hm.group.position.set(hm.x, gy + 0.5, hm.z);
+          hm.group.rotation.z = jib;
+          hm.group.scale.setScalar(1.02);
+          hm.group.userData.auraMat.opacity = (0.36 + 0.18 * Math.sin(hm.age * 11)) * hm.alphaScale;
         } else {
-          const fk = Math.max(0, 1 - (sw.age - sw.holdUntil) / (sw.dur - sw.holdUntil));
-          sw.group.userData.mats.forEach(m => { m.transparent = true; m.opacity = fk * sw.alphaScale; });
-          sw.group.position.y += dt * 2.2;
-          if (sw.age >= sw.dur) {
-            if (sw.group.parent) sw.group.parent.remove(sw.group);
-            sw.group.userData.geos.forEach(g => g.dispose());
-            sw.group.userData.mats.forEach(m => m.dispose());
-            S.swords.splice(i, 1);
+          const fk = Math.max(0, 1 - (hm.age - hm.holdUntil) / (hm.dur - hm.holdUntil));
+          hm.group.userData.mats.forEach(m => { m.transparent = true; m.opacity = fk * hm.alphaScale; });
+          hm.group.position.y += dt * 2.6;
+          if (hm.age >= hm.dur) {
+            if (hm.group.parent) hm.group.parent.remove(hm.group);
+            hm.group.userData.geos.forEach(g => g.dispose());
+            hm.group.userData.mats.forEach(m => m.dispose());
+            S.hammers.splice(i, 1);
           }
         }
       }
 
-      // Black Holes & Tornadoes (also drives shared GPU CR_ENV_VORTEX)
+      // Black Holes & Tornadoes (drives spacetime warp, FOV, overlays & GPU CR_ENV_VORTEX)
       let vortexPos = null;
+      let anyLocalBH = false;
+      let anyLocalTN = false;
+      let bhFovTarget = 0;
+      const lite = this.isSuperLite();
+
       for (let i = S.blackHoles.length - 1; i >= 0; i--) {
         const bh = S.blackHoles[i];
         bh.age += dt;
-        const u = Math.min(1, bh.age / bh.dur);
         const open = Math.min(1, bh.age / 0.28);
-        const pinch = bh.age > bh.dur - 0.18 ? Math.max(0.08, (bh.dur - bh.age) / 0.18) : 1.0;
+        const pinching = bh.age > bh.dur - 0.22;
+        const pinch = pinching ? Math.max(0.08, (bh.dur - bh.age) / 0.22) : 1.0;
         const env = open * pinch;
         const gy = this.superGroundY(bh.cx, bh.cz);
         bh.group.position.set(bh.cx, gy + bh.cy, bh.cz);
-        bh.group.scale.setScalar((0.35 + 0.65 * open) * (0.4 + 0.6 * pinch));
-        bh.accMesh.rotation.z -= dt * 2.4;
-        bh.ringMesh.rotation.z += dt * 1.9;
+        bh.group.scale.setScalar((0.35 + 0.65 * open) * (0.25 + 0.75 * pinch));
+        bh.accMesh.rotation.z -= dt * (pinching ? 6.5 : 3.2);
+        bh.ringMesh.rotation.z += dt * 2.4;
         bh.lensMat.uniforms.uTime.value = nowT;
         bh.lensMat.uniforms.uAlpha.value = env * bh.alphaScale;
         bh.accMat.uniforms.uTime.value = nowT;
         bh.accMat.uniforms.uAlpha.value = env * bh.alphaScale;
         bh.ringMat.opacity = env * 0.94 * bh.alphaScale;
-        vortexPos = { x: bh.cx, y: gy + bh.cy, z: bh.cz, r: bh.radius, str: env * 1.15, swirl: 0.95, mode: 1 };
+        bh.warpMat.uniforms.uTime.value = nowT;
+        bh.warpMat.uniforms.uAlpha.value = env * bh.alphaScale;
+        bh.jetMat.opacity = env * 0.36 * bh.alphaScale;
+        const jetPulse = 0.85 + 0.25 * Math.sin(nowT * 11.0);
+        bh.jetTop.scale.set(1, jetPulse, 1);
+        bh.jetBot.scale.set(1, jetPulse, 1);
+
+        bh.wellMesh.position.set(bh.cx, gy + 0.35, bh.cz);
+        bh.wellMat.uniforms.uTime.value = nowT;
+        bh.wellMat.uniforms.uPull.value = open * (pinching ? 1.35 : 1.0);
+        bh.wellMat.uniforms.uAlpha.value = env * bh.alphaScale;
+
+        vortexPos = { x: bh.cx, y: gy + bh.cy, z: bh.cz, r: bh.radius, str: env * 1.45, swirl: 1.25, mode: 1, pinch: pinching ? 2.6 : 1.0 };
+        bh.vortexRef.pinch = pinching ? 2.6 : 1.0;
+
+        if (bh.local) {
+          anyLocalBH = true;
+          bhFovTarget = Math.min(bhFovTarget, pinching ? -13.0 : (-8.0 * open));
+          this.triggerSuperQuake(pinching ? 0.55 : 0.25 * open, 0.25, { freq: 34, roll: 0.015 });
+        }
+
+        // Continuously feed spaghettified infall streams from outer horizon
+        bh.streamAcc += dt;
+        if (bh.streamAcc >= 0.08 && !pinching) {
+          bh.streamAcc = 0;
+          this.spawnStreamParticles(bh.cx, gy + bh.cy, bh.cz, lite ? 5 : 10, {
+            rMin: 12.0, rMax: 23.0, tanSpeed: 13.5, cols: [0xc866ff, 0x62eeff, 0xffffff],
+            scale: 1.05, life: 1.4, vortex: bh.vortexRef, mode: 1
+          });
+        }
+
+        // Pull and lift nearby non-building props into swirling orbit
+        if (!bh.suckedProps && bh.age >= 0.45) {
+          bh.suckedProps = true;
+          const props = this.collectEnvironmentTargets(bh.cx, bh.cz, (x, z) => {
+            const d = Math.hypot(x - bh.cx, z - bh.cz);
+            return d <= 13.0 ? d : -1;
+          }).filter(c => c.kind !== 'struct');
+          const pullCount = lite ? 2 : 5;
+          for (let pi = 0; pi < Math.min(pullCount, props.length); pi++) {
+            const c = props[pi];
+            const out = new THREE.Vector3(c.x - bh.cx, 0, c.z - bh.cz);
+            if (out.lengthSq() < 0.01) out.set(1, 0, 0);
+            out.normalize();
+            const cutN = new THREE.Vector3(out.x * 0.35, 0.936, out.z * 0.35).normalize();
+            const fallAx = new THREE.Vector3(-out.z, 0, out.x).normalize();
+            this.sliceInstancedItem(c.kind, c.entry, cutN, out, fallAx, 0xc855ff, { isBlast: true, origin: bh.center });
+            const last = S.slicedItems[S.slicedItems.length - 1];
+            if (last && last.entry === c.entry) {
+              last.vortexSuck = bh.vortexRef;
+              last.vy = 4.5 + Math.random() * 2.5;
+            }
+          }
+        }
 
         bh.nextPulse -= dt;
         if (this.monsters) {
@@ -2092,8 +2741,8 @@
             if (!m || m.dead || !m.pos || m.isBoss) continue;
             const dx = bh.cx - m.pos.x, dz = bh.cz - m.pos.z;
             const d = Math.hypot(dx, dz);
-            if (d > 1.8 && d < 13.5) {
-              const pull = (1 - d / 13.5) * 5.2 * dt * env;
+            if (d > 1.8 && d < 16.0) {
+              const pull = (1 - d / 16.0) * 6.8 * dt * env;
               m.pos.x += (dx / d) * pull; m.pos.z += (dz / d) * pull;
             }
           }
@@ -2101,30 +2750,50 @@
         if (bh.nextPulse <= 0) {
           bh.nextPulse = 0.65;
           if (bh.local && this.damageEnemiesInRadius) {
-            this.damageEnemiesInRadius(bh.center, 9.5, Math.round(this.getWeaponStats().dmg * 0.15), false, bh.ent);
+            this.damageEnemiesInRadius(bh.center, 11.0, Math.round(this.getWeaponStats().dmg * 0.16), false, bh.ent);
           }
         }
         if (!bh.detonated && bh.age >= bh.dur - 0.05) {
           bh.detonated = true;
           bh.vortexRef.active = false;
-          // Collapse into boiling Arcane-Solar Cataclysm Explosion!
+          // Convert surviving infall streams & sucked props into violent outward supernova fling
+          for (let si = 0; si < S.streamItems.length; si++) {
+            const st = S.streamItems[si];
+            if (st.vortex === bh.vortexRef) {
+              const dx = st.x - bh.cx, dy = st.y - (gy + bh.cy), dz = st.z - bh.cz;
+              const dd = Math.hypot(dx, dy, dz) || 1;
+              st.vx = (dx / dd) * 26.0; st.vy = (dy / dd) * 18.0 + 4.0; st.vz = (dz / dd) * 26.0;
+              st.vortex = null;
+            }
+          }
+          if (bh.local) {
+            this.triggerImpact && this.triggerImpact(1.0, 0.075);
+            this.triggerSuperQuake(1.35, 1.0, { freq: 48, roll: 0.05 });
+            this._superFovPunch = 11.0;
+            const fl = ensureImpactFlashOverlay('radial-gradient(circle at 50% 48%, rgba(255,246,255,0.92) 0%, rgba(196,72,255,0.48) 46%, rgba(80,20,160,0) 84%)');
+            fl.style.opacity = '1';
+            S.slashTimers.push({ age: 0, dur: 0.45, el: fl, noScale: true });
+            this.damageEnemiesInRadius && this.damageEnemiesInRadius(bh.center, 12.0, Math.round(this.getWeaponStats().dmg * 0.42), true, bh.ent);
+          }
+          this.spawnShockDome(bh.center, 18.0, 0.62, 0xc848ff, 0x88f4ff, bh.alphaScale);
           this.spawnCelExplosion(bh.center, {
-            radius: 8.2, alphaScale: bh.alphaScale, coreCol: 0xfff6d8, midCol: 0xd938ff, darkCol: 0x3b0c5e
+            radius: 9.2, alphaScale: bh.alphaScale, coreCol: 0xfff8ff, midCol: 0xd938ff, darkCol: 0x320856,
+            shockCol1: 0xc848ff, shockCol2: 0x88f4ff, lightCol: 0xc855ff,
+            debrisCount: lite ? 28 : 60, debrisUp: 17.5, debrisSpeed: 18.5
           });
-          this.spawnGroundGouge(bh.center, { radial: true, width: 17, length: 17, color: 0xc855ff, dur: 10.5 });
+          this.spawnGroundGouge(bh.center, { radial: true, width: 22, length: 22, color: 0xc855ff, dur: 11.5 });
           if (window.CR_ENV_VORTEX && window.CR_ENV_VORTEX.uSlashLine) {
             window.CR_ENV_VORTEX.uSlashLine.value.set(bh.cx, bh.cz, 1, 0);
-            window.CR_ENV_VORTEX.uSlashCfg.value.set(8.6, 8.6, 1.0, 1.0);
+            window.CR_ENV_VORTEX.uSlashCfg.value.set(10.5, 10.5, 1.0, 1.0);
           }
-          this.blastEnvironmentInRadius(bh.center, 11.5, 0xc855ff);
-          if (bh.local && this.damageEnemiesInRadius) {
-            this.damageEnemiesInRadius(bh.center, 10.5, Math.round(this.getWeaponStats().dmg * 0.35), true, bh.ent);
-          }
+          this.blastEnvironmentInRadius(bh.center, 13.5, 0xc855ff);
         }
         if (bh.age >= bh.dur) {
           bh.vortexRef.active = false;
           if (bh.group.parent) bh.group.parent.remove(bh.group);
+          if (bh.wellMesh.parent) bh.wellMesh.parent.remove(bh.wellMesh);
           bh.coreMat.dispose(); bh.lensMat.dispose(); bh.accMat.dispose(); bh.ringMat.dispose();
+          bh.warpMat.dispose(); bh.jetGeo.dispose(); bh.jetMat.dispose(); bh.wellMat.dispose();
           S.blackHoles.splice(i, 1);
         }
       }
@@ -2136,29 +2805,92 @@
         tn.x += tn.vx * dt; tn.z += tn.vz * dt;
         tn.vortexRef.x = tn.x; tn.vortexRef.z = tn.z;
         const gy = this.superGroundY(tn.x, tn.z);
-        const rise = Math.min(1, Math.max(0.15, (tn.age - 0.08) / 0.35));
-        const fade = u > 0.82 ? Math.max(0, (1 - u) / 0.18) : Math.min(1, tn.age / 0.35);
+        tn.vortexRef.y = gy + 5.5;
+        const rise = Math.min(1, Math.max(0.15, (tn.age - 0.08) / 0.30));
+        const fade = u > 0.82 ? Math.max(0, (1 - u) / 0.18) : Math.min(1, tn.age / 0.30);
+
+        tn.flash = Math.max(0, (tn.flash || 0) - dt * 5.5);
         tn.cloudMesh.position.set(tn.x, gy + 14.5, tn.z);
+        tn.cloudMesh.rotation.y += dt * 2.8;
         tn.cloudMat.uniforms.uTime.value = nowT;
         tn.cloudMat.uniforms.uAlpha.value = fade * tn.alphaScale;
+        tn.cloudMat.uniforms.uFlash.value = tn.flash;
+
         tn.funMesh.position.set(tn.x, gy + 0.15, tn.z);
+        tn.funMesh.rotation.y += dt * 7.5;
         tn.funMat.uniforms.uTime.value = nowT;
         tn.funMat.uniforms.uRise.value = rise;
         tn.funMat.uniforms.uAlpha.value = fade * tn.alphaScale;
+        tn.funMat.uniforms.uFlash.value = tn.flash;
+
         tn.veilMesh.position.set(tn.x, gy + 0.15, tn.z);
+        tn.veilMesh.rotation.y -= dt * 11.5;
         tn.veilMat.uniforms.uTime.value = nowT;
         tn.veilMat.uniforms.uRise.value = rise;
         tn.veilMat.uniforms.uAlpha.value = fade * tn.alphaScale;
-        if (!vortexPos) vortexPos = { x: tn.x, y: gy + 5.0, z: tn.z, r: 28.0, str: fade * rise * 1.15, swirl: 1.1, mode: 2 };
 
-        // Lightly uproot/toss 1-3 small bushes/rocks directly in funnel touchdown path
-        if (!tn.uprooted && tn.age >= 0.75) {
-          tn.uprooted = true;
+        tn.collarMesh.position.set(tn.x, gy + 0.05, tn.z);
+        tn.collarMesh.rotation.y += dt * 12.0;
+        tn.collarMesh.scale.setScalar(0.85 + 0.25 * rise);
+        tn.collarMat.uniforms.uTime.value = nowT;
+        tn.collarMat.uniforms.uAlpha.value = fade * rise * tn.alphaScale;
+
+        for (let k = 0; k < tn.subFunnels.length; k++) {
+          const sf = tn.subFunnels[k];
+          const orb = nowT * 9.5 + sf.phase;
+          sf.mesh.position.set(tn.x + Math.cos(orb) * 3.5, gy + 0.15, tn.z + Math.sin(orb) * 3.5);
+          sf.mesh.rotation.y += dt * 13.0;
+        }
+
+        if (!vortexPos) vortexPos = { x: tn.x, y: gy + 5.5, z: tn.z, r: 30.0, str: fade * rise * 1.65, swirl: 2.1, mode: 2 };
+
+        if (tn.local) {
+          anyLocalTN = true;
+          this.triggerSuperQuake(0.42 * fade, 0.25, { freq: 38, roll: 0.022 });
+        }
+
+        // Storm lightning bolts every 0.35-0.55s
+        tn.nextBolt -= dt;
+        if (tn.nextBolt <= 0 && u < 0.85) {
+          tn.nextBolt = 0.32 + Math.random() * 0.24;
+          tn.flash = 1.0;
+          this.spawnStormLightning(tn.x, tn.z, gy + 14.5, gy + 0.4, 0xb4f8ff);
+          if (tn.local) this.triggerSuperQuake(0.65, 0.18, { freq: 55, roll: 0.03 });
+        }
+
+        // Continuous gale wind streaks, debris & ground shockwave rings
+        tn.streamAcc += dt;
+        if (tn.streamAcc >= 0.09 && u < 0.85) {
+          tn.streamAcc = 0;
+          this.spawnStreamParticles(tn.x, gy + 5.0, tn.z, lite ? 4 : 9, {
+            rMin: 2.0, rMax: 7.5, tanSpeed: 28.0, upSpeed: 6.5, cols: [0x38f2b8, 0x80f4ff, 0xffffff],
+            scale: 0.95, life: 1.3, vortex: tn.vortexRef, mode: 2
+          });
+        }
+        tn.debAcc += dt;
+        if (tn.debAcc >= 0.22 && u < 0.82) {
+          tn.debAcc = 0;
+          this.spawnDebrisBurst(tn.x, tn.z, lite ? 4 : 9, 14.0, 0x4b5c43, {
+            spread: 5.5, up: 8.5, scale: 0.72, life: 2.2, vortex: tn.vortexRef
+          });
+          if (this.vfxShock) this.vfxShock(_v.set(tn.x, 0, tn.z), 8.2, 2.2, 0x38f2b8, 0xc8ffff, { r0: 1.4, dur: 0.45 });
+        }
+
+        // Ground scar gouge & continuous uprooting along roaming touchdown path
+        tn.nextScar -= dt;
+        if (tn.nextScar <= 0 && u < 0.80) {
+          tn.nextScar = 0.85;
+          this.spawnGroundGouge(new THREE.Vector3(tn.x, 0, tn.z), { radial: true, width: 10.5, length: 10.5, color: 0x38f2b8, dur: 8.0 });
+        }
+        tn.nextUproot -= dt;
+        const maxUp = lite ? 4 : 9;
+        if (tn.nextUproot <= 0 && tn.uprootCount < maxUp && u < 0.78) {
+          tn.nextUproot = 0.48;
           const smalls = this.collectEnvironmentTargets(tn.x, tn.z, (x, z) => {
             const d = Math.hypot(x - tn.x, z - tn.z);
-            return d <= 5.5 ? d : -1;
+            return d <= 7.0 ? d : -1;
           }).filter(c => c.kind !== 'struct');
-          for (let si = 0; si < Math.min(3, smalls.length); si++) {
+          for (let si = 0; si < Math.min(2, smalls.length); si++) {
             const c = smalls[si];
             const out = new THREE.Vector3(c.x - tn.x, 0, c.z - tn.z);
             if (out.lengthSq() < 0.01) out.set(1, 0, 0);
@@ -2166,24 +2898,60 @@
             const cutN = new THREE.Vector3(out.x * 0.35, 0.936, out.z * 0.35).normalize();
             const fallAx = new THREE.Vector3(-out.z, 0, out.x).normalize();
             this.sliceInstancedItem(c.kind, c.entry, cutN, out, fallAx, 0x38f2b8, { isBlast: true, origin: new THREE.Vector3(tn.x, 0, tn.z) });
+            const last = S.slicedItems[S.slicedItems.length - 1];
+            if (last && last.entry === c.entry) {
+              last.vortexSuck = tn.vortexRef;
+              last.vy = 7.5 + Math.random() * 3.5;
+            }
+            tn.uprootCount++;
           }
         }
 
         tn.nextTick -= dt;
         if (tn.nextTick <= 0) {
-          tn.nextTick = 0.65;
+          tn.nextTick = 0.55;
           if (tn.local && this.damageEnemiesInRadius) {
-            this.damageEnemiesInRadius(new THREE.Vector3(tn.x, 0, tn.z), 7.8, Math.round(this.getWeaponStats().dmg * 0.16), false, tn.ent);
+            this.damageEnemiesInRadius(new THREE.Vector3(tn.x, 0, tn.z), 8.5, Math.round(this.getWeaponStats().dmg * 0.18), false, tn.ent);
           }
-          if (this.ccArea) this.ccArea(new THREE.Vector3(tn.x, 0, tn.z), 7.2, 'launch', { vy: 4.5 }, tn.ent);
+          if (this.ccArea) this.ccArea(new THREE.Vector3(tn.x, 0, tn.z), 8.0, 'launch', { vy: 5.5 }, tn.ent);
         }
         if (tn.age >= tn.dur) {
           tn.vortexRef.active = false;
           if (tn.cloudMesh.parent) tn.cloudMesh.parent.remove(tn.cloudMesh);
           if (tn.funMesh.parent) tn.funMesh.parent.remove(tn.funMesh);
           if (tn.veilMesh.parent) tn.veilMesh.parent.remove(tn.veilMesh);
-          tn.cloudMat.dispose(); tn.funMat.dispose(); tn.veilMat.dispose();
+          if (tn.collarMesh.parent) tn.collarMesh.parent.remove(tn.collarMesh);
+          tn.subFunnels.forEach(sf => { if (sf.mesh.parent) sf.mesh.parent.remove(sf.mesh); });
+          tn.cloudMat.dispose(); tn.funMat.dispose(); tn.veilMat.dispose(); tn.collarMat.dispose();
           S.tornadoes.splice(i, 1);
+        }
+      }
+
+      if (anyLocalBH) this._superFovTarget = bhFovTarget;
+      else if (anyLocalTN) this._superFovTarget = 4.0;
+      else this._superFovTarget = 0;
+
+      const warpOv = document.getElementById('super-spacetime-warp') || (anyLocalBH ? ensureSpacetimeWarpOverlay() : null);
+      if (warpOv) {
+        if (anyLocalBH) {
+          const pulse = 0.72 + 0.25 * Math.sin(nowT * 8.5);
+          warpOv.style.opacity = String(pulse.toFixed(3));
+          const rotEl = warpOv.querySelector('.ss-rot');
+          if (rotEl) rotEl.style.transform = `scale(${(1.0 + 0.04 * Math.sin(nowT * 6.0)).toFixed(3)}) rotate(${(nowT * 24 % 360).toFixed(1)}deg)`;
+        } else if (warpOv.style.opacity !== '0') {
+          warpOv.style.opacity = '0';
+        }
+      }
+
+      const windOv = document.getElementById('super-wind-lines') || (anyLocalTN ? ensureWindLinesOverlay() : null);
+      if (windOv) {
+        if (anyLocalTN) {
+          const pulse = 0.65 + 0.25 * Math.sin(nowT * 14.0);
+          windOv.style.opacity = String(pulse.toFixed(3));
+          const rotEl = windOv.querySelector('.ss-rot');
+          if (rotEl) rotEl.style.transform = `rotate(${(nowT * 145 % 360).toFixed(1)}deg) scale(${(1.05 + 0.04 * Math.cos(nowT * 12.0)).toFixed(3)})`;
+        } else if (windOv.style.opacity !== '0') {
+          windOv.style.opacity = '0';
         }
       }
 
@@ -2209,7 +2977,37 @@
           const cool = Math.max(0, 1 - (sp.age - 0.28) / 1.5);
           for (let k = 0; k < sp.uniforms.length; k++) sp.uniforms[k].uSeamGlow.value = cool;
           if (!sp.sleeping) {
-            if (!sp.isBlast && sp.age < 0.92) {
+            if (sp.vortexSuck) {
+              if (sp.vortexSuck.active) {
+                const dx = sp.vortexSuck.x - sp.x, dz = sp.vortexSuck.z - sp.z;
+                const dist = Math.hypot(dx, dz) + 0.1;
+                const dirX = dx / dist, dirZ = dz / dist;
+                const tanX = -dirZ, tanZ = dirX;
+                if (sp.vortexSuck.mode === 1) {
+                  const pMult = sp.vortexSuck.pinch || 1.0;
+                  sp.vx += (dirX * 15.0 * pMult + tanX * 16.0) * dt;
+                  sp.vz += (dirZ * 15.0 * pMult + tanZ * 16.0) * dt;
+                  sp.vy += (sp.vortexSuck.y + 0.8 - sp.y) * 4.5 * dt;
+                  sp.vx *= 0.96; sp.vy *= 0.96; sp.vz *= 0.96;
+                  sp.tilt += 2.8 * dt;
+                } else {
+                  const tR = 2.8;
+                  sp.vx += (tanX * 26.0 + dirX * (dist - tR) * 5.2) * dt;
+                  sp.vz += (tanZ * 26.0 + dirZ * (dist - tR) * 5.2) * dt;
+                  sp.vy += (sp.vortexSuck.y + 2.6 - sp.y) * 3.8 * dt;
+                  sp.vx *= 0.95; sp.vy *= 0.95; sp.vz *= 0.95;
+                  sp.tilt += 4.2 * dt;
+                }
+              } else {
+                // Fling violently outward when Black Hole collapses or Tornado dissipates
+                const ox = sp.x - sp.vortexSuck.x, oz = sp.z - sp.vortexSuck.z;
+                const od = Math.hypot(ox, oz) || 1;
+                sp.vx = (ox / od) * 12.5;
+                sp.vz = (oz / od) * 12.5;
+                sp.vy = 8.2;
+                sp.vortexSuck = null;
+              }
+            } else if (!sp.isBlast && sp.age < 0.92) {
               // Beat 2 (Cleave): Dramatic slide down-right along the 34° diagonal cut plane
               const spd = sp.slideSpeed;
               sp.vx = sp.slideDir.x * spd;
@@ -2224,7 +3022,7 @@
             sp.x += sp.vx * dt;
             sp.y += sp.vy * dt;
             sp.z += sp.vz * dt;
-            if (sp.y <= 0.22) {
+            if (!sp.vortexSuck && sp.y <= 0.22) {
               sp.y = 0.22;
               if (!sp.crashed) {
                 sp.crashed = true;
@@ -2279,15 +3077,17 @@
           const dirX = dx / dist, dirZ = dz / dist;
           const tanX = -dirZ, tanZ = dirX;
           if (d.vortex.mode === 1) {
-            d.vx += (dirX * 16.0 + tanX * 14.0) * dt;
-            d.vz += (dirZ * 16.0 + tanZ * 14.0) * dt;
-            d.vy += (d.vortex.y - d.y) * 5.0 * dt;
+            const pMult = d.vortex.pinch || 1.0;
+            const gPull = (36.0 * pMult) / Math.max(1.8, dist * 0.55);
+            d.vx += (dirX * gPull + tanX * 19.0) * dt;
+            d.vz += (dirZ * gPull + tanZ * 19.0) * dt;
+            d.vy += (d.vortex.y - d.y) * 6.5 * dt;
             d.vx *= 0.96; d.vy *= 0.96; d.vz *= 0.96;
           } else {
-            const targetR = 2.2 + (i % 5) * 0.65;
-            d.vx += (tanX * 24.0 + dirX * (dist - targetR) * 6.5) * dt;
-            d.vz += (tanZ * 24.0 + dirZ * (dist - targetR) * 6.5) * dt;
-            d.vy += (4.5 + (i % 7) * 1.4 - d.y) * 2.5 * dt;
+            const targetR = 2.0 + (i % 6) * 0.72;
+            d.vx += (tanX * 48.0 + dirX * (dist - targetR) * 8.5) * dt;
+            d.vz += (tanZ * 48.0 + dirZ * (dist - targetR) * 8.5) * dt;
+            d.vy += (4.5 + ((i * 3) % 9) * 1.45 - d.y) * 3.4 * dt;
             d.vx *= 0.95; d.vy *= 0.95; d.vz *= 0.95;
           }
         } else {
@@ -2320,6 +3120,76 @@
         dInst.instanceMatrix.updateRange.count = deb.length * 16;
         dInst.instanceMatrix.needsUpdate = true;
         if (dInst.instanceColor) dInst.instanceColor.needsUpdate = true;
+      }
+
+      // Upload Shared 1-Draw-Call Spaghettified Infall & Tornado Wind-Streak Pool
+      const stm = S.streamItems;
+      const stInst = S.streamInst;
+      for (let i = stm.length - 1; i >= 0; i--) {
+        const d = stm[i];
+        d.age += dt;
+        if (d.age >= d.life) { stm.splice(i, 1); continue; }
+        let dist = 10.0;
+        if (d.vortex && d.vortex.active) {
+          const dx = d.vortex.x - d.x, dy = d.vortex.y - d.y, dz = d.vortex.z - d.z;
+          dist = Math.hypot(dx, dz) + 0.1;
+          const dirX = dx / dist, dirZ = dz / dist;
+          const tanX = -dirZ, tanZ = dirX;
+          if (d.mode === 1) {
+            if (dist < 1.35) {
+              // Swallowed by event horizon -> respawn at outer rim for continuous infall flow
+              const a = Math.random() * Math.PI * 2;
+              const rr = d.rMax * (0.7 + Math.random() * 0.35);
+              d.x = d.vortex.x + Math.cos(a) * rr;
+              d.y = Math.max(this.superGroundY(d.x, d.vortex.z) + 0.5, d.vortex.y + (Math.random() - 0.35) * 9.0);
+              d.z = d.vortex.z + Math.sin(a) * rr;
+              d.vx = -Math.sin(a) * 12.0; d.vy = 0; d.vz = Math.cos(a) * 12.0;
+              dist = rr;
+            } else {
+              const pMult = d.vortex.pinch || 1.0;
+              const gPull = (50.0 * pMult) / Math.max(1.6, dist * 0.6);
+              d.vx += (dirX * gPull + tanX * 22.0) * dt;
+              d.vz += (dirZ * gPull + tanZ * 22.0) * dt;
+              d.vy += dy * 6.0 * dt;
+              d.vx *= 0.96; d.vy *= 0.96; d.vz *= 0.96;
+            }
+          } else {
+            const targetR = 1.6 + (i % 7) * 0.75;
+            d.vx += (tanX * 42.0 + dirX * (dist - targetR) * 8.0) * dt;
+            d.vz += (tanZ * 42.0 + dirZ * (dist - targetR) * 8.0) * dt;
+            d.vy += (5.0 + (i % 9) * 1.4 - d.y) * 2.8 * dt;
+            d.vx *= 0.95; d.vy *= 0.95; d.vz *= 0.95;
+          }
+        } else {
+          d.vy -= 14.0 * dt;
+        }
+        d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
+        d._dist = dist;
+      }
+      for (let i = 0; i < stm.length; i++) {
+        const d = stm[i];
+        const fade = d.age > d.life * 0.75 ? Math.max(0.01, 1 - (d.age - d.life * 0.75) / (d.life * 0.25)) : Math.min(1, d.age / 0.12);
+        const stretch = d.mode === 1 ? (1.0 + Math.min(3.5, 9.0 / ((d._dist || 8.0) + 0.8))) : 1.55;
+        _v.set(d.x, d.y, d.z);
+        _v2.set(d.vx, d.vy, d.vz);
+        if (_v2.lengthSq() > 0.01) {
+          _v2.normalize();
+          _q.setFromUnitVectors(_up, _v2);
+        } else {
+          _q.identity();
+        }
+        _s.set(d.s * fade, d.s * fade * stretch, d.s * fade);
+        _m4.compose(_v, _q, _s);
+        stInst.setMatrixAt(i, _m4);
+        _c.setRGB(d.r * fade, d.g * fade, d.b * fade);
+        stInst.setColorAt(i, _c);
+      }
+      stInst.count = stm.length;
+      if (stm.length) {
+        stInst.instanceMatrix.updateRange.offset = 0;
+        stInst.instanceMatrix.updateRange.count = stm.length * 16;
+        stInst.instanceMatrix.needsUpdate = true;
+        if (stInst.instanceColor) stInst.instanceColor.needsUpdate = true;
       }
 
       // Upload Shared 1-Draw-Call Floating Runes Pool
@@ -2401,7 +3271,7 @@
       // Glade 3: Bastion North Gatehouse (Twin Towers, House, Iron Fence, Grove Trees)
       const glades = [
         { x: 35, z: 36, yaw: -2.42 },
-        { x: 64, z: -86, yaw: -0.45 },
+        { x: 58, z: -80, yaw: -0.45 },
         { x: 25, z: -22, yaw: -2.35 }
       ];
       let gIdx = 0;
@@ -2414,6 +3284,7 @@
         this.cameraYaw = g.yaw + Math.PI;
         this.cameraPitch = 0.24;
         this.cameraZoom = 13.5;
+        this._camColT = 1;
         if (this.updatePropStreaming) this.updatePropStreaming(true);
       };
 
@@ -2424,7 +3295,10 @@
         if (btn) btn.textContent = 'Tier: ' + mode;
         const el = document.getElementById('sl-stat');
         if (el) {
-          el.textContent = `${mode} | ${this._slFps || '--'} fps | sliced:${(S.slicedItems || []).length} deb:${(S.debItems || []).length}`;
+          const q = this._superQuake;
+          const qVal = (q && q.dur > 0) ? (Math.max(0, 1 - q.age / q.dur) * q.amp).toFixed(2) : '0';
+          const fovVal = this.camera ? this.camera.fov.toFixed(1) : '0';
+          el.textContent = `${mode} | ${this._slFps || '--'} fps | sl:${(S.slicedItems || []).length} deb:${(S.debItems || []).length} st:${(S.streamItems || []).length} q:${qVal} fov:${fovVal}`;
         }
       };
 
@@ -2446,12 +3320,16 @@
         },
         getState: () => {
           const S = this._super || {};
+          const q = this._superQuake;
           return {
             fps: this._slFps || 0,
             mode: this.isSuperLite() ? 'LITE' : 'FULL',
             sliced: (S.slicedItems || []).length,
             debris: (S.debItems || []).length,
-            runes: (S.runeItems || []).length
+            streams: (S.streamItems || []).length,
+            runes: (S.runeItems || []).length,
+            quake: q && q.dur > 0 ? +(Math.max(0, 1 - q.age / q.dur) * q.amp).toFixed(2) : 0,
+            fov: this.camera ? +this.camera.fov.toFixed(1) : 0
           };
         }
       };
