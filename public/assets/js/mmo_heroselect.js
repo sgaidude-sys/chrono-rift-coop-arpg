@@ -45,7 +45,7 @@
       blurb: 'Wades in with twin axes, spins into a blood-fire whirlwind and leaps into the thick of the fight, healing with every blow.',
       stats: { Health: 5, Power: 5, Range: 1, Mobility: 3 },
       skills: [['LMB', 'Twin-Axe Cleave', 'Crossing cleaves that scatter molten sparks.'], ['2', 'Blood Whirlwind', 'Spin inside a fire tornado for three hits.'],
-        ['Shift', 'Crusher Leap', 'Leap and crater the ground, stunning foes.'], ['4', 'Warlord Frenzy', '+35% attack speed and lifesteal for eight seconds.']] }
+        ['Shift', 'Crusher Leap', 'Leap and crater the ground, stunning foes.'], ['4', 'Warlord Frenzy', '+25% attack speed and lifesteal for six seconds.']] }
   ];
   const BY_ID = {}; CLASSES.forEach(c => { BY_ID[c.id] = c; });
 

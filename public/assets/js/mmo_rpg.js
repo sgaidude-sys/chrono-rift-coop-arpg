@@ -215,10 +215,10 @@
       let dmg = w ? w.dmg : M.weaponDmg(p.level) * 0.8;
       if (o && o.dmg) dmg += o.dmg * 0.25;
       const temper = 1 + ((w && w.temper) || 0) * 0.06;
-      const blessing = (p.solarBlessingTimer > 0 ? 1.2 : 1.0) * (p.frenzyTimer > 0 ? 1.15 : 1.0) * (p.bannerBuffTimer > 0 ? 1.25 : 1.0);
+      const blessing = (p.solarBlessingTimer > 0 ? 1.2 : 1.0) * (p.frenzyTimer > 0 ? 1.10 : 1.0) * (p.bannerBuffTimer > 0 ? 1.20 : 1.0);
       return {
         dmg: Math.round(dmg * (1 + (p.powerPct || 0) / 100) * temper * blessing),
-        crit: Math.min(0.75, (w ? w.crit : 0.12) + (p.critBonus || 0) + (p.frenzyTimer > 0 ? 0.08 : 0)),
+        crit: Math.min(0.75, (w ? w.crit : 0.12) + (p.critBonus || 0) + (p.frenzyTimer > 0 ? 0.05 : 0)),
         name: w ? w.name : 'Fists'
       };
     },
@@ -330,7 +330,7 @@
       if (d > (mob.isBoss ? 110 : 75)) return;
       const L = mob.level || 1;
       const diff = L - p.level;
-      let f = diff >= 0 ? Math.min(1.5, 1 + diff * 0.1) : (diff >= -2 ? 1 : (diff >= -5 ? 0.55 : 0.1));
+      let f = diff >= 0 ? Math.min(1.25, 1 + diff * 0.05) : (diff >= -2 ? 1 : (diff >= -5 ? 0.55 : 0.1));
       const mult = mob.isWorldBoss ? 60 : (mob.isBoss ? 25 : (mob.isElite ? 4 : 1));
       const xp = Math.max(1, Math.round(M.mobXp(L) * mult * f));
       this.gainXP(xp, true);

@@ -196,7 +196,7 @@ const SCRIPTS = {
   'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js': 'CopyShader.js',
   'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js': 'LuminosityHighPassShader.js'
 };
-const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap';
+const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap';
 const FONT_CSS_UI = 'https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap';
 
 async function cached(url, name, binary) {
@@ -235,13 +235,14 @@ async function cached(url, name, binary) {
       const url = (block.match(/url\((https:[^)]+\.woff2)\)/) || [])[1];
       if (!url) continue;
       const name = `font${i++}.woff2`;
-      fs.writeFileSync(path.join(V, 'fonts', name), await cached(url, name));
+      const cacheName = 'f_' + require('crypto').createHash('md5').update(url).digest('hex').slice(0, 12) + '.woff2';
+      fs.writeFileSync(path.join(V, 'fonts', name), await cached(url, cacheName));
       keep.push(block.replace(url, `fonts/${name}`) + '}');
     }
     fs.writeFileSync(path.join(V, outName), keep.join('\n'));
     kept += keep.length;
   }
-  await localFonts(FONT_CSS, 'fonts.css', 'fonts.css');
+  await localFonts(FONT_CSS, 'fonts-v2.css', 'fonts.css');
   await localFonts(FONT_CSS_UI, 'fonts-ui.css', 'fonts-ui.css');   // loaded at runtime by mmo_ui.js
 
   // index.html: offline switch on, Supabase out, CDNs -> vendor/
@@ -251,7 +252,8 @@ async function cached(url, name, binary) {
   html = html.replace(/<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js@2"><\/script>\s*/g, '');
   for (const [url, name] of Object.entries(SCRIPTS)) html = html.split(`src="${url}"`).join(`src="vendor/${name}"`);
   html = html.replace(/<link rel="preconnect" href="https:\/\/fonts\.(googleapis|gstatic)\.com"[^>]*>\s*/g, '');
-  html = html.split(`href="${FONT_CSS.replace(/&/g, '&amp;')}"`).join('href="vendor/fonts.css"').split(`href="${FONT_CSS}"`).join('href="vendor/fonts.css"');
+  // any Google Fonts stylesheet link -> the vendored copy (the page's font list can change without the build knowing)
+  html = html.replace(/href="https:\/\/fonts\.googleapis\.com\/css2\?[^"]*"/g, 'href="vendor/fonts.css"');
   html = html.replace('<head>', '<head>\n  <script>window.CR_OFFLINE = true; window.CR_VENDOR_FONTS = true;</script>' + (CRAZY ? `\n  <script src="${CG_SDK}"></script>` : ''));
   // the offline edition never talks to Supabase: don't ship the project address or key
   html = html.replace(/const SUPABASE_URL = "[^"]*";/, 'const SUPABASE_URL = "";').replace(/const SUPABASE_KEY = "[^"]*";/, 'const SUPABASE_KEY = "";');
