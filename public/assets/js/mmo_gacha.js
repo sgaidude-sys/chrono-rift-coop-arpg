@@ -24,6 +24,21 @@
   const STAR_COL = { 3: '#5aa9ff', 4: '#c07bff', 5: '#ffcf5a' };
 
   const COS = {
+    // capes & mantles
+    cp_commander: { kind: 'cape', star: 4, name: 'Royal Commander Mantle', icon: '🧥' },
+    cp_swallowtail: { kind: 'cape', star: 4, name: 'Shadow Swallowtail Cloak', icon: '🦇' },
+    cp_valkyrie: { kind: 'cape', star: 4, name: 'Valkyrie Ivory Mantle', icon: '🕊️' },
+    cp_nomad: { kind: 'cape', star: 4, name: 'Ashen Nomad Battle-Cloak', icon: '🛡️' },
+    // wings
+    wg_seraph: { kind: 'wing', star: 4, name: 'Valkyrie Seraph Wings', icon: '🪽' },
+    wg_abyssal: { kind: 'wing', star: 4, name: 'Abyssal Dragon Pinions', icon: '🦇' },
+    wg_raven: { kind: 'wing', star: 4, name: 'Eclipse Raven Plumes', icon: '🪶' },
+    wg_blades: { kind: 'wing', star: 5, name: 'Chrono-Valkyrie Blade-Wings', icon: '⚔️' },
+    // crowns & headgear
+    cr_sovereign: { kind: 'crown', star: 4, name: 'Ashenvale Sovereign Crown', icon: '👑' },
+    cr_valkyrie: { kind: 'crown', star: 4, name: 'Valkyrie Winged Diadem', icon: '⚜️' },
+    cr_archon: { kind: 'crown', star: 5, name: 'Fallen Archon Horned Crown', icon: '😈' },
+    cr_sunburst: { kind: 'crown', star: 5, name: 'Celestial Filigree Halo', icon: '☀️' },
     // trail dyes
     tr_solar: { kind: 'trail', star: 4, name: 'Solar Trail', col: 0xffd56b, icon: '☀️' },
     tr_void: { kind: 'trail', star: 4, name: 'Void Trail', col: 0x7a3cff, icon: '🌌' },
@@ -47,6 +62,7 @@
     ti_sovereign: { kind: 'title', star: 5, name: 'Chrono Sovereign', icon: '👑' },
     ti_unbroken: { kind: 'title', star: 5, name: 'The Unbroken', icon: '👑' }
   };
+  const STARTER_COS = ['cp_commander', 'cp_swallowtail', 'wg_seraph', 'wg_abyssal', 'cr_sovereign', 'cr_valkyrie'];
   const cosOf = (star, kind) => Object.keys(COS).filter(k => COS[k].star === star && (!kind || COS[k].kind === kind));
 
   const POWERS = () => (window.CR_LEGEND && window.CR_LEGEND.POWERS) || {};
@@ -59,6 +75,9 @@
 
   const ICON_BASE = (typeof ASSET_ROOT !== 'undefined' ? ASSET_ROOT : 'assets/') + 'icons/';
   const COS_IMG = {
+    cp_commander: 'gear_chest', cp_swallowtail: 'skill_dodge', cp_valkyrie: 'crest_vanguard', cp_nomad: 'crest_ranger',
+    wg_seraph: 'skill_vanguard_4', wg_abyssal: 'skill_berserker_4', wg_raven: 'skill_ranger_3', wg_blades: 'skill_ult',
+    cr_sovereign: 'ui_crown', cr_valkyrie: 'gear_head', cr_archon: 'ui_skull', cr_sunburst: 'crest_arcanist',
     tr_solar: 'skill_vanguard_1', tr_void: 'skill_arcanist_1', tr_frost: 'skill_arcanist_3', tr_sakura: 'skill_ranger_4',
     tr_verdant: 'skill_ranger_1', tr_prism: 'skill_ult', tr_abyss: 'skill_berserker_1',
     au_fireflies: 'skill_vanguard_4', au_snow: 'skill_dodge', au_embers: 'skill_berserker_2', au_petals: 'skill_ranger_3',
@@ -172,6 +191,22 @@
     box-shadow: 0 2px 8px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.1); font-family: 'Plus Jakarta Sans', Inter, sans-serif; font-weight: 600; letter-spacing: .08em; text-transform: none; text-shadow: none; }
   #gacha-stage .acts button.ghost:hover { border-color: rgba(201,164,82,.7); color: #f6e7be; background: linear-gradient(180deg, rgba(28,33,46,.92), rgba(13,16,24,.96)); }
   @media (max-width: 640px) { #gacha-stage .cards { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; } #gacha-stage .card { height: 116px; } #gacha-stage .card .b .ic { font-size: 22px; } #gacha-stage .card .b .gc-card-img { width: 38px; height: 38px; } #gacha-stage .card .b .nm { font-size: 9.5px; } #gacha-stage .card .b .sub { display: none; } }
+  #gacha-modal.gc-wardrobe { background: rgba(6,8,14,.28) !important; justify-content: flex-end !important; padding-right: 18px !important; }
+  #gacha-modal.gc-wardrobe .modal-box { max-width: 470px; width: min(94vw, 470px); margin: auto 0; }
+  #gacha-modal .gc-sec { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin: 10px 0 6px; }
+  #gacha-modal .gc-sec-title { font: 800 10px Inter, sans-serif; letter-spacing: 2px; color: #c9b6ea; text-transform: uppercase; }
+  #gacha-modal .gc-sec-acts { display: flex; gap: 4px; }
+  #gacha-modal .gc-pill { all: unset; cursor: pointer; padding: 2px 7px; border-radius: 2px; font: 700 10px Inter, sans-serif; color: rgba(245,242,235,.65); border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.04); }
+  #gacha-modal .gc-pill.on { border-color: #d4af37; color: #ffdf88; background: rgba(212,175,55,.15); }
+  #gacha-modal .gc-ci.prev { border-color: #5ea8ff; background: rgba(94,168,255,.11); opacity: .95; }
+  #gacha-modal .gc-ci button.try { color: #8ec5ff; }
+  #coslab-bar { position: fixed; left: 12px; top: 215px; z-index: 1600; width: 256px; padding: 10px 11px; border-radius: 4px;
+    background: rgba(11,14,22,.92); border: 1px solid rgba(212,175,55,.45); box-shadow: 0 12px 32px rgba(0,0,0,.7); font: 600 11px Inter, sans-serif; color: #ece6d8; }
+  #coslab-bar h4 { margin: 0 0 6px; font: 700 11px 'Cinzel', serif; color: #ebd396; letter-spacing: 1.5px; }
+  #coslab-bar .cl-row { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+  #coslab-bar button { all: unset; cursor: pointer; padding: 3px 6px; border-radius: 2px; font: 600 10.5px Inter, sans-serif; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.14); color: #e8e2d4; }
+  #coslab-bar button:hover { border-color: #d4af37; color: #fff0c2; }
+  #coslab-bar button.on { background: rgba(212,175,55,.22); border-color: #d4af37; color: #ffdf88; }
   #ui-ident .ttl { font: 700 10px 'Plus Jakarta Sans', Inter, sans-serif; color: #ffcf5a; letter-spacing: 1px; margin-top: 1px; text-shadow: 0 0 8px rgba(255,207,90,.5); }
   #btn-gacha .gc-badge { display: inline-block; min-width: 16px; padding: 0 5px; margin-left: 4px; border-radius: 999px; background: #5be39b; color: #0c1812; font-weight: 800; font-size: 10.5px; line-height: 16px; }
   #btn-gacha.has { border-color: #5be39b; box-shadow: 0 0 12px rgba(91,227,155,.45); }
@@ -180,14 +215,28 @@
   const orig = {
     initMMOWorld: GP.initMMOWorld, updateMMOWorld: GP.updateMMOWorld, updateWeaponTrails: GP.updateWeaponTrails,
     buildPlayerStatePayload: GP.buildPlayerStatePayload, handleRemotePlayerState: GP.handleRemotePlayerState,
+    closeModals: GP.closeModals,
     jackpot: GP.jackpot, bountyBoard: GP.bountyBoard, riftReward: GP.riftReward, grantKillRewards: GP.grantKillRewards
   };
 
   Object.assign(GP, {
     gc() {
       const st = this.mmoState; if (!st) return null;
-      if (!st.gacha) st.gacha = { sigils: START_SIGILS, bonusFree: 0, p5: 0, p4: 0, guar: false, free: '', pulls: 0, own: [], trail: '', aura: '', title: '', log: [] };
-      return st.gacha;
+      if (!st.gacha) st.gacha = { sigils: START_SIGILS, bonusFree: 0, p5: 0, p4: 0, guar: false, free: '', pulls: 0, own: STARTER_COS.slice(), trail: '', aura: '', title: '', cape: 'auto', wing: 'auto', crown: 'auto', log: [] };
+      const G = st.gacha;
+      if (!Array.isArray(G.own)) G.own = [];
+      for (let i = 0; i < STARTER_COS.length; i++) if (!G.own.includes(STARTER_COS[i])) G.own.push(STARTER_COS[i]);
+      if (!G.cape) G.cape = 'auto';
+      if (!G.wing) G.wing = 'auto';
+      if (!G.crown) G.crown = 'auto';
+      return G;
+    },
+
+    closeModals() {
+      this._cosPreview = null;
+      const gm = document.getElementById('gacha-modal');
+      if (gm) gm.classList.remove('gc-wardrobe');
+      return orig.closeModals ? orig.closeModals.apply(this, arguments) : undefined;
     },
 
     grantFreeRiftPull(why) {
@@ -228,11 +277,37 @@
         m.querySelector('[data-close]').onclick = () => this.closeModals();
         m.addEventListener('click', (e) => {
           const t = e.target.closest('[data-tab]');
-          if (t) { this._gcTab = t.dataset.tab; this.gcRender(); return; }
+          if (t) {
+            this._gcTab = t.dataset.tab;
+            if (this._gcTab !== 'coll') this._cosPreview = null;
+            this.gcRender();
+            return;
+          }
           const pb = e.target.closest('[data-pull]');
           if (pb && !pb.classList.contains('off')) { this.gcPull(pb.dataset.pull); return; }
-          const wb = e.target.closest('[data-wing]');
-          if (wb) { const G = this.gc(); G.wing = wb.dataset.wing; this.saveMMOState && this.saveMMOState(); this.gcRender(); this.broadcastPlayerState && this.broadcastPlayerState(false); return; }
+          const slotBtn = e.target.closest('[data-slot-mode]');
+          if (slotBtn) {
+            const G = this.gc();
+            const sl = slotBtn.dataset.slot, md = slotBtn.dataset.slotMode;
+            if (sl && G) {
+              G[sl] = md;
+              if (this._cosPreview) delete this._cosPreview[sl];
+              this.saveMMOState && this.saveMMOState();
+              this.gcRender();
+              this.broadcastPlayerState && this.broadcastPlayerState(false);
+            }
+            return;
+          }
+          const tryBtn = e.target.closest('[data-try]');
+          if (tryBtn) {
+            const id = tryBtn.dataset.try, c = COS[id];
+            if (c) {
+              this._cosPreview = this._cosPreview || {};
+              this._cosPreview[c.kind] = this._cosPreview[c.kind] === id ? '' : id;
+              this.gcRender();
+            }
+            return;
+          }
           const eqb = e.target.closest('[data-equip]');
           if (eqb) { this.gcEquip(eqb.dataset.equip); return; }
         });
@@ -261,7 +336,51 @@
           }
         });
       }
+      if (new URLSearchParams(location.search).get('coslab')) this.initCosLab();
       return r;
+    },
+
+    initCosLab() {
+      if (document.getElementById('coslab-bar')) return;
+      const bar = document.createElement('div');
+      bar.id = 'coslab-bar';
+      const setCam = (mode) => {
+        const p = this.player; if (!p) return;
+        const hy = p.yaw || 0;
+        this.cameraPitch = 0.50;
+        this.cameraZoom = 5.6;
+        if (mode === 'back') this.cameraYaw = hy + Math.PI;
+        else if (mode === 'front') this.cameraYaw = hy;
+        else this.cameraYaw = hy + Math.PI * 0.72;
+      };
+      const mkBtns = (items, fn) => items.map(([id, lbl]) => `<button data-cl="${id}">${lbl}</button>`).join('');
+      bar.innerHTML = `
+        <h4>COSMETIC LAB (?coslab)</h4>
+        <div class="cl-row">
+          <button data-cam="back">Back Close</button>
+          <button data-cam="front">Front Close</button>
+          <button data-cam="3q">3/4 Close</button>
+        </div>
+        <div class="cl-row" style="opacity:.85">Wings:</div>
+        <div class="cl-row">${mkBtns([['wg_seraph', 'Seraph'], ['wg_abyssal', 'Abyssal'], ['wg_blades', 'Blades'], ['wg_raven', 'Raven'], ['w_none', 'No Wing']])}</div>
+        <div class="cl-row" style="opacity:.85">Crowns:</div>
+        <div class="cl-row">${mkBtns([['cr_sovereign', 'Sovereign'], ['cr_valkyrie', 'Valkyrie'], ['cr_archon', 'Archon'], ['cr_sunburst', 'Halo'], ['c_none', 'No Crown']])}</div>
+        <div class="cl-row" style="opacity:.85">Capes:</div>
+        <div class="cl-row">${mkBtns([['cp_commander', 'Commander'], ['cp_swallowtail', 'Swallowtail'], ['cp_valkyrie', 'Valkyrie'], ['cp_nomad', 'Nomad'], ['p_none', 'No Cape']])}</div>
+      `;
+      document.body.appendChild(bar);
+      bar.addEventListener('click', (e) => {
+        const cb = e.target.closest('[data-cam]');
+        if (cb) { setCam(cb.dataset.cam); return; }
+        const lb = e.target.closest('[data-cl]');
+        if (!lb) return;
+        const id = lb.dataset.cl;
+        this._cosPreview = this._cosPreview || {};
+        if (id === 'w_none') this._cosPreview.wing = 'none';
+        else if (id === 'c_none') this._cosPreview.crown = 'none';
+        else if (id === 'p_none') this._cosPreview.cape = 'none';
+        else if (COS[id]) this._cosPreview[COS[id].kind] = id;
+      });
     },
 
     gcQuickBtn() {
@@ -296,17 +415,38 @@
       const p = this.player;
       m.querySelector('.gc-cur').innerHTML = `<span><img class="gc-cur-ic" src="${ICON_BASE}ui_sigil.webp" alt=""/>${G.sigils} sigils</span><span><img class="gc-cur-ic" src="${ICON_BASE}ui_shard.webp" alt=""/>${p.shards || 0} shards</span>`;
       m.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === this._gcTab));
+      m.classList.toggle('gc-wardrobe', this._gcTab === 'coll');
       const body = m.querySelector('.gc-body');
       if (this._gcTab === 'coll') {
-        const kinds = [['trail', 'Trail dyes'], ['aura', 'Auras'], ['title', 'Titles']];
-        const wg = G.wing || 'auto';
-        const wopt = [['auto', 'By class', 'Feathered: Vanguard, Arcanist · Demon: Berserker, Ranger'], ['angel', '🪽 Feathered wings', 'Eagle-style feathered wings'], ['demon', '🦇 Demon wings', 'Leathery bat-like wings']];
-        body.innerHTML = `<div style="font:800 10px Inter,sans-serif;letter-spacing:2px;color:#c9b6ea;margin:4px 0 6px;">WING STYLE <span style="letter-spacing:0;font-weight:600;color:rgba(230,220,245,.55);">· shown on Legendary &amp; Mythic chest armor</span></div><div class="gc-coll">` +
-          wopt.map(([v, n, d]) => `<div class="gc-ci ${wg === v ? 'on' : ''}" data-wing="${v}" style="cursor:pointer"><div class="k">${wg === v ? 'selected' : 'tap to choose'}</div>${n}<br><span style="font-size:10.5px;color:rgba(255,255,255,.55);font-weight:500">${d}</span></div>`).join('') + '</div>' + kinds.map(([k, label]) => `<div style="font:800 10px Inter,sans-serif;letter-spacing:2px;color:#c9b6ea;margin:8px 0 6px;">${label.toUpperCase()}</div><div class="gc-coll">` +
+        const wearKinds = [
+          ['cape', 'Capes & Mantles'],
+          ['wing', 'Wings'],
+          ['crown', 'Crowns & Headgear']
+        ];
+        const cosKinds = [['trail', 'Trail dyes'], ['aura', 'Auras'], ['title', 'Titles']];
+        const prev = this._cosPreview || {};
+        let html = '';
+        wearKinds.forEach(([k, label]) => {
+          const cur = G[k] || 'auto';
+          const pCur = prev[k] || '';
+          html += `<div class="gc-sec"><span class="gc-sec-title">${label}</span><span class="gc-sec-acts">` +
+            `<button class="gc-pill ${!pCur && cur === 'auto' ? 'on' : ''}" data-slot="${k}" data-slot-mode="auto">Auto (Gear)</button>` +
+            `<button class="gc-pill ${!pCur && cur === 'none' ? 'on' : ''}" data-slot="${k}" data-slot-mode="none">None</button>` +
+            `</span></div><div class="gc-coll">` +
+            Object.keys(COS).filter(id => COS[id].kind === k).map((id) => {
+              const c = COS[id], own = G.own.includes(id), on = !pCur && G[k] === id, isPrev = pCur === id;
+              const btn = own
+                ? `<button data-equip="${id}">${on ? 'Equipped ✓' : 'Equip'}</button>`
+                : `<button class="try" data-try="${id}">${isPrev ? 'Previewing (Stop)' : 'Try On'}</button>`;
+              return `<div class="gc-ci ${own ? '' : 'lock'} ${on ? 'on' : ''} ${isPrev ? 'prev' : ''}"><div class="k">${'★'.repeat(c.star)} ${own ? label.split(' ')[0] : 'Rift Cache'}</div>${c.icon} ${esc(c.name)}<br>${btn}</div>`;
+            }).join('') + '</div>';
+        });
+        html += cosKinds.map(([k, label]) => `<div class="gc-sec"><span class="gc-sec-title">${label}</span></div><div class="gc-coll">` +
           Object.keys(COS).filter(id => COS[id].kind === k).map((id) => {
             const c = COS[id], own = G.own.includes(id), on = G[k] === id;
             return `<div class="gc-ci ${own ? '' : 'lock'} ${on ? 'on' : ''}"><div class="k">${'★'.repeat(c.star)} ${k}</div>${c.icon} ${esc(c.name)}${own ? `<br><button data-equip="${id}">${on ? 'Unequip' : 'Equip'}</button>` : ''}</div>`;
           }).join('') + '</div>').join('');
+        body.innerHTML = html;
         return;
       }
       if (this._gcTab === 'odds') {
@@ -469,14 +609,28 @@
     // ---- cosmetics ------------------------------------------------------------------------------------------
     gcEquip(id) {
       const G = this.gc(), c = COS[id]; if (!c || !G.own.includes(id)) return;
-      G[c.kind] = G[c.kind] === id ? '' : id;
+      if (this._cosPreview) delete this._cosPreview[c.kind];
+      const def = (c.kind === 'cape' || c.kind === 'wing' || c.kind === 'crown') ? 'auto' : '';
+      G[c.kind] = G[c.kind] === id ? def : id;
       this.saveMMOState && this.saveMMOState();
       this.gcRender();
       this.broadcastPlayerState && this.broadcastPlayerState(false);
     },
 
     cosOf(ent) {
-      if (ent === this.player) { const G = this.mmoState && this.mmoState.gacha; return G ? { tr: G.trail, au: G.aura, ti: G.title, wg: G.wing || 'auto' } : null; }
+      if (ent === this.player) {
+        const G = this.mmoState && this.mmoState.gacha;
+        const P = this._cosPreview;
+        if (!G && !P) return null;
+        return {
+          tr: (G && G.trail) || '',
+          au: (G && G.aura) || '',
+          ti: (G && G.title) || '',
+          wg: (P && P.wing) ? P.wing : ((G && G.wing) || 'auto'),
+          cr: (P && P.crown) ? P.crown : ((G && G.crown) || 'auto'),
+          cp: (P && P.cape) ? P.cape : ((G && G.cape) || 'auto')
+        };
+      }
       return ent._cosNet || null;
     },
 
@@ -533,7 +687,7 @@
     buildPlayerStatePayload() {
       const p = orig.buildPlayerStatePayload.apply(this, arguments);
       const G = this.mmoState && this.mmoState.gacha;
-      if (p && G) p.cos = { tr: G.trail || '', au: G.aura || '', ti: G.title || '', wg: G.wing || 'auto' };
+      if (p && G) p.cos = { tr: G.trail || '', au: G.aura || '', ti: G.title || '', wg: G.wing || 'auto', cr: G.crown || 'auto', cp: G.cape || 'auto' };
       return p;
     },
 

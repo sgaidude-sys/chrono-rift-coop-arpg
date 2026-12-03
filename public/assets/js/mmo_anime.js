@@ -49,8 +49,8 @@
   const POST = `
     #include <aomap_fragment>
     {
-      vec3 nV = normalize(normal);
-      vec3 vV = normalize(vViewPosition);                // surface -> camera (view space)
+      vec3 nV = normalize(normal + vec3(1e-5));
+      vec3 vV = normalize(vViewPosition + vec3(1e-5));                // surface -> camera (view space)
       float lit = animeRamp(dot(nV, uAnimeSunV));
       // painted look: very little PBR sheen
       reflectedLight.directSpecular *= 0.3;
@@ -64,7 +64,7 @@
       // so backlit / dark-armoured characters never collapse to black
       reflectedLight.indirectDiffuse += diffuseColor.rgb * uAnimeSunCol * uAnimeShadow * 0.42 * (1.0 - lit);
       // Fresnel rim: stronger on the side turned away from the sun and when backlit
-      float fres = pow(1.0 - clamp(dot(nV, vV), 0.0, 1.0), 3.0);
+      float fres = pow(max(1e-4, 1.0 - clamp(dot(nV, vV), 0.0, 1.0)), 3.0);
       float awayFromSun = 1.0 - lit;
       float backlit = clamp(-dot(vV, uAnimeSunV), 0.0, 1.0);
       float rimMask = smoothstep(0.35, 0.75, fres) * (0.35 + 0.65 * awayFromSun) * (0.7 + 0.8 * backlit);
@@ -83,7 +83,7 @@
       .replace('#include <aomap_fragment>', POST);
   }
 
-  function makeAnime(mat) {
+  function makeAnime(mat, opts) {
     if (!mat || !mat.isMeshStandardMaterial || mat.userData.anime) return;
     mat.userData.anime = true;
     const prev = mat.onBeforeCompile;
@@ -94,15 +94,21 @@
       mat.onBeforeCompile = animeHook;
     }
     // built-in model glow (e.g. gold trims) would bloom into white blobs under the HDR sun
-    if (mat.emissive) {
+    if (mat.emissive && !(opts && opts.noEmissiveCut)) {
       mat.emissive.multiplyScalar(0.45);
       if (mat.userData.origEmissive) mat.userData.origEmissive.multiplyScalar(0.45);
     }
-    // PBR values that fight a cel look
-    mat.roughness = Math.max(mat.roughness, 0.7);
-    mat.metalness = Math.min(mat.metalness, 0.25);
+    // PBR values: keep painted matte cel look by default, or preserve brushed-metal gleams when opted in
+    if (opts && opts.preserveMetal) {
+      mat.roughness = Math.max(mat.roughness, 0.38);
+      mat.metalness = Math.min(mat.metalness, 0.48);
+    } else {
+      mat.roughness = Math.max(mat.roughness, 0.7);
+      mat.metalness = Math.min(mat.metalness, 0.25);
+    }
     mat.needsUpdate = true;
   }
+  window.makeAnimeMaterial = makeAnime;
 
   const GP = ChronoRiftCoOpGame.prototype;
   const orig = { upgradeEntityToGLB: GP.upgradeEntityToGLB, updateMMOWorld: GP.updateMMOWorld, attachWeaponsToEntity: GP.attachWeaponsToEntity };
