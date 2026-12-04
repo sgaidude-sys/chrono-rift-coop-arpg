@@ -1505,6 +1505,8 @@
       for (let i = 0; i < alivePlayers.length; i++) {
         const p = alivePlayers[i];
         if (dist2(p.pos.x, p.pos.z, home.x, home.z) < (arenaR + 16) ** 2) { anyIn = true; break; }
+        // still trading blows at the leash edge (a solo archer kiting backwards): not a retreat
+        if (st.engaged && dist2(p.pos.x, p.pos.z, m.pos.x, m.pos.z) < 28 * 28) { anyIn = true; break; }
       }
       if (!st.engaged) {
         if ((dist < 20 && anyIn) || m.hp < m.maxHp) {
@@ -1708,8 +1710,35 @@
     // ---- ability execution (runs on host AND clients; each client damages itself)
     bossHit(m, mult, label) {
       if (this.player.dodgeTimer > 0) { this.spawnFloatingText(this.player.pos, 'EVADED!', '#38e8ff', 15); return; }
-      const dmg = Math.round(m.dmg * mult * (m.enraged ? 1.25 : 1));
+      const solo = this.soloBossDamageMult(m);
+      let dmg = Math.round(m.dmg * mult * (m.enraged ? 1.25 : 1) * solo);
+      if (solo < 1) dmg = this.capSoloBossHit(dmg, m.level);
       this.damagePlayer(dmg, `${m.name}: ${label}`, m.level);
+    },
+
+    // Alone against a world boss at (or near) its level, no single hit takes more than ~a third
+    // of your health: a missed telegraph hurts, but it is never an instant death. Heroes who are
+    // badly out-levelled still feel the full weight.
+    capSoloBossHit(dmg, L) {
+      const p = this.player;
+      if (!p || !p.maxHp || typeof this.mitigation !== 'function') return dmg;
+      const diff = (L || p.level) - p.level;
+      if (diff > 2) return dmg;
+      const k = (1 - this.mitigation(L || p.level)) * (diff > 0 ? 1 + diff * 0.12 + diff * diff * 0.01 : Math.max(0.6, 1 + diff * 0.04));
+      return Math.min(dmg, Math.round(p.maxHp * 0.34 / Math.max(0.05, k)));
+    },
+
+    // World bosses are balanced for a party. Fighting one alone (no other hero near the fight),
+    // its hits land 30% softer so a careful solo hunter can still bring it down. Each client
+    // computes hits on its own hero, so a party still gets the full weight.
+    soloBossDamageMult(m) {
+      if (!m || !m.isWorldBoss) return 1;
+      const R = (m.arenaR || 32) + 30;
+      let others = 0;
+      if (this.remotePeers) this.remotePeers.forEach((p) => {
+        if (p && p.pos && !p.dead && !(p.hp <= 0) && Math.hypot(p.pos.x - m.pos.x, p.pos.z - m.pos.z) < R) others++;
+      });
+      return others ? 1 : 0.7;
     },
 
     runBossAbility(m, key, params) {
@@ -1806,6 +1835,7 @@
         }
         case 'meteors': {
           const flight = Math.min(0.45, wind * 0.48);
+          let struck = false;   // overlapping circles of one volley hit a hero once, not once per circle
           (params.pts || []).forEach((pt) => {
             const c = new THREE.Vector3(pt[0], 0, pt[1]);
             if (this.spawnBossMeteor) {
@@ -1821,7 +1851,7 @@
               this.spawnVFXFlipbook('explosion', c, ab.radius * 1.35, 0.5, T.accent, true);
               this.spawnShockwaveRing(c, ab.radius, T.accent, 0.34);
               this.screenShake = Math.max(this.screenShake, 0.35);
-              if (Math.hypot(this.player.pos.x - pt[0], this.player.pos.z - pt[1]) <= ab.radius) this.bossHit(m, ab.mult, castName);
+              if (!struck && Math.hypot(this.player.pos.x - pt[0], this.player.pos.z - pt[1]) <= ab.radius) { struck = true; this.bossHit(m, ab.mult, castName); }
             });
           });
           break;
@@ -1848,9 +1878,12 @@
             if (this.vfxFlash) this.vfxFlash(c, 4.4, T.main, T.core, 0.28);
             if (this.vfxShock) this.vfxShock(new THREE.Vector3(ox, 0, oz), 4.2, 1.3, T.main, T.core, { r0: 0.6, dur: 0.36 });
             if (this.vfxLight) this.vfxLight(c, 11, T.main, 1.5, 0.4);
+            const volley = { hits: 0 };   // point-blank, a hero can't stand in more than two bolts of one volley
             lines.forEach((a) => {
               const dir = new THREE.Vector3(Math.sin(a), 0, Math.cos(a));
-              this.spawnProjectile(new THREE.Vector3(ox, 1.1, oz), dir, ab.speed, Math.round(m.dmg * ab.mult * (m.enraged ? 1.25 : 1)), T.main, false, false, { life: 1.9, srcLevel: m.level, trailColor: T.accent });
+              this.spawnProjectile(new THREE.Vector3(ox, 1.1, oz), dir, ab.speed, Math.round(m.dmg * ab.mult * (m.enraged ? 1.25 : 1) * this.soloBossDamageMult(m)), T.main, false, false, { life: 1.9, srcLevel: m.level, trailColor: T.accent });
+              const pr = this.projectiles && this.projectiles[this.projectiles.length - 1];
+              if (pr) pr.volley = volley;
             });
           });
           break;

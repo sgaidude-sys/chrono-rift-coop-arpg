@@ -421,6 +421,7 @@
     },
 
     defendProjectile(pr) {
+      if (pr.volley) { if (pr.volley.hits >= 2) return; pr.volley.hits++; }
       const shooter = pr.actor && pr.actor !== this.player ? pr.actor : null;
       const r = this.defendStrike(shooter, pr.dmg);
       if (r === 'parry') {
