@@ -17,6 +17,8 @@
   const GP = ChronoRiftCoOpGame.prototype;
   const BASE = () => ((window.CR_NET && CR_NET.SIGNAL_URL) || 'https://chrono-rift-signal.sgaidude.workers.dev').replace(/\/$/, '');
   const NOSEND = /[?&]notrack\b/.test(location.search);
+  // CrazyGames players get their own boards (the website is friends and testing)
+  const SITE = /crazygames/i.test(location.hostname) ? 'cg' : 'web';
   const CAP = 50;
   const esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const ICON_BASE = (typeof ASSET_ROOT !== 'undefined' ? ASSET_ROOT : 'assets/') + 'icons/';
@@ -196,7 +198,7 @@
     async fameLoad() {
       const F = this.fameState();
       try {
-        const r = await fetch(BASE() + '/fame?id=' + encodeURIComponent(F ? F.id : ''), { mode: 'cors' });
+        const r = await fetch(BASE() + '/fame?id=' + encodeURIComponent(F ? F.id : '') + '&site=' + SITE, { mode: 'cors' });
         const D = await r.json();
         this._fame = D; this._fameAt = Date.now();
         this.fameRankChange(D);

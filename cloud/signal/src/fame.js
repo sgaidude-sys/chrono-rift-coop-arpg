@@ -5,7 +5,9 @@
  *     id    random id for one hero (made by the game, not tied to a person)
  *     name  CrazyGames username or the hero's name (filtered here again)
  *     lvl   hero level 1-50 · par: Paragon level · play: seconds this hero has played in total
- *  GET  /fame?id=...  three boards (top 20 each) + the asking hero's place
+ *  GET  /fame?id=...&site=cg|web  three boards (top 20 each) + the asking hero's place
+ *     site  CrazyGames and the website (friends / testing) keep separate boards: a hero only
+ *           ever competes with heroes from the same site (by the host each score came from)
  *     top   highest heroes now (level + Paragon)
  *     fast  fastest to Level 50, by play time; entries stay for good
  *     week  most levels gained since Monday 00:00 UTC
@@ -25,6 +27,8 @@ async function ensure(db) { if (ready) return; await db.batch(SCHEMA.map((q) => 
 
 const ID = /^[a-z0-9-]{8,40}$/;
 const CLS = ['vanguard', 'ranger', 'arcanist', 'berserker'];
+// the CrazyGames build is served from *.game-files.crazygames.com; everything else is the website
+const SITE_SQL = { cg: " AND host LIKE '%crazygames%'", web: " AND (host IS NULL OR host NOT LIKE '%crazygames%')" };
 const int = (v, lo, hi) => { v = Math.round(Number(v) || 0); return Math.max(lo, Math.min(hi, v)); };
 
 // Monday 00:00 UTC of this week, as YYYY-MM-DD
@@ -93,18 +97,22 @@ export async function fameGet(req, env, cors, ctx) {
   const hdr = { ...cors, 'Content-Type': 'application/json' };
   if (!env.STATS) return new Response('{"top":[],"fast":[],"week":[]}', { headers: hdr });
   const u = new URL(req.url), id = u.searchParams.get('id') || '';
+  // which site is asking: the game says so (?site=), older builds are told apart by the page's origin
+  const from = String(req.headers.get('Origin') || req.headers.get('Referer') || '');
+  const q = u.searchParams.get('site');
+  const site = q === 'cg' || q === 'web' ? q : (/crazygames/i.test(from) ? 'cg' : 'web'), S = SITE_SQL[site];
   const db = env.STATS, wk = weekKey(Date.now());
   // the three boards are the same for everyone: cached for 60 s
-  const cache = caches.default, key = new Request(`https://fame.cache/boards?wk=${wk}`);
+  const cache = caches.default, key = new Request(`https://fame.cache/boards?wk=${wk}&site=${site}`);
   let boards = null;
   try { const c = await cache.match(key); if (c) boards = await c.json(); } catch (e) { /* no cache */ }
   try {
     await ensure(db);
     if (!boards) {
       const [top, fast, week] = await db.batch([
-        db.prepare('SELECT name, cls, lvl, par FROM fame WHERE hidden = 0 ORDER BY pl DESC, play ASC LIMIT 20'),
-        db.prepare('SELECT name, cls, lvl, par, t50 FROM fame WHERE hidden = 0 AND t50 IS NOT NULL ORDER BY t50 ASC LIMIT 20'),
-        db.prepare('SELECT name, cls, lvl, par, (pl - wk0) AS gain FROM fame WHERE hidden = 0 AND wk = ?1 AND pl > wk0 ORDER BY gain DESC, play ASC LIMIT 20').bind(wk)
+        db.prepare('SELECT name, cls, lvl, par FROM fame WHERE hidden = 0' + S + ' ORDER BY pl DESC, play ASC LIMIT 20'),
+        db.prepare('SELECT name, cls, lvl, par, t50 FROM fame WHERE hidden = 0 AND t50 IS NOT NULL' + S + ' ORDER BY t50 ASC LIMIT 20'),
+        db.prepare('SELECT name, cls, lvl, par, (pl - wk0) AS gain FROM fame WHERE hidden = 0 AND wk = ?1 AND pl > wk0' + S + ' ORDER BY gain DESC, play ASC LIMIT 20').bind(wk)
       ]);
       boards = { top: top.results, fast: fast.results, week: week.results, wk };
       const put = cache.put(key, new Response(JSON.stringify(boards), { headers: { 'Cache-Control': 'max-age=60' } }));
@@ -114,15 +122,15 @@ export async function fameGet(req, env, cors, ctx) {
     if (ID.test(id)) {
       const row = await db.prepare('SELECT name, lvl, par, pl, t50, hidden FROM fame WHERE id = ?1').bind(id).first();
       if (row && !row.hidden) {
-        const above = await db.prepare('SELECT COUNT(*) AS n FROM fame WHERE hidden = 0 AND pl > ?1').bind(row.pl).first();
-        const t100 = await db.prepare('SELECT pl FROM fame WHERE hidden = 0 ORDER BY pl DESC LIMIT 1 OFFSET 99').first();
+        const above = await db.prepare('SELECT COUNT(*) AS n FROM fame WHERE hidden = 0 AND pl > ?1' + S).bind(row.pl).first();
+        const t100 = await db.prepare('SELECT pl FROM fame WHERE hidden = 0' + S + ' ORDER BY pl DESC LIMIT 1 OFFSET 99').first();
         // the hero just above: "2 levels to catch Aldric"
-        const nx = above && above.n ? await db.prepare('SELECT name, pl FROM fame WHERE hidden = 0 AND pl > ?1 ORDER BY pl ASC, play DESC LIMIT 1').bind(row.pl).first() : null;
+        const nx = above && above.n ? await db.prepare('SELECT name, pl FROM fame WHERE hidden = 0 AND pl > ?1' + S + ' ORDER BY pl ASC, play DESC LIMIT 1').bind(row.pl).first() : null;
         me = { rank: (above ? above.n : 0) + 1, name: row.name, lvl: row.lvl, par: row.par, toTop100: t100 ? Math.max(0, t100.pl - row.pl + 1) : 0,
           next: nx ? { name: nx.name, gap: nx.pl - row.pl } : null };
         // their place on "fastest to 50" (kept for good)
         if (row.t50) {
-          const f = await db.prepare('SELECT COUNT(*) AS n FROM fame WHERE hidden = 0 AND t50 IS NOT NULL AND t50 < ?1').bind(row.t50).first();
+          const f = await db.prepare('SELECT COUNT(*) AS n FROM fame WHERE hidden = 0 AND t50 IS NOT NULL AND t50 < ?1' + S).bind(row.t50).first();
           me.fast = { rank: (f ? f.n : 0) + 1, t50: row.t50 };
         }
       }
