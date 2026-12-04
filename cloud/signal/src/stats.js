@@ -10,7 +10,7 @@
  *               player funnel with drop-off between stages, playtime milestones, where players quit.
  *  No personal data: random ids, device type, furthest stage, seconds played, level.
  * ============================================================================= */
-export const STAGES = ['Opened page', 'Loaded', 'In the world', 'First fight started', "Lyra's call (old opening only)", 'Hero chosen / fight won',
+export const STAGES = ['Opened page', 'Loaded', 'In the world', 'First fight started', "Lyra's call (retired opening)", 'First fight won',
   'First hunt started', 'First hunt done', 'Alpha slain', 'Opening complete'];
 const PLAY_MARKS = [[60, '1 min'], [180, '3 min'], [300, '5 min'], [600, '10 min'], [1200, '20 min'], [1800, '30 min'], [3600, '60 min']];
 const ID = /^[a-z0-9]{8,32}$/;
@@ -26,7 +26,10 @@ const ADDED = ['ALTER TABLE sessions ADD COLUMN pk INTEGER', 'ALTER TABLE sessio
   'ALTER TABLE sessions ADD COLUMN fps INTEGER', 'ALTER TABLE sessions ADD COLUMN aq INTEGER', 'ALTER TABLE sessions ADD COLUMN gs INTEGER', 'ALTER TABLE sessions ADD COLUMN hk INTEGER', 'ALTER TABLE sessions ADD COLUMN en INTEGER',
   // the new opening (loading-screen hero pick): version, pick time, seconds in the world at first kill / loot / Level 2 / Alpha
   'ALTER TABLE sessions ADD COLUMN op INTEGER', 'ALTER TABLE sessions ADD COLUMN tp INTEGER', 'ALTER TABLE sessions ADD COLUMN tk INTEGER',
-  'ALTER TABLE sessions ADD COLUMN tl INTEGER', 'ALTER TABLE sessions ADD COLUMN tv INTEGER', 'ALTER TABLE sessions ADD COLUMN ta INTEGER'];
+  'ALTER TABLE sessions ADD COLUMN tl INTEGER', 'ALTER TABLE sessions ADD COLUMN tv INTEGER', 'ALTER TABLE sessions ADD COLUMN ta INTEGER',
+  // the Ignaroth opening (furthest beat, how the stand ended), hero class, R ultimates cast, finishers seen
+  'ALTER TABLE sessions ADD COLUMN cl TEXT', 'ALTER TABLE sessions ADD COLUMN ob INTEGER', 'ALTER TABLE sessions ADD COLUMN obe INTEGER',
+  'ALTER TABLE sessions ADD COLUMN ult INTEGER', 'ALTER TABLE sessions ADD COLUMN fin INTEGER'];
 async function ensureSchema(db) {
   if (schemaReady) return;
   await db.batch(SCHEMA.map((q) => db.prepare(q)));
@@ -48,7 +51,7 @@ export async function track(req, env, cors) {
   try {
     await ensureSchema(env.STATS);
     await env.STATS.prepare(
-      `INSERT INTO sessions (sid, pid, day, t0, last, dev, ret, host, stage, play, mp, lvl, ver, pk, fl, fps, aq, gs, hk, en, op, tp, tk, tl, tv, ta) VALUES (?1,?2,?3,?4,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25)
+      `INSERT INTO sessions (sid, pid, day, t0, last, dev, ret, host, stage, play, mp, lvl, ver, pk, fl, fps, aq, gs, hk, en, op, tp, tk, tl, tv, ta, cl, ob, obe, ult, fin) VALUES (?1,?2,?3,?4,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28,?29,?30)
        ON CONFLICT(sid) DO UPDATE SET last = excluded.last, stage = MAX(stage, excluded.stage), play = MAX(play, excluded.play),
          mp = MAX(mp, excluded.mp), lvl = MAX(lvl, excluded.lvl),
          pk = CASE WHEN excluded.pk IS NULL THEN pk ELSE MAX(COALESCE(pk, 0), excluded.pk) END,
@@ -57,12 +60,16 @@ export async function track(req, env, cors) {
          hk = CASE WHEN excluded.hk IS NULL THEN hk ELSE MAX(COALESCE(hk, 0), excluded.hk) END,
          en = CASE WHEN excluded.en IS NULL THEN en ELSE (COALESCE(en, 0) | excluded.en) END,
          op = COALESCE(op, excluded.op), tp = COALESCE(tp, excluded.tp), tk = COALESCE(tk, excluded.tk),
-         tl = COALESCE(tl, excluded.tl), tv = COALESCE(tv, excluded.tv), ta = COALESCE(ta, excluded.ta)`
+         tl = COALESCE(tl, excluded.tl), tv = COALESCE(tv, excluded.tv), ta = COALESCE(ta, excluded.ta),
+         cl = COALESCE(excluded.cl, cl), ob = MAX(COALESCE(ob, 0), COALESCE(excluded.ob, 0)), obe = COALESCE(obe, excluded.obe),
+         ult = MAX(COALESCE(ult, 0), COALESCE(excluded.ult, 0)), fin = MAX(COALESCE(fin, 0), COALESCE(excluded.fin, 0))`
     ).bind(b.sid, b.pid, sgDay(now), now, b.dev === 'm' ? 'm' : 'd', b.ret ? 1 : 0, host, int(b.stage, 0, STAGES.length - 1),
       int(b.play, 0, 86400), b.mp ? 1 : 0, int(b.lvl, 0, 200), String(b.ver || '').slice(0, 24),
       b.pk === undefined ? null : int(b.pk, 0, 6), b.fl === undefined ? null : int(b.fl, 0, 255),
       b.fps ? int(b.fps, 1, 240) : null, b.aq === undefined ? null : int(b.aq, 0, 9), b.gs ? int(b.gs, 1, 150) : null, b.hk === undefined ? null : int(b.hk, 0, 6), b.en === undefined ? null : int(b.en, 0, 65535),
-      b.op === undefined ? null : int(b.op, 0, 9), ...['tp', 'tk', 'tl', 'tv', 'ta'].map((k) => (b[k] === undefined || b[k] === null ? null : int(b[k], 0, 86400)))).run();
+      b.op === undefined ? null : int(b.op, 0, 9), ...['tp', 'tk', 'tl', 'tv', 'ta'].map((k) => (b[k] === undefined || b[k] === null ? null : int(b[k], 0, 86400))),
+      /^[vrab]$/.test(b.cl || '') ? b.cl : null, b.ob ? int(b.ob, 0, 8) : null, b.obe ? int(b.obe, 1, 3) : null,
+      b.ult === undefined ? null : int(b.ult, 0, 999), b.fin === undefined ? null : int(b.fin, 0, 9999)).run();
   } catch (e) { /* stats are best effort; free-plan limits just drop rows */ }
   return ok;
 }
@@ -80,10 +87,12 @@ export async function dashboard(req, env, lobbyStats) {
   const week = sel === '7d';
   const days = week ? Array.from({ length: 7 }, (_, i) => sgDay(now - i * 86400000)) : [sel];
   const inDays = `day IN (${days.map(() => '?').join(',')})`;
-  const hostFilter = u.searchParams.get('all') ? '' : " AND host NOT LIKE 'localhost%' AND host NOT LIKE '127.%'";
+  const site = u.searchParams.get('site') || '';          // '' every site · cg CrazyGames · web the website
+  const hostFilter = (u.searchParams.get('all') ? '' : " AND host NOT LIKE 'localhost%' AND host NOT LIKE '127.%'")
+    + (site === 'cg' ? " AND host LIKE '%crazygames%'" : site === 'web' ? " AND host NOT LIKE '%crazygames%'" : '');
   const q = (sql, ...args) => db.prepare(sql).bind(...args);
 
-  const [online, totals, funnelRows, playRows, quitRows, lvlRow, fightRows, fpsRows, huntRows, engRows, opRows] = await db.batch([
+  const [online, totals, funnelRows, playRows, quitRows, lvlRow, fightRows, fpsRows, huntRows, engRows, opRows, obRows, clRows] = await db.batch([
     q(`SELECT COUNT(DISTINCT pid) AS n FROM sessions WHERE last > ?1${hostFilter}`, now - 120000),
     q(`SELECT COUNT(*) AS sessions, COUNT(DISTINCT pid) AS players, SUM(ret) AS ret, SUM(mp) AS mp, SUM(CASE WHEN dev='m' THEN 1 ELSE 0 END) AS mob,
         ROUND(AVG(play)) AS avgplay FROM sessions WHERE ${inDays}${hostFilter}`, ...days),
@@ -119,7 +128,14 @@ export async function dashboard(req, env, lobbyStats) {
         SUM(tk IS NOT NULL) AS k, ROUND(AVG(tk)) AS tk, SUM(tl IS NOT NULL) AS l, ROUND(AVG(tl)) AS tl,
         SUM(tv IS NOT NULL) AS v, ROUND(AVG(tv)) AS tv, SUM(stage >= 6) AS hunt, SUM(ta IS NOT NULL) AS a, ROUND(AVG(ta)) AS ta,
         SUM(stage >= 9) AS done, SUM(play >= 180) AS p3, SUM(play >= 600) AS p10, ROUND(AVG(fps)) AS fps
-        FROM sessions WHERE ${inDays} AND ret = 0 AND op = 2${hostFilter} GROUP BY dev`, ...days)
+        FROM sessions WHERE ${inDays} AND ret = 0 AND op >= 2${hostFilter} GROUP BY dev`, ...days),
+    // the Ignaroth opening (new players on the build that records it): furthest beat, quit there, how the stand ended
+    q(`SELECT dev, ob, obe, CASE WHEN last < ${now - 300000} AND stage < 9 THEN 1 ELSE 0 END AS gone, COUNT(*) AS n,
+        SUM(play >= 600) AS p10 FROM sessions WHERE ${inDays} AND ret = 0 AND ob IS NOT NULL${hostFilter} GROUP BY dev, ob, obe, gone`, ...days),
+    // hero classes (every session that reports one): how each class keeps players
+    q(`SELECT cl, COUNT(*) AS n, SUM(ret = 0) AS fresh, SUM(ret = 0 AND stage >= 9) AS done, SUM(play >= 600) AS p10, ROUND(AVG(lvl)) AS lvl,
+        SUM(ult > 0) AS u, ROUND(AVG(CASE WHEN ult > 0 THEN ult END), 1) AS ua, SUM(fin > 0) AS f, SUM(ult > 0 AND play >= 600) AS u10,
+        SUM(dev = 'm') AS mob FROM sessions WHERE ${inDays} AND cl IS NOT NULL${hostFilter} GROUP BY cl`, ...days)
   ]);
   const T = totals.results[0] || {};
   // funnel: sessions that reached at least stage k, per device (new players only)
@@ -146,7 +162,7 @@ export async function dashboard(req, env, lobbyStats) {
   const fval = ([dev, quit], key) => (quit ? ((F[dev + '1'] || {})[key] || 0) : fsum(dev, key));
   const FIGHT = [['n', 'Sessions that reached the fight'], ['mv', 'Moved'], ['atk', 'Attacked (button / key / click)'], ['tap', 'Tapped the world'],
     ['asst', 'Needed the auto-attack (mobile)'], ['sk', 'Pressed "Skip: choose your hero"'], ['po', 'Played in portrait (phone upright)'],
-    ['k0', 'Killed 0'], ['k1', 'Killed 1–2'], ['k3', 'Killed 3 or more (the fight needs 4)']];
+    ['k0', 'Killed 0'], ['k1', 'Killed 1–2'], ['k3', 'Killed 3 or more']];
   const fightHtml = FIGHT.map(([key, label]) => `<tr><th>${label}</th>${fcols.map((c) => { const v = fval(c, key), n = fval(c, 'n'); return key === 'n' ? `<td>${v}</td><td></td>` : `<td>${v}</td><td class="p">${pct(v, n)}</td>`; }).join('')}</tr>`).join('');
   const FPSB = ['Under 10 fps (slow motion)', '10–19 fps', '20–29 fps', '30+ fps'];
   const fpsBy = {}; fpsRows.results.forEach((r) => { fpsBy[r.b] = r; });
@@ -169,8 +185,24 @@ export async function dashboard(req, env, lobbyStats) {
     ['done', 'Finished the opening', null], ['p3', 'Played 3+ min', null], ['p10', 'Played 10+ min', null]];
   const opHtml = OPR.map(([k, label, t]) => `<tr><th>${label}</th>${['m', 'd'].map((dv) => { const r = OP[dv]; const v = r[k] || 0;
     return `<td>${v}</td><td class="p">${k === 'n' ? '' : pct(v, r.n || 0)}</td><td class="p">${t && r[t] != null ? r[t] + ' s' : ''}</td>`; }).join('')}</tr>`).join('');
+  // Ignaroth opening: reach per beat (a session counts for every beat up to its furthest), quits, endings
+  const OBN = ['Saw the omen (embers fall)', 'Rift tore open', 'Ignaroth arrived', 'Fought it (the stand)', 'Broke its wing', 'Rift sealing', 'It retreated', 'Opening fight done'];
+  const ob = { m: { reach: Array(9).fill(0), quit: Array(9).fill(0), end: [0, 0, 0, 0], n: 0, p10: 0 }, d: { reach: Array(9).fill(0), quit: Array(9).fill(0), end: [0, 0, 0, 0], n: 0, p10: 0 } };
+  obRows.results.forEach((r) => { const o = ob[r.dev === 'm' ? 'm' : 'd']; o.n += r.n; o.p10 += r.p10 || 0;
+    for (let k = 1; k <= Math.min(8, r.ob || 0); k++) o.reach[k] += r.n; if (r.gone && r.ob < 8) o.quit[r.ob || 0] += r.n; if (r.obe) o.end[r.obe] += r.n; });
+  const obHtml = OBN.map((label, i) => { const k = i + 1;
+    return `<tr><th>${k}. ${label}</th>${['m', 'd'].map((dv) => { const o = ob[dv]; return `<td>${o.reach[k]}</td><td class="p">${pct(o.reach[k], o.n)}</td><td class="drop">${o.quit[k] ? o.quit[k] + ' quit' : ''}</td>`; }).join('')}</tr>`; }).join('')
+    + [['Ended: wing broken', 1], ['Ended: cut short (time-out / slow device)', 2], ['Ended: boss model never loaded', 3]].map(([label, e]) =>
+      `<tr><th>${label}</th>${['m', 'd'].map((dv) => `<td>${ob[dv].end[e]}</td><td class="p">${pct(ob[dv].end[e], ob[dv].n)}</td><td></td>`).join('')}</tr>`).join('');
+  // classes
+  const CLN = { v: 'Vanguard', r: 'Ranger', a: 'Arcanist', b: 'Berserker' };
+  const clN = clRows.results.reduce((a, r) => a + r.n, 0);
+  const clHtml = ['v', 'r', 'a', 'b'].map((c) => { const r = clRows.results.find((x) => x.cl === c) || { n: 0 };
+    return `<tr><th>${CLN[c]}</th><td>${r.n}</td><td class="p">${pct(r.n, clN)}</td><td class="p">${pct(r.mob || 0, r.n)}</td><td class="p">${pct(r.done || 0, r.fresh || 0)}</td><td class="p">${pct(r.p10 || 0, r.n)}</td><td>${r.lvl ?? '–'}</td><td class="p">${pct(r.u || 0, r.n)}</td><td>${r.ua ?? '–'}</td><td class="p">${pct(r.f || 0, r.n)}</td><td class="p">${pct(r.u10 || 0, r.u || 0)}</td></tr>`; }).join('');
   const L = lobbyStats || {};
-  const opts = [today, sgDay(now - 86400000), sgDay(now - 2 * 86400000), '7d'].map((d) => `<a class="${d === sel ? 'on' : ''}" href="?key=${encodeURIComponent(env.DASH_KEY)}&day=${d}">${d === today ? 'Today' : d === '7d' ? 'Last 7 days' : d}</a>`).join('');
+  const siteQ = site ? `&site=${site}` : '';
+  const opts = [today, sgDay(now - 86400000), sgDay(now - 2 * 86400000), '7d'].map((d) => `<a class="${d === sel ? 'on' : ''}" href="?key=${encodeURIComponent(env.DASH_KEY)}&day=${d}${siteQ}">${d === today ? 'Today' : d === '7d' ? 'Last 7 days' : d}</a>`).join('')
+    + '<span style="width:14px"></span>' + [['', 'All sites'], ['cg', 'CrazyGames'], ['web', 'Website']].map(([v, label]) => `<a class="${v === site ? 'on' : ''}" href="?key=${encodeURIComponent(env.DASH_KEY)}&day=${sel}${v ? '&site=' + v : ''}">${label}</a>`).join('');
   const mins = (s) => (s ? `${Math.floor(s / 60)}m ${String(Math.round(s % 60)).padStart(2, '0')}s` : '–');
 
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -186,7 +218,7 @@ thead th:first-child{text-align:left}td.p{color:#9fd7ff}td.drop{color:#ff9c8a}td
 .note{color:#8f93a3;font-size:12px;margin-top:6px}@media(max-width:640px){th,td{padding:6px 6px;font-size:12px}}
 </style></head><body><main>
 <h1>Chrono-Rift · Live player dashboard</h1><div class="sub">Anonymous play sessions from the portal build${hostFilter ? ' (local test sessions hidden)' : ''}. Refreshes every minute. Days are Singapore time.</div>
-<div class="tabs">${opts}</div>
+<div class="tabs" style="align-items:center">${opts}</div>
 <div class="cards">
 <div class="card live"><b>${online.results[0].n}</b><span>online now (last 2 min)</span></div>
 <div class="card"><b>${L.roomsOpen ?? '–'}</b><span>multiplayer rooms open</span></div>
@@ -203,12 +235,18 @@ thead th:first-child{text-align:left}td.p{color:#9fd7ff}td.drop{color:#ff9c8a}td
 <h2>NEW PLAYER FUNNEL: where do first-time players get to?</h2>
 <table><thead><tr><th>Stage reached</th><th>All</th><th>% of opened</th><th>drop</th><th>Mobile</th><th>%</th><th>drop</th><th>Desktop</th><th>%</th><th>drop</th></tr></thead><tbody>${funnelHtml}</tbody></table>
 <div class="note">"drop" = share of players lost since the previous stage. Big drops show where to improve first.</div>
-<h2>NEW OPENING (hero picked on the loading screen, new players)</h2>
+<h2>NEW OPENING (hero picked on the loading screen, then the Ignaroth fight; new players)</h2>
 <table><thead><tr><th></th><th>Mobile</th><th>%</th><th>avg time</th><th>Desktop</th><th>%</th><th>avg time</th></tr></thead><tbody>${opHtml}</tbody></table>
 <div class="note">Times are seconds in the world when it first happened (the pick: seconds after the page opened). Average fps: mobile ${OP.m.fps || '–'}, desktop ${OP.d.fps || '–'}.</div>
+<h2>IGNAROTH OPENING (new players: how far into the dragon fight they got)</h2>
+<table><thead><tr><th>Beat reached</th><th>Mobile</th><th>%</th><th>quit here</th><th>Desktop</th><th>%</th><th>quit here</th></tr></thead><tbody>${obHtml}</tbody></table>
+<div class="note">Counts sessions from the build that records it. "Quit here" = the session ended at that beat without finishing the opening. Mobile ${ob.m.n} / desktop ${ob.d.n} sessions; played 10+ min: mobile ${pct(ob.m.p10, ob.m.n)}, desktop ${pct(ob.d.p10, ob.d.n)}.</div>
+<h2>HERO CLASSES (sessions that report a class)</h2>
+<table><thead><tr><th>Class</th><th>Sessions</th><th>share</th><th>on mobile</th><th>new players: opening done</th><th>played 10+ min</th><th>avg level</th><th>cast R ultimate</th><th>R casts (when used)</th><th>saw a finisher</th><th>R users who stayed 10+ min</th></tr></thead><tbody>${clHtml}</tbody></table>
+<div class="note">Shows whether one class keeps players better, and whether players find the R ultimate (and its finishers).</div>
 <h2>WHERE NEW PLAYERS QUIT (sessions that ended)</h2>
 <table><thead><tr><th>Last stage reached</th><th>Sessions</th><th>%</th><th style="width:40%"></th></tr></thead><tbody>${quitHtml}</tbody></table>
-<h2>INSIDE LYRA'S PROLOGUE FIGHT (stage 3, new players)</h2>
+<h2>INSIDE THE FIRST FIGHT (stage 3, new players)</h2>
 <table><thead><tr><th></th><th>Mobile</th><th>%</th><th>Mobile, quit there</th><th>%</th><th>Desktop</th><th>%</th><th>Desktop, quit there</th><th>%</th></tr></thead><tbody>${fightHtml}</tbody></table>
 <div class="note">Counts only sessions from the build that records the fight. "Quit there" = the session ended during the fight.</div>
 <h2>FIRST HUNT (new players: 6 kills, rare loot at 3)</h2>
@@ -217,7 +255,7 @@ thead th:first-child{text-align:left}td.p{color:#9fd7ff}td.drop{color:#ff9c8a}td
 <h2>FIRST 10 MINUTES (chests, new skills, Auto-Hunt, companion)</h2>
 <table><thead><tr><th></th><th>Mobile</th><th>%</th><th>stayed 10+ min</th><th>Desktop</th><th>%</th><th>stayed 10+ min</th></tr></thead><tbody>${engHtml}</tbody></table>
 <div class="note">All players on the build that records this. "Stayed 10+ min" = share of that row's sessions with 10+ minutes in the world. Compare Auto-Hunt vs no Auto-Hunt.</div>
-<h2>FRAME RATE (new players who reached the prologue fight)</h2>
+<h2>FRAME RATE (new players who reached the first fight)</h2>
 <table><thead><tr><th>Average fps in the world</th><th>Sessions</th><th>%</th><th>Mobile</th><th>Desktop</th><th>Got past the prologue</th><th>Fight speed</th><th>Graphics auto-lowered</th></tr></thead><tbody>${fpsHtml}</tbody></table>
 <div class="note">Below 10 fps the game runs in slow motion. "Fight speed" 100% = full speed. Graphics are lowered automatically when a device can't hold ~22 fps.</div>
 <h2>HOW LONG PLAYERS STAY (time in the world, all players)</h2>

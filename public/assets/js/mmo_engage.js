@@ -61,6 +61,8 @@
   #cr-chest.epic .sm { color: #f3d98a; }
   @keyframes crChestPulse { 0%,100% { transform: scale(1); box-shadow: 0 0 0 1px rgba(4,5,9,.85), 0 0 10px rgba(255,213,107,.35); } 50% { transform: scale(1.05); box-shadow: 0 0 0 1px rgba(4,5,9,.85), 0 0 22px rgba(255,213,107,.75); } }
   body.touch-ui #cr-chest { left: auto; right: calc(8px + env(safe-area-inset-right)); top: calc(110px + env(safe-area-inset-top)); }
+  /* upright phones: icon + timer only, so it clears the objective banner in the middle */
+  @media (max-width: 480px) { body.touch-ui #cr-chest .sm { display: none; } body.touch-ui #cr-chest { gap: 5px; padding-left: 7px; padding-right: 8px; max-width: 84px; box-sizing: border-box; } }
   body.cr-prologue #cr-chest, body.cr-lyra-call #cr-chest, body.cr-acct-on #cr-chest, body.cr-title-on #cr-chest, body.hs-open #cr-chest, body.epic-cine #cr-chest, body.menu-open #cr-chest { display: none !important; }
 
   #cr-ah-btn { position: fixed; z-index: 15; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 1px; cursor: pointer;

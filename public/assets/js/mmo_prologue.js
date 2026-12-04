@@ -776,7 +776,7 @@
         const gain = this.opAutoEquip(it);
         banner('RARE RELIC FOUND', gain ? `${it.name || 'Rare weapon'} equipped · Power +${gain} ▲` : `${it.name || 'Rare weapon'}`, O.kills / KILLS, 'gold pop');
         mark('tl');
-        setTimeout(() => { if (this._op === O && !O.done) banner('REPEL THE RIFT SPAWN', `${O.kills} / ${KILLS} defeated`, O.kills / KILLS); }, 2400);
+        setTimeout(() => { if (this._op === O && !O.done) banner('REPEL THE RIFT SPAWN', `${Math.min(O.kills, KILLS)} / ${KILLS} defeated`, O.kills / KILLS); }, 2400);
       } catch (e) { /* bag not ready */ }
     },
 
@@ -1176,14 +1176,14 @@
       if (O && mob && mob._prologue && !O.done) {
         O.kills++;
         if (O.kills === 1) mark('tk');
-        if (O.kills >= KILLS) { banner('HOLD THE RIFT BREACH', `${O.kills} / ${KILLS} defeated`, 1, 'gold pop'); this.finishPrologue(); }
+        if (O.kills >= KILLS) { banner('HOLD THE RIFT BREACH', `${Math.min(O.kills, KILLS)} / ${KILLS} defeated`, 1, 'gold pop'); this.finishPrologue(); }
         else if (O.wave === 1 && O.kills >= 2) {                            // no lull: wave 2 comes while wave 1 is still up
           O.wave = 2;
-          banner('MORE ARE COMING THROUGH!', `${O.kills} / ${KILLS} defeated`, O.kills / KILLS, 'pop');
+          banner('MORE ARE COMING THROUGH!', `${Math.min(O.kills, KILLS)} / ${KILLS} defeated`, O.kills / KILLS, 'pop');
           if (this._opLyra) voiced(this, 'pro_lyra_1', LYRA[0], LYRA[1], 'More of them! They\'re pouring through!', 3.5);
           setTimeout(() => { if (this._op === O && !O.done) this.prologueWave([['field_rat', 1], ['cluckbeast', 2]], O.v2 ? 1.8 : 2.8); }, 600);
           if (O.v2) this.opFirstLoot();                                     // the first loot lands with the second kill
-        } else banner(O.v2 ? 'RIFT SPAWNS! DEFEAT THEM' : 'HOLD THE RIFT BREACH', `${O.kills} / ${KILLS} defeated`, O.kills / KILLS, 'pop');
+        } else banner(O.v2 ? 'RIFT SPAWNS! DEFEAT THEM' : 'HOLD THE RIFT BREACH', `${Math.min(O.kills, KILLS)} / ${KILLS} defeated`, O.kills / KILLS, 'pop');
       } else {
         const st = this.openingState();
         if (st && st.stage === 3 && mob && !mob._prologue && !mob.fromNetwork) {

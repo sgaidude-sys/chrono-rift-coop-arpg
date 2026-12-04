@@ -13,6 +13,11 @@
  *   hk    first hunt kills (0-6) · fps   average frames per second in the world · aq: automatic graphics downgrades · gs: fight speed %
  *   op    opening version (2 = loading-screen hero pick, 3 = the same with the Ignaroth boss fight, mmo_bossopen.js) · tp: seconds from page open to the hero pick
  *   tk/tl/tv/ta  seconds in the world at the first kill, first loot equipped, Level 2, Alpha slain
+ *   cl    hero class (v vanguard, r ranger, a arcanist, b berserker)
+ *   ob    furthest beat of the Ignaroth opening (mmo_bossopen.js): 1 omen, 2 rift tears, 3 it arrives,
+ *         4 the stand, 5 wing broken, 6 rift sealing, 7 retreat, 8 done · obe: how the stand ended:
+ *         1 wing broken, 2 cut short (time-out or a slow device), 3 the boss model never loaded
+ *   ult   R ultimates cast this session · fin: monsters finished off by an ultimate (mmo_finishers.js)
  *  No names, no personal data. A beacon on every new stage, every 45 s while playing, and when the
  *  page is hidden or closed. Nothing is sent when MP_ENABLED-style switches are irrelevant: this is
  *  stats only, and failures are silent.
@@ -38,12 +43,14 @@
   }
   // phone / tablet = touch input (same test as the game's touch controls); laptops with small screens stay desktop
   let dev = (window.matchMedia && matchMedia('(pointer: coarse)').matches) ? 'm' : 'd';
-  const S = { stage: +(ss.get('cr_sid_stage') || 0), play: +(ss.get('cr_sid_play') || 0), mp: 0, lvl: 0, pk: +(ss.get('cr_sid_pk') || 0), fl: +(ss.get('cr_sid_fl') || 0), fps: 0, aq: 0, gs: 0, hk: +(ss.get('cr_sid_hk') || -1), en: +(ss.get('cr_sid_en') || 0), T: (() => { try { return JSON.parse(ss.get('cr_sid_t') || '{}') || {}; } catch (e) { return {}; } })(), sentT: '', sentStage: -1, sentPk: -1, lastSend: 0 };
+  const S = { stage: +(ss.get('cr_sid_stage') || 0), play: +(ss.get('cr_sid_play') || 0), mp: 0, lvl: 0, pk: +(ss.get('cr_sid_pk') || 0), fl: +(ss.get('cr_sid_fl') || 0), fps: 0, aq: 0, gs: 0, hk: +(ss.get('cr_sid_hk') || -1), en: +(ss.get('cr_sid_en') || 0), ob: +(ss.get('cr_sid_ob') || 0), obe: +(ss.get('cr_sid_obe') || 0), ult: +(ss.get('cr_sid_ult') || 0), fin: +(ss.get('cr_sid_fin') || 0), cl: '', T: (() => { try { return JSON.parse(ss.get('cr_sid_t') || '{}') || {}; } catch (e) { return {}; } })(), sentT: '', sentStage: -1, sentPk: -1, lastSend: 0 };
 
   function payload() { return JSON.stringify({ sid, pid, dev, ret: ret === '1' ? 1 : 0, host, stage: S.stage, play: Math.round(S.play), mp: S.mp, lvl: S.lvl, pk: S.pk, fl: S.fl, fps: S.fps, aq: S.aq, gs: S.gs, hk: S.hk >= 0 ? S.hk : undefined, en: S.en, op: (window.CR_ACCOUNT && CR_ACCOUNT.playing && CR_ACCOUNT.playing.op2) ? (window.CR_OPB ? 3 : 2) : undefined,
-    tp: window.CR_PICK_MS ? Math.round(window.CR_PICK_MS / 1000) : undefined, tk: S.T.tk, tl: S.T.tl, tv: S.T.tv, ta: S.T.ta, ver: 'cg-' + (window.CR_NET && CR_NET.VERSION || 0) + 'L' }); }
+    tp: window.CR_PICK_MS ? Math.round(window.CR_PICK_MS / 1000) : undefined, tk: S.T.tk, tl: S.T.tl, tv: S.T.tv, ta: S.T.ta, cl: S.cl || undefined, ob: S.ob || undefined, obe: S.obe || undefined, ult: S.ult, fin: S.fin, ver: 'cg-' + (window.CR_NET && CR_NET.VERSION || 0) + 'L' }); }
+  // changes worth a beacon right away: the next opening beat, its ending, the first ultimate / finisher, the class
+  function obKey() { return S.ob + '/' + S.obe + '/' + (S.ult > 0 ? 1 : 0) + (S.fin > 0 ? 1 : 0) + S.cl; }
   function send(final) {
-    S.lastSend = Date.now(); S.sentStage = S.stage; S.sentPk = S.pk; S.sentHk = S.hk; S.sentEn = S.en; S.sentT = JSON.stringify(S.T);
+    S.lastSend = Date.now(); S.sentStage = S.stage; S.sentPk = S.pk; S.sentHk = S.hk; S.sentEn = S.en; S.sentOb = obKey(); S.sentT = JSON.stringify(S.T);
     const body = payload();
     try {
       if (final && navigator.sendBeacon) { navigator.sendBeacon(URL_T, new Blob([body], { type: 'text/plain' })); return; }
@@ -76,6 +83,18 @@
     S.T[k] = Math.round(S.play); ss.set('cr_sid_t', JSON.stringify(S.T));
   };
 
+  // R ultimates this player cast, and monsters finished off by any ultimate they saw
+  const GP = typeof ChronoRiftCoOpGame !== 'undefined' && ChronoRiftCoOpGame.prototype;   // a class declaration: not on window
+  if (GP && GP.triggerSuperSpell) {
+    const o = GP.triggerSuperSpell;
+    GP.triggerSuperSpell = function (ent, local) { if (local) { S.ult = Math.min(999, S.ult + 1); ss.set('cr_sid_ult', String(S.ult)); } return o.apply(this, arguments); };
+  }
+  if (GP && GP.finAssign) {
+    const o = GP.finAssign;
+    GP.finAssign = function () { S.fin = Math.min(9999, S.fin + 1); ss.set('cr_sid_fin', String(S.fin)); return o.apply(this, arguments); };
+  }
+  const OB_BEAT = { omen: 1, tear: 2, arrive: 3, stand: 4, broken: 5, seal: 6, retreat: 7, done: 8 };
+
   let last = performance.now();
   send(false);                                                                 // "opened" (or resumed after the reload)
   setInterval(() => {
@@ -100,10 +119,18 @@
       if (k > S.hk) { S.hk = k; ss.set('cr_sid_hk', String(k)); }
     }
     if (window.CR_ENG && (S.en | CR_ENG.bits) !== S.en) { S.en |= CR_ENG.bits; ss.set('cr_sid_en', String(S.en)); }
+    // hero class, and how far the Ignaroth opening got
+    if (g && g.player && g.player.classId) S.cl = { vanguard: 'v', ranger: 'r', arcanist: 'a', berserker: 'b' }[g.player.classId] || S.cl;
+    const B = g && ((g._op && g._op.boss) || (g._opStat && g._opStat.boss));
+    if (B) {
+      const k = OB_BEAT[B.state] || 0;
+      if (k > S.ob) { S.ob = k; ss.set('cr_sid_ob', String(k)); }
+      if (!S.obe && (B.brokenDone || k >= 6)) { S.obe = B.brokenDone ? 1 : (B.m ? 2 : 3); ss.set('cr_sid_obe', String(S.obe)); }
+    }
     if (window.CR_FPS) { S.fps = CR_FPS.avg || 0; S.aq = CR_FPS.steps || 0; }
     const k = stageNow();
     if (k > S.stage) { S.stage = k; ss.set('cr_sid_stage', String(k)); }
-    if (S.stage !== S.sentStage || S.pk !== S.sentPk || S.hk !== S.sentHk || S.en !== S.sentEn || JSON.stringify(S.T) !== S.sentT) send(false);                                 // every new step, right away
+    if (S.stage !== S.sentStage || S.pk !== S.sentPk || S.hk !== S.sentHk || S.en !== S.sentEn || JSON.stringify(S.T) !== S.sentT || obKey() !== S.sentOb) send(false);                                 // every new step, right away
     else if (Date.now() - S.lastSend > 45000 && document.visibilityState === 'visible') send(false);   // heartbeat -> "online now"
   }, 2000);
   const bye = () => send(true);

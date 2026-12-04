@@ -67,6 +67,12 @@
   body.touch-ui.hud-combat #party-panel { width: 126px !important; padding: 4px 6px !important; }
   body.touch-ui.hud-combat #mmo-quick { top: 6px !important; }
   body.touch-ui.hud-clean:not(.chat-open) #chat-panel, body.touch-ui.hud-combat:not(.chat-open) #chat-panel { display: none !important; }
+  /* the opening fight on a phone (cr-op-clean, mmo_prologue.js / mmo_bossopen.js): only the fight. The banner says what to do,
+     so no boss bar (it can't be killed here) or wing chips; no style rank, gold pop-ups, mid-fight equip card, or the extra
+     move buttons and Parry (Dodge, skills, potion and the attack coach stay). Everything comes back when the hunt starts. */
+  body.touch-ui.cr-op-clean #boss-hud, body.touch-ui.cr-op-clean #style-rank, body.touch-ui.cr-op-clean #epic-combo,
+  body.touch-ui.cr-op-clean #loot-feed, body.touch-ui.cr-op-clean #cr-equip-card, body.touch-ui.cr-op-clean #touch-moves,
+  body.touch-ui.cr-op-clean #slot-parry { display: none !important; }
   /* landscape phones: compact quick buttons in one row under the minimap, mounts above the joystick */
   @media (max-height: 500px) {
     body.touch-ui #mmo-quick { flex-direction: row-reverse !important; top: 82px !important; bottom: auto !important; right: 6px !important; gap: 5px !important; }
