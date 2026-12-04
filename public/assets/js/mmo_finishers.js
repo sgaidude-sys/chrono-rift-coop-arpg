@@ -25,9 +25,11 @@
   if (new URLSearchParams(location.search).get('finishers') === 'off') return;
 
   const EXECUTE_PCT = 0.10;
+  const BURST_R = 12;              // the Overdrive burst when R is pressed (11.5 m)
   const CAP_FULL = 12, CAP_LITE = 6;
   const GP = ChronoRiftCoOpGame.prototype;
   const orig = {
+    useSkill: GP.useSkill,
     triggerSuperSpell: GP.triggerSuperSpell,
     handleMonsterDeath: GP.handleMonsterDeath,
     updateMobVisualsPost: GP.updateMobVisualsPost,
@@ -76,6 +78,7 @@
         }
         if (z) {
           z.ent = ent;
+          z.cx = ent.pos.x; z.cz = ent.pos.z;      // the Overdrive burst around the caster counts too
           Z.push(z);
           if (local) setTimeout(() => this.finExecute(z), z.execAt * 1000);
         }
@@ -104,6 +107,7 @@
 
     // the slash is a widening corridor in front of the Berserker; the others are circles
     finInside(z, x, zz) {
+      if (z.cx !== undefined && (x - z.cx) ** 2 + (zz - z.cz) ** 2 <= BURST_R * BURST_R) return true;
       this.finCenter(z, _v);
       const dx = x - _v.x, dz = zz - _v.z;
       if (z.type === 'slice') {
@@ -129,14 +133,40 @@
     handleMonsterDeath(mob, fromNetwork, hitDir) {
       const already = !mob || mob.dead;
       const z = already ? null : this.finZoneFor(mob);
+      const burst = !already && !z && this._finBurst && !mob.isBoss ? this._finBurst : null;
       const r = orig.handleMonsterDeath.apply(this, arguments);
+      if (burst && mob.dead) burst.list.push(mob);          // killed by the cast's opening burst: decide once the spell exists
       if (!z || !mob.dead || !mob.meshRoot) return r;
+      this.finAssign(mob, z);
+      return r;
+    },
+
+    // ---- pressing R: the Overdrive burst kills before the spell (and its zone) exists ----------
+    useSkill(slot, isRemoteOrAI, actor) {
+      if (slot !== 5) return orig.useSkill.apply(this, arguments);
+      const ent = actor || this.player;
+      const B = this._finBurst = { list: [], ent, t: nowS() };
+      let r;
+      try { r = orig.useSkill.apply(this, arguments); } finally { this._finBurst = null; }
+      if (B.list.length) {
+        try {
+          const Z = F(this).zones;
+          let z = null;
+          for (let i = Z.length - 1; i >= 0; i--) if (Z[i].ent === ent && Z[i].from >= B.t - 0.05) { z = Z[i]; break; }
+          if (z) B.list.forEach((m) => { if (m.dead && m.meshRoot && m.meshRoot.visible) this.finAssign(m, z); });
+        } catch (e) { if (!this._finErr) { this._finErr = true; console.warn('[finishers]', e); } }
+      }
+      return r;
+    },
+
+    finAssign(mob, z) {
       const cap = this.isSuperLite && this.isSuperLite() ? CAP_LITE : CAP_FULL;
-      if (liveCount(this) + ((this._fin && this._fin.slices.length) || 0) >= cap) return r;
+      if (liveCount(this) + ((this._fin && this._fin.slices.length) || 0) >= cap) return;
       if (z.type === 'slice') {
         const lite = this.isSuperLite && this.isSuperLite();
-        if (!lite && this.finSlice(mob, z)) return r;
-        return this.finStartCut(mob, z), r;
+        if (!lite && this.finSlice(mob, z)) return;
+        this.finStartCut(mob, z);
+        return;
       }
       this.finCenter(z, _v);
       const dx = mob.pos.x - _v.x, dz = mob.pos.z - _v.z;
@@ -154,7 +184,7 @@
       mob.deathDuration = Math.max(mob.deathDuration || 0, dur);
       mob.deathTimer = mob.deathDuration;
       if (z.type === 'smash') this.finSmashBurst(mob);
-      return r;
+      return;
     },
 
     finSmashBurst(m) {
