@@ -203,10 +203,24 @@
         }
       }
       const b = this._camBase, v = this._camVel;
-      const sdt = Math.min(dt, 0.05);
-      let r = springAxis(b.x, v.x, d.x, w, sdt); b.x = r[0]; v.x = r[1];
-      r = springAxis(b.y, v.y, d.y, w, sdt); b.y = r[0]; v.y = r[1];
-      r = springAxis(b.z, v.z, d.z, w, sdt); b.z = r[0]; v.z = r[1];
+      // turning the camera (drag / mouse / Q-E) swings it round the hero at once: only the follow
+      // is springy, so a swipe on a phone answers the finger instead of trailing behind it
+      const yaw = heroModalOpen ? null : this.cameraYaw;
+      if (typeof yaw === 'number' && typeof this._rigYaw === 'number' && yaw !== this._rigYaw) {
+        const dl = yaw - this._rigYaw, c = Math.cos(dl), s = Math.sin(dl), px = this.player.pos.x, pz = this.player.pos.z;
+        const ox = b.x - px, oz = b.z - pz;
+        b.x = px + ox * c + oz * s; b.z = pz - ox * s + oz * c;
+        const vx = v.x; v.x = vx * c + v.z * s; v.z = -vx * s + v.z * c;
+      }
+      this._rigYaw = yaw;
+      // small steps, so a slow phone (long frames) follows as fast as a quick one
+      let left = Math.min(dt, 0.2);
+      while (left > 1e-4) {
+        const sdt = Math.min(left, 0.05); left -= sdt;
+        let r = springAxis(b.x, v.x, d.x, w, sdt); b.x = r[0]; v.x = r[1];
+        r = springAxis(b.y, v.y, d.y, w, sdt); b.y = r[0]; v.y = r[1];
+        r = springAxis(b.z, v.z, d.z, w, sdt); b.z = r[0]; v.z = r[1];
+      }
       cam.position.copy(b);
       // sprint FOV widening (subtle, eased)
       const targetFov = this._baseFov + (this._sprinting ? 5.5 : 0);

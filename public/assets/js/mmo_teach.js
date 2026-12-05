@@ -41,7 +41,9 @@
   #combat-tip .ct-h { font: 800 10px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: 2.5px; color: #D4AF37; text-transform: uppercase; margin-bottom: 3px; }
   #combat-tip b { color: #ffd56b; }
   #combat-tip .ct-x { all: unset; position: absolute; top: 6px; right: 8px; cursor: pointer; color: rgba(245,242,235,.6); font: 700 14px Inter, sans-serif; padding: 2px 6px; }
-  body.touch-ui #combat-tip { display: none !important; pointer-events: none !important; }
+  /* phones: above the skill cluster and the equip card, compact */
+  body.touch-ui #combat-tip { bottom: calc(272px + env(safe-area-inset-bottom)); max-width: min(78vw, 320px); padding: 8px 30px 8px 11px; font-size: 12px; }
+  @media (max-height: 500px) { body.touch-ui #combat-tip { bottom: auto; top: calc(58px + env(safe-area-inset-top)); max-width: min(46vw, 320px); } }
   body.cr-title-on #combat-tip, body.epic-cine #combat-tip { display: none; }
   /* touch combo-move buttons (inside the skill cluster so they scale with it) */
   #touch-moves { display: none; }
@@ -112,7 +114,6 @@
     },
 
     teachTip(id) {
-      if (this.touchUI) return false;
       const T = this._tips;
       if (!T || T.seen[id] || T.showing > 0 || T.gap > 0 || !TIPS[id]) return false;
       if (this.cutsceneActive || this.isAnyModalOpen || !this.isInWorld) return false;

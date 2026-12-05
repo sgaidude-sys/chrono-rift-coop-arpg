@@ -548,9 +548,7 @@
       let fighting = performance.now() - (this._lastCombatAt || -1e9) < 6000 || performance.now() - (this._lastCombatTime || -1e9) < 6000;
       try { if (!fighting && this.inCombatForMount) fighting = this.inCombatForMount(); } catch (e) { /* travel not ready */ }
       const baseOk = !!(this.isInWorld && !this.isAnyModalOpen && !this.cutsceneActive && !this._op && !fighting && !asLyra && !this._rwTalDismissed && avail > 0);
-      const canShow = this.touchUI
-        ? baseOk
-        : (baseOk && this.talentPointsSpent() === 0 && ((this._rwKills || 0) >= 5 || (this.player && this.player.level >= 2)));
+      const canShow = baseOk;                                              // phones and desktop alike
       let el = document.getElementById('cr-tal-nudge');
       if (!canShow) {
         this._rwNudgeOn = false;

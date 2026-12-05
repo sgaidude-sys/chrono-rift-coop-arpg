@@ -172,7 +172,7 @@
     #cr-equip-card { left: 50%; transform: translateX(-50%); bottom: calc(10px + env(safe-area-inset-bottom)); max-width: min(42vw, 260px); }
     @keyframes crEqIn { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translateX(-50%); } }
   }
-  body:not(.touch-ui) #cr-equip-card, body.cr-title-on #cr-equip-card, body.cr-acct-on #cr-equip-card, body.hs-open #cr-equip-card,
+  body.cr-title-on #cr-equip-card, body.cr-acct-on #cr-equip-card, body.hs-open #cr-equip-card,
   body.epic-cine #cr-equip-card, body.cr-prologue #cr-equip-card, body.cr-lyra-call #cr-equip-card { display: none !important; }
   /* Phase 2: Tappable Clean-HUD Objective Chip + Auto-Run */
   #cr-obj-chip { position: fixed; left: 6px; top: 62px; z-index: 14; max-width: 210px; display: none; align-items: center; gap: 5px;
@@ -407,9 +407,9 @@
             t.lastX = e.clientX; t.lastY = e.clientY;
             if (!t.moved && Math.hypot(e.clientX - t.startX, e.clientY - t.startY) > 6) t.moved = true;
             if (t.moved) {
-              this.cameraYaw -= dx * 0.0068;
+              this.cameraYaw -= dx * 0.0095;              // a thumb-width swipe turns ~60°
               if (this.cameraPitch === undefined) this.cameraPitch = 0.6454;
-              this.cameraPitch = Math.max(0.12, Math.min(1.25, this.cameraPitch + dy * 0.0042));
+              this.cameraPitch = Math.max(0.12, Math.min(1.25, this.cameraPitch + dy * 0.0055));
             }
           }
         }
@@ -582,7 +582,7 @@
 
     pickupItem(it) {
       const r = origPickupItem ? origPickupItem.apply(this, arguments) : false;
-      if (r && this.touchUI && it && this.isUpgrade && this.isUpgrade(it) && this.canEquip && this.canEquip(it)) {
+      if (r && it && this.isUpgrade && this.isUpgrade(it) && this.canEquip && this.canEquip(it)) {
         this.queueEquipCard(it);
       }
       return r;
@@ -759,7 +759,8 @@
     },
 
     updateAutoRun(dt) {
-      if (!this.touchUI) {
+      // desktop: only Auto-Hunt drives the run (there is no objective chip to tap)
+      if (!this.touchUI && !(this._ah && this._ah.on)) {
         if (this._autoRun) this.stopAutoRun();
         return;
       }

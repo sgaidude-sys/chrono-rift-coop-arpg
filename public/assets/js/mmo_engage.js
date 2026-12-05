@@ -7,7 +7,7 @@
  *  • FIRST RIFT SURGE: about 2 minutes into a new hero's first session, a Rift Surge tears open
  *    beside them on its own (3 waves and a reward chest, mmo_rewards.js): a loud moment after the opening. Progress is per
  *    player in localStorage `cr_chest_v1` (cr_* keys follow the CrazyGames account).
- *  • AUTO-HUNT (touch): one button and the hero walks to the next objective, fights whatever is
+ *  • AUTO-HUNT (phones: the AUTO button; desktop: the button or 6, off until turned on): one button and the hero walks to the next objective, fights whatever is
  *    near and drinks a potion when low. The joystick takes over at any time; skills stay manual.
  *  • NEW SKILLS DURING THE OPENING: a brand-new hero starts with the basic attack and one skill.
  *    Skill 3 unlocks when the first hunt is done, skill 4 when the Alpha falls, each with a card.
@@ -74,7 +74,9 @@
   #cr-ah-btn.on { border-color: #2ee68a; color: #b9ffd9; background: rgba(10,40,26,.86); box-shadow: 0 0 18px rgba(46,230,138,.55); animation: crAhSpin 2.4s linear infinite; }
   #cr-ah-btn.hint { animation: crChestPulse 1s ease-in-out infinite; border-color: #ffd56b; }
   @keyframes crAhSpin { 50% { box-shadow: 0 0 28px rgba(46,230,138,.85); } }
-  body.touch-ui.cr-ah-ok #cr-ah-btn { display: flex; }
+  body.cr-ah-ok #cr-ah-btn { display: flex; }
+  #cr-ah-btn .k { font: 700 8px/1 'JetBrains Mono', monospace; opacity: .7; }
+  body.touch-ui #cr-ah-btn .k { display: none; }
   body.cr-prologue #cr-ah-btn, body.cr-lyra-call #cr-ah-btn, body.cr-acct-on #cr-ah-btn, body.cr-title-on #cr-ah-btn, body.hs-open #cr-ah-btn, body.epic-cine #cr-ah-btn, body.menu-open #cr-ah-btn, body.chat-open #cr-ah-btn { display: none !important; }
 
   #skill-bar .skill-slot.cr-locked { filter: grayscale(1) brightness(.55); pointer-events: auto; }
@@ -121,9 +123,18 @@
     stop(c); c.addEventListener('click', () => g.chestClick());
     document.body.appendChild(c);
     const b = document.createElement('div'); b.id = 'cr-ah-btn';
-    b.innerHTML = '<span class="ic">⚔️</span><span class="t">AUTO</span>';
+    b.innerHTML = '<span class="ic">⚔️</span><span class="t">AUTO</span><span class="k">[6]</span>';
+    b.title = 'Auto-Hunt [6]';
     stop(b); b.addEventListener('click', () => g.toggleAutoHunt());
     document.body.appendChild(b);
+    // desktop: 6 toggles Auto-Hunt (every letter is already bound; P is the party panel) (always off until the player turns it on)
+    window.addEventListener('keydown', (e) => {
+      if (e.repeat || (e.key || '') !== '6' || e.ctrlKey || e.metaKey || e.altKey) return;
+      const a = document.activeElement;
+      if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable)) return;
+      if (g.touchUI || !g.autoHuntAvailable()) return;
+      g.toggleAutoHunt();
+    });
   }
 
   // a short reward / unlock card (closes itself)
@@ -217,10 +228,10 @@
     },
 
     // ---------------------------------------------------------------------------------------------
-    // auto-hunt (touch)
+    // auto-hunt (phones and desktop)
     // ---------------------------------------------------------------------------------------------
     autoHuntAvailable() {
-      if (!this.touchUI || !this.isInWorld || !this.player || lyraGuest() || this._op) return false;
+      if (!this.isInWorld || !this.player || lyraGuest() || this._op) return false;
       const st = this.mmoState && this.mmoState.opening;
       return !(st && st.stage > 0 && st.stage < 3);                        // from the first hunt on
     },
@@ -234,7 +245,7 @@
       if (b) { b.classList.toggle('on', on); b.classList.remove('hint'); b.querySelector('.t').textContent = on ? 'AUTO ON' : 'AUTO'; }
       if (on) {
         mark(8); try { localStorage.setItem('cr_ah_used', '1'); } catch (e) { /* blocked */ }
-        if (this.hudToast) this.hudToast('Auto-Hunt ON · use skills yourself, move to take over', 2200);
+        if (this.hudToast) this.hudToast(this.touchUI ? 'Auto-Hunt ON · use skills yourself, move to take over' : 'Auto-Hunt ON · use skills yourself, WASD to take over · 6 to stop', 2400);
         if (this.audio) this.audio.init && this.audio.init();
       } else {
         this.ahRelease(true);
@@ -278,7 +289,9 @@
       if (!H || !H.on) return;
       const p = this.player;
       if (p.dead || this.cutsceneActive || this.isAnyModalOpen) { this.ahRelease(true); return; }
-      if (this._joyActive) { H.pause = 1.5; this.ahRelease(false); if (this._autoRun && this.stopAutoRun) this.stopAutoRun(); return; }
+      const K = this.keys || {};
+      const steering = this._joyActive || (!this.touchUI && (K.w || K.a || K.s || K.d || K.arrowup || K.arrowdown || K.arrowleft || K.arrowright));
+      if (steering) { H.pause = 1.5; this.ahRelease(false); if (this._autoRun && this.stopAutoRun) this.stopAutoRun(); return; }
       if (H.pause > 0) { H.pause -= dt; return; }
       const now = performance.now();
       if (p.hp < p.maxHp * 0.35 && (p.potions || 0) > 0 && now - H.potT > 5000 && this.usePotion) { H.potT = now; try { this.usePotion(); } catch (e) { /* no potion */ } }
@@ -370,7 +383,7 @@
       mark(slot === 3 ? 32 : 64);
       const el = document.getElementById('slot-' + slot);
       if (el) { el.classList.remove('cr-locked'); el.classList.add('cr-unlock'); setTimeout(() => el.classList.remove('cr-unlock'), 4600); }
-      const key = isTouch() ? 'Tap the glowing button' : `Press ${slot === 3 ? 'SHIFT' : '4'}`;
+      const key = isTouch() ? 'Tap the glowing button' : `Press ${slot === 3 ? '3' : '4'}`;
       card(this, `<div class="k">NEW SKILL UNLOCKED</div><div class="big">${sk.icon || '✨'}</div><div class="h">${sk.name}</div>
         <div class="s">${sk.desc || ''}</div><div class="nx">${key} to use it!</div>`, 6500);
     },

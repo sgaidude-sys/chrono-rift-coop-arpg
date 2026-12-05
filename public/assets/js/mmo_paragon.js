@@ -229,7 +229,7 @@
           if (this._restWait > 5 && !this.cutsceneActive && !this.isAnyModalOpen && !document.querySelector('.cr-eng-card, #cr-daily.on, #cr-wb-card, #cr-lvl-card')) { this._restWait = 0; this.showRestCard(); }
         }
         // phones at the cap: the reward pill points at unspent Paragon points
-        if (p.level >= CAP && this.touchUI) {
+        if (p.level >= CAP) {
           const el = document.getElementById('cr-trk-pill'), un = this.paragonUnspent();
           const busy = !!document.querySelector('#cr-chest.on');
           if (el && un > 0 && !busy) {

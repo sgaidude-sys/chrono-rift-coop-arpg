@@ -141,7 +141,7 @@
   #cr-trk-pill .ic { font-size: 16px; display: inline-flex; }
   #cr-trk-pill .ic .cri { width: 18px; height: 18px; }
   #cr-trk-pill .sm { display: block; font: 700 9px 'Plus Jakarta Sans', Inter, sans-serif; color: #cbbf9f; letter-spacing: .06em; text-transform: uppercase; }
-  body.touch-ui.cr-trk-ok #cr-trk-pill { display: inline-flex; }
+  body.cr-trk-ok #cr-trk-pill { display: inline-flex; }
   body.cr-prologue #cr-trk-pill, body.cr-lyra-call #cr-trk-pill, body.cr-acct-on #cr-trk-pill, body.cr-title-on #cr-trk-pill, body.hs-open #cr-trk-pill, body.epic-cine #cr-trk-pill, body.menu-open #cr-trk-pill { display: none !important; }
   .cr-set-trk { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(243,200,107,.18); font: 600 11px/1.4 'Plus Jakarta Sans', Inter, sans-serif; color: #e9e4d8; pointer-events: auto; cursor: pointer; }
   .cr-set-trk b { color: #ffd56b; }

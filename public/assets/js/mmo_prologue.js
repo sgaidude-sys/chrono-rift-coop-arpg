@@ -793,7 +793,7 @@
       this.spawnHuntPack(MISSION, true);                                   // the whole hunt, a few steps away (no searching the zone)
       this.placeMissionBeacon();
       this.updateMissionBanner(true);
-      tip(isTouch() ? 'More monsters ahead: follow the gold beacon' : 'More monsters ahead: follow the gold beacon  ·  [Shift] sprint', 6);
+      tip(isTouch() ? 'More monsters ahead: follow the gold beacon' : 'More monsters ahead: follow the gold beacon  ·  keep moving to sprint', 6);
       // the rest of the world streams in now, staggered (the first fight is over)
       this.releaseDeferredLoads && this.releaseDeferredLoads(false);
     },
@@ -860,10 +860,10 @@
             this.pickupItem(it);
             this.opAutoEquip(it);
           } catch (e) { /* bag full */ }
-          tip(isTouch() ? 'Follow the gold beacon into the Meadows' : 'Follow the gold beacon into the Meadows  ·  [Shift] sprint', 7);
+          tip(isTouch() ? 'Follow the gold beacon into the Meadows' : 'Follow the gold beacon into the Meadows  ·  keep moving to sprint', 7);
         }, 2600);
       } else {
-        tip(isTouch() ? 'Follow the gold beacon into the Meadows' : 'Follow the gold beacon into the Meadows  ·  [Shift] sprint', 7);
+        tip(isTouch() ? 'Follow the gold beacon into the Meadows' : 'Follow the gold beacon into the Meadows  ·  keep moving to sprint', 7);
       }
     },
 
