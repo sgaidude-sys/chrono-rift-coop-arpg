@@ -510,7 +510,7 @@
         if (this.addChatMessage) this.addChatMessage('Climate', `${C.icon} ${z.name}: ${how}`, 'sys-boss');
         if (prot < 1 && this.showLootToast) this.showLootToast(`${C.icon} ${C.name}: ${C.hurt}`);
       } else if (!C) K.zone = null;
-      if (off) { K.v = Math.max(0, K.v - dt / 10); if (el) el.classList.remove('on'); return; }
+      if (off) { K.v = Math.max(0, K.v - dt / 10); if (el && el.classList.contains('on')) { el.classList.remove('on'); const ht = document.getElementById('hud-toast'); if (ht) ht.style.top = ''; } return; }
       const prot = this.climateProtection(z.id);
       // resting = standing still and out of a fight for 2 s
       const moved = Math.hypot(p.pos.x - K.lx, p.pos.z - K.lz) > 0.02; K.lx = p.pos.x; K.lz = p.pos.z;
@@ -548,6 +548,14 @@
       b.textContent = `Tonic ${cost}g`;
       b.disabled = (p.gold || 0) < cost;
       el.classList.add('on');
+      // desktop: docked right under the zone name pill (top centre), not floating over the world
+      if (!document.body.classList.contains('touch-ui')) {
+        const zp = document.querySelector('#center-banner .zone-pill'), r = zp && zp.getBoundingClientRect();
+        el.style.top = r && r.height > 0 ? Math.round(r.bottom + 6) + 'px' : '';
+        // toasts drop just below the meter instead of covering it
+        const ht = document.getElementById('hud-toast'), cr = el.getBoundingClientRect();
+        if (ht) ht.style.top = cr.height > 0 ? Math.round(cr.bottom + 6) + 'px' : '';
+      } else el.style.top = '';
     },
 
     climateTonicCost(z) { return 40 + ((z && z.lv && z.lv[0]) || 10) * 10; },

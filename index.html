@@ -2399,6 +2399,38 @@
         if (isBig) this.playSample('sfx_impact', 0.7, 0.45);
       }
 
+      // floor pickups: a clean synthesized bell "ting" (no sample). Gold = bright two-note coin;
+      // items = a soft pluck that grows into a 2-3 note arpeggio for rare / epic+ drops.
+      // Pickups in quick succession climb a semitone each instead of stacking on top of each other.
+      playPickup(kind = 'gold', rarityIdx = 0) {
+        if (!this.ctx || this.muted) return;
+        const ctx = this.ctx, now = ctx.currentTime;
+        if (now - (this._pkLast || 0) < 0.055) return;                       // a vacuumed pile = one sound
+        this._pkStreak = now - (this._pkLast || 0) < 0.7 ? Math.min(7, (this._pkStreak || 0) + 1) : 0;
+        this._pkLast = now;
+        const up = Math.pow(2, this._pkStreak / 12);
+        const ting = (freq, t, vol, len) => {
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.0001, now + t);
+          g.gain.exponentialRampToValueAtTime(vol, now + t + 0.004);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + t + len);
+          const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 7000;
+          g.connect(lp); lp.connect(this._out());
+          [[1, 1, 'sine'], [2.76, 0.18, 'sine'], [2, 0.12, 'triangle']].forEach(([mul, amp, type]) => {
+            const o = ctx.createOscillator(), og = ctx.createGain();
+            o.type = type; o.frequency.value = freq * mul; og.gain.value = amp;
+            o.connect(og); og.connect(g); o.start(now + t); o.stop(now + t + len + 0.05);
+          });
+        };
+        if (kind === 'gold') {
+          ting(1975 * up, 0, 0.11, 0.22);                                     // B6 -> E7, a coin
+          ting(2637 * up, 0.065, 0.09, 0.32);
+        } else {
+          const notes = rarityIdx >= 3 ? [1047, 1319, 1568, 2093] : rarityIdx >= 2 ? [1047, 1319, 1568] : rarityIdx >= 1 ? [1175, 1568] : [1319];
+          notes.forEach((f, i) => ting(f * up, i * 0.07, (i === notes.length - 1 ? 0.12 : 0.09), 0.28 + i * 0.06));
+        }
+      }
+
       playLootChime() {
         if (!this.ctx || this.muted) return;
         this.playSample('ui_select', 1.1, 0.32);
@@ -10915,13 +10947,18 @@
             ld.pos.lerp(this.player.pos, dt * 8);
           }
           if (dist < 1.35) {
-            this.audio.playLootChime();
             this.player.gold += ld.gold;
             this.player.shards += ld.shards;
             if (ld.item && this.pickupItem && !this.pickupItem(ld.item)) {
               this.player.gold -= ld.gold;
               ld.gold = 0;
-              continue;
+              continue;                                                     // bag full: no sound (it used to replay every frame)
+            }
+            {
+              const R = window.MMO && MMO.RARITIES, it = ld.item || (ld.isWeapon && ld.weapon);
+              const ri = it && R ? Math.max(0, R.findIndex(r => r.id === it.rarity)) : 0;
+              if (this.audio.playPickup) this.audio.playPickup(it || ld.trophy ? 'item' : 'gold', ld.trophy ? 1 : ri);
+              else this.audio.playLootChime();
             }
             if (ld.trophy) {
               if (!this.player.bagItems) this.player.bagItems = {};
@@ -11166,7 +11203,7 @@
   <script src="assets/js/mmo_prologue.js?v=27"></script>
   <script src="assets/js/mmo_friends.js?v=14"></script>
   <script src="assets/js/mmo_engage.js?v=9"></script>
-  <script src="assets/js/mmo_sets.js?v=9"></script>
+  <script src="assets/js/mmo_sets.js?v=11"></script>
   <script src="assets/js/mmo_paragon.js?v=5"></script>
   <script src="assets/js/mmo_wander.js?v=2"></script>
   <script src="assets/js/mmo_fame.js?v=13"></script>
