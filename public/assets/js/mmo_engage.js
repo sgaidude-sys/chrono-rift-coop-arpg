@@ -346,12 +346,14 @@
     // skills that unlock during the opening (new heroes only)
     // ---------------------------------------------------------------------------------------------
     skillLockedAt(slot) {
-      if (slot !== 3 && slot !== 4) return 0;
+      if (slot !== 3 && slot !== 4 && slot !== 5) return 0;
       if (lyraGuest()) return 0;
       const st = this.mmoState && this.mmoState.opening, L = (this.player && this.player.level) || 1;
-      if (!st || !(st.stage >= 2) || L > 5) return 0;                    // older heroes / past the opening
+      // a new hero is locked from the very first fight (stage 1 / the opening scene), on every device
+      const fresh = !!this._op || (st && st.stage >= 1);
+      if (!st || !fresh || L > 5) return 0;                              // older heroes / past the opening
       if (slot === 3 && st.stage < 4) return 4;
-      if (slot === 4 && st.stage < 6) return 6;
+      if ((slot === 4 || slot === 5) && st.stage < 6) return 6;         // the ultimate comes with skill 4
       return 0;
     },
 
@@ -359,7 +361,7 @@
       if (!isRemoteOrAI && (!actor || actor === this.player) && this.skillLockedAt(slot)) {
         if (!this._lockSaid || performance.now() - this._lockSaid > 1500) {
           this._lockSaid = performance.now();
-          if (this.hudToast) this.hudToast(slot === 3 ? 'New skill unlocks when the First Hunt is done' : 'New skill unlocks when the Alpha falls', 1800);
+          if (this.hudToast) this.hudToast(slot === 3 ? 'New skill unlocks when the First Hunt is done' : slot === 5 ? 'Ultimate unlocks when the Alpha falls' : 'New skill unlocks when the Alpha falls', 1800);
         }
         return;
       }
@@ -367,7 +369,7 @@
     },
 
     updateSkillLocks() {
-      [3, 4].forEach((s) => {
+      [3, 4, 5].forEach((s) => {
         const el = document.getElementById('slot-' + s); if (!el) return;
         const lock = this.skillLockedAt(s);
         el.classList.toggle('cr-locked', !!lock);
@@ -385,7 +387,8 @@
       if (el) { el.classList.remove('cr-locked'); el.classList.add('cr-unlock'); setTimeout(() => el.classList.remove('cr-unlock'), 4600); }
       const key = isTouch() ? 'Tap the glowing button' : `Press ${slot === 3 ? '3' : '4'}`;
       card(this, `<div class="k">NEW SKILL UNLOCKED</div><div class="big">${sk.icon || '✨'}</div><div class="h">${sk.name}</div>
-        <div class="s">${sk.desc || ''}</div><div class="nx">${key} to use it!</div>`, 6500);
+        <div class="s">${sk.desc || ''}</div><div class="nx">${key} to use it!</div>${slot === 4 ? `<div class="s" style="margin-top:6px">Your <b>ULTIMATE</b> is unlocked too: fill Synergy, then ${isTouch() ? 'tap R' : 'press R'}.</div>` : ''}`, 6500);
+      if (slot === 4) { const u = document.getElementById('slot-5'); if (u) { u.classList.remove('cr-locked'); u.classList.add('cr-unlock'); setTimeout(() => u.classList.remove('cr-unlock'), 4600); } }
     },
 
     finishFirstMission() {
@@ -398,7 +401,7 @@
     finishAlpha() {
       const was = this.skillLockedAt(4);
       const r = orig.finishAlpha.apply(this, arguments);
-      if (was && !this.skillLockedAt(4)) setTimeout(() => this.skillUnlockCard(4), 1800);
+      if (was && !this.skillLockedAt(4)) setTimeout(() => { this.skillUnlockCard(4); this.updateSkillLocks(); }, 1800);
       return r;
     },
 
