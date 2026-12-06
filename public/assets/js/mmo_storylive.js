@@ -145,7 +145,8 @@
         'Spore filaments under the ruined windmill pulse in Morse-like bursts toward the Rift.',
         'At the Fungal Ring, a burned compass needle spins wildly toward the northern Chrono Citadel.'
       ],
-      bossLine: 'Wait—the spores aren\'t attacking! They\'re acting like an antenna!',
+      taunt: 'Ssssso... the ssssignal found you...',
+      bossLine: 'The spores weren\'t attacking—they were an antenna. Something was listening through them.',
       classBoss: {
         vanguard: 'Bastion oath-runes are carved beneath the spore roots. Someone from our order sealed this gate before.',
         ranger: 'Fletching in the grass... ancient Bastion greenfeather. That guild vanished before I was born.',
@@ -153,15 +154,15 @@
         berserker: 'Those spores shuddered when you struck! They recognize your bloodline.'
       },
       quests: [
-        ['Kill 1', 'Silence the Outskirts', 'Something fell through the meadows\' breach and drove the beasts frantic. Thin the nearest pack by the Bastion gates.'],
-        ['Kill 2', 'Follow the Tremors', 'Caravans south of the road scattered when the sky first cracked. Clear the packs blocking the trail.'],
+        ['Kill 1', 'Silence the Outskirts', 'Rift-soaked Meadow Slimes are oozing out of the breach toward the Bastion gates. Thin them out.'],
+        ['Kill 2', 'Follow the Tremors', 'Field Rats scattered the caravans south of the road when the sky first cracked. Clear them off the trail.'],
         ['Explore 1', 'Listen at the Windmill', 'The Windmill Ruins hum with static whenever lightning hits the sky rift. Scout the stones.'],
         ['Collect 1', 'Residue of the First Tear', 'Collect Rift-singed plumes from Feral Cluckbeasts so Elric can trace the Signal frequency.'],
-        ['Kill 3', 'Cut the Swarm', 'More beasts are drawn toward the meadow center like moths to a flame. Push them back.'],
+        ['Kill 3', 'Cut the Swarm', 'Bog Hoppers are swarming toward the meadow center like moths to a flame. Push them back.'],
         ['Elite 1', 'Bounty: Old Mossbelly', 'A swollen spore-beast is broadcasting low tremors from the ridge. Put it down.'],
         ['Collect 2', 'Sever the Conduits', 'Bring back luminescent Sporecap stalks before the Rift signal takes root in Ashenvale soil.'],
         ['Explore 2', 'The Fungal Compass Ring', 'Purple lights flickered over the Fairy Ring at dusk. Inspect what buried relic is waking up.'],
-        ['Kill 4', 'Break the Choir', 'Clear the outer ring beasts echoing the deep signal from beneath the turf.'],
+        ['Kill 4', 'Break the Choir', 'Thornwing Wasps buzz in time with the deep signal beneath the turf. Break their choir.'],
         ['Elite 2', 'Bounty: Thumper the Unruly', 'Thumper crushed three Bastion scouts trying to map the fissure. End its rampage.'],
         ['Collect 3', 'Signal Dampeners', 'Gather dense Rift Jelly from Bubblegum Oozes to dampen the Signal before confronting Fungaron.'],
         ['Boss', '☠ Mycelord Fungaron, The Signal Host', 'Every trembling root leads to Fungaron. Cut it down—watch its casts and move when the ground glows!']
@@ -169,28 +170,28 @@
       travel: ['Follow the Signal to Whisperwood', 'Fungaron\'s dying spores repeated your name toward Whisperwood. Meet Ranger Sylwen at the forest outpost.']
     },
     whisperwood: {
-      ep: 'EPISODE II · SIX BEFORE YOU',
-      line: 'Sylwen confesses: six heroes bearing your exact crest walked into these woods. None returned.',
+      ep: 'EPISODE II · THOSE BEFORE YOU',
+      line: 'Sylwen confesses: champions bearing your exact crest have walked into these woods before. None returned.',
       cliff: 'Under Moonwell Glade lies a shattered weapon identical to yours—carved with Lyra\'s handwriting: "IF I FORGET AGAIN, DO NOT LET ME OPEN THE CITADEL."',
       integrity: 0.92,
       explore: [
-        'At the Hollow Oak, six faded cloaks hang on branches—one for each class crest.',
+        'At the Hollow Oak, faded cloaks hang on the branches—four crests, worn again and again by champions who never came back.',
         'At Moonwell Glade you unearth a broken starter blade etched by Lyra: "IF I FORGET AGAIN, DO NOT LET ME OPEN THE CITADEL."'
       ],
       choiceAtExplore: 1,
       quests: [
-        ['Kill 1', 'Feathers of the Storm', 'Sylwen\'s lookout birds turned hostile the night the Rift opened. Clear the canopy approaches.'],
-        ['Kill 2', 'Shadows in the Pines', 'Prowlers stalk anyone carrying a rift-touched pendant. Thin the packs along the road.'],
-        ['Explore 1', 'The Hollow Oak Graves', 'Six champions answered the Signal months ago. Follow Sylwen\'s marks to the Hollow Oak.'],
-        ['Collect 1', 'Ashen Pelts', 'Retrieve shadow-soaked pelts that still hum with faint portal static.'],
-        ['Kill 3', 'Clear the Silk Trail', 'Push deeper through the canopy web-lines toward the ancient glade.'],
+        ['Kill 1', 'Feathers of the Storm', 'Sylwen\'s lookout Glade Birblings turned hostile the night the Rift opened. Clear the canopy approaches.'],
+        ['Kill 2', 'Shadows in the Pines', 'Thicket Hounds stalk anyone carrying a rift-touched pendant. Thin the packs along the road.'],
+        ['Explore 1', 'The Hollow Oak Graves', 'Other champions answered the Signal before you. Follow Sylwen\'s marks to the Hollow Oak.'],
+        ['Collect 1', 'Ashen Pelts', 'Retrieve shadow-soaked pelts from Shadowpaw Prowlers; they still hum with faint portal static.'],
+        ['Kill 3', 'Clear the Silk Trail', 'Webspinners have strung the canopy shut. Cut through them toward the ancient glade.'],
         ['Elite 1', 'Bounty: Venomfang Matriarch', 'The Matriarch nested directly over a buried Waystone. Reclaim the crossing.'],
-        ['Collect 2', 'Glands of Veil-Silk', 'Gather silk infused with glade mist to coat our blades against illusion.'],
+        ['Collect 2', 'Glands of Veil-Silk', 'Gather silk glands from Webspinners; their glade-mist silk coats our blades against illusion.'],
         ['Explore 2', 'The Moonwell Confession', 'A faint golden spark pulses in the Moonwell Glade. Find what the water hid.'],
-        ['Kill 4', 'Hush the Roost', 'Quiet the frenzied canopy beasts before they draw the Monkroose King.'],
+        ['Kill 4', 'Hush the Stampede', 'Thumper Brutes are pounding the forest floor. Put them down before the noise draws the Monkroose King.'],
         ['Elite 2', 'Bounty: Banana Bandit Kroo', 'Kroo stole locked supply chests torn straight from Ashenvale\'s first garrison.'],
-        ['Collect 3', 'Antidote of Ash', 'Collect Viper fangs steeped in Rift venom for the final push.'],
-        ['Boss', '☠ Grimtooth, Warden of Lost Steel', 'Grimtooth hoards the armor of fallen Loop champions. Break his frenzy and claim his vault!']
+        ['Collect 3', 'Antidote of Ash', 'Collect fangs from Moss Vipers steeped in Rift venom for the final push.'],
+        ['Boss', '☠ Grimtooth, The Monkroose King', 'Grimtooth hoards the armor of fallen Loop champions. Break his frenzy and claim his vault!']
       ],
       travel: ['Descend to the Catacombs', 'Lyra\'s own handwriting warned against the Citadel. Seek Gravekeeper Moss at the Catacomb entrance to uncover who she really is.']
     },
@@ -200,51 +201,53 @@
       cliff: 'Gronk\'s dying growl shakes the crypt: "Fools... my axes didn\'t break the seal. We were guarding the tomb so YOUR timeline wouldn\'t reset!"',
       integrity: 0.72,
       explore: [
-        'The Ossuary Gate bears four-century-old reliefs of a Ranger Seal—and the Archon standing beside her.',
+        'The Ossuary Gate bears four-century-old reliefs of Lady Seraph—and the Archon standing beside her.',
         'Inside the Sunken Crypt rests an empty royal sarcophagus carved with Lyra\'s face: "LADY SERAPH, ANCHOR OF ASHENVALE."'
       ],
-      bossLine: 'Those skeletons aren\'t guarding treasure... they\'re guarding a tomb with MY face on it?!',
+      taunt: 'Gronk guards the tomb! Nobody wakes her!',
+      bossLine: 'A tomb... with MY face on it? Moss never told me. What else has everyone kept from me?',
       quests: [
-        ['Kill 1', 'Restless Sentinels', 'The Bastion dead rose the instant Lyra stepped past the catacomb threshold. Clear the upper hall.'],
+        ['Kill 1', 'Restless Sentinels', 'The Bastion dead rose as Restless Bones the night the sky cracked. Clear the upper hall.'],
         ['Kill 2', 'Wings in the Vault', 'Blind crypt bats shriek in unison whenever the sky rift flashes. Thin them out.'],
         ['Explore 1', 'The Sealed Ossuary Gate', 'Ancient Bastion hinges sit backwards on this gate—built to lock something IN, or keep someone OUT.'],
-        ['Collect 1', 'Dated Bone Etchings', 'Bring Moss engraved rib-bones from the crypt guards; the dates predate the kingdom by centuries.'],
-        ['Kill 3', 'The Puglin Garrison', 'Gronk\'s raiders fortified the deeper tombs, fighting against the Citadel\'s pull rather than for it.'],
+        ['Collect 1', 'Dated Bone Etchings', 'Bring Moss engraved bone fragments from the Restless Bones; the dates predate the kingdom by centuries.'],
+        ['Kill 3', 'Fire in the Tombs', 'Catacomb Flame Imps have set the deeper tombs alight. Snuff them out before the fire reaches Gronk\'s garrison.'],
         ['Elite 1', 'Bounty: Skullwraith Morvane', 'Morvane still recites an ancient Bastion roll-call—ending with Malakor\'s name.'],
-        ['Collect 2', 'Grave Dust of Ages', 'Collect dust from sealed alcoves to date when the crypt was actually closed.'],
+        ['Collect 2', 'Grave Dust of Ages', 'Grave Oozes have soaked up the dust of the sealed alcoves. Bring it back so Moss can date when the crypt was closed.'],
         ['Explore 2', 'Tomb of Lady Seraph', 'Find the Sunken Crypt beneath the catacombs. Read the name carved on the effigy.'],
         ['Kill 4', 'Echoes of the Chained', 'Put down the wailing spirits trapped between two conflicting timelines.'],
         ['Elite 2', 'Bounty: Puglin Bonegnawer', 'Break through Gronk\'s vanguard champion blocking the throne steps.'],
-        ['Collect 3', 'Ectoplasmic Keys', 'Distill wraith wisps to unlock the inner crypt chamber.'],
-        ['Boss', '☠ Gronk, Guardian of the Vault', 'Gronk refuses to let the Anchor cross deeper toward the Badlands. Shatter his warcry!']
+        ['Collect 3', 'Ectoplasmic Keys', 'Draw ectoplasm wisps from Wailing Spirits to unlock the inner crypt chamber.'],
+        ['Boss', '☠ Gronk, Puglin Warlord', 'Gronk refuses to let the Anchor cross deeper toward the Badlands. Shatter his warcry!']
       ],
       travel: ['Cross Into the Scorched Badlands', 'Gronk guarded a tomb bearing Lyra\'s face. Report to Caravan Master Rhaz in the Badlands where Ignaroth\'s fire scarred the dunes.']
     },
     badlands: {
       ep: 'EPISODE IV · MEMORY OF IGNAROTH',
       line: 'The Scorched Badlands are built over the ashes of earlier Ashenvales—and Ignaroth remembers why Malakor broke the sky.',
-      cliff: 'Torn from Ignaroth\'s wing-scar: a blazing memory showing Archon Malakor was once Ashenvale\'s hero—who shattered time to keep Lyra from dying.',
+      cliff: 'Skullcrusher\'s war-totem splits open. Burned inside: Archon Malakor, once Ashenvale\'s hero, shattering time to keep Lyra from dying.',
       integrity: 0.58,
       explore: [
         'Bleached Titan Bones wear forged sunsteel armor—identical to Bastion royal guard.',
         'At Mirage Oasis, reflections in the water show Ashenvale Bastion intact... and on fire.'
       ],
-      bossLine: 'I remember that dragon\'s wing... When I sealed it in the meadows, a piece of my memory burned with it.',
+      taunt: 'Bastion scrap makes a fine throne! Yours will too!',
+      bossLine: 'That crest on his totem... it was Malakor\'s, before he wore a crown. Why do I know that?',
       quests: [
-        ['Kill 1', 'Glassed Wasteland', 'Rift-heated slimes blister the caravan trail. Clear a safe corridor for Rhaz.'],
-        ['Kill 2', 'Thorn & Cinder', 'The desert flora mutated wherever burning sky-shards struck.'],
+        ['Kill 1', 'Glassed Wasteland', 'Rift-heated Prickleblobs blister the caravan trail. Clear a safe corridor for Rhaz.'],
+        ['Kill 2', 'Thorn & Cinder', 'Wherever burning sky-shards struck, the cacti woke up as Spined Cactoros. Cut them down.'],
         ['Explore 1', 'The Titan Bone Graveyard', 'Inspect the colossal skeletons half-buried in dune glass.'],
-        ['Collect 1', 'Crystalline Needles', 'Collect cactoro needles fused with purple rift glass.'],
-        ['Kill 3', 'Ash-Runners', 'Predators hunt beside the volcanic fissures opened by Ignaroth\'s return.'],
-        ['Elite 1', 'Bounty: Sunbaked Crusher', 'Clear the canyon tyrant hoarding salvaged Bastion banners.'],
-        ['Collect 2', 'Raptor Claws', 'Bring charred talons hot enough to melt iron.'],
+        ['Collect 1', 'Crystalline Needles', 'Collect needles from Spined Cactoros, fused with purple rift glass.'],
+        ['Kill 3', 'Ash-Runners', 'Dustclaw Raptors hunt beside the volcanic fissures the rift tore open.'],
+        ['Elite 1', 'Bounty: Armabee Queen Zzyra', 'The Armabee Queen has nested in the canyon among salvaged Bastion banners. Clear her out.'],
+        ['Collect 2', 'Raptor Claws', 'Bring Dustclaw Raptor talons, charred hot enough to melt iron.'],
         ['Explore 2', 'The Time Mirage', 'A wavering illusion shimmers over Mirage Oasis. Step inside before it fades.'],
-        ['Kill 4', 'Ironjaw Renegades', 'Orc warbands worship the Rift\'s gold fire; break their hold on the ridge.'],
-        ['Elite 2', 'Bounty: Sandscar Warchief', 'Topple the warlord guarding the Obsidian Quarry.'],
-        ['Collect 3', 'Totems of Ash', 'Recover Ironjaw war-totems etched with Malakor\'s old human crest.'],
-        ['Boss', '☠ Tyrant of the Ash Dunes', 'Break the desert overlord—and if Ignaroth descends at Lv 28, settle your score from the Meadows!']
+        ['Kill 4', 'Ironjaw Renegades', 'Ironjaw Orcs worship the Rift\'s gold fire; break their hold on the ridge.'],
+        ['Elite 2', 'Bounty: Ironjaw Pitboss', 'Topple the Ironjaw Pitboss guarding the Obsidian Quarry.'],
+        ['Collect 3', 'Totems of Ash', 'Take war-totems from Ironjaw Orcs; they are etched with Malakor\'s old human crest.'],
+        ['Boss', '☠ Warchief Skullcrusher, Lord of the Dunes', 'Skullcrusher rules the dunes from a throne of Bastion scrap. Break him—and when Ignaroth descends (Lv 28), settle your score from the Meadows!']
       ],
-      travel: ['Ascend to Frostpeak Summit', 'Ignaroth\'s memory showed Malakor shattering time to save Seraph. Climb to Seer Ylva on Frostpeak to trace the Signal\'s true sender.']
+      travel: ['Ascend to Frostpeak Summit', 'Skullcrusher\'s totem showed Malakor shattering time to save Seraph. Climb to Seer Ylva on Frostpeak to trace the Signal\'s true sender.']
     },
     frostpeak: {
       ep: 'EPISODE V · THE FROZEN ECHOES',
@@ -263,17 +266,17 @@
         berserker: 'Those frozen fools hesitated at the final blow. I won\'t!'
       },
       quests: [
-        ['Kill 1', 'Whiteout Scouts', 'Clear the blizzard packs circling Ylva\'s shrine ridge.'],
-        ['Kill 2', 'Glacier Stalkers', 'Break the ambush along the frozen ascent.'],
+        ['Kill 1', 'Whiteout Scouts', 'Snowball Yetis circle Ylva\'s shrine ridge in the blizzard. Clear them.'],
+        ['Kill 2', 'Glacier Gulpers', 'Frozen Gulpers lie in ambush along the frozen ascent. Break it.'],
         ['Explore 1', 'The Frozen Shrine', 'Reach the high shrine where fires burn cold blue beside the Rift.'],
-        ['Collect 1', 'Everfrost Shards', 'Ice here traps whispers from earlier days—bring shards to Ylva to decode.'],
-        ['Kill 3', 'Rift-Touched Cold', 'Cryo-imps pour from a frost fracture weeping purple light.'],
+        ['Collect 1', 'Everfrost Shards', 'Cryo-Rift Imps carry ice that traps whispers from earlier days—bring their shards to Ylva to decode.'],
+        ['Kill 3', 'Rift-Touched Cold', 'Frost Glubs pour from a frost fracture weeping purple light. Push them back.'],
         ['Elite 1', 'Bounty: Elder Goleling Krag', 'Krag guards the pass below the Shattered Glacier.'],
-        ['Collect 2', 'Pelts Against the Void', 'Gather Yeti fur dense enough to resist spatial chill.'],
+        ['Collect 2', 'Pelts Against the Void', 'Gather fur from Snowball Yetis, dense enough to resist spatial chill.'],
         ['Explore 2', 'Hall of Frozen Loops', 'See what lies preserved inside the blue wall of the Shattered Glacier.'],
         ['Kill 4', 'Avalanche Guard', 'Yeti brutes tear down ice bridges toward the mountain crest.'],
         ['Elite 2', 'Bounty: Old Snowbeard', 'Put down the alpha brute haunting the eastern peak.'],
-        ['Collect 3', 'Prism-Ink Tears', 'Harvest Glub ink to scribe Ylva\'s anti-loop ward.'],
+        ['Collect 3', 'Prism-Ink Tears', 'Harvest ink from Frost Glubs to scribe Ylva\'s anti-loop ward.'],
         ['Boss', '☠ Frostmaw, The Time-Locked Peak', 'Shatter Frostmaw\'s ice armor—and witness the truth inside the Rift!']
       ],
       travel: ['Enter the Astral Breach', 'The Signal came from a dying future version of YOU. Hurry to Riftwatcher Ozen at the Breach—Lyra\'s light is fading fast!']
@@ -287,20 +290,21 @@
         'Inside the Crashed Xeno Pod plays a crisp recording: "Timeline Corruption 94%. Target: Subject Seraph."',
         'At the Gravity Well, stones fall upward toward the growing Sky Rift.'
       ],
-      bossLine: 'PARADOX ANCHOR DETECTED: SUBJECT SERAPH. PURGING CORRUPTED TIMELINE.',
+      taunt: 'PARADOX ANCHOR DETECTED: SUBJECT SERAPH. PURGING CORRUPTED TIMELINE.',
+      bossLine: 'It wasn\'t hunting you. It was hunting ME. Why does the rift want me erased?',
       quests: [
-        ['Kill 1', 'Cleanse the Rift-Edge', 'Timeline auditors swarm out of purple space; protect Lyra while her light flickers!'],
+        ['Kill 1', 'Cleanse the Rift-Edge', 'Xeno Bloblings ooze out of purple space; clear them while Lyra\'s light flickers!'],
         ['Kill 2', 'Swarm Protocols', 'Cut through the Xeno-Scolitex tide tearing at Lyra\'s cracking dome.'],
         ['Explore 1', 'Black Box of Worlds', 'A crashed pod pulses at the ridge—check why the Xeno came here.'],
-        ['Collect 1', 'Xeno-Prism Keys', 'Gather prisms that bend light around paradox zones.'],
-        ['Kill 3', 'Watchers at the Brink', 'Blind Oculi scanners locking onto Lyra\'s fading heartbeat.'],
+        ['Collect 1', 'Xeno-Prism Keys', 'Gather prisms from Oculichrysalis Watchers; they bend light around paradox zones.'],
+        ['Kill 3', 'Squids at the Brink', 'Void Squidles are drifting in to feed on Lyra\'s fading heartbeat. Drive them off.'],
         ['Elite 1', 'Bounty: Prime Stalker Vex', 'Vex hunts weakened Anchors through fractured space.'],
         ['Collect 2', 'Void Ink Cells', 'Harvest Void Squidle cores to stabilize Lyra\'s tether one last time.'],
         ['Explore 2', 'The Gravity Well', 'Reach the crater where sky and stone pull toward the Citadel spires.'],
-        ['Kill 4', 'Audit Terminated', 'Destroy the elite Xeno Stalkers closing the perimeter.'],
+        ['Kill 4', 'Audit Terminated', 'Destroy the Xeno Stalkers closing the perimeter.'],
         ['Elite 2', 'Bounty: Overseer Eye', 'Shatter the scanner targeting Lyra\'s last spark.'],
-        ['Collect 3', 'Carapace Plating', 'Gather stalker armor plates to survive the Astral Juggernaut\'s beam.'],
-        ['Boss', '☠ Astral Cyclops, Purger of Timelines', 'Protect Critical Lyra and break the Purger before it erases Ashenvale!']
+        ['Collect 3', 'Carapace Plating', 'Strip carapace plates from Xeno Stalkers to survive the Juggernaut\'s beam.'],
+        ['Boss', '☠ Astral Cyclops Juggernaut, Purger of Timelines', 'Protect Critical Lyra and break the Purger before it erases Ashenvale!']
       ],
       travel: ['March to the Infernal Wastes', 'Carrying Lyra\'s burning Relic, follow her trail to Flamewarden Ashka before she reaches the Gate of Cinders alone.']
     },
@@ -315,18 +319,19 @@
       ],
       quests: [
         ['Kill 1', 'Walk Through Fire', 'Cut through Inferno Imps pouring down the Citadel causeway.'],
-        ['Kill 2', 'Brood of Ignaroth', 'Ember whelps guard the molten approaches; keep pushing forward.'],
+        ['Kill 2', 'Brood of Ignaroth', 'Lava Whelps guard the molten approaches; keep pushing forward.'],
         ['Explore 1', 'Caldera of Broken Oaths', 'Something gold glints beside the lava shore.'],
-        ['Collect 1', 'Brimstone Cores', 'Extract brimstone hearts pulsing in sync with the Citadel bells.'],
-        ['Kill 3', 'Sky-Drakes of Ash', 'Bring down the drakes circling the Rift Bridge.'],
+        ['Collect 1', 'Brimstone Cores', 'Pull brimstone hearts from Inferno Imps; they pulse in sync with the Citadel bells.'],
+        ['Kill 3', 'Fiends of the Bridge', 'Pit Fiends hold the Rift Bridge. Break through them.'],
         ['Elite 1', 'Bounty: Fiendlord Baal-Zoth', 'Clear the demon captain holding the lower gate.'],
-        ['Collect 2', 'Molten Drake Scales', 'Collect heat-forged scales for Ashka\'s ward.'],
+        ['Collect 2', 'Molten Drake Scales', 'Collect heat-forged scales from Ember Drakes for Ashka\'s ward.'],
         ['Explore 2', 'The Gate of Cinders', 'Stand at the Gate of Cinders where the first Chrono-Rift opened 400 years ago.'],
-        ['Kill 4', 'Heralds of the Throne', 'Scatter Malakor\'s blazing vanguard.'],
+        ['Kill 4', 'Heralds of the Throne', 'Hellfire Alpakings lead Malakor\'s blazing vanguard. Scatter them.'],
         ['Elite 2', 'Bounty: Scorchmane', 'Defeat the hellfire beast stalking the Obsidian Bridge.'],
         ['Collect 3', 'Horns of the Pit', 'Claim Pit Fiend horns as proof to break the Citadel barrier.'],
-        ['Boss', '☠ Azhazel, Warden of the Furnace', 'Break Azhazel\'s torment and tear open the final road to the Chrono Citadel!']
-      ]
+        ['Boss', '☠ Azhazel, The Azure Tyrant', 'Break Azhazel\'s torment and tear open the final road to the Chrono Citadel!']
+      ],
+      travel: ['Storm the Chrono Citadel', 'Every wiped memory has returned to Lyra. Climb the obsidian causeway into the Chrono Citadel and find her before Malakor does.']
     },
     citadel: {
       ep: 'EPISODE VIII · ARCHITECT OF HOURS',
@@ -341,17 +346,16 @@
         ['Kill 1', 'Shades of Yesterday', 'Cut through Shade Initiates guarding the Citadel stairs.'],
         ['Kill 2', 'Magus of Hours', 'Silence the Timeworn Magi sustaining the loop barrier.'],
         ['Explore 1', 'Hall of Broken Ages', 'Walk the grand hall where countless timelines converge.'],
-        ['Collect 1', 'Chrono Dust', 'Gather shimmering sand falling from cracked hourglass pillars.'],
-        ['Kill 3', 'Chrono Revenants', 'Defeat fallen knights trapped inside endless battle loops.'],
+        ['Collect 1', 'Chrono Dust', 'Chrono Revenants shed shimmering sand from their cracked hourglass hearts. Gather it.'],
+        ['Kill 3', 'Knives in the Loop', 'Chrono Assassins blink through the halls, striking from moments that haven\'t happened yet. Cut them down.'],
         ['Elite 1', 'Bounty: Blade of the Archon', 'Duel Malakor\'s shadowed assassin before reaching the upper steps.'],
-        ['Collect 2', 'Shattered Hourglasses', 'Collect broken glass from halted time-anchors.'],
+        ['Collect 2', 'Shattered Hourglasses', 'Archon Sentinels are powered by halted hourglasses. Break them and collect the glass.'],
         ['Explore 2', 'The Reverse Clocktower', 'Climb to the Clocktower Spire where the Signal originated.'],
         ['Kill 4', 'Archon Sentinels', 'Break the final golden sentinels before the throne steps.'],
         ['Elite 2', 'Bounty: Throne Warden', 'Vanquish the last guardian before the Chrono-Fused Archon.'],
-        ['Collect 3', 'Archon Sigils', 'Claim three royal sigils from Malakor\'s inner court.'],
-        ['Boss', '☠ MALAKOR, Architect of the Rift', 'Raise Lyra\'s Light and face Archon Malakor beneath the endless sky!']
-      ],
-      travel: ['Storm the Chrono Citadel', 'Every wiped memory has returned. Ascend the obsidian causeway into the Chrono Citadel and end Malakor\'s 400-year cycle!']
+        ['Collect 3', 'Archon Sigils', 'Claim royal sigils from the Chrono Assassins of Malakor\'s inner court.'],
+        ['Boss', '☠ MALAKOR, The Chrono-Fused Archon', 'Raise Lyra\'s Light and face Archon Malakor beneath the endless sky!']
+      ]
     }
   };
   window.CR_STORY_DATA = STORY_DATA;
@@ -852,8 +856,9 @@
           const z = ((window.MMO && MMO.ZONES) || []).find((q) => q.boss && (q.boss === mob.bossDef || q.boss.name === mob.bossDef.name));
           const ep = z && STORY_DATA[z.id];
           const cls = (this.player && this.player.classId) || 'vanguard';
-          const line = ep && ((ep.classBoss && ep.classBoss[cls]) || ep.bossLine);
-          if (line) setTimeout(() => { if (!mob.dead) this.storySpeak(mob, line, { who: mob.name, boss: true, dur: 4.5 }); }, 1600);
+          if (ep && ep.taunt) setTimeout(() => { if (!mob.dead) this.storySpeak(mob, ep.taunt, { who: mob.name, boss: true, dur: 4 }); }, 1600);
+          const mine = ep && ep.classBoss && ep.classBoss[cls];
+          if (mine) setTimeout(() => { if (!mob.dead && this.player) this.storySpeak(this.player, mine, { who: this.player.name || 'You', dur: 4.5 }); }, ep.taunt ? 6200 : 1600);
         }
       } catch (e) { /* keep combat clean */ }
       return r;
@@ -866,7 +871,8 @@
           const z = ((window.MMO && MMO.ZONES) || []).find((q) => q.boss && (q.boss === mob.bossDef || q.boss.name === mob.bossDef.name));
           const ep = z && STORY_DATA[z.id];
           if (ep) {
-            if (ep.bossLine) this.storySpeak(this.aiAllies && this.aiAllies[0], ep.bossLine, { who: 'Lyra', dur: 4.5 });
+            const ly = this.aiAllies && this.aiAllies[0];
+            if (ep.bossLine) this.storySpeak(ly || this.player, ep.bossLine, { who: ly ? 'Lyra' : 'Lyra · over the rift', dur: 4.5 });
             this.storyCliffhanger(ep.ep, ep.cliff);
           }
           if (z && z.id === 'citadel' && !fromNetwork && !(this.mmoState && this.mmoState.endingChoice)) {
@@ -1052,10 +1058,11 @@
           const idx = counters[q.zone] || 0;
           counters[q.zone] = idx + 1;
           const entry = ep.quests[idx];
-          if (entry && entry.length >= 3) {
+          const kind = entry && String(entry[0]).split(' ')[0].toLowerCase();
+          if (entry && entry.length >= 3 && kind === q.kind) {
             q.title = entry[1];
             q.text = entry[2];
-          }
+          } else if (entry) console.warn('[storylive] quest copy skipped (kind mismatch)', q.id, entry[0]);
         });
       }
     } catch (e) { console.warn('[storylive] quest rewrite', e); }

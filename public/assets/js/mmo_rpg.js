@@ -65,20 +65,21 @@
       const sites = M.EXPLORE_SITES[z.id];
       const giver = M.QUEST_GIVERS[z.id].name;
       const lvAt = (tier) => z.lv[0] + Math.round(span * tier / 4);
+      const src = (k, i) => { const t = M.COLLECT_FROM && M.COLLECT_FROM[z.id] && M.COLLECT_FROM[z.id][k]; return (t && mobs.find((m) => m.type === t)) || mb(i); };
       const mb = (i) => mobs[Math.min(mobs.length - 1, i)];
       const Q = [];
       const add = (q) => { q.zone = z.id; q.giver = giver; q.id = `${z.id}_${Q.length + 1}`; Q.push(q); };
       add({ tier: 0, kind: 'kill', target: mb(0).type, targetName: mb(0).name, count: 8, title: `Pest Control: ${mb(0).name}s`, text: `The ${mb(0).name}s have overrun the trails near ${z.id === 'meadows' ? 'the Bastion' : 'our outpost'}. Thin their numbers — 8 should do.` });
       add({ tier: 0, kind: 'kill', target: mb(1).type, targetName: mb(1).name, count: 10, title: `${mb(1).name} Cull`, text: `Travellers report ${mb(1).name}s attacking caravans. Slay 10 of them.` });
       add({ tier: 0, kind: 'explore', site: 0, title: `Scout: ${sites[0]}`, text: `Scouts went quiet near the ${sites[0]}. Find it and see what remains.` });
-      add({ tier: 1, kind: 'collect', target: mb(2).type, targetName: mb(2).name, item: items[0], count: 8, chance: 0.5, title: `Gather ${items[0]}`, text: `I need ${items[0]} for my work. ${mb(2).name}s carry them. Bring me 8.` });
+      add({ tier: 1, kind: 'collect', target: src(0, 2).type, targetName: src(0, 2).name, item: items[0], count: 8, chance: 0.5, title: `Gather ${items[0]}`, text: `I need ${items[0]} for my work. ${src(0, 2).name}s carry them. Bring me 8.` });
       add({ tier: 1, kind: 'kill', target: mb(3).type, targetName: mb(3).name, count: 12, title: `Into the Wilds`, text: `Push deeper. ${mb(3).name}s guard the way forward — defeat 12.` });
       add({ tier: 1, kind: 'elite', target: z.elites[0].name, count: 1, title: `Bounty: ${z.elites[0].name}`, text: `A named beast, ${z.elites[0].name}, terrorises these lands. Elites hit hard — bring friends or come prepared.` });
-      add({ tier: 2, kind: 'collect', target: mb(4).type, targetName: mb(4).name, item: items[1], count: 8, chance: 0.45, title: `${items[1]} Requisition`, text: `${items[1]} from ${mb(4).name}s. Eight will keep the forge running.` });
+      add({ tier: 2, kind: 'collect', target: src(1, 4).type, targetName: src(1, 4).name, item: items[1], count: 8, chance: 0.45, title: `${items[1]} Requisition`, text: `${items[1]} from ${src(1, 4).name}s. Eight will keep the forge running.` });
       add({ tier: 2, kind: 'explore', site: 1, title: `Scout: ${sites[1]}`, text: `Strange lights over the ${sites[1]}. Go and look.` });
       add({ tier: 2, kind: 'kill', target: mb(mobs.length - 1).type, targetName: mb(mobs.length - 1).name, count: 14, title: `Apex Predators`, text: `The ${mb(mobs.length - 1).name}s are the most dangerous creatures here. Slay 14 to prove yourself.` });
       add({ tier: 3, kind: 'elite', target: z.elites[1].name, count: 1, title: `Bounty: ${z.elites[1].name}`, text: `${z.elites[1].name} must fall. This one is worth a fortune.` });
-      add({ tier: 3, kind: 'collect', target: mb(Math.max(0, mobs.length - 2)).type, targetName: mb(Math.max(0, mobs.length - 2)).name, item: items[2], count: 10, chance: 0.4, title: `${items[2]}`, text: `Ten ${items[2]} — the final ingredient for the ward I'm building against ${z.boss.name}.` });
+      add({ tier: 3, kind: 'collect', target: src(2, mobs.length - 2).type, targetName: src(2, mobs.length - 2).name, item: items[2], count: 10, chance: 0.4, title: `${items[2]}`, text: `Ten ${items[2]} — the final ingredient for the ward I'm building against ${z.boss.name}.` });
       add({ tier: 4, kind: 'boss', target: z.boss.name, count: 1, title: `☠ ${z.boss.name}, ${z.boss.title}`, text: `It's time. ${z.boss.name} roams the zone; the ☠ on your map marks where it was last seen. Hunt it down, then learn its rotation — every ability has a tell. Watch the cast bar and move.` });
       const next = M.ZONES[zi + 1];
       if (next) {

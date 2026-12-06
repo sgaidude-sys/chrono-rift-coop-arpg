@@ -451,6 +451,17 @@
     infernal: ['Brimstone Core', 'Drake Scale', 'Fiend Horn'],
     citadel: ['Chrono Dust', 'Shattered Hourglass', 'Archon Sigil']
   };
+  // who drops each collect item (by mob type, same order as COLLECT_ITEMS): the quest text names these
+  const COLLECT_FROM = {
+    meadows: ['cluckbeast', 'sporecap', 'bubble_ooze'],
+    whisperwood: ['prowler', 'webspinner', 'moss_viper'],
+    catacombs: ['restless_bones', 'grave_ooze', 'wailing_spirit'],
+    badlands: ['cactoro', 'dustclaw', 'ironjaw'],
+    frostpeak: ['cryo_imp', 'snow_yeti', 'frost_glub'],
+    breach: ['oculi', 'void_squidle', 'xeno_stalker'],
+    infernal: ['inferno_imp', 'ember_drake', 'pit_fiend'],
+    citadel: ['chrono_revenant', 'archon_sentinel', 'chrono_assassin']
+  };
   const EXPLORE_SITES = {
     meadows: ['Old Windmill Ruins', 'Fungal Fairy Ring'],
     whisperwood: ['The Hollow Oak', 'Moonwell Glade'],
@@ -468,7 +479,7 @@
   const MMO_EXPORT = {
     BAG_SIZE: 80,
     WORLD, MOB_TYPES, ABILITIES, ZONES, RARITIES, EQUIP_SLOTS, WEAPON_BASES, ARMOR_BASES,
-    CLASS_ARMOR, ARMOR_TYPE_MULT, AFFIXES, PREFIXES, SUFFIXES, QUEST_GIVERS, COLLECT_ITEMS, EXPLORE_SITES,
+    CLASS_ARMOR, ARMOR_TYPE_MULT, AFFIXES, PREFIXES, SUFFIXES, QUEST_GIVERS, COLLECT_ITEMS, COLLECT_FROM, EXPLORE_SITES,
     // ---- shared stat curves ----
     mobHp: (L) => Math.round(150 * Math.pow(1.09, L - 1)),
     mobDmg: (L) => Math.round(19 * Math.pow(1.085, L - 1)),
