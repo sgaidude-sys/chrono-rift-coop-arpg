@@ -268,6 +268,7 @@
     async acctStart() {
       this._acctStarted = true;
       window.CR_TITLE_DISMISSED = true;
+      if (this.feInit) this.feInit();
       document.body.classList.remove('cr-title-on');
       document.body.classList.add('cr-acct-on', 'cr-booted');
       // a remembered sign-in goes straight to the characters
