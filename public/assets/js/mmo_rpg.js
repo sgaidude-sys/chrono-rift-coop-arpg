@@ -12,7 +12,8 @@
     loadOrInitHeroFromSupabase: proto.loadOrInitHeroFromSupabase,
     applyDamageToMonster: proto.applyDamageToMonster,
     openModal: proto.openModal,
-    closeModals: proto.closeModals
+    closeModals: proto.closeModals,
+    updateMMOWorld: proto.updateMMOWorld
   };
   const RAR = {};
   M.RARITIES.forEach((r, i) => { RAR[r.id] = Object.assign({ idx: i }, r); });
@@ -157,6 +158,7 @@
       this.quests = town;
       this.mmoState = st;
       this._mmoClass = classId;
+      this._trackedQuestId = st.trackedQuestId || null;
       const p = this.player;
       p.level = st.level; p.xp = st.xp; p.gold = st.gold; p.shards = st.shards; p.potions = st.potions;
       const pc = document.getElementById('potion-count');
@@ -645,6 +647,8 @@
       if (this.player.level < q.minLevel) { this.showLootToast(`Requires level ${q.minLevel}`); return; }
       this.mmoState.quests[id] = { s: 'active', n: 0 };
       if (q.kind === 'travel') this.mmoState.quests[id].s = 'active';
+      this._trackedQuestId = id;
+      this.mmoState.trackedQuestId = id;
       this.audio.playSample('ui_open', 1.1, 0.35);
       this.addChatMessage('Quest', `📜 Accepted: ${q.title}`, 'sys-loot');
       this.saveMMOState();
@@ -654,6 +658,11 @@
 
     abandonMMOQuest(id) {
       delete this.mmoState.quests[id];
+      if (this._trackedQuestId === id) {
+        this._trackedQuestId = null;
+        if (this.mmoState) this.mmoState.trackedQuestId = null;
+      }
+      if (this._autoRun && this._autoRun.target && this._autoRun.target.questId === id && this.stopAutoRun) this.stopAutoRun();
       this.saveMMOState();
       this.renderQuestLog();
       this.updateStoryTrackerUI();
@@ -715,6 +724,11 @@
       const s = this.questState(id);
       if (!q || !s || s.s !== 'ready') return;
       s.s = 'done';
+      if (this._trackedQuestId === id) {
+        this._trackedQuestId = null;
+        if (this.mmoState) this.mmoState.trackedQuestId = null;
+      }
+      if (this._autoRun && this._autoRun.target && this._autoRun.target.questId === id && this.stopAutoRun) this.stopAutoRun();
       this.player.gold += q.gold;
       this.gainXP(q.xp, false);
       let rewardTxt = `+${q.xp} XP, +${q.gold} 🪙`;
@@ -727,7 +741,7 @@
       this.spawnVFXFlipbook('eldenring', this.player.pos, 4.2, 0.7, 0xffd56b);
       this.addChatMessage('Quest', `🏅 Turned in ${q.title}: ${rewardTxt}`, 'sys-loot');
       this.saveMMOState();
-      this.renderQuestGiver();
+      if (document.getElementById('mmo-quest-modal')?.classList.contains('active')) this.renderQuestGiver();
       this.updateStoryTrackerUI();
     },
 
@@ -837,24 +851,266 @@
         : `<div class="npc-dialogue-box">No active quests. Visit a quest giver (! on your map) — start with Warden Elric in Ashenvale Bastion.</div>`;
     },
 
-    // HUD tracker (replaces the old story tracker body)
+    // Town side quests (Blacksmith Kaelen & Lorekeeper Aldous) unified into tracker + map
+    getTownSideQuests() {
+      const out = [];
+      const wg = this.worldGen, qs = this.quests, p = this.player;
+      if (!wg || !qs || !p) return out;
+      const bq = qs.catacombBounty;
+      if (bq && (bq.state === 'active' || bq.state === 'ready')) {
+        const ready = bq.state === 'ready';
+        const minLv = this.bountyMinLevel ? this.bountyMinLevel() : Math.max(1, (p.level || 1) - 3);
+        let x = -7.5, z = 8, campX = -7.5, campZ = 8;
+        if (!ready) {
+          let bestCamp = null, bc = Infinity;
+          wg.camps.forEach((c) => {
+            if (!c.mob || (c.mob.lv && c.mob.lv[1] < minLv)) return;
+            const d = (c.x - p.pos.x) ** 2 + (c.z - p.pos.z) ** 2;
+            if (d < bc) { bc = d; bestCamp = c; }
+          });
+          if (bestCamp) { campX = bestCamp.x; campZ = bestCamp.z; x = campX; z = campZ; }
+          let bestMob = null, bm = Infinity;
+          (this.monsters || []).forEach((m) => {
+            if (m.dead || m.isBoss || (m.level || 1) < minLv) return;
+            const d = (m.pos.x - p.pos.x) ** 2 + (m.pos.z - p.pos.z) ** 2;
+            if (d < bm) { bm = d; bestMob = m; }
+          });
+          if (bestMob) { x = bestMob.pos.x; z = bestMob.pos.z; }
+        }
+        out.push({
+          id: 'town:catacombBounty', key: 'catacombBounty', isTown: true,
+          title: `Forge Bounty (Lv ${minLv}+)`, giver: 'Grand Blacksmith Kaelen',
+          status: ready ? 'ready' : 'active', kind: 'kill', level: minLv,
+          progress: ready ? 'Return to Blacksmith Kaelen' : `Lv ${minLv}+ slain: ${bq.kills}/${bq.target}`,
+          x, z, campX, campZ, areaRadius: ready ? 0 : 65,
+          zoneId: ready ? 'meadows' : 'meadows', zoneName: 'Ashenvale Realm',
+          action: ready ? 'npc' : 'combat', claimable: ready
+        });
+      }
+      const aq = qs.archonBoss;
+      if (aq && (aq.state === 'active' || aq.state === 'ready')) {
+        const ready = aq.state === 'ready';
+        const fz = wg.zones.find(zz => zz.boss && zz.boss.isFinal) || wg.zones[wg.zones.length - 1];
+        let x = -4.5, z = 13.5, campX = -4.5, campZ = 13.5;
+        if (!ready && fz) {
+          const bp = this.bossMapPos ? this.bossMapPos(fz, false) : null;
+          x = bp ? bp.x : fz.bossPos[0];
+          z = bp ? bp.z : fz.bossPos[1];
+          campX = x; campZ = z;
+        }
+        out.push({
+          id: 'town:archonBoss', key: 'archonBoss', isTown: true,
+          title: 'Vanquish Archon Malakor', giver: 'Lorekeeper Aldous',
+          status: ready ? 'ready' : 'active', kind: 'boss', level: fz ? fz.boss.lv : 50,
+          progress: ready ? 'Return to Lorekeeper Aldous' : `Malakor defeated: ${aq.kills}/1`,
+          x, z, campX, campZ, areaRadius: ready ? 0 : 40,
+          zoneId: fz ? fz.id : 'citadel', zoneName: ready ? 'Ashenvale Bastion' : (fz ? fz.name : 'Chrono Citadel'),
+          action: ready ? 'npc' : 'combat', claimable: false
+        });
+      }
+      return out;
+    },
+
+    getQuestObjective(qOrId) {
+      if (!qOrId || !this.worldGen || !this.player) return null;
+      const wg = this.worldGen, p = this.player;
+      if (typeof qOrId === 'string' && qOrId.startsWith('town:')) {
+        return this.getTownSideQuests().find(t => t.id === qOrId) || null;
+      }
+      const q = typeof qOrId === 'string' ? (this.questById && this.questById[qOrId]) : qOrId;
+      if (!q) return null;
+      const st = this.questStatus(q);
+      if (st === 'done' || st === 'locked') return null;
+      if (st === 'ready' || st === 'available') {
+        const targetZid = (st === 'ready' && q.kind === 'travel') ? q.target : q.zone;
+        const z = wg.zoneById[targetZid];
+        if (!z) return null;
+        const pos = z.id === 'meadows' ? [4.5, 15.5] : [z.outpost[0] - 3, z.outpost[1] + 2];
+        const giver = (st === 'ready' && q.kind === 'travel')
+          ? ((M.QUEST_GIVERS[q.target] && M.QUEST_GIVERS[q.target].name) || 'Quest Giver')
+          : q.giver;
+        return {
+          id: q.id, x: pos[0], z: pos[1], campX: pos[0], campZ: pos[1], areaRadius: 0,
+          title: st === 'ready' ? q.title : `Talk: ${giver}`,
+          progress: st === 'ready' ? `Return to ${giver}` : `Accept ${q.title} in ${z.name}`,
+          zoneId: z.id, zoneName: z.name, kind: q.kind, status: st, giver,
+          level: q.level, action: 'npc',
+          claimable: st === 'ready' && q.kind !== 'boss' && q.kind !== 'travel'
+        };
+      }
+      // active quest
+      const z = wg.zoneById[q.zone];
+      if (!z) return null;
+      let x = null, zPos = null, campX = null, campZ = null, areaRadius = 0;
+      if (q.kind === 'explore') {
+        const site = z.sites && z.sites[q.site];
+        if (site) { x = campX = site[0]; zPos = campZ = site[1]; areaRadius = 24; }
+      } else if (q.kind === 'boss') {
+        const bp = this.bossMapPos ? this.bossMapPos(z, false) : null;
+        x = campX = bp ? bp.x : z.bossPos[0];
+        zPos = campZ = bp ? bp.z : z.bossPos[1];
+        areaRadius = 36;
+      } else if (q.kind === 'travel') {
+        const nz = wg.zoneById[q.target];
+        if (nz) { x = campX = nz.outpost[0]; zPos = campZ = nz.outpost[1]; areaRadius = 26; }
+      } else if (q.kind === 'elite') {
+        const c = wg.camps.find(cc => cc.elite && cc.elite.name === q.target);
+        if (c) { x = campX = c.x; zPos = campZ = c.z; areaRadius = 32; }
+      } else if (q.kind === 'kill' || q.kind === 'collect') {
+        let bestCamp = null, bc = Infinity;
+        wg.camps.forEach((c) => {
+          if (!c.mob || c.mob.type !== q.target || c.elite) return;
+          const sameZoneBonus = wg.zones[c.zone] && wg.zones[c.zone].id === q.zone ? 0 : 1e8;
+          const d = sameZoneBonus + (c.x - p.pos.x) ** 2 + (c.z - p.pos.z) ** 2;
+          if (d < bc) { bc = d; bestCamp = c; }
+        });
+        if (bestCamp) { campX = bestCamp.x; campZ = bestCamp.z; x = campX; zPos = campZ; areaRadius = 56; }
+        let bestMob = null, bm = Infinity;
+        (this.monsters || []).forEach((m) => {
+          if (m.dead || m.typeKey !== q.target || m.isBoss || m.isElite) return;
+          const d = (m.pos.x - p.pos.x) ** 2 + (m.pos.z - p.pos.z) ** 2;
+          if (d < bm) { bm = d; bestMob = m; }
+        });
+        if (bestMob) { x = bestMob.pos.x; zPos = bestMob.pos.z; }
+      }
+      if (x == null || zPos == null) return null;
+      return {
+        id: q.id, x, z: zPos, campX, campZ, areaRadius,
+        title: q.title, progress: this.questProgressText(q),
+        zoneId: z.id, zoneName: z.name, kind: q.kind, status: 'active', giver: q.giver,
+        level: q.level, action: q.kind === 'travel' ? 'npc' : 'combat', claimable: false
+      };
+    },
+
+    getTrackedObjective() {
+      if (!this.worldGen || !this.player || !this.questDefs) return null;
+      const pinnedId = this._trackedQuestId || (this.mmoState && this.mmoState.trackedQuestId);
+      if (pinnedId) {
+        const pinned = this.getQuestObjective(pinnedId);
+        if (pinned && (pinned.status === 'active' || pinned.status === 'ready' || (pinned.status === 'available' && this.player.level >= ((this.questById[pinnedId] || {}).minLevel || 1)))) {
+          return pinned;
+        }
+      }
+      const townQs = this.getTownSideQuests();
+      const readyDef = this.questDefs.find(q => this.questStatus(q) === 'ready');
+      if (readyDef) return this.getQuestObjective(readyDef);
+      const readyTown = townQs.find(t => t.status === 'ready');
+      if (readyTown) return readyTown;
+      const activeDef = this.questDefs.find(q => this.questStatus(q) === 'active');
+      if (activeDef) return this.getQuestObjective(activeDef);
+      const activeTown = townQs.find(t => t.status === 'active');
+      if (activeTown) return activeTown;
+      const curZ = this.currentMMOZone ? this.currentMMOZone() : null;
+      const avail = (curZ && this.questDefs.find(q => q.zone === curZ.id && this.questStatus(q) === 'available' && this.player.level >= q.minLevel))
+        || this.questDefs.find(q => q.zone === 'meadows' && this.questStatus(q) === 'available' && this.player.level >= q.minLevel)
+        || this.questDefs.find(q => this.questStatus(q) === 'available' && this.player.level >= q.minLevel);
+      return avail ? this.getQuestObjective(avail) : null;
+    },
+
+    trackQuest(id, autoNavigate = false) {
+      if (!id) return;
+      this._trackedQuestId = id;
+      if (this.mmoState) {
+        this.mmoState.trackedQuestId = id;
+        this.saveMMOState();
+      }
+      this.updateStoryTrackerUI();
+      if (this.updateQuestGuidance) this.updateQuestGuidance(0);
+      if (autoNavigate) {
+        const obj = this.getQuestObjective(id) || this.getTrackedObjective();
+        if (!obj) { this.showLootToast('No active target found for this quest'); return; }
+        if (this.closeModals) this.closeModals(true);
+        const dist = Math.round(Math.hypot(obj.x - this.player.pos.x, obj.z - this.player.pos.z));
+        if (this.startAutoRun) {
+          this.startAutoRun({ x: obj.x, z: obj.z, label: obj.title, action: obj.action, questId: obj.id });
+        }
+        const wpTip = (dist > 280 && this.waypoints && this.mmoState && this.mmoState.waypoints && this.waypoints.some(w => w.zone === obj.zoneId && this.mmoState.waypoints.has(w.id)))
+          ? ' • Tip: Unlocked Waystone nearby' : '';
+        this.showLootToast(`➤ Tracking ${obj.title} · ${dist}m${wpTip}`);
+      }
+      const mm = document.getElementById('mmo-map-modal');
+      if (mm && mm.classList.contains('active') && this.renderWorldMap) this.renderWorldMap();
+    },
+
+    onTrackerQuestClick(id) {
+      if (!id) return;
+      if (this._autoRun && this._autoRun.target && this._autoRun.target.questId === id) {
+        if (this.stopAutoRun) this.stopAutoRun();
+        this.updateStoryTrackerUI();
+      } else {
+        this.trackQuest(id, true);
+      }
+    },
+
+    claimFieldQuest(id, ev) {
+      if (ev && ev.stopPropagation) ev.stopPropagation();
+      if (id === 'town:catacombBounty') {
+        if (this.claimQuestReward) this.claimQuestReward('catacombBounty');
+        this.updateStoryTrackerUI();
+        return;
+      }
+      const q = this.questById && this.questById[id];
+      if (q && this.questStatus(q) === 'ready' && q.kind !== 'boss' && q.kind !== 'travel') {
+        this.turnInMMOQuest(id);
+      }
+    },
+
+    // HUD tracker (clickable, distance-aware quest list)
     updateStoryTrackerUI() {
       const body = document.getElementById('story-tracker-body');
       if (!body || !this.questDefs || !this.mmoState) return;
       const title = document.querySelector('#story-tracker .story-tracker-title');
       if (title) title.textContent = '📜 QUESTS [O]';
-      const active = this.questDefs.filter(q => ['active', 'ready'].includes(this.questStatus(q))).slice(0, 5);
       const p = this.player;
       const need = M.xpToNext(p.level);
+      const tracked = this.getTrackedObjective();
+      const trackedId = tracked ? tracked.id : null;
+      const runningId = (this._autoRun && this._autoRun.target && this._autoRun.target.questId) || null;
+      const items = [];
+      this.questDefs.filter(q => ['active', 'ready'].includes(this.questStatus(q))).slice(0, 5).forEach((q) => {
+        const o = this.getQuestObjective(q);
+        if (o) items.push({
+          id: q.id, title: q.title, level: q.level, status: o.status,
+          sub: o.status === 'ready' ? `Return to ${q.kind === 'travel' ? M.QUEST_GIVERS[q.target].name : q.giver}` : this.questProgressText(q),
+          x: o.x, z: o.z, claimable: o.claimable
+        });
+      });
+      this.getTownSideQuests().forEach((t) => {
+        items.push({
+          id: t.id, title: t.title, level: t.level, status: t.status,
+          sub: t.progress, x: t.x, z: t.z, claimable: t.claimable
+        });
+      });
       let html = '';
-      if (!active.length) {
-        const z = this.worldGen ? this.currentMMOZone() : null;
-        html = `<div class="story-obj-line">No active quests. Talk to a quest giver (❗ on the minimap)${z ? ` — ${M.QUEST_GIVERS[z.id].name} in ${z.name}` : ''}.</div>`;
+      if (!items.length) {
+        if (tracked && tracked.status === 'available') {
+          const dist = Math.round(Math.hypot(tracked.x - p.pos.x, tracked.z - p.pos.z));
+          const isRun = runningId === tracked.id;
+          html = `<div class="mmo-trk avail tracked" onclick="window.game.onTrackerQuestClick('${esc(tracked.id)}')">
+            <div class="mmo-trk-top">
+              <div class="mmo-trk-t">❗ ${esc(tracked.giver)}</div>
+              <div class="mmo-trk-acts"><span class="mmo-trk-dist" data-qid="${esc(tracked.id)}">${dist}m</span><button type="button" class="mmo-trk-go${isRun ? ' run' : ''}">${isRun ? '■ Stop' : '➤ Go'}</button></div>
+            </div>
+            <div class="mmo-trk-p">${esc(tracked.progress)}</div>
+          </div>`;
+        } else {
+          const z = this.worldGen ? this.currentMMOZone() : null;
+          html = `<div class="story-obj-line">No active quests. Talk to a quest giver (❗ on the map)${z ? ` — ${M.QUEST_GIVERS[z.id].name} in ${z.name}` : ''}.</div>`;
+        }
       } else {
-        html = active.map((q) => {
-          const st = this.questStatus(q);
-          return `<div class="mmo-trk ${st}"><div class="mmo-trk-t">${st === 'ready' ? '✅' : '•'} ${esc(q.title)} <span style="color:${this.conColor(q.level)}">[${q.level}]</span></div>
-            <div class="mmo-trk-p">${st === 'ready' ? `Return to ${esc(q.kind === 'travel' ? M.QUEST_GIVERS[q.target].name : q.giver)}` : esc(this.questProgressText(q))}</div></div>`;
+        html = items.map((it) => {
+          const dist = Math.round(Math.hypot(it.x - p.pos.x, it.z - p.pos.z));
+          const isTrk = trackedId === it.id;
+          const isRun = runningId === it.id;
+          const badge = it.status === 'ready' ? '✅' : (isTrk ? '★' : '•');
+          const claimBtn = it.claimable ? `<button type="button" class="mmo-trk-claim" onclick="window.game.claimFieldQuest('${esc(it.id)}', event)">Claim</button>` : '';
+          return `<div class="mmo-trk ${it.status}${isTrk ? ' tracked' : ''}" onclick="window.game.onTrackerQuestClick('${esc(it.id)}')" title="Click to Track & Auto-Navigate">
+            <div class="mmo-trk-top">
+              <div class="mmo-trk-t">${badge} ${esc(it.title)} <span style="color:${this.conColor(it.level)}">[${it.level}]</span></div>
+              <div class="mmo-trk-acts">${claimBtn}<span class="mmo-trk-dist" data-qid="${esc(it.id)}">${dist}m</span><button type="button" class="mmo-trk-go${isRun ? ' run' : ''}">${isRun ? '■' : '➤'}</button></div>
+            </div>
+            <div class="mmo-trk-p">${esc(it.sub)}</div>
+          </div>`;
         }).join('');
       }
       body.innerHTML = html;
@@ -862,48 +1118,173 @@
       if (xpEl) xpEl.textContent = p.level >= W.levelCap ? `Level ${p.level} (MAX)` : `Level ${p.level} • ${Math.floor(p.xp)} / ${need} XP`;
     },
 
-    drawQuestMarkers(dot, full) {
-      if (!this.questDefs || !this.worldGen) return;
-      const wg = this.worldGen;
-      // givers
+    getWorldMapQuestMarkers() {
+      const out = [];
+      if (!this.questDefs || !this.worldGen) return out;
+      const wg = this.worldGen, p = this.player;
+      const tracked = this.getTrackedObjective();
+      const trackedId = tracked ? tracked.id : null;
+
+      // Zone quest givers (! / ?)
       wg.zones.forEach((z) => {
         const pos = z.id === 'meadows' ? [4.5, 15.5] : [z.outpost[0] - 3, z.outpost[1] + 2];
         const qs = this.questDefs.filter(q => q.zone === z.id);
-        const hasReady = qs.some(q => this.questStatus(q) === 'ready' && q.kind !== 'travel') ||
-          this.questDefs.some(q => q.kind === 'travel' && q.target === z.id && this.questStatus(q) === 'ready');
-        const hasAvail = qs.some(q => this.questStatus(q) === 'available' && this.player.level >= q.minLevel);
-        if (hasReady) dot(pos[0], pos[1], '#ffd56b', 5, '?');
-        else if (hasAvail) dot(pos[0], pos[1], '#ffe599', 5, '!');
+        const readyQs = qs.filter(q => this.questStatus(q) === 'ready' && q.kind !== 'travel')
+          .concat(this.questDefs.filter(q => q.kind === 'travel' && q.target === z.id && this.questStatus(q) === 'ready'));
+        const availQs = qs.filter(q => this.questStatus(q) === 'available' && p.level >= q.minLevel);
+        const giverName = (M.QUEST_GIVERS[z.id] && M.QUEST_GIVERS[z.id].name) || 'Quest Giver';
+        if (readyQs.length) {
+          const q = readyQs[0];
+          out.push({
+            id: q.id, kind: 'giver', status: 'ready', glyph: '?', color: '#ffd56b',
+            x: pos[0], z: pos[1], areaRadius: 0, zoneId: z.id, zoneName: z.name,
+            title: `${giverName} (${readyQs.length} Ready)`,
+            sub: `Ready to turn in: ${readyQs.map(x => x.title).join(', ')}. Click to navigate.`,
+            kicker: 'QUEST TURN-IN', isTracked: trackedId === q.id, action: 'npc'
+          });
+        } else if (availQs.length) {
+          const q = availQs[0];
+          out.push({
+            id: q.id, kind: 'giver', status: 'available', glyph: '!', color: '#ffe599',
+            x: pos[0], z: pos[1], areaRadius: 0, zoneId: z.id, zoneName: z.name,
+            title: `${giverName} (${availQs.length} Available)`,
+            sub: `New quest: ${q.title} [Lv ${q.level}]. Click to track & navigate.`,
+            kicker: 'QUEST AVAILABLE', isTracked: trackedId === q.id, action: 'npc'
+          });
+        }
       });
-      // objectives
+
+      // Active zone quest objectives
       this.questDefs.forEach((q) => {
         const s = this.questState(q.id);
         if (!s || s.s !== 'active') return;
-        const z = wg.zoneById[q.zone];
-        let t = null;
-        if (q.kind === 'explore') t = z.sites[q.site];
-        else if (q.kind === 'boss') { const bp = this.bossMapPos ? this.bossMapPos(z, false) : null; t = bp ? [bp.x, bp.z] : z.bossPos; }
-        else if (q.kind === 'travel') { const nz = wg.zoneById[q.target]; t = nz.outpost; }
-        else if (q.kind === 'elite') {
-          const c = wg.camps.find(c => c.elite && c.elite.name === q.target);
-          if (c) t = [c.x, c.z];
-        } else if (q.kind === 'kill' || q.kind === 'collect') {
-          q._near = q._near || {};
-          const p = this.player.pos;
-          const key = Math.floor(p.x / 60) + ',' + Math.floor(p.z / 60);
-          if (q._near.key !== key) {
-            let best = null, bd = Infinity;
-            wg.camps.forEach((c) => {
-              if (!c.mob || c.mob.type !== q.target || c.elite) return;
-              const d = (c.x - p.x) ** 2 + (c.z - p.z) ** 2;
-              if (d < bd) { bd = d; best = c; }
-            });
-            q._near = { key, pos: best ? [best.x, best.z] : null };
-          }
-          t = q._near.pos;
-        }
-        if (t) dot(t[0], t[1], '#9ef0ff', 5, '✦');
+        const obj = this.getQuestObjective(q);
+        if (!obj) return;
+        const isTrk = trackedId === q.id;
+        out.push({
+          id: q.id, kind: 'objective', status: 'active',
+          glyph: q.kind === 'boss' ? '☠' : (q.kind === 'explore' ? '🧭' : '✦'),
+          color: isTrk ? '#ffd56b' : '#9ef0ff',
+          x: obj.campX != null ? obj.campX : obj.x,
+          z: obj.campZ != null ? obj.campZ : obj.z,
+          navX: obj.x, navZ: obj.z,
+          areaRadius: obj.areaRadius || 0,
+          zoneId: obj.zoneId, zoneName: obj.zoneName,
+          title: q.title, progress: obj.progress,
+          sub: `${obj.progress} · ${obj.zoneName}. Click to track & navigate.`,
+          kicker: isTrk ? 'TRACKED QUEST' : 'ACTIVE QUEST',
+          isTracked: isTrk, action: obj.action
+        });
       });
+
+      // Town side quests (Kaelen & Aldous)
+      this.getTownSideQuests().forEach((t) => {
+        const isTrk = trackedId === t.id;
+        out.push({
+          id: t.id, kind: t.status === 'ready' ? 'giver' : 'objective', status: t.status,
+          glyph: t.status === 'ready' ? '?' : (t.kind === 'boss' ? '☠' : '✦'),
+          color: t.status === 'ready' ? '#ffd56b' : (isTrk ? '#ffd56b' : '#9ef0ff'),
+          x: t.campX, z: t.campZ, navX: t.x, navZ: t.z,
+          areaRadius: t.areaRadius || 0,
+          zoneId: t.zoneId, zoneName: t.zoneName,
+          title: t.title, progress: t.progress,
+          sub: `${t.progress}. Click to track & navigate.`,
+          kicker: t.status === 'ready' ? 'TOWN QUEST READY' : 'SIDE QUEST',
+          isTracked: isTrk, action: t.action
+        });
+      });
+      return out;
+    },
+
+    drawQuestMarkers(dot, full) {
+      if (!this.questDefs || !this.worldGen) return;
+      const markers = this.getWorldMapQuestMarkers();
+      markers.forEach((m) => {
+        dot(m.x, m.z, m.color, m.isTracked ? 6 : 5, m.glyph);
+      });
+    },
+
+    updateQuestGuidance(dt) {
+      const p = this.player;
+      const hideAll = () => {
+        if (this._qBeacon) this._qBeacon.g.visible = false;
+        if (this._qArrow) this._qArrow.g.visible = false;
+      };
+      if (!this.isInWorld || !p || p.dead || !this.scene || this._opBeacon) { hideAll(); return; }
+      const obj = this.getTrackedObjective && this.getTrackedObjective();
+      if (!obj || !isFinite(obj.x) || !isFinite(obj.z)) { hideAll(); return; }
+
+      const dx = obj.x - p.pos.x, dz = obj.z - p.pos.z;
+      const dist = Math.hypot(dx, dz);
+      const isNpc = obj.action === 'npc';
+      const hex = isNpc ? 0xffd56b : 0x5ee7ff;
+      const t = performance.now() * 0.001;
+
+      if (!this._qBeacon && typeof THREE !== 'undefined') {
+        const g = new THREE.Group();
+        const beamMat = new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: 0.24, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+        const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.82, 34, 14, 1, true), beamMat);
+        beam.position.y = 17;
+        g.add(beam);
+        const ringMat = new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: 0.62, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+        const ring = new THREE.Mesh(new THREE.RingGeometry(1.7, 2.35, 32), ringMat);
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.y = 0.1;
+        g.add(ring);
+        this.scene.add(g);
+        this._qBeacon = { g, beamMat, ringMat };
+      }
+      if (this._qBeacon) {
+        const B = this._qBeacon;
+        B.g.visible = dist >= 4.5 && dist < 420;
+        if (B.g.visible) {
+          const hy = this.terrainVisualHeight ? this.terrainVisualHeight(obj.x, obj.z) : 0;
+          B.g.position.set(obj.x, hy, obj.z);
+          B.beamMat.color.setHex(hex);
+          B.ringMat.color.setHex(hex);
+          const pulse = 0.88 + 0.16 * Math.sin(t * 3.0);
+          B.beamMat.opacity = 0.18 + 0.08 * Math.sin(t * 2.4);
+          B.ringMat.opacity = 0.45 + 0.22 * Math.sin(t * 3.2);
+          B.g.children[1].scale.setScalar(pulse);
+        }
+      }
+
+      if (!this._qArrow && typeof THREE !== 'undefined') {
+        const g = new THREE.Group();
+        const shape = new THREE.Shape();
+        shape.moveTo(0, 0.44);
+        shape.lineTo(0.28, -0.20);
+        shape.lineTo(0, -0.05);
+        shape.lineTo(-0.28, -0.20);
+        shape.closePath();
+        const geo = new THREE.ShapeGeometry(shape);
+        geo.rotateX(-Math.PI / 2);
+        const mat = new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: 0.85, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+        const mesh = new THREE.Mesh(geo, mat);
+        g.add(mesh);
+        this.scene.add(g);
+        this._qArrow = { g, mat, mesh };
+      }
+      if (this._qArrow) {
+        const A = this._qArrow;
+        A.g.visible = dist >= 8.5;
+        if (A.g.visible) {
+          const ang = Math.atan2(dx, dz);
+          const rad = 1.65;
+          const ax = p.pos.x + Math.sin(ang) * rad;
+          const az = p.pos.z + Math.cos(ang) * rad;
+          const hy = this.terrainVisualHeight ? this.terrainVisualHeight(ax, az) : p.pos.y;
+          A.g.position.set(ax, hy + 0.14, az);
+          A.g.rotation.y = ang + Math.PI;
+          A.mat.color.setHex(hex);
+          A.mat.opacity = 0.62 + 0.28 * Math.sin(t * 4.2);
+        }
+      }
+    },
+
+    updateMMOWorld(dt) {
+      if (orig.updateMMOWorld) orig.updateMMOWorld.call(this, dt);
+      if (this.updateQuestGuidance) this.updateQuestGuidance(dt);
     },
 
     // =========================================================================
@@ -1191,6 +1572,14 @@
       this.setUI('minimapCoords', ui.minimapCoords, `${this.timeLabel ? this.timeLabel + ' • ' : ''}${z ? (this._mmoZoneKey === 'town' ? 'BASTION' : z.name.toUpperCase()) : ''} • (${Math.round(p.pos.x)}, ${Math.round(p.pos.z)})`);
       this.updateRegen(0.1);
       this.updateQuestExplore();
+      // Live refresh distance counters inside #story-tracker-body
+      const distEls = document.querySelectorAll('#story-tracker-body .mmo-trk-dist[data-qid]');
+      if (distEls.length) {
+        distEls.forEach((el) => {
+          const obj = this.getQuestObjective && this.getQuestObjective(el.dataset.qid);
+          if (obj) el.textContent = Math.round(Math.hypot(obj.x - p.pos.x, obj.z - p.pos.z)) + 'm';
+        });
+      }
     },
 
     injectRpgHud() {
@@ -1200,10 +1589,20 @@
         #mmo-xp-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #7a4bd8, #b48cff); box-shadow: 0 0 10px rgba(180,140,255,0.6); transition: width 0.3s; }
         #mmo-xp-text { position: absolute; inset: 0; font-size: 9.5px; font-weight: 700; color: #fff; text-align: center; line-height: 12px; text-shadow: 0 1px 2px #000; letter-spacing: 0.5px; }
         #hud-bottom { bottom: 22px !important; }
-        .mmo-trk { margin: 3px 0 5px; }
-        .mmo-trk-t { font-size: 11.5px; font-weight: 700; color: var(--gold-bright); }
+        .mmo-trk { margin: 3px 0 6px; padding: 5px 7px; border-radius: 4px; border-left: 2px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.025); cursor: pointer; pointer-events: auto; transition: background .15s, border-color .15s; }
+        .mmo-trk:hover { background: rgba(255,213,107,0.08); border-left-color: rgba(255,213,107,0.65); }
+        .mmo-trk.tracked { background: rgba(201,164,82,0.11); border-left-color: #ffd56b; }
+        .mmo-trk.ready.tracked, .mmo-trk.ready { border-left-color: #2ee68a; }
+        .mmo-trk.avail { border-left-color: #ffe599; }
+        .mmo-trk-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+        .mmo-trk-t { font-size: 11.5px; font-weight: 700; color: var(--gold-bright); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .mmo-trk.ready .mmo-trk-t { color: #2ee68a; }
-        .mmo-trk-p { font-size: 10.5px; color: #9ef0ff; padding-left: 10px; }
+        .mmo-trk-acts { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+        .mmo-trk-dist { font-size: 10px; font-weight: 700; color: rgba(245,242,235,0.72); font-variant-numeric: tabular-nums; }
+        .mmo-trk-go { background: rgba(201,164,82,0.18); border: 1px solid rgba(201,164,82,0.55); color: #f8e6a0; border-radius: 3px; font-size: 9.5px; font-weight: 800; padding: 1px 6px; cursor: pointer; line-height: 1.35; }
+        .mmo-trk-go.run { background: rgba(94,231,255,0.22); border-color: #5ee7ff; color: #9ef0ff; }
+        .mmo-trk-claim { background: linear-gradient(90deg, #2ee68a, #1fa866); border: none; color: #06130d; border-radius: 3px; font-size: 9.5px; font-weight: 800; padding: 2px 6px; cursor: pointer; }
+        .mmo-trk-p { font-size: 10.5px; color: #9ef0ff; padding-left: 10px; margin-top: 1px; }
         .mmo-quest-card { border: 1px solid rgba(255,255,255,0.09); border-left: 2px solid #c9a452; border-radius: 3px; padding: 11px 13px; margin-bottom: 9px; background: rgba(8,11,18,0.78); box-shadow: inset 0 1px 0 rgba(255,255,255,0.04); }
         .mmo-quest-card.ready { border-color: rgba(46,230,138,0.65); box-shadow: 0 0 14px rgba(46,230,138,0.14); }
         .mmo-quest-sec { font-family: 'Cinzel', serif; font-weight: 900; font-size: 12px; color: var(--cyan); margin: 12px 0 6px; letter-spacing: 1px; text-transform: uppercase; }

@@ -217,7 +217,7 @@
         <div class="hs-cards">${CLASSES.map((c, i) => `
           <div class="hs-cw" style="--i:${i}">
             <button type="button" class="class-card${i === 0 ? ' selected' : ''}" data-class="${c.id}" style="--c:${c.accent};--frame:${frameSVG(c.accent)}" aria-label="${c.name}: ${c.calling}, ${c.weapon}">
-              <span class="hs-por"><img src="${ICON_BASE}portrait_${c.id}.webp" alt="" decoding="async"/><span class="hs-badge"><img src="${ICON_BASE}crest_${c.id}.webp" alt="" decoding="async"/></span></span>
+              <span class="hs-por"><img src="${ICON_BASE}portrait_${c.id}.webp?v=2" alt="" decoding="async"/><span class="hs-badge"><img src="${ICON_BASE}crest_${c.id}.webp" alt="" decoding="async"/></span></span>
               <span class="hs-call">${c.calling}</span>
               <span class="hs-cn">${c.name}</span>
               <span class="hs-wp">${c.weapon}</span>

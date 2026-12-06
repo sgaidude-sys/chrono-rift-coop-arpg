@@ -2523,6 +2523,22 @@
       };
       (this.waypoints || []).forEach(wp => dot(wp.x, wp.z, '#5ee7ff', 4, '◆'));
       this.drawQuestMarkers && this.drawQuestMarkers(dot);
+      const trackedObj = this.getTrackedObjective && this.getTrackedObjective();
+      if (trackedObj && isFinite(trackedObj.x) && isFinite(trackedObj.z)) {
+        const dx = (trackedObj.x - p.x) * sc, dz = (trackedObj.z - p.z) * sc;
+        if (dx * dx + dz * dz > 58 * 58) {
+          const ang = Math.atan2(dz, dx);
+          const ex = 70 + Math.cos(ang) * 60.5, ey = 70 + Math.sin(ang) * 60.5;
+          const col = trackedObj.action === 'npc' ? '#ffd56b' : '#5ee7ff';
+          ctx.save();
+          ctx.translate(ex, ey);
+          ctx.rotate(ang + Math.PI / 2);
+          ctx.fillStyle = col; ctx.strokeStyle = '#070910'; ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.moveTo(0, -6.5); ctx.lineTo(5, 4.5); ctx.lineTo(0, 2); ctx.lineTo(-5, 4.5); ctx.closePath();
+          ctx.fill(); ctx.stroke();
+          ctx.restore();
+        }
+      }
       for (let i = 0; i < this.monsters.length; i++) {
         const m = this.monsters[i];
         if (m.dead) continue;
@@ -2795,14 +2811,20 @@
         const card = document.getElementById('mmo-map-inspector');
         if (!card) return;
         if (!hit) {
-          card.innerHTML = '<div class="mi-kicker">ATLAS INSPECTOR</div><div class="mi-title">Hover a landmark</div><div class="mi-sub">Point at zones, waypoints, or boss lairs to inspect rewards and threat tiers.</div>';
+          card.innerHTML = '<div class="mi-kicker">ATLAS INSPECTOR</div><div class="mi-title">Hover a landmark</div><div class="mi-sub">Point at quests, waystones, or boss lairs — click a quest pin to track & navigate.</div>';
           return;
         }
         card.innerHTML = `<div class="mi-kicker">${hit.kicker}</div><div class="mi-title">${hit.title}</div><div class="mi-sub">${hit.sub}</div>`;
       });
       cv.addEventListener('click', (ev) => {
         const hit = hitAt(ev);
-        if (hit && hit.wpId && this._mapTravelMode) this.travelToWaypoint(hit.wpId);
+        if (!hit) return;
+        if (hit.wpId && this._mapTravelMode) { this.travelToWaypoint(hit.wpId); return; }
+        if (hit.questId && this.trackQuest) { this.trackQuest(hit.questId, true); return; }
+        if (hit.navTarget && this.startAutoRun) {
+          if (this.closeModals) this.closeModals(true);
+          this.startAutoRun(hit.navTarget);
+        }
       });
     },
 
@@ -2893,17 +2915,64 @@
         sub: this._mapTravelMode ? 'Click on the map to fast-travel here.' : 'Forge, Merchant, Shrine, and the Rift Gate.'
       });
 
-      // Quest markers on atlas
-      this.drawQuestMarkers && this.drawQuestMarkers((x, z, col, r, glyph) => {
-        const [qx, qz] = P(x, z);
+      // Interactive Quest markers & Search-Area Rings on atlas
+      const qMarkers = this.getWorldMapQuestMarkers ? this.getWorldMapQuestMarkers() : [];
+      qMarkers.forEach((m) => {
+        if (m.areaRadius > 0) {
+          const [qx, qz] = P(m.x, m.z);
+          const radPx = Math.max(16, (m.areaRadius / (2 * W.half)) * S);
+          this.drawSightingRing(ctx, qx, qz, radPx, m.isTracked ? 'rgba(255,213,107,' : 'rgba(94,231,255,');
+        }
+      });
+      qMarkers.forEach((m) => {
+        const [qx, qz] = P(m.x, m.z);
+        const rad = m.isTracked ? 11.5 : 9.5;
         ctx.save();
-        ctx.beginPath(); ctx.arc(qx, qz, 9, 0, Math.PI * 2);
+        if (m.isTracked) {
+          ctx.beginPath(); ctx.arc(qx, qz, rad + 4.5, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(255,213,107,0.72)'; ctx.lineWidth = 1.5; ctx.stroke();
+        }
+        ctx.beginPath(); ctx.arc(qx, qz, rad, 0, Math.PI * 2);
         ctx.fillStyle = '#0b0e17'; ctx.fill();
-        ctx.lineWidth = 1.6; ctx.strokeStyle = col; ctx.stroke();
-        ctx.font = '800 12px Cinzel, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillStyle = col; ctx.fillText(glyph || '!', qx, qz + 0.5);
+        ctx.lineWidth = m.isTracked ? 2.2 : 1.7; ctx.strokeStyle = m.color; ctx.stroke();
+        ctx.font = `800 ${m.isTracked ? 13 : 12}px Cinzel, serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = m.color; ctx.fillText(m.glyph || '!', qx, qz + 0.5);
         ctx.restore();
-      }, true);
+        if (m.isTracked) {
+          this._drawAtlasLabel(ctx, qx, qz - 22, m.title, m.progress || m.zoneName, '#ffd56b', '#9ef0ff');
+        }
+        const navX = m.navX != null ? m.navX : m.x;
+        const navZ = m.navZ != null ? m.navZ : m.z;
+        const dist = this.player ? Math.round(Math.hypot(navX - this.player.pos.x, navZ - this.player.pos.z)) : 0;
+        this._mapHotspots.push({
+          x: qx, y: qz, r: 17,
+          questId: m.id,
+          navTarget: { x: navX, z: navZ, label: m.title, action: m.action, questId: m.id },
+          kicker: `${m.kicker} · ${dist}m`,
+          title: m.title,
+          sub: m.sub
+        });
+      });
+      const qList = document.getElementById('mmo-map-quests');
+      if (qList) {
+        const sideQs = qMarkers.filter(m => m.kind === 'objective' || m.status === 'ready');
+        const showQs = sideQs.length ? sideQs : qMarkers.slice(0, 3);
+        const runningId = (this._autoRun && this._autoRun.target && this._autoRun.target.questId) || null;
+        const safeEsc = (str) => String(str == null ? '' : str).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        qList.innerHTML = showQs.length
+          ? showQs.map((m) => {
+              const navX = m.navX != null ? m.navX : m.x;
+              const navZ = m.navZ != null ? m.navZ : m.z;
+              const dist = this.player ? Math.round(Math.hypot(navX - this.player.pos.x, navZ - this.player.pos.z)) : 0;
+              const isRun = runningId === m.id;
+              return `<button type="button" class="mmo-q-card${m.isTracked ? ' tracked' : ''}${m.status === 'ready' ? ' ready' : ''}" onclick="window.game.trackQuest('${safeEsc(m.id)}', true)">
+                <span class="q-glyph" style="color:${m.color}">${m.glyph}</span>
+                <span class="q-meta"><b>${safeEsc(m.title)}</b><small>${safeEsc(m.progress || m.zoneName)} · ${dist}m</small></span>
+                <span class="q-go">${isRun ? 'Active' : 'Go'}</span>
+              </button>`;
+            }).join('')
+          : '<div class="mmo-map-hint">No quests tracked right now.</div>';
+      }
 
       // Waypoints on canvas + sidebar list
       const list = document.getElementById('mmo-map-waypoints');
@@ -3043,7 +3112,18 @@
           #mmo-map-inspector .mi-kicker { font:800 9.5px 'Plus Jakarta Sans',Inter,sans-serif; letter-spacing:1.8px; color:#c9a452; text-transform:uppercase; margin-bottom:3px; }
           #mmo-map-inspector .mi-title { font:700 13.5px 'Cinzel',serif; color:#f8e6a0; margin-bottom:3px; }
           #mmo-map-inspector .mi-sub { font:500 11.5px 'Plus Jakarta Sans',Inter,sans-serif; color:rgba(245,242,235,.72); line-height:1.4; }
-          #mmo-map-waypoints { display:flex; flex-direction:column; gap:6px; max-height:290px; overflow-y:auto; padding-right:2px; }
+          #mmo-map-quests { display:flex; flex-direction:column; gap:5px; max-height:175px; overflow-y:auto; padding-right:2px; }
+          .mmo-q-card { display:flex; align-items:center; gap:8px; width:100%; padding:6px 9px; border-radius:3px; text-align:left; cursor:pointer;
+            background:rgba(8,11,18,.78); border:1px solid rgba(255,255,255,.08); border-left:2px solid rgba(94,231,255,.55); color:#F5F2EB; transition:border-color .15s, transform .15s; }
+          .mmo-q-card.tracked { border-color:rgba(255,213,107,.5); border-left-color:#ffd56b; background:rgba(201,164,82,.10); }
+          .mmo-q-card.ready { border-left-color:#2ee68a; }
+          .mmo-q-card:hover { border-color:rgba(255,213,107,.75); transform:translateX(2px); }
+          .mmo-q-card .q-glyph { width:20px; height:20px; border-radius:50%; background:#0b0e17; border:1px solid currentColor; display:grid; place-items:center; font:800 11px Cinzel,serif; flex:none; }
+          .mmo-q-card .q-meta { flex:1; min-width:0; display:flex; flex-direction:column; }
+          .mmo-q-card .q-meta b { font:700 11.5px Cinzel,serif; color:#f8e6a0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+          .mmo-q-card .q-meta small { font:600 10px 'Plus Jakarta Sans',Inter,sans-serif; color:#9ef0ff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+          .mmo-q-card .q-go { font:800 9.5px Cinzel,serif; letter-spacing:1px; text-transform:uppercase; padding:2px 6px; border-radius:3px; background:rgba(94,231,255,.14); border:1px solid rgba(94,231,255,.45); color:#9ef0ff; flex:none; }
+          #mmo-map-waypoints { display:flex; flex-direction:column; gap:6px; max-height:205px; overflow-y:auto; padding-right:2px; }
           .mmo-wp-card { display:flex; align-items:center; gap:9px; width:100%; padding:7px 10px; border-radius:3px; text-align:left; cursor:pointer;
             background:rgba(8,11,18,.74); border:1px solid rgba(255,255,255,.08); color:#F5F2EB; transition:border-color .15s, transform .15s; }
           .mmo-wp-card.known { border-color:rgba(255,255,255,.12); border-left:2px solid #c9a452; }
@@ -3058,6 +3138,7 @@
           .mmo-map-hint { font:500 11px 'Plus Jakarta Sans',Inter,sans-serif; color:rgba(245,242,235,.55); margin-top:4px; line-height:1.4; }
           #mmo-map-modal .atlas-legend { display:grid; grid-template-columns:1fr 1fr; gap:7px 10px; padding:10px; border-radius:3px; background:rgba(8,11,18,.74); border:1px solid rgba(255,255,255,.08); font:600 11px 'Plus Jakarta Sans',Inter,sans-serif; color:#c8cfd8; }
           #mmo-map-modal .atlas-legend .lg { display:flex; align-items:center; gap:7px; }
+          #mmo-map-modal .atlas-legend .lg-dot { width:16px; height:16px; border-radius:50%; border:1.4px solid currentColor; background:#0b0e17; display:grid; place-items:center; font:800 10px Cinzel,serif; flex:none; }
           #mmo-map-modal .atlas-legend img { width:16px; height:16px; border-radius:50%; border:1px solid rgba(212,175,55,.5); }
           #mmo-map-modal .atlas-close { margin-top:auto; width:100%; }
         `;
@@ -3079,8 +3160,10 @@
             <div id="mmo-map-inspector">
               <div class="mi-kicker">ATLAS INSPECTOR</div>
               <div class="mi-title">Hover a landmark</div>
-              <div class="mi-sub">Point at zones, waypoints, or boss lairs to inspect rewards and threat tiers.</div>
+              <div class="mi-sub">Point at quests, waystones, or boss lairs — click a quest pin to track & navigate.</div>
             </div>
+            <div class="atlas-sec-title">Quests</div>
+            <div id="mmo-map-quests"></div>
             <div class="atlas-sec-title">Waystones</div>
             <div id="mmo-map-waypoints"></div>
             <div class="atlas-sec-title">Chart Key</div>
@@ -3089,6 +3172,8 @@
               <span class="lg"><img src="${ASSET}icons/ui_portal.webp" alt=""/>Waystone</span>
               <span class="lg"><img src="${ASSET}icons/ui_skull.webp" alt=""/>Zone Boss</span>
               <span class="lg"><img src="${ASSET}icons/ui_crown.webp" alt=""/>World Boss</span>
+              <span class="lg"><i class="lg-dot" style="color:#9ef0ff">✦</i>Objective</span>
+              <span class="lg"><i class="lg-dot" style="color:#ffd56b">!</i>Giver / Turn-In</span>
             </div>
             <button class="cta-btn atlas-close" onclick="window.game.closeModals(true)">Close Atlas</button>
           </div>

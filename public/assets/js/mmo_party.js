@@ -315,7 +315,7 @@
       const body = P.modal.querySelector('.pt-body');
       if (!P.modal.classList.contains('active')) return;
       const me = this.playerToken, party = P.party;
-      const badge = (c) => { const k = CLS[c] || ['?', '#F5F2EB']; const ck = ptyKey(c); return `<span class="bd" style="--c:${k[1]}"><img class="av" src="${PTY_ASSET}portrait_${ck}.webp" alt=""/></span>`; };
+      const badge = (c) => { const k = CLS[c] || ['?', '#F5F2EB']; const ck = ptyKey(c); return `<span class="bd" style="--c:${k[1]}"><img class="av" src="${PTY_ASSET}portrait_${ck}.webp?v=2" alt=""/></span>`; };
       const dist = (pos) => pos ? Math.round(Math.hypot(pos.x - this.player.pos.x, pos.z - this.player.pos.z)) + ' m' : '';
       let h = '<h3>YOUR PARTY</h3>';
       if (!party || party.members.length <= 1) h += `<div class="pt-empty">You're adventuring solo. Invite players below to share XP (+10% per member nearby), see each other's health and travel to one another.</div>`;
@@ -396,7 +396,7 @@
         const hpk = inf && inf.maxHp ? Math.max(0, Math.min(1, inf.hp / inf.maxHp)) : 0;
         const d = inf && inf.pos ? Math.round(Math.hypot(inf.pos.x - this.player.pos.x, inf.pos.z - this.player.pos.z)) : null;
         h += `<button class="pf${!inf || d > 75 ? ' far' : ''}${inf && inf.hp <= 0 ? ' dead' : ''}" data-id="${esc(mb.id)}" title="Click to travel to ${esc(mb.name)}">
-          <span class="bd" style="--c:${k[1]}"><img class="av" src="${PTY_ASSET}portrait_${ck}.webp" alt=""/>${mb.id === party.leader ? `<i class="ld"><img src="${PTY_ASSET}ui_crown.webp" alt=""/></i>` : ''}</span>
+          <span class="bd" style="--c:${k[1]}"><img class="av" src="${PTY_ASSET}portrait_${ck}.webp?v=2" alt=""/>${mb.id === party.leader ? `<i class="ld"><img src="${PTY_ASSET}ui_crown.webp" alt=""/></i>` : ''}</span>
           <span class="nm">${esc((inf && inf.name) || mb.name)}<small>${inf ? 'Lv ' + (inf.level || 1) + (d !== null ? ' · ' + d + 'm' : '') : 'away'}</small></span>
           <span class="hp"><b style="width:${(hpk * 100).toFixed(0)}%"></b></span></button>`;
       });

@@ -28,7 +28,7 @@
     arcanist: { name: 'Arcanist', accent: '#b266ff' }, berserker: { name: 'Berserker', accent: '#ff3b5c' }
   };
   const ICON_BASE = (typeof ASSET_ROOT !== 'undefined' ? ASSET_ROOT : 'assets/') + 'icons/';
-  const portraitImg = (id) => `<img class="ch-port" src="${ICON_BASE}portrait_${id}.webp" alt="" decoding="async"/>`;
+  const portraitImg = (id) => `<img class="ch-port" src="${ICON_BASE}portrait_${id}.webp?v=2" alt="" decoding="async"/>`;
   const SIGIL = {
     vanguard: portraitImg('vanguard'),
     ranger: portraitImg('ranger'),

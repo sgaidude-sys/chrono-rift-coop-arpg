@@ -572,7 +572,7 @@
       if (U.avCls !== clsId) {
         U.avCls = clsId;
         const ring = U.av.querySelector('.ring');
-        if (ring) ring.innerHTML = `<img src="${ICON_BASE}portrait_${clsId}.webp" alt="${clsId}" decoding="async"/>`;
+        if (ring) ring.innerHTML = `<img src="${ICON_BASE}portrait_${clsId}.webp?v=2" alt="${clsId}" decoding="async"/>`;
       }
       set(U.av.querySelector('.lvl'), 'avL', String(p.level));
       U.av.querySelector('.fg').style.strokeDashoffset = String(2 * Math.PI * 30 * (1 - hpF));

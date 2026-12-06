@@ -290,7 +290,7 @@
     }
     if (key === 'classes') {
       const C = (window.CR_HEROSELECT && CR_HEROSELECT.CLASSES) || [];
-      return `<h3>Classes</h3><p>Four champions answer the signal. You choose one when you create a hero.</p>` + C.map((c) => `<div class="row" style="--c:${c.accent}"><img src="${ICONS}portrait_${c.id}.webp" alt=""/><div><b>${c.name}</b><span>${c.calling} · ${c.weapon}<br/>${c.line}</span></div><em>${c.role}</em></div>`).join('');
+      return `<h3>Classes</h3><p>Four champions answer the signal. You choose one when you create a hero.</p>` + C.map((c) => `<div class="row" style="--c:${c.accent}"><img src="${ICONS}portrait_${c.id}.webp?v=2" alt=""/><div><b>${c.name}</b><span>${c.calling} · ${c.weapon}<br/>${c.line}</span></div><em>${c.role}</em></div>`).join('');
     }
     if (key === 'bestiary') {
       return `<h3>Bestiary</h3><p>Eight regions, each ruled by a boss. Beat a story boss to unlock its chapter in Chronicles.</p>` + Z.map((z) => `<div class="row"><div><b>${z.icon || ''} ${z.name}</b><span>${z.boss ? z.boss.name + (z.boss.title ? ', ' + z.boss.title : '') : ''}</span></div><em>LV ${z.lv[0]}–${z.lv[1]}</em></div>`).join('');

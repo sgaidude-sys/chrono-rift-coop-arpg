@@ -668,6 +668,12 @@
         const lbl = { 3: 'First Hunt', 5: 'Rift-Touched Alpha', 6: 'Report to Lyra' }[st.opening.stage] || 'Objective';
         return { x: this._opBeacon.target.x, z: this._opBeacon.target.z, label: lbl, action: st.opening.stage === 6 ? 'npc' : 'combat' };
       }
+      if (this.getTrackedObjective) {
+        const obj = this.getTrackedObjective();
+        if (obj && isFinite(obj.x) && isFinite(obj.z)) {
+          return { x: obj.x, z: obj.z, label: obj.title, action: obj.action, questId: obj.id };
+        }
+      }
       if (!this.questDefs || !this.questStatus) return null;
       const ready = this.questDefs.find(q => this.questStatus(q) === 'ready');
       if (ready) {
@@ -742,6 +748,7 @@
         ban.classList.add('running');
         if (this.updateMissionBanner) this.updateMissionBanner(false);
       }
+      if (this.updateStoryTrackerUI) this.updateStoryTrackerUI();
       this.haptic(10);
     },
 
@@ -756,31 +763,29 @@
         ban.classList.remove('running');
         if (this.updateMissionBanner) this.updateMissionBanner(false);
       }
+      if (this.updateStoryTrackerUI) this.updateStoryTrackerUI();
     },
 
     updateAutoRun(dt) {
-      // desktop: only Auto-Hunt drives the run (there is no objective chip to tap)
-      if (!this.touchUI && !(this._ah && this._ah.on)) {
-        if (this._autoRun) this.stopAutoRun();
-        return;
-      }
-      this._objChipT = (this._objChipT || 0) - dt;
-      if (this._objChipT <= 0) {
-        this._objChipT = 0.45;
-        const chip = document.getElementById('cr-obj-chip');
-        const ban = document.getElementById('cr-op-banner');
-        const banOn = !!(ban && ban.classList.contains('on'));
-        if (chip) {
-          const t = (!banOn && this.isInWorld && !this.cutsceneActive && !this._op) ? this.getMobileObjectiveTarget() : null;
-          if (t && this.player) {
-            const dist = Math.round(Math.hypot(t.x - this.player.pos.x, t.z - this.player.pos.z));
-            const short = t.label.length > 18 ? t.label.slice(0, 17) + '…' : t.label;
-            chip.textContent = `${this._autoRun ? '➤' : '✦'} ${short} · ${dist}m`;
-            chip.classList.add('on');
-            chip.classList.toggle('running', !!this._autoRun);
-            if (this.hudSysPlace) this.hudSysPlace();
-          } else {
-            chip.classList.remove('on');
+      if (this.touchUI) {
+        this._objChipT = (this._objChipT || 0) - dt;
+        if (this._objChipT <= 0) {
+          this._objChipT = 0.45;
+          const chip = document.getElementById('cr-obj-chip');
+          const ban = document.getElementById('cr-op-banner');
+          const banOn = !!(ban && ban.classList.contains('on'));
+          if (chip) {
+            const t = (!banOn && this.isInWorld && !this.cutsceneActive && !this._op) ? this.getMobileObjectiveTarget() : null;
+            if (t && this.player) {
+              const dist = Math.round(Math.hypot(t.x - this.player.pos.x, t.z - this.player.pos.z));
+              const short = t.label.length > 18 ? t.label.slice(0, 17) + '…' : t.label;
+              chip.textContent = `${this._autoRun ? '➤' : '✦'} ${short} · ${dist}m`;
+              chip.classList.add('on');
+              chip.classList.toggle('running', !!this._autoRun);
+              if (this.hudSysPlace) this.hudSysPlace();
+            } else {
+              chip.classList.remove('on');
+            }
           }
         }
       }
@@ -795,9 +800,12 @@
       ar.refreshT += dt;
       if (ar.refreshT >= 0.8) {
         ar.refreshT = 0;
-        const next = this.getMobileObjectiveTarget();
+        const qid = ar.target && ar.target.questId;
+        const next = (qid && this.getQuestObjective)
+          ? (this.getQuestObjective(qid) || this.getMobileObjectiveTarget())
+          : this.getMobileObjectiveTarget();
         if (!next) { this.stopAutoRun(); return; }
-        ar.target = next;
+        ar.target = { x: next.x, z: next.z, label: next.label || next.title, action: next.action, questId: qid || next.questId || next.id };
       }
       const target = ar.target;
       const dx = target.x - p.pos.x, dz = target.z - p.pos.z;
@@ -851,9 +859,9 @@
     },
 
     useSkill(slot, isRemoteOrAI = false, actor = null) {
-      if (this.touchUI && !isRemoteOrAI && (!actor || actor === this.player)) {
+      if (!isRemoteOrAI && (!actor || actor === this.player)) {
         if (this._autoRun) this.stopAutoRun();
-        if (slot >= 1 && slot <= 4) this.touchAim();
+        if (this.touchUI && slot >= 1 && slot <= 4) this.touchAim();
       }
       return origUseSkill.call(this, slot, isRemoteOrAI, actor);
     },

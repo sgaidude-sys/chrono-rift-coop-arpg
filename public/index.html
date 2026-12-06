@@ -6925,6 +6925,7 @@
             this.addChatMessage('Quest', `⚒️ Forge Bounty complete! Speak to Blacksmith Kaelen to claim ${r.gold} Gold & ${r.shards} Shards.`, 'sys-loot');
           }
           if (this.saveMMOState) this.saveMMOState();
+          if (this.updateStoryTrackerUI) this.updateStoryTrackerUI();
         }
         const aq = this.quests?.archonBoss;
         const isMalakor = mob.bossDef ? !!mob.bossDef.isFinal : (mob.isBoss && /malakor/i.test(mob.name || ''));
@@ -6935,6 +6936,7 @@
           this.showLootToast('📜 Boss Quest Complete! Return to Lorekeeper Aldous');
           this.addChatMessage('Quest', `📜 Archon Malakor vanquished! Speak to Lorekeeper Aldous to claim ${r.gold} Gold & ${r.shards} Shards.`, 'sys-loot');
           if (this.saveMMOState) this.saveMMOState();
+          if (this.updateStoryTrackerUI) this.updateStoryTrackerUI();
         }
 
         if (this.grantKillRewards) this.grantKillRewards(mob, fromNetwork);
@@ -8804,6 +8806,7 @@
         this.audio.playLootChime();
         this.showLootToast(questKey === 'catacombBounty' ? `⚔️ Accepted: Slay 5 monsters of level ${this.bountyMinLevel()}+` : '☠️ Accepted: Vanquish Archon Malakor');
         if (this.saveMMOState) this.saveMMOState();
+        if (this.updateStoryTrackerUI) this.updateStoryTrackerUI();
         this.renderNPCModal();
       }
 
@@ -8835,6 +8838,7 @@
         this.spawnVFXFlipbook('eldenring', this.player.pos, 4.5, 0.65, 0xf3c86b, true);
         this.showLootToast(`🏆 Quest Complete! +${goldR} 🪙, +${shardR} 💠`);
         if (this.saveMMOState) this.saveMMOState();
+        if (this.updateStoryTrackerUI) this.updateStoryTrackerUI();
         this.saveHeroToSupabase();
         this.renderNPCModal();
       }
@@ -9850,6 +9854,9 @@
           }
         }
 
+        if (this._autoRun && (this.keys['w'] || this.keys['arrowup'] || this.keys['s'] || this.keys['arrowdown'] || this.keys['a'] || this.keys['arrowleft'] || this.keys['d'] || this.keys['arrowright'])) {
+          if (this.stopAutoRun) this.stopAutoRun();
+        }
         let ix = this.touchVec.x;
         let iz = this.touchVec.y;
         if (this.keys['w'] || this.keys['arrowup']) iz -= 1;
@@ -11144,11 +11151,11 @@
   <script src="assets/js/mmo_icons.js?v=2"></script>
   <script src="assets/js/mmo_data.js?v=20"></script>
   <script src="assets/js/world_core.js?v=23"></script>
-  <script src="assets/js/mmo_world.js?v=44"></script>
-  <script src="assets/js/mmo_rpg.js?v=18"></script>
+  <script src="assets/js/mmo_world.js?v=45"></script>
+  <script src="assets/js/mmo_rpg.js?v=19"></script>
   <script src="assets/js/mmo_audio.js?v=14"></script>
   <script src="assets/js/mmo_vfx.js?v=17"></script>
-  <script src="assets/js/mmo_mobile.js?v=20"></script>
+  <script src="assets/js/mmo_mobile.js?v=21"></script>
   <script src="assets/js/mmo_sky.js?v=25"></script>
   <script src="assets/js/mmo_terrain.js?v=19"></script>
   <script src="assets/js/mmo_foliage.js?v=31"></script>
@@ -11165,12 +11172,12 @@
   <script src="assets/js/mmo_combat.js?v=11"></script>
   <script src="assets/js/mmo_skillvfx.js?v=8"></script>
   <script src="assets/js/mmo_talents.js?v=7"></script>
-  <script src="assets/js/mmo_ui.js?v=13"></script>
+  <script src="assets/js/mmo_ui.js?v=14"></script>
   <script src="assets/js/mmo_tutorial.js?v=5"></script>
   <script src="assets/js/mmo_social.js?v=6"></script>
   <script src="assets/js/mmo_epic.js?v=4"></script>
   <script src="assets/js/mmo_travel.js?v=9"></script>
-  <script src="assets/js/mmo_party.js?v=4"></script>
+  <script src="assets/js/mmo_party.js?v=5"></script>
   <script src="assets/js/mmo_envmodels.js?v=10"></script>
   <script src="assets/js/mmo_bossmodels.js?v=3"></script>
   <script src="assets/js/mmo_sfx.js?v=4"></script>
@@ -11196,9 +11203,9 @@
   <script src="assets/js/mmo_flair.js?v=13"></script>
   <script src="assets/js/mmo_gacha.js?v=11"></script>
   <script src="assets/js/mmo_inkcine.js?v=9"></script>
-  <script src="assets/js/mmo_account.js?v=12"></script>
-  <script src="assets/js/mmo_heroselect.js?v=13"></script>
-  <script src="assets/js/mmo_frontend.js?v=4"></script>
+  <script src="assets/js/mmo_account.js?v=13"></script>
+  <script src="assets/js/mmo_heroselect.js?v=14"></script>
+  <script src="assets/js/mmo_frontend.js?v=5"></script>
   <script src="assets/js/mmo_offline.js?v=2"></script>
   <script src="assets/js/mmo_daily.js?v=5"></script>
   <script src="assets/js/mmo_prologue.js?v=31"></script>
@@ -11207,7 +11214,7 @@
   <script src="assets/js/mmo_sets.js?v=11"></script>
   <script src="assets/js/mmo_paragon.js?v=5"></script>
   <script src="assets/js/mmo_wander.js?v=2"></script>
-  <script src="assets/js/mmo_fame.js?v=13"></script>
+  <script src="assets/js/mmo_fame.js?v=14"></script>
   <script src="assets/js/mmo_ascend.js?v=4"></script>
   <script src="assets/js/mmo_bossfx.js?v=15"></script>
   <script src="assets/js/mmo_giants.js?v=17"></script>
