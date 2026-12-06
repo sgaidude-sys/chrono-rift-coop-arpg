@@ -191,19 +191,15 @@
         ss.set('cr_goto', null);
         document.body.classList.add('cr-booted');
         this.acctStart();
+      } else if (window.CR_TITLE_DISMISSED) {
+        document.body.classList.add('cr-booted');
+        this.acctStart();
       }
     },
 
     // ---- title screen hand-off ---------------------------------------------------
     showTitleScreen() {
-      if (PLAY || GOTO_CHARS) return;
-      if (window.CR_TITLE_DISMISSED) {
-        const old = document.getElementById('cr-title');
-        if (old) old.remove();
-        document.body.classList.remove('cr-title-on');
-        if (!this.isInWorld && this._acct && !this._acctStarted) this.acctStart();
-        return;
-      }
+      if (PLAY || GOTO_CHARS || window.CR_TITLE_DISMISSED) return;
       const r = orig.showTitleScreen.apply(this, arguments);
       document.body.classList.add('cr-booted');
       return r;
@@ -271,6 +267,8 @@
     // ======================================================================
     async acctStart() {
       this._acctStarted = true;
+      window.CR_TITLE_DISMISSED = true;
+      document.body.classList.remove('cr-title-on');
       document.body.classList.add('cr-acct-on', 'cr-booted');
       // a remembered sign-in goes straight to the characters
       const sb = await this.acctClient();

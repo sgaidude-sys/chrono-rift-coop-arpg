@@ -142,6 +142,14 @@
   #fe-bg::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(6,7,14,.74) 0%, rgba(6,7,14,.32) 38%, rgba(6,7,14,0) 62%), linear-gradient(0deg, rgba(6,7,14,.72) 0%, rgba(6,7,14,0) 32%); }
   @keyframes feDrift { 0% { transform: scale(1.0) translate3d(0, 0, 0); } 100% { transform: scale(1.055) translate3d(-1.2%, -0.8%, 0); } }
   @media (prefers-reduced-motion: reduce) { #fe-bg::before { animation: none; } }
+  /* Essential title & modal hiding rules required immediately before mmo_social.js initializes */
+  #cr-title { position: fixed; inset: 0; z-index: 80; color: #F5F2EB; transition: opacity .5s ease; user-select: none; }
+  #cr-title.out { opacity: 0; pointer-events: none; }
+  body.cr-title-on #hero-modal, body.cr-title-on #hud-top, body.cr-title-on #hud-bottom, body.cr-title-on #chat-panel,
+  body.cr-title-on #minimap-wrap, body.cr-title-on #ui-quick, body.cr-title-on #ui-status, body.cr-title-on #ui-avatar,
+  body.cr-title-on #touch-joystick, body.cr-title-on #emote-wheel, body.cr-title-on #ui-ident, body.cr-title-on #mmo-quick,
+  body.cr-title-on #mmo-xpbar, body.cr-title-on #story-tracker, body.cr-title-on #interact-prompt, body.cr-title-on #loot-feed,
+  body.cr-title-on #tut-pill { visibility: hidden !important; pointer-events: none !important; }
   #fe-top { position: fixed; left: 0; right: 0; top: 0; z-index: 82; display: none; align-items: center; justify-content: space-between; gap: 16px;
     padding: calc(18px + env(safe-area-inset-top)) clamp(18px, 4.5vw, 72px) 0; pointer-events: none; color: #F5F2EB; font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; }
   body.cr-title-on #fe-top, body.hs-open:not(.cr-lyra-call) #fe-top, body.cr-acct-on #fe-top { display: flex; }
@@ -401,7 +409,12 @@
       window.CR_TITLE_DISMISSED = true;
       const btn = t.querySelector('.fe-go');
       if (btn) { btn.disabled = true; btn.innerHTML = 'Awakening Ashenvale…'; }
-      try { if (onEnter) await onEnter(); } catch (e) { console.warn('[EarlyTitle]', e); }
+      let game = null;
+      try { if (onEnter) game = await onEnter(); } catch (e) { console.warn('[EarlyTitle]', e); }
+      game = game || window.game;
+      if (game && !game.isInWorld && game._acct && !game._acctStarted && game.acctStart) {
+        game.acctStart();
+      }
       document.body.classList.remove('cr-title-on');
       t.classList.add('out');
       setTimeout(() => t.remove(), 450);
@@ -434,13 +447,12 @@
     // ---- the title: static, immediate; "Follow the signal" or Enter goes on ------------------------
     showTitleScreen() {
       if (window.CR_ACCOUNT && (CR_ACCOUNT.playing || CR_ACCOUNT.gotoChars)) return;
-      if (window.CR_TITLE_DISMISSED) {
-        const old = document.getElementById('cr-title');
-        if (old) old.remove();
-        document.body.classList.remove('cr-title-on');
-        return;
+      if (window.CR_TITLE_DISMISSED) return;
+      const stale = document.getElementById('cr-title');
+      if (stale) {
+        if (stale.classList.contains('out')) stale.remove();
+        else return;
       }
-      if (document.getElementById('cr-title')) return;
       this.feInit();
       const t = buildTitleEl();
       document.body.appendChild(t);
