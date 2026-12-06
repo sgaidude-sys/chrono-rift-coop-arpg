@@ -88,6 +88,23 @@
     freed.clear();
   }
 
+  // phones: slim every model as it finishes loading, before its first frame, so nothing is uploaded to the
+  // GPU twice (the per-frame sweep below still catches Low graphics on a desktop and anything missed)
+  if (coarse || force || QP.get('fx') === 'low') {
+    const LP = THREE.GLTFLoader && THREE.GLTFLoader.prototype;
+    if (LP && LP.parse && !LP.__crLite) {
+      LP.__crLite = true;
+      const parse0 = LP.parse;
+      LP.parse = function (data, path, onLoad, onError) {
+        const wrapped = typeof onLoad === 'function' ? function (gltf) {
+          try { if (gltf && gltf.scene) sweepObject(gltf.scene); } catch (e) { /* the sweep catches it later */ }
+          return onLoad.apply(this, arguments);
+        } : onLoad;
+        return parse0.call(this, data, path, wrapped, onError);
+      };
+    }
+  }
+
   const orig = { updateMMOWorld: GP.updateMMOWorld };
   Object.assign(GP, {
     perfLiteOn() {
