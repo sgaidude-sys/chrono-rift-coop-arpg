@@ -241,9 +241,9 @@
         gr.addColorStop(0, `rgba(255,255,255,1)`); gr.addColorStop(0.18, `rgba(${r},${g},${b},.95)`); gr.addColorStop(0.5, `rgba(${r},${g},${b},.28)`); gr.addColorStop(1, `rgba(${r},${g},${b},0)`);
         q.fillStyle = gr; q.fillRect(0, 0, 32, 32); return s; };
       this.spr = [mk(255, 196, 92), mk(255, 160, 60), mk(176, 120, 255)];
-      const resize = () => { this.dpr = Math.min(1.5, window.devicePixelRatio || 1); this.w = window.innerWidth; this.h = window.innerHeight; c.width = this.w * this.dpr; c.height = this.h * this.dpr; c.style.width = this.w + 'px'; c.style.height = this.h + 'px'; };
+      const resize = () => { this.dpr = isTouch() ? 1 : Math.min(1.5, window.devicePixelRatio || 1); this.w = window.innerWidth; this.h = window.innerHeight; c.width = this.w * this.dpr; c.height = this.h * this.dpr; c.style.width = this.w + 'px'; c.style.height = this.h + 'px'; };
       resize(); window.addEventListener('resize', resize);
-      const n = isTouch() ? 24 : 42;
+      const n = isTouch() ? 14 : 42;
       for (let i = 0; i < n; i++) this.list.push(this.spawn(true));
     },
     spawn(any) {
@@ -257,6 +257,7 @@
       if (this.raf) return;
       const step = (now) => {
         if (!this.on() || reduced()) { this.raf = 0; this.x.clearRect(0, 0, this.c.width, this.c.height); return; }
+        if (isTouch() && this.last && (now - this.last) < 30) { this.raf = requestAnimationFrame(step); return; }
         const dt = Math.min(0.05, this.last ? (now - this.last) / 1000 : 0.016); this.last = now;
         const x = this.x, d = this.dpr;
         x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, this.c.width, this.c.height);

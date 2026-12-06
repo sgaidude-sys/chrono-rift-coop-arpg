@@ -142,11 +142,11 @@
     if (isTouch) return 'low';
     return (navigator.hardwareConcurrency || 8) <= 4 ? 'medium' : 'high';
   }
-  // budget phones (≤3 GB, or ≤4 cores outside iOS)
+  // budget phones (<=4 GB, or <=4 cores outside iOS)
   function weakPhone() {
     if (!isTouch) return false;
     const ios = /iP(hone|ad|od)/.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    return !!((navigator.deviceMemory && navigator.deviceMemory <= 3) || (!ios && navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4));
+    return !!((navigator.deviceMemory && navigator.deviceMemory <= 4) || (!ios && navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4));
   }
   // no quality chosen by the player and none measured on this device yet
   function noHistory() {
@@ -176,7 +176,25 @@
           e.preventDefault();
           let tries = 0;
           try { tries = +sessionStorage.getItem('cr_ctx_lost') || 0; } catch (err) { /* storage blocked */ }
-          if (tries >= 1) return;
+          if (tries >= 1) {
+            if (!document.getElementById('cr-ctx-lost-ui')) {
+              const ov = document.createElement('div');
+              ov.id = 'cr-ctx-lost-ui';
+              ov.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(7,9,15,.94);color:#F5F2EB;font-family:"Plus Jakarta Sans",sans-serif;text-align:center;padding:24px';
+              ov.innerHTML = `<div style="max-width:340px;padding:22px;border:1px solid rgba(212,175,55,.45);background:rgba(14,17,26,.98);border-radius:4px">
+                <div style="font:700 15px Cinzel,serif;color:#f5d88c;letter-spacing:.12em;margin-bottom:8px">GRAPHICS MEMORY LIMIT</div>
+                <p style="font-size:13px;line-height:1.5;color:rgba(245,242,235,.82);margin:0 0 16px">Your device ran low on graphics memory. Tap below to reload in Ultra Low mode.</p>
+                <button type="button" id="cr-ctx-reload" style="padding:10px 18px;border:1px solid #ffd56b;background:#261e10;color:#fff2c4;font:700 12px Cinzel,serif;letter-spacing:.14em;cursor:pointer">RELOAD (ULTRA LOW)</button>
+              </div>`;
+              document.body.appendChild(ov);
+              const rb = document.getElementById('cr-ctx-reload');
+              if (rb) rb.onclick = () => {
+                try { localStorage.setItem('cr_gfx_quality_v2', 'low'); localStorage.setItem('cr_gfx_auto_v1', 'ultra'); } catch (err) {}
+                location.reload();
+              };
+            }
+            return;
+          }
           try { sessionStorage.setItem('cr_ctx_lost', String(tries + 1)); localStorage.setItem('cr_gfx_quality_v2', 'low'); } catch (err) { /* storage blocked */ }
           try { if (this.saveMMOState) this.saveMMOState(); if (this.acctSaveNow) this.acctSaveNow(); } catch (err) { /* reload anyway */ }
           console.warn('[Polish] WebGL context lost: reloading at Low quality');
@@ -366,9 +384,15 @@
       const r = this.renderer;
       // phones reporting 4 GB of memory or less: a smaller render target keeps them under the GPU memory limit
       const lowMem = isTouch && navigator.deviceMemory && navigator.deviceMemory <= 4;
-      const pr = Math.min(lowMem ? Math.min(1.5, Q.prCap) : Q.prCap, (window.devicePixelRatio || 1) * Q.pr);
+      const dprCap = (isTouch && level === 'low') ? (weakPhone() ? 1.0 : 1.15) : (lowMem ? Math.min(1.5, Q.prCap) : Q.prCap);
+      const pr = Math.min(dprCap, (window.devicePixelRatio || 1) * Q.pr);
       r.setPixelRatio(pr);
       r.setSize(window.innerWidth, window.innerHeight);
+      if (!Q.post && this.composer && this.disposeHDRPipeline) {
+        this.disposeHDRPipeline();
+      } else if (Q.post && !this.composer && this.setupHDRPipeline) {
+        this.setupHDRPipeline(true);
+      }
       if (this.composer) {
         if (this.composer.setPixelRatio) this.composer.setPixelRatio(pr);
         this.composer.setSize(window.innerWidth, window.innerHeight);

@@ -165,7 +165,8 @@
         ['Elite 2', 'Bounty: Thumper the Unruly', 'Thumper crushed three Bastion scouts trying to map the fissure. End its rampage.'],
         ['Collect 3', 'Signal Dampeners', 'Gather Sporecap plumes to shield our ears from the Signal before confronting Fungaron.'],
         ['Boss', '☠ Mycelord Fungaron, The Signal Host', 'Every trembling root leads to Fungaron. Cut it down—watch its casts and move when the ground glows!']
-      ]
+      ],
+      travel: ['Follow the Signal to Whisperwood', 'Fungaron\'s dying spores repeated your name toward Whisperwood. Meet Ranger Sylwen at the forest outpost.']
     },
     whisperwood: {
       ep: 'EPISODE II · SIX BEFORE YOU',
@@ -190,7 +191,8 @@
         ['Elite 2', 'Bounty: Banana Bandit Kroo', 'Kroo stole locked supply chests torn straight from Ashenvale\'s first garrison.'],
         ['Collect 3', 'Antidote of Ash', 'Collect Viper fangs steeped in Rift venom for the final push.'],
         ['Boss', '☠ Grimtooth, Warden of Lost Steel', 'Grimtooth hoards the armor of fallen Loop champions. Break his frenzy and claim his vault!']
-      ]
+      ],
+      travel: ['Descend to the Catacombs', 'Lyra\'s own handwriting warned against the Citadel. Seek Gravekeeper Moss at the Catacomb entrance to uncover who she really is.']
     },
     catacombs: {
       ep: 'EPISODE III · LADY SERAPH',
@@ -215,7 +217,8 @@
         ['Elite 2', 'Bounty: Puglin Bonegnawer', 'Break through Gronk\'s vanguard champion blocking the throne steps.'],
         ['Collect 3', 'Ectoplasmic Keys', 'Distill wraith wisps to unlock the inner crypt chamber.'],
         ['Boss', '☠ Gronk, Guardian of the Vault', 'Gronk refuses to let the Anchor cross deeper toward the Badlands. Shatter his warcry!']
-      ]
+      ],
+      travel: ['Cross Into the Scorched Badlands', 'Gronk guarded a tomb bearing Lyra\'s face. Report to Caravan Master Rhaz in the Badlands where Ignaroth\'s fire scarred the dunes.']
     },
     badlands: {
       ep: 'EPISODE IV · MEMORY OF IGNAROTH',
@@ -240,7 +243,8 @@
         ['Elite 2', 'Bounty: Sandscar Warchief', 'Topple the warlord guarding the Obsidian Quarry.'],
         ['Collect 3', 'Totems of Ash', 'Recover Ironjaw war-totems etched with Malakor\'s old human crest.'],
         ['Boss', '☠ Tyrant of the Ash Dunes', 'Break the desert overlord—and if Ignaroth descends at Lv 28, settle your score from the Meadows!']
-      ]
+      ],
+      travel: ['Ascend to Frostpeak Summit', 'Ignaroth\'s memory showed Malakor shattering time to save Seraph. Climb to Seer Ylva on Frostpeak to trace the Signal\'s true sender.']
     },
     frostpeak: {
       ep: 'EPISODE V · THE FROZEN ECHOES',
@@ -271,7 +275,8 @@
         ['Elite 2', 'Bounty: Old Snowbeard', 'Put down the alpha brute haunting the eastern peak.'],
         ['Collect 3', 'Prism-Ink Tears', 'Harvest Glub ink to scribe Ylva\'s anti-loop ward.'],
         ['Boss', '☠ Frostmaw, The Time-Locked Peak', 'Shatter Frostmaw\'s ice armor—and witness the truth inside the Rift!']
-      ]
+      ],
+      travel: ['Enter the Astral Breach', 'The Signal came from a dying future version of YOU. Hurry to Riftwatcher Ozen at the Breach—Lyra\'s light is fading fast!']
     },
     breach: {
       ep: 'EPISODE VI · THE FADING SUMMIT',
@@ -296,7 +301,8 @@
         ['Elite 2', 'Bounty: Overseer Eye', 'Shatter the scanner targeting Lyra\'s last spark.'],
         ['Collect 3', 'Carapace Plating', 'Gather stalker armor plates to survive the Astral Juggernaut\'s beam.'],
         ['Boss', '☠ Astral Cyclops, Purger of Timelines', 'Protect Critical Lyra and break the Purger before it erases Ashenvale!']
-      ]
+      ],
+      travel: ['March to the Infernal Wastes', 'Carrying Lyra\'s burning Relic, follow her trail to Flamewarden Ashka before she reaches the Gate of Cinders alone.']
     },
     infernal: {
       ep: 'EPISODE VII · ASHES OF THE OATH',
@@ -344,7 +350,8 @@
         ['Elite 2', 'Bounty: Throne Warden', 'Vanquish the last guardian before the Chrono-Fused Archon.'],
         ['Collect 3', 'Archon Sigils', 'Claim three royal sigils from Malakor\'s inner court.'],
         ['Boss', '☠ MALAKOR, Architect of the Rift', 'Raise Lyra\'s Light and face Archon Malakor beneath the endless sky!']
-      ]
+      ],
+      travel: ['Storm the Chrono Citadel', 'Every wiped memory has returned. Ascend the obsidian causeway into the Chrono Citadel and end Malakor\'s 400-year cycle!']
     }
   };
   window.CR_STORY_DATA = STORY_DATA;
@@ -508,7 +515,8 @@
         vertexShader: DOME_V, fragmentShader: DOME_F,
         transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending
       });
-      const mesh = new THREE.Mesh(new THREE.SphereGeometry(3.5, 32, 22), mat);
+      const lowSeg = document.body.classList.contains('touch-ui') || this.gfxQuality === 'low';
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(3.5, lowSeg ? 20 : 32, lowSeg ? 14 : 22), mat);
       mesh.frustumCulled = false; mesh.renderOrder = 14; mesh.visible = false;
       this.scene.add(mesh);
       S.dome = mesh; S.domeMat = mat;
@@ -917,7 +925,8 @@
                 S.buffShownAt = now;
                 this.spawnFloatingText(this.player.pos.clone().setY(2.2), '+50 ATK', '#ffd878', 15);
               }
-              if (now - (S.sparkAt || 0) > 280 && this.vfxSparks) {
+              const lowFx = document.body.classList.contains('touch-ui') || this.gfxQuality === 'low';
+              if (now - (S.sparkAt || 0) > (lowFx ? 520 : 280) && this.vfxSparks) {
                 S.sparkAt = now;
                 this.vfxSparks(V3().set(p1.x, p1.y + 0.9, p1.z), 2, { cols: [0xffd878, 0xfff2c4], speed: [0.8, 2.0], life: [0.35, 0.65], width: 0.05 });
               }
@@ -947,8 +956,9 @@
           B.outer.scale.set(pulse, pulse, dist);
           B.sparkT -= stepDt;
           if (B.sparkT <= 0 && this.vfxSparks) {
-            B.sparkT = 0.08;
-            this.vfxSparks(V3().set(tx, ty + 0.4, tz), 4, { cols: [0xff9a3c, 0xffd86b, 0xa855f7], speed: [3, 8], life: [0.25, 0.55], width: 0.07 });
+            const lowFx = document.body.classList.contains('touch-ui') || this.gfxQuality === 'low';
+            B.sparkT = lowFx ? 0.16 : 0.08;
+            this.vfxSparks(V3().set(tx, ty + 0.4, tz), lowFx ? 2 : 4, { cols: [0xff9a3c, 0xffd86b, 0xa855f7], speed: [3, 8], life: [0.25, 0.55], width: 0.07 });
           }
         }
       }
@@ -983,8 +993,9 @@
       if (lyra && this.isInWorld) {
         const integ = this.storyLyraIntegrity();
         this.storyApplyLyraDecay(lyra, integ);
+        const lowFx = document.body.classList.contains('touch-ui') || this.gfxQuality === 'low';
         if (integ <= 0.35 && this.vfxSparks && (!S.ashT || now > S.ashT)) {
-          S.ashT = now + 220;
+          S.ashT = now + (lowFx ? 420 : 220);
           this.vfxSparks(V3().set(lyra.pos.x, lyra.pos.y + 1.1, lyra.pos.z), 2, {
             dir: V3().set(0, 1, 0), cone: 0.9, speed: [0.8, 2.2], life: [0.6, 1.1],
             cols: [0x9f64ff, 0x2a143d, 0xf3d484], width: 0.055, drag: 0.4
@@ -1032,12 +1043,17 @@
         const counters = {};
         this.questDefs.forEach((q) => {
           const ep = STORY_DATA[q.zone];
-          if (!ep || !ep.quests) return;
+          if (!ep) return;
+          if (q.kind === 'travel') {
+            if (ep.travel && ep.travel.length >= 2) { q.title = ep.travel[0]; q.text = ep.travel[1]; }
+            return;
+          }
+          if (!ep.quests) return;
           const idx = counters[q.zone] || 0;
           counters[q.zone] = idx + 1;
           const entry = ep.quests[idx];
           if (entry && entry.length >= 3) {
-            q.title = q.kind === 'boss' ? entry[1] : entry[1];
+            q.title = entry[1];
             q.text = entry[2];
           }
         });

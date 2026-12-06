@@ -8693,7 +8693,7 @@
                 ? `<button class="cta-btn" style="padding:8px 16px; font-size:12px;" onclick="window.game.claimQuestReward('catacombBounty')">Claim +${this.townQuestReward('catacombBounty').gold} 🪙 &amp; +${this.townQuestReward('catacombBounty').shards} 💠</button>`
                 : `<button class="mini-btn" onclick="window.game.acceptQuest('catacombBounty')">Repeat Bounty</button>`;
           bodyEl.innerHTML = `
-            <div class="npc-dialogue-box">"Hail, ${this.player.name}! The Chrono-Rifts warped steel and starlight alike. Bring me your blades and I'll temper them hot enough to cleave an Archon."</div>
+            <div class="npc-dialogue-box">"Hail, ${this.player.name}! Six champions before you marched north carrying steel from my anvil—none came back. Bring me shards from the Rift's brood and I'll temper your blade to survive what waits at the Citadel."</div>
             <div class="npc-services-grid">
               <div class="npc-service-card">
                 <div style="font-family:'Cinzel',serif; font-weight:700; color:var(--gold-bright);">🔥 Quick Temper Weapon</div>
@@ -8708,7 +8708,7 @@
             </div>
             <div class="npc-quest-card">
               <div>
-                <div style="font-family:'Cinzel',serif; font-weight:700; color:var(--gold-bright);">⚔️ Forge Bounty: Slay 5 Worthy Foes</div>
+                <div style="font-family:'Cinzel',serif; font-weight:700; color:var(--gold-bright);">⚔️ Forge Bounty: Tempering for the Breach (5 Worthy Foes)</div>
                 <div style="font-size:12px; color:var(--text-muted);">Any monster of level <b>${this.bountyMinLevel()}+</b> counts, anywhere in the realm • Progress: <b>${bq.kills} / ${bq.target}</b> • Reward: <b style="color:#ffd56b;">+${this.townQuestReward('catacombBounty').gold} Gold</b> &amp; <b style="color:var(--cyan);">+${this.townQuestReward('catacombBounty').shards} Chrono-Shards</b></div>
               </div>
               ${questBtn}
@@ -8717,7 +8717,7 @@
         } else if (npc.id === 'cleric') {
           const blessActive = this.player.solarBlessingTimer > 0;
           bodyEl.innerHTML = `
-            <div class="npc-dialogue-box">"May the Twin Moons shield your spirit, ${this.player.name}. Rest at the Sanctuary Shrine and let Solaris mend your party's wounds."</div>
+            <div class="npc-dialogue-box">"The Rift casts a longer shadow over Ashenvale every hour, ${this.player.name}. Rest at the Sanctuary Shrine—let Solaris mend your party before you follow the Signal north."</div>
             <div class="npc-services-grid">
               <div class="npc-service-card">
                 <div style="font-family:'Cinzel',serif; font-weight:700; color:var(--emerald);">💚 Full Party Heal &amp; Revive</div>
@@ -8738,7 +8738,7 @@
           `;
         } else if (npc.id === 'gatekeeper') {
           bodyEl.innerHTML = `
-            <div class="npc-dialogue-box">"The Astral Gate hums on Wave ${this.riftWave}, ${this.player.name}. Step through when your squad is ready, or shift timelines immediately."</div>
+            <div class="npc-dialogue-box">"Every time I touch this Gate, ${this.player.name}, my hands remember seals I was never taught. Wave ${this.riftWave} is surging beyond the breach—step through when you're ready."</div>
             <div class="npc-services-grid">
               <div class="npc-service-card">
                 <div style="font-family:'Cinzel',serif; font-weight:700; color:var(--cyan);">🗺️ Biome Quick-Warp</div>
@@ -8758,9 +8758,9 @@
           `;
         } else {
           const loreChapters = [
-            { title: 'I. Fall of Ashenvale', text: 'Before the Chrono-Rifts tore open the northern sky, Ashenvale Bastion stood as the serene frontier of Sunsteel knights and woodland trackers. Now medieval stone and alien monoliths share one horizon.' },
-            { title: 'II. The Bestiary Catacombs', text: 'Beneath the western crypts, Puglin Warlords and Abyssal Imps guard ancient chests forged in flame and frost. Hunters who clear the catacombs harvest rare relics for Blacksmith Kaelen.' },
-            { title: 'III. Archon Malakor', text: 'In the far northern Citadel hovers Malakor, the Chrono-Fused Archon. Armed with a void scythe and golden broadsword, only coordinated Co-Op Convergence can shatter his temporal shield.' }
+            { title: 'I. The Signal Beyond the Breach', text: 'Ashenvale\'s quiet frontier split open beneath a golden-and-violet sky tear; strange whispers echo across the meadows calling for an "Anchor."' },
+            { title: 'II. The Forgotten Seal', text: 'Ancient Bastion records predate the kingdom by four hundred years, hinting at a royal Gatekeeper named Lady Seraph whose crest matches the seal on Ashenvale\'s Gate.' },
+            { title: 'III. Archon Malakor & The Citadel', text: 'Beyond the Infernal Wastes looms the Chrono Citadel, where Archon Malakor bends broken hours around a shattered oath. Only a champion carrying Ashenvale\'s light can break his cycle.' }
           ];
           const chIdx = this.activeLoreChapter || 0;
           const aq = this.quests.archonBoss;
@@ -8778,7 +8778,7 @@
             <div class="npc-dialogue-box">"${loreChapters[chIdx].text}"</div>
             <div class="npc-quest-card" style="margin-bottom:12px;">
               <div>
-                <div style="font-family:'Cinzel',serif; font-weight:700; color:#ff99a8;">☠️ Boss Quest: Vanquish Archon Malakor</div>
+                <div style="font-family:'Cinzel',serif; font-weight:700; color:#ff99a8;">☠️ Final Bounty: Confront Archon Malakor</div>
                 <div style="font-size:12px; color:var(--text-muted);">${this.malakorHint()} • Progress: <b>${aq.kills} / 1</b> • Reward: <b style="color:#ffd56b;">+${this.townQuestReward('archonBoss').gold} Gold</b> &amp; <b style="color:var(--cyan);">+${this.townQuestReward('archonBoss').shards} Chrono-Shards</b></div>
               </div>
               ${bossBtn}
@@ -11149,9 +11149,9 @@
   <script src="assets/js/mmo_audio.js?v=14"></script>
   <script src="assets/js/mmo_vfx.js?v=17"></script>
   <script src="assets/js/mmo_mobile.js?v=20"></script>
-  <script src="assets/js/mmo_sky.js?v=24"></script>
+  <script src="assets/js/mmo_sky.js?v=25"></script>
   <script src="assets/js/mmo_terrain.js?v=19"></script>
-  <script src="assets/js/mmo_foliage.js?v=30"></script>
+  <script src="assets/js/mmo_foliage.js?v=31"></script>
   <script src="assets/js/mmo_rocks.js?v=4"></script>
   <script src="assets/js/mmo_props.js?v=5"></script>
   <script src="assets/js/mmo_water.js?v=4"></script>
@@ -11159,7 +11159,7 @@
   <script src="assets/js/mmo_combatfx.js?v=7"></script>
   <script src="assets/js/mmo_grounding.js?v=6"></script>
   <script src="assets/js/mmo_anime.js?v=6"></script>
-  <script src="assets/js/mmo_polish.js?v=13"></script>
+  <script src="assets/js/mmo_polish.js?v=14"></script>
   <script src="assets/js/mmo_realism.js?v=1"></script>
   <script src="assets/js/mmo_hud.js?v=6"></script>
   <script src="assets/js/mmo_combat.js?v=11"></script>
@@ -11198,10 +11198,10 @@
   <script src="assets/js/mmo_inkcine.js?v=9"></script>
   <script src="assets/js/mmo_account.js?v=12"></script>
   <script src="assets/js/mmo_heroselect.js?v=13"></script>
-  <script src="assets/js/mmo_frontend.js?v=3"></script>
+  <script src="assets/js/mmo_frontend.js?v=4"></script>
   <script src="assets/js/mmo_offline.js?v=2"></script>
   <script src="assets/js/mmo_daily.js?v=5"></script>
-  <script src="assets/js/mmo_prologue.js?v=30"></script>
+  <script src="assets/js/mmo_prologue.js?v=31"></script>
   <script src="assets/js/mmo_friends.js?v=14"></script>
   <script src="assets/js/mmo_engage.js?v=9"></script>
   <script src="assets/js/mmo_sets.js?v=11"></script>
@@ -11213,7 +11213,7 @@
   <script src="assets/js/mmo_giants.js?v=17"></script>
   <script src="assets/js/mmo_mobfx.js?v=4"></script>
   <script src="assets/js/mmo_bossopen.js?v=17"></script>
-  <script src="assets/js/mmo_storylive.js?v=4"></script>
+  <script src="assets/js/mmo_storylive.js?v=5"></script>
   <script src="assets/js/mmo_return.js?v=2"></script>
   <script src="assets/js/mmo_track.js?v=12"></script>
   <script src="assets/js/mmo_crazy.js?v=7"></script>

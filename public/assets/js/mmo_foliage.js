@@ -15,7 +15,9 @@
   'use strict';
   const CW = window.ChronoWorld;
   const isTouch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-  const LOW = isTouch || new URLSearchParams(location.search).get('fx') === 'low';
+  const params = new URLSearchParams(location.search);
+  const FX_LOW = params.get('fx') === 'low';
+  const WEAK = isTouch && ((navigator.deviceMemory && navigator.deviceMemory <= 4) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4));
   const VORTEX = window.CR_ENV_VORTEX = window.CR_ENV_VORTEX || {
     uVortexPos: { value: new THREE.Vector4(0, 0, 0, 1) },
     uVortexCfg: { value: new THREE.Vector4(0, 0, 0, 0) },
@@ -642,9 +644,10 @@
     },
 
     buildGrass() {
-      // dense meadow: clumps live in a deterministic world grid within ~55 m of the hero
-      const COUNT = LOW ? 30000 : 40000;
-      const TILE = LOW ? 100 : 110;
+      // dense meadow: clumps live in a deterministic world grid; lighter radius/count on phones prevents boot & Prologue lag
+      const LOW = isTouch || new URLSearchParams(location.search).get('fx') === 'low';
+      const COUNT = WEAK ? 6000 : (LOW ? 11000 : 40000);
+      const TILE = WEAK ? 62 : (LOW ? 74 : 110);
       const geo = buildTuftGeometry();
       const off = new Float32Array(COUNT * 3);
       const rng = CW.mulberry32(424242);
@@ -666,7 +669,7 @@
         uTile: { value: TILE },
         uTime: this.foliageU.uTime,
         uWindDir: this.foliageU.uWindDir,
-        uFade: { value: new THREE.Vector2(LOW ? 42 : 45, LOW ? 52 : 55) },
+        uFade: { value: new THREE.Vector2(WEAK ? 24 : (LOW ? 30 : 45), WEAK ? 31 : (LOW ? 38 : 55)) },
         uCamPos: { value: new THREE.Vector3() },
         uPlayerPos: { value: new THREE.Vector3() },
         uCtrlA: G.uCtrlA, uCtrlB: G.uCtrlB, uWorldHalf: G.uWorldHalf,

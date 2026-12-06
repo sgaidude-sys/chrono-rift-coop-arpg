@@ -11,6 +11,10 @@
   const isTouch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
   const params = new URLSearchParams(location.search);
   const FX_LOW = params.get('fx') === 'low';
+  const lowMemMobile = isTouch && ((navigator.deviceMemory && navigator.deviceMemory <= 4) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4));
+  let savedGfxQ = null;
+  try { savedGfxQ = localStorage.getItem('cr_gfx_quality_v2'); } catch (e) { /* storage blocked */ }
+  const mobileSkipPost = FX_LOW || (isTouch && savedGfxQ !== 'medium' && savedGfxQ !== 'high');
 
   // Sun direction shared by the sky disk and the shadow-casting light (golden hour, ~28° up)
   const SUN_DIR = new THREE.Vector3(0.48, 0.47, 0.74).normalize();
@@ -74,26 +78,45 @@
     float fbm(vec2 p) {
       float s = 0.0, a = 0.5;
       mat2 r = mat2(0.8, -0.6, 0.6, 0.8);
-      for (int i = 0; i < 5; i++) { s += a * vnoise(p); p = r * p * 2.03 + 11.7; a *= 0.5; }
+      #ifdef SKY_LOW
+        for (int i = 0; i < 3; i++) { s += a * vnoise(p); p = r * p * 2.03 + 11.7; a *= 0.5; }
+      #else
+        for (int i = 0; i < 5; i++) { s += a * vnoise(p); p = r * p * 2.03 + 11.7; a *= 0.5; }
+      #endif
       return s;
     }
     float rFbm(vec2 p) {
       float s = 0.0, a = 0.5;
       mat2 r = mat2(0.8, -0.6, 0.6, 0.8);
-      for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = r * p * 2.07 + 7.3; a *= 0.5; }
+      #ifdef SKY_LOW
+        for (int i = 0; i < 2; i++) { s += a * vnoise(p); p = r * p * 2.07 + 7.3; a *= 0.5; }
+      #else
+        for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = r * p * 2.07 + 7.3; a *= 0.5; }
+      #endif
       return s;
     }
     float ridgeFbm(vec2 p) {
       float s = 0.0, a = 0.5, w = 1.0;
       mat2 r = mat2(0.8, -0.6, 0.6, 0.8);
-      for (int i = 0; i < 4; i++) {
-        float n = 1.0 - abs(2.0 * vnoise(p) - 1.0);
-        n = n * n;
-        s += a * n * w;
-        w = clamp(n * 1.6, 0.25, 1.0);
-        p = r * p * 2.13 + vec2(4.7, 9.1);
-        a *= 0.5;
-      }
+      #ifdef SKY_LOW
+        for (int i = 0; i < 2; i++) {
+          float n = 1.0 - abs(2.0 * vnoise(p) - 1.0);
+          n = n * n;
+          s += a * n * w;
+          w = clamp(n * 1.6, 0.25, 1.0);
+          p = r * p * 2.13 + vec2(4.7, 9.1);
+          a *= 0.5;
+        }
+      #else
+        for (int i = 0; i < 4; i++) {
+          float n = 1.0 - abs(2.0 * vnoise(p) - 1.0);
+          n = n * n;
+          s += a * n * w;
+          w = clamp(n * 1.6, 0.25, 1.0);
+          p = r * p * 2.13 + vec2(4.7, 9.1);
+          a *= 0.5;
+        }
+      #endif
       return s;
     }
     float rBolt(vec2 p, vec2 a, vec2 b, float seed) {
@@ -211,9 +234,11 @@
 
           // Deep chiaroscuro palette: dark ink void + rich moody indigo/violet + molten ember-amber + crisp corona filaments
           vec3 voidBase = vec3(0.008, 0.004, 0.018);
-          float starGrid = hash12(floor(wq * 92.0));
-          float starDot = smoothstep(0.9942, 1.0, starGrid) * (0.5 + 0.5 * sin(t * 2.2 + starGrid * 40.0));
-          voidBase += vec3(0.86, 0.90, 1.0) * starDot * 1.15;
+          #ifndef SKY_LOW
+            float starGrid = hash12(floor(wq * 92.0));
+            float starDot = smoothstep(0.9942, 1.0, starGrid) * (0.5 + 0.5 * sin(t * 2.2 + starGrid * 40.0));
+            voidBase += vec3(0.86, 0.90, 1.0) * starDot * 1.15;
+          #endif
 
           float flow = rFbm(wq * 2.6 + vec2(t * 0.11, -t * 0.08) + crag * 0.85);
           float corona = pow(ridgeFbm(wq * 3.6 + vec2(-t * 0.14, t * 0.10)), 3.2);
@@ -295,8 +320,12 @@
         vec2 drift = vec2(uTime * 0.0045, uTime * 0.0016);
         float base = fbm(uv * 0.9 + drift);
         float detail = fbm(uv * 2.6 - drift * 1.7 + 5.3);
-        float wisps = fbm(vec2(uv.x * 0.6, uv.y * 2.4) + drift * 0.6);
-        float d = base * 0.62 + detail * 0.28 + wisps * 0.25;
+        #ifdef SKY_LOW
+          float d = base * 0.68 + detail * 0.32;
+        #else
+          float wisps = fbm(vec2(uv.x * 0.6, uv.y * 2.4) + drift * 0.6);
+          float d = base * 0.62 + detail * 0.28 + wisps * 0.25;
+        #endif
         // Organic clouds thicken seamlessly into gathering stormheads around the breach
         float cover = smoothstep(0.64 - stormField * 0.24, 0.90, d);
         cover *= smoothstep(0.02, 0.22, elev) * (1.0 - smoothstep(0.85, 1.0, elev) * 0.4);
@@ -374,13 +403,13 @@
         g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
         this._dotTex = new THREE.CanvasTexture(c);
       }
+      if (isTouch) this.renderer.setPixelRatio(Math.min(lowMemMobile ? 1.0 : 1.35, window.devicePixelRatio || 1));
       if (this.buildZoneParticles) this.buildZoneParticles();
       this.buildGenshinSky();
       this.setupGenshinLighting();
-      this.setupHDRPipeline();
+      this.setupHDRPipeline(false);
       if (pt !== null && !isNaN(parseFloat(pt))) this.setTimeOfDay(parseFloat(pt));
       this.applyDayNight(0);
-      if (isTouch) this.renderer.setPixelRatio(Math.min(2.0, window.devicePixelRatio || 1));
     },
 
     addStarfield() { /* daytime sky: no stars */ },
@@ -399,10 +428,11 @@
       U.uRiftMode = { value: 0.0 };
       U.uRiftFront = { value: 0.0 };
       this._skyRift = { next: 1.6 + Math.random() * 2.0, bolt: 0, flick: 0, queue: 0, flashV: 0, scale: 1.38, mode: 0, targetScale: null, targetMode: null };
+      const skyFrag = (isTouch || FX_LOW ? '#define SKY_LOW 1\n' : '') + SKY_FRAG;
       const mat = new THREE.ShaderMaterial({
         uniforms: U,
         vertexShader: SKY_VERT,
-        fragmentShader: SKY_FRAG,
+        fragmentShader: skyFrag,
         side: THREE.BackSide,
         depthWrite: false,
         depthTest: false,
@@ -423,15 +453,16 @@
     setupGenshinLighting() {
       const r = this.renderer;
       r.shadowMap.enabled = true;
-      r.shadowMap.type = THREE.PCFSoftShadowMap;
+      r.shadowMap.type = isTouch ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
       // warm golden-hour key light
       const sun = this.sunLight;
       sun.color.setHex(0xffdcb0);
       sun.intensity = 2.15;
-      const size = isTouch ? 1024 : 2048; // capped at 2048x2048
+      const size = isTouch ? 512 : 2048; // capped at 2048x2048 desktop, 512 on phones to prevent VRAM crash
       sun.shadow.mapSize.set(size, size);
       if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
-      const d = isTouch ? 28 : 38;
+      if (lowMemMobile) sun.castShadow = false;
+      const d = isTouch ? 24 : 38;
       sun.shadow.camera.left = -d; sun.shadow.camera.right = d;
       sun.shadow.camera.top = d; sun.shadow.camera.bottom = -d;
       sun.shadow.camera.near = 1; sun.shadow.camera.far = 160;
@@ -450,12 +481,26 @@
       this.scene.fog.density = s.density;
     },
 
-    setupHDRPipeline() {
+    disposeHDRPipeline() {
+      const c = this.composer;
+      if (c) {
+        if (c.renderTarget1 && c.renderTarget1.dispose) c.renderTarget1.dispose();
+        if (c.renderTarget2 && c.renderTarget2.dispose) c.renderTarget2.dispose();
+      }
+      if (this.bloomPass && this.bloomPass.dispose) this.bloomPass.dispose();
+      this.composer = null;
+      this.bloomPass = null;
+      this.finalPass = null;
+      this.hdrPipeline = false;
+      this.fxOn = false;
+    },
+
+    setupHDRPipeline(force) {
       this.composer = null;
       this.fxOn = false;
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
       this.renderer.toneMappingExposure = EXPOSURE;
-      if (FX_LOW || !THREE.EffectComposer || !THREE.UnrealBloomPass) return;
+      if ((!force && mobileSkipPost) || FX_LOW || !THREE.EffectComposer || !THREE.UnrealBloomPass) return;
       try {
         const w = window.innerWidth, h = window.innerHeight;
         const pr = this.renderer.getPixelRatio();
@@ -484,14 +529,17 @@
         this.composer.addPass(this.finalPass);
         this.hdrPipeline = hdr;
         this.fxOn = true;
-        window.addEventListener('resize', () => {
-          if (!this.composer) return;
-          const rpr = this.renderer.getPixelRatio();
-          if (this.composer.setPixelRatio) this.composer.setPixelRatio(rpr);
-          this.composer.setSize(window.innerWidth, window.innerHeight);
-          const bm = this._bloomScale || 0.5;
-          if (this.bloomPass) this.bloomPass.setSize(window.innerWidth * 0.5 * bm, window.innerHeight * 0.5 * bm);
-        });
+        if (!this._hdrResizeBound) {
+          this._hdrResizeBound = true;
+          window.addEventListener('resize', () => {
+            if (!this.composer) return;
+            const rpr = this.renderer.getPixelRatio();
+            if (this.composer.setPixelRatio) this.composer.setPixelRatio(rpr);
+            this.composer.setSize(window.innerWidth, window.innerHeight);
+            const bm = this._bloomScale || 0.5;
+            if (this.bloomPass) this.bloomPass.setSize(window.innerWidth * 0.5 * bm, window.innerHeight * 0.5 * bm);
+          });
+        }
       } catch (e) {
         console.warn('[VFX] HDR pipeline unavailable, using direct ACES', e);
         this.composer = null;

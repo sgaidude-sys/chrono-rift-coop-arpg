@@ -783,7 +783,7 @@
       } catch (e) { /* bag not ready */ }
     },
 
-    // new opening: the breach is held, the hunt carries on right here (no cutscene, no trip to town)
+    // new opening: the breach is held, the hunt carries on right here (no cutscene, no abrupt teleport to town)
     opHuntHere() {
       const st = this.openingState(); if (!st) return;
       document.body.classList.remove('cr-op-clean');
@@ -796,7 +796,12 @@
       this.spawnHuntPack(MISSION, true);                                   // the whole hunt, a few steps away (no searching the zone)
       this.placeMissionBeacon();
       this.updateMissionBanner(true);
-      tip(isTouch() ? 'More monsters ahead: follow the gold beacon' : 'More monsters ahead: follow the gold beacon  ·  keep moving to sprint', 6);
+      const lyra = this.aiAllies && this.aiAllies[0];
+      const msg = "Ignaroth fled north—but its vanguard is still scattering across the Meadows. Push forward! Ashenvale Bastion's Forge & Shrine sit just south whenever you need them.";
+      if (this.storySpeak) this.storySpeak(lyra || this.player, msg, { who: 'Lyra', dur: 6.0 });
+      else voiced(this, 'town_lyra_0', LYRA[0], LYRA[1], msg, 6.0);
+      if (this.storyObjective) this.storyObjective('CLEAR THE MEADOWS VANGUARD');
+      tip(isTouch() ? 'Follow the gold beacon into the Meadows vanguard' : 'Follow the gold beacon ahead  ·  keep moving to sprint', 6);
       // the rest of the world streams in now, staggered (the first fight is over)
       this.releaseDeferredLoads && this.releaseDeferredLoads(false);
     },
@@ -805,33 +810,16 @@
       const O = this._op; if (!O || O.done) return;
       O.done = true; hideSkip();
       if (this._opLyra) { this.lyraTurn(); return; }
-      const p = this.player;
-      if (O.v2) {
-        if (!O.loot) this.opFirstLoot();
-        banner('BREACH SEALED', 'Chapter I · The Shattered Dawn', 1, 'gold done pop');
-        clearHint('move'); clearHint('attack');
-        O.mobs.forEach(m => { if (!m.dead) { const i = this.monsters.indexOf(m); if (i >= 0) this.removeMob(m, i); } });
-        const st = this.openingState(); st.stage = 2; this.saveMMOState && this.saveMMOState();
-        setTimeout(() => { this.scene.remove(O.g); if (this._op === O) this._op = null; this.opHuntHere(); }, 1600);
-        return;
-      }
-      banner('BREACH SEALED', 'The rift is collapsing…', 1, 'gold done pop');
+      if (!O.loot) this.opFirstLoot();
+      banner('IGNAROTH REPELLED', 'The Wyrm flees north · Meadows vanguard ahead', 1, 'gold done pop');
       clearHint('move'); clearHint('attack');
-      // first loot: a Rare weapon for this class, straight into the bag
-      try {
-        const it = this.generateItem({ ilvl: Math.max(2, p.level || 1), rarity: 'rare', slot: 'weapon', cls: p.classId });
-        it.req = 1;
-        if (this.spawnVFXFlipbook) this.spawnVFXFlipbook('eldenring', p.pos, 4, 0.6, 0x4aa8ff);
-        this.pickupItem(it);
-      } catch (e) { /* inventory full or not ready */ }
       O.mobs.forEach(m => { if (!m.dead) { const i = this.monsters.indexOf(m); if (i >= 0) this.removeMob(m, i); } });
-      const st = this.openingState(); st.stage = 2; this.saveMMOState && this.saveMMOState();
+      const st = this.openingState();
+      if (st) { st.stage = 2; st.v2 = true; this.saveMMOState && this.saveMMOState(); }
       setTimeout(() => {
-        this.scene.remove(O.g);
-        this._op = null;
-        hideBanner();
-        this._opAfterIntro = true;
-        orig.triggerStoryChapter.call(this, 'ch1');                         // the existing intro, unchanged
+        if (O.g && this.scene) this.scene.remove(O.g);
+        if (this._op === O) this._op = null;
+        this.opHuntHere();
       }, 1800);
     },
 
@@ -1059,7 +1047,7 @@
         : "An Alpha, felled on your own? I'm Lyra, keeper of the Rift Gate. Warden Elric needs the Meadows cleared. His orders are with you now.", 7);
       this.fieldAcceptNext();
       banner('NEW QUESTS FROM WARDEN ELRIC', 'Slay Meadow Slimes and Field Rats · right here in the Meadows', 1, 'gold done pop');
-      tip('Quests out here complete on the spot: rewards arrive the moment you finish', 8);
+      tip('Quests out here complete on the spot · Ashenvale Bastion south holds Kaelen\'s Forge & Seraphina\'s Shrine', 8);
       this._fieldGuideT = 0;
       this._opOutro = true;                                                  // the daily card waits for this
       setTimeout(() => { this._opOutro = false; }, 20000);
