@@ -442,7 +442,7 @@
     citadel: { name: 'Lyra, Rift Gatekeeper', model: 'hero_ranger' }
   };
   const COLLECT_ITEMS = {
-    meadows: ['Gooey Slime Jelly', 'Rat Tail', 'Fluffy Plume'],
+    meadows: ['Cluckbeast Plume', 'Luminescent Sporecap', 'Gooey Rift Jelly'],
     whisperwood: ['Shadowpaw Pelt', 'Silken Web Gland', 'Viper Fang'],
     catacombs: ['Ancient Bone Fragment', 'Grave Dust', 'Ectoplasm Wisp'],
     badlands: ['Cactoro Needle', 'Raptor Claw', 'Orcish War Totem'],

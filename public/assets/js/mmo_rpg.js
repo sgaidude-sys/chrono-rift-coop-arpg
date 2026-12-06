@@ -770,7 +770,7 @@
       const s = this.questState(q.id);
       const n = s ? s.n : 0;
       if (q.kind === 'kill') return `${q.targetName}s slain: ${n}/${q.count}`;
-      if (q.kind === 'collect') return `${q.item}: ${n}/${q.count}`;
+      if (q.kind === 'collect') return `${q.item} (${q.targetName}): ${n}/${q.count}`;
       if (q.kind === 'elite') return `${q.target} slain: ${n}/1`;
       if (q.kind === 'boss') return `${q.target} defeated: ${n}/1`;
       if (q.kind === 'explore') return `${M.EXPLORE_SITES[q.zone][q.site]} discovered: ${n}/1`;

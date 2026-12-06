@@ -156,14 +156,14 @@
         ['Kill 1', 'Silence the Outskirts', 'Something fell through the meadows\' breach and drove the beasts frantic. Thin the nearest pack by the Bastion gates.'],
         ['Kill 2', 'Follow the Tremors', 'Caravans south of the road scattered when the sky first cracked. Clear the packs blocking the trail.'],
         ['Explore 1', 'Listen at the Windmill', 'The Windmill Ruins hum with static whenever lightning hits the sky rift. Scout the stones.'],
-        ['Collect 1', 'Residue of the First Tear', 'Collect luminescent jelly tainted by the Signal so Elric can trace its frequency.'],
+        ['Collect 1', 'Residue of the First Tear', 'Collect Rift-singed plumes from Feral Cluckbeasts so Elric can trace the Signal frequency.'],
         ['Kill 3', 'Cut the Swarm', 'More beasts are drawn toward the meadow center like moths to a flame. Push them back.'],
         ['Elite 1', 'Bounty: Old Mossbelly', 'A swollen spore-beast is broadcasting low tremors from the ridge. Put it down.'],
-        ['Collect 2', 'Sever the Conduits', 'Bring back rat-borne rift splinters before they take root in Ashenvale soil.'],
+        ['Collect 2', 'Sever the Conduits', 'Bring back luminescent Sporecap stalks before the Rift signal takes root in Ashenvale soil.'],
         ['Explore 2', 'The Fungal Compass Ring', 'Purple lights flickered over the Fairy Ring at dusk. Inspect what buried relic is waking up.'],
         ['Kill 4', 'Break the Choir', 'Clear the outer ring beasts echoing the deep signal from beneath the turf.'],
         ['Elite 2', 'Bounty: Thumper the Unruly', 'Thumper crushed three Bastion scouts trying to map the fissure. End its rampage.'],
-        ['Collect 3', 'Signal Dampeners', 'Gather Sporecap plumes to shield our ears from the Signal before confronting Fungaron.'],
+        ['Collect 3', 'Signal Dampeners', 'Gather dense Rift Jelly from Bubblegum Oozes to dampen the Signal before confronting Fungaron.'],
         ['Boss', '☠ Mycelord Fungaron, The Signal Host', 'Every trembling root leads to Fungaron. Cut it down—watch its casts and move when the ground glows!']
       ],
       travel: ['Follow the Signal to Whisperwood', 'Fungaron\'s dying spores repeated your name toward Whisperwood. Meet Ranger Sylwen at the forest outpost.']

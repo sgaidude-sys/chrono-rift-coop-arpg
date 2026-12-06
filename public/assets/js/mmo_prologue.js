@@ -402,7 +402,8 @@
   }
   GP.loadAllAssets = function () {
     const isCoarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
-    if ((!window.CR_FIRST_RUN && !isCoarse) || !this.loader) return loadAll0.apply(this, arguments);
+    const titleStart = !this.isInWorld;
+    if ((!window.CR_FIRST_RUN && !isCoarse && !titleStart) || !this.loader) return loadAll0.apply(this, arguments);
     const L = this.loader, real = L.load.bind(L);
     const PL = window.CR_ACCOUNT && CR_ACCOUNT.playing;
     // hero not picked yet: every hero model waits (applyHeroPick starts the chosen one)
@@ -410,7 +411,7 @@
     const cls = waiting ? '' : ((PL && PL.cls) || (this.player && this.player.classId) || 'vanguard');
     if (window.CR_FIRST_RUN && cls && this.player && this.player.classId !== cls) this.player.classId = cls;
     const hc = cls && typeof HERO_CLASSES !== 'undefined' ? HERO_CLASSES[cls] : null;
-    const keepW = new Set(['Arrow', (this.player && this.player.weaponId) || (hc && hc.defaultWeapon) || '', (this.player && this.player.offhandId) || (hc && hc.defaultOffhand) || ''].filter(Boolean));
+    const keepW = new Set(['Arrow', 'Bow_Golden', 'Dagger_2', (this.player && this.player.weaponId) || (hc && hc.defaultWeapon) || '', (this.player && this.player.offhandId) || (hc && hc.defaultOffhand) || ''].filter(Boolean));
     const q = this._deferredLoads || (this._deferredLoads = []);
     L.load = function (url) {
       const u = String(url);
@@ -422,8 +423,12 @@
           q.push(Array.prototype.slice.call(arguments));
           return undefined;
         }
-      } else if (isCoarse) {
-        if (/models\/monsters\/(monster_|boss_)/.test(u)) {
+      } else if (titleStart || isCoarse) {
+        const hm = /heroes\/hero_(\w+)\.glb/.exec(u);
+        const wm = /models\/weapons\/([^/?]+)\.glb/.exec(u);
+        if (/models\/monsters\/(monster_|boss_)/.test(u)
+            || (hm && hm[1] !== cls && hm[1] !== 'ranger')
+            || (wm && !keepW.has(wm[1]))) {
           q.push(Array.prototype.slice.call(arguments));
           return undefined;
         }
@@ -449,11 +454,13 @@
     const prio = (u) => (/heroes\//.test(u) ? 0 : (/weapons\//.test(u) ? 1 : (/npcs\/|props\//.test(u) ? 2 : 3)));
     all.sort((a, b) => prio(String(a[0])) - prio(String(b[0])));
     this._staggerQueue = all;
+    const batchN = isTouch() ? 2 : 3;
+    const gapMs = isTouch() ? 220 : 150;
     const step = () => {
       if (!this._staggerQueue || !this._staggerQueue.length) { this._staggerQueue = null; return; }
-      const batch = this._staggerQueue.splice(0, 5);
+      const batch = this._staggerQueue.splice(0, batchN);
       batch.forEach((a) => this.loader.load.apply(this.loader, a));
-      if (this._staggerQueue && this._staggerQueue.length) setTimeout(step, 350);
+      if (this._staggerQueue && this._staggerQueue.length) setTimeout(step, gapMs);
       else this._staggerQueue = null;
     };
     step();

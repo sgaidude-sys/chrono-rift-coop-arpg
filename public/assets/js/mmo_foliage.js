@@ -601,7 +601,7 @@
       const depthMat = makeFoliageDepthMaterial(this.foliageU);
       const old = this.propInst.oak;
       this.treeVariants = [];
-      const VARIANTS = 4;
+      const VARIANTS = (isTouch || FX_LOW) ? 1 : 2;
       for (let v = 0; v < VARIANTS; v++) {
         const key = 'tree' + v;
         const geo = buildTreeGeometry(9001 + v * 7919);

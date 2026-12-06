@@ -210,15 +210,19 @@
           vec2 q = vec2(ca * rp.x + sa * rp.y, -sa * rp.x + ca * rp.y);
           q.y -= 0.045 * q.x * q.x;
 
-          // Two-stage nested organic domain warp (no sticks, no Voronoi nets)
+          // Two-stage nested organic domain warp (desktop); single warp under SKY_LOW
           vec2 w1 = q + 0.34 * vec2(
             rFbm(q * 1.15 + vec2(t * 0.035, -t * 0.025)) - 0.5,
             rFbm(q * 1.35 - vec2(t * 0.025,  t * 0.035) + 3.1) - 0.5
           );
-          vec2 wq = w1 + 0.14 * vec2(
-            ridgeFbm(w1 * 2.4 + vec2(t * 0.05, 1.7)) - 0.5,
-            ridgeFbm(w1 * 2.7 - vec2(t * 0.04, 5.2)) - 0.5
-          );
+          #ifdef SKY_LOW
+            vec2 wq = w1;
+          #else
+            vec2 wq = w1 + 0.14 * vec2(
+              ridgeFbm(w1 * 2.4 + vec2(t * 0.05, 1.7)) - 0.5,
+              ridgeFbm(w1 * 2.7 - vec2(t * 0.04, 5.2)) - 0.5
+            );
+          #endif
 
           // Asymmetric canyon width: thin smoky left horn -> molten center -> wide dark right abyss
           float halfH = mix(0.11, 0.30, smoothstep(-1.45, -0.15, wq.x)) + 0.18 * smoothstep(-0.20, 0.65, wq.x);
@@ -275,7 +279,11 @@
           }
 
           // Dark jagged torn-sky / anvil-cloud overhangs IN FRONT of the fire & backlit by it
-          float cliffN = rFbm(wq * 2.4 + vec2(0.7, -0.4)) * 0.62 + ridgeFbm(wq * 4.8) * 0.38;
+          #ifdef SKY_LOW
+            float cliffN = rFbm(wq * 2.4 + vec2(0.7, -0.4)) * 0.62 + crag * 0.38;
+          #else
+            float cliffN = rFbm(wq * 2.4 + vec2(0.7, -0.4)) * 0.62 + ridgeFbm(wq * 4.8) * 0.38;
+          #endif
           float wallBias = smoothstep(0.38, 0.96, distY);
           float cliffVal = cliffN * (0.68 + 0.44 * wallBias);
           float overhang = smoothstep(0.47, 0.61, cliffVal) * smoothstep(1.38, 0.34, distY) * endEnv * (1.0 - min(uRiftMode, 1.0) * 0.75);

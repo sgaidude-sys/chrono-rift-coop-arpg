@@ -17,6 +17,9 @@
 (function () {
   'use strict';
   const CW = window.ChronoWorld;
+  const isTouch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  const FX_LOW = (typeof location !== 'undefined') && new URLSearchParams(location.search).get('fx') === 'low';
+  const DET4 = (isTouch || FX_LOW) ? 3 : 4;
 
   // ---- seeded 3D gradient noise ---------------------------------------------
   function makeNoise3(seed) {
@@ -250,10 +253,10 @@
   // ---- variants (footprints match the old props -> collision unchanged) -------
   const VARIANTS = {
     rock:     { detail: 3, cuts: 6, freq: 1.5, amp: 0.32, strata: 5, sx: 1.0, sy: 0.7, sz: 0.88, sink: 0.08, footprint: 0.9, crease: 34, seed: 101 },
-    boulder:  { detail: 4, cuts: 8, freq: 1.3, amp: 0.36, strata: 6, sx: 1.15, sy: 0.85, sz: 1.0, sink: 0.12, footprint: 1.75, crease: 32, seed: 202 },
+    boulder:  { detail: DET4, cuts: 8, freq: 1.3, amp: 0.36, strata: 6, sx: 1.15, sy: 0.85, sz: 1.0, sink: 0.12, footprint: 1.75, crease: 32, seed: 202 },
     lavarock: { detail: 3, cuts: 7, freq: 1.8, amp: 0.4, strata: 4, sx: 1.0, sy: 0.75, sz: 0.95, sink: 0.08, footprint: 1.0, crease: 30, seed: 303 },
-    ridge:    { detail: 4, cuts: 9, freq: 1.2, amp: 0.42, strata: 8, sx: 1.0, sy: 1.0, sz: 0.85, sink: 0.25, footprint: 1.0, crease: 30, seed: 404 },
-    mesa:     { detail: 4, cuts: 7, freq: 1.1, amp: 0.3, strata: 9, sx: 1.0, sy: 0.75, sz: 0.95, sink: 0.3, footprint: 8.0, height: 7.6, topCut: 0.42, crease: 30, seed: 505 }
+    ridge:    { detail: DET4, cuts: 9, freq: 1.2, amp: 0.42, strata: 8, sx: 1.0, sy: 1.0, sz: 0.85, sink: 0.25, footprint: 1.0, crease: 30, seed: 404 },
+    mesa:     { detail: DET4, cuts: 7, freq: 1.1, amp: 0.3, strata: 9, sx: 1.0, sy: 0.75, sz: 0.95, sink: 0.3, footprint: 8.0, height: 7.6, topCut: 0.42, crease: 30, seed: 505 }
   };
 
   window.CR_ROCKS = { buildChiseledRock, creaseNormals, makeRockMaterial, makeNoise3, ridged };
@@ -269,10 +272,11 @@
     if (!this.propInst) return;
     const mat = makeRockMaterial();
     this.rockMaterial = mat;
-    Object.keys(VARIANTS).forEach((t) => {
+    const upgradeOne = (t) => {
+      if (!this.propInst) return;
       const inst = this.propInst[t];
-      if (!inst) return;
       const o = VARIANTS[t];
+      if (!inst || !o) return;
       const old = inst.geometry;
       const geo = buildChiseledRock(o.seed, o);
       inst.geometry = geo;
@@ -285,6 +289,10 @@
         const om = inst.material; inst.material = mat; if (om && om !== mat && om.dispose) om.dispose();
       }
       old.dispose();
+    };
+    ['rock', 'boulder', 'ridge'].forEach(upgradeOne);
+    ['lavarock', 'mesa'].forEach((t, idx) => {
+      setTimeout(() => { try { upgradeOne(t); } catch (e) {} }, 1200 + idx * 180);
     });
   };
 })();

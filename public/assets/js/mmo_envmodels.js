@@ -45,7 +45,10 @@
     for (let iter = 0; iter < 14; iter++) {
       const map = new Map(), rep = [], idx = new Uint32Array(n);
       for (let i = 0; i < n; i++) {
-        const k = Math.round(pos.getX(i) / cell) + ',' + Math.round(pos.getY(i) / cell) + ',' + Math.round(pos.getZ(i) / cell);
+        const ix = Math.round(pos.getX(i) / cell) + 4096;
+        const iy = Math.round(pos.getY(i) / cell) + 4096;
+        const iz = Math.round(pos.getZ(i) / cell) + 4096;
+        const k = (ix * 8192 + iy) * 8192 + iz;
         let r = map.get(k);
         if (r === undefined) { r = rep.length; rep.push(i); map.set(k, r); }
         idx[i] = r;
@@ -177,9 +180,12 @@
           }, undefined, (e) => console.warn('[EnvModels] failed to load', file, e));
         });
       };
-      if (isTouch && window.CR_FIRST_RUN) {
-        // after the hero model is in (a fixed timer let scenery compete with it on slow connections)
-        (window.CR_HERO_READY || Promise.resolve()).then(() => setTimeout(() => this._startDeferredEnvModels && this._startDeferredEnvModels(), 600));
+      if (isTouch) {
+        if (window.CR_FIRST_RUN) {
+          (window.CR_HERO_READY || Promise.resolve()).then(() => setTimeout(() => this._startDeferredEnvModels && this._startDeferredEnvModels(), 700));
+        } else {
+          setTimeout(() => this._startDeferredEnvModels && this._startDeferredEnvModels(), 1000);
+        }
       } else {
         this._startDeferredEnvModels();
       }
@@ -239,10 +245,15 @@
       else retire(t);
       this.propVariants[t] = keys;
       this._envm.loaded++;
-      this._propChunkKey = '';           // rebuild the culling blocks with the new types
-      if (this.updatePropStreaming) this.updatePropStreaming(true);
+      clearTimeout(this._envmStreamT);
+      this._envmStreamT = setTimeout(() => {
+        this._propChunkKey = '';
+        if (this.updatePropStreaming) this.updatePropStreaming(true);
+      }, 140);
       const want = Object.keys(SET).filter(k => !(SET[k].desktopOnly && isTouch)).length;
-      if (this._envm.loaded >= want) { try { this.rebuildTownDecor(); } catch (e) { console.warn('[EnvModels] town decor', e); } }
+      if (this._envm.loaded >= want) {
+        requestAnimationFrame(() => { try { this.rebuildTownDecor(); } catch (e) { console.warn('[EnvModels] town decor', e); } });
+      }
     },
 
     // The decorative ring around Ashenvale Bastion used the old procedural trees on a fixed

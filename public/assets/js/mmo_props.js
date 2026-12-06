@@ -482,21 +482,31 @@
     };
     const FU = this.foliageU;
     const leafDepth = F.makeFoliageDepthMaterial(FU);
+    // Build only town-visible pines & rocks on frame 0; stagger far-zone biome props cleanly
     swap('pine', buildConifer(5101), F.makeFoliageMaterial(FU, { bark: 0x4f3626, leafDark: true }), leafDepth);
-    swap('snowpine', buildConifer(5303), F.makeFoliageMaterial(FU, { bark: 0x4a3628, leafDark: true, snow: true }), leafDepth);
-    swap('deadtree', buildDeadTree(5507), F.makeFoliageMaterial(FU, { bark: 0x6e6056 }));
     const pm = makePropMaterial(this.skyUniforms);
     this.propMaterial = pm;
-    swap('mushroom', buildMushroom(), pm);
-    swap('cactus', buildCactus(), pm);
-    swap('crystal', buildCrystalCluster(6101, 1.0, 1.0), pm);
-    swap('icespike', buildCrystalCluster(6203, 0.18, 1.2), pm);
-    swap('bones', buildBones(), pm);
-    swap('pylon', buildPylon(), pm);
     const rm = this.rockMaterial || R.makeRockMaterial();
-    swap('pillar', buildPillar(), rm);
-    swap('grave', buildGrave(), rm);
     this.upgradeTownDecor(leafDepth, rm);
+    const tasks = [
+      () => swap('snowpine', buildConifer(5303), F.makeFoliageMaterial(FU, { bark: 0x4a3628, leafDark: true, snow: true }), leafDepth),
+      () => swap('deadtree', buildDeadTree(5507), F.makeFoliageMaterial(FU, { bark: 0x6e6056 })),
+      () => swap('mushroom', buildMushroom(), pm),
+      () => swap('cactus', buildCactus(), pm),
+      () => swap('crystal', buildCrystalCluster(6101, 1.0, 1.0), pm),
+      () => swap('icespike', buildCrystalCluster(6203, 0.18, 1.2), pm),
+      () => swap('bones', buildBones(), pm),
+      () => swap('pylon', buildPylon(), pm),
+      () => swap('pillar', buildPillar(), rm),
+      () => swap('grave', buildGrave(), rm)
+    ];
+    let idx = 0;
+    const step = () => {
+      if (!this.propInst || idx >= tasks.length) return;
+      try { tasks[idx++](); } catch (e) {}
+      if (idx < tasks.length) setTimeout(step, 90);
+    };
+    setTimeout(step, 1100);
   };
 
   // The decorative tree ring + perimeter boulders around Ashenvale Bastion were built
@@ -504,7 +514,8 @@
   GP.upgradeTownDecor = function (leafDepth, rockMat) {
     const ring = this.townTreeRing;
     const PI = this.propInst;
-    if (ring && PI && PI.pine && PI.tree1) {
+    const broad = PI && (PI.tree1 || PI.tree0);
+    if (ring && PI && PI.pine && broad) {
       const pines = ring.placements.filter(tp => !tp.isGold);
       const autumn = ring.placements.filter(tp => tp.isGold);
       const d = new THREE.Object3D(), c = new THREE.Color();
@@ -529,7 +540,7 @@
       };
       // evergreen ring -> new conifers; golden ring -> broadleaf trees in autumn colours
       this.townPines = make(PI.pine, pines, (tp, i) => c.setHex(i % 3 ? 0x2f6e3a : 0x3f7a3a));
-      this.townAutumn = make(PI.tree1, autumn, (tp, i) => c.setHex([0xd9822b, 0xe0a030, 0xc8642a][i % 3]));
+      this.townAutumn = make(broad, autumn, (tp, i) => c.setHex([0xd9822b, 0xe0a030, 0xc8642a][i % 3]));
       ring.meshes.forEach((m) => {
         this.scene.remove(m);
         m.geometry.dispose();

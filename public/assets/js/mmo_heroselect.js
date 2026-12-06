@@ -50,7 +50,7 @@
   const GOLD_FRAME = frameSVG('#d9b56a');
 
   const CSS = `
-  #hero-modal.hs { display: none; padding: 0 !important; align-items: stretch !important; justify-content: stretch !important;
+  #hero-modal.hs { display: none; padding: 0 !important; z-index: 80; align-items: stretch !important; justify-content: stretch !important;
     width: 100vw; max-width: 100vw; height: 100vh; height: 100dvh; overflow: hidden;
     background: radial-gradient(ellipse 120% 70% at 50% 100%, rgba(6,7,14,.92) 0%, rgba(6,7,14,.55) 45%, rgba(6,7,14,0) 75%),
                 linear-gradient(180deg, rgba(6,7,14,.7) 0%, rgba(6,7,14,.15) 26%, rgba(6,7,14,0) 40%) !important; }
@@ -291,6 +291,7 @@
       } else {
         game._acctCreate = false;
         game._acctStarted = false;
+        window.CR_TITLE_DISMISSED = false;
         document.body.classList.remove('cr-create', 'hs-open', 'cr-acct-on');
         modal.classList.remove('active');
         if (game.showTitleScreen) game.showTitleScreen();
@@ -331,9 +332,22 @@
   if (document.getElementById('hero-modal')) build(); else document.addEventListener('DOMContentLoaded', build);
 
   const GP = ChronoRiftCoOpGame.prototype;
-  const orig = { selectClassCard: GP.selectClassCard, openModal: GP.openModal, enterWorld: GP.enterWorld, renderFrame: GP.renderFrame };
+  const orig = { selectClassCard: GP.selectClassCard, openModal: GP.openModal, closeModals: GP.closeModals, enterWorld: GP.enterWorld, renderFrame: GP.renderFrame };
   const _c = new THREE.Vector3(), _l = new THREE.Vector3();
   Object.assign(GP, {
+    _syncHsOpen() {
+      const hm = (this.ui && this.ui.heroModal) || document.getElementById('hero-modal');
+      const open = !!(hm && hm.classList.contains('active') && hm.classList.contains('hs')
+        && !document.body.classList.contains('cr-title-on')
+        && !document.body.classList.contains('cr-acct-on'));
+      if (open !== !!this._hsOpen) {
+        this._hsOpen = open;
+        document.body.classList.toggle('hs-open', open);
+        this._hsScene = null;
+        if (open) { this.replayHeroCardFlyIn(); this.syncHeroSelectLabel(); }
+      }
+      return open;
+    },
     selectClassCard(classId, silent) {
       const r = orig.selectClassCard.apply(this, arguments);
       if (BY_ID[classId]) {
@@ -344,12 +358,18 @@
     },
     openModal(id) {
       const r = orig.openModal.apply(this, arguments);
-      if (id === 'hero-modal') this.syncHeroSelectLabel();
+      if (id === 'hero-modal') { this.syncHeroSelectLabel(); this._syncHsOpen(); }
+      return r;
+    },
+    closeModals() {
+      const r = orig.closeModals ? orig.closeModals.apply(this, arguments) : undefined;
+      this._syncHsOpen();
       return r;
     },
     enterWorld() {
       const r = orig.enterWorld ? orig.enterWorld.apply(this, arguments) : undefined;
       this.syncHeroSelectLabel();
+      this._syncHsOpen();
       return r;
     },
     // South-looking-North vista matching the title camera so the Northern sky rift never jumps

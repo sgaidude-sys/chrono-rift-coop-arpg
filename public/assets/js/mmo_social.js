@@ -678,8 +678,8 @@
       this._titleKey = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
       window.addEventListener('keydown', this._titleKey, true);
       t.addEventListener('mousemove', (e) => { this._title.mx = e.clientX / window.innerWidth - 0.5; this._title.my = e.clientY / window.innerHeight - 0.5; });
-      // compile every shader while the player is looking at the title
-      setTimeout(() => this.prewarmShaders(), 400);
+      const isTouch = document.body.classList.contains('touch-ui') || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+      if (!isTouch) setTimeout(() => this.prewarmShaders(), 2200);
     },
 
     dismissTitleScreen() {
@@ -693,6 +693,9 @@
       if (hm) { hm.classList.add('cr-reveal'); setTimeout(() => hm.classList.remove('cr-reveal'), 400); }
       this._title = null;
       setTimeout(() => t.remove(), 650);
+      if (this.releaseDeferredLoads) setTimeout(() => this.releaseDeferredLoads(false), 180);
+      const isTouch = document.body.classList.contains('touch-ui') || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+      if (isTouch && !this._prewarmed) setTimeout(() => this.prewarmShaders && this.prewarmShaders(), 450);
       if (this.audio && this.audio.playSample) this.audio.playSample('ui_open', 1.0, 0.35);
     },
 
@@ -700,31 +703,51 @@
       const r = this.renderer;
       if (!r || this._prewarmed) return;
       this._prewarmed = true;
+      const isTouch = document.body.classList.contains('touch-ui') || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+      const isWeakMob = isTouch && ((navigator.deviceMemory && navigator.deviceMemory <= 4) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4));
+      if (isWeakMob) return;
       const t0 = performance.now(), before = r.info.programs ? r.info.programs.length : 0;
-      const far = new THREE.Vector3(this.player.pos.x, -400, this.player.pos.z);     // under the world: compiled, never seen
+      const far = new THREE.Vector3(this.player.pos.x, -400, this.player.pos.z);
       const farOff = new THREE.Vector3(this.player.pos.x + 1800, -400, this.player.pos.z + 1800);
-      try {
-        if (this.spawnHitSparks) this.spawnHitSparks(far, new THREE.Vector3(0, 1, 0), 0xffd56b, 4);
-        if (this.spawnShockwaveRing) this.spawnShockwaveRing(farOff, 2, 0xffd56b, 0.2);
-        if (this.spawnSlashArc) { this.spawnSlashArc(far, 0, 3, 0xffd56b, 0, false); this.spawnSlashArc(far, 0, 3, 0xffd56b, 2, true); }
-        if (this.spawnVFXFlipbook) ['impact', 'bighit', 'smallhit', 'eldenring', 'vortex', 'charged', 'explosion', 'anima'].forEach(k => { try { this.spawnVFXFlipbook(k, far, 1, 0.1, 0xffffff, false, { depthTest: false }); this.spawnVFXFlipbook(k, farOff, 1, 0.1, 0xffffff, true); } catch (e) { /* missing atlas */ } });
-        if (this.vfxFlash) { this.vfxFlash(far, 1, 0xffffff, 0xffffff, 0.05); this.vfxSparks(far, 2, {}); this.vfxRune(farOff, 1, 0xffffff, 0xffffff, 0.05); this.vfxShock(farOff, 1, 1, 0xffffff, 0xffffff, { dur: 0.05 }); this.vfxArc(far, 0, 1, 0xffffff, 0xffffff, { dur: 0.05 }); this.vfxPillar(farOff, 1, 0.3, 0xffffff, 0xffffff, 0); }
-        if (this.vfxGroundRing) this.vfxGroundRing(farOff, 0.4, 2.0, 0xffffff, 0xffffff, 0.05);
-        if (this.spawnLightningArc) this.spawnLightningArc(farOff, farOff.clone().add(new THREE.Vector3(2, 0, 0)), 0x38e8ff, { dur: 0.05 });
-        if (this.spawnBossTelegraph) this.spawnBossTelegraph('circle', { x: farOff.x, z: farOff.z, radius: 2 }, 0.05, 0xff3b5c, null);
-        if (this.spawnBossMeteor) this.spawnBossMeteor(farOff, 2, 0.06, { main: 0xff5a1a, accent: 0xffd56b, core: 0xffffff });
-        if (this.foeFirePatch) this.foeFirePatch({ dmg: 0, level: 1 }, farOff.x, farOff.z, 2, 0.06);
-        if (this.spawnShockPillars) this.spawnShockPillars(farOff, 2, 1.5, 0xf3c86b, 0xff9922);
-        const orb = orig.spawnItemDrop ? this.spawnItemDrop(farOff, { rarity: 'epic', name: 'x', ilvl: 1 }, 0, null) : null;
-        if (this.spawnProjectile) this.spawnProjectile(far.clone(), new THREE.Vector3(0, 0, 1), 1, 0, 0xffffff, true, true, { life: 0.05 });
-        const guardPrevVis = this._guardShield ? this._guardShield.visible : false;
-        if (this._guardShield) this._guardShield.visible = true;
-        r.compile(this.scene, this.camera);
-        if (this._guardShield) this._guardShield.visible = guardPrevVis;
-        if (orb) { const i = this._soc.orbs.indexOf(orb); if (i >= 0) this._soc.orbs.splice(i, 1); this.disposeLootOrb(orb); }
-      } catch (e) { console.warn('[Social] prewarm', e); }
-      const after = r.info.programs ? r.info.programs.length : 0;
-      this._prewarmInfo = { ms: Math.round(performance.now() - t0), programsBefore: before, programsAfter: after };
+      const steps = [
+        () => {
+          if (this.spawnHitSparks) this.spawnHitSparks(far, new THREE.Vector3(0, 1, 0), 0xffd56b, 4);
+          if (this.spawnShockwaveRing) this.spawnShockwaveRing(farOff, 2, 0xffd56b, 0.2);
+          if (this.spawnSlashArc) { this.spawnSlashArc(far, 0, 3, 0xffd56b, 0, false); this.spawnSlashArc(far, 0, 3, 0xffd56b, 2, true); }
+        },
+        () => {
+          if (this.spawnVFXFlipbook) ['impact', 'bighit', 'smallhit', 'eldenring'].forEach(k => { try { this.spawnVFXFlipbook(k, far, 1, 0.1, 0xffffff, false, { depthTest: false }); } catch (e) {} });
+        },
+        () => {
+          if (this.spawnVFXFlipbook) ['vortex', 'charged', 'explosion', 'anima'].forEach(k => { try { this.spawnVFXFlipbook(k, farOff, 1, 0.1, 0xffffff, true); } catch (e) {} });
+        },
+        () => {
+          if (this.vfxFlash) { this.vfxFlash(far, 1, 0xffffff, 0xffffff, 0.05); this.vfxSparks(far, 2, {}); this.vfxRune(farOff, 1, 0xffffff, 0xffffff, 0.05); }
+          if (this.vfxShock) { this.vfxShock(farOff, 1, 1, 0xffffff, 0xffffff, { dur: 0.05 }); this.vfxArc(far, 0, 1, 0xffffff, 0xffffff, { dur: 0.05 }); this.vfxPillar(farOff, 1, 0.3, 0xffffff, 0xffffff, 0); }
+          if (this.vfxGroundRing) this.vfxGroundRing(farOff, 0.4, 2.0, 0xffffff, 0xffffff, 0.05);
+        },
+        () => {
+          if (this.spawnLightningArc) this.spawnLightningArc(farOff, farOff.clone().add(new THREE.Vector3(2, 0, 0)), 0x38e8ff, { dur: 0.05 });
+          if (this.spawnBossTelegraph) this.spawnBossTelegraph('circle', { x: farOff.x, z: farOff.z, radius: 2 }, 0.05, 0xff3b5c, null);
+          if (this.spawnBossMeteor) this.spawnBossMeteor(farOff, 2, 0.06, { main: 0xff5a1a, accent: 0xffd56b, core: 0xffffff });
+          if (this.foeFirePatch) this.foeFirePatch({ dmg: 0, level: 1 }, farOff.x, farOff.z, 2, 0.06);
+          if (this.spawnShockPillars) this.spawnShockPillars(farOff, 2, 1.5, 0xf3c86b, 0xff9922);
+          if (this.spawnProjectile) this.spawnProjectile(far.clone(), new THREE.Vector3(0, 0, 1), 1, 0, 0xffffff, true, true, { life: 0.05 });
+          const orb = orig.spawnItemDrop ? this.spawnItemDrop(farOff, { rarity: 'epic', name: 'x', ilvl: 1 }, 0, null) : null;
+          if (orb) { const i = this._soc.orbs.indexOf(orb); if (i >= 0) this._soc.orbs.splice(i, 1); this.disposeLootOrb(orb); }
+        },
+        () => {
+          const after = r.info.programs ? r.info.programs.length : 0;
+          this._prewarmInfo = { ms: Math.round(performance.now() - t0), programsBefore: before, programsAfter: after, sliced: true };
+        }
+      ];
+      let idx = 0;
+      const runNext = () => {
+        if (idx >= steps.length) return;
+        try { steps[idx++](); } catch (e) { /* compile on demand */ }
+        if (idx < steps.length) setTimeout(runNext, isTouch ? 65 : 40);
+      };
+      setTimeout(runNext, 40);
     },
 
     renderFrame() {

@@ -1224,7 +1224,8 @@
   <style id="cr-boot-css">
     /* boot splash: nothing else shows until the title / login screen takes over */
     body:not(.cr-booted):not(.cr-title-on) > :not(#cr-boot):not(script):not(style):not(link) { visibility: hidden !important; }
-    #cr-boot { position: fixed; inset: 0; z-index: 2147483000; display: grid; place-items: center; background: radial-gradient(ellipse at 50% 42%, #1a1f2e 0%, #07090f 70%);
+    #cr-boot { position: fixed; inset: 0; z-index: 2147483000; display: grid; place-items: center;
+      background: linear-gradient(180deg, rgba(6,8,15,0.58) 0%, rgba(6,8,15,0.72) 100%), url('assets/vfx/bg_title_ashenvale.webp?v=1') center 42% / cover no-repeat, #070a13;
       transition: opacity .6s ease, visibility 0s linear .6s; font-family: 'Cinzel', Georgia, serif; color: #F5F2EB; }
     body.cr-booted #cr-boot, body.cr-title-on #cr-boot { opacity: 0; visibility: hidden; pointer-events: none; }
     #cr-boot .w { text-align: center; }
@@ -9206,6 +9207,10 @@
           if (this.renderFrame) this.renderFrame(); else this.renderer.render(this.scene, this.camera);
           return;
         }
+        // Static front-end covers Title / Account / Hero Select: skip 3D scene draw calls & shader compilation until entering the world
+        if (this.feFrontOn && this.feFrontOn()) {
+          return;
+        }
 
         const elapsed = this.clock.getElapsedTime();
         this.groundUniforms.uTime.value = elapsed;
@@ -11128,39 +11133,53 @@
       }
     }
 
+    window.CR_START_ENGINE = function () {
+      if (window._crEngineP) return window._crEngineP;
+      window._crEngineP = (async () => {
+        if (window.CR_GROUND_P) {
+          try {
+            let gb = await Promise.race([window.CR_GROUND_P, new Promise(r => setTimeout(() => r(null), 20000))]);
+            if (gb && gb.parts) {                              // bands from the workers: merge (only if they cover the whole map)
+              const rows = gb.parts.reduce((n, p) => n + (p.j1 - p.j0), 0);
+              gb = rows === gb.parts[0].N ? window.ChronoWorld.mergeGround(gb.parts) : null;
+              if (gb && window.CR_GROUND_SAVE) setTimeout(() => window.CR_GROUND_SAVE(gb), 4000);   // cache after start-up settles
+            }
+            window.CR_GROUND_BAKE = gb;
+          } catch (e) { /* bake inline */ }
+        }
+        window.crMark && crMark('build_start');
+        window.game = new ChronoRiftCoOpGame();
+        window.crMark && crMark('build_end');
+        return window.game;
+      })();
+      return window._crEngineP;
+    };
     window.addEventListener('DOMContentLoaded', async () => {
       window.crMark && crMark('dom_ready');
       if (window.CR_BOOT) { try { await window.CR_BOOT; } catch (e) { /* play without the portal SDK */ } }
       if (window.CR_PRESTART) { try { window.CR_PRESTART(); } catch (e) { /* normal start */ } }
-      if (window.CR_GROUND_P) {
-        try {
-          let gb = await Promise.race([window.CR_GROUND_P, new Promise(r => setTimeout(() => r(null), 20000))]);
-          if (gb && gb.parts) {                              // bands from the workers: merge (only if they cover the whole map)
-            const rows = gb.parts.reduce((n, p) => n + (p.j1 - p.j0), 0);
-            gb = rows === gb.parts[0].N ? window.ChronoWorld.mergeGround(gb.parts) : null;
-            if (gb && window.CR_GROUND_SAVE) setTimeout(() => window.CR_GROUND_SAVE(gb), 4000);   // cache after start-up settles
-          }
-          window.CR_GROUND_BAKE = gb;
-        } catch (e) { /* bake inline */ }
+      let hasSession = false;
+      try { hasSession = !!(sessionStorage.getItem('cr_char') || sessionStorage.getItem('cr_goto') === 'charselect'); } catch (e) {}
+      if (!hasSession && window.CR_SHOW_EARLY_TITLE) {
+        window.CR_SHOW_EARLY_TITLE(() => window.CR_START_ENGINE());
+        return;
       }
-      window.crMark && crMark('build_start');
-      window.game = new ChronoRiftCoOpGame();
-      window.crMark && crMark('build_end');
+      await window.CR_START_ENGINE();
     });
   </script>
   <script src="assets/js/mmo_icons.js?v=2"></script>
-  <script src="assets/js/mmo_data.js?v=20"></script>
+  <script src="assets/js/mmo_data.js?v=21"></script>
   <script src="assets/js/world_core.js?v=23"></script>
   <script src="assets/js/mmo_world.js?v=45"></script>
-  <script src="assets/js/mmo_rpg.js?v=19"></script>
+  <script src="assets/js/mmo_rpg.js?v=20"></script>
   <script src="assets/js/mmo_audio.js?v=14"></script>
   <script src="assets/js/mmo_vfx.js?v=17"></script>
   <script src="assets/js/mmo_mobile.js?v=21"></script>
-  <script src="assets/js/mmo_sky.js?v=25"></script>
+  <script src="assets/js/mmo_sky.js?v=26"></script>
   <script src="assets/js/mmo_terrain.js?v=19"></script>
-  <script src="assets/js/mmo_foliage.js?v=31"></script>
-  <script src="assets/js/mmo_rocks.js?v=4"></script>
-  <script src="assets/js/mmo_props.js?v=5"></script>
+  <script src="assets/js/mmo_foliage.js?v=32"></script>
+  <script src="assets/js/mmo_rocks.js?v=5"></script>
+  <script src="assets/js/mmo_props.js?v=6"></script>
   <script src="assets/js/mmo_water.js?v=4"></script>
   <script src="assets/js/mmo_music.js?v=1"></script>
   <script src="assets/js/mmo_combatfx.js?v=7"></script>
@@ -11174,11 +11193,11 @@
   <script src="assets/js/mmo_talents.js?v=7"></script>
   <script src="assets/js/mmo_ui.js?v=14"></script>
   <script src="assets/js/mmo_tutorial.js?v=5"></script>
-  <script src="assets/js/mmo_social.js?v=6"></script>
+  <script src="assets/js/mmo_social.js?v=7"></script>
   <script src="assets/js/mmo_epic.js?v=4"></script>
   <script src="assets/js/mmo_travel.js?v=9"></script>
   <script src="assets/js/mmo_party.js?v=5"></script>
-  <script src="assets/js/mmo_envmodels.js?v=10"></script>
+  <script src="assets/js/mmo_envmodels.js?v=11"></script>
   <script src="assets/js/mmo_bossmodels.js?v=3"></script>
   <script src="assets/js/mmo_sfx.js?v=4"></script>
   <script src="assets/js/mmo_roles.js?v=2"></script>
@@ -11203,12 +11222,12 @@
   <script src="assets/js/mmo_flair.js?v=13"></script>
   <script src="assets/js/mmo_gacha.js?v=11"></script>
   <script src="assets/js/mmo_inkcine.js?v=9"></script>
-  <script src="assets/js/mmo_account.js?v=13"></script>
-  <script src="assets/js/mmo_heroselect.js?v=14"></script>
-  <script src="assets/js/mmo_frontend.js?v=5"></script>
+  <script src="assets/js/mmo_account.js?v=14"></script>
+  <script src="assets/js/mmo_heroselect.js?v=15"></script>
+  <script src="assets/js/mmo_frontend.js?v=7"></script>
   <script src="assets/js/mmo_offline.js?v=2"></script>
   <script src="assets/js/mmo_daily.js?v=5"></script>
-  <script src="assets/js/mmo_prologue.js?v=31"></script>
+  <script src="assets/js/mmo_prologue.js?v=32"></script>
   <script src="assets/js/mmo_friends.js?v=14"></script>
   <script src="assets/js/mmo_engage.js?v=9"></script>
   <script src="assets/js/mmo_sets.js?v=11"></script>
@@ -11220,7 +11239,7 @@
   <script src="assets/js/mmo_giants.js?v=17"></script>
   <script src="assets/js/mmo_mobfx.js?v=4"></script>
   <script src="assets/js/mmo_bossopen.js?v=17"></script>
-  <script src="assets/js/mmo_storylive.js?v=5"></script>
+  <script src="assets/js/mmo_storylive.js?v=6"></script>
   <script src="assets/js/mmo_return.js?v=2"></script>
   <script src="assets/js/mmo_track.js?v=12"></script>
   <script src="assets/js/mmo_crazy.js?v=7"></script>

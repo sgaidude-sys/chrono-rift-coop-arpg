@@ -135,6 +135,13 @@
   // ---------------------------------------------------------------------------------------------
   const GOLD_FRAME = window.CR_FRAME_SVG ? window.CR_FRAME_SVG('#d9b56a') : 'none';
   const CSS = `
+  #fe-bg { position: fixed; inset: 0; z-index: 35; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .48s ease, visibility .48s ease; overflow: hidden; background: #070a13; }
+  body.cr-title-on #fe-bg, body.cr-acct-on #fe-bg, body.hs-open:not(.cr-lyra-call) #fe-bg { opacity: 1; visibility: visible; }
+  body.cr-ingame:not(.cr-acct-on):not(.hs-open) #fe-bg { opacity: 0; visibility: hidden; }
+  #fe-bg::before { content: ''; position: absolute; inset: -3%; background: url('assets/vfx/bg_title_ashenvale.webp?v=1') center 42% / cover no-repeat; animation: feDrift 26s ease-in-out infinite alternate; will-change: transform; }
+  #fe-bg::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(6,7,14,.74) 0%, rgba(6,7,14,.32) 38%, rgba(6,7,14,0) 62%), linear-gradient(0deg, rgba(6,7,14,.72) 0%, rgba(6,7,14,0) 32%); }
+  @keyframes feDrift { 0% { transform: scale(1.0) translate3d(0, 0, 0); } 100% { transform: scale(1.055) translate3d(-1.2%, -0.8%, 0); } }
+  @media (prefers-reduced-motion: reduce) { #fe-bg::before { animation: none; } }
   #fe-top { position: fixed; left: 0; right: 0; top: 0; z-index: 82; display: none; align-items: center; justify-content: space-between; gap: 16px;
     padding: calc(18px + env(safe-area-inset-top)) clamp(18px, 4.5vw, 72px) 0; pointer-events: none; color: #F5F2EB; font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; }
   body.cr-title-on #fe-top, body.hs-open:not(.cr-lyra-call) #fe-top, body.cr-acct-on #fe-top { display: flex; }
@@ -320,61 +327,122 @@
   const orig = { showTitleScreen: GP.showTitleScreen, dismissTitleScreen: GP.dismissTitleScreen, renderFrame: GP.renderFrame, applyDayNight: GP.applyDayNight, updateMMOWorld: GP.updateMMOWorld, enterWorld: GP.enterWorld };
   const _f = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3();
 
-  Object.assign(GP, {
-    feInit() {
-      if (this._fe) return this._fe;
+  function ensureFeDom(gFn) {
+    if (window._crFeDom) return window._crFeDom;
+    if (!document.getElementById('fe-css')) {
       const st = document.createElement('style'); st.id = 'fe-css'; st.textContent = CSS; document.head.appendChild(st);
-      const top = document.createElement('div'); top.id = 'fe-top';
+    }
+    let bg = document.getElementById('fe-bg');
+    if (!bg) { bg = document.createElement('div'); bg.id = 'fe-bg'; document.body.appendChild(bg); }
+    let top = document.getElementById('fe-top');
+    if (!top) {
+      top = document.createElement('div'); top.id = 'fe-top';
       top.innerHTML = `<div class="fe-brand"><span class="fe-dia"><span>✦</span></span>ASHENVALE</div>
         <nav><button type="button" data-p="realm">The Realm</button><button type="button" data-p="classes">Classes</button><button type="button" data-p="bestiary">Bestiary</button>
         <button type="button" id="fe-nav-chron" data-p="chron">Chronicles</button><button type="button" data-p="sound">✦ Sound</button></nav>`;
       document.body.appendChild(top);
-      const panel = document.createElement('div'); panel.id = 'fe-panel'; document.body.appendChild(panel);
-      const flash = document.createElement('div'); flash.id = 'fe-flash'; document.body.appendChild(flash);
-      const F = this._fe = { top, panel, flash, flashV: 0, rift: null, open: '' };
-      const syncSound = () => { const b = top.querySelector('[data-p="sound"]'); if (b) b.textContent = (this.audio && this.audio.muted) ? '✦ Sound off' : '✦ Sound'; };
-      top.addEventListener('click', (e) => {
-        const b = e.target.closest('[data-p]'); if (!b) return;
-        e.stopPropagation();
-        const k = b.dataset.p;
-        if (this.audio && this.audio.init) this.audio.init();
-        if (k === 'sound') { if (this.audio && this.audio.setMuted) this.audio.setMuted(!this.audio.muted); syncSound(); return; }
-        if (F.open === k) { this.feClosePanel(); return; }
-        F.open = k; panel.innerHTML = `<button type="button" class="x" aria-label="Close">✕</button>` + panelHtml(this, k);
-        panel.classList.add('on');
-        top.querySelectorAll('nav button').forEach((x) => x.classList.toggle('on', x === b));
-        if (this.audio && this.audio.playSample) this.audio.playSample('ui_open', 1.05, 0.25);
-      });
-      panel.addEventListener('click', (e) => { if (e.target.closest('.x')) this.feClosePanel(); e.stopPropagation(); });
-      document.addEventListener('pointerdown', (e) => { if (F.open && !panel.contains(e.target) && !top.contains(e.target)) this.feClosePanel(); }, true);
-      setTimeout(syncSound, 500);
+    }
+    let panel = document.getElementById('fe-panel');
+    if (!panel) { panel = document.createElement('div'); panel.id = 'fe-panel'; document.body.appendChild(panel); }
+    let flash = document.getElementById('fe-flash');
+    if (!flash) { flash = document.createElement('div'); flash.id = 'fe-flash'; document.body.appendChild(flash); }
+    const F = window._crFeDom = { bg, top, panel, flash, flashV: 0, rift: null, open: '' };
+    const closePanel = () => { F.open = ''; panel.classList.remove('on'); top.querySelectorAll('nav button').forEach((x) => x.classList.remove('on')); };
+    const syncSound = () => { const g = gFn(); const b = top.querySelector('[data-p="sound"]'); if (b) b.textContent = (g && g.audio && g.audio.muted) ? '✦ Sound off' : '✦ Sound'; };
+    top.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-p]'); if (!b) return;
+      e.stopPropagation();
+      const k = b.dataset.p, g = gFn();
+      if (g && g.audio && g.audio.init) g.audio.init();
+      if (k === 'sound') { if (g && g.audio && g.audio.setMuted) g.audio.setMuted(!g.audio.muted); syncSound(); return; }
+      if (F.open === k) { closePanel(); return; }
+      F.open = k; panel.innerHTML = `<button type="button" class="x" aria-label="Close">✕</button>` + panelHtml(g, k);
+      panel.classList.add('on');
+      top.querySelectorAll('nav button').forEach((x) => x.classList.toggle('on', x === b));
+      if (g && g.audio && g.audio.playSample) g.audio.playSample('ui_open', 1.05, 0.25);
+    });
+    panel.addEventListener('click', (e) => { if (e.target.closest('.x')) closePanel(); e.stopPropagation(); });
+    document.addEventListener('pointerdown', (e) => { if (F.open && !panel.contains(e.target) && !top.contains(e.target)) closePanel(); }, true);
+    F.closePanel = closePanel;
+    F.syncSound = syncSound;
+    return F;
+  }
+
+  function buildTitleEl() {
+    const t = document.createElement('div');
+    t.id = 'cr-title'; t.className = 'fe';
+    t.innerHTML = `
+      <div class="fe-left">
+        <div class="fe-kick"><i></i>A Signal from Beyond the Breach<i></i></div>
+        <div class="fe-name" aria-label="Chrono-Rift"><span class="fe-w" data-t="Chrono">Chrono</span><span class="fe-dash" aria-hidden="true">-</span><span class="fe-w" data-t="Rift">Rift</span></div>
+        <div class="fe-orn"><i></i><b></b><i></i></div>
+        <div class="fe-tag">Ashenvale · The Rift Remembers</div>
+        <p class="fe-blurb">A voice beyond the breach calls Lyra by a name she has never heard. <em>The signal is growing stronger.</em> Follow it into Ashenvale.</p>
+        <div class="fe-cta"><button type="button" class="hs-btn fe-go">Follow the signal <span class="chev">›</span></button><span class="fe-enter">[ ENTER ]</span></div>
+      </div>
+      <div class="fe-foot">One world out of time · <b>What answers?</b></div>
+      <div class="fe-vert">Ashenvale Bastion · Signal Unknown</div>`;
+    return t;
+  }
+
+  // Instant static Title Screen shown before WebGL / 3D town boot (zero menu lag on mobile & CrazyGames)
+  window.CR_SHOW_EARLY_TITLE = function (onEnter) {
+    if (document.getElementById('cr-title') || window.game) return;
+    const F = ensureFeDom(() => window.game);
+    const t = buildTitleEl();
+    document.body.appendChild(t);
+    document.body.classList.add('cr-title-on', 'cr-booted');
+    let entering = false;
+    const go = async () => {
+      if (entering) return;
+      entering = true;
+      F.closePanel();
+      window.removeEventListener('keydown', onKey, true);
+      window.CR_TITLE_DISMISSED = true;
+      const btn = t.querySelector('.fe-go');
+      if (btn) { btn.disabled = true; btn.innerHTML = 'Awakening Ashenvale…'; }
+      try { if (onEnter) await onEnter(); } catch (e) { console.warn('[EarlyTitle]', e); }
+      document.body.classList.remove('cr-title-on');
+      t.classList.add('out');
+      setTimeout(() => t.remove(), 450);
+    };
+    const onKey = (e) => {
+      if (!document.body.classList.contains('cr-title-on')) return;
+      if ((e.key === 'Enter' || e.key === ' ') && !(e.target && /INPUT|TEXTAREA/.test(e.target.tagName))) {
+        e.preventDefault(); go();
+      }
+    };
+    t.querySelector('.fe-go').addEventListener('click', (e) => { e.stopPropagation(); go(); });
+    window.addEventListener('keydown', onKey, true);
+    Embers.start();
+  };
+
+  Object.assign(GP, {
+    feInit() {
+      if (this._fe) return this._fe;
+      const F = ensureFeDom(() => this || window.game);
+      this._fe = F;
+      setTimeout(F.syncSound, 500);
       if (this.chronDot) setTimeout(() => { try { this.chronDot(); } catch (e) { /* no state */ } }, 600);
       return F;
     },
     feClosePanel() {
-      const F = this._fe; if (!F) return;
-      F.open = ''; F.panel.classList.remove('on');
-      F.top.querySelectorAll('nav button').forEach((x) => x.classList.remove('on'));
+      const F = this._fe || window._crFeDom;
+      if (F && F.closePanel) F.closePanel();
     },
 
     // ---- the title: static, immediate; "Follow the signal" or Enter goes on ------------------------
     showTitleScreen() {
       if (window.CR_ACCOUNT && (CR_ACCOUNT.playing || CR_ACCOUNT.gotoChars)) return;
+      if (window.CR_TITLE_DISMISSED) {
+        const old = document.getElementById('cr-title');
+        if (old) old.remove();
+        document.body.classList.remove('cr-title-on');
+        return;
+      }
       if (document.getElementById('cr-title')) return;
       this.feInit();
-      const t = document.createElement('div');
-      t.id = 'cr-title'; t.className = 'fe';
-      t.innerHTML = `
-        <div class="fe-left">
-          <div class="fe-kick"><i></i>A Signal from Beyond the Breach<i></i></div>
-          <div class="fe-name" aria-label="Chrono-Rift"><span class="fe-w" data-t="Chrono">Chrono</span><span class="fe-dash" aria-hidden="true">-</span><span class="fe-w" data-t="Rift">Rift</span></div>
-          <div class="fe-orn"><i></i><b></b><i></i></div>
-          <div class="fe-tag">Ashenvale · The Rift Remembers</div>
-          <p class="fe-blurb">A voice beyond the breach calls Lyra by a name she has never heard. <em>The signal is growing stronger.</em> Follow it into Ashenvale.</p>
-          <div class="fe-cta"><button type="button" class="hs-btn fe-go">Follow the signal <span class="chev">›</span></button><span class="fe-enter">[ ENTER ]</span></div>
-        </div>
-        <div class="fe-foot">One world out of time · <b>What answers?</b></div>
-        <div class="fe-vert">Ashenvale Bastion · Signal Unknown</div>`;
+      const t = buildTitleEl();
       document.body.appendChild(t);
       document.body.classList.add('cr-title-on', 'cr-booted');
       this._title = { t: 0, mx: 0, my: 0, cx: this.player.pos.x, cz: this.player.pos.z };
@@ -383,12 +451,12 @@
       this._titleKey = (e) => { if ((e.key === 'Enter' || e.key === ' ') && !(e.target && /INPUT|TEXTAREA/.test(e.target.tagName))) { e.preventDefault(); go(); } };
       window.addEventListener('keydown', this._titleKey, true);
       t.addEventListener('mousemove', (e) => { if (!this._title) return; this._title.mx = e.clientX / window.innerWidth - 0.5; this._title.my = e.clientY / window.innerHeight - 0.5; });
-      setTimeout(() => this.prewarmShaders && this.prewarmShaders(), 400);
-      this.feEnsureRift();
       Embers.start();
     },
     dismissTitleScreen() {
       const r = orig.dismissTitleScreen ? orig.dismissTitleScreen.apply(this, arguments) : undefined;
+      if (this.releaseDeferredLoads) setTimeout(() => this.releaseDeferredLoads(false), 180);
+      if (isTouch() && !this._prewarmed) setTimeout(() => this.prewarmShaders && this.prewarmShaders(), 450);
       setTimeout(() => Embers.start(), 50);                        // keeps drifting on the hero / account screens
       return r;
     },
@@ -421,7 +489,10 @@
     },
     feFrontOn() {
       const b = document.body.classList;
-      return !this.isInWorld && (b.contains('cr-title-on') || b.contains('hs-open') || b.contains('cr-acct-on'));
+      if (this.isInWorld || b.contains('cr-lyra-call')) return false;
+      const hm = document.getElementById('hero-modal');
+      const hs = !!(hm && hm.classList.contains('active') && hm.classList.contains('hs'));
+      return b.contains('cr-title-on') || b.contains('hs-open') || b.contains('cr-acct-on') || hs;
     },
 
     renderFrame() {

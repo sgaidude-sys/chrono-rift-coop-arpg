@@ -197,6 +197,13 @@
     // ---- title screen hand-off ---------------------------------------------------
     showTitleScreen() {
       if (PLAY || GOTO_CHARS) return;
+      if (window.CR_TITLE_DISMISSED) {
+        const old = document.getElementById('cr-title');
+        if (old) old.remove();
+        document.body.classList.remove('cr-title-on');
+        if (!this.isInWorld && this._acct && !this._acctStarted) this.acctStart();
+        return;
+      }
       const r = orig.showTitleScreen.apply(this, arguments);
       document.body.classList.add('cr-booted');
       return r;
@@ -491,7 +498,7 @@
     acctOpenCreate() {
       const A = this._acct;
       this._acctCreate = true;
-      document.body.classList.add('cr-create');
+      document.body.classList.add('cr-create', 'hs-open');
       document.body.classList.remove('cr-acct-on');
       const ni = document.getElementById('hero-name-input');
       const isCoarse = document.body.classList.contains('touch-ui') || (window.matchMedia && matchMedia('(pointer: coarse)').matches);
@@ -505,8 +512,9 @@
 
     acctCloseCreate() {
       this._acctCreate = false;
-      document.body.classList.remove('cr-create');
+      document.body.classList.remove('cr-create', 'hs-open');
       document.body.classList.add('cr-acct-on');
+      const hm = document.getElementById('hero-modal'); if (hm) hm.classList.remove('active');
       const go = document.querySelector('#hero-modal .hs-go'); if (go) go.textContent = 'ENTER ASHENVALE';
       this.acctShowChars();
     },

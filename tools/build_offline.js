@@ -218,6 +218,7 @@ async function cached(url, name, binary) {
   }
   fs.mkdirSync(OUT, { recursive: true });
   fs.cpSync(SRC, OUT, { recursive: true });
+  fs.rmSync(path.join(OUT, 'mockups'), { recursive: true, force: true });
   const V = path.join(OUT, 'vendor');
   fs.mkdirSync(path.join(V, 'fonts'), { recursive: true });
 
