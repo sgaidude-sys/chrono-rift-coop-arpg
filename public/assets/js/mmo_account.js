@@ -549,11 +549,12 @@
       this.heroSaveToken = tok;
       this._lockedClass = c.cls;
       this._mmoClass = null;
-      this.mmoState = null;
+      this.mmoState = this.freshMMOState ? this.freshMMOState() : null;
       this._talentStore = null;
       this.storyState = { seen: new Set(), activeChapter: 'ch1', completed: new Set() };
-      orig.selectClassCard.call(this, c.cls, true);
       if (this.loadMMOState) this.loadMMOState(c.cls);
+      orig.selectClassCard.call(this, c.cls, true);
+      if (this.applyEquipmentVisuals) this.applyEquipmentVisuals();
       if (this.loadTalentStore) this.loadTalentStore();
       if (this.bindClassTalents) this.bindClassTalents();
       this.player.name = c.name;

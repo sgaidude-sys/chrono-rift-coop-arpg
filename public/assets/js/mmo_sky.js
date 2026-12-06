@@ -55,6 +55,8 @@
     uniform float uRiftSeed;
     uniform float uRiftMode;
     uniform float uRiftFront;
+    uniform sampler2D uRiftTex;
+    uniform float uRiftHasTex;
     varying vec3 vDir;
 
     float hash12(vec2 p) {
@@ -137,8 +139,84 @@
       sky += vec3(0.55, 0.68, 1.0) * pow(md, 40.0) * 0.22 * moonVis;
       sky += vec3(0.92, 0.95, 1.0) * smoothstep(0.99905, 0.99935, md) * 2.4 * moonVis;
 
-      // soft wispy clouds on a virtual cloud plane
-      float cloudCover = 0.0;
+      // =========================================================================
+      // Giant Dimensional Sky Rift (pinned to far-plane sky dome BEFORE clouds)
+      // Grows progressively larger across zones (uRiftScale) and transforms on endings (uRiftMode)
+      // =========================================================================
+      float riftProximity = 0.0;
+      float riftGoldSide = 0.0;
+      float riftVioletSide = 0.0;
+      float riftCoreMask = 0.0;
+      float rDot = dot(dir, uRiftDir);
+      if (uRiftScale > 0.05 && rDot > 0.0 && elev > -0.05) {
+        vec3 rRef = abs(uRiftDir.y) > 0.92 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+        vec3 rRight = normalize(cross(uRiftDir, rRef));
+        vec3 rUp = cross(rRight, uRiftDir);
+        vec2 rp = vec2(dot(dir, rRight), dot(dir, rUp)) / (0.28 * max(uRiftScale, 0.08));
+        float horizonMask = smoothstep(-0.02, 0.14, elev);
+        float rDist = length(rp / vec2(1.55, 0.72));
+        float stormEnv = exp(-max(rDist - 0.55, 0.0) * 1.35) * horizonMask;
+        riftProximity = stormEnv;
+        riftGoldSide = smoothstep(0.65, -0.75, rp.x);
+        riftVioletSide = smoothstep(-0.35, 0.85, rp.x);
+
+        // Darken brooding sky directly behind the dimensional breach
+        sky = mix(sky, sky * 0.42 + vec3(0.025, 0.02, 0.055), stormEnv * 0.72 * (1.0 - min(uRiftMode, 1.0) * 0.7));
+
+        vec2 ruv = vec2(rp.x / 3.8 + 0.5, rp.y / 1.9 + 0.5);
+        float rAlpha = 0.0;
+        if (uRiftHasTex > 0.5 && ruv.x > 0.01 && ruv.x < 0.99 && ruv.y > 0.01 && ruv.y < 0.99) {
+          vec2 warp = 0.0045 * vec2(
+            rFbm(rp * 2.4 + vec2(uTime * 0.14, -uTime * 0.10)) - 0.5,
+            rFbm(rp * 2.4 + vec2(-uTime * 0.11, uTime * 0.13) + 4.1) - 0.5
+          );
+          vec4 rt = texture2D(uRiftTex, clamp(ruv + warp, vec2(0.005), vec2(0.995)));
+          vec3 rCol = pow(max(rt.rgb, vec3(0.0)), vec3(2.2));
+          float lum = dot(rCol, vec3(0.299, 0.587, 0.114));
+          float pulse = 0.92 + 0.16 * rFbm(rp * 3.1 + vec2(uTime * 0.22, -uTime * 0.16));
+          float glowGain = mix(0.88, (1.42 + 0.85 * smoothstep(0.22, 0.78, lum)) * pulse, smoothstep(0.05, 0.30, lum));
+          rCol *= glowGain;
+
+          // Ending Mode 1 ("Shatter the Throne"): warm golden dawn aurora healing dark void
+          if (uRiftMode > 0.01 && uRiftMode <= 1.25) {
+            float m1 = clamp(uRiftMode, 0.0, 1.0);
+            vec3 dawnCol = mix(vec3(0.96, 0.76, 0.34), vec3(1.0, 0.96, 0.86), smoothstep(0.15, 0.75, lum));
+            rCol = mix(rCol, dawnCol * (0.9 + lum * 0.9), m1);
+          }
+          // Ending Mode 2 ("Claim the Anchor"): stabilized sovereign violet-gold crown
+          if (uRiftMode > 1.01) {
+            float m2 = clamp(uRiftMode - 1.0, 0.0, 1.0);
+            vec3 sovCol = mix(vec3(0.48, 0.26, 0.96), vec3(1.0, 0.86, 0.46), smoothstep(0.12, 0.72, lum));
+            rCol = mix(rCol, sovCol * (0.95 + lum * 0.85), m2);
+          }
+
+          rCol *= 1.0 + uRiftBolt * 0.45;
+          rAlpha = clamp(rt.a * horizonMask * (1.0 - clamp(uRiftMode, 0.0, 1.0) * 0.35 * (1.0 - smoothstep(0.08, 0.4, lum))), 0.0, 1.0);
+          sky = mix(sky, rCol, rAlpha);
+          riftCoreMask = clamp(rAlpha * smoothstep(0.14, 0.55, lum), 0.0, 1.0);
+        }
+
+        // Soft outer atmospheric gold & violet scatter halo
+        sky += (vec3(1.0, 0.64, 0.22) * riftGoldSide * 0.24 + vec3(0.55, 0.16, 0.96) * riftVioletSide * 0.28)
+             * stormEnv * (1.0 - rAlpha * 0.65) * (1.0 - min(uRiftMode, 1.0) * 0.5);
+
+        // Procedural lightning arcs crackling across the breach on strike events
+        if (uRiftBolt > 0.01 && dot(rp, rp) < 12.0) {
+          float boltLight = 0.0;
+          for (int k = 0; k < 4; k++) {
+            float fk = float(k);
+            float a0 = h1(uRiftSeed + fk * 3.17) * 6.2832;
+            vec2 st = vec2(cos(a0) * 1.15, sin(a0) * 0.32);
+            vec2 en = st + vec2(cos(a0) * (0.45 + h1(uRiftSeed + fk * 5.71) * 0.75),
+                                sin(a0) * 0.34 + (h1(uRiftSeed + fk * 2.3) - 0.5) * 0.62);
+            float bd = rBolt(rp, st, en, uRiftSeed + fk * 11.3);
+            boltLight += smoothstep(0.024, 0.0, bd) + 0.34 * exp(-bd * 24.0);
+          }
+          sky += (vec3(1.0, 0.95, 0.82) * 1.85 + vec3(0.60, 0.22, 1.0) * 0.78) * boltLight * uRiftBolt * horizonMask;
+        }
+      }
+
+      // soft wispy clouds on a virtual cloud plane (drawn AFTER the sky rift so foreground clouds drift over edges)
       if (elev > 0.0) {
         vec2 uv = dir.xz / (elev + 0.18);
         vec2 drift = vec2(uTime * 0.0045, uTime * 0.0016);
@@ -148,119 +226,15 @@
         float d = base * 0.62 + detail * 0.28 + wisps * 0.25;
         float cover = smoothstep(0.64, 0.9, d);
         cover *= smoothstep(0.02, 0.22, elev) * (1.0 - smoothstep(0.85, 1.0, elev) * 0.4);
-        cloudCover = cover;
         float thick = smoothstep(0.72, 1.0, d);
         vec3 lit = mix(vec3(1.0), uNebulaColor, 0.35) * 1.05;
         lit = mix(mix(uZenithColor, vec3(0.45, 0.5, 0.7), 0.5) * 1.6, lit, uDay * (1.0 - uRiftFront * 0.5));
         vec3 shade = mix(vec3(0.82, 0.88, 1.0), uZenithColor, 0.22) * mix(0.35, 1.0, uDay * (1.0 - uRiftFront * 0.45));
         vec3 cloud = mix(lit, shade, thick * 0.5);
         cloud += vec3(1.0, 0.78, 0.5) * pow(sd, 8.0) * (0.5 - thick * 0.3) * sunVis;
-        sky = mix(sky, cloud, cover * 0.92);
-      }
-
-      // =========================================================================
-      // Giant Dimensional Sky Rift (pinned to far-plane sky dome behind all terrain/buildings)
-      // Grows progressively larger across zones (uRiftScale) and transforms on endings (uRiftMode)
-      // =========================================================================
-      float rDot = dot(dir, uRiftDir);
-      if (uRiftScale > 0.05 && rDot > -0.15 && elev > -0.05) {
-        vec3 rRef = abs(uRiftDir.y) > 0.92 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
-        vec3 rRight = normalize(cross(uRiftDir, rRef));
-        vec3 rUp = cross(rRight, uRiftDir);
-        vec2 rp = vec2(dot(dir, rRight), dot(dir, rUp)) / (0.28 * max(uRiftScale, 0.08));
-        // Bounding early-out so distant sky pixels skip FBM work
-        if (dot(rp, rp) < 13.5) {
-          float horizonMask = smoothstep(-0.02, 0.14, elev);
-          // Asymmetric tear shape matching concept mockups: upper-left sweeping wing + center core + right violet chasm
-          float ca = 0.90, sa = -0.43;
-          vec2 q = vec2(ca * rp.x + sa * rp.y, -sa * rp.x + ca * rp.y);
-          // Slight V-wing sweep on upper arms
-          q.y -= 0.18 * abs(q.x) + 0.06 * q.x;
-          float t = uTime;
-          vec2 wq = q + 0.24 * vec2(rFbm(q * 1.4 + vec2(t * 0.07, -t * 0.05)) - 0.5,
-                                    rFbm(q * 1.6 - vec2(t * 0.06,  t * 0.08)) - 0.5);
-          // Main fissure distance (wider toward right void pocket, tapers on far left horn)
-          float span = mix(1.45, 1.65, smoothstep(0.0, 1.0, rp.x * 0.5 + 0.5));
-          vec2 e = vec2(wq.x / span, wq.y / mix(0.24, 0.58, smoothstep(-0.8, 0.9, rp.x)));
-          float r = length(e);
-          float ang = atan(e.y, e.x);
-          float jag = (rFbm(vec2(ang * 2.4, t * 0.06) + wq * 1.35) - 0.5) * 0.62
-                    + (vnoise(wq * 8.5 + t * 0.22) - 0.5) * 0.20;
-          float edge = 1.0 + jag;
-          float inside = smoothstep(edge, edge - 0.24, r);
-          float core = smoothstep(edge * 0.68, 0.0, r);
-
-          // Swirl and ridged plasma veins inside the tear
-          float sw = rFbm(wq * 2.2 + vec2(t * 0.11, -t * 0.09) + rFbm(wq * 3.1 - t * 0.12) * 1.35);
-          float ridge = pow(1.0 - abs(2.0 * rFbm(wq * 3.8 + vec2(-t * 0.15, t * 0.08)) - 1.0), 3.0);
-
-          // Dramatic storm darkening around the tear + warm gold / arcane violet cloud under-lighting
-          float stormEnv = exp(-max(r - edge * 0.7, 0.0) * 1.15) * horizonMask;
-          sky = mix(sky, sky * 0.36 + vec3(0.03, 0.02, 0.06), stormEnv * 0.76 * (1.0 - min(uRiftMode, 1.0) * 0.65));
-          // Volumetric cloud rim-lighting from the breach (gold left-center, purple chasm right)
-          float sideGold = smoothstep(0.65, -0.75, rp.x);
-          float sideViolet = smoothstep(-0.35, 0.85, rp.x);
-          vec3 haloGold = vec3(1.0, 0.66, 0.24);
-          vec3 haloViolet = vec3(0.56, 0.16, 0.98);
-          float glowBand = exp(-max(r - edge, 0.0) * 1.9) * (1.0 - inside);
-          sky += (haloGold * sideGold * 0.56 + haloViolet * sideViolet * 0.68) * (glowBand + cloudCover * stormEnv * 0.55) * horizonMask;
-
-          // Interior palette: molten gold-white heart on center-left, deep cosmic void & magenta-violet swirl on right
-          vec3 goldC = vec3(1.0, 0.64, 0.20);
-          vec3 hotWhite = vec3(1.0, 0.94, 0.80);
-          vec3 violetC = vec3(0.58, 0.20, 1.0);
-          vec3 voidC = vec3(0.04, 0.012, 0.09);
-          float energyMix = smoothstep(0.22, 0.84, sw * 0.78 + sideGold * 0.52 - sideViolet * 0.36 + core * 0.38);
-          vec3 plasma = mix(violetC * 0.85, goldC * 1.15, energyMix);
-          plasma = mix(plasma, hotWhite, clamp(core * core * (0.55 + 0.5 * sideGold) + ridge * 0.38, 0.0, 1.0));
-          // Dark cosmic void eye on the right flank of the breach (just like the mockups)
-          float voidEye = smoothstep(0.56, 0.14, length((rp - vec2(0.75, 0.20)) / vec2(0.68, 0.54))) * inside * (1.0 - core * 0.65);
-          plasma = mix(plasma, voidC, voidEye * 0.90);
-          plasma += (violetC * 0.85 + goldC * 0.65) * ridge * inside * 0.82;
-
-          // Ending Mode 1 ("Shatter the Throne"): serene golden dawn aurora replacing the tear
-          if (uRiftMode > 0.01 && uRiftMode <= 1.25) {
-            float m1 = clamp(uRiftMode, 0.0, 1.0);
-            vec3 dawnPlasma = mix(vec3(0.95, 0.76, 0.36), vec3(1.0, 0.96, 0.86), core * 0.8 + ridge * 0.4);
-            plasma = mix(plasma, dawnPlasma, m1);
-          }
-          // Ending Mode 2 ("Claim the Anchor"): stabilized sovereign violet-gold cosmic crown
-          if (uRiftMode > 1.01) {
-            float m2 = clamp(uRiftMode - 1.0, 0.0, 1.0);
-            vec3 sovPlasma = mix(vec3(0.48, 0.28, 0.96), vec3(1.0, 0.86, 0.48), core * 0.7 + sw * 0.5);
-            plasma = mix(plasma, sovPlasma, m2);
-          }
-
-          // Floating shattered obsidian debris shards along the jagged tear rim
-          float rimBand = smoothstep(edge + 0.58, edge + 0.04, r) * (1.0 - inside);
-          float shardNoise = vnoise(vec2(ang * 7.5, r * 3.6) + 2.7 + vec2(t * 0.02, -t * 0.015));
-          float shards = step(0.52, shardNoise) * rimBand * (1.0 - clamp(uRiftMode, 0.0, 1.0) * 0.75);
-          float seam = smoothstep(0.085, 0.0, abs(shardNoise - 0.52)) * rimBand;
-
-          vec3 riftCol = plasma * inside * (1.12 + core * 1.15);
-          riftCol = mix(riftCol, voidC * 0.7, shards * 0.92);
-          riftCol += (violetC * 1.45 + goldC * 0.45) * seam;
-          riftCol += (haloGold * sideGold + haloViolet * sideViolet) * glowBand * 0.65;
-
-          // Procedural lightning arcs crackling across the fissure on strike events
-          float boltLight = 0.0;
-          if (uRiftBolt > 0.01) {
-            for (int k = 0; k < 4; k++) {
-              float fk = float(k);
-              float a0 = h1(uRiftSeed + fk * 3.17) * 6.2832;
-              vec2 st = vec2(cos(a0) * span * 0.9, sin(a0) * 0.34);
-              vec2 en = st + vec2(cos(a0) * (0.45 + h1(uRiftSeed + fk * 5.71) * 0.75),
-                                  sin(a0) * 0.35 + (h1(uRiftSeed + fk * 2.3) - 0.5) * 0.65);
-              float bd = rBolt(wq, st, en, uRiftSeed + fk * 11.3);
-              boltLight += smoothstep(0.024, 0.0, bd) + 0.34 * exp(-bd * 24.0);
-            }
-          }
-          riftCol += (hotWhite * 1.85 + violetC * 0.75) * boltLight * uRiftBolt;
-          riftCol *= 1.0 + uRiftBolt * 0.52;
-
-          float riftAlpha = clamp(inside * 0.96 + glowBand * 0.72 + shards * 0.85 + seam + boltLight * uRiftBolt, 0.0, 1.0) * horizonMask;
-          sky = mix(sky, riftCol, riftAlpha);
-        }
+        // Warm gold and arcane violet under-lighting on clouds drifting near the Rift
+        cloud += (vec3(1.0, 0.68, 0.26) * riftGoldSide * 0.42 + vec3(0.56, 0.18, 0.96) * riftVioletSide * 0.46) * riftProximity * (1.0 - thick * 0.4);
+        sky = mix(sky, cloud, cover * 0.88 * (1.0 - riftCoreMask * 0.58));
       }
 
       gl_FragColor = vec4(sky, 1.0);
@@ -347,6 +321,20 @@
       U.uRiftSeed = { value: 1.0 };
       U.uRiftMode = { value: 0.0 };
       U.uRiftFront = { value: 0.0 };
+      const emptyRift = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1, THREE.RGBAFormat);
+      emptyRift.needsUpdate = true;
+      U.uRiftTex = { value: emptyRift };
+      U.uRiftHasTex = { value: 0.0 };
+      const riftPath = (window.ASSET_ROOT || 'assets/') + 'textures/sky_rift.webp?v=1';
+      new THREE.TextureLoader().load(riftPath, (tex) => {
+        tex.wrapS = THREE.ClampToEdgeWrapping;
+        tex.wrapT = THREE.ClampToEdgeWrapping;
+        tex.minFilter = THREE.LinearFilter;
+        tex.magFilter = THREE.LinearFilter;
+        tex.generateMipmaps = false;
+        U.uRiftTex.value = tex;
+        U.uRiftHasTex.value = 1.0;
+      });
       this._skyRift = { next: 1.6 + Math.random() * 2.0, bolt: 0, flick: 0, queue: 0, flashV: 0, scale: 0.95, mode: 0, targetScale: null, targetMode: null, targetDir: null };
       const mat = new THREE.ShaderMaterial({
         uniforms: U,

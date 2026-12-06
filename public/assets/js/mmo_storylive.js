@@ -371,16 +371,14 @@
                  mix(h2(i + vec2(0.0, 1.0)), h2(i + vec2(1.0, 1.0)), f.x), f.y);
     }
     void main() {
-      float fres = pow(1.0 - clamp(abs(dot(normalize(vNorm), normalize(vView))), 0.0, 1.0), 2.3);
-      float swirl = 0.5 + 0.5 * sin(vLocal.y * 9.0 - uTime * 2.8 + sin(vLocal.x * 5.0 + vLocal.z * 5.0));
-      float ribbon = pow(swirl, 3.0) * 0.72 + pow(0.5 + 0.5 * cos(vLocal.x * 7.0 + uTime * 2.1 - vLocal.y * 4.0), 4.0) * 0.32;
-      float hex = abs(sin(vLocal.x * 16.0 + vLocal.z * 10.0) * cos(vLocal.y * 16.0 - uTime * 1.1));
-      float seam = smoothstep(0.12, 0.0, hex) * 0.08;
+      float fres = pow(1.0 - clamp(abs(dot(normalize(vNorm), normalize(vView))), 0.0, 1.0), 2.2);
+      float swirl = 0.5 + 0.5 * sin(vLocal.y * 8.0 - uTime * 2.6 + sin(vLocal.x * 4.2 + vLocal.z * 4.2));
+      float ribbon = pow(swirl, 3.0) * 0.65 + pow(0.5 + 0.5 * cos(vLocal.x * 6.0 + uTime * 1.9 - vLocal.y * 3.5), 4.0) * 0.28;
 
-      // Procedural jagged purple rift fractures when uCrack > 0
+      // Procedural jagged purple rift fractures when uCrack > 0.05
       float shatter = 0.0;
       float hole = 0.0;
-      if (uCrack > 0.02) {
+      if (uCrack > 0.05) {
         vec2 cp = vec2(atan(vLocal.x, vLocal.z) * 2.2, vLocal.y * 3.8);
         float c1 = abs(vn(cp * 3.0 + 1.4) - 0.5);
         float c2 = abs(vn(cp * 6.5 - 2.1) - 0.5);
@@ -395,9 +393,10 @@
       vec3 gold = vec3(1.0, 0.80, 0.34);
       vec3 bright = vec3(1.0, 0.96, 0.82);
       vec3 violet = vec3(0.68, 0.24, 1.0);
-      vec3 col = gold * (0.20 + fres * 1.28 + ribbon * 0.72 + seam) + bright * (fres * fres * 0.68);
-      col = mix(col, violet * 1.9 + vec3(0.18, 0.04, 0.28), shatter * 0.92);
-      float a = clamp((0.09 + fres * 0.70 + ribbon * 0.26 + seam + shatter * 0.85) * uAlpha * (1.0 - hole), 0.0, 0.95);
+      vec3 col = gold * (0.14 + fres * 1.15 + ribbon * (0.18 + fres * 0.65)) + bright * (fres * fres * 0.55);
+      col = mix(col, violet * 1.8 + vec3(0.18, 0.04, 0.28), shatter * 0.92);
+      float edgeGlow = fres * 0.56 + ribbon * (0.06 + fres * 0.24) + shatter * 0.85;
+      float a = clamp((0.04 + edgeGlow) * uAlpha * (1.0 - hole), 0.0, 0.90);
       gl_FragColor = vec4(col, a);
     }`;
 
@@ -411,7 +410,7 @@
     updateMMOWorld: GP.updateMMOWorld,
     onBossDefeated: GP.onBossDefeated,
     onBossEngaged: GP.onBossEngaged,
-    damageMob: GP.damageMob,
+    applyDamageToMonster: GP.applyDamageToMonster,
     renderFrame: GP.renderFrame,
     finishPrologue: GP.finishPrologue,
     spawnAICompanions: GP.spawnAICompanions
@@ -509,15 +508,10 @@
         vertexShader: DOME_V, fragmentShader: DOME_F,
         transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending
       });
-      const mesh = new THREE.Mesh(new THREE.SphereGeometry(4.4, 28, 20), mat);
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(3.5, 32, 22), mat);
       mesh.frustumCulled = false; mesh.renderOrder = 14; mesh.visible = false;
       this.scene.add(mesh);
-      // Light tether ribbon from Lyra to Hero
-      const tMat = new THREE.MeshBasicMaterial({ color: 0xffdf84, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-      const tether = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.26), tMat);
-      tether.frustumCulled = false; tether.renderOrder = 15; tether.visible = false;
-      this.scene.add(tether);
-      S.dome = mesh; S.domeMat = mat; S.tether = tether;
+      S.dome = mesh; S.domeMat = mat;
       return mesh;
     },
 
@@ -668,6 +662,7 @@
 
     storyApplyLyraDecay(ally, integrity) {
       if (!ally || !ally.meshRoot) return;
+      this.storyEnsureUI();
       const S = this._slState;
       if (Math.abs((S.fadingApplied || -1) - integrity) < 0.03) return;
       S.fadingApplied = integrity;
@@ -743,7 +738,7 @@
           it.model = pick[1];
           it.req = 1;
           it.tierLabel = 'REF-Tier 4';
-          if (st.bag.length < (window.MMO && MMO.BAG_SIZE || 80)) {
+          if (st && st.bag && st.bag.length < (window.MMO && MMO.BAG_SIZE || 80)) {
             this.pickupItem(it);
             this.equipItem && this.equipItem(it.uid);
           }
@@ -832,14 +827,14 @@
       return r;
     },
 
-    damageMob(mob, dmg) {
+    applyDamageToMonster(mob, baseDmg, isHeavy, attacker, fromNetwork, netData, opts) {
       const bonus = (this._slState && this._slState.buffBonus) || 0;
-      if (bonus > 0 && typeof dmg === 'number') {
+      if (bonus > 0 && !fromNetwork && (!attacker || attacker === this.player) && typeof baseDmg === 'number') {
         const args = Array.prototype.slice.call(arguments);
-        args[1] = dmg + bonus;
-        return orig.damageMob ? orig.damageMob.apply(this, args) : undefined;
+        args[1] = baseDmg + bonus;
+        return orig.applyDamageToMonster ? orig.applyDamageToMonster.apply(this, args) : undefined;
       }
-      return orig.damageMob ? orig.damageMob.apply(this, arguments) : undefined;
+      return orig.applyDamageToMonster ? orig.applyDamageToMonster.apply(this, arguments) : undefined;
     },
 
     onBossEngaged(mob) {
@@ -900,38 +895,42 @@
         }
       }
 
-      // Update Lyra's Golden Dome + Light Tether
+      // Update Lyra's Golden Dome & upward golden aura sparks (no rigid stick tether)
       const lyra = this.aiAllies && this.aiAllies[0];
-      if (S.domeTargetAlpha > 0.01 || S.domeAlpha > 0.01) {
+      const lyraAlive = !!(lyra && lyra.meshRoot && lyra.meshRoot.visible !== false && !S.lyraGone);
+      if ((S.domeTargetAlpha > 0.01 || S.domeAlpha > 0.01) && lyraAlive) {
         this.storyEnsureDome();
         S.domeAlpha += (S.domeTargetAlpha - S.domeAlpha) * Math.min(1, stepDt * 3.5);
         S.domeCrack += (S.domeTargetCrack - S.domeCrack) * Math.min(1, stepDt * 3.0);
-        if (S.dome && lyra) {
+        if (S.dome) {
           S.dome.visible = S.domeAlpha > 0.02;
           S.dome.position.set(lyra.pos.x, lyra.pos.y + 1.0, lyra.pos.z);
           S.domeMat.uniforms.uTime.value += stepDt;
           S.domeMat.uniforms.uAlpha.value = S.domeAlpha;
           S.domeMat.uniforms.uCrack.value = S.domeCrack;
-          // Tether between Lyra and Hero
-          if (S.tether && this.player && S.domeAlpha > 0.25) {
+          if (this.player && S.domeAlpha > 0.25) {
             const p0 = lyra.pos, p1 = this.player.pos;
-            const dx = p1.x - p0.x, dz = p1.z - p0.z;
-            const d = Math.hypot(dx, dz);
-            if (d > 0.4 && d < 18) {
-              S.tether.visible = true;
-              S.tether.position.set((p0.x + p1.x) * 0.5, p0.y + 1.15, (p0.z + p1.z) * 0.5);
-              S.tether.scale.set(d, 0.42 + 0.12 * Math.sin(now * 0.012), 1);
-              S.tether.rotation.set(0, -Math.atan2(dz, dx), 0);
-              if (this.camera) S.tether.lookAt(this.camera.position.x, S.tether.position.y, this.camera.position.z);
-              S.tether.material.opacity = 0.55 * S.domeAlpha;
+            const d = Math.hypot(p1.x - p0.x, p1.z - p0.z);
+            if (d <= 4.2) {
               S.buffBonus = 50;
               if (now - S.buffShownAt > 3600 && this.spawnFloatingText) {
                 S.buffShownAt = now;
                 this.spawnFloatingText(this.player.pos.clone().setY(2.2), '+50 ATK', '#ffd878', 15);
               }
-            } else { S.tether.visible = false; }
+              if (now - (S.sparkAt || 0) > 280 && this.vfxSparks) {
+                S.sparkAt = now;
+                this.vfxSparks(V3().set(p1.x, p1.y + 0.9, p1.z), 2, { cols: [0xffd878, 0xfff2c4], speed: [0.8, 2.0], life: [0.35, 0.65], width: 0.05 });
+              }
+            } else {
+              S.buffBonus = 0;
+            }
+          } else {
+            S.buffBonus = 0;
           }
         }
+      } else {
+        if (S.dome) S.dome.visible = false;
+        S.buffBonus = 0;
       }
 
       // Update Ignaroth Flame Breath cone onto Lyra's dome
@@ -961,7 +960,7 @@
         const ep = STORY_DATA[z];
         if (ep && !this._op) {
           this.storyObjective(ep.ep.split('·')[1] ? ep.ep.split('·')[1].trim() : ep.ep);
-          if (z === 'breach' && !this.mmoState.storyRelic) {
+          if (z === 'breach' && this.mmoState && !this.mmoState.storyRelic) {
             // Zone 6: Fading Summit event
             if ((!this.aiAllies || !this.aiAllies.length) && this.spawnAICompanions) {
               try { this.spawnAICompanions(1); } catch (e) { /* ignore */ }

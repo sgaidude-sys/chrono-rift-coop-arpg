@@ -104,15 +104,13 @@
         B.squad = this.mmoState ? this.mmoState.squad : undefined;
         try { if (this.spawnAICompanions) this.spawnAICompanions(1); } catch (e) { /* the fight works without her */ }
         if (this.mmoState) this.mmoState.squad = B.squad;
-        // Mockup 1 live prologue opening: Golden Barrier Dome, mini-rifts, world speech, right objective
+        // Mockup 1 live prologue opening: Golden Barrier Dome, world speech, right objective
         if (this.storyEnsureUI) {
           this.storySetDome(true, 0.0);
           this.storyObjective('DEFEND THE GATEWAY');
-          this.storySpawnMiniRift && this.storySpawnMiniRift(V(O.C.x - 4.2, 0, O.C.z + 1.5), 5.0);
-          this.storySpawnMiniRift && this.storySpawnMiniRift(V(O.C.x + 4.4, 0, O.C.z + 2.2), 4.6);
           const ly = this.aiAllies && this.aiAllies[0];
           setTimeout(() => {
-            if (this._op === O && this.storySpeak) this.storySpeak(ly || p, 'My shield will hold! Push forward!', { who: 'Lyra', dur: 4.0 });
+            if (this._op === O && this.storySpeak) this.storySpeak(ly || this.player, 'My shield will hold! Push forward!', { who: 'Lyra', dur: 4.0 });
           }, 500);
         }
         // start the dragon model now: it is needed in ~15 s
@@ -249,7 +247,7 @@
             this.storySpeak(null, 'Anchor-Seven... Seraph... do not seal the gate—', { who: 'The Signal', boss: true, dur: 2.3 });
             setTimeout(() => {
               const l = this.aiAllies && this.aiAllies[0];
-              if (this._op === O && this.storySpeak) this.storySpeak(l || p, 'Who is Seraph?! Wait—something colossal is coming through!', { who: 'Lyra', dur: 3.8 });
+              if (this._op === O && this.storySpeak) this.storySpeak(l || this.player, 'Who is Seraph?! Wait—something colossal is coming through!', { who: 'Lyra', dur: 3.8 });
             }, 2400);
           } else {
             lyra('The sky is tearing open! Get back, something is coming through!', 4);
@@ -258,7 +256,10 @@
           if (this.audio && this.audio.playSpell) this.audio.playSpell('warp');
           B.m = this.opSpawnWyrm();
         }
-        if (B.st > 2.6 && B.m && B.m.glbNode) this.opSetState('arrive');
+        if (B.st > 2.6 && B.m && B.m.glbNode) {
+          if (this.storySetDome) this.storySetDome(false, 0);
+          this.opSetState('arrive');
+        }
         else if (B.st > 8) this.opSetState('climax');                   // finish smoothly even if model is slow
         return;
       }

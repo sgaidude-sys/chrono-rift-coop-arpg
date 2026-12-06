@@ -120,7 +120,7 @@
     display: none; text-align: center; color: #F5F2EB; padding: 9px 22px 10px; border-radius: 3px; min-width: 260px;
     background: rgba(11,14,22,.92); border: 1px solid rgba(154,164,184,.24); border-top: 2px solid #c9a452;
     box-shadow: 0 0 0 1px rgba(4,5,9,.85), 0 12px 30px rgba(0,0,0,.6); font-family: 'Plus Jakarta Sans', Inter, sans-serif; }
-  body.cr-boss-hud-on #cr-op-banner { top: calc(136px + env(safe-area-inset-top)); }
+  body.cr-boss-hud-on #cr-op-banner { top: calc(176px + env(safe-area-inset-top)); }
   #cr-op-banner.on { display: block; animation: crOpIn .35s cubic-bezier(.2,.8,.2,1); }
   #cr-op-banner .t { font: 600 14px 'Cinzel', serif; letter-spacing: .16em; color: #f5e2ae; }
   #cr-op-banner .c { font: 600 11.5px 'Plus Jakarta Sans', Inter, sans-serif; color: #d8c292; margin-top: 3px; letter-spacing: .05em; }
