@@ -89,15 +89,32 @@
       if (O && !this._opLyra && window.CR_OPB) {
         const toward = V(O.C.x - O.P.x, 0, O.C.z - O.P.z).normalize();
         const B = O.boss = { state: 'omen', t: 0, st: 0, toward, said: {}, cycles: 0 };
-        // the tear in the sky, ahead of the hero above the Meadows
+        // the tear in the sky: drive mmo_sky.js's Sky Dome Rift directly (or fall back to local shader billboard)
         B.riftPos = V(O.C.x + toward.x * 40, 0, O.C.z + toward.z * 40);
         B.riftPos.y = (this.terrainVisualHeight ? this.terrainVisualHeight(B.riftPos.x, B.riftPos.z) : 0) + 20;
-        B.rift = makeRift(this.scene); B.rift.position.copy(B.riftPos); B.rift.scale.set(22, 38, 1);
+        if (this.setSkyRiftState) {
+          const rDir = B.riftPos.clone().sub(O.P).normalize();
+          rDir.y = 0.34;
+          this.setSkyRiftState({ dir: rDir.normalize(), scale: 0.72 });
+        } else {
+          B.rift = makeRift(this.scene); B.rift.position.copy(B.riftPos); B.rift.scale.set(22, 38, 1);
+        }
         B.riftOpen = 0.45;
         // Lyra fights beside the hero
         B.squad = this.mmoState ? this.mmoState.squad : undefined;
         try { if (this.spawnAICompanions) this.spawnAICompanions(1); } catch (e) { /* the fight works without her */ }
         if (this.mmoState) this.mmoState.squad = B.squad;
+        // Mockup 1 live prologue opening: Golden Barrier Dome, mini-rifts, world speech, right objective
+        if (this.storyEnsureUI) {
+          this.storySetDome(true, 0.0);
+          this.storyObjective('DEFEND THE GATEWAY');
+          this.storySpawnMiniRift && this.storySpawnMiniRift(V(O.C.x - 4.2, 0, O.C.z + 1.5), 5.0);
+          this.storySpawnMiniRift && this.storySpawnMiniRift(V(O.C.x + 4.4, 0, O.C.z + 2.2), 4.6);
+          const ly = this.aiAllies && this.aiAllies[0];
+          setTimeout(() => {
+            if (this._op === O && this.storySpeak) this.storySpeak(ly || p, 'My shield will hold! Push forward!', { who: 'Lyra', dur: 4.0 });
+          }, 500);
+        }
         // start the dragon model now: it is needed in ~15 s
         const wb = WB(); if (wb && wb.model && this.ensureMobModel) { try { this.ensureMobModel(wb.model, () => {}); } catch (e) { /* loads on spawn */ } }
       }
@@ -133,6 +150,8 @@
 
     bossHit(m, mult, label) {
       if (m && m._opWyrm) {
+        const B = this._op && this._op.boss;
+        if (B && B.state === 'climax') return 0; // protected inside Lyra's dome during climax
         const p = this.player, cap = Math.round((p.maxHp || 500) * 0.18);
         if (p.dodgeTimer > 0) return orig.bossHit.call(this, m, mult, label);
         if (m.dmg > 0 && m.dmg * mult > cap) mult = cap / m.dmg;
@@ -149,8 +168,9 @@
       if (B) B.want = /^(Fly|Glide|Dive|Idle_Loop)$/.test(clip) ? clip : null;     // loops are held every frame
     },
 
-    opSpawnWyrm() {
-      const O = this._op, B = O.boss, wb = WB(); if (!wb) return null;
+    opSpawnWyrm(posOpt) {
+      const O = this._op || {}, B = O.boss || { riftPos: posOpt || (this.player && this.player.pos ? this.player.pos.clone().add(new THREE.Vector3(0, 0, 16)) : new THREE.Vector3(0, 0, 16)) };
+      const wb = WB(); if (!wb) return null;
       const L = this.player.level || 1;
       const def = Object.assign({}, wb, { lv: L + 2, height: 17, hover: 0, adds: 'lava_whelp', phases: [{ hp: 1, gap: 99, rotation: ['diveburn'] }], names: { diveburn: 'Dive Burn' } });
       const m = this.createWorldMob('op_wyrm_' + Date.now().toString(36), { type: 'ember_wyrm', name: 'Ignaroth', level: L + 2, bossDef: def }, B.riftPos.x, B.riftPos.z, null);
@@ -215,20 +235,31 @@
         if (B.waveT <= 0 && O.mobs.filter((x) => !x.dead).length < 2 && this.prologueWave) { B.waveT = 7; O.wave = (O.wave || 2) + 1; this.prologueWave([['meadow_slime', 1], ['field_rat', 1]], 1.0); }
       }
       if (B.state === 'omen') {
-        // a breath to see the tear in the sky, then it rips wide (the old wait for two kills was silent)
-        if (B.st > 1.6) this.opSetState('tear');
+        // Give the player a clean 3.8s beat with Mockup 1 gateway defense before the sky tears wide
+        if (B.st > 3.8 || (O.kills >= 3 && B.st > 1.8)) this.opSetState('tear');
         return;
       }
       if (B.state === 'tear') {
         if (!B.m && B.st < 0.5) {
           B.riftOpen = 1; banner('RIFT BREACH', 'A colossal threat emerges', 1, 'danger pop');
-          lyra('The sky is tearing open! Get back, something is coming through!', 4);
+          if (this.setSkyRiftState) this.setSkyRiftState({ scale: 1.42 });
+          if (this.triggerSkyRiftStrike) this.triggerSkyRiftStrike(1.1);
+          if (this.storyObjective) this.storyObjective('SEAL THE EMBER WYRM');
+          if (this.storySpeak) {
+            this.storySpeak(null, 'Anchor-Seven... Seraph... do not seal the gate—', { who: 'The Signal', boss: true, dur: 2.3 });
+            setTimeout(() => {
+              const l = this.aiAllies && this.aiAllies[0];
+              if (this._op === O && this.storySpeak) this.storySpeak(l || p, 'Who is Seraph?! Wait—something colossal is coming through!', { who: 'Lyra', dur: 3.8 });
+            }, 2400);
+          } else {
+            lyra('The sky is tearing open! Get back, something is coming through!', 4);
+          }
           this.screenShake = Math.max(this.screenShake || 0, 0.6);
           if (this.audio && this.audio.playSpell) this.audio.playSpell('warp');
           B.m = this.opSpawnWyrm();
         }
-        if (B.st > 2.4 && B.m && B.m.glbNode) this.opSetState('arrive');
-        else if (B.st > 8) this.opSetState('seal');                   // the model never loaded: finish the story without it
+        if (B.st > 2.6 && B.m && B.m.glbNode) this.opSetState('arrive');
+        else if (B.st > 8) this.opSetState('climax');                   // finish smoothly even if model is slow
         return;
       }
       if (B.state === 'arrive') {
@@ -273,19 +304,53 @@
         if (!B.brokenDone) {
           B.brokenDone = true;
           if (m) { this.opAnim(m, 'Stagger'); m.hover = 0; }
-          if (this.slowMo) this.slowMo(0.3, 1.0);
-          banner('WING SHATTERED', 'Lyra moves to seal the rift', 1, 'gold done pop');
-          lyra("Now, while it's hurt! I'll seal the rift. Hold it off me!", 4);
+          if (this.slowMo) this.slowMo(0.35, 0.8);
+          banner('WING SHATTERED', 'Ignaroth unleashes its fury!', 1, 'gold done pop');
         }
-        if (B.st > 2.2) this.opSetState('seal');
+        if (B.st > 1.2) this.opSetState('climax');
+        return;
+      }
+      if (B.state === 'climax') {
+        // Mockup 2: Ignaroth breathes fire onto Lyra's cracking dome -> hero unleashes Super Spell!
+        if (!B.climaxInit) {
+          B.climaxInit = true;
+          const ly = (this.aiAllies && this.aiAllies[0]) || p;
+          if (m) {
+            this.opAnim(m, 'Roar');
+            if (this.storyStartWyrmBreath) this.storyStartWyrmBreath(m, ly);
+          }
+          if (this.storySetDome) this.storySetDome(true, 0.58);
+          if (this.storySpeak) this.storySpeak(ly, 'Take my light... Let\'s finish this!', { who: 'Lyra', dur: 6.0 });
+          const triggerFinisher = () => {
+            if (B.climaxFired || B.state !== 'climax') return;
+            B.climaxFired = true;
+            if (this.storyStopWyrmBreath) this.storyStopWyrmBreath();
+            if (this.storyHideSuperPrompt) this.storyHideSuperPrompt();
+            if (m) p.yaw = Math.atan2(m.pos.x - p.pos.x, m.pos.z - p.pos.z);
+            if (this.triggerSuperSpell) this.triggerSuperSpell(p, true);
+            this.screenShake = Math.max(this.screenShake || 0, 1.0);
+            if (this.triggerSkyRiftStrike) this.triggerSkyRiftStrike(1.2);
+            setTimeout(() => { if (this._op === O && B.state === 'climax') this.opSetState('seal'); }, 1500);
+          };
+          B._fireFinisher = triggerFinisher;
+          if (this.storyShowSuperPrompt) this.storyShowSuperPrompt(triggerFinisher);
+          banner('TAKE MY LIGHT!', 'Unleash your Super Spell to shatter Ignaroth!', 1, 'gold pop');
+        }
+        if (m) this.opFace(m, p.pos.x, p.pos.z, dt, 4);
+        if (this.storySetDome && !B.climaxFired) this.storySetDome(true, Math.min(0.75, 0.28 + B.st * 0.08));
+        if (!B.climaxFired && B.st > 8.0 && B._fireFinisher) B._fireFinisher();
         return;
       }
       if (B.state === 'seal') {
         if (!B.sealDone) {
           B.sealDone = true;
+          if (this.storyStopWyrmBreath) this.storyStopWyrmBreath();
+          if (this.storyHideSuperPrompt) this.storyHideSuperPrompt();
+          if (this.storySetDome) this.storySetDome(false, 0);
           const ly = (this.aiAllies && this.aiAllies[0]) ? this.aiAllies[0].pos : p.pos;
           if (this.vfxPillar) this.vfxPillar(V(ly.x, 0, ly.z), 30, 1.4, 0x9a6bff, 0xffffff, 0);
           B.riftOpen = 1.25;
+          if (this.triggerSkyRiftStrike) this.triggerSkyRiftStrike(1.15);
           if (m && !m.dead) { this.opAnim(m, 'TakeOff'); B.r0 = V(m.pos.x, 0, m.pos.z); }
         }
         if (B.st > 1.0) { this.opSetState('retreat'); if (m) this.opAnim(m, 'Fly'); }
@@ -305,7 +370,11 @@
           if (this.vfxFlash) this.vfxFlash(B.riftPos.clone(), 18, 0xb48cff, 0xffffff, 0.5);
           this.screenShake = Math.max(this.screenShake || 0, 0.5);
           if (B.rift) { this.scene.remove(B.rift); B.rift.geometry.dispose(); B.rift.material.dispose(); B.rift = null; }
-          UI().caption('IGNAROTH WILL RETURN', 'Grow strong. Hunt it in the Scorched Badlands', 5, 'World Boss · Level 28');
+          if (this.setSkyRiftState) this.setSkyRiftState({ dir: null, scale: null });
+          if (this.storyClearArenaProps) this.storyClearArenaProps();
+          const ly = this.aiAllies && this.aiAllies[0];
+          if (this.storySpeak) this.storySpeak(ly || p, 'I\'ve never cast that seal in my life... Why did my hands already know it?', { who: 'Lyra', dur: 4.8 });
+          UI().caption('IGNAROTH WILL RETURN', 'Grow strong. Hunt it in the Scorched Badlands (Lv 28)', 5, 'World Boss · Mystery Deepens');
           if (window.CR_HAPPY) window.CR_HAPPY();
           const st = this.openingState && this.openingState(); if (st) { st.lyraMet = true; st.met = true; if (this.saveMMOState) this.saveMMOState(); }
           try { if (this.spawnAICompanions) this.spawnAICompanions(0); } catch (e) { /* none */ }
@@ -324,7 +393,7 @@
       const S = m.giant;
       if (S && S.parts.some((q) => q.effect === 'wing' && q.broken)) { this.opSetState('broken'); return; }
       const slow = window.CR_FPS && CR_FPS.now && CR_FPS.now < 15 && B.t > 30;
-      if (B.t > 95 || slow) { lyra("I can't hold it any longer. Sealing the rift now!", 3.5); this.opSetState('seal'); return; }
+      if (B.t > 95 || slow) { lyra("I can't hold it any longer. Take my light!", 3.5); this.opSetState('climax'); return; }
       if (!B.step) { B.step = 'roar'; B.st = 0; }
       const step = B.step, go = (s) => { B.step = s; B.st = 0; B.once = false; };
       const first = !B.once; B.once = true;

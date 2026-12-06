@@ -34,7 +34,7 @@
   const TIP_GAP = 20;           // s between tips
 
   const css = `
-  #combat-tip { position: fixed; left: 50%; bottom: 150px; transform: translate(-50%, 10px); z-index: 45; pointer-events: none; opacity: 0; transition: opacity .3s, transform .3s;
+  #combat-tip { position: fixed; left: 50%; bottom: 204px; transform: translate(-50%, 10px); z-index: 45; pointer-events: none; opacity: 0; transition: opacity .3s, transform .3s;
     max-width: min(92vw, 460px); background: rgba(11,14,22,.94); border: 1px solid rgba(154,164,184,.24); border-left: 2px solid #c9a452; border-radius: 2px; padding: 10px 34px 10px 14px;
     color: #f5f2eb; font: 500 13px/1.45 'Plus Jakarta Sans', Inter, sans-serif; box-shadow: 0 8px 26px rgba(0,0,0,.45); }
   #combat-tip.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
@@ -114,6 +114,7 @@
     },
 
     teachTip(id) {
+      if (document.body.classList.contains('cr-w1')) return false;
       const T = this._tips;
       if (!T || T.seen[id] || T.showing > 0 || T.gap > 0 || !TIPS[id]) return false;
       if (this.cutsceneActive || this.isAnyModalOpen || !this.isInWorld) return false;
@@ -138,6 +139,7 @@
     },
 
     teachUpdate(dt) {
+      if (document.body.classList.contains('cr-w1')) return;
       const T = this._tips; if (!T) return;
       if (T.showing > 0) { T.showing -= dt; if (T.showing <= 0) this.teachHideTip(); }
       if (T.gap > 0) T.gap -= dt;

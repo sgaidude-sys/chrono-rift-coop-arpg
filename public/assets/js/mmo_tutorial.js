@@ -238,6 +238,7 @@
 
     updateTutorial(dt) {
       if (!this.isInWorld || this.cutsceneActive) return;
+      if (document.body.classList.contains('cr-w1') || (this._op && !this._op.done)) return;
       if (!this._tut) {
         if (this._tutWait > 0) {
           this._tutWait -= dt;

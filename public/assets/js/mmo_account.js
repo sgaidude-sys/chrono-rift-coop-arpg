@@ -383,9 +383,13 @@
       this._lockedClass = null;
       A.chars = await this.acctLoadChars();
       A.previewI = null;
+      const legacy = this.acctLegacySave();
+      // Brand-new guest with 0 saved heroes goes straight to the "Who Follows the Signal?" hero cards
+      if (A.mode === 'guest' && !A.chars.length && !legacy && !this._acctDeleting) {
+        return this.acctOpenCreate();
+      }
       if (A.chars[0] && A.chars[0].cls !== this.player.classId) { try { this.selectClassCard(A.chars[0].cls, true); } catch (err) { /* preview only */ } }
       const who = A.mode === 'guest' ? 'Playing as <b>Guest</b>' : `Signed in as <b>${esc(A.user && A.user.email)}</b>`;
-      const legacy = this.acctLegacySave();
       let list = A.chars.map((c, i) => {
         const k = CLASSES[c.cls] || CLASSES.vanguard;
         return `<div class="ch" data-a="play" data-i="${i}" style="--c:${k.accent}" tabindex="0">
@@ -490,7 +494,8 @@
       document.body.classList.add('cr-create');
       document.body.classList.remove('cr-acct-on');
       const ni = document.getElementById('hero-name-input');
-      if (ni) { ni.value = ''; ni.placeholder = 'Name your hero'; setTimeout(() => ni.focus(), 80); }
+      const isCoarse = document.body.classList.contains('touch-ui') || (window.matchMedia && matchMedia('(pointer: coarse)').matches);
+      if (ni) { ni.value = ''; ni.placeholder = 'Name your hero'; if (!isCoarse) setTimeout(() => ni.focus(), 80); }
       const go = document.querySelector('#hero-modal .hs-go'); if (go) go.textContent = 'CREATE HERO';
       const hm = document.getElementById('hero-modal'); if (hm) hm.classList.add('active');
       this.selectClassCard(this.player.classId || 'vanguard', true);     // sync the class details panel
@@ -521,10 +526,44 @@
         A.chars.unshift(c);
         this._acctCreate = false;
         document.body.classList.remove('cr-create');
-        this.acctPlay(c);
+        if (!this.isInWorld && this.freshMMOState) {
+          this.acctEnterFreshInPlace(c);
+        } else {
+          this.acctPlay(c);
+        }
       } catch (e) {
         fail(/duplicate|unique/i.test(String(e && (e.message || e.code))) ? 'You already have a hero with that name' : "Couldn't create the hero. Please try again.");
       }
+    },
+
+    acctEnterFreshInPlace(c) {
+      const A = this._acct;
+      const tok = this.acctToken(c);
+      ls.set('arpg_story_state', null);
+      ls.set('arpg_player_token', tok);
+      ls.set('arpg_hero_name', c.name);
+      ls.set('cr_last_mode', A.mode);
+      ss.set('cr_mode', A.mode);
+      PLAY = { id: c.id, tok, name: c.name, cls: c.cls, mode: A.mode, local: !!c.local, uid: A.user && A.user.id };
+      ss.set('cr_char', JSON.stringify(PLAY));
+      this.heroSaveToken = tok;
+      this._lockedClass = c.cls;
+      this._mmoClass = null;
+      this.mmoState = null;
+      this._talentStore = null;
+      this.storyState = { seen: new Set(), activeChapter: 'ch1', completed: new Set() };
+      orig.selectClassCard.call(this, c.cls, true);
+      if (this.loadMMOState) this.loadMMOState(c.cls);
+      if (this.loadTalentStore) this.loadTalentStore();
+      if (this.bindClassTalents) this.bindClassTalents();
+      this.player.name = c.name;
+      const ni = document.getElementById('hero-name-input'); if (ni) ni.value = c.name;
+      document.body.classList.remove('cr-create', 'cr-acct-on', 'cr-title-on', 'hs-open');
+      document.body.classList.add('cr-booted');
+      const hm = document.getElementById('hero-modal'); if (hm) hm.classList.remove('active');
+      const tt = document.getElementById('cr-title'); if (tt) tt.remove();
+      orig.startOrResumeGame.call(this);
+      setTimeout(() => { this.acctSaveNow && this.acctSaveNow(false); }, 600);
     },
 
     acctToast(text) {
@@ -578,7 +617,8 @@
       if (a === 'del') {
         const c = A.chars[+el.dataset.i];
         return this.acctConfirm(`Delete ${c.name}?`, `This permanently deletes <b>${esc(c.name)}</b> (Level ${c.level || 1} ${esc((CLASSES[c.cls] || {}).name || '')}) and all their progress. This can't be undone.`, 'DELETE HERO', async () => {
-          try { await this.acctDeleteChar(c); this.acctShowChars({ text: `${c.name} was deleted.` }); } catch (err) { this.acctShowChars({ text: "Couldn't delete that hero. Please try again.", err: true }); }
+          this._acctDeleting = true;
+          try { await this.acctDeleteChar(c); this.acctShowChars({ text: `${c.name} was deleted.` }); } catch (err) { this.acctShowChars({ text: "Couldn't delete that hero. Please try again.", err: true }); } finally { this._acctDeleting = false; }
         });
       }
       if (a === 'cfm-no') { A.cfm.classList.remove('on'); A.cfmOk = null; return; }
@@ -668,5 +708,5 @@
     }
   });
 
-  window.CR_ACCOUNT = { MAX_CHARS, get playing() { return PLAY; } };
+  window.CR_ACCOUNT = { MAX_CHARS, get playing() { return PLAY; }, get gotoChars() { return GOTO_CHARS; } };
 })();

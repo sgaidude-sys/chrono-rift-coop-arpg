@@ -11,8 +11,11 @@
  *     chapter's existing voice lines (the Kokoro clips still play), skip button.
  *   • Stinger over gameplay: a gold ink card for Legendary / Mythic loot (boss
  *     intros keep the original title card).
- *   • Chronicles menu (story button in the quest tracker, and in Settings): watch
- *     any chapter, including ones not reached yet.
+ *   • PARKED (Dec 2026): chapters no longer play on their own at startup or when entering a
+ *     zone; story progress is still recorded. Each chapter unlocks in CHRONICLES when its
+ *     zone boss falls (I Fungaron · II Gronk · III the Cyclops · IV & V Malakor), the first
+ *     viewing pays a one-time +50 gold, and a dot marks a newly unlocked chapter.
+ *     The Lyra prologue's startup beats ('call', 'answer') are parked too.
  *  Story progress, voice lines and the Skip/ESC handling are unchanged; only the
  *  picture is new. Nothing is downloaded: it is all drawn on a <canvas>.
  * ============================================================================= */
@@ -234,6 +237,54 @@
         path(c, ph(t, 0.6, 1.4), 6, P.ink); path(c, ph(t, 0.8, 1.6), 2, RIFT);
         title(P, t, 1, S.badge, S.name);
         txt('The rift remains. So does the light.', W / 2, 372, 18, ph(t, 3.4, 4.8), P.b, 'italic 18px Georgia, serif');
+      } }] },
+
+    ch_whisper: { mood: 'dread', badge: 'EPISODE II · WHISPERWOOD', name: 'Six Before You', shots: [
+      { dur: 5, caption: { speaker: 'Ranger Sylwen', text: 'Six heroes bearing your exact crest walked into these woods. None walked out.' }, draw(t, P, tick) {
+        path([[0, 390], [W, 388]], ph(t, 0, 0.8), 3, P.ink);
+        [160, 320, 480, 640, 800].forEach((px, i) => pine(px, 390, 140 + (i % 2) * 35, ph(t, i * 0.15, 1.0 + i * 0.15), P.ink));
+        const c = riftLine(520); path(c, ph(t, 0.8, 2.0), 8, P.ink); path(c, ph(t, 1.0, 2.2), 3, riftCore(P));
+        if (t > 1.8) for (let i = 0; i < 6; i++) sigil(['shield', 'bow', 'staff', 'axes', 'shield', 'bow'][i], 190 + i * 110, 340, ph(t, 1.8 + i * 0.2, 2.5 + i * 0.2), P.b);
+      } },
+      { dur: 5.5, voice: 0, caption: { speaker: 'Memory Scrap', text: 'Carved in Lyra\'s handwriting: "IF I FORGET AGAIN, DO NOT LET ME OPEN THE CITADEL."' }, draw(t, P, tick, S) {
+        path([[0, 390], [W, 388]], 1, 3, P.ink);
+        hero(480, 390, P, ph(t, 0.2, 1.2), tick, 0.2);
+        title(P, t, 1.0, S.badge, S.name);
+      } }] },
+
+    ch_badlands: { mood: 'dread', badge: 'EPISODE IV · BADLANDS', name: 'Memory of Ignaroth', shots: [
+      { dur: 5, caption: { speaker: 'Echo of Fire', text: 'Malakor was once Ashenvale\'s greatest hero—who shattered time to stop Lyra from dying.' }, draw(t, P, tick) {
+        path([[0, 400], [W, 398]], ph(t, 0, 0.8), 3, P.ink);
+        const c = [[460, 20], [500, 95], [440, 180], [510, 250], [470, 340]];
+        path(c, ph(t, 0.4, 1.5), 10, P.ink); path(c, ph(t, 0.6, 1.8), 4, GOLD);
+        hatch(140, 320, 680, 80, ph(t, 0.5, 1.5), P.b, 9, 1.2);
+      } },
+      { dur: 5.5, voice: 0, caption: { speaker: 'Caravan Master Rhaz', text: 'The Scorched Badlands are the graveyard of every failed timeline.' }, draw(t, P, tick, S) {
+        skyline(P, ph(t, 0.2, 1.2), 260, 400);
+        title(P, t, 1.0, S.badge, S.name);
+      } }] },
+
+    ch_frost: { mood: 'dread', badge: 'EPISODE V · FROSTPEAK', name: 'The Frozen Echoes', shots: [
+      { dur: 5, caption: { speaker: 'Seer Ylva', text: 'The Signal wasn\'t sent by Malakor. It\'s an SOS sent backward by a dying future version of YOU.' }, draw(t, P, tick) {
+        rain(tick, P, 400);
+        CLASS_ROW.forEach(([, kind], i) => {
+          const cx = 160 + i * 210;
+          path([[cx - 40, 410], [cx, 200], [cx + 40, 410], [cx - 40, 410]], ph(t, 0.2 + i * 0.2, 1.1 + i * 0.2), 3, P.ink);
+          sigil(kind, cx, 320, ph(t, 0.8 + i * 0.2, 1.6 + i * 0.2), GOLD);
+        });
+      } },
+      { dur: 5.5, voice: 0, caption: { speaker: 'Seer Ylva', text: 'Four champions frozen mid-swing in the glacier—every one a loop before this.' }, draw(t, P, tick, S) {
+        title(P, t, 0.8, S.badge, S.name);
+      } }] },
+
+    ch_infernal: { mood: 'hope', badge: 'EPISODE VII · INFERNAL RIFT', name: 'Ashes of the Oath', shots: [
+      { dur: 5, caption: { speaker: 'Lyra', text: 'Every time a hero slays Malakor, the Citadel resets and wipes my memory so I call another champion.' }, draw(t, P, tick) {
+        path([[0, 390], [W, 388]], ph(t, 0, 0.8), 3, P.ink);
+        champion('lyra', 480, 390, P, ph(t, 0.2, 1.4), tick, 0.5);
+        rays(480, 250, 50, 260, 10, ph(t, 1.2, 2.2), RIFT, tick);
+      } },
+      { dur: 5.5, voice: 0, caption: { speaker: 'Lyra', text: 'Follow me to the Throne. Let\'s end what we broke 400 years ago!' }, draw(t, P, tick, S) {
+        title(P, t, 0.8, S.badge, S.name);
       } }] }
   };
 
@@ -352,8 +403,23 @@
       } }] }
   };
 
-  const orig = { playCutscene: GP.playCutscene, skipCutscene: GP.skipCutscene, pickupItem: GP.pickupItem, epicCallout: GP.epicCallout, initMMOWorld: GP.initMMOWorld };
-  const UNLOCK = { ch1: 'plays on your first adventure', ch2: 'enter the Bestiary Catacombs (Lv 12–18)', ch3: 'enter The Astral Breach (Lv 32–39)', ch4: 'enter the Chrono Citadel (Lv 46–50)', ch5: 'defeat Archon Malakor' };
+  const orig = { playCutscene: GP.playCutscene, skipCutscene: GP.skipCutscene, pickupItem: GP.pickupItem, epicCallout: GP.epicCallout, initMMOWorld: GP.initMMOWorld, onBossDefeated: GP.onBossDefeated };
+  // each chapter belongs to a zone boss: beating it unlocks the chapter in Chronicles (all 8 zone bosses covered)
+  const CH_ORDER = ['ch1', 'ch_whisper', 'ch2', 'ch_badlands', 'ch_frost', 'ch3', 'ch_infernal', 'ch4', 'ch5'];
+  const CH_ZONE = {
+    ch1: 'meadows', ch_whisper: 'whisperwood', ch2: 'catacombs', ch_badlands: 'badlands',
+    ch_frost: 'frostpeak', ch3: 'breach', ch_infernal: 'infernal', ch4: 'citadel', ch5: 'citadel'
+  };
+  const CH_REWARD = 50;
+  const zoneOf = (id) => ((window.MMO && MMO.ZONES) || []).find((z) => z.id === CH_ZONE[id]);
+  const UNLOCK = {};
+  CH_ORDER.forEach((id) => { const z = zoneOf(id); UNLOCK[id] = z && z.boss ? `Defeat ${z.boss.name} in ${z.name}` : 'Defeat the zone boss'; });
+  const chapterForBoss = (def) => {
+    if (!def) return [];
+    const z = ((window.MMO && MMO.ZONES) || []).find((q) => q.boss && (q.boss === def || q.boss.name === def.name));
+    if (!z) return [];
+    return CH_ORDER.filter((id) => CH_ZONE[id] === z.id);
+  };
 
   function overlay(id, z, blocking) {
     let el = document.getElementById(id);
@@ -385,9 +451,20 @@
     // ---- chapter cinematics --------------------------------------------------------------------
     playCutscene(chapterId = 'ch1', isReplay = false) {
       const S = SEQ[chapterId];
-      const chap = (typeof STORY_CHAPTERS !== 'undefined') && STORY_CHAPTERS[chapterId];
+      const hasOrig = (typeof STORY_CHAPTERS !== 'undefined') && STORY_CHAPTERS[chapterId];
+      const chap = hasOrig || (S ? { shots: S.shots.map((q) => q.caption || null) } : null);
       if (!S || !chap) return orig.playCutscene.apply(this, arguments);
-      if (!isReplay && this.storyState.seen.has(chapterId)) return;
+      if (!isReplay) {
+        // parked: the story moves on (progress, tracker), but nothing plays; the chapter waits in Chronicles
+        if (this.storyState && !this.storyState.seen.has(chapterId)) {
+          this.storyState.seen.add(chapterId);
+          this.storyState.activeChapter = chapterId;
+          this.saveStoryState && this.saveStoryState();
+        }
+        this.updateStoryTrackerUI && this.updateStoryTrackerUI();
+        return;
+      }
+      if (!this.chronUnlocked(chapterId)) { this.openChronicles(); return; }       // the old Ch.1-5 buttons
       if (this._ink) this.inkEnd();
       this.audio && this.audio.init && this.audio.init();
       if (!isReplay) {                      // rewatching (Chronicles) never changes story progress
@@ -399,13 +476,13 @@
       // stretch shots that carry a voice line so the line is never cut off
       const shots = S.shots.map((s) => {
         let dur = s.dur;
-        if (s.voice !== undefined && this.audio && this.audio.voiceDuration) {
+        if (hasOrig && s.voice !== undefined && this.audio && this.audio.voiceDuration) {
           const v = this.audio.voiceDuration(`cs_${chapterId}_${s.voice}`);
           if (v) dur = Math.max(dur, v + 1.2);
         }
         return Object.assign({}, s, { dur });
       });
-      if (this.audio && this.audio.preloadVoice) this.audio.preloadVoice(chap.shots.map((_, i) => `cs_${chapterId}_${i}`));
+      if (hasOrig && this.audio && this.audio.preloadVoice) this.audio.preloadVoice(chap.shots.map((_, i) => `cs_${chapterId}_${i}`));
       const cap = document.getElementById('cr-op-cap'); if (cap) cap.style.opacity = '0';
       this.cutsceneActive = true;
       this.mouseDownLeft = false;
@@ -413,7 +490,7 @@
       el.style.display = 'flex';
       const ctx = el.querySelector('canvas').getContext('2d');
       const total = shots.reduce((a, s) => a + s.dur, 0);
-      const I = this._ink = { id: chapterId, S, shots, total, chap, t0: performance.now(), ctx, el, voiced: {}, raf: 0 };
+      const I = this._ink = { id: chapterId, S, shots, total, chap, t0: performance.now(), ctx, el, voiced: {}, raf: 0, chron: true };
       const step = (now) => {
         if (this._ink !== I) return;
         const t = (now - I.t0) / 1000;
@@ -461,12 +538,15 @@
       if (this.audio && this.audio.stopVoice) this.audio.stopVoice(3);
       const ov = document.getElementById('cutscene-overlay'); if (ov) ov.classList.remove('active');
       this.updateStoryTrackerUI && this.updateStoryTrackerUI();
+      if (I.chron) this.chronClaim(I.id);
       if (I.onEnd) { try { I.onEnd(); } catch (e) { console.warn('[ink] onEnd', e); } }
     },
 
     // a one-off story beat from BEATS (same look, skip button and SPACE/ESC as the chapters);
     // onEnd runs when it finishes or is skipped
     inkPlayBeat(key, data, onEnd) {
+      // parked: the Lyra prologue's startup beats go straight on (no storybook between fight and game)
+      if (key === 'call' || key === 'answer') { if (onEnd) onEnd(); return; }
       const S = BEATS[key]; if (!S) { if (onEnd) onEnd(); return; }
       if (this._ink) { const prev = this._ink; prev.onEnd = null; this.inkEnd(); }
       this.audio && this.audio.init && this.audio.init();
@@ -495,29 +575,95 @@
       return orig.skipCutscene.apply(this, arguments);
     },
 
-    // ---- Chronicles: watch any chapter (seen or not yet reached) -------------------------------------
+    // ---- Chronicles: chapters unlock when their zone boss falls; first viewing pays +50 gold ---------
+    chronState() {
+      const S = this.mmoState; if (!S) return { u: [], c: [], n: 0 };
+      const C = S.chron || (S.chron = { u: [], c: [], n: 0 });
+      // heroes from before Chronicles: bosses they already beat (story progress) unlock their chapters
+      if (!C.bf) {
+        C.bf = 1;
+        const done = (this.storyState && this.storyState.completed) || new Set();
+        ['ch2', 'ch3', 'ch4', 'ch5'].forEach((id) => { if (done.has && done.has(id) && C.u.indexOf(id) < 0) C.u.push(id); });
+      }
+      return C;
+    },
+    chronUnlocked(id) { return this.chronState().u.indexOf(id) >= 0; },
+    chronUnlock(ids) {
+      const C = this.chronState(); let fresh = null;
+      (ids || []).forEach((id) => { if (SEQ[id] && C.u.indexOf(id) < 0) { C.u.push(id); fresh = fresh || id; } });
+      if (!fresh) return;
+      C.n = 1;
+      this.saveMMOState && this.saveMMOState();
+      const S = SEQ[fresh];
+      if (this.showLootToast) this.showLootToast(`📖 Chronicle unlocked: ${S.name}. Watch it in Chronicles for +${CH_REWARD} gold`);
+      if (this.addChatMessage) this.addChatMessage('Chronicles', `📖 ${S.badge}: "${S.name}" is now in your Chronicles.`, 'sys-loot');
+      this.chronDot();
+    },
+    chronClaim(id) {
+      const C = this.chronState();
+      if (!this.chronUnlocked(id) || C.c.indexOf(id) >= 0) return;
+      C.c.push(id);
+      if (this.player) this.player.gold = (this.player.gold || 0) + CH_REWARD;
+      this.saveMMOState && this.saveMMOState();
+      this.updateHUDAndMinimap && this.updateHUDAndMinimap();
+      if (this.audio && this.audio.playPickup) this.audio.playPickup('gold');
+      if (this.showLootToast) this.showLootToast(`📖 Chronicle viewed: +${CH_REWARD} 🪙`);
+      if (this.player && this.spawnFloatingText) this.spawnFloatingText(this.player.pos, `+${CH_REWARD} 🪙`, '#ffd56b', 16);
+      const m = document.getElementById('chronicles-modal'); if (m && m.classList.contains('active')) this.openChronicles();
+    },
+    // a small dot on every Chronicles entry point while a new chapter waits
+    chronDot() {
+      const on = !!(this.mmoState && this.chronState().n);
+      if (!document.getElementById('cr-chron-css')) {
+        const st = document.createElement('style'); st.id = 'cr-chron-css';
+        st.textContent = `.cr-chron-dot { position: relative; } .cr-chron-dot::after { content: ''; position: absolute; top: -3px; right: -3px; width: 8px; height: 8px; border-radius: 50%;
+          background: #ffcf5a; box-shadow: 0 0 0 2px rgba(9,11,17,.9), 0 0 8px rgba(255,207,90,.9); animation: crChronDot 1.8s ease-in-out infinite; pointer-events: none; }
+          @keyframes crChronDot { 50% { transform: scale(1.35); } }
+          #chronicles-modal .chr-row.new { border-color: rgba(255,207,90,.6) !important; box-shadow: 0 0 14px rgba(255,207,90,.18); }`;
+        document.head.appendChild(st);
+      }
+      ['btn-story-replay', 'btn-chronicles', 'fe-nav-chron'].forEach((id) => { const el = document.getElementById(id); if (el) el.classList.toggle('cr-chron-dot', on); });
+    },
+    onBossDefeated(mob, fromNetwork) {
+      const r = orig.onBossDefeated ? orig.onBossDefeated.apply(this, arguments) : undefined;
+      try { if (mob && !mob.isWorldBoss) this.chronUnlock(chapterForBoss(mob.bossDef)); } catch (e) { console.warn('[chron]', e); }
+      return r;
+    },
     openChronicles() {
       let m = document.getElementById('chronicles-modal');
       if (!m) {
         m = document.createElement('div'); m.id = 'chronicles-modal'; m.className = 'modal-backdrop';
-        m.innerHTML = '<div class="modal-box" style="max-width:560px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><h2 style="font:700 18px Cinzel,serif;letter-spacing:3px;margin:0">Chronicles</h2><button class="mini-btn" data-close>Close</button></div><div class="chr-list" style="display:flex;flex-direction:column;gap:8px"></div></div>';
+        m.innerHTML = '<div class="modal-box" style="max-width:560px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><h2 style="font:700 18px Cinzel,serif;letter-spacing:3px;margin:0">Chronicles</h2><button class="mini-btn" data-close>✕</button></div>'
+          + `<div style="font:500 12px Plus Jakarta Sans,sans-serif;color:rgba(245,242,235,.6);margin-bottom:12px">Each chapter unlocks when its zone boss falls. First viewing: +${CH_REWARD} gold.</div><div class="chr-list" style="display:flex;flex-direction:column;gap:8px"></div></div>`;
         document.body.appendChild(m);
         m.querySelector('[data-close]').onclick = () => this.closeModals();
         m.addEventListener('click', (e) => {
-          const b = e.target.closest('[data-ch]'); if (!b) return;
+          const b = e.target.closest('[data-ch]'); if (!b || b.disabled) return;
           this.closeModals();
           setTimeout(() => this.playCutscene(b.dataset.ch, true), 60);
         });
       }
-      const seen = (this.storyState && this.storyState.seen) || new Set();
-      m.querySelector('.chr-list').innerHTML = ['ch1', 'ch2', 'ch3', 'ch4', 'ch5'].map((id) => {
-        const S = SEQ[id], ok = seen.has(id);
-        return `<div style="display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:3px;border:1px solid rgba(255,255,255,${ok ? '.22' : '.1'});background:rgba(255,255,255,${ok ? '.05' : '.02'})">
+      const C = this.chronState(), wasNew = C.n;
+      if (C.n) { C.n = 0; this.saveMMOState && this.saveMMOState(); this.chronDot(); }
+      const newest = wasNew ? C.u[C.u.length - 1] : null;
+      m.querySelector('.chr-list').innerHTML = CH_ORDER.map((id) => {
+        const S = SEQ[id], ok = C.u.indexOf(id) >= 0, paid = C.c.indexOf(id) >= 0;
+        const tag = ok ? (paid ? 'Unlocked' : `Unlocked · first viewing <b style="color:#ffd56b">+${CH_REWARD} 🪙</b>`) : `🔒 ${UNLOCK[id]}`;
+        return `<div class="chr-row${id === newest ? ' new' : ''}" style="display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:3px;border:1px solid rgba(255,255,255,${ok ? '.22' : '.1'});background:rgba(255,255,255,${ok ? '.05' : '.02'})">
           <div style="flex:1"><div style="font:700 10px Plus Jakarta Sans,sans-serif;letter-spacing:2px;color:${ok ? '#D4A359' : 'rgba(255,255,255,.45)'}">${S.badge}</div>
-          <div style="font:600 16px Cinzel,Georgia,serif;color:#f5f2eb;margin-top:2px">${S.name}</div>
-          <div style="font:500 11.5px Plus Jakarta Sans,sans-serif;color:rgba(245,242,235,.55);margin-top:2px">${ok ? 'Unlocked' : 'Locked · ' + UNLOCK[id]}</div></div>
-          <button class="mini-btn" data-ch="${id}" style="white-space:nowrap">${ok ? 'Replay' : 'Watch'}</button></div>`;
+          <div style="font:600 16px Cinzel,Georgia,serif;color:${ok ? '#f5f2eb' : 'rgba(245,242,235,.5)'};margin-top:2px">${S.name}</div>
+          <div style="font:500 11.5px Plus Jakarta Sans,sans-serif;color:rgba(245,242,235,.55);margin-top:2px">${tag}</div></div>
+          <button class="mini-btn" data-ch="${id}" style="white-space:nowrap${ok ? '' : ';opacity:.4;cursor:default'}"${ok ? '' : ' disabled'}>${ok ? (paid ? 'Replay' : 'Watch') : 'Locked'}</button></div>`;
       }).join('');
+      const st = this.mmoState || {}, sc = st.storyChoices || {};
+      const notes = [];
+      if (sc.note) notes.push(`Whisperwood: ${sc.note === 'confront' ? 'Confronted Lyra' : 'Kept Secret'}`);
+      if (sc.vow) notes.push(`Frostpeak: ${sc.vow === 'loop' ? 'Break the Loop' : 'Save Lyra First'}`);
+      if (st.endingChoice) notes.push(`Citadel Ending: ${st.endingChoice === 'shatter' ? 'Breaker of Cycles' : 'Sovereign of the Rift'}`);
+      let rec = m.querySelector('.chr-rec');
+      if (!rec) { rec = document.createElement('div'); rec.className = 'chr-rec'; rec.style.cssText = 'margin-top:10px;padding-top:8px;border-top:1px solid rgba(217,181,106,.18);font:600 11px Plus Jakarta Sans,sans-serif;color:#d9b56a;'; m.querySelector('.modal-box').appendChild(rec); }
+      rec.textContent = notes.length ? '✦ Path Recorded: ' + notes.join(' · ') : '';
+      rec.style.display = notes.length ? 'block' : 'none';
       this.openModal('chronicles-modal');
     },
 
@@ -525,6 +671,7 @@
     inkWireChronicles() {
       const b = document.getElementById('btn-story-replay');
       if (b && !b._chr) { b._chr = true; b.onclick = (e) => { e.preventDefault(); this.openChronicles(); }; b.textContent = 'Chronicles'; }
+      setTimeout(() => { try { this.chronDot(); } catch (e) { /* no state yet */ } }, 0);
       const box = document.querySelector('#settings-modal .modal-box');
       if (box && !document.getElementById('btn-chronicles')) {
         const c = document.createElement('button');
