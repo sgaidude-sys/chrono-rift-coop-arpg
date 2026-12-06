@@ -43,6 +43,12 @@
     box-shadow: 0 0 0 1px rgba(4,5,9,.72), 0 12px 28px rgba(0,0,0,.5);
     font-family: 'Plus Jakarta Sans', Inter, sans-serif; animation: tutIn .32s cubic-bezier(.2,.7,.2,1); }
   #tut-pill.out { animation: tutOut .3s ease-in forwards; }
+  #tut-pill .tp-mt { display: none; }
+  #tut-pill.tp-mini { padding: 5px 10px 6px; cursor: pointer; opacity: .82; }
+  #tut-pill.tp-mini .tp-title, #tut-pill.tp-mini .tp-text, #tut-pill.tp-mini .tp-sub, #tut-pill.tp-mini .tp-checks, #tut-pill.tp-mini .tp-prog { display: none; }
+  #tut-pill.tp-mini .tp-mt { display: inline; overflow: hidden; text-overflow: ellipsis; color: #F5F2EB; letter-spacing: .6px; text-transform: none; font-weight: 700; }
+  #tut-pill.tp-mini .tp-skip { display: none; }
+  body.touch-ui.tut-pill-full #cr-op-banner { opacity: 0 !important; transition: opacity .3s; }
   @keyframes tutIn { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
   @keyframes tutOut { to { opacity: 0; transform: translateX(-12px); } }
   #tut-pill .tp-head { display: flex; align-items: center; gap: 8px; white-space: nowrap; font-size: 9.5px; font-weight: 800; letter-spacing: 1.6px; color: #D4AF37; text-transform: uppercase; }
@@ -169,6 +175,7 @@
 
     endTutorial(msg, silent) {
       this.removeSentinel();
+      document.body.classList.remove('tut-pill-full');
       const sr = document.getElementById('stamina-ring'); if (sr) sr.classList.remove('tut-hi');
       const pill = document.getElementById('tut-pill');
       this._tut = null;
@@ -196,11 +203,16 @@
         const party = document.getElementById('party-panel');
         if (col) { if (party && party.parentNode === col) col.insertBefore(pill, party.nextSibling); else col.insertBefore(pill, col.firstChild); }
         else document.body.appendChild(pill);
-        pill.addEventListener('click', (e) => { if (e.target.closest('.tp-skip')) this.skipTutorial(); });
+        pill.addEventListener('click', (e) => {
+          if (e.target.closest('.tp-skip')) { this.skipTutorial(); return; }
+          if (pill.classList.contains('tp-mini') && this._tut) { this._tut.showT = isTouch() ? 8 : 12; pill.classList.remove('tp-mini'); document.body.classList.add('tut-pill-full'); }
+        });
       } else if (fresh) { pill.style.animation = 'none'; void pill.offsetWidth; pill.style.animation = ''; }
-      pill.classList.remove('done-step');
+      pill.classList.remove('done-step', 'tp-mini');
+      T.showT = isTouch() ? 8 : 14;
+      document.body.classList.add('tut-pill-full');
       const checks = S.id === 'skill' ? `<div class="tp-checks"><span class="${T.skill ? 'ok' : ''}">Skill cast</span><span class="${T.talents ? 'ok' : ''}">Talents opened</span></div>` : '';
-      pill.innerHTML = `<div class="tp-head"><i></i>Tutorial · ${T.step + 1} / ${STEPS.length}<button class="tp-skip" title="Skip the tutorial">Skip ✕</button></div>
+      pill.innerHTML = `<div class="tp-head"><i></i>Tutorial · ${T.step + 1} / ${STEPS.length}<span class="tp-mt">· ${S.title}</span><button class="tp-skip" title="Skip the tutorial">Skip ✕</button></div>
         <div class="tp-title">${S.title}</div><div class="tp-text">${S.text()}</div>${S.sub ? `<div class="tp-sub">${S.sub}</div>` : ''}${checks}
         <div class="tp-prog"><i></i></div>`;
       this._tutBar = pill.querySelector('.tp-prog > i');
@@ -251,6 +263,20 @@
         return;
       }
       const T = this._tut, p = this.player, S = STEPS[T.step];
+      if (T.showT > 0) {
+        T.showT -= dt;
+        if (T.showT <= 0 && !T.doneT) { const pl = document.getElementById('tut-pill'); if (pl) pl.classList.add('tp-mini'); document.body.classList.remove('tut-pill-full'); }
+      }
+      T.age = (T.age || 0) + dt;
+      // phones: the shrunk chip steps aside while the opening objective banner is up (same spot)
+      if (isTouch()) { const pl = document.getElementById('tut-pill'), ob = document.getElementById('cr-op-banner');
+        if (pl) { const hide = pl.classList.contains('tp-mini') && !!(ob && ob.classList.contains('on')); if (hide !== !!T.chipHid) { T.chipHid = hide; pl.style.display = hide ? 'none' : ''; } } }
+      if (T.age > 300 && !T.doneT) {
+        this.saveTut({ state: 'done', step: STEPS.length });
+        document.body.classList.remove('tut-pill-full');
+        this.endTutorial('<small style="opacity:.8">Tutorial tucked away. Controls any time in Settings</small>');
+        return;
+      }
       if (T.doneT > 0) { T.doneT -= dt; if (T.doneT <= 0) this.advanceTut(); this.updateSentinel(dt); return; }
       if (S.id === 'move') {
         const d = Math.hypot(p.pos.x - T.last.x, p.pos.z - T.last.z);

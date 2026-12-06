@@ -117,13 +117,15 @@
       if (document.body.classList.contains('cr-w1')) return false;
       const T = this._tips;
       if (!T || T.seen[id] || T.showing > 0 || T.gap > 0 || !TIPS[id]) return false;
+      if ((T.count || 0) >= (this.touchUI ? 3 : 5)) return false;   // a few per session, the rest wait for next time
       if (this.cutsceneActive || this.isAnyModalOpen || !this.isInWorld) return false;
       const tut = document.getElementById('tut-pill');
       if (tut && tut.offsetParent && getComputedStyle(tut).display !== 'none' && getComputedStyle(tut).visibility !== 'hidden') return false;   // tutorial first
       T.seen[id] = 1; ls.set('cr_tips_seen', JSON.stringify(T.seen));
       T.el.querySelector('.ct-b').innerHTML = this.touchUI ? TIPS[id].touch : TIPS[id].desk;
       T.el.classList.add('on');
-      T.showing = 9; T.gap = TIP_GAP;
+      T.showing = this.touchUI ? 6 : 9; T.gap = this.touchUI ? 45 : TIP_GAP;
+      T.count = (T.count || 0) + 1;
       return true;
     },
 

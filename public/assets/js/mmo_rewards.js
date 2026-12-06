@@ -78,7 +78,7 @@
   #cr-tal-nudge kbd { padding: 1px 6px; border-radius: 4px; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.3); font: 700 10.5px 'JetBrains Mono', monospace; color: #F5F2EB; }
   #cr-tal-nudge .x { all: unset; cursor: pointer; padding: 4px 8px; margin-left: 2px; font: 700 14px/1 Inter, sans-serif; color: rgba(245,242,235,.65); border-radius: 999px; }
   #cr-tal-nudge .x:hover { color: #fff; background: rgba(255,255,255,.1); }
-  body.touch-ui #cr-tal-nudge { left: 6px; right: auto; bottom: auto; top: 88px; transform: none; max-width: 196px; padding: 5px 8px 5px 10px; gap: 6px; font-size: 10.5px; white-space: nowrap; }
+  body.touch-ui #cr-tal-nudge { left: 50%; right: auto; top: auto !important; bottom: calc(272px + env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: 196px; padding: 5px 8px 5px 10px; gap: 6px; font-size: 10.5px; white-space: nowrap; }
   body.touch-ui #cr-tal-nudge kbd { display: none; }
   body.cr-title-on #cr-tal-nudge, body.cr-acct-on #cr-tal-nudge, body.cr-prologue #cr-tal-nudge, body.cr-lyra-call #cr-tal-nudge, body.epic-cine #cr-tal-nudge { display: none !important; }
   `;

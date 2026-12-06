@@ -58,13 +58,21 @@
   #cr-lyra-sig.echo { border-left-color: #b98cff; }
   #cr-lyra-sig.echo .av { border-color: #b98cff; box-shadow: 0 0 14px rgba(170,110,255,.7); }
   #cr-lyra-sig.echo .av img { filter: hue-rotate(220deg) saturate(1.4) brightness(.9); opacity: .85; }
-  body.touch-ui #cr-lyra-sig { top: auto; bottom: calc(196px + env(safe-area-inset-bottom)); }
-  @media (max-width: 900px) {
-    #cr-lyra-sig { gap: 7px; padding: 4px 9px 4px 4px; }
-    #cr-lyra-sig .av { width: 30px; height: 30px; }
-    #cr-lyra-sig .bar { width: 64px; }
-    #cr-lyra-sig .tx b { font-size: 9.5px; } #cr-lyra-sig .tx small { font-size: 8.5px; }
-  }`;
+  /* docked inside the quest panel: no floating box, nothing to overlap */
+  #story-tracker #cr-lyra-sig { position: static; margin: 5px 0 6px; padding: 4px 6px 4px 4px; gap: 8px; background: rgba(255,255,255,.035); }
+  #story-tracker #cr-lyra-sig .av { width: 28px; height: 28px; }
+  #story-tracker #cr-lyra-sig .tx { flex: 1; min-width: 0; }
+  #story-tracker #cr-lyra-sig .tx b, #story-tracker #cr-lyra-sig .tx small { display: inline; margin: 0; }
+  #story-tracker #cr-lyra-sig .tx small { margin-left: 6px; }
+  #story-tracker #cr-lyra-sig .bar { width: auto; }
+  #story-tracker.collapsed #cr-lyra-sig, #story-tracker.folded #cr-lyra-sig { display: none !important; }
+  body.touch-ui.cr-opb-on #story-tracker { margin-top: 70px !important; transition: margin-top .25s; }
+  body.touch-ui #story-tracker #cr-lyra-sig { margin: 3px 0 4px; padding: 3px 4px 3px 3px; gap: 6px; }
+  body.touch-ui #story-tracker #cr-lyra-sig .av { width: 22px; height: 22px; }
+  body.touch-ui #story-tracker #cr-lyra-sig .tx b { font-size: 8.5px; letter-spacing: .12em; }
+  body.touch-ui #story-tracker #cr-lyra-sig .tx small { font-size: 8px; letter-spacing: .06em; margin-left: 4px; }
+  body.touch-ui #story-tracker #cr-lyra-sig .bar { margin-top: 2px; }
+  #cr-lyra-sig.lost .av::after { font-size: 13px; }`;
 
   // cracks: more strokes the weaker she is (drawn on a 38x38 grid)
   const CRACKS = ['M19 0 L17 9 L21 14', 'M38 16 L29 18 L26 24', 'M4 31 L12 27 L15 20', 'M27 38 L25 30 L30 26', 'M0 12 L8 14 L10 9', 'M33 4 L28 11 L31 15'];
@@ -90,7 +98,15 @@
   // ---------------------------------------------------------------------------
   const FRAG_ZONES = ORDER.slice(0, 7);
   const FRAG_CSS = `
-  #cr-lyra-sig .fr { display: block; margin-top: 3px; font: 700 9px 'Plus Jakarta Sans', sans-serif; letter-spacing: .14em; color: #c9a2ff; }
+  #cr-lyra-sig .fr { display: block; margin-top: 3px; font: 700 9px 'Plus Jakarta Sans', sans-serif; letter-spacing: .1em; color: #c9a2ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #cr-lyra-sig .fr.got { color: #f3d98a; }
+  body.touch-ui #story-tracker #cr-lyra-sig .fr { font-size: 8px; margin-top: 2px; }
+  #cr-lyra-intro { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); z-index: 60; pointer-events: none; text-align: center; opacity: 0;
+    padding: 14px 26px; background: radial-gradient(ellipse at center, rgba(20,12,36,.9), rgba(10,8,20,.0) 75%); color: #f5f2eb; transition: opacity .5s; }
+  #cr-lyra-intro.on { opacity: 1; }
+  #cr-lyra-intro .k { font: 700 10px 'Plus Jakarta Sans', sans-serif; letter-spacing: .3em; color: #c9a2ff; }
+  #cr-lyra-intro .t { margin: 6px 0 4px; font: 700 clamp(18px, 2.6vw, 26px) 'Cinzel', serif; letter-spacing: .12em; color: #f1dfae; text-shadow: 0 0 18px rgba(185,140,255,.7); }
+  #cr-lyra-intro .s { font: 600 12.5px 'Plus Jakarta Sans', sans-serif; color: rgba(245,242,235,.85); }
   #cr-lyra-sig.near { border-left-color: #c9a2ff; animation: lsigNear 1.1s ease-in-out infinite; }
   @keyframes lsigNear { 50% { box-shadow: 0 0 18px rgba(185,140,255,.55); } }
   #cr-lyra-sig.revived { border-left-color: #f3d98a; }
@@ -102,7 +118,7 @@
   @media (max-width: 900px) { #cr-lyra-sig .fr { font-size: 8px; } }`;
   const fragHash = (s) => { let h = 17; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 100003; return h; };
 
-  const orig = { updateMMOWorld: GP.updateMMOWorld, storySpeak: GP.storySpeak, storyOpenEndingChoice: GP.storyOpenEndingChoice, storyLyraIntegrity: GP.storyLyraIntegrity };
+  const orig = { updateMMOWorld: GP.updateMMOWorld, storySpeak: GP.storySpeak, storyOpenEndingChoice: GP.storyOpenEndingChoice, storyLyraIntegrity: GP.storyLyraIntegrity, drawQuestMarkers: GP.drawQuestMarkers };
 
   Object.assign(GP, {
     lyraSigZone() {
@@ -122,6 +138,7 @@
       el.innerHTML = `<div class="av"><img src="${ICON}" alt=""/><span class="ck"></span></div><div class="tx"><b>LYRA</b><small></small><div class="bar"><i></i></div><small class="fr"></small></div>`;
       document.body.appendChild(el);
       this._lsig = { el, shown: '', mote: null };
+      this.lyraSigDock();
       return this._lsig;
     },
 
@@ -131,7 +148,7 @@
       const lost = !rev && z === 'infernal' && v === 0, echo = !rev && z === 'citadel' && v < 100;
       el.classList.toggle('revived', rev);
       const fr = el.querySelector('.tx .fr');
-      if (fr) { const n = this.lyraFragCount(); fr.textContent = rev ? '◆ 7/7 FRAGMENTS' : `◆ FRAGMENTS ${n}/7${L.near ? ' · NEARBY' : ''}`; }
+      if (fr) { const t = this.lyraFragLine(); fr.textContent = t.text; fr.classList.toggle('got', t.got); L.frText = t.text; }
       el.style.setProperty('--s', (v / 100).toFixed(2));
       el.classList.toggle('lost', lost); el.classList.toggle('echo', echo); el.classList.toggle('low', !lost && v <= 50);
       el.querySelector('.tx b').textContent = rev ? 'LYRA · RESTORED' : (lost ? 'LYRA — ?' : (echo ? 'LYRA · ECHO' : 'LYRA'));
@@ -142,7 +159,15 @@
     },
 
     // place the frame under whatever sits top-left (minimap / tutorial pill), measured once it is on screen
+    // keep the frame inside the quest panel (above the quest list), never floating over it
+    lyraSigDock() {
+      const L = this._lsig; if (!L) return;
+      const tr = document.getElementById('story-tracker'), body = document.getElementById('story-tracker-body');
+      if (tr && body && L.el.parentNode !== tr) tr.insertBefore(L.el, body);
+    },
+
     lyraSigPlace() {
+      if (this._lsig && this._lsig.el.parentNode && this._lsig.el.parentNode.id === 'story-tracker') return;
       const L = this._lsig; if (!L || document.body.classList.contains('touch-ui')) return;
       const mm = document.getElementById('minimap-wrap') || document.getElementById('minimap-canvas');
       const r = mm && mm.getBoundingClientRect();
@@ -198,6 +223,16 @@
 
     // ---- Signal Fragments -------------------------------------------------------------
     lyraFrags() { const st = this.mmoState; if (!st) return {}; if (!st.lyraFrags || typeof st.lyraFrags !== 'object') st.lyraFrags = {}; return st.lyraFrags; },
+    // the quest-panel line: what this zone's fragment is doing right now
+    lyraFragLine() {
+      const st = this.mmoState || {}, n = this.lyraFragCount(), L = this._lsig || {}, zid = this.currentZone;
+      if (st.lyraRevived) return { text: '◆ 7/7 · Lyra restored', got: true };
+      if (!FRAG_ZONES.includes(zid)) return { text: `◆ Fragments ${n}/7`, got: n >= 7 };
+      if (this.lyraFrags()[zid]) return { text: `◆ Found here ✓ · ${n}/7`, got: true };
+      if (L.near && L.fragDist !== undefined) return { text: `◆ Fragment NEARBY · ${Math.round(L.fragDist)} m`, got: false };
+      return { text: `◆ Fragment here: not found · ${n}/7`, got: false };
+    },
+
     lyraFragCount() { const f = this.lyraFrags(); return FRAG_ZONES.filter((z) => f[z]).length; },
 
     // where a zone's fragment rests: 20-28 m off one of its scout sites, leaning toward the zone centre
@@ -208,11 +243,18 @@
       if (!site) return null;
       let dx = z.center[0] - site[0], dz = z.center[1] - site[1];
       const len = Math.hypot(dx, dz) || 1; dx /= len; dz /= len;
-      const a = ((h % 80) - 40) * Math.PI / 180, d = 20 + (h % 9);
-      const x = site[0] + (dx * Math.cos(a) - dz * Math.sin(a)) * d;
-      const zz = site[1] + (dx * Math.sin(a) + dz * Math.cos(a)) * d;
-      const y = this.terrainVisualHeight ? this.terrainVisualHeight(x, zz) : 0;
-      return new THREE.Vector3(x, y, zz);
+      const a0 = ((h % 80) - 40) * Math.PI / 180, d0 = 20 + (h % 9);
+      const hy = (x, zz) => (this.terrainVisualHeight ? this.terrainVisualHeight(x, zz) : 0);
+      const wl = this.waterLevel !== undefined ? this.waterLevel : -2;
+      // first dry spot: the hashed one, then swing around the site, then the site itself
+      for (let k = 0; k < 10; k++) {
+        const a = a0 + (k ? (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.7 : 0), d = k < 6 ? d0 : 14;
+        const x = site[0] + (dx * Math.cos(a) - dz * Math.sin(a)) * d;
+        const zz = site[1] + (dx * Math.sin(a) + dz * Math.cos(a)) * d;
+        const y = hy(x, zz);
+        if (y > wl + 0.6) return new THREE.Vector3(x, y, zz);
+      }
+      return new THREE.Vector3(site[0], hy(site[0], site[1]), site[1]);
     },
 
     lyraFragMesh() {
@@ -222,9 +264,13 @@
       const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), new THREE.MeshBasicMaterial({ color: 0xd4b4ff }));
       shard.scale.set(0.75, 1.5, 0.75);
       const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), new THREE.MeshBasicMaterial({ color: 0xfff1c4 }));
-      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.22, 34, 6, 1, true),
-        new THREE.MeshBasicMaterial({ color: 0xb98cff, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide }));
-      beam.position.y = 16;
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.42, 70, 6, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0xc08cff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide }));
+      beam.position.y = 34;
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.25, 24),
+        new THREE.MeshBasicMaterial({ color: 0xc9a2ff, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      ring.rotation.x = -Math.PI / 2; ring.position.y = -1.2;
+      g.add(ring);
       const c = document.createElement('canvas'); c.width = c.height = 32;
       const cx = c.getContext('2d'), gr = cx.createRadialGradient(16, 16, 0, 16, 16, 16);
       gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.3, 'rgba(200,160,255,.8)'); gr.addColorStop(1, 'rgba(160,110,255,0)');
@@ -232,7 +278,7 @@
       const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
       glow.scale.set(2.6, 2.6, 1);
       g.add(shard, core, beam, glow);
-      g.userData = { shard, beam, t: 0 };
+      g.userData = { shard, beam, ring, t: 0 };
       g.visible = false;
       this.scene.add(g);
       L.frag = g;
@@ -243,6 +289,7 @@
       const L = this._lsig, st = this.mmoState, p = this.player;
       if (!L || !st || !p || !p.pos) return;
       const zid = this.currentZone, f = this.lyraFrags();
+      if (L.lastZone !== zid) { const prev = L.lastZone; L.lastZone = zid; if (prev) this.lyraFragLeft(prev, zid); this.lyraSigRender(false); }
       const want = FRAG_ZONES.includes(zid) && !f[zid] && !st.lyraRevived;
       if (!want) {
         if (L.frag) L.frag.visible = false;
@@ -263,11 +310,63 @@
       m.visible = true;
       m.position.set(L.fragPos.x, L.fragPos.y + 1.3 + Math.sin(u.t * 1.8) * 0.18, L.fragPos.z);
       u.shard.rotation.y += dt * 1.4;
-      u.beam.material.opacity = 0.24 + Math.sin(u.t * 2.4) * 0.08;
+      u.beam.material.opacity = 0.45 + Math.sin(u.t * 2.4) * 0.12;
+      const rs = 1 + (u.t * 0.6 % 1) * 0.8; u.ring.scale.set(rs, rs, rs); u.ring.material.opacity = 0.6 * (1 - (u.t * 0.6 % 1));
       const d = Math.hypot(p.pos.x - L.fragPos.x, p.pos.z - L.fragPos.z);
-      const near = d < 60;
+      const near = d < 80;
+      L.fragDist = d;
       if (near !== !!L.near) { L.near = near; L.el.classList.toggle('near', near); this.lyraSigRender(false); }
+      else if (near) { L.frT = (L.frT || 0) - dt; if (L.frT <= 0) { L.frT = 0.5; const fr = L.el.querySelector('.tx .fr'), t = this.lyraFragLine(); if (fr && t.text !== L.frText) { fr.textContent = t.text; L.frText = t.text; } } }
       if (d < 2.6 && !p.dead) this.lyraFragCollect(zid);
+    },
+
+    lyraZoneName(id) { const z = this.worldGen && this.worldGen.zoneById && this.worldGen.zoneById[id]; return (z && z.name) || id; },
+
+    // walked out of a zone without its fragment / about to reach the Citadel short of 7
+    lyraFragLeft(prev, next) {
+      const st = this.mmoState, L = this._lsig; if (!st || st.lyraRevived || !L) return;
+      const f = this.lyraFrags();
+      L.reminded = L.reminded || {};
+      if (next === 'citadel') {
+        if (L.reminded.citadel) return; L.reminded.citadel = true;
+        const missing = FRAG_ZONES.filter((z) => !f[z]);
+        if (!missing.length) return;
+        const names = missing.map((z) => this.lyraZoneName(z)).join(', ');
+        setTimeout(() => {
+          if (this.showLootToast) this.showLootToast(`◆ Lyra's fragments ${7 - missing.length}/7`);
+          if (this.addChatMessage) this.addChatMessage('Story', `◆ ${missing.length} of Lyra's fragments are still out there: ${names}. Without all 7 you cannot bring her back.`, 'sys-loot');
+          if (this.storySpeak) this.storySpeak(this.player, 'Parts of me are still scattered behind you... I can feel them.', { who: 'Lyra · over the rift', dur: 4.6 });
+        }, 4200);
+        return;
+      }
+      if (!FRAG_ZONES.includes(prev) || f[prev] || L.reminded[prev]) return;
+      if (!this.lyraFragPos(prev)) return;
+      L.reminded[prev] = true;
+      setTimeout(() => { if (this.storySpeak) this.storySpeak(this.player, `I can still feel a piece of me back in ${this.lyraZoneName(prev)}...`, { who: 'Lyra · over the rift', dur: 4.4 }); }, 3600);
+    },
+
+    // first time the frame appears after the prologue: say plainly what the fragments are
+    lyraFragIntro() {
+      const st = this.mmoState; if (!st || st.lyraFragIntro || st.lyraRevived) return;
+      st.lyraFragIntro = 1;
+      if (this.saveMMOState) this.saveMMOState();
+      setTimeout(() => {
+        if (this.storySpeak) this.storySpeak(this.player, "As I fade, pieces of my signal will scatter, one in every land. Find the violet light. Bring me back.", { who: 'Lyra · over the rift', dur: 6 });
+        let el = document.getElementById('cr-lyra-intro');
+        if (!el) { el = document.createElement('div'); el.id = 'cr-lyra-intro'; document.body.appendChild(el); }
+        el.innerHTML = '<div class="k">◆ NEW · SIDE GOAL ◆</div><div class="t">Lyra\'s Signal Fragments</div><div class="s">One is hidden in every zone. Find all 7 to bring her back.</div>';
+        el.classList.add('on');
+        setTimeout(() => el.classList.remove('on'), 5200);
+        if (this.addChatMessage) this.addChatMessage('Story', "◆ New side goal: Lyra's Signal Fragments. One violet light is hidden in each zone; your quest panel shows when you're close.", 'sys-loot');
+      }, 9000);
+    },
+
+    // minimap: a violet diamond once you are within 80 m of this zone's fragment
+    drawQuestMarkers(dot, full) {
+      const r = orig.drawQuestMarkers ? orig.drawQuestMarkers.apply(this, arguments) : undefined;
+      const L = this._lsig;
+      if (L && L.near && L.fragPos && L.frag && L.frag.visible) dot(L.fragPos.x, L.fragPos.z, '#c9a2ff', 4, '◆');
+      return r;
     },
 
     lyraFragCollect(zid) {
@@ -280,7 +379,7 @@
         if (this.vfxPillar) this.vfxPillar(L.frag.position.clone(), 6, 0.9, 0xb98cff, 0xffffff, 0);
         L.frag.visible = false;
       }
-      if (L) { L.near = false; L.el.classList.remove('near'); }
+      if (L) { L.near = false; L.fragDist = undefined; L.el.classList.remove('near'); }
       this.lyraSigRender(true);
       if (this.showLootToast) this.showLootToast(`◆ Signal Fragment ${n}/7`);
       if (this.audio && this.audio.playSpell) this.audio.playSpell('ult');
@@ -366,14 +465,17 @@
     updateMMOWorld(dt) {
       const r = orig.updateMMOWorld ? orig.updateMMOWorld.apply(this, arguments) : undefined;
       try {
+        const ob = document.getElementById('cr-op-banner');
+        const opb = !!(ob && ob.classList.contains('on') && document.body.classList.contains('touch-ui'));
+        if (opb !== !!this._lsigOpb) { this._lsigOpb = opb; document.body.classList.toggle('cr-opb-on', opb); }
         const op = this.openingState ? this.openingState() : null;
         const met = !!(op && (op.lyraMet || op.met)) && !(this._op && !this._op.done);
         const show = !!(this.isInWorld && met && this.mmoState);
         if (show) {
           const L = this.lyraSigEnsure();
           if (this.currentZone && this.currentZone !== L.zone) { L.zone = this.currentZone; this.lyraSigAdvance(this.currentZone); }
-          if (L.shown !== 'on') { L.shown = 'on'; L.el.classList.add('on'); this.lyraSigRender(false); setTimeout(() => this.lyraSigPlace(), 300); }
-          L.placeT = (L.placeT || 0) - dt; if (L.placeT <= 0) { L.placeT = 3; this.lyraSigPlace(); }
+          if (L.shown !== 'on') { L.shown = 'on'; L.el.classList.add('on'); this.lyraSigRender(false); this.lyraFragIntro(); }
+          L.placeT = (L.placeT || 0) - dt; if (L.placeT <= 0) { L.placeT = 3; this.lyraSigDock(); }
           this.lyraFragTick(dt);
           this.lyraSigMote(dt, this.lyraSigZone() === 'infernal' && this.lyraSigValue() === 0 && this.currentZone === 'infernal');
         } else if (this._lsig && this._lsig.shown === 'on') {
