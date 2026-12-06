@@ -659,7 +659,7 @@
       const notes = [];
       if (sc.note) notes.push(`Whisperwood: ${sc.note === 'confront' ? 'Confronted Lyra' : 'Kept Secret'}`);
       if (sc.vow) notes.push(`Frostpeak: ${sc.vow === 'loop' ? 'Break the Loop' : 'Save Lyra First'}`);
-      if (st.endingChoice) notes.push(`Citadel Ending: ${st.endingChoice === 'shatter' ? 'Breaker of Cycles' : 'Sovereign of the Rift'}`);
+      if (st.endingChoice) notes.push(`Citadel Ending: ${st.endingChoice === 'shatter' ? 'Breaker of Cycles' : (st.endingChoice === 'revive' ? 'Keeper of the Signal' : 'Sovereign of the Rift')}`);
       let rec = m.querySelector('.chr-rec');
       if (!rec) { rec = document.createElement('div'); rec.className = 'chr-rec'; rec.style.cssText = 'margin-top:10px;padding-top:8px;border-top:1px solid rgba(217,181,106,.18);font:600 11px Plus Jakarta Sans,sans-serif;color:#d9b56a;'; m.querySelector('.modal-box').appendChild(rec); }
       rec.textContent = notes.length ? '✦ Path Recorded: ' + notes.join(' · ') : '';

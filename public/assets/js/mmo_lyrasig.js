@@ -83,7 +83,26 @@
     return out;
   }
 
-  const orig = { updateMMOWorld: GP.updateMMOWorld, storySpeak: GP.storySpeak };
+  // ---------------------------------------------------------------------------
+  // Signal Fragments: one hidden shard of Lyra's signal per zone (Meadows → Infernal).
+  // Optional, off the quest path, near one of the zone's scout sites. Find all 7 and the
+  // Citadel ending offers a third path: pull Lyra back. Found later? You can still bring her back.
+  // ---------------------------------------------------------------------------
+  const FRAG_ZONES = ORDER.slice(0, 7);
+  const FRAG_CSS = `
+  #cr-lyra-sig .fr { display: block; margin-top: 3px; font: 700 9px 'Plus Jakarta Sans', sans-serif; letter-spacing: .14em; color: #c9a2ff; }
+  #cr-lyra-sig.near { border-left-color: #c9a2ff; animation: lsigNear 1.1s ease-in-out infinite; }
+  @keyframes lsigNear { 50% { box-shadow: 0 0 18px rgba(185,140,255,.55); } }
+  #cr-lyra-sig.revived { border-left-color: #f3d98a; }
+  #cr-lyra-sig.revived .av { border-color: #f3d98a; box-shadow: 0 0 16px rgba(255,214,120,.8); }
+  #cr-story-ending .opt.lyra { grid-column: 1 / -1; }
+  #cr-story-ending .opt.locked { cursor: default; opacity: .55; filter: grayscale(.6); }
+  #cr-story-ending .opt.locked:hover { transform: none; box-shadow: none; }
+  #cr-story-ending .opts.one { grid-template-columns: 1fr 1fr; }
+  @media (max-width: 900px) { #cr-lyra-sig .fr { font-size: 8px; } }`;
+  const fragHash = (s) => { let h = 17; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 100003; return h; };
+
+  const orig = { updateMMOWorld: GP.updateMMOWorld, storySpeak: GP.storySpeak, storyOpenEndingChoice: GP.storyOpenEndingChoice, storyLyraIntegrity: GP.storyLyraIntegrity };
 
   Object.assign(GP, {
     lyraSigZone() {
@@ -92,15 +111,15 @@
       return ORDER[i];
     },
     lyraSigValue() {
-      if (this.mmoState && this.mmoState.endingChoice === 'shatter') return 100;
+      if (this.mmoState && (this.mmoState.endingChoice === 'shatter' || this.mmoState.lyraRevived)) return 100;
       return SIG[this.lyraSigZone()];
     },
 
     lyraSigEnsure() {
       if (this._lsig) return this._lsig;
-      const st = document.createElement('style'); st.id = 'cr-lyra-sig-css'; st.textContent = CSS; document.head.appendChild(st);
+      const st = document.createElement('style'); st.id = 'cr-lyra-sig-css'; st.textContent = CSS + FRAG_CSS; document.head.appendChild(st);
       const el = document.createElement('div'); el.id = 'cr-lyra-sig';
-      el.innerHTML = `<div class="av"><img src="${ICON}" alt=""/><span class="ck"></span></div><div class="tx"><b>LYRA</b><small></small><div class="bar"><i></i></div></div>`;
+      el.innerHTML = `<div class="av"><img src="${ICON}" alt=""/><span class="ck"></span></div><div class="tx"><b>LYRA</b><small></small><div class="bar"><i></i></div><small class="fr"></small></div>`;
       document.body.appendChild(el);
       this._lsig = { el, shown: '', mote: null };
       return this._lsig;
@@ -108,10 +127,14 @@
 
     lyraSigRender(drop) {
       const L = this.lyraSigEnsure(), el = L.el, z = this.lyraSigZone(), v = this.lyraSigValue();
-      const lost = z === 'infernal' && v === 0, echo = z === 'citadel' && v < 100;
+      const rev = !!(this.mmoState && this.mmoState.lyraRevived);
+      const lost = !rev && z === 'infernal' && v === 0, echo = !rev && z === 'citadel' && v < 100;
+      el.classList.toggle('revived', rev);
+      const fr = el.querySelector('.tx .fr');
+      if (fr) { const n = this.lyraFragCount(); fr.textContent = rev ? '◆ 7/7 FRAGMENTS' : `◆ FRAGMENTS ${n}/7${L.near ? ' · NEARBY' : ''}`; }
       el.style.setProperty('--s', (v / 100).toFixed(2));
       el.classList.toggle('lost', lost); el.classList.toggle('echo', echo); el.classList.toggle('low', !lost && v <= 50);
-      el.querySelector('.tx b').textContent = lost ? 'LYRA — ?' : (echo ? 'LYRA · ECHO' : 'LYRA');
+      el.querySelector('.tx b').textContent = rev ? 'LYRA · RESTORED' : (lost ? 'LYRA — ?' : (echo ? 'LYRA · ECHO' : 'LYRA'));
       el.querySelector('.tx small').textContent = lost ? 'SIGNAL LOST' : `SIGNAL ${v}%`;
       const cracks = lost ? 0 : Math.max(0, Math.min(6, Math.round((100 - v) / 14)));
       el.querySelector('.ck').innerHTML = cracks ? crackSvg(cracks) : '';
@@ -173,6 +196,167 @@
       m.material.opacity = 0.55 + Math.sin(L.moteT * 3.3) * 0.25;
     },
 
+    // ---- Signal Fragments -------------------------------------------------------------
+    lyraFrags() { const st = this.mmoState; if (!st) return {}; if (!st.lyraFrags || typeof st.lyraFrags !== 'object') st.lyraFrags = {}; return st.lyraFrags; },
+    lyraFragCount() { const f = this.lyraFrags(); return FRAG_ZONES.filter((z) => f[z]).length; },
+
+    // where a zone's fragment rests: 20-28 m off one of its scout sites, leaning toward the zone centre
+    lyraFragPos(zoneId) {
+      const wg = this.worldGen, z = wg && wg.zoneById && wg.zoneById[zoneId];
+      if (!z || !z.sites || !z.sites.length || !z.center) return null;
+      const h = fragHash(zoneId), site = z.sites[h % z.sites.length];
+      if (!site) return null;
+      let dx = z.center[0] - site[0], dz = z.center[1] - site[1];
+      const len = Math.hypot(dx, dz) || 1; dx /= len; dz /= len;
+      const a = ((h % 80) - 40) * Math.PI / 180, d = 20 + (h % 9);
+      const x = site[0] + (dx * Math.cos(a) - dz * Math.sin(a)) * d;
+      const zz = site[1] + (dx * Math.sin(a) + dz * Math.cos(a)) * d;
+      const y = this.terrainVisualHeight ? this.terrainVisualHeight(x, zz) : 0;
+      return new THREE.Vector3(x, y, zz);
+    },
+
+    lyraFragMesh() {
+      const L = this._lsig;
+      if (L.frag) return L.frag;
+      const g = new THREE.Group();
+      const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), new THREE.MeshBasicMaterial({ color: 0xd4b4ff }));
+      shard.scale.set(0.75, 1.5, 0.75);
+      const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), new THREE.MeshBasicMaterial({ color: 0xfff1c4 }));
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.22, 34, 6, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0xb98cff, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide }));
+      beam.position.y = 16;
+      const c = document.createElement('canvas'); c.width = c.height = 32;
+      const cx = c.getContext('2d'), gr = cx.createRadialGradient(16, 16, 0, 16, 16, 16);
+      gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.3, 'rgba(200,160,255,.8)'); gr.addColorStop(1, 'rgba(160,110,255,0)');
+      cx.fillStyle = gr; cx.fillRect(0, 0, 32, 32);
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+      glow.scale.set(2.6, 2.6, 1);
+      g.add(shard, core, beam, glow);
+      g.userData = { shard, beam, t: 0 };
+      g.visible = false;
+      this.scene.add(g);
+      L.frag = g;
+      return g;
+    },
+
+    lyraFragTick(dt) {
+      const L = this._lsig, st = this.mmoState, p = this.player;
+      if (!L || !st || !p || !p.pos) return;
+      const zid = this.currentZone, f = this.lyraFrags();
+      const want = FRAG_ZONES.includes(zid) && !f[zid] && !st.lyraRevived;
+      if (!want) {
+        if (L.frag) L.frag.visible = false;
+        if (L.near) { L.near = false; L.el.classList.remove('near'); this.lyraSigRender(false); }
+        return;
+      }
+      if (L.fragZone !== zid) {
+        L.fragZone = zid; L.fragPos = this.lyraFragPos(zid);
+        L.hinted = L.hinted || {};
+        if (L.fragPos && !L.hinted[zid]) {
+          L.hinted[zid] = true;
+          setTimeout(() => { if (this.addChatMessage && this.currentZone === zid) this.addChatMessage('Story', '📡 Something in this zone hums on Lyra\'s frequency. Look for a violet light near a scout site.', 'sys-loot'); }, 5200);
+        }
+      }
+      if (!L.fragPos) return;
+      const m = this.lyraFragMesh(), u = m.userData;
+      u.t += dt;
+      m.visible = true;
+      m.position.set(L.fragPos.x, L.fragPos.y + 1.3 + Math.sin(u.t * 1.8) * 0.18, L.fragPos.z);
+      u.shard.rotation.y += dt * 1.4;
+      u.beam.material.opacity = 0.24 + Math.sin(u.t * 2.4) * 0.08;
+      const d = Math.hypot(p.pos.x - L.fragPos.x, p.pos.z - L.fragPos.z);
+      const near = d < 60;
+      if (near !== !!L.near) { L.near = near; L.el.classList.toggle('near', near); this.lyraSigRender(false); }
+      if (d < 2.6 && !p.dead) this.lyraFragCollect(zid);
+    },
+
+    lyraFragCollect(zid) {
+      const f = this.lyraFrags(), L = this._lsig;
+      if (f[zid]) return;
+      f[zid] = Date.now();
+      const n = this.lyraFragCount();
+      if (this.saveMMOState) this.saveMMOState();
+      if (L && L.frag) {
+        if (this.vfxPillar) this.vfxPillar(L.frag.position.clone(), 6, 0.9, 0xb98cff, 0xffffff, 0);
+        L.frag.visible = false;
+      }
+      if (L) { L.near = false; L.el.classList.remove('near'); }
+      this.lyraSigRender(true);
+      if (this.showLootToast) this.showLootToast(`◆ Signal Fragment ${n}/7`);
+      if (this.audio && this.audio.playSpell) this.audio.playSpell('ult');
+      const line = n >= 7 ? "...all of me. I can hear you clearly now. Come find me at the Citadel."
+        : (n === 1 ? 'That light... it was a piece of me. Find the others?' : `Another piece of me. ${7 - n} more out there.`);
+      setTimeout(() => { if (this.storySpeak) this.storySpeak(this.player, line, { who: 'Lyra · over the rift', dur: 4.6 }); }, 900);
+      if (this.addChatMessage) this.addChatMessage('Story', `◆ Signal Fragment found (${n}/7).${n >= 7 ? ' Lyra can be brought back.' : ''}`, 'sys-loot');
+      const st = this.mmoState;
+      if (n >= 7 && st && st.endingChoice && !st.lyraRevived && !st.lyraLetGo) setTimeout(() => this.lyraOfferRevive(), 6200);
+    },
+
+    // found the last piece after the Citadel ending: offer the choice on its own
+    lyraOfferRevive() {
+      const ui = this.storyEnsureUI ? this.storyEnsureUI() : null;
+      const box = ui && ui.ending; if (!box) return;
+      box.innerHTML = `<div class="box">
+        <div class="k">LYRA'S SIGNAL · 7/7 FRAGMENTS</div>
+        <h2>Every Piece of Her</h2>
+        <p>The seven fragments hum together in your hand. Through the Rift, faint but whole, Lyra is listening.</p>
+        <div class="opts one">
+          <button type="button" class="opt" data-l="pull" style="--c:#f3d98a"><b>Pull Lyra Back</b><span>Spend the fragments to rebuild her signal. She walks beside you again, fully herself.</span><em>Title "Keeper of the Signal"</em></button>
+          <button type="button" class="opt" data-l="rest" style="--c:#8fa3c8"><b>Let Her Rest</b><span>Keep the Rift sealed. Her last words stay with you.</span><em>Your ending stays as it is</em></button>
+        </div></div>`;
+      box.classList.add('on');
+      box.querySelectorAll('.opt').forEach((b) => { b.onclick = () => {
+        box.classList.remove('on');
+        if (b.dataset.l === 'pull') this.lyraRevive(false);
+        else { if (this.mmoState) this.mmoState.lyraLetGo = true; if (this.saveMMOState) this.saveMMOState(); this.storySpeak && this.storySpeak(this.player, 'Rest now, Lyra. I remember for both of us.', { dur: 4.5 }); }
+      }; });
+    },
+
+    lyraRevive(fromEnding) {
+      const st = this.mmoState; if (!st) return;
+      st.lyraRevived = true;
+      if (fromEnding) {
+        st.endingChoice = 'revive';
+        st.title = 'Keeper of the Signal';
+        if (this.player) { this.player.gold = (this.player.gold || 0) + 250; this.player.shards = (this.player.shards || 0) + 15; }
+      } else if (!st.title) st.title = 'Keeper of the Signal';
+      if (this.saveMMOState) this.saveMMOState();
+      if (this.updateHUDAndMinimap) this.updateHUDAndMinimap();
+      if (this.setSkyRiftState) this.setSkyRiftState({ mode: 1.0, scale: 1.15 });
+      if (this.triggerSkyRiftStrike) this.triggerSkyRiftStrike(1.2);
+      if (this.storySetDome) this.storySetDome(false, 0);
+      const ly = this.aiAllies && this.aiAllies[0];
+      if (ly && this.storyApplyLyraDecay) { if (this._slState) this._slState.fadingApplied = -1; this.storyApplyLyraDecay(ly, 1.0); }
+      if (this.vfxPillar && this.player) this.vfxPillar(this.player.pos.clone(), 14, 1.3, 0xffd56b, 0xffffff, 0);
+      this.lyraSigRender(true);
+      setTimeout(() => { if (this.storySpeak) this.storySpeak(ly || this.player, "You found every piece of me... I'm home. Let's go see the dawn.", { who: 'Lyra', dur: 5.5 }); }, 1200);
+      if (this.addChatMessage) this.addChatMessage('Chronicle', `💛 Lyra restored${fromEnding ? ' · Ending: Keeper of the Signal (+250 Gold, +15 Shards)' : ''}`, 'sys-boss');
+    },
+
+    storyLyraIntegrity(zoneId) {
+      if (this.mmoState && this.mmoState.lyraRevived) return 1.0;
+      return orig.storyLyraIntegrity ? orig.storyLyraIntegrity.apply(this, arguments) : 1.0;
+    },
+
+    // the Citadel ending gets a third card: pull Lyra back (locked until 7/7 fragments)
+    storyOpenEndingChoice() {
+      const r = orig.storyOpenEndingChoice ? orig.storyOpenEndingChoice.apply(this, arguments) : undefined;
+      try {
+        const box = this._slUi && this._slUi.ending, opts = box && box.querySelector('.opts');
+        if (!opts || opts.querySelector('.opt.lyra')) return r;
+        const n = this.lyraFragCount(), ok = n >= 7;
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'opt lyra' + (ok ? '' : ' locked'); b.style.setProperty('--c', '#f3d98a');
+        b.innerHTML = ok
+          ? '<b>Pull Lyra Back</b><span>Your seven Signal Fragments burn gold. Rebuild her signal and bring her home, whole. The Rift closes behind her.</span><em>Reward: Dawn Sky · Title "Keeper of the Signal" · +250 🪙 · +15 💠</em>'
+          : `<b>🔒 Pull Lyra Back · ◆ ${n}/7</b><span>Not enough of her signal survives. Each zone hides one Signal Fragment near a scout site. Find all 7 and you can still bring her back after this.</span>`;
+        if (ok) b.onclick = () => { box.classList.remove('on'); this.lyraRevive(true); };
+        else b.disabled = true;
+        opts.appendChild(b);
+      } catch (e) { console.warn('[lyrasig] ending', e); }
+      return r;
+    },
+
     storySpeak(target, text, opts) {
       const o = opts || {};
       if (o.who && /^Lyra/.test(o.who) && this.mmoState && (this.mmoState.lyraStage || 0) > 0) text = glitch(text, this.lyraSigValue());
@@ -190,9 +374,10 @@
           if (this.currentZone && this.currentZone !== L.zone) { L.zone = this.currentZone; this.lyraSigAdvance(this.currentZone); }
           if (L.shown !== 'on') { L.shown = 'on'; L.el.classList.add('on'); this.lyraSigRender(false); setTimeout(() => this.lyraSigPlace(), 300); }
           L.placeT = (L.placeT || 0) - dt; if (L.placeT <= 0) { L.placeT = 3; this.lyraSigPlace(); }
+          this.lyraFragTick(dt);
           this.lyraSigMote(dt, this.lyraSigZone() === 'infernal' && this.lyraSigValue() === 0 && this.currentZone === 'infernal');
         } else if (this._lsig && this._lsig.shown === 'on') {
-          this._lsig.shown = ''; this._lsig.el.classList.remove('on'); this.lyraSigMote(dt, false);
+          this._lsig.shown = ''; this._lsig.el.classList.remove('on'); this.lyraSigMote(dt, false); if (this._lsig.frag) this._lsig.frag.visible = false;
         }
       } catch (e) { if (!this._lsigErr) { this._lsigErr = true; console.warn('[lyrasig]', e); } }
       return r;

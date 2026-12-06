@@ -685,7 +685,7 @@
         citadel: 2.10
       };
       const endChoice = this.mmoState && this.mmoState.endingChoice;
-      const defaultMode = endChoice === 'shatter' ? 1.0 : (endChoice === 'anchor' ? 2.0 : 0.0);
+      const defaultMode = (endChoice === 'shatter' || endChoice === 'revive') ? 1.0 : (endChoice === 'anchor' ? 2.0 : 0.0);
       const wantMode = R.targetMode !== null && R.targetMode !== undefined ? R.targetMode : defaultMode;
       R.mode += (wantMode - R.mode) * Math.min(1, stepDt * 1.4);
       U.uRiftMode.value = R.mode;
