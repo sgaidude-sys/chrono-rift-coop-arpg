@@ -171,6 +171,9 @@
       const def = Object.assign({}, wb, { lv: L + 2, height: 17, hover: 0, adds: 'lava_whelp', phases: [{ hp: 1, gap: 99, rotation: ['diveburn'] }], names: { diveburn: 'Dive Burn' } });
       const m = this.createWorldMob('op_wyrm_' + Date.now().toString(36), { type: 'ember_wyrm', name: 'Ignaroth', level: L + 2, bossDef: def }, B.riftPos.x, B.riftPos.z, null);
       m._opWyrm = true; m._scripted = true; m.isAdd = true;
+      // this dragon lives only on this device: a player who is not the room host must not pull it back to
+      // a network position (it would snap to where it spawned whenever it flies more than 10 m away)
+      try { Object.defineProperty(m, 'targetPos', { configurable: true, get() { return m.pos; }, set() { /* ignore */ } }); } catch (e) { /* keep going */ }
       m.maxHp = Math.max(800, Math.round(M.mobHp(Math.max(1, L)) * 90)); m.hp = m.maxHp;
       m.dmg = Math.max(1, Math.round(M.mobDmg(Math.max(1, L)) * 0.9));
       m.hover = 30;
