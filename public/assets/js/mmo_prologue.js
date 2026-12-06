@@ -413,8 +413,11 @@
     const hc = cls && typeof HERO_CLASSES !== 'undefined' ? HERO_CLASSES[cls] : null;
     const keepW = new Set(['Arrow', 'Bow_Golden', 'Dagger_2', (this.player && this.player.weaponId) || (hc && hc.defaultWeapon) || '', (this.player && this.player.offhandId) || (hc && hc.defaultOffhand) || ''].filter(Boolean));
     const q = this._deferredLoads || (this._deferredLoads = []);
+    // the opening's own monsters (the Ember Imps of the prologue fight) load now, or they spawn as placeholders
+    const openingMob = /models\/monsters\/monster_imp\.glb/;
     L.load = function (url) {
       const u = String(url);
+      if (openingMob.test(u)) return real.apply(null, arguments);
       if (window.CR_FIRST_RUN) {
         const hm = /heroes\/hero_(\w+)\.glb/.exec(u);
         const wm = /models\/weapons\/([^/?]+)\.glb/.exec(u);
