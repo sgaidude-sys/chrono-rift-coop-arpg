@@ -155,14 +155,17 @@
   #cr-title .fe-kick { display: flex; align-items: center; gap: 12px; font: 600 11.5px 'Cinzel', serif; letter-spacing: .3em; color: #d9b56a; text-transform: uppercase; }
   #cr-title .fe-kick i { width: 44px; height: 1px; background: linear-gradient(90deg, transparent, #d9b56a); }
   #cr-title .fe-kick i:last-child { background: linear-gradient(270deg, transparent, #d9b56a); }
-  #cr-title .fe-name { margin: 12px 0 6px; font: 700 clamp(50px, 8vw, 110px)/.94 'Cormorant Garamond', 'Cinzel', serif; letter-spacing: -.01em; position: relative;
-    background: linear-gradient(100deg, #fff8e6 0%, #f0d9a6 30%, #c99a4d 52%, #f4e3bb 68%, #fff9ea 100%); background-size: 100% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
-    filter: drop-shadow(0 3px 0 rgba(36,22,6,.6)) drop-shadow(0 0 26px rgba(255,214,140,.25)); }
-  #cr-title .fe-name::after { content: attr(data-t); position: absolute; inset: 0; pointer-events: none; color: transparent; -webkit-background-clip: text; background-clip: text;
+  #cr-title .fe-name { margin: 12px 0 6px; display: inline-flex; align-items: baseline; font: 700 clamp(50px, 8vw, 110px)/.94 'Cormorant Garamond', 'Cinzel', serif; letter-spacing: -.01em; position: relative;
+    filter: drop-shadow(0 3px 0 rgba(36,22,6,.6)) drop-shadow(0 0 26px rgba(255,214,140,.25)); transition: filter .5s ease-out; }
+  #cr-title .fe-name .fe-w { position: relative; display: inline-block;
+    background: linear-gradient(100deg, #fff8e6 0%, #f0d9a6 30%, #c99a4d 52%, #f4e3bb 68%, #fff9ea 100%); background-size: 100% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; }
+  #cr-title .fe-name .fe-dash { font-family: 'Cinzel', serif; font-weight: 600; display: inline-block; margin: 0 0.025em; transform: translateY(-0.04em);
+    background: linear-gradient(100deg, #f0d9a6 0%, #c99a4d 55%, #f4e3bb 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  #cr-title .fe-name .fe-w::after { content: attr(data-t); position: absolute; inset: 0; pointer-events: none; color: transparent; -webkit-background-clip: text; background-clip: text;
     background-image: linear-gradient(105deg, transparent 0%, transparent 38%, rgba(255,255,255,.95) 48%, rgba(220,190,255,.7) 52%, transparent 62%, transparent 100%);
     background-size: 260% 100%; background-position: 130% 0; opacity: 0; }
-  #cr-title .fe-name.sheen { filter: drop-shadow(0 3px 0 rgba(36,22,6,.6)) drop-shadow(0 0 34px rgba(255,226,170,.55)); transition: filter .5s ease-out; }
-  #cr-title .fe-name.sheen::after { animation: feSheen .9s cubic-bezier(.3,.6,.3,1) both; }
+  #cr-title .fe-name.sheen { filter: drop-shadow(0 3px 0 rgba(36,22,6,.6)) drop-shadow(0 0 34px rgba(255,226,170,.55)); }
+  #cr-title .fe-name.sheen .fe-w::after { animation: feSheen .9s cubic-bezier(.3,.6,.3,1) both; }
   @keyframes feSheen { 0% { opacity: 1; background-position: 130% 0; } 100% { opacity: 1; background-position: -30% 0; } }
   #cr-title .fe-orn { display: flex; align-items: center; gap: 10px; width: min(400px, 80%); margin: 4px 0 14px; }
   #cr-title .fe-orn i { flex: 1; height: 1px; background: linear-gradient(90deg, rgba(217,181,106,.9), rgba(217,181,106,.1)); }
@@ -363,7 +366,7 @@
       t.innerHTML = `
         <div class="fe-left">
           <div class="fe-kick"><i></i>A Signal from Beyond the Breach<i></i></div>
-          <div class="fe-name" data-t="Chrono-Rift">Chrono-Rift</div>
+          <div class="fe-name" aria-label="Chrono-Rift"><span class="fe-w" data-t="Chrono">Chrono</span><span class="fe-dash" aria-hidden="true">-</span><span class="fe-w" data-t="Rift">Rift</span></div>
           <div class="fe-orn"><i></i><b></b><i></i></div>
           <div class="fe-tag">Ashenvale · The Rift Remembers</div>
           <p class="fe-blurb">A voice beyond the breach calls Lyra by a name she has never heard. <em>The signal is growing stronger.</em> Follow it into Ashenvale.</p>

@@ -352,16 +352,17 @@
       this.syncHeroSelectLabel();
       return r;
     },
-    // a gentle breathing vista matching the title camera so the sky rift stays locked in world space
+    // South-looking-North vista matching the title camera so the Northern sky rift never jumps
     feScenicCamera(dt) {
       const cam = this.camera, p = this.player; if (!cam || !p) return;
       const T = this._hsScene || (this._hsScene = { t: this._title ? this._title.t : 0, cx: p.pos.x, cz: p.pos.z });
       T.t += Math.min(dt || 1 / 60, 0.05);
-      const a = 0.65 + Math.sin(T.t * 0.14) * 0.16, R = 44 + Math.sin(T.t * 0.11) * 3.5;
-      const th = this.terrainVisualHeight ? this.terrainVisualHeight(T.cx + Math.sin(a) * R, T.cz + Math.cos(a) * R) : 0;
-      _c.set(T.cx + Math.sin(a) * R, Math.max(th + 5.5, 14.5 + Math.sin(T.t * 0.17) * 1.8), T.cz + Math.cos(a) * R);
+      const sway = Math.sin(T.t * 0.14) * 5.5;
+      const camX = T.cx - 4.0 + sway, camZ = T.cz - 40.0 + Math.cos(T.t * 0.11) * 2.5;
+      const th = this.terrainVisualHeight ? this.terrainVisualHeight(camX, camZ) : 0;
+      _c.set(camX, Math.max(th + 5.5, 13.5 + Math.sin(T.t * 0.17) * 1.4), camZ);
       cam.position.copy(_c);
-      _l.set(T.cx + Math.sin(a + 1.9) * 14, 9.5, T.cz + Math.cos(a + 1.9) * 14);
+      _l.set(T.cx - 5.5 + sway * 0.35, 12.0, T.cz + 6.0);
       cam.lookAt(_l);
       if (Math.abs(cam.fov - 52) > 0.1) { cam.fov = 52; cam.updateProjectionMatrix(); }
       cam.updateMatrixWorld();

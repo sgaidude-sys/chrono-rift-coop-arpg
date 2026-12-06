@@ -730,13 +730,14 @@
     renderFrame() {
       const T = this._title;
       if (T && this.camera) {
-        // gentle breathing cinematic vista over Ashenvale with world-anchored sky rift behind the roofs
+        // South-looking-North vista over Ashenvale rooftops toward the permanent Northern Sky Rift
         T.t += 1 / 60;
-        const a = 0.65 + Math.sin(T.t * 0.14) * 0.16, R = 44 + Math.sin(T.t * 0.11) * 3.5;
+        const sway = Math.sin(T.t * 0.14) * 5.5;
         const cx = T.cx, cz = T.cz;
-        const th = this.terrainVisualHeight ? this.terrainVisualHeight(cx + Math.sin(a) * R, cz + Math.cos(a) * R) : 0;
-        this.camera.position.set(cx + Math.sin(a) * R, Math.max(th + 5.5, 14.5 + Math.sin(T.t * 0.17) * 1.8 + (T.my || 0) * -4), cz + Math.cos(a) * R);
-        _v.set(cx + Math.sin(a + 1.9) * 14 + (T.mx || 0) * 10, 9.5 + (T.my || 0) * 3, cz + Math.cos(a + 1.9) * 14);
+        const camX = cx - 4.0 + sway, camZ = cz - 40.0 + Math.cos(T.t * 0.11) * 2.5;
+        const th = this.terrainVisualHeight ? this.terrainVisualHeight(camX, camZ) : 0;
+        this.camera.position.set(camX, Math.max(th + 5.5, 13.5 + Math.sin(T.t * 0.17) * 1.4 + (T.my || 0) * -3.5), camZ);
+        _v.set(cx - 5.5 + sway * 0.35 + (T.mx || 0) * 8.0, 12.0 + (T.my || 0) * 2.5, cz + 6.0);
         this.camera.lookAt(_v);
         if (Math.abs(this.camera.fov - 52) > 0.1) { this.camera.fov = 52; this.camera.updateProjectionMatrix(); }
       }

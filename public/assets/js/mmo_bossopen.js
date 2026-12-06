@@ -93,9 +93,7 @@
         B.riftPos = V(O.C.x + toward.x * 40, 0, O.C.z + toward.z * 40);
         B.riftPos.y = (this.terrainVisualHeight ? this.terrainVisualHeight(B.riftPos.x, B.riftPos.z) : 0) + 20;
         if (this.setSkyRiftState) {
-          const rDir = B.riftPos.clone().sub(O.P).normalize();
-          rDir.y = 0.34;
-          this.setSkyRiftState({ dir: rDir.normalize(), scale: 0.72 });
+          this.setSkyRiftState({ scale: 1.18 });
         } else {
           B.rift = makeRift(this.scene); B.rift.position.copy(B.riftPos); B.rift.scale.set(22, 38, 1);
         }
@@ -240,7 +238,7 @@
       if (B.state === 'tear') {
         if (!B.m && B.st < 0.5) {
           B.riftOpen = 1; banner('RIFT BREACH', 'A colossal threat emerges', 1, 'danger pop');
-          if (this.setSkyRiftState) this.setSkyRiftState({ scale: 1.42 });
+          if (this.setSkyRiftState) this.setSkyRiftState({ scale: 1.65 });
           if (this.triggerSkyRiftStrike) this.triggerSkyRiftStrike(1.1);
           if (this.storyObjective) this.storyObjective('SEAL THE EMBER WYRM');
           if (this.storySpeak) {
@@ -371,10 +369,10 @@
           if (this.vfxFlash) this.vfxFlash(B.riftPos.clone(), 18, 0xb48cff, 0xffffff, 0.5);
           this.screenShake = Math.max(this.screenShake || 0, 0.5);
           if (B.rift) { this.scene.remove(B.rift); B.rift.geometry.dispose(); B.rift.material.dispose(); B.rift = null; }
-          if (this.setSkyRiftState) this.setSkyRiftState({ dir: null, scale: null });
+          if (this.setSkyRiftState) this.setSkyRiftState({ scale: null });
           if (this.storyClearArenaProps) this.storyClearArenaProps();
           const ly = this.aiAllies && this.aiAllies[0];
-          if (this.storySpeak) this.storySpeak(ly || p, 'I\'ve never cast that seal in my life... Why did my hands already know it?', { who: 'Lyra', dur: 4.8 });
+          if (this.storySpeak) this.storySpeak(ly || this.player, 'I\'ve never cast that seal in my life... Why did my hands already know it?', { who: 'Lyra', dur: 4.8 });
           UI().caption('IGNAROTH WILL RETURN', 'Grow strong. Hunt it in the Scorched Badlands (Lv 28)', 5, 'World Boss · Mystery Deepens');
           if (window.CR_HAPPY) window.CR_HAPPY();
           const st = this.openingState && this.openingState(); if (st) { st.lyraMet = true; st.met = true; if (this.saveMMOState) this.saveMMOState(); }
