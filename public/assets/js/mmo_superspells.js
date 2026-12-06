@@ -1067,11 +1067,28 @@
           seen[k] = true; add(sm.mat);
         });
         grp.position.copy(cam.position);
-        this.scene.add(grp);
-        r.compile(this.scene, cam);
+        // compiled two at a time over the next frames: one compile of all of them was a 0.1 s freeze on a
+        // desktop (0.5 s+ on phones), and it lands in the opening fight
+        const all = grp.children.slice();
+        all.forEach((c) => grp.remove(c));
+        this._superWarmQ = { all, grp, i: 0 };
       } catch (e) { /* compiles on first cast instead */ }
-      this.scene.remove(grp);
       this._superKeep = made;      // never disposed: they hold the compiled shaders in three's cache
+    },
+
+    superWarmStep() {
+      const Q = this._superWarmQ, r = this.renderer, cam = this.camera;
+      if (!Q || !r || !cam) { this._superWarmQ = null; return; }
+      try {
+        const n = Math.min(Q.all.length, Q.i + 2);
+        for (let j = Q.i; j < n; j++) Q.grp.add(Q.all[j]);
+        Q.i = n;
+        Q.grp.position.copy(cam.position);
+        if (!Q.grp.parent) this.scene.add(Q.grp);
+        r.compile(this.scene, cam);
+        while (Q.grp.children.length) Q.grp.remove(Q.grp.children[0]);
+      } catch (e) { Q.i = Q.all.length; }
+      if (Q.i >= Q.all.length) { this.scene.remove(Q.grp); this._superWarmQ = null; }
     },
 
     superGroundY(x, z) {
@@ -3283,6 +3300,7 @@
         this._superWarmT = (this._superWarmT || 0) + dt;
         if (this._superWarmT > 1.5) this.superPrewarm();
       }
+      if (this._superWarmQ) this.superWarmStep();
       this.updateSuperSpells(dt);
       if (LAB) this.updateSuperLab(dt);
     },
