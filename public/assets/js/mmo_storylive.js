@@ -361,8 +361,33 @@
   window.CR_STORY_DATA = STORY_DATA;
 
   // ---------------------------------------------------------------------------
-  // 3. Lyra Golden Barrier Dome Shader & Ember/Breath VFX Helpers
+  // 3. Lyra Golden Barrier Dome, Volumetric Dragonfire Torrent & Deflection Shaders
   // ---------------------------------------------------------------------------
+  const SL_NOISE = `
+    float h2(vec2 p) {
+      p = fract(p * vec2(123.34, 456.21));
+      p += dot(p, p + 45.32);
+      return fract(p.x * p.y);
+    }
+    float vn(vec2 p) {
+      vec2 i = floor(p), f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      return mix(
+        mix(h2(i), h2(i + vec2(1.0, 0.0)), f.x),
+        mix(h2(i + vec2(0.0, 1.0)), h2(i + vec2(1.0, 1.0)), f.x),
+        f.y
+      );
+    }
+    float fbm(vec2 p) {
+      float a = 0.5, s = 0.0;
+      for (int i = 0; i < FBM_N; i++) {
+        s += a * vn(p);
+        p = p * 2.04 + vec2(7.1, 3.7);
+        a *= 0.5;
+      }
+      return s;
+    }`;
+
   const DOME_V = `
     varying vec3 vNorm; varying vec3 vView; varying vec2 vUv; varying vec3 vLocal;
     void main() {
@@ -373,42 +398,249 @@
       gl_Position = projectionMatrix * mv;
     }`;
   const DOME_F = `
+    ${SL_NOISE}
     uniform float uTime; uniform float uAlpha; uniform float uCrack;
+    uniform float uImpact; uniform vec3 uImpactDir;
     varying vec3 vNorm; varying vec3 vView; varying vec2 vUv; varying vec3 vLocal;
-    float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-    float vn(vec2 p) {
-      vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-      return mix(mix(h2(i), h2(i + vec2(1.0, 0.0)), f.x),
-                 mix(h2(i + vec2(0.0, 1.0)), h2(i + vec2(1.0, 1.0)), f.x), f.y);
+    float hexLattice(vec2 p) {
+      p *= 8.5;
+      vec2 r = vec2(1.0, 1.73205);
+      vec2 h = r * 0.5;
+      vec2 a = mod(p, r) - h;
+      vec2 b = mod(p - h, r) - h;
+      vec2 gv = dot(a, a) < dot(b, b) ? a : b;
+      float d = max(abs(gv.x), dot(abs(gv), normalize(r)));
+      return smoothstep(0.43, 0.495, d);
     }
     void main() {
-      float fres = pow(1.0 - clamp(abs(dot(normalize(vNorm), normalize(vView))), 0.0, 1.0), 2.2);
-      float swirl = 0.5 + 0.5 * sin(vLocal.y * 8.0 - uTime * 2.6 + sin(vLocal.x * 4.2 + vLocal.z * 4.2));
-      float ribbon = pow(swirl, 3.0) * 0.65 + pow(0.5 + 0.5 * cos(vLocal.x * 6.0 + uTime * 1.9 - vLocal.y * 3.5), 4.0) * 0.28;
+      vec3 loc = normalize(vLocal);
+      float fres = pow(1.0 - clamp(abs(dot(normalize(vNorm), normalize(vView))), 0.0, 1.0), 2.55);
+      float swirl = 0.5 + 0.5 * sin(loc.y * 8.0 - uTime * 2.6 + sin(loc.x * 4.2 + loc.z * 4.2));
+      float ribbon = pow(swirl, 3.5) * 0.45 + pow(0.5 + 0.5 * cos(loc.x * 6.0 + uTime * 1.9 - loc.y * 3.5), 4.5) * 0.18;
 
-      // Procedural jagged purple rift fractures when uCrack > 0.05
+      // Directional clash zone where Ignaroth's dragonfire slams into the barrier
+      vec3 impDir = normalize(uImpactDir);
+      float hitDot = clamp(dot(loc, impDir), -1.0, 1.0);
+      float hitAng = acos(hitDot);
+      float hitZone = smoothstep(0.32, 0.96, hitDot) * uImpact;
+      float hitRipples = pow(0.5 + 0.5 * sin(hitAng * 19.0 - uTime * 13.5), 4.0)
+        * smoothstep(1.38, 0.12, hitAng) * smoothstep(0.0, 0.12, hitAng) * uImpact;
+
+      // Crisp arcane hex barrier lattice along Fresnel rim & impact ripples
+      vec2 spUv = vec2(atan(loc.x, loc.z) * 1.25, asin(clamp(loc.y, -1.0, 1.0)) * 1.25);
+      float hex = hexLattice(spUv) * (fres * 0.48 + hitZone * 0.55 + hitRipples * 0.85);
+
+      // Razor-sharp crystalline violet rift fractures radiating from the impact stress zone
       float shatter = 0.0;
       float hole = 0.0;
-      if (uCrack > 0.05) {
-        vec2 cp = vec2(atan(vLocal.x, vLocal.z) * 2.2, vLocal.y * 3.8);
-        float c1 = abs(vn(cp * 3.0 + 1.4) - 0.5);
-        float c2 = abs(vn(cp * 6.5 - 2.1) - 0.5);
-        float bolt = min(c1, c2 * 1.25);
-        shatter = smoothstep(0.025 + uCrack * 0.095, 0.005, bolt) * clamp(uCrack * 1.6, 0.0, 1.0);
+      float effCrack = uCrack * (0.55 + 0.75 * hitZone);
+      if (effCrack > 0.05) {
+        vec2 cp = vec2(atan(loc.x, loc.z) * 2.5, loc.y * 4.2);
+        float c1 = abs(vn(cp * 3.4 + 1.4) - 0.5);
+        float c2 = abs(vn(cp * 7.2 - 2.1) - 0.5);
+        float bolt = min(c1, c2 * 1.35);
+        shatter = smoothstep(0.012 + effCrack * 0.036, 0.002, bolt) * clamp(effCrack * 1.35, 0.0, 1.0);
         if (uCrack > 0.65) {
           float gapN = vn(cp * 1.8 + 4.2);
-          hole = smoothstep(1.05 - uCrack, 0.9 - uCrack, gapN) * 0.72;
+          hole = smoothstep(1.05 - uCrack, 0.9 - uCrack, gapN) * 0.65;
         }
       }
 
-      vec3 gold = vec3(1.0, 0.80, 0.34);
-      vec3 bright = vec3(1.0, 0.96, 0.82);
-      vec3 violet = vec3(0.68, 0.24, 1.0);
-      vec3 col = gold * (0.14 + fres * 1.15 + ribbon * (0.18 + fres * 0.65)) + bright * (fres * fres * 0.55);
-      col = mix(col, violet * 1.8 + vec3(0.18, 0.04, 0.28), shatter * 0.92);
-      float edgeGlow = fres * 0.56 + ribbon * (0.06 + fres * 0.24) + shatter * 0.85;
-      float a = clamp((0.04 + edgeGlow) * uAlpha * (1.0 - hole), 0.0, 0.90);
+      vec3 gold = vec3(1.0, 0.76, 0.26);
+      vec3 bright = vec3(1.0, 0.92, 0.70);
+      vec3 fieryGold = vec3(1.0, 0.54, 0.12);
+      vec3 violet = vec3(0.64, 0.22, 0.98);
+
+      vec3 col = gold * (0.06 + fres * 0.92 + ribbon * (0.10 + fres * 0.42))
+               + bright * (fres * fres * 0.36 + hex * 0.36)
+               + fieryGold * (hitZone * 0.36 + hitRipples * 0.72);
+      col = mix(col, violet * 1.45 + vec3(0.14, 0.02, 0.22), clamp(shatter * 0.88, 0.0, 1.0));
+      float edgeGlow = fres * 0.44 + ribbon * (0.03 + fres * 0.15) + hex * 0.16
+                     + hitZone * 0.16 + hitRipples * 0.32 + shatter * 0.58;
+      float a = clamp((0.015 + edgeGlow) * uAlpha * (1.0 - hole), 0.0, 0.76);
       gl_FragColor = vec4(col, a);
+    }`;
+
+  // Volumetric dragonfire torrent (z: 0 = Ignaroth's jaws -> z: uLen = Lyra's dome face)
+  const BREATH_V = `
+    uniform float uTime; uniform float uLen; uniform float uScale; uniform float uFlare;
+    varying float vT; varying float vAng; varying vec3 vNorm; varying vec3 vView;
+    void main() {
+      float t = clamp(position.z, 0.0, 1.0);
+      vT = t;
+      vec2 xy = position.xy;
+      float ang = atan(xy.y, xy.x);
+      vAng = ang;
+      vec2 radDir = length(xy) > 1e-4 ? normalize(xy) : vec2(1.0, 0.0);
+
+      // Organic pressurized flame plume: tight jet at jaws, turbulent billowing body, wide flare at dome
+      float spread = 0.38 + 0.96 * pow(max(t, 0.001), 0.72);
+      float impactSpread = uFlare * pow(smoothstep(0.68, 1.0, t), 1.65);
+      float w1 = sin(t * 13.0 - uTime * 16.5 + ang * 2.0);
+      float w2 = sin(t * 23.0 - uTime * 26.0 - ang * 3.0);
+      float w3 = sin(t * 33.0 - uTime * 34.0 + ang * 5.0);
+      float billow = (w1 * 0.22 + w2 * 0.12 + w3 * 0.06) * smoothstep(0.0, 0.14, t);
+      float rad = max(0.08, (spread + impactSpread + billow) * uScale);
+
+      // Living flame turbulence sway along the torrent
+      float midEnv = sin(t * 3.14159);
+      float swayX = (sin(t * 7.8 - uTime * 12.2) * 0.26 + sin(t * 15.0 - uTime * 19.0) * 0.09) * midEnv;
+      float swayY = (cos(t * 6.8 - uTime * 10.5) * 0.20 + cos(t * 13.5 - uTime * 17.0) * 0.07) * midEnv;
+      vec3 pos = vec3(radDir.x * rad + swayX, radDir.y * rad + swayY, t * uLen);
+
+      // Analytical radial normal (undistorted by stream length) for smooth Fresnel edge feathering
+      float drdt = (0.68 * pow(max(t, 0.02), -0.28) + uFlare * 2.4 * smoothstep(0.68, 1.0, t)) * uScale;
+      vec3 localN = normalize(vec3(radDir.x, radDir.y, -drdt / max(uLen, 1.0)));
+
+      vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+      vNorm = normalize(normalMatrix * localN);
+      vView = normalize(-mv.xyz);
+      gl_Position = projectionMatrix * mv;
+    }`;
+
+  // Outer rich dragonfire body (NormalBlending: dramatic dark-crimson embers + blazing orange flame tongues)
+  const BREATH_BODY_F = `
+    ${SL_NOISE}
+    uniform float uTime; uniform float uLen; uniform float uAlpha;
+    varying float vT; varying float vAng; varying vec3 vNorm; varying vec3 vView;
+    void main() {
+      float ndotv = clamp(abs(dot(normalize(vNorm), normalize(vView))), 0.0, 1.0);
+      float ca = cos(vAng), sa = sin(vAng);
+      // Seamless 360-degree domain-warped FBM rushing rapidly from Ignaroth's jaws -> Lyra's dome
+      float swirlAng = vAng + vT * 2.6 - uTime * 2.4;
+      float cs = cos(swirlAng), ss = sin(swirlAng);
+      vec2 p1 = vec2(vT * uLen * 0.48 - uTime * 9.5, cs * 1.65 + ss * 0.85);
+      float n1 = fbm(p1);
+      vec2 p2 = vec2(vT * uLen * 1.05 - uTime * 15.8 + n1 * 1.8, -sa * 2.15 + ca * 1.25);
+      float n2 = fbm(p2);
+      float flame = n1 * 0.46 + n2 * 0.54;
+
+      // Aggressive silhouette carving: outer silhouette breaks into choppy licking flame tongues
+      float edge = smoothstep(0.18, 0.72, ndotv * 0.88 + (flame - 0.46) * 0.92);
+      float ends = smoothstep(0.0, 0.06, vT) * smoothstep(1.0, 0.78, vT);
+      float tongues = smoothstep(0.26, 0.68, flame + ndotv * 0.22);
+      float alpha = clamp(edge * ends * tongues * 0.94 * uAlpha, 0.0, 0.94);
+      if (alpha < 0.03) discard;
+
+      // High-contrast fire ramp: scorched dark crimson wisps -> deep volcanic red -> molten orange -> hot gold streaks
+      float ridge = pow(clamp(flame * 1.22, 0.0, 1.0), 1.45);
+      float heat = clamp(ridge * (0.45 + 0.75 * pow(ndotv, 0.65)) + (1.0 - vT) * 0.24, 0.0, 1.0);
+      vec3 c = mix(vec3(0.16, 0.02, 0.01), vec3(0.84, 0.12, 0.01), smoothstep(0.04, 0.36, heat));
+      c = mix(c, vec3(1.00, 0.42, 0.03), smoothstep(0.32, 0.68, heat));
+      c = mix(c, vec3(1.00, 0.86, 0.32), smoothstep(0.68, 0.96, heat));
+      gl_FragColor = vec4(c, alpha);
+    }`;
+
+  // Outer wispy ember-flame halo sheath (breaks up the outer silhouette even further with ragged fire licks)
+  const BREATH_WISP_F = `
+    ${SL_NOISE}
+    uniform float uTime; uniform float uLen; uniform float uAlpha;
+    varying float vT; varying float vAng; varying vec3 vNorm; varying vec3 vView;
+    void main() {
+      float ndotv = clamp(abs(dot(normalize(vNorm), normalize(vView))), 0.0, 1.0);
+      float tw = vAng - vT * 3.8 + uTime * 3.2;
+      float n1 = fbm(vec2(vT * uLen * 0.62 - uTime * 11.2, cos(tw) * 1.9 + sin(tw) * 1.1));
+      float n2 = vn(vec2(vT * uLen * 1.45 - uTime * 18.0 + n1 * 2.0, -sin(tw) * 2.4 + cos(tw) * 1.4));
+      float wisp = smoothstep(0.56, 0.86, n1 * 0.55 + n2 * 0.45);
+      float rimBias = smoothstep(0.04, 0.42, ndotv) * smoothstep(0.95, 0.38, ndotv);
+      float ends = smoothstep(0.02, 0.14, vT) * smoothstep(1.0, 0.74, vT);
+      float a = clamp(wisp * rimBias * ends * 0.78 * uAlpha, 0.0, 0.78);
+      if (a < 0.03) discard;
+      vec3 c = mix(vec3(0.42, 0.04, 0.01), vec3(1.0, 0.34, 0.03), smoothstep(0.45, 0.88, n2));
+      gl_FragColor = vec4(c, a);
+    }`;
+
+  // Inner twisted incandescent plasma core (restrained AdditiveBlending, braided blazing heart)
+  const BREATH_CORE_F = `
+    ${SL_NOISE}
+    uniform float uTime; uniform float uLen; uniform float uAlpha;
+    varying float vT; varying float vAng; varying vec3 vNorm; varying vec3 vView;
+    void main() {
+      float ndotv = clamp(abs(dot(normalize(vNorm), normalize(vView))), 0.0, 1.0);
+      float twist = vAng * 2.0 + vT * 7.5 - uTime * 10.5;
+      float streak = fbm(vec2(vT * uLen * 0.65 - uTime * 17.5, cos(twist) * 1.25 + sin(twist) * 0.90));
+      float coreEdge = pow(ndotv, 2.35);
+      float ends = smoothstep(0.0, 0.05, vT) * smoothstep(1.0, 0.74, vT);
+      float inten = coreEdge * ends * smoothstep(0.32, 0.82, streak) * uAlpha;
+      if (inten < 0.02) discard;
+      vec3 c = mix(vec3(1.00, 0.44, 0.04), vec3(1.00, 0.88, 0.44), smoothstep(0.38, 0.88, streak));
+      gl_FragColor = vec4(c * 0.58 * inten, clamp(inten * 0.60, 0.0, 0.64));
+    }`;
+
+  // Curved barrier-deflection splash cap wrapping around Lyra's dome (+Z pole faces Ignaroth)
+  // Uses singularity-free planar d.xy flow at the pole so there is ZERO polar pinch artifact!
+  const DEFLECT_V = `
+    varying vec3 vDir;
+    void main() {
+      vDir = normalize(position);
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`;
+  const DEFLECT_F = `
+    ${SL_NOISE}
+    uniform float uTime; uniform float uAlpha;
+    varying vec3 vDir;
+    void main() {
+      vec3 d = normalize(vDir);
+      float phi = acos(clamp(d.z, -1.0, 1.0)) / 1.48; // 0 = exact impact center, 1 = outer cap rim
+      if (phi > 1.02) discard;
+
+      // Dual-phase outward-expanding planar FBM (C-infinity smooth at d.xy=0: ZERO pinch or radial spokes!)
+      float phA = fract(uTime * 1.45);
+      float phB = fract(uTime * 1.45 + 0.5);
+      float wA = sin(phA * 3.14159);
+      float wB = sin(phB * 3.14159);
+      float scA = mix(9.2, 2.6, phA);
+      float scB = mix(9.2, 2.6, phB);
+      vec2 rotA = vec2(d.x * 0.87 - d.y * 0.50, d.x * 0.50 + d.y * 0.87);
+      float nA = fbm(d.xy * scA + vec2(1.7, -2.3) + fbm(d.xy * scA * 0.55) * 1.1);
+      float nB = fbm(rotA * scB + vec2(-4.1, 3.2) + fbm(rotA * scB * 0.55) * 1.1);
+      float swirl = (nA * wA + nB * wB) / max(wA + wB, 0.001);
+
+      // Fiery ragged tongues curling back off the curved dome — crisp & translucent!
+      float rim = smoothstep(0.94, 0.22, phi + (0.50 - swirl) * 0.68);
+      float centerBurst = smoothstep(0.44, 0.0, phi);
+      float splash = rim * smoothstep(0.28, 0.70, swirl + centerBurst * 0.42);
+
+      // Crisp concentric golden-violet clash shock-rings radiating outward from impact
+      float clashWave = pow(0.5 + 0.5 * sin(phi * 18.0 - uTime * 15.0), 5.0)
+        * smoothstep(0.84, 0.16, phi) * smoothstep(0.05, 0.18, phi);
+
+      float alpha = clamp((splash * 0.78 + clashWave * 0.44) * uAlpha, 0.0, 0.82);
+      if (alpha < 0.025) discard;
+
+      float heat = clamp(swirl * 1.16 + centerBurst * 0.56, 0.0, 1.0);
+      vec3 fireCol = mix(vec3(0.24, 0.02, 0.01), vec3(0.92, 0.20, 0.02), smoothstep(0.10, 0.48, heat));
+      fireCol = mix(fireCol, vec3(1.00, 0.52, 0.06), smoothstep(0.46, 0.78, heat));
+      fireCol = mix(fireCol, vec3(1.00, 0.88, 0.40), smoothstep(0.76, 1.0, heat));
+
+      vec3 shieldClash = mix(vec3(1.00, 0.84, 0.38), vec3(0.76, 0.38, 1.00), smoothstep(0.28, 0.78, phi));
+      vec3 col = mix(fireCol, shieldClash, clamp(clashWave * 0.82, 0.0, 0.82));
+      gl_FragColor = vec4(col, alpha);
+    }`;
+
+  // Ignaroth jaw muzzle ignition burst (billboarded quad right in the dragon's open mouth)
+  const MUZZLE_V = `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv * 2.0 - 1.0;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`;
+  const MUZZLE_F = `
+    ${SL_NOISE}
+    uniform float uTime; uniform float uAlpha;
+    varying vec2 vUv;
+    void main() {
+      float r = length(vUv);
+      if (r > 1.0) discard;
+      float ang = atan(vUv.y, vUv.x);
+      float n = fbm(vec2(r * 3.4 - uTime * 9.5, cos(ang) * 1.6 + sin(ang) * 1.1));
+      float mask = smoothstep(0.98, 0.14, r + (0.46 - n) * 0.42);
+      float core = smoothstep(0.46, 0.0, r);
+      float a = clamp((mask * 0.78 + core * 0.35) * uAlpha, 0.0, 0.88);
+      if (a < 0.02) discard;
+      vec3 c = mix(vec3(0.85, 0.16, 0.02), vec3(1.0, 0.52, 0.06), smoothstep(0.15, 0.65, n + core * 0.4));
+      c = mix(c, vec3(1.0, 0.88, 0.44), core * 0.85);
+      gl_FragColor = vec4(c, a);
     }`;
 
   const V3 = () => new THREE.Vector3();
@@ -449,6 +681,7 @@
       this._slState = {
         talkTarget: null, talkUntil: 0, talkYOff: 2.5,
         dome: null, domeMat: null, domeAlpha: 0, domeTargetAlpha: 0, domeCrack: 0, domeTargetCrack: 0,
+        domeImpact: 0, domeImpactDir: new THREE.Vector3(0, 0.25, 1),
         tether: null, buffShownAt: 0, buffBonus: 0,
         miniRifts: [], breath: null, relicHalo: null,
         superCb: null, fadingApplied: -1, malakorBeats: {}, prevZone: null
@@ -514,12 +747,17 @@
     storyEnsureDome() {
       const S = this._slState;
       if (S.dome || !this.scene) return S.dome;
+      const lowSeg = document.body.classList.contains('touch-ui') || this.gfxQuality === 'low';
       const mat = new THREE.ShaderMaterial({
-        uniforms: { uTime: { value: 0 }, uAlpha: { value: 0 }, uCrack: { value: 0 } },
+        defines: { FBM_N: lowSeg ? 2 : 3 },
+        uniforms: {
+          uTime: { value: 0 }, uAlpha: { value: 0 }, uCrack: { value: 0 },
+          uImpact: { value: 0 }, uImpactDir: { value: S.domeImpactDir || new THREE.Vector3(0, 0.25, 1) }
+        },
         vertexShader: DOME_V, fragmentShader: DOME_F,
         transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending
       });
-      const lowSeg = document.body.classList.contains('touch-ui') || this.gfxQuality === 'low';
+      mat.userData.noTerrain = true;
       const mesh = new THREE.Mesh(new THREE.SphereGeometry(3.5, lowSeg ? 20 : 32, lowSeg ? 14 : 22), mat);
       mesh.frustumCulled = false; mesh.renderOrder = 14; mesh.visible = false;
       this.scene.add(mesh);
@@ -554,35 +792,120 @@
       if (this._slUi) this._slUi.obj.className = '';
     },
 
-    // Ignaroth fiery breath stream colliding with Lyra's barrier dome (Mockup 2)
+    // Ignaroth volumetric dragonfire torrent colliding with & deflecting around Lyra's barrier dome
     storyStartWyrmBreath(wyrm, targetEnt) {
       this.storyEnsureUI();
       const S = this._slState;
       if (!wyrm || !this.scene) return;
       if (!S.breath) {
-        const g = new THREE.ConeGeometry(1.85, 1.0, 16, 1, true);
-        g.translate(0, -0.5, 0);
-        g.rotateX(-Math.PI / 2);
-        const mat = new THREE.MeshBasicMaterial({
-          color: 0xff7b29, transparent: true, opacity: 0.72,
-          blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+        const lowFx = document.body.classList.contains('touch-ui') || this.gfxQuality === 'low';
+        const defs = { FBM_N: lowFx ? 2 : 3 };
+        const segR = lowFx ? 18 : 28;
+        const segL = lowFx ? 16 : 24;
+
+        // Open unit tube along +Z: z=0 at Ignaroth's jaws -> z=1 at Lyra's barrier face
+        const tubeGeo = new THREE.CylinderGeometry(1.0, 1.0, 1.0, segR, segL, true);
+        tubeGeo.translate(0, 0.5, 0);
+        tubeGeo.rotateX(Math.PI / 2);
+
+        const bodyMat = new THREE.ShaderMaterial({
+          defines: defs,
+          uniforms: {
+            uTime: { value: 0 }, uLen: { value: 10 }, uScale: { value: 1.0 },
+            uFlare: { value: 1.05 }, uAlpha: { value: 0 }
+          },
+          vertexShader: BREATH_V, fragmentShader: BREATH_BODY_F,
+          transparent: true, depthWrite: false, side: THREE.DoubleSide,
+          blending: THREE.NormalBlending
         });
-        const coreMat = new THREE.MeshBasicMaterial({
-          color: 0xffe49c, transparent: true, opacity: 0.85,
-          blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+        bodyMat.userData.noTerrain = true;
+
+        const coreMat = new THREE.ShaderMaterial({
+          defines: defs,
+          uniforms: {
+            uTime: { value: 0 }, uLen: { value: 10 }, uScale: { value: 0.48 },
+            uFlare: { value: 0.65 }, uAlpha: { value: 0 }
+          },
+          vertexShader: BREATH_V, fragmentShader: BREATH_CORE_F,
+          transparent: true, depthWrite: false, side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending
         });
-        const outer = new THREE.Mesh(g, mat);
-        const inner = new THREE.Mesh(g.clone(), coreMat);
-        inner.scale.set(0.55, 0.55, 0.96);
+        coreMat.userData.noTerrain = true;
+
+        const body = new THREE.Mesh(tubeGeo, bodyMat);
+        body.frustumCulled = false; body.renderOrder = 15;
+        const core = new THREE.Mesh(tubeGeo.clone(), coreMat);
+        core.frustumCulled = false; core.renderOrder = 16;
+
+        // Outer ragged ember-flame wisp sheath (desktop / medium+ FX) to break silhouette into licking flames
+        let wispMat = null, wisp = null;
+        if (!lowFx) {
+          wispMat = new THREE.ShaderMaterial({
+            defines: defs,
+            uniforms: {
+              uTime: { value: 0 }, uLen: { value: 10 }, uScale: { value: 1.30 },
+              uFlare: { value: 1.35 }, uAlpha: { value: 0 }
+            },
+            vertexShader: BREATH_V, fragmentShader: BREATH_WISP_F,
+            transparent: true, depthWrite: false, side: THREE.DoubleSide,
+            blending: THREE.NormalBlending
+          });
+          wispMat.userData.noTerrain = true;
+          wisp = new THREE.Mesh(tubeGeo.clone(), wispMat);
+          wisp.frustumCulled = false; wisp.renderOrder = 15;
+        }
+
+        // Jaw ignition flare anchored inside Ignaroth's roaring mouth
+        const muzzleMat = new THREE.ShaderMaterial({
+          defines: defs,
+          uniforms: { uTime: { value: 0 }, uAlpha: { value: 0 } },
+          vertexShader: MUZZLE_V, fragmentShader: MUZZLE_F,
+          transparent: true, depthWrite: false, side: THREE.DoubleSide,
+          blending: THREE.NormalBlending
+        });
+        muzzleMat.userData.noTerrain = true;
+        const muzzle = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6), muzzleMat);
+        muzzle.frustumCulled = false; muzzle.renderOrder = 16;
+
         const grp = new THREE.Group();
-        grp.add(outer); grp.add(inner);
-        grp.frustumCulled = false; grp.renderOrder = 16;
+        grp.add(body); grp.add(core);
+        if (wisp) grp.add(wisp);
+        grp.frustumCulled = false;
         this.scene.add(grp);
-        S.breath = { grp, outer, wyrm, targetEnt, sparkT: 0 };
+        this.scene.add(muzzle);
+
+        // Curved spherical deflection splash cap wrapping around Lyra's 3.5m dome facing Ignaroth
+        const capGeo = new THREE.SphereGeometry(3.58, lowFx ? 18 : 26, lowFx ? 12 : 16, 0, Math.PI * 2, 0, Math.PI * 0.48);
+        capGeo.rotateX(Math.PI / 2); // pole (+Z) points directly at Ignaroth via lookAt()
+        const deflectMat = new THREE.ShaderMaterial({
+          defines: defs,
+          uniforms: { uTime: { value: 0 }, uAlpha: { value: 0 } },
+          vertexShader: DEFLECT_V, fragmentShader: DEFLECT_F,
+          transparent: true, depthWrite: false, side: THREE.DoubleSide,
+          blending: THREE.NormalBlending
+        });
+        deflectMat.userData.noTerrain = true;
+        const deflect = new THREE.Mesh(capGeo, deflectMat);
+        deflect.frustumCulled = false; deflect.renderOrder = 17;
+        this.scene.add(deflect);
+
+        S.breath = {
+          grp, body, core, wisp, muzzle, deflect,
+          bodyMat, coreMat, wispMat, muzzleMat, deflectMat,
+          wyrm, targetEnt, age: 0, sparkT: 0, lightT: 0,
+          jawBone: null, jawScanned: false,
+          tmpJaw: new THREE.Vector3(), tmpDir: new THREE.Vector3(),
+          tmpHit: new THREE.Vector3(), tmpTan: new THREE.Vector3()
+        };
       } else {
         S.breath.wyrm = wyrm;
         S.breath.targetEnt = targetEnt;
+        S.breath.age = 0;
+        S.breath.jawBone = null;
+        S.breath.jawScanned = false;
         S.breath.grp.visible = true;
+        S.breath.muzzle.visible = true;
+        S.breath.deflect.visible = true;
       }
     },
 
@@ -590,8 +913,14 @@
       const S = this._slState;
       if (!S || !S.breath) return;
       const B = S.breath;
-      if (this.scene) this.scene.remove(B.grp);
-      B.grp.traverse((c) => { if (c.geometry) c.geometry.dispose(); if (c.material) c.material.dispose(); });
+      const disposeObj = (obj) => {
+        if (!obj) return;
+        if (this.scene) this.scene.remove(obj);
+        obj.traverse((c) => { if (c.geometry) c.geometry.dispose(); if (c.material) c.material.dispose(); });
+      };
+      disposeObj(B.grp);
+      disposeObj(B.muzzle);
+      disposeObj(B.deflect);
       S.breath = null;
     },
 
@@ -912,16 +1241,20 @@
       // Update Lyra's Golden Dome & upward golden aura sparks (no rigid stick tether)
       const lyra = this.aiAllies && this.aiAllies[0];
       const lyraAlive = !!(lyra && lyra.meshRoot && lyra.meshRoot.visible !== false && !S.lyraGone);
+      const breathTargetImpact = (S.breath && S.breath.wyrm) ? 1.0 : 0.0;
+      S.domeImpact = (S.domeImpact || 0) + (breathTargetImpact - (S.domeImpact || 0)) * Math.min(1, stepDt * 6.0);
       if ((S.domeTargetAlpha > 0.01 || S.domeAlpha > 0.01) && lyraAlive) {
         this.storyEnsureDome();
         S.domeAlpha += (S.domeTargetAlpha - S.domeAlpha) * Math.min(1, stepDt * 3.5);
         S.domeCrack += (S.domeTargetCrack - S.domeCrack) * Math.min(1, stepDt * 3.0);
         if (S.dome) {
+          const lyTh = this.terrainVisualHeight ? this.terrainVisualHeight(lyra.pos.x, lyra.pos.z) : 0;
           S.dome.visible = S.domeAlpha > 0.02;
-          S.dome.position.set(lyra.pos.x, lyra.pos.y + 1.0, lyra.pos.z);
+          S.dome.position.set(lyra.pos.x, lyra.pos.y + lyTh + 1.05, lyra.pos.z);
           S.domeMat.uniforms.uTime.value += stepDt;
           S.domeMat.uniforms.uAlpha.value = S.domeAlpha;
           S.domeMat.uniforms.uCrack.value = S.domeCrack;
+          S.domeMat.uniforms.uImpact.value = S.domeImpact;
           if (this.player && S.domeAlpha > 0.25) {
             const p0 = lyra.pos, p1 = this.player.pos;
             const d = Math.hypot(p1.x - p0.x, p1.z - p0.z);
@@ -948,23 +1281,131 @@
         S.buffBonus = 0;
       }
 
-      // Update Ignaroth Flame Breath cone onto Lyra's dome
+      // Update Ignaroth volumetric dragonfire torrent + curved dome deflection splash
       if (S.breath && S.breath.wyrm) {
         const B = S.breath, w = B.wyrm;
         const tgt = B.targetEnt ? B.targetEnt.pos : (this.player && this.player.pos);
         if (tgt) {
-          const sx = w.pos.x, sy = w.pos.y + 3.8 + (w.hover || 0) * 0.45, sz = w.pos.z;
-          const tx = tgt.x, ty = tgt.y + 1.2, tz = tgt.z;
+          B.age += stepDt;
+          const ramp = Math.min(1.0, B.age / 0.28);
+          const reach = Math.min(1.0, B.age / 0.20);
+
+          // Resolve Ignaroth's live animated jaw/head bone when rigged GLB is ready
+          if (!B.jawScanned && w.glbNode) {
+            B.jawScanned = true;
+            let best = null, fallback = null;
+            w.glbNode.traverse((o) => {
+              if (!o.name) return;
+              if (/head_3|jaw|mouth|snout/i.test(o.name)) best = o;
+              else if (!fallback && /head_2|head/i.test(o.name)) fallback = o;
+            });
+            B.jawBone = best || fallback;
+          }
+
+          const domeTh = this.terrainVisualHeight ? this.terrainVisualHeight(tgt.x, tgt.z) : 0;
+          const dxCenter = tgt.x, dyCenter = tgt.y + domeTh + 1.05, dzCenter = tgt.z;
+
+          let sx, sy, sz;
+          if (B.jawBone && w.meshRoot) {
+            w.meshRoot.updateMatrixWorld(true);
+            B.jawBone.getWorldPosition(B.tmpJaw);
+            const jawTh = this.terrainVisualHeight ? this.terrainVisualHeight(B.tmpJaw.x, B.tmpJaw.z) : 0;
+            sx = B.tmpJaw.x;
+            sy = B.tmpJaw.y + jawTh - 0.18;
+            sz = B.tmpJaw.z;
+          } else {
+            const wyTh = this.terrainVisualHeight ? this.terrainVisualHeight(w.pos.x, w.pos.z) : 0;
+            const fyX = Math.sin(w.yaw || 0), fyZ = Math.cos(w.yaw || 0);
+            sx = w.pos.x + fyX * 3.8;
+            sy = w.pos.y + wyTh + 5.2 + (w.hover || 0) * 0.45;
+            sz = w.pos.z + fyZ * 3.8;
+          }
+
+          // Direction from dome center -> Ignaroth's jaws
+          B.tmpDir.set(sx - dxCenter, sy - dyCenter, sz - dzCenter);
+          const fullDist = Math.max(4.5, B.tmpDir.length());
+          B.tmpDir.divideScalar(fullDist);
+          if (S.domeImpactDir) S.domeImpactDir.copy(B.tmpDir);
+
+          // Impact point sits squarely on the front surface of Lyra's 3.5m dome
+          const domeR = 3.45;
+          const ix = dxCenter + B.tmpDir.x * domeR;
+          const iy = dyCenter + B.tmpDir.y * domeR;
+          const iz = dzCenter + B.tmpDir.z * domeR;
+          const streamLen = Math.max(2.2, (fullDist - domeR + 0.45) * reach);
+
           B.grp.position.set(sx, sy, sz);
-          B.grp.lookAt(tx, ty, tz);
-          const dist = Math.max(3, Math.hypot(tx - sx, ty - sy, tz - sz) - 2.6);
-          const pulse = 1.0 + 0.14 * Math.sin(now * 0.025);
-          B.outer.scale.set(pulse, pulse, dist);
+          B.grp.lookAt(ix, iy, iz);
+          B.bodyMat.uniforms.uTime.value += stepDt;
+          B.bodyMat.uniforms.uLen.value = streamLen;
+          B.bodyMat.uniforms.uAlpha.value = ramp;
+          B.coreMat.uniforms.uTime.value += stepDt;
+          B.coreMat.uniforms.uLen.value = streamLen;
+          B.coreMat.uniforms.uAlpha.value = ramp;
+          if (B.wispMat) {
+            B.wispMat.uniforms.uTime.value += stepDt;
+            B.wispMat.uniforms.uLen.value = streamLen;
+            B.wispMat.uniforms.uAlpha.value = ramp;
+          }
+
+          // Jaw ignition muzzle flare facing camera right at the dragon's snout
+          B.muzzle.position.set(sx, sy, sz);
+          if (this.camera) B.muzzle.quaternion.copy(this.camera.quaternion);
+          const mp = 0.92 + 0.16 * Math.sin(now * 0.028);
+          B.muzzle.scale.set(mp, mp, 1);
+          B.muzzleMat.uniforms.uTime.value += stepDt;
+          B.muzzleMat.uniforms.uAlpha.value = ramp;
+
+          // Curved deflection splash cap hugs Lyra's dome and faces Ignaroth
+          const impactAlpha = Math.max(0, Math.min(1, (B.age - 0.14) / 0.22));
+          B.deflect.position.set(dxCenter, dyCenter, dzCenter);
+          B.deflect.lookAt(sx, sy, sz);
+          B.deflectMat.uniforms.uTime.value += stepDt;
+          B.deflectMat.uniforms.uAlpha.value = impactAlpha;
+
+          // Pulsing warm firelight on ground between Ignaroth and the dome
+          B.lightT -= stepDt;
+          if (B.lightT <= 0 && this.vfxLight) {
+            B.lightT = 0.22;
+            this.vfxLight(B.tmpHit.set(ix, tgt.y + 0.5, iz), 11, 0xff6b1a, 2.4 * impactAlpha, 0.30, 1.8);
+          }
+
+          // Tangential shield-deflection sparks & flying flame embers along the torrent
           B.sparkT -= stepDt;
-          if (B.sparkT <= 0 && this.vfxSparks) {
+          if (B.sparkT <= 0 && impactAlpha > 0.2 && this.vfxSparks) {
             const lowFx = document.body.classList.contains('touch-ui') || this.gfxQuality === 'low';
-            B.sparkT = lowFx ? 0.16 : 0.08;
-            this.vfxSparks(V3().set(tx, ty + 0.4, tz), lowFx ? 2 : 4, { cols: [0xff9a3c, 0xffd86b, 0xa855f7], speed: [3, 8], life: [0.25, 0.55], width: 0.07 });
+            B.sparkT = lowFx ? 0.14 : 0.055;
+            // Tangential direction ricocheting radially sideways & upward around Lyra's dome
+            const hitLogicalY = Math.max(0.6, iy - domeTh);
+            B.tmpHit.set(ix, hitLogicalY, iz);
+            const rAng = Math.random() * Math.PI * 2;
+            const sideX = -B.tmpDir.z, sideZ = B.tmpDir.x;
+            const sLen = Math.hypot(sideX, sideZ) || 1;
+            const ux = sideX / sLen, uz = sideZ / sLen;
+            B.tmpTan.set(
+              ux * Math.cos(rAng) - B.tmpDir.x * 0.28,
+              0.42 + Math.abs(Math.sin(rAng)) * 0.65,
+              uz * Math.cos(rAng) - B.tmpDir.z * 0.28
+            ).normalize();
+            this.vfxSparks(B.tmpHit, lowFx ? 2 : 5, {
+              dir: B.tmpTan, cone: 0.35,
+              cols: [0xff4d0a, 0xff9b2a, 0xffd966, 0xb86bff],
+              speed: [5.5, 13.0], life: [0.24, 0.58], width: 0.068, drag: 2.0, grav: 5.5, jitter: 0.85
+            });
+            // Blazing flame embers racing along the breath stream from Ignaroth's jaws -> dome
+            if (!lowFx) {
+              const frac = 0.18 + Math.random() * 0.58;
+              const mx = sx + (ix - sx) * frac;
+              const mz = sz + (iz - sz) * frac;
+              const midTh = this.terrainVisualHeight ? this.terrainVisualHeight(mx, mz) : 0;
+              B.tmpHit.set(mx, Math.max(0.5, sy + (iy - sy) * frac - midTh), mz);
+              B.tmpTan.set(-B.tmpDir.x, -B.tmpDir.y + 0.14, -B.tmpDir.z).normalize();
+              this.vfxSparks(B.tmpHit, 2, {
+                dir: B.tmpTan, cone: 0.72,
+                cols: [0xff5a14, 0xffaa2a, 0xffe07a],
+                speed: [9.0, 16.0], life: [0.18, 0.36], width: 0.055, drag: 1.2, grav: 1.8, jitter: 0.9
+              });
+            }
           }
         }
       }
@@ -1190,7 +1631,19 @@
         let m = null;
         if (g.opSpawnWyrm) {
           m = g.opSpawnWyrm(new THREE.Vector3(p.pos.x + fx * 18, 12, p.pos.z + fz * 18));
-          if (m) { m.pos.set(p.pos.x + fx * 18, 0, p.pos.z + fz * 18); m.hover = 0; m.bossState.engaged = true; g.onBossEngaged && g.onBossEngaged(m); }
+          if (m) {
+            m.pos.set(p.pos.x + fx * 18, 0, p.pos.z + fz * 18);
+            m.hover = 0;
+            const aimTgt = lyra ? lyra.pos : p.pos;
+            m.yaw = m.targetYaw = Math.atan2(aimTgt.x - m.pos.x, aimTgt.z - m.pos.z);
+            m.bossState.engaged = true;
+            g.onBossEngaged && g.onBossEngaged(m);
+            const tryRoar = (n) => {
+              if (m.mixer && g.playEntityAnim) g.playEntityAnim(m, 'Roar', true);
+              else if (n < 25) setTimeout(() => tryRoar(n + 1), 200);
+            };
+            tryRoar(0);
+          }
         }
         g.storyEnsureUI();
         g.storySetDome(true, 0.62);
