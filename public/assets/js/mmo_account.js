@@ -498,6 +498,7 @@
       if (ni) { ni.value = ''; ni.placeholder = 'Name your hero'; if (!isCoarse) setTimeout(() => ni.focus(), 80); }
       const go = document.querySelector('#hero-modal .hs-go'); if (go) go.textContent = 'CREATE HERO';
       const hm = document.getElementById('hero-modal'); if (hm) hm.classList.add('active');
+      if (this.replayHeroCardFlyIn) requestAnimationFrame(() => this.replayHeroCardFlyIn());
       this.selectClassCard(this.player.classId || 'vanguard', true);     // sync the class details panel
       A.createMsg = null;
     },

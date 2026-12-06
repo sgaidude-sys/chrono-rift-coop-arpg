@@ -71,12 +71,12 @@
   .hs-cards { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(12px, 1.8vw, 28px); align-items: end;
     width: min(1120px, 100%); margin: 0 auto; padding: 30px 0 22px; }
   .hs-cw { min-width: 0; }
-  #hero-modal.hs-fly .hs-cw { animation: hsFly .72s cubic-bezier(.22,1,.36,1) both; animation-delay: calc(var(--i) * 90ms + 80ms); }
-  @keyframes hsFly { from { opacity: 0; transform: translateX(60px); } to { opacity: 1; transform: translateX(0); } }
+  #hero-modal.hs-fly .hs-cw { animation: hsFly .68s cubic-bezier(.22,1,.36,1) both; animation-delay: calc(var(--i) * 90ms + 50ms); }
+  @keyframes hsFly { from { opacity: 0; transform: translateX(84px); } to { opacity: 1; transform: translateX(0); } }
   .hs-root .class-card { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; align-items: center; text-align: center; width: 100%; position: relative;
-    padding: 14px 14px 16px; border: 22px solid transparent; border-image: var(--frame) 24 / 22px / 0 stretch; margin: 0;
-    background: linear-gradient(180deg, rgba(16,19,30,.9), rgba(8,10,17,.96)) padding-box; background-clip: padding-box;
-    box-shadow: 0 16px 34px rgba(0,0,0,.55), 0 0 0 rgba(0,0,0,0); -webkit-tap-highlight-color: transparent;
+    padding: 14px 14px 16px; border: 14px solid transparent; border-image: var(--frame) 24 / 14px / 0 stretch; margin: 0;
+    background: linear-gradient(180deg, rgba(16,19,30,.94), rgba(8,10,17,.98)) border-box; background-clip: border-box;
+    box-shadow: 0 14px 28px rgba(0,0,0,.62); -webkit-tap-highlight-color: transparent;
     transform: translateY(var(--archY, 0px)) rotate(var(--archRot, 0deg)) scale(1); transition: transform .28s cubic-bezier(.22,1,.36,1), box-shadow .28s ease, filter .28s ease; filter: saturate(.92) brightness(.94); }
   @media (min-width: 901px) {
     .hs-cw[style*="--i:0"] .class-card { --archY: 12px; --archRot: -1.4deg; }
@@ -84,9 +84,6 @@
     .hs-cw[style*="--i:2"] .class-card { --archY: -4px; --archRot: 0.4deg; }
     .hs-cw[style*="--i:3"] .class-card { --archY: 12px; --archRot: 1.4deg; }
   }
-  .hs-root .class-card::before { content: ''; position: absolute; inset: -16px; z-index: -1; pointer-events: none; opacity: 0; transition: opacity .28s ease;
-    background: radial-gradient(ellipse 68% 62% at 50% 48%, color-mix(in srgb, var(--c) 38%, transparent) 0%, color-mix(in srgb, var(--c) 14%, transparent) 54%, transparent 78%);
-    filter: blur(14px); }
   .hs-por { position: relative; width: 100%; aspect-ratio: 1 / 1; max-height: 34vh; margin: -6px 0 12px; overflow: hidden;
     background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--c) 34%, #0b0d15) 0%, #090b12 72%); border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); }
   .hs-por > img { width: 100%; height: 100%; object-fit: cover; display: block; transform: scale(1.04); transition: transform .5s cubic-bezier(.22,1,.36,1); }
@@ -104,14 +101,16 @@
   .hs-root .class-card.selected .hs-sel { color: #140e04; font-weight: 800; background: linear-gradient(180deg, #fff7df 0%, #f5d88c 65%, #d9ad52 100%);
     border-color: #ffe39a; box-shadow: 0 0 14px color-mix(in srgb, var(--c) 65%, transparent); }
   .hs-root .class-card.selected .hs-sel::after { content: ' ✓'; }
-  .hs-root .class-card.selected, .hs-root .class-card:focus-visible { transform: translateY(-14px) rotate(0deg) scale(1.02); filter: none; box-shadow: 0 26px 46px rgba(0,0,0,.6); z-index: 2; }
-  .hs-root .class-card.selected::before, .hs-root .class-card:focus-visible::before { opacity: 1; }
+  .hs-root .class-card.selected, .hs-root .class-card:focus-visible { transform: translateY(-14px) rotate(0deg) scale(1.02); filter: none;
+    box-shadow: 0 26px 44px rgba(0,0,0,.76), 0 0 0 1px var(--c), 0 0 22px color-mix(in srgb, var(--c) 44%, transparent); z-index: 2; }
   .hs-root .class-card.selected .hs-por > img { transform: scale(1.1); }
-  @media (hover: hover) {
-    .hs-root .class-card:hover { transform: translateY(-14px) rotate(0deg) scale(1.02); filter: none; box-shadow: 0 26px 46px rgba(0,0,0,.6); z-index: 2; }
-    .hs-root .class-card:hover::before { opacity: .85; }
-    .hs-root .class-card:hover .hs-por > img { transform: scale(1.1); }
-  }
+  body:not(.touch-ui) .hs-root .class-card:hover,
+  body:not(.touch-ui) .hs-root .class-card.hs-hover { transform: translateY(-16px) rotate(0deg) scale(1.03); filter: none;
+    box-shadow: 0 24px 40px rgba(0,0,0,.72), 0 0 0 1px color-mix(in srgb, var(--c) 85%, transparent), 0 0 18px color-mix(in srgb, var(--c) 34%, transparent); z-index: 3; }
+  body:not(.touch-ui) .hs-root .class-card.selected:hover,
+  body:not(.touch-ui) .hs-root .class-card.selected.hs-hover { transform: translateY(-20px) rotate(0deg) scale(1.035); z-index: 4; }
+  body:not(.touch-ui) .hs-root .class-card:hover .hs-por > img,
+  body:not(.touch-ui) .hs-root .class-card.hs-hover .hs-por > img { transform: scale(1.1); }
   .hs-root .class-card:active { transform: translateY(-10px) rotate(0deg) scale(1.0); }
   /* ---------- bottom bar ---------- */
   .hs-bar { flex: none; display: flex; align-items: center; justify-content: center; gap: clamp(12px, 2.4vw, 34px); }
@@ -161,8 +160,7 @@
     .hs-kick { font-size: 9px; letter-spacing: .22em; } .hs-kick i { width: 22px; }
     .hs-h1 { font-size: clamp(22px, 7vw, 30px); margin: 4px 0 2px; } .hs-sub { font-size: 12px; }
     .hs-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 10px; padding: 10px 0 8px; align-items: stretch; align-content: center; }
-    .hs-root .class-card { padding: 6px 6px 9px; border-width: 14px; border-image-width: 14px; }
-    .hs-root .class-card::before { inset: -8px; }
+    .hs-root .class-card { padding: 6px 6px 9px; border-width: 12px; border-image-width: 12px; }
     .hs-por { aspect-ratio: 16 / 10; margin: -2px 0 6px; max-height: none; } .hs-por > img { object-position: 50% 22%; }
     .hs-badge { width: 28px; height: 28px; right: 5px; bottom: 5px; }
     .hs-call { font-size: 8.5px; letter-spacing: .16em; } .hs-cn { font-size: 15.5px; margin: 3px 0 1px; } .hs-wp { font-size: 11px; }
@@ -181,8 +179,7 @@
     .hs-kick, .hs-sub, .hs-keys, .hs-line, .hs-role, .hs-cap { display: none; }
     .hs-h1 { font-size: 20px; margin: 0; }
     .hs-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 10px 0 8px; align-items: center; }
-    .hs-root .class-card { padding: 4px 4px 8px; border-width: 12px; border-image-width: 12px; }
-    .hs-root .class-card::before { inset: -2px; }
+    .hs-root .class-card { padding: 4px 4px 8px; border-width: 10px; border-image-width: 10px; }
     .hs-por { aspect-ratio: 16 / 10; margin: 0 0 5px; max-height: 30vh; } .hs-por > img { object-position: 50% 22%; }
     .hs-badge { width: 24px; height: 24px; } .hs-call { font-size: 8px; letter-spacing: .14em; } .hs-cn { font-size: 14px; margin: 2px 0 0; } .hs-wp { font-size: 10px; }
     .hs-sel { display: none; }
@@ -282,6 +279,8 @@
     modal.querySelectorAll('.class-card').forEach((el) => {
       el.addEventListener('click', () => { if (g()) g().selectClassCard(el.getAttribute('data-class')); });
       el.addEventListener('mouseenter', () => { const a = g() && g().audio; if (a && a.playSample) a.playSample('ui_hover', 1.0, 0.18); });
+      el.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'touch') el.classList.add('hs-hover'); });
+      el.addEventListener('pointerleave', () => { el.classList.remove('hs-hover'); });
     });
     const back = () => {
       const game = g();
@@ -353,27 +352,38 @@
       this.syncHeroSelectLabel();
       return r;
     },
-    // a slow scenic orbit over the village while the cards are up (the same mood as the title)
+    // a gentle breathing vista matching the title camera so the sky rift stays locked in world space
     feScenicCamera(dt) {
       const cam = this.camera, p = this.player; if (!cam || !p) return;
-      const T = this._hsScene || (this._hsScene = { t: 0, cx: p.pos.x, cz: p.pos.z });
+      const T = this._hsScene || (this._hsScene = { t: this._title ? this._title.t : 0, cx: p.pos.x, cz: p.pos.z });
       T.t += Math.min(dt || 1 / 60, 0.05);
-      const a = T.t * 0.05 + 2.2, R = 42 + Math.sin(T.t * 0.09) * 6;
+      const a = 0.65 + Math.sin(T.t * 0.14) * 0.16, R = 44 + Math.sin(T.t * 0.11) * 3.5;
       const th = this.terrainVisualHeight ? this.terrainVisualHeight(T.cx + Math.sin(a) * R, T.cz + Math.cos(a) * R) : 0;
-      _c.set(T.cx + Math.sin(a) * R, Math.max(th + 6, 15 + Math.sin(T.t * 0.13) * 3), T.cz + Math.cos(a) * R);
+      _c.set(T.cx + Math.sin(a) * R, Math.max(th + 5.5, 14.5 + Math.sin(T.t * 0.17) * 1.8), T.cz + Math.cos(a) * R);
       cam.position.copy(_c);
-      _l.set(T.cx + Math.sin(a + 1.9) * 14, 9, T.cz + Math.cos(a + 1.9) * 14);
+      _l.set(T.cx + Math.sin(a + 1.9) * 14, 9.5, T.cz + Math.cos(a + 1.9) * 14);
       cam.lookAt(_l);
       if (Math.abs(cam.fov - 52) > 0.1) { cam.fov = 52; cam.updateProjectionMatrix(); }
       cam.updateMatrixWorld();
     },
+    replayHeroCardFlyIn() {
+      const hm = document.getElementById('hero-modal');
+      if (!hm) return;
+      clearTimeout(this._hsFlyTimer);
+      hm.classList.remove('hs-fly');
+      void hm.offsetWidth;
+      hm.classList.add('hs-fly');
+      this._hsFlyTimer = setTimeout(() => { hm.classList.remove('hs-fly'); }, 1150);
+    },
     renderFrame() {
       const hm = this.ui && this.ui.heroModal;
-      const open = !!(hm && hm.classList.contains('active') && hm.classList.contains('hs'));
+      const open = !!(hm && hm.classList.contains('active') && hm.classList.contains('hs')
+        && !document.body.classList.contains('cr-title-on')
+        && !document.body.classList.contains('cr-acct-on'));
       if (open !== !!this._hsOpen) {
         this._hsOpen = open; document.body.classList.toggle('hs-open', open); this._hsScene = null;
-        // replay the cards' entrance each time the screen opens
-        if (open) { hm.classList.remove('hs-fly'); void hm.offsetWidth; hm.classList.add('hs-fly'); this.syncHeroSelectLabel(); }
+        // replay the cards' entrance each time Hero Select becomes visible
+        if (open) { this.replayHeroCardFlyIn(); this.syncHeroSelectLabel(); }
       }
       if (open && !this.cutsceneActive && this.player && this.camera) {
         const now = performance.now(), dt = this._hsLast ? (now - this._hsLast) / 1000 : 1 / 60; this._hsLast = now;

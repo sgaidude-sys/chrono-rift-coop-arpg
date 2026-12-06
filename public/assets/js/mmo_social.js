@@ -730,13 +730,13 @@
     renderFrame() {
       const T = this._title;
       if (T && this.camera) {
-        // slow cinematic orbit over the live world, with a little mouse parallax
+        // gentle breathing cinematic vista over Ashenvale with world-anchored sky rift behind the roofs
         T.t += 1 / 60;
-        const a = T.t * 0.07 + 0.6, R = 46 + Math.sin(T.t * 0.11) * 8;
+        const a = 0.65 + Math.sin(T.t * 0.14) * 0.16, R = 44 + Math.sin(T.t * 0.11) * 3.5;
         const cx = T.cx, cz = T.cz;
         const th = this.terrainVisualHeight ? this.terrainVisualHeight(cx + Math.sin(a) * R, cz + Math.cos(a) * R) : 0;
-        this.camera.position.set(cx + Math.sin(a) * R, Math.max(th + 6, 17 + Math.sin(T.t * 0.17) * 4 + (T.my || 0) * -6), cz + Math.cos(a) * R);
-        _v.set(cx + Math.sin(a + 1.9) * 14 + (T.mx || 0) * 10, 4 + (T.my || 0) * 3, cz + Math.cos(a + 1.9) * 14);
+        this.camera.position.set(cx + Math.sin(a) * R, Math.max(th + 5.5, 14.5 + Math.sin(T.t * 0.17) * 1.8 + (T.my || 0) * -4), cz + Math.cos(a) * R);
+        _v.set(cx + Math.sin(a + 1.9) * 14 + (T.mx || 0) * 10, 9.5 + (T.my || 0) * 3, cz + Math.cos(a + 1.9) * 14);
         this.camera.lookAt(_v);
         if (Math.abs(this.camera.fov - 52) > 0.1) { this.camera.fov = 52; this.camera.updateProjectionMatrix(); }
       }

@@ -55,8 +55,6 @@
     uniform float uRiftSeed;
     uniform float uRiftMode;
     uniform float uRiftFront;
-    uniform sampler2D uRiftTex;
-    uniform float uRiftHasTex;
     varying vec3 vDir;
 
     float hash12(vec2 p) {
@@ -82,6 +80,39 @@
       mat2 r = mat2(0.8, -0.6, 0.6, 0.8);
       for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = r * p * 2.07 + 7.3; a *= 0.5; }
       return s;
+    }
+    float segDist(vec2 p, vec2 a, vec2 b) {
+      vec2 pa = p - a, ba = b - a;
+      float hh = clamp(dot(pa, ba) / max(dot(ba, ba), 0.0001), 0.0, 1.0);
+      return length(pa - ba * hh);
+    }
+    float ridgeFbm(vec2 p) {
+      float s = 0.0, a = 0.5, w = 1.0;
+      mat2 r = mat2(0.8, -0.6, 0.6, 0.8);
+      for (int i = 0; i < 4; i++) {
+        float n = 1.0 - abs(2.0 * vnoise(p) - 1.0);
+        n = n * n;
+        s += a * n * w;
+        w = clamp(n * 1.6, 0.25, 1.0);
+        p = r * p * 2.13 + vec2(4.7, 9.1);
+        a *= 0.5;
+      }
+      return s;
+    }
+    float voroEdge(vec2 p) {
+      vec2 n = floor(p), f = fract(p);
+      float md1 = 8.0, md2 = 8.0;
+      for (int y = -1; y <= 1; y++) {
+        for (int x = -1; x <= 1; x++) {
+          vec2 g = vec2(float(x), float(y));
+          vec2 o = vec2(hash12(n + g), hash12(n + g + vec2(17.3, 29.1)));
+          vec2 r = g + 0.15 + 0.7 * o - f;
+          float d = dot(r, r);
+          if (d < md1) { md2 = md1; md1 = d; }
+          else if (d < md2) { md2 = d; }
+        }
+      }
+      return sqrt(md2) - sqrt(md1);
     }
     float rBolt(vec2 p, vec2 a, vec2 b, float seed) {
       float d = 1e3;
@@ -140,83 +171,142 @@
       sky += vec3(0.92, 0.95, 1.0) * smoothstep(0.99905, 0.99935, md) * 2.4 * moonVis;
 
       // =========================================================================
-      // Giant Dimensional Sky Rift (pinned to far-plane sky dome BEFORE clouds)
-      // Grows progressively larger across zones (uRiftScale) and transforms on endings (uRiftMode)
+      // Analytical Multi-Layer Volumetric Sky Rift (pinned to far-plane sky dome BEFORE clouds)
+      // Jagged branching tear in reality -> deep void stars -> corona/violet plasma -> storm rim
       // =========================================================================
-      float riftProximity = 0.0;
+      float stormField = 0.0;
       float riftGoldSide = 0.0;
       float riftVioletSide = 0.0;
       float riftCoreMask = 0.0;
+      float riftGlowScatter = 0.0;
       float rDot = dot(dir, uRiftDir);
       if (uRiftScale > 0.05 && rDot > 0.0 && elev > -0.05) {
         vec3 rRef = abs(uRiftDir.y) > 0.92 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
         vec3 rRight = normalize(cross(uRiftDir, rRef));
         vec3 rUp = cross(rRight, uRiftDir);
-        vec2 rp = vec2(dot(dir, rRight), dot(dir, rUp)) / (0.28 * max(uRiftScale, 0.08));
+        vec2 rp = vec2(dot(dir, rRight), dot(dir, rUp)) / (0.30 * max(uRiftScale, 0.08));
         float horizonMask = smoothstep(-0.02, 0.14, elev);
-        float rDist = length(rp / vec2(1.55, 0.72));
-        float stormEnv = exp(-max(rDist - 0.55, 0.0) * 1.35) * horizonMask;
-        riftProximity = stormEnv;
+
+        // Wide atmospheric storm envelope seamlessly feeds into the cloud deck
+        stormField = exp(-length(rp / vec2(2.6, 1.35)) * 1.1) * horizonMask;
         riftGoldSide = smoothstep(0.65, -0.75, rp.x);
-        riftVioletSide = smoothstep(-0.35, 0.85, rp.x);
+        riftVioletSide = smoothstep(-0.30, 0.85, rp.x);
 
-        // Darken brooding sky directly behind the dimensional breach
-        sky = mix(sky, sky * 0.42 + vec3(0.025, 0.02, 0.055), stormEnv * 0.72 * (1.0 - min(uRiftMode, 1.0) * 0.7));
+        // Darken brooding sky behind storm clouds near the breach
+        sky = mix(sky, sky * 0.38 + vec3(0.02, 0.016, 0.045), stormField * 0.78 * (1.0 - min(uRiftMode, 1.0) * 0.65));
 
-        vec2 ruv = vec2(rp.x / 3.8 + 0.5, rp.y / 1.9 + 0.5);
-        float rAlpha = 0.0;
-        if (uRiftHasTex > 0.5 && ruv.x > 0.01 && ruv.x < 0.99 && ruv.y > 0.01 && ruv.y < 0.99) {
-          vec2 warp = 0.0045 * vec2(
-            rFbm(rp * 2.4 + vec2(uTime * 0.14, -uTime * 0.10)) - 0.5,
-            rFbm(rp * 2.4 + vec2(-uTime * 0.11, uTime * 0.13) + 4.1) - 0.5
-          );
-          vec4 rt = texture2D(uRiftTex, clamp(ruv + warp, vec2(0.005), vec2(0.995)));
-          vec3 rCol = pow(max(rt.rgb, vec3(0.0)), vec3(2.2));
-          float lum = dot(rCol, vec3(0.299, 0.587, 0.114));
-          float pulse = 0.92 + 0.16 * rFbm(rp * 3.1 + vec2(uTime * 0.22, -uTime * 0.16));
-          float glowGain = mix(0.88, (1.42 + 0.85 * smoothstep(0.22, 0.78, lum)) * pulse, smoothstep(0.05, 0.30, lum));
-          rCol *= glowGain;
+        if (dot(rp, rp) < 12.0) {
+          float t = uTime;
+          // Domain-warped coordinates for craggy organic tear & secondary micro-jags
+          vec2 wq = rp
+            + 0.11 * vec2(rFbm(rp * 2.1 + vec2(t * 0.06, -t * 0.04)) - 0.5,
+                          rFbm(rp * 2.3 - vec2(t * 0.05,  t * 0.07)) - 0.5)
+            + 0.032 * vec2(vnoise(rp * 7.8 + t * 0.14) - 0.5,
+                           vnoise(rp * 7.8 - t * 0.12 + 4.3) - 0.5);
 
-          // Ending Mode 1 ("Shatter the Throne"): warm golden dawn aurora healing dark void
+          float crag = ridgeFbm(wq * 3.6 + vec2(t * 0.05, -t * 0.03));
+
+          // Main diagonal tear spline (tapered capsules from left tip -> molten heart -> right chasm -> right horn)
+          vec2 a0 = vec2(-1.58, 0.44), a1 = vec2(-0.62, 0.14), a2 = vec2(0.02, -0.04);
+          vec2 a3 = vec2( 0.66, 0.16), a4 = vec2( 1.38, 0.34);
+          float d1 = segDist(wq, a0, a1) - mix(0.014, 0.12, clamp((wq.x + 1.58) / 0.96, 0.0, 1.0)) * (0.52 + crag * 0.85);
+          float d2 = segDist(wq, a1, a2) - mix(0.12,  0.20, clamp((wq.x + 0.62) / 0.64, 0.0, 1.0)) * (0.55 + crag * 0.85);
+          float d3 = segDist(wq, a2, a3) - mix(0.20,  0.30, clamp((wq.x - 0.02) / 0.64, 0.0, 1.0)) * (0.58 + crag * 0.80);
+          float d4 = segDist(wq, a3, a4) - mix(0.30,  0.016, clamp((wq.x - 0.66) / 0.72, 0.0, 1.0)) * (0.48 + crag * 0.90);
+          float dMain = min(min(d1, d2), min(d3, d4));
+
+          // Four branching hairline dimensional cracks radiating into the storm clouds
+          float bJag = 0.018 * (vnoise(wq * 12.0 + 3.1) - 0.5);
+          float dc1 = segDist(wq, vec2(-0.36, 0.08), vec2(-0.06, 0.58)) - 0.016 + bJag;
+          float dc2 = segDist(wq, vec2( 0.04,-0.06), vec2(-0.26,-0.46)) - 0.015 + bJag;
+          float dc3 = segDist(wq, vec2( 0.42, 0.04), vec2( 0.88,-0.32)) - 0.014 + bJag;
+          float dc4 = segDist(wq, vec2( 0.66, 0.24), vec2( 0.44, 0.68)) - 0.013 + bJag;
+          float dBranches = min(min(dc1, dc2), min(dc3, dc4));
+
+          float dTear = min(dMain, dBranches);
+          float inside = smoothstep(0.022, -0.024, dTear);
+          float branchMask = smoothstep(0.045, 0.0, dBranches) * (1.0 - smoothstep(0.02, -0.02, dMain));
+
+          // Deep-Space Void + Faint Interior Stars inside the tear
+          vec3 interior = vec3(0.016, 0.008, 0.040);
+          float starGrid = hash12(floor(wq * 85.0));
+          float starDot = smoothstep(0.9935, 1.0, starGrid) * (0.5 + 0.5 * sin(t * 2.4 + starGrid * 40.0));
+          interior += vec3(0.88, 0.90, 1.0) * starDot * 1.3;
+
+          // Swirling Depth-Parallax Plasma Layers
+          float flow = rFbm(wq * 2.5 + vec2(t * 0.13, -t * 0.09) + crag * 0.9);
+          float corona = pow(ridgeFbm(wq * 3.4 + vec2(-t * 0.16, t * 0.11)), 2.8);
+          vec3 goldPlasma = vec3(1.0, 0.64, 0.18);
+          vec3 whiteHot = vec3(1.0, 0.95, 0.82);
+          vec3 violetNeb = vec3(0.56, 0.18, 1.0);
+
+          float chasmSwirl = smoothstep(0.28, 0.82, flow * 0.72 + crag * 0.35);
+          vec3 voidChasm = mix(interior, violetNeb * 1.15, chasmSwirl * (0.45 + 0.55 * riftVioletSide));
+          // Deep abyssal vortex eye on the right wing
+          float voidEye = smoothstep(0.32, 0.08, length((wq - vec2(0.66, 0.17)) / vec2(1.25, 0.9)));
+          voidChasm = mix(voidChasm, vec3(0.012, 0.005, 0.028), voidEye * 0.92);
+
+          // Molten solar-gold & white-hot core along left/center spine
+          float goldHeart = clamp(riftGoldSide * (0.55 + 0.55 * flow) + corona * 0.85, 0.0, 1.0);
+          interior = mix(voidChasm, goldPlasma * (1.2 + corona * 0.9), smoothstep(0.22, 0.78, goldHeart));
+          float hotSpine = smoothstep(-0.04, -0.18, dMain) * (0.4 + 0.6 * riftGoldSide) + corona * 0.42;
+          interior = mix(interior, whiteHot * 1.55, clamp(hotSpine * (1.0 - voidEye * 0.85), 0.0, 1.0));
+
+          // Ending Mode 1 ("Shatter the Throne"): serene golden dawn aurora
           if (uRiftMode > 0.01 && uRiftMode <= 1.25) {
             float m1 = clamp(uRiftMode, 0.0, 1.0);
-            vec3 dawnCol = mix(vec3(0.96, 0.76, 0.34), vec3(1.0, 0.96, 0.86), smoothstep(0.15, 0.75, lum));
-            rCol = mix(rCol, dawnCol * (0.9 + lum * 0.9), m1);
+            vec3 dawnCol = mix(vec3(0.95, 0.74, 0.32), vec3(1.0, 0.96, 0.86), clamp(flow * 0.6 + corona * 0.6, 0.0, 1.0));
+            interior = mix(interior, dawnCol * 1.25, m1);
           }
-          // Ending Mode 2 ("Claim the Anchor"): stabilized sovereign violet-gold crown
+          // Ending Mode 2 ("Claim the Anchor"): sovereign violet-gold crown
           if (uRiftMode > 1.01) {
             float m2 = clamp(uRiftMode - 1.0, 0.0, 1.0);
-            vec3 sovCol = mix(vec3(0.48, 0.26, 0.96), vec3(1.0, 0.86, 0.46), smoothstep(0.12, 0.72, lum));
-            rCol = mix(rCol, sovCol * (0.95 + lum * 0.85), m2);
+            vec3 sovCol = mix(vec3(0.46, 0.24, 0.98), vec3(1.0, 0.86, 0.48), clamp(corona * 0.8 + flow * 0.4, 0.0, 1.0));
+            interior = mix(interior, sovCol * 1.3, m2);
           }
 
-          rCol *= 1.0 + uRiftBolt * 0.45;
-          rAlpha = clamp(rt.a * horizonMask * (1.0 - clamp(uRiftMode, 0.0, 1.0) * 0.35 * (1.0 - smoothstep(0.08, 0.4, lum))), 0.0, 1.0);
-          sky = mix(sky, rCol, rAlpha);
-          riftCoreMask = clamp(rAlpha * smoothstep(0.14, 0.55, lum), 0.0, 1.0);
-        }
+          // Shattered Obsidian Glass Rim Shards (Voronoi fracture seams along outside of tear)
+          float rimZone = smoothstep(0.28, 0.02, dTear) * (1.0 - inside);
+          float ve = voroEdge(wq * 5.2 + vec2(0.0, t * 0.01));
+          float shardSeam = smoothstep(0.07, 0.008, ve) * rimZone * (1.0 - min(uRiftMode, 1.0) * 0.75);
+          float darkShard = smoothstep(0.06, 0.16, ve) * rimZone * 0.72 * (1.0 - min(uRiftMode, 1.0) * 0.8);
 
-        // Soft outer atmospheric gold & violet scatter halo
-        sky += (vec3(1.0, 0.64, 0.22) * riftGoldSide * 0.24 + vec3(0.55, 0.16, 0.96) * riftVioletSide * 0.28)
-             * stormEnv * (1.0 - rAlpha * 0.65) * (1.0 - min(uRiftMode, 1.0) * 0.5);
+          // Razor-sharp burning rim light along exact fracture lips + hairline branch glow
+          float rimBurn = exp(-abs(dTear) * 42.0) * (1.0 - inside * 0.3);
+          vec3 rimHue = mix(violetNeb * 1.6, whiteHot * 1.85, riftGoldSide * 0.85);
 
-        // Procedural lightning arcs crackling across the breach on strike events
-        if (uRiftBolt > 0.01 && dot(rp, rp) < 12.0) {
-          float boltLight = 0.0;
-          for (int k = 0; k < 4; k++) {
-            float fk = float(k);
-            float a0 = h1(uRiftSeed + fk * 3.17) * 6.2832;
-            vec2 st = vec2(cos(a0) * 1.15, sin(a0) * 0.32);
-            vec2 en = st + vec2(cos(a0) * (0.45 + h1(uRiftSeed + fk * 5.71) * 0.75),
-                                sin(a0) * 0.34 + (h1(uRiftSeed + fk * 2.3) - 0.5) * 0.62);
-            float bd = rBolt(rp, st, en, uRiftSeed + fk * 11.3);
-            boltLight += smoothstep(0.024, 0.0, bd) + 0.34 * exp(-bd * 24.0);
+          vec3 riftCol = sky * (1.0 - darkShard) + vec3(0.015, 0.008, 0.03) * darkShard;
+          riftCol = mix(riftCol, interior * (1.0 + uRiftBolt * 0.45), inside);
+          riftCol += mix(violetNeb * 1.5, goldPlasma * 1.4, riftGoldSide) * shardSeam * 1.15;
+          riftCol += rimHue * (rimBurn * 0.95 + branchMask * 0.45);
+
+          float compAlpha = clamp(inside + darkShard * 0.85 + shardSeam + rimBurn * 0.85 + branchMask * 0.7, 0.0, 1.0) * horizonMask;
+          sky = mix(sky, riftCol, compAlpha);
+
+          riftCoreMask = clamp(inside * horizonMask * (0.45 + 0.55 * goldHeart), 0.0, 1.0);
+          riftGlowScatter = exp(-max(dTear, 0.0) * 3.8) * horizonMask;
+
+          // Wide soft atmospheric spill onto immediate air around the crack
+          sky += (goldPlasma * riftGoldSide * 0.20 + violetNeb * riftVioletSide * 0.24) * riftGlowScatter * (1.0 - inside * 0.7);
+
+          // Procedural lightning arcs crackling out of the fissure spines on strike events
+          if (uRiftBolt > 0.01) {
+            float boltLight = 0.0;
+            for (int k = 0; k < 4; k++) {
+              float fk = float(k);
+              float a0k = h1(uRiftSeed + fk * 3.17) * 6.2832;
+              vec2 st = vec2(cos(a0k) * 1.15, sin(a0k) * 0.28);
+              vec2 en = st + vec2(cos(a0k) * (0.45 + h1(uRiftSeed + fk * 5.71) * 0.75),
+                                  sin(a0k) * 0.34 + (h1(uRiftSeed + fk * 2.3) - 0.5) * 0.62);
+              float bd = rBolt(wq, st, en, uRiftSeed + fk * 11.3);
+              boltLight += smoothstep(0.022, 0.0, bd) + 0.34 * exp(-bd * 24.0);
+            }
+            sky += (whiteHot * 1.9 + violetNeb * 0.82) * boltLight * uRiftBolt * horizonMask;
           }
-          sky += (vec3(1.0, 0.95, 0.82) * 1.85 + vec3(0.60, 0.22, 1.0) * 0.78) * boltLight * uRiftBolt * horizonMask;
         }
       }
 
-      // soft wispy clouds on a virtual cloud plane (drawn AFTER the sky rift so foreground clouds drift over edges)
+      // soft wispy storm-fed clouds on a virtual cloud plane (drawn AFTER the sky rift)
       if (elev > 0.0) {
         vec2 uv = dir.xz / (elev + 0.18);
         vec2 drift = vec2(uTime * 0.0045, uTime * 0.0016);
@@ -224,17 +314,20 @@
         float detail = fbm(uv * 2.6 - drift * 1.7 + 5.3);
         float wisps = fbm(vec2(uv.x * 0.6, uv.y * 2.4) + drift * 0.6);
         float d = base * 0.62 + detail * 0.28 + wisps * 0.25;
-        float cover = smoothstep(0.64, 0.9, d);
+        // Organic clouds thicken seamlessly into gathering stormheads around the breach
+        float cover = smoothstep(0.64 - stormField * 0.26, 0.90, d);
         cover *= smoothstep(0.02, 0.22, elev) * (1.0 - smoothstep(0.85, 1.0, elev) * 0.4);
-        float thick = smoothstep(0.72, 1.0, d);
+        float thick = smoothstep(0.72 - stormField * 0.16, 1.0, d);
         vec3 lit = mix(vec3(1.0), uNebulaColor, 0.35) * 1.05;
         lit = mix(mix(uZenithColor, vec3(0.45, 0.5, 0.7), 0.5) * 1.6, lit, uDay * (1.0 - uRiftFront * 0.5));
         vec3 shade = mix(vec3(0.82, 0.88, 1.0), uZenithColor, 0.22) * mix(0.35, 1.0, uDay * (1.0 - uRiftFront * 0.45));
         vec3 cloud = mix(lit, shade, thick * 0.5);
         cloud += vec3(1.0, 0.78, 0.5) * pow(sd, 8.0) * (0.5 - thick * 0.3) * sunVis;
-        // Warm gold and arcane violet under-lighting on clouds drifting near the Rift
-        cloud += (vec3(1.0, 0.68, 0.26) * riftGoldSide * 0.42 + vec3(0.56, 0.18, 0.96) * riftVioletSide * 0.46) * riftProximity * (1.0 - thick * 0.4);
-        sky = mix(sky, cloud, cover * 0.88 * (1.0 - riftCoreMask * 0.58));
+        // Darken storm clouds gathering around the tear and illuminate their bellies from within
+        cloud = mix(cloud, vec3(0.055, 0.06, 0.105), stormField * 0.62 * (1.0 - min(uRiftMode, 1.0) * 0.65));
+        cloud += (vec3(1.0, 0.66, 0.24) * riftGoldSide * 0.48 + vec3(0.56, 0.18, 0.96) * riftVioletSide * 0.52)
+               * (stormField * 0.65 + riftGlowScatter * 0.8) * (1.0 - thick * 0.35);
+        sky = mix(sky, cloud, cover * 0.88 * (1.0 - riftCoreMask * 0.68));
       }
 
       gl_FragColor = vec4(sky, 1.0);
@@ -315,27 +408,13 @@
       U.uFogColor = { value: new THREE.Color(window.MMO.ZONES[0].sky.fog) };
       U.uNight = { value: 0 };
       U.uDay = { value: 1 };
-      U.uRiftDir = { value: new THREE.Vector3(0.08, 0.36, 0.93).normalize() };
+      U.uRiftDir = { value: new THREE.Vector3(-0.265, 0.24, -0.934).normalize() };
       U.uRiftScale = { value: 0.95 };
       U.uRiftBolt = { value: 0.0 };
       U.uRiftSeed = { value: 1.0 };
       U.uRiftMode = { value: 0.0 };
       U.uRiftFront = { value: 0.0 };
-      const emptyRift = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1, THREE.RGBAFormat);
-      emptyRift.needsUpdate = true;
-      U.uRiftTex = { value: emptyRift };
-      U.uRiftHasTex = { value: 0.0 };
-      const riftPath = (window.ASSET_ROOT || 'assets/') + 'textures/sky_rift.webp?v=1';
-      new THREE.TextureLoader().load(riftPath, (tex) => {
-        tex.wrapS = THREE.ClampToEdgeWrapping;
-        tex.wrapT = THREE.ClampToEdgeWrapping;
-        tex.minFilter = THREE.LinearFilter;
-        tex.magFilter = THREE.LinearFilter;
-        tex.generateMipmaps = false;
-        U.uRiftTex.value = tex;
-        U.uRiftHasTex.value = 1.0;
-      });
-      this._skyRift = { next: 1.6 + Math.random() * 2.0, bolt: 0, flick: 0, queue: 0, flashV: 0, scale: 0.95, mode: 0, targetScale: null, targetMode: null, targetDir: null };
+      this._skyRift = { next: 1.6 + Math.random() * 2.0, bolt: 0, flick: 0, queue: 0, flashV: 0, scale: 0.95, mode: 0, targetScale: null, targetMode: null, targetDir: null, wasFront: false };
       const mat = new THREE.ShaderMaterial({
         uniforms: U,
         vertexShader: SKY_VERT,
@@ -579,30 +658,29 @@
       R.scale += (wantScale - R.scale) * Math.min(1, stepDt * 1.8);
       U.uRiftScale.value = R.scale;
 
-      // Aim direction: pinned above village rooftops/towers on front-end, or toward Citadel / Ignaroth breach in-world
-      if (front && this.camera) {
+      // World-space anchored direction on front-end (unified vista a0=0.65), or Citadel / target breach in-world
+      if (front) {
         const portrait = window.innerHeight > window.innerWidth;
-        this._riftFwd = this._riftFwd || new THREE.Vector3();
-        this._riftRight = this._riftRight || new THREE.Vector3();
-        this._riftUp = this._riftUp || new THREE.Vector3();
-        this.camera.getWorldDirection(this._riftFwd);
-        this._riftRight.set(1, 0, 0).applyQuaternion(this.camera.quaternion);
-        this._riftUp.set(0, 1, 0).applyQuaternion(this.camera.quaternion);
-        _v2.copy(this._riftFwd)
-          .addScaledVector(this._riftRight, portrait ? 0.02 : 0.14)
-          .addScaledVector(this._riftUp, portrait ? 0.30 : 0.24)
-          .normalize();
-        U.uRiftDir.value.copy(_v2);
-      } else if (R.targetDir) {
-        U.uRiftDir.value.lerp(R.targetDir, Math.min(1, stepDt * 3.0)).normalize();
-      } else if (this.player) {
-        const px = this.player.pos.x, pz = this.player.pos.z;
-        let tx = 60 - px, tz = 1300 - pz;
-        if (Math.hypot(tx, tz) < 25) { tx = 0; tz = 1; }
-        const len = Math.hypot(tx, tz) || 1;
-        const elev = Math.min(0.62, 0.30 + R.scale * 0.09);
-        _v2.set(tx / len, elev, tz / len).normalize();
-        U.uRiftDir.value.lerp(_v2, Math.min(1, stepDt * 1.5)).normalize();
+        _v2.set(portrait ? -0.365 : -0.265, 0.24, portrait ? -0.898 : -0.934).normalize();
+        if (!R.wasFront) {
+          R.wasFront = true;
+          U.uRiftDir.value.copy(_v2);
+        } else {
+          U.uRiftDir.value.lerp(_v2, Math.min(1, stepDt * 4.0)).normalize();
+        }
+      } else {
+        R.wasFront = false;
+        if (R.targetDir) {
+          U.uRiftDir.value.lerp(R.targetDir, Math.min(1, stepDt * 3.0)).normalize();
+        } else if (this.player) {
+          const px = this.player.pos.x, pz = this.player.pos.z;
+          let tx = 60 - px, tz = 1300 - pz;
+          if (Math.hypot(tx, tz) < 25) { tx = 0; tz = 1; }
+          const len = Math.hypot(tx, tz) || 1;
+          const elev = Math.min(0.62, 0.30 + R.scale * 0.09);
+          _v2.set(tx / len, elev, tz / len).normalize();
+          U.uRiftDir.value.lerp(_v2, Math.min(1, stepDt * 1.5)).normalize();
+        }
       }
 
       // Randomized lightning cadence (3-6s, 30% chance of double-flash)
