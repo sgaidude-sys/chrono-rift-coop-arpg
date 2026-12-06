@@ -203,7 +203,48 @@
 
     updateMMOWorld(dt) {
       orig.updateMMOWorld.apply(this, arguments);
-      try { this.updateBossOpening(dt); } catch (e) { if (!this._boErr) { this._boErr = true; console.warn('[bossopen]', e); } }
+      try { this.updateBossOpening(dt); this._boErrT = 0; } catch (e) {
+        if (!this._boErr) { this._boErr = true; console.warn('[bossopen]', e); }
+        // a step that keeps throwing (a weak phone, a missing model) must never trap the player: finish the scene
+        this._boErrT = (this._boErrT || 0) + dt;
+        if (this._boErrT > 2.5) { this._boErrT = 0; this.opForceFinish('error'); }
+      }
+      try { this.opWatchdog(); } catch (e) { /* never block the frame */ }
+    },
+
+    // nothing in the dragon scene may hang: each beat has a time limit, then the story moves on
+    opWatchdog() {
+      const O = this._op, B = O && O.boss; if (!B || B.state === 'done') return;
+      const LIMIT = { omen: 12, tear: 12, arrive: 10, broken: 5, climax: 12, seal: 5, retreat: 7 };
+      const lim = LIMIT[B.state];
+      if (B.state === 'stand' && B.t > 110) { this.opForceFinish('stand'); return; }
+      if (lim && B.st > lim) {
+        if (B.state === 'climax' || B.state === 'broken') {
+          try { if (this.storyStopWyrmBreath) this.storyStopWyrmBreath(); if (this.storyHideSuperPrompt) this.storyHideSuperPrompt(); } catch (e) { /* move on */ }
+          this.opSetState('seal');
+        } else if (B.state === 'seal') this.opSetState('retreat');
+        else if (B.state === 'omen' || B.state === 'tear' || B.state === 'arrive') this.opSetState('climax');
+        else this.opForceFinish(B.state);
+      }
+    },
+
+    // end the dragon scene cleanly from any state: the wyrm goes, the rift closes, the prologue carries on
+    opForceFinish(why) {
+      const O = this._op, B = O && O.boss; if (!B || B.state === 'done') return;
+      console.warn('[bossopen] scene finished early:', why, B.state);
+      const m = B.m;
+      B.state = 'done';
+      const safe = (f) => { try { f(); } catch (e) { /* keep going */ } };
+      safe(() => { if (this.storyStopWyrmBreath) this.storyStopWyrmBreath(); if (this.storyHideSuperPrompt) this.storyHideSuperPrompt(); if (this.storySetDome) this.storySetDome(false, 0); });
+      safe(() => { if (m) { const i = this.monsters.indexOf(m); if (i >= 0) this.removeMob(m, i); } });
+      safe(() => { if (B.rift) { this.scene.remove(B.rift); B.rift.geometry.dispose(); B.rift.material.dispose(); B.rift = null; } });
+      safe(() => { if (this.setSkyRiftState) this.setSkyRiftState({ scale: null }); if (this.storyClearArenaProps) this.storyClearArenaProps(); });
+      safe(() => { UI().caption('IGNAROTH DRIVEN BACK', 'Lyra seals the rift behind it', 4, 'World Boss · Mystery Deepens'); });
+      safe(() => { const st = this.openingState && this.openingState(); if (st) { st.lyraMet = true; st.met = true; if (this.saveMMOState) this.saveMMOState(); } });
+      safe(() => { if (this.spawnAICompanions) this.spawnAICompanions(0); if (this.mmoState) this.mmoState.squad = B.squad; });
+      safe(() => { if (B.cam0) { this.cameraZoom = B.cam0.zoom; this.cameraPitch = B.cam0.pitch; B.cam0 = null; } });
+      O.kills = Math.max(O.kills || 0, 4);
+      setTimeout(() => { try { this.finishPrologue(); } catch (e) { console.warn('[bossopen] finishPrologue', e); } }, 1200);
     },
 
     updateBossOpening(dt) {

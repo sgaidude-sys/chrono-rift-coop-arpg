@@ -173,7 +173,7 @@
       ep: 'EPISODE II · THOSE BEFORE YOU',
       line: 'Sylwen confesses: champions bearing your exact crest have walked into these woods before. None returned.',
       cliff: 'Under Moonwell Glade lies a shattered weapon identical to yours—carved with Lyra\'s handwriting: "IF I FORGET AGAIN, DO NOT LET ME OPEN THE CITADEL."',
-      integrity: 0.92,
+      integrity: 0.90,
       explore: [
         'At the Hollow Oak, faded cloaks hang on the branches—four crests, worn again and again by champions who never came back.',
         'At Moonwell Glade you unearth a broken starter blade etched by Lyra: "IF I FORGET AGAIN, DO NOT LET ME OPEN THE CITADEL."'
@@ -199,7 +199,7 @@
       ep: 'EPISODE III · LADY SERAPH',
       line: 'Beneath the crypt stones lies a royal seal dated 400 years before the Rift... bearing Lyra\'s face.',
       cliff: 'Gronk\'s dying growl shakes the crypt: "Fools... my axes didn\'t break the seal. We were guarding the tomb so YOUR timeline wouldn\'t reset!"',
-      integrity: 0.72,
+      integrity: 0.78,
       explore: [
         'The Ossuary Gate bears four-century-old reliefs of Lady Seraph—and the Archon standing beside her.',
         'Inside the Sunken Crypt rests an empty royal sarcophagus carved with Lyra\'s face: "LADY SERAPH, ANCHOR OF ASHENVALE."'
@@ -226,7 +226,7 @@
       ep: 'EPISODE IV · MEMORY OF IGNAROTH',
       line: 'The Scorched Badlands are built over the ashes of earlier Ashenvales—and Ignaroth remembers why Malakor broke the sky.',
       cliff: 'Skullcrusher\'s war-totem splits open. Burned inside: Archon Malakor, once Ashenvale\'s hero, shattering time to keep Lyra from dying.',
-      integrity: 0.58,
+      integrity: 0.64,
       explore: [
         'Bleached Titan Bones wear forged sunsteel armor—identical to Bastion royal guard.',
         'At Mirage Oasis, reflections in the water show Ashenvale Bastion intact... and on fire.'
@@ -253,7 +253,7 @@
       ep: 'EPISODE V · THE FROZEN ECHOES',
       line: 'Four statues of crystalized champions stand frozen in Frostpeak. Seer Ylva reveals who is truly sending the Signal.',
       cliff: 'Ylva\'s vision shatters: the Signal isn\'t Malakor calling Lyra. It\'s a dying future version of YOU broadcasting backward through the Rift!',
-      integrity: 0.42,
+      integrity: 0.50,
       explore: [
         'The Frozen Shrine preserves ancient prayers carved in YOUR own handwriting.',
         'At Shattered Glacier stand four frozen champions locked mid-Super-Spell—Vanguard, Ranger, Arcanist, Berserker. Previous loops of YOU.'
@@ -312,7 +312,7 @@
       ep: 'EPISODE VII · ASHES OF THE OATH',
       line: 'At the Gate of Cinders, every wiped memory returns to Lyra—and you learn the terrible cost of defeating Malakor.',
       cliff: 'Lyra runs ahead into the obsidian storm: "Every time a champion kills him, the Citadel wipes my memory and resets the world! I have to end this at the Throne!"',
-      integrity: 0.25,
+      integrity: 0.0,
       explore: [
         'Brimstone Caldera still holds the charred fragments of a broken wedding-oath ring bearing two crests.',
         'At the Gate of Cinders, the sky tears overhead like a wound spilling molten gold.'

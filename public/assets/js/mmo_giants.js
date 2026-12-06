@@ -255,11 +255,11 @@
       const part = S.parts.find((p) => !p.broken && p.side === side);
       if (part) {
         part.hp = Math.max(0, part.hp - dealt);
-        if (part.hp <= 0 && isHost(this)) this.breakPart(mob, part.id, false);
+        if (part.hp <= 0 && (isHost(this) || mob._scripted)) this.breakPart(mob, part.id, false);
       }
       if (!S.toppled && (!S.G.toppleNeedsGround || S.grounded)) {
         S.topple += dealt / (mob.maxHp * S.G.topple);
-        if (S.topple >= 1 && isHost(this)) this.toppleGiant(mob, false);
+        if (S.topple >= 1 && (isHost(this) || mob._scripted)) this.toppleGiant(mob, false);
       }
       return r;
     },
@@ -269,7 +269,7 @@
       const part = S.parts.find((p) => p.id === id);
       if (!part || part.broken) return;
       part.broken = true; part.hp = 0;
-      if (!fromNet && this.broadcastBossEvent) this.broadcastBossEvent(m, 'part', { part: id });
+      if (!fromNet && !m._scripted && this.broadcastBossEvent) this.broadcastBossEvent(m, 'part', { part: id });
       const at = new THREE.Vector3(m.pos.x, 0, m.pos.z);
       // feedback: the hit lands, the arena shakes, loot spills out
       this.spawnFloatingText(at.clone().setY((m.desiredHeight || 6) * 0.7), `${part.name.toUpperCase()} BROKEN!`, '#ffd56b', 30);
@@ -312,7 +312,7 @@
         this.giantBanner('HORNS BROKEN!', 'Its fire is weaker now');
       } else if (part.effect === 'leg') {
         const both = S.parts.filter((p) => p.effect === 'leg').every((p) => p.broken);
-        if (both && !fromNet && isHost(this)) setTimeout(() => { if (!m.dead) this.toppleGiant(m, false); }, 400);
+        if (both && !fromNet && (isHost(this) || m._scripted)) setTimeout(() => { if (!m.dead) this.toppleGiant(m, false); }, 400);
         else if (!both) this.giantBanner(`${part.name.toUpperCase()} BROKEN!`, 'Break the other leg and it falls');
       } else if (part.effect === 'sever') {
         this.giantBanner(part.id === 'grove' ? 'GROVE BURNED AWAY!' : 'TAIL SEVERED!', 'Epic loot dropped');

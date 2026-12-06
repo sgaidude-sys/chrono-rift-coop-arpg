@@ -9281,6 +9281,7 @@
         this.updateAICompanions(dt);
 
         // Town NPCs: Face player when nearby, play talking/idle loop & update mixers
+        const npcR2 = (this.gfxQuality === 'low' || document.body.classList.contains('touch-ui')) ? 2500 : 6400;
         for (let i = 0; i < this.townNPCs.length; i++) {
           const npc = this.townNPCs[i];
           const dx = this.player.pos.x - npc.pos.x;
@@ -9288,7 +9289,7 @@
           const distSq = dx * dx + dz * dz;
           const isNear = distSq <= 30.25; // 5.5m
           // Distance culling (like mobs): each NPC is ~17 skinned draw calls + shadows
-          const inRange = distSq <= 6400; // 80m
+          const inRange = distSq <= npcR2; // 80m (50m on phones / Low)
           if (npc.meshRoot && npc.meshRoot.visible !== inRange) npc.meshRoot.visible = inRange;
           if (!inRange) continue;
           const targetYaw = isNear ? Math.atan2(dx, dz) : npc.baseYaw;
@@ -11180,7 +11181,7 @@
   <script src="assets/js/mmo_foliage.js?v=32"></script>
   <script src="assets/js/mmo_rocks.js?v=5"></script>
   <script src="assets/js/mmo_props.js?v=6"></script>
-  <script src="assets/js/mmo_water.js?v=4"></script>
+  <script src="assets/js/mmo_water.js?v=5"></script>
   <script src="assets/js/mmo_music.js?v=1"></script>
   <script src="assets/js/mmo_combatfx.js?v=7"></script>
   <script src="assets/js/mmo_grounding.js?v=6"></script>
@@ -11192,7 +11193,7 @@
   <script src="assets/js/mmo_skillvfx.js?v=8"></script>
   <script src="assets/js/mmo_talents.js?v=7"></script>
   <script src="assets/js/mmo_ui.js?v=14"></script>
-  <script src="assets/js/mmo_tutorial.js?v=5"></script>
+  <script src="assets/js/mmo_tutorial.js?v=6"></script>
   <script src="assets/js/mmo_social.js?v=7"></script>
   <script src="assets/js/mmo_epic.js?v=4"></script>
   <script src="assets/js/mmo_travel.js?v=9"></script>
@@ -11236,10 +11237,11 @@
   <script src="assets/js/mmo_fame.js?v=14"></script>
   <script src="assets/js/mmo_ascend.js?v=4"></script>
   <script src="assets/js/mmo_bossfx.js?v=15"></script>
-  <script src="assets/js/mmo_giants.js?v=17"></script>
+  <script src="assets/js/mmo_giants.js?v=18"></script>
   <script src="assets/js/mmo_mobfx.js?v=4"></script>
-  <script src="assets/js/mmo_bossopen.js?v=17"></script>
-  <script src="assets/js/mmo_storylive.js?v=10"></script>
+  <script src="assets/js/mmo_bossopen.js?v=18"></script>
+  <script src="assets/js/mmo_storylive.js?v=11"></script>
+  <script src="assets/js/mmo_lyrasig.js?v=1"></script>
   <script src="assets/js/mmo_return.js?v=2"></script>
   <script src="assets/js/mmo_track.js?v=12"></script>
   <script src="assets/js/mmo_crazy.js?v=7"></script>

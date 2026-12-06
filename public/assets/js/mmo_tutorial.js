@@ -36,6 +36,7 @@
   ];
 
   const CSS = `
+  html body.tut-parry-now #slot-parry, html body.tut-parry-now #slot-parry.skill-slot { outline: 3px solid #F3D98A !important; outline-offset: 2px; box-shadow: 0 0 26px 6px rgba(243,217,138,.85) !important; transform: scale(1.14) !important; transition: transform .08s; z-index: 5; }
   #tut-pill { position: relative; width: 280px; margin-bottom: 4px; padding: 10px 14px 11px; border-radius: 3px; pointer-events: auto; color: #F5F2EB;
     background: rgba(11,14,22,.88); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
     border: 1px solid rgba(255,255,255,.09); border-left: 2px solid rgba(201,164,82,.72);
@@ -265,7 +266,15 @@
         if (this._roll) this.completeTutStep();
       } else if (S.id === 'parry') {
         this.updateSentinel(dt);
+        T.parryT = (T.parryT || 0) + dt;
+        const sn = this._sentinel;
         if ((this._parries || 0) > T.parries0) { this.completeTutStep(); this.sentinelDefeated(); }
+        else if (sn && !sn.fadeT && (sn.misses >= 5 || T.parryT > 45 || sn.awayT > 5)) {
+          // never nag: the Sentinel bows out and the lesson moves to real fights (a gold glint = parry window)
+          this.completeTutStep();
+          this.tutHint('No rush. Enemies <b style="color:#F3D98A">glint gold</b> before big hits: block right then to parry', 3.2);
+          sn.fadeT = 0.6;
+        }
       } else if (S.id === 'skill') {
         const cds = p.cooldowns || {};
         const casted = [1, 2, 3, 4].some(k => (cds[k] || 0) > 0.05);
@@ -335,6 +344,7 @@
       s.yaw += d * Math.min(1, dt * 6);
       s.meshRoot.rotation.y = s.yaw;
       const dist = Math.hypot(dx, dz);
+      s.awayT = dist > 14 ? (s.awayT || 0) + dt : 0;
       if (s.flashT > 0) { s.flashT -= dt; if (s.flashT <= 0 && this.endGlintFlash) this.endGlintFlash(s); }
       s.t -= dt;
       const sh = s.shoulder;
@@ -347,16 +357,22 @@
         }
         if (s.t <= 0) {
           if (dist > 7) { s.t = 0.6; if (!s._farHint) { s._farHint = true; this.tutHint('Get closer to the Sentinel', 1.4); } return; }
-          s.phase = 'windup'; s.t = 0.95; s.glinted = false;
+          s.phase = 'windup'; s.t = s.misses >= 2 ? 1.4 : 0.95; s.t0 = s.t; s.glinted = false;
         }
       } else if (s.phase === 'windup') {
         // coil: raise the blade high behind the head
-        const k = 1 - s.t / 0.95;
+        const k = 1 - s.t / (s.t0 || 0.95);
         sh.rotation.x = -0.2 - 2.1 * (1 - Math.pow(1 - k, 2));
         s.meshRoot.scale.set(1.02, 0.96 + 0.0 * k, 1.02);
         if (!s.glinted && s.t <= 0.25) {
           s.glinted = true;
           if (this.glintFlash) { this.glintFlash(s); s.flashT = 0.14; }
+          if (s.misses >= 2) {
+            s.t = 0.4;                                  // a wider window while learning
+            this.tutHint(`<b style="color:#F3D98A;font-size:1.3em">NOW!</b> ${isTouch() ? 'Tap 🛡️' : 'Right-click'}`, 0.6);
+            document.body.classList.add('tut-parry-now'); clearTimeout(this._tutNowT);
+            this._tutNowT = setTimeout(() => document.body.classList.remove('tut-parry-now'), 650);
+          }
         }
         if (s.t <= 0) { s.phase = 'strike'; s.t = 0.12; this.sentinelStrike(dist); }
       } else if (s.phase === 'strike') {
@@ -373,10 +389,11 @@
       const s = this._sentinel, p = this.player;
       if (this.spawnSlashArc) this.spawnSlashArc(s.pos, s.yaw, 3.2, 0xd4af37, 0, false);
       if (dist > 4.2) return;
-      if (p.dodgeTimer > 0) { this.tutHint('Dodged! Now try a <b>parry</b> instead', 1.6); return; }
+      if (p.dodgeTimer > 0) { s.misses = (s.misses || 0) + 0.5; this.tutHint('Dodged! Now try a <b>parry</b> instead', 1.6); return; }
       const r = this.defendStrike ? this.defendStrike(s, s.dmg) : 'hit';
       if (r === 'parry') return;                        // perfectParry already ran (counts this._parries)
-      s.hits++;
+      s.hits++; s.misses = (s.misses || 0) + 1;
+      if (s.misses === 2) setTimeout(() => this.tutHint('Let us slow it down. Wait for <b style="color:#F3D98A">NOW!</b>', 2), 1900);
       if (r === 'block') this.tutHint('Blocked, but too early. Press right on the <b style="color:#F3D98A">glint</b>', 1.8);
       else {
         this.damagePlayer(Math.max(1, Math.round(p.maxHp * 0.02)), 'Training Sentinel', 1);

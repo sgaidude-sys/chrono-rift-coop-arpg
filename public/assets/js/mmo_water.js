@@ -253,7 +253,7 @@
       const A = this.atmoU;
 
       // ---- water ----
-      const SIZE = LOW ? 760 : 900, SEG = LOW ? 150 : 180;
+      const SIZE = LOW ? 760 : 900, SEG = LOW ? 110 : 180;          // phones: ~24k triangles instead of 45k (the surface is nearly flat)
       this._waterStep = SIZE / SEG;
       const wGeo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
       wGeo.rotateX(-Math.PI / 2);
