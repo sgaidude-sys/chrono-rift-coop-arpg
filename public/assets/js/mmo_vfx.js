@@ -464,7 +464,7 @@
     spawnItemDrop(pos, item, gold, trophy) {
       origSpawnItemDrop.call(this, pos, item, gold, trophy);
       if (!item) return;
-      const idx = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'].indexOf(item.rarity);
+      const idx = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic', 'chrono'].indexOf(item.rarity);
       if (idx < 2) return;
       const ld = this.lootDrops[this.lootDrops.length - 1];
       const col = new THREE.Color(window.MMO.RARITIES[idx].color);

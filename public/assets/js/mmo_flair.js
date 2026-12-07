@@ -1773,7 +1773,7 @@
         if (this.vfxShock) this.vfxShock(_v.set(p.pos.x, 0, p.pos.z), 4, 2, col, 0xffffff, { r0: 0.5, dur: 0.5 });
         if (this.vfxSparks) this.vfxSparks(_v.set(p.pos.x, 1.2, p.pos.z), 30, { cols: [col, 0xffffff], speed: [3, 8], life: [0.4, 0.8], grav: 5, width: 0.05, upBias: 0.7 });
         const pw = it.power && window.CR_LEGEND && window.CR_LEGEND.POWERS[it.power];
-        this.spawnFloatingText(p.pos.clone().add(_v.set(0, 2.8, 0)), `${myth ? 'MYTHIC' : 'LEGENDARY'} EQUIPPED${pw ? ' — ' + pw.name : ''}`, myth ? '#ff6a8a' : '#ffb35c', 17);
+        this.spawnFloatingText(p.pos.clone().add(_v.set(0, 2.8, 0)), `${it.rarity === 'chrono' ? 'CHRONO' : myth ? 'MYTHIC' : 'LEGENDARY'} EQUIPPED${pw ? ' — ' + pw.name : ''}`, it.rarity === 'chrono' ? '#7ff8ee' : myth ? '#ff6a8a' : '#ffb35c', 17);
         if (this.audio && this.audio.playLootChime) this.audio.playLootChime();
         if (this.player._flair) this.player._flair.key = '';
       }
@@ -1789,7 +1789,7 @@
       document.querySelectorAll('#inventory-modal [onmouseenter*="showItemTip"]').forEach((el) => {
         const m = /showItemTip\('([^']+)'/.exec(el.getAttribute('onmouseenter') || '');
         const it = m && byUid[m[1]];
-        el.classList.remove('fl-epic', 'fl-legendary', 'fl-mythic');
+        el.classList.remove('fl-epic', 'fl-legendary', 'fl-mythic', 'fl-chrono');
         if (it && RIDX[it.rarity] >= R_EPIC) el.classList.add('fl-' + it.rarity);
       });
       return r;

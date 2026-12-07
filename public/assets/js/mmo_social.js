@@ -22,8 +22,8 @@
   const TU = window.TERRAIN_UNIFORMS || {};
   const RAR = {};
   (M.RARITIES || []).forEach((r, i) => { RAR[r.id] = Object.assign({ idx: i }, r); });
-  const PILLAR_H = { common: 1.2, uncommon: 2.2, rare: 3.4, epic: 4.6, legendary: 6.2, mythic: 7.5 };
-  const CHIME = { gold: 1.5, common: 1.35, uncommon: 1.25, rare: 1.12, epic: 1.0, legendary: 0.9, mythic: 0.82 };
+  const PILLAR_H = { common: 1.2, uncommon: 2.2, rare: 3.4, epic: 4.6, legendary: 6.2, mythic: 7.5, chrono: 9 };
+  const CHIME = { gold: 1.5, common: 1.35, uncommon: 1.25, rare: 1.12, epic: 1.0, legendary: 0.9, mythic: 0.82, chrono: 0.74 };
   const INTERP_MS = 110;
 
   const CSS = `

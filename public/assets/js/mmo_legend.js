@@ -39,7 +39,7 @@
     huntersfocus: { g: 'jewel', name: "Hunter's Focus", desc: (k) => `+${pct(0.25 * k)} damage to elites and bosses.` }
   };
   const GROUP = { weapon: 'weapon', offhand: 'weapon', head: 'armor', chest: 'armor', hands: 'armor', legs: 'armor', feet: 'armor', neck: 'jewel', ring: 'jewel' };
-  const LEG = { legendary: 1, mythic: 1.5 };
+  const LEG = { legendary: 1, mythic: 1.5, chrono: 2 };
   const COL = 0xff9a2e;
   const pct = (x) => Math.round(x * 100) + '%';
 
@@ -80,7 +80,7 @@
       if (!pw) return html;
       const P = POWERS[pw], k = LEG[it.rarity];
       const block = `<div style="margin:5px 0 3px;padding:5px 7px;border-left:2px solid #ff9a2e;background:rgba(255,154,46,.08);border-radius:4px;">` +
-        `<div style="color:#ffb35c;font-weight:800;font-size:12px;">✦ ${P.name}${k > 1 ? ' <span style="color:#ff3b5c;">(Mythic)</span>' : ''}</div>` +
+        `<div style="color:#ffb35c;font-weight:800;font-size:12px;">✦ ${P.name}${k >= 2 ? ' <span style="color:#4ff3e6;">(Chrono)</span>' : k > 1 ? ' <span style="color:#ff3b5c;">(Mythic)</span>' : ''}</div>` +
         `<div style="color:#ffd9a8;font-size:11.5px;line-height:1.35;">${P.desc(k)}</div></div>`;
       // insert after the stat lines (before "Requires Level")
       const req = html.indexOf('Requires Level');

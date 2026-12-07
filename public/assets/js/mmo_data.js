@@ -364,7 +364,9 @@
     { id: 'rare', name: 'Rare', color: '#4b9eff', mult: 1.26, affixes: 2, weight: 13 },
     { id: 'epic', name: 'Epic', color: '#b266ff', mult: 1.42, affixes: 3, weight: 4 },
     { id: 'legendary', name: 'Legendary', color: '#ff9a2e', mult: 1.62, affixes: 4, weight: 0.9 },
-    { id: 'mythic', name: 'Mythic', color: '#ff3b5c', mult: 1.85, affixes: 5, weight: 0 }
+    { id: 'mythic', name: 'Mythic', color: '#ff3b5c', mult: 1.85, affixes: 5, weight: 0 },
+    // above Mythic: never rolled at random, only from Rift Incursions, high Rift Trials and Chrono Infusion (mmo_chrono.js)
+    { id: 'chrono', name: 'Chrono', color: '#4ff3e6', mult: 2.1, affixes: 6, weight: 0 }
   ];
 
   const EQUIP_SLOTS = [
@@ -424,7 +426,8 @@
     rare: ['Gleaming', 'Runed', 'Stormforged', 'Moonlit'],
     epic: ['Chrono-Bound', 'Astral', 'Dreadforged', 'Sunsteel'],
     legendary: ['Ashenvale', 'Godslayer\'s', 'Eternal', 'Rift-Touched'],
-    mythic: ['Archon\'s', 'Worldender\'s', 'Timeless']
+    mythic: ['Archon\'s', 'Worldender\'s', 'Timeless'],
+    chrono: ['Aeonic', 'Paradox', 'Epochal', 'Hourglass']
   };
   const SUFFIXES = ['of the Bear', 'of the Hawk', 'of Embers', 'of the Tundra', 'of Echoes', 'of the Rift', 'of Valor', 'of Shadows', 'of the Sun', 'of Ruin'];
 

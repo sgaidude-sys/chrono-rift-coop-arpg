@@ -292,14 +292,14 @@
 
     pickupItem(it) {
       const ok = orig.pickupItem.apply(this, arguments);
-      if (ok !== false && it && (it.rarity === 'legendary' || it.rarity === 'mythic')) {
-        const p = this.player, myth = it.rarity === 'mythic';
-        const col = myth ? '#ff3b5c' : '#ff9a2e';
+      if (ok !== false && it && (it.rarity === 'legendary' || it.rarity === 'mythic' || it.rarity === 'chrono')) {
+        const p = this.player, myth = it.rarity === 'mythic' || it.rarity === 'chrono', chr = it.rarity === 'chrono';
+        const col = chr ? '#4ff3e6' : myth ? '#ff3b5c' : '#ff9a2e';
         this.rwSess().legend++;
         if (this.slowMo) this.slowMo(0.3, 0.8);
         if (this.epicFlash) this.epicFlash(0.5, 380, col);
-        if (this.epicCallout) this.epicCallout(myth ? 'MYTHIC!' : 'LEGENDARY!', col);
-        if (this.vfxPillar) this.vfxPillar(_v.set(p.pos.x, 0, p.pos.z), 18, 1.6, myth ? 0xff3b5c : 0xff9a2e, 0xffffff, 0);
+        if (this.epicCallout) this.epicCallout(chr ? 'CHRONO!' : myth ? 'MYTHIC!' : 'LEGENDARY!', col);
+        if (this.vfxPillar) this.vfxPillar(_v.set(p.pos.x, 0, p.pos.z), 18, 1.6, chr ? 0x4ff3e6 : myth ? 0xff3b5c : 0xff9a2e, 0xffffff, 0);
         const pw = it.power && window.CR_LEGEND && window.CR_LEGEND.POWERS[it.power];
         if (pw) this.spawnFloatingText(p.pos.clone().add(_v.set(0, 3.4, 0)), `✦ ${pw.name}`, '#ffb35c', 18);
       }
