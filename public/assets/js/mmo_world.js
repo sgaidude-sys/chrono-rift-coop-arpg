@@ -721,6 +721,9 @@
             }
           }
         }
+        if (this.registerLazyZoneRoads) {
+          this.registerLazyZoneRoads(z, glowTex, blueTex);
+        }
       });
       // Waypoint obelisks (interactable fast travel)
       const obMat = new THREE.MeshStandardMaterial({ color: 0x1b2236, roughness: 0.5, metalness: 0.5 });
@@ -893,6 +896,41 @@
           this.cameraYaw = 0;
           this.cameraPitch = 0.56;
           this.cameraZoom = isWb ? 34 : 28;
+          this.frameCount = 14;
+          if (this.ensureNearbyOutposts) this.ensureNearbyOutposts(true);
+          if (this.updatePropStreaming) this.updatePropStreaming(true);
+          if (this.updateTerrainGround) this.updateTerrainGround(true);
+        }
+      }
+      const qaLandmark = this._visitLandmarkParam === undefined
+        ? (this._visitLandmarkParam = new URLSearchParams(location.search).get('visitLandmark') || '')
+        : this._visitLandmarkParam;
+      if (qaLandmark && !this._qaLandmarkDone && this.isInWorld && this.player && this.player.pos && this.getZoneLandmarkTarget) {
+        const lm = this.getZoneLandmarkTarget(qaLandmark);
+        if (lm) {
+          this._qaLandmarkDone = true;
+          if (this.mmoState) this.mmoState.opening = { stage: 99, kills: 6, done: true };
+          if (this._op) { this._op.done = true; this._op = null; }
+          ['cr-op-banner', 'cr-op-talk', 'cr-op-hints'].forEach((id) => {
+            const el = document.getElementById(id); if (el) el.style.display = 'none';
+          });
+          let px, pz;
+          if (!lm.sideOff) {
+            px = lm.x - lm.tx * 24.0;
+            pz = lm.z - lm.tz * 24.0;
+          } else {
+            const opp = -Math.sign(lm.sideOff);
+            px = lm.x + lm.nx * opp * 6.5 - lm.tx * 7.5;
+            pz = lm.z + lm.nz * opp * 6.5 - lm.tz * 7.5;
+          }
+          const dx = lm.cx - px, dz = lm.cz - pz;
+          this.player.pos.set(px, 0, pz);
+          this.player.yaw = Math.atan2(dx, dz);
+          if (this.aiAllies) this.aiAllies.forEach((a, i) => a.pos.set(px - lm.nx * (1.8 + i * 1.4), 0, pz - lm.nz * (1.8 + i * 1.4)));
+          if (this.player.vel) this.player.vel.set(0, 0, 0);
+          this.cameraYaw = Math.atan2(-dx, -dz);
+          this.cameraPitch = 0.24;
+          this.cameraZoom = !lm.sideOff ? 21 : 19;
           this.frameCount = 14;
           if (this.ensureNearbyOutposts) this.ensureNearbyOutposts(true);
           if (this.updatePropStreaming) this.updatePropStreaming(true);

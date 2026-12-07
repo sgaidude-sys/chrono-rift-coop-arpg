@@ -640,7 +640,8 @@
         const a = rng() * Math.PI * 2, rr = 0.6 + rng() * z[3];
         P.push(z[0] + Math.cos(a) * rr - ox, z[1] + rng() * 0.6, z[2] + Math.sin(a) * rr - oz);
         D.push(rng(), 0.48 + rng() * 0.42, 0.55 + rng() * 0.75, 2.0);
-        if (i % 3 === 0) COL.push(0.68, 0.52, 1.0);
+        if (z[4]) COL.push(z[4][0], z[4][1], z[4][2]);
+        else if (i % 3 === 0) COL.push(0.68, 0.52, 1.0);
         else COL.push(0.32, 0.95, 1.0);
       }
     }
@@ -1724,6 +1725,18 @@
           }
         }
       }
+      const rChunks = this._lazyRoadChunks;
+      if (rChunks && rChunks.length) {
+        for (let i = 0; i < rChunks.length; i++) {
+          const rec = rChunks[i];
+          if (rec.built) continue;
+          const dx = rec.cx - px, dz = rec.cz - pz;
+          if (dx * dx + dz * dz <= 195 * 195) {
+            rec.built = true;
+            this.buildZoneRoadChunk(rec);
+          }
+        }
+      }
     },
 
     // Phase D: Lazy 185m Setpiece Boss Arena Registry (zero boot-time GPU buffers for distant bosses!)
@@ -2674,6 +2687,703 @@
     // Keep backward-compatible alias
     buildFrontierOutpost(z, glowTex, blueTex) {
       return this.buildZoneOutpost(z, glowTex, blueTex);
+    },
+
+    // =========================================================================
+    // 7. Wave 2 Phase 1 — Lazy 195m Biome Roadside Dressing & Landmarks
+    //    Zones 1–3: Whisperwood Forest, Bestiary Catacombs, Scorched Badlands
+    //    Zero boot-time GPU allocation; compact ~90m chunks centered on each
+    //    landmark so worldProps 110m culling keeps silhouettes seamless.
+    // =========================================================================
+    _traceZoneRoadPath(wg, startPt, endPt) {
+      if (!wg || !wg.segments || !wg.segments.length || !startPt || !endPt) return null;
+      const segs = wg.segments;
+      const used = new Set();
+      const raw = [];
+      let cur = [startPt[0], startPt[1]];
+      for (let step = 0; step < 400; step++) {
+        let bestI = -1, bestFlip = false, bestScore = 1e9;
+        for (let i = 0; i < segs.length; i++) {
+          if (used.has(i)) continue;
+          const s = segs[i];
+          const da = Math.hypot(s.ax - cur[0], s.az - cur[1]);
+          const db = Math.hypot(s.bx - cur[0], s.bz - cur[1]);
+          if (da < 12) {
+            const sc = da + Math.hypot(s.bx - endPt[0], s.bz - endPt[1]) * 0.05;
+            if (sc < bestScore) { bestScore = sc; bestI = i; bestFlip = false; }
+          }
+          if (db < 12) {
+            const sc = db + Math.hypot(s.ax - endPt[0], s.az - endPt[1]) * 0.05;
+            if (sc < bestScore) { bestScore = sc; bestI = i; bestFlip = true; }
+          }
+        }
+        if (bestI < 0) break;
+        used.add(bestI);
+        const s = segs[bestI];
+        const p0 = bestFlip ? [s.bx, s.bz] : [s.ax, s.az];
+        const p1 = bestFlip ? [s.ax, s.az] : [s.bx, s.bz];
+        if (!raw.length) raw.push({ x: p0[0], z: p0[1], dist: 0 });
+        const prev = raw[raw.length - 1];
+        const d = Math.hypot(p1[0] - prev.x, p1[1] - prev.z);
+        raw.push({ x: p1[0], z: p1[1], dist: prev.dist + d });
+        cur = p1;
+        if (Math.hypot(cur[0] - endPt[0], cur[1] - endPt[1]) < 25) break;
+      }
+      return raw.length >= 2 ? raw : null;
+    },
+
+    _sampleRoadPath(path, distTarget) {
+      if (!path || path.length < 2) return null;
+      const total = path[path.length - 1].dist;
+      const dClamped = Math.max(0, Math.min(total, distTarget));
+      for (let i = 1; i < path.length; i++) {
+        if (path[i].dist >= dClamped || i === path.length - 1) {
+          const a = path[i - 1], b = path[i];
+          const segL = Math.max(0.001, b.dist - a.dist);
+          const t = Math.max(0, Math.min(1, (dClamped - a.dist) / segL));
+          const x = a.x + (b.x - a.x) * t;
+          const z = a.z + (b.z - a.z) * t;
+          const vx = b.x - a.x, vz = b.z - a.z;
+          const len = Math.hypot(vx, vz) || 1;
+          const tx = vx / len, tz = vz / len;
+          return { x, z, tx, tz, nx: tz, nz: -tx, ang: Math.atan2(tx, tz) };
+        }
+      }
+      return null;
+    },
+
+    registerLazyZoneRoads(z, glowTex, blueTex) {
+      if (!z || !this.worldGen) return false;
+      const supported = z.id === 'whisperwood' || z.id === 'catacombs' || z.id === 'badlands';
+      if (!supported) return false;
+      const wg = this.worldGen;
+      const bossPath = this._traceZoneRoadPath(wg, z.center, z.bossPos);
+      if (!bossPath) return false;
+      this._lazyRoadChunks = this._lazyRoadChunks || [];
+      this._landmarkTargets = this._landmarkTargets || {};
+
+      const addChunk = (id, key, path, anchorDist, dMin, dMax, landmarkSpec) => {
+        const anchor = this._sampleRoadPath(path, anchorDist);
+        if (!anchor) return;
+        let cx = anchor.x, cz = anchor.z;
+        if (landmarkSpec && landmarkSpec.sideOff) {
+          cx += anchor.nx * landmarkSpec.sideOff;
+          cz += anchor.nz * landmarkSpec.sideOff;
+        }
+        const rec = {
+          id, key, zoneId: z.id, path, anchorDist, anchor, dMin, dMax,
+          cx, cz, landmarkSpec, glowTex, blueTex, built: false
+        };
+        this._lazyRoadChunks.push(rec);
+        if (key) {
+          this._landmarkTargets[key] = {
+            x: anchor.x, z: anchor.z, cx, cz,
+            tx: anchor.tx, tz: anchor.tz, nx: anchor.nx, nz: anchor.nz, ang: anchor.ang,
+            sideOff: landmarkSpec ? (landmarkSpec.sideOff || 0) : 0,
+            kind: landmarkSpec ? landmarkSpec.kind : 'road'
+          };
+        }
+        const px = this.player ? this.player.pos.x : 0;
+        const pz = this.player ? this.player.pos.z : 0;
+        if (Math.hypot(cx - px, cz - pz) <= 195) {
+          rec.built = true;
+          this.buildZoneRoadChunk(rec);
+        }
+      };
+
+      if (z.id === 'whisperwood') {
+        addChunk('road_ww_gate', 'whisperwood_gate', bossPath, 75, 48, 138, { kind: 'ww_gate', dist: 75, sideOff: 0, signDist: 52 });
+        addChunk('road_ww_mid', null, bossPath, 210, 165, 255, null);
+        addChunk('road_ww_shrine', 'whisperwood_shrine', bossPath, 340, 285, 405, { kind: 'ww_shrine', dist: 340, sideOff: 13.8 });
+        addChunk('road_ww_approach', null, bossPath, 495, 445, 555, null);
+      } else if (z.id === 'catacombs') {
+        addChunk('road_cat_gate', 'catacombs_gate', bossPath, 75, 48, 138, { kind: 'cat_gate', dist: 75, sideOff: 0, signDist: 52 });
+        addChunk('road_cat_shrine', 'catacombs_shrine', bossPath, 260, 185, 335, { kind: 'cat_shrine', dist: 260, sideOff: -13.8 });
+        addChunk('road_cat_mid', null, bossPath, 430, 375, 490, null);
+        addChunk('road_cat_approach', null, bossPath, 560, 520, 610, null);
+      } else if (z.id === 'badlands') {
+        addChunk('road_bad_aqueduct', 'badlands_aqueduct', bossPath, 130, 50, 195, { kind: 'bad_aqueduct', dist: 130, sideOff: 0, signDist: 54 });
+        addChunk('road_bad_mid', null, bossPath, 255, 225, 295, null);
+        addChunk('road_bad_obelisk', 'badlands_obelisk', bossPath, 360, 315, 425, { kind: 'bad_obelisk', dist: 360, sideOff: 13.0 });
+        addChunk('road_bad_approach', null, bossPath, 540, 470, 615, null);
+        if (z.worldBossPos) {
+          const wbPath = this._traceZoneRoadPath(wg, z.center, z.worldBossPos);
+          if (wbPath) {
+            addChunk('road_bad_wb_entry', null, wbPath, 105, 52, 165, { kind: 'wb_sign', dist: 56, sideOff: 0, signDist: 56 });
+          }
+        }
+      }
+      return true;
+    },
+
+    getZoneLandmarkTarget(key) {
+      return (this._landmarkTargets && this._landmarkTargets[key]) || null;
+    },
+
+    buildZoneRoadChunk(rec) {
+      if (!rec || !this.scene) return false;
+      const low = isLowTier(this);
+      const mats = buildSharedMaterials(this);
+      const wg = this.worldGen || (window.ChronoWorld && window.ChronoWorld.sharedWorld());
+      if (!this.worldObstacles) this.worldObstacles = [];
+      if (!this.worldProps) this.worldProps = [];
+      const obs = this.worldObstacles;
+      const zid = rec.zoneId;
+      const glowTex = rec.glowTex || this._warmFlameTex || (this._warmFlameTex = this.createGlowSpriteTex('rgba(255, 225, 130, 0.95)', 'rgba(255, 105, 25, 0.42)'));
+      const blueTex = rec.blueTex || this._cyanGlowTex || (this._cyanGlowTex = this.createGlowSpriteTex('#b8fff7', 'rgba(32,216,196,0.45)'));
+      const lanternTex = this._lanternHaloTex || (this._lanternHaloTex = this.createGlowSpriteTex('rgba(255, 224, 138, 0.78)', 'rgba(255, 148, 42, 0.0)'));
+
+      const B = new GeoBatcher(mats, rec.cx, rec.cz);
+      const pools = [];
+      const addPool = (x, z, r, col, y, phase) => {
+        const hy = wg ? wg.terrainHeight(x, z) : 0;
+        pools.push({ x, z, r, col, y: hy + (y || 0.09), phase: phase !== undefined ? phase : (pools.length * 0.47 + 0.3) });
+      };
+      const fireflyZones = [];
+      const fairyZones = [];
+      const WARM_AMBER = [1.0, 0.60, 0.20];
+      const EMERALD_CYAN = [0.22, 0.95, 0.72];
+      const SPECTRAL_TEAL = [0.22, 0.92, 0.98];
+      const SOLAR_FIRE = [1.0, 0.54, 0.14];
+
+      // ---- Biome roadside prop helpers ----
+      const addBiomeLamp = (pt, side, k) => {
+        const off = 6.35;
+        const lx = pt.x + pt.nx * side * off;
+        const lz = pt.z + pt.nz * side * off;
+        const armYaw = side < 0 ? pt.ang : (pt.ang + Math.PI);
+        const dx = Math.cos(armYaw), dz = -Math.sin(armYaw);
+        if (zid === 'whisperwood') {
+          const moss = [0.76, 0.92, 0.74];
+          B.cyl('stoneDark', 0.36, 0.48, 0.46, 6, lx, 0.23, lz, pt.ang, 0, 0, 0.42, moss);
+          B.box('timber', 0.24, 3.25, 0.24, lx, 1.85, lz, pt.ang, 0.02, -0.02, 0.45, [0.78, 0.72, 0.62]);
+          B.box('iron', 0.92, 0.12, 0.14, lx + dx * 0.38, 3.35, lz + dz * 0.38, armYaw, 0, 0, 0.5, null, false);
+          B.panel('windowGlow', 0.36, 0.48, 0.36, lx + dx * 0.72, 3.00, lz + dz * 0.72, armYaw, 0, 0);
+          B.cone('iron', 0.34, 0.24, 4, lx + dx * 0.72, 3.34, lz + dz * 0.72, armYaw + Math.PI * 0.25, 0.5);
+          if (!low) B.dome('fairyCap', 0.26, 1.0, 0.65, 1.0, 6, lx - dx * 0.35, 0.28, lz - dz * 0.35, k, 0, 0, [0.82, 0.95, 1.0], false);
+          if (this.addFlameGlowSprite) this.addFlameGlowSprite(lx + dx * 0.72, 3.00, lz + dz * 0.72, 1.25, lanternTex, k * 1.3 + 0.5);
+          addPool(lx - pt.nx * side * 0.9, lz - pt.nz * side * 0.9, 5.6, WARM_AMBER);
+        } else if (zid === 'catacombs') {
+          const crypt = [0.68, 0.72, 0.80];
+          B.box('stoneDark', 0.86, 0.42, 0.86, lx, 0.21, lz, pt.ang, 0, 0, 0.42, crypt);
+          B.cyl('slate', 0.26, 0.38, 1.85, 6, lx, 1.32, lz, pt.ang, 0, 0, 0.44, [0.78, 0.82, 0.92]);
+          B.cyl('iron', 0.54, 0.34, 0.42, 6, lx, 2.38, lz, pt.ang, 0, 0, 0.5, null, false);
+          B.cone('crystalGlow', 0.32, 0.88, 6, lx, 2.86, lz, pt.ang + 0.4, 0.5, [0.85, 1.0, 1.0]);
+          if (this.addFlameGlowSprite) this.addFlameGlowSprite(lx, 2.95, lz, 1.65, blueTex, k * 1.1 + 0.4);
+          addPool(lx - pt.nx * side * 0.85, lz - pt.nz * side * 0.85, 5.8, SPECTRAL_TEAL);
+        } else {
+          // Scorched Badlands: Carved sandstone war-brazier pillar + crimson pennant
+          const sand = [1.26, 1.00, 0.70];
+          const ochre = [1.10, 0.78, 0.46];
+          B.box('stone', 0.94, 0.44, 0.94, lx, 0.22, lz, pt.ang, 0, 0, 0.40, ochre);
+          B.cyl('stone', 0.34, 0.46, 2.15, 6, lx, 1.48, lz, pt.ang, 0, 0, 0.36, sand);
+          B.cyl('gold', 0.40, 0.40, 0.14, 6, lx, 2.48, lz, pt.ang, 0, 0, 0.5, null, false);
+          B.cyl('iron', 0.56, 0.36, 0.42, 6, lx, 2.74, lz, pt.ang, 0, 0, 0.5, null, false);
+          B.dome('emberGlow', 0.42, 1.0, 0.75, 1.0, 6, lx, 2.96, lz, k, 0, 0, null, false);
+          if (!low) {
+            const px = lx - dx * 0.46, pz = lz - dz * 0.46;
+            B.box('timber', 0.10, 2.65, 0.10, px, 1.95, pz, pt.ang, 0, 0, 0.45, [0.88, 0.70, 0.52]);
+            B.panel('canvasCrimson', 0.08, 1.25, 0.62, px - dx * 0.18, 2.62, pz - dz * 0.18, pt.ang + 0.12, 0, 0);
+          }
+          if (this.addFlameGlowSprite) this.addFlameGlowSprite(lx, 3.15, lz, 1.85, glowTex, k * 1.4 + 0.2);
+          addPool(lx - pt.nx * side * 0.9, lz - pt.nz * side * 0.9, 6.0, SOLAR_FIRE);
+        }
+        obs.push({ x: lx, z: lz, r: 0.55 });
+      };
+
+      const addBiomeWaystone = (pt, side) => {
+        const off = 6.85;
+        const wx = pt.x + pt.nx * side * off;
+        const wz = pt.z + pt.nz * side * off;
+        if (zid === 'whisperwood') {
+          const moss = [0.82, 0.95, 0.80];
+          B.cyl('stoneDark', 0.56, 0.72, 0.38, 6, wx, 0.19, wz, pt.ang, 0, 0, 0.42, moss);
+          B.box('stone', 0.62, 1.72, 0.44, wx, 1.18, wz, pt.ang + 0.15, 0, 0.04, 0.36, moss);
+          B.cone('stone', 0.42, 0.52, 4, wx, 2.26, wz, pt.ang + 0.92, 0.4, moss);
+          B.panel('crystalGlow', 0.14, 0.86, 0.48, wx, 1.22, wz, pt.ang + 0.15, 0, 0);
+        } else if (zid === 'catacombs') {
+          const crypt = [0.72, 0.76, 0.84];
+          B.box('stoneDark', 0.88, 0.36, 0.68, wx, 0.18, wz, pt.ang, 0, 0, 0.42, crypt);
+          B.box('slate', 0.68, 1.56, 0.32, wx, 1.08, wz, pt.ang, 0, 0, 0.44, crypt);
+          B.cone('slate', 0.46, 0.62, 4, wx, 2.15, wz, pt.ang + Math.PI * 0.25, 0.45, crypt);
+          B.box('iron', 0.10, 0.52, 0.10, wx, 2.66, wz, pt.ang, 0, 0, 0.5, null, false);
+          B.box('iron', 0.38, 0.08, 0.08, wx, 2.74, wz, pt.ang, 0, 0, 0.5, null, false);
+        } else {
+          const sand = [1.26, 1.00, 0.70];
+          const ochre = [1.08, 0.78, 0.48];
+          B.box('stone', 0.96, 0.38, 0.96, wx, 0.19, wz, pt.ang, 0, 0, 0.38, ochre);
+          B.box('stone', 0.62, 1.68, 0.62, wx, 1.18, wz, pt.ang, 0, 0, 0.34, sand);
+          B.box('gold', 0.68, 0.12, 0.68, wx, 1.72, wz, pt.ang, 0, 0, 0.5, null, false);
+          B.cone('stone', 0.44, 0.54, 4, wx, 2.28, wz, pt.ang + Math.PI * 0.25, 0.4, sand);
+        }
+        obs.push({ x: wx, z: wz, r: 0.62 });
+      };
+
+      const addBiomeSign = (pt, side) => {
+        const sx = pt.x + pt.nx * side * 6.0;
+        const sz = pt.z + pt.nz * side * 6.0;
+        addCrossroadsSignpost(B, obs, sx, sz, pt.ang + 0.18);
+      };
+
+      // ---- 1. Road lamps & waystones along this chunk's road span ----
+      const lm = rec.landmarkSpec;
+      const gateClearDist = (lm && (lm.kind === 'ww_gate' || lm.kind === 'cat_gate' || lm.kind === 'bad_aqueduct')) ? lm.dist : -999;
+      if (lm && lm.signDist) {
+        const sp = this._sampleRoadPath(rec.path, lm.signDist);
+        if (sp) addBiomeSign(sp, -1);
+      }
+      const lampStep = low ? 54 : 44;
+      let lampIdx = 0;
+      for (let d = rec.dMin; d <= rec.dMax; d += lampStep, lampIdx++) {
+        if (Math.abs(d - gateClearDist) < 22) continue;
+        if (lm && lm.signDist && Math.abs(d - lm.signDist) < 10) continue;
+        const pt = this._sampleRoadPath(rec.path, d);
+        if (!pt) continue;
+        const side = (lampIdx % 2 === 0) ? 1 : -1;
+        addBiomeLamp(pt, side, lampIdx);
+        if (!low && lampIdx % 2 === 1) {
+          addBiomeWaystone(pt, -side);
+        }
+      }
+
+      // ---- 2. Handcrafted Biome Setpiece Landmarks ----
+      if (lm && lm.kind === 'ww_gate') {
+        // WHISPERWOOD LANDMARK #1: Mossy Druidic Stone Gateway (straddling Boss Road)
+        const pt = this._sampleRoadPath(rec.path, lm.dist);
+        const cx = pt.x, cz = pt.z, yaw = pt.ang;
+        const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+        const toW = (lx, lz) => [cx + lx * cosY + lz * sinY, cz - lx * sinY + lz * cosY];
+        const mossy = [0.76, 0.92, 0.72];
+        const warmSt = [0.90, 0.94, 0.84];
+        const mossLeaf = [0.52, 0.82, 0.44];
+        const halfSpan = 6.35;
+
+        [-1, 1].forEach((side) => {
+          const [px, pz] = toW(side * halfSpan, 0);
+          // Stepped splayed megalith pier base
+          B.box('stoneDark', 3.4, 0.85, 3.2, px, 0.42, pz, yaw, 0, 0, 0.36, mossy);
+          B.box('stone', 2.45, 5.85, 2.35, px, 3.65, pz, yaw, 0, 0, 0.34, warmSt);
+          // Front & back buttress shoulders
+          [-1, 1].forEach((fb) => {
+            const [bx, bz] = toW(side * halfSpan, fb * 1.48);
+            B.box('stoneDark', 1.42, 3.15, 0.92, bx, 1.58, bz, yaw, fb * 0.14, 0, 0.38, mossy);
+          });
+          // Carved glowing emerald-cyan rune inlay facing both directions
+          B.panel('crystalGlow', 0.28, 3.35, 2.46, px, 3.45, pz, yaw, 0, 0);
+          // Projecting cornice + sentinel monolith capstone
+          B.box('stoneDark', 2.95, 0.46, 2.85, px, 6.72, pz, yaw, 0, 0, 0.38, mossy, false);
+          B.box('stone', 1.55, 1.55, 1.55, px, 7.68, pz, yaw, 0, 0, 0.36, mossy, false);
+          B.cone('stoneDark', 1.05, 1.15, 4, px, 8.95, pz, yaw + Math.PI * 0.25, 0.42, mossy);
+          // Mossy vine cushions draping the pier shoulder
+          B.dome('foliage', 1.12, 1.25, 0.62, 1.15, 7, px, 6.95, pz, yaw + side, 0, 0, mossLeaf, false);
+          // Glowing spotted fairy mushrooms nestled at the pier feet
+          const [mx, mz] = toW(side * (halfSpan - 1.55), 1.35);
+          B.cyl('stone', 0.14, 0.18, 0.58, 6, mx, 0.29, mz, 0, 0, 0, 0.4, [0.92, 0.94, 0.88]);
+          B.dome('fairyCap', 0.52, 1.0, 0.65, 1.0, 8, mx, 0.58, mz, side, 0, 0, [0.76, 0.98, 1.0], false);
+          if (!low) {
+            const [mx2, mz2] = toW(side * (halfSpan - 1.95), -1.15);
+            B.cyl('stone', 0.10, 0.13, 0.38, 6, mx2, 0.19, mz2, 0, 0, 0, 0.4, [0.92, 0.94, 0.88]);
+            B.dome('fairyCap', 0.34, 1.0, 0.65, 1.0, 7, mx2, 0.38, mz2, -side, 0, 0, [0.76, 0.98, 1.0], false);
+          }
+          // Hanging warm amber forest lantern suspended cleanly inside the arch
+          const [lx, lz] = toW(side * (halfSpan - 1.65), 0);
+          B.box('iron', 1.05, 0.14, 0.16, lx + cosY * side * 0.35, 4.95, lz - sinY * side * 0.35, yaw, 0, 0, 0.5, null, false);
+          B.panel('windowGlow', 0.42, 0.58, 0.42, lx, 4.52, lz, yaw, 0, 0);
+          B.cone('iron', 0.40, 0.28, 4, lx, 4.92, lz, yaw + Math.PI * 0.25, 0.5);
+          if (this.addFlameGlowSprite) this.addFlameGlowSprite(lx, 4.52, lz, 1.65, lanternTex, side > 0 ? 0.9 : 2.6);
+          addPool(lx, lz, 6.2, WARM_AMBER);
+          obs.push({ x: px, z: pz, r: 1.75 });
+        });
+
+        // Curved 7-voussoir druidic stone arch spanning cleanly overhead (y=5.8..8.3m)
+        const archSteps = 7;
+        for (let i = 0; i < archSteps; i++) {
+          const u = (i / (archSteps - 1)) * 2 - 1; // -1..+1
+          const ax = u * (halfSpan - 1.05);
+          const ay = 5.95 + Math.cos(u * Math.PI * 0.5) * 2.15;
+          const tilt = -Math.sin(u * Math.PI * 0.5) * 0.42;
+          const [wx, wz] = toW(ax, 0);
+          const isKey = i === 3;
+          B.box(isKey ? 'stoneDark' : 'stone', isKey ? 1.55 : 2.15, isKey ? 1.75 : 1.25, isKey ? 2.15 : 1.78, wx, ay, wz, yaw, 0, tilt, 0.36, isKey ? mossy : warmSt, false);
+          if (isKey) {
+            B.panel('crystalGlow', 0.44, 0.85, 2.24, wx, ay, wz, yaw, 0, 0);
+          }
+          if (!low && (i === 1 || i === 3 || i === 5)) {
+            B.dome('foliage', 1.05, 1.35, 0.55, 1.05, 7, wx, ay + 0.72, wz, yaw + i, 0, 0, mossLeaf, false);
+          }
+        }
+        const hyG = wg ? wg.terrainHeight(cx, cz) : 0;
+        addPool(cx, cz, 5.2, EMERALD_CYAN, 0.08, -1.2);
+        fireflyZones.push([cx, hyG + 1.4, cz, 8.5]);
+        fairyZones.push([cx, hyG + 0.8, cz, 5.5, [0.30, 0.98, 0.72]]);
+      }
+
+      if (lm && lm.kind === 'ww_shrine') {
+        // WHISPERWOOD LANDMARK #2: Ancient Sylvan Lantern Shrine & Hollow
+        const cx = rec.cx, cz = rec.cz;
+        // Face back toward the road!
+        const roadPt = rec.anchor;
+        const faceYaw = Math.atan2(roadPt.x - cx, roadPt.z - cz);
+        const cosY = Math.cos(faceYaw), sinY = Math.sin(faceYaw);
+        const toW = (lx, lz) => [cx + lx * cosY + lz * sinY, cz - lx * sinY + lz * cosY];
+        const mossy = [0.78, 0.94, 0.74];
+        const warmSt = [0.90, 0.94, 0.86];
+        const bark = [0.72, 0.62, 0.50];
+
+        // Two-tier sunken octagonal flagstone dais (deep skirt ensures zero corner float on slight slope!)
+        B.cyl('stoneDark', 6.85, 7.35, 1.05, 8, cx, -0.18, cz, faceYaw + Math.PI * 0.125, 0, 0, 0.38, mossy);
+        B.cyl('stone', 5.65, 6.05, 0.42, 8, cx, 0.44, cz, faceYaw + Math.PI * 0.125, 0, 0, 0.34, warmSt, false);
+        // Entrance stone steps facing the highway
+        for (let st = 0; st < 2; st++) {
+          const [sx, sz] = toW(0, 5.95 + st * 0.95);
+          B.box('stone', 3.4, 0.32, 1.05, sx, 0.36 - st * 0.14, sz, faceYaw, 0, 0, 0.36, mossy);
+        }
+        // Central glowing emerald forest spring basin + floating Sylvan Crystal Cluster
+        B.cyl('stoneDark', 2.45, 2.75, 0.68, 10, cx, 0.72, cz, 0, 0, 0, 0.38, mossy);
+        B.cyl('fairyPool', 2.02, 2.02, 0.16, 10, cx, 0.96, cz, 0, 0, 0, 0.5, [0.65, 1.0, 0.88], false);
+        B.cone('crystalGlow', 0.54, 2.15, 6, cx, 2.18, cz, 0.2, 0.5, [0.72, 1.0, 0.88]);
+        B.cone('crystalGlow', 0.32, 1.35, 5, cx + 0.58, 1.65, cz - 0.25, 0.9, 0.5, [0.62, 1.0, 0.94]);
+        B.cone('crystalGlow', 0.28, 1.20, 5, cx - 0.52, 1.58, cz + 0.32, 2.1, 0.5, [0.62, 1.0, 0.94]);
+        if (this.addFlameGlowSprite) this.addFlameGlowSprite(cx, 2.55, cz, 2.4, blueTex, 0.7);
+        addPool(cx, cz, 6.6, EMERALD_CYAN, 0.12, -1.5);
+        obs.push({ x: cx, z: cz, r: 2.55 });
+
+        // 4 curved ancient sylvan stone-and-timber shrine pillars arching behind the basin + hanging amber lanterns
+        const pAngs = [-0.68, -0.22, 0.22, 0.68];
+        pAngs.forEach((aRel, k) => {
+          const a = Math.PI + aRel * Math.PI * 0.58; // rear semicircle away from road
+          const lx = Math.sin(a) * 4.85, lz = Math.cos(a) * 4.85;
+          const [px, pz] = toW(lx, lz);
+          const pYaw = Math.atan2(cx - px, cz - pz);
+          B.cyl('stoneDark', 0.62, 0.78, 1.35, 6, px, 0.95, pz, pYaw, 0, 0, 0.40, mossy);
+          B.cyl('timber', 0.36, 0.46, 3.85, 7, px, 3.25, pz, pYaw, 0.16, 0, 0.44, bark);
+          // Inward-curving sylvan bough & hanging amber lantern
+          const [bx, bz] = toW(lx * 0.74, lz * 0.74);
+          B.box('timber', 0.32, 0.32, 2.05, bx, 4.95, bz, pYaw, 0.24, 0, 0.46, bark, false);
+          const [lanX, lanZ] = toW(lx * 0.64, lz * 0.64);
+          B.panel('windowGlow', 0.36, 0.50, 0.36, lanX, 4.22, lanZ, pYaw, 0, 0);
+          B.cone('iron', 0.34, 0.24, 4, lanX, 4.56, lanZ, pYaw + 0.78, 0.5);
+          if (this.addFlameGlowSprite) this.addFlameGlowSprite(lanX, 4.22, lanZ, 1.45, lanternTex, k * 1.2 + 0.4);
+          addPool(lanX, lanZ, 5.2, WARM_AMBER, 0.12);
+          // Sculpted mossy stone pillar capital + delicate natural draped ivy crest (no round dome hats!)
+          B.box('stoneDark', 1.12, 0.34, 1.12, px, 5.26, pz, pYaw, 0, 0, 0.40, mossy, false);
+          B.cone('stone', 0.62, 0.72, 4, px, 5.78, pz, pYaw + Math.PI * 0.25, 0.40, warmSt);
+          if (!low) {
+            B.dome('foliage', 0.62, 1.18, 0.34, 0.92, 6, px, 5.42, pz, pYaw + k * 0.9, 0, 0, [0.38, 0.66, 0.34], false);
+          }
+          obs.push({ x: px, z: pz, r: 0.78 });
+        });
+        // Connecting curved sylvan stone-and-timber cornice arches between the 4 pillars
+        for (let i = 0; i < 3; i++) {
+          const a0 = Math.PI + pAngs[i] * Math.PI * 0.58;
+          const a1 = Math.PI + pAngs[i + 1] * Math.PI * 0.58;
+          const am = (a0 + a1) * 0.5;
+          const [mx, mz] = toW(Math.sin(am) * 4.65, Math.cos(am) * 4.65);
+          const mYaw = faceYaw + am + Math.PI * 0.5;
+          B.box('timber', 0.36, 0.44, 3.25, mx, 5.18, mz, mYaw, 0, 0, 0.46, bark, false);
+          B.box('stoneDark', 0.62, 0.38, 1.05, mx, 5.56, mz, mYaw, 0, 0, 0.40, mossy, false);
+          if (i === 1) {
+            B.panel('crystalGlow', 0.48, 0.72, 0.26, mx, 6.08, mz, faceYaw, 0, 0);
+          }
+        }
+        // Glowing spotted fairy mushrooms encircling the rim
+        const mCount = low ? 4 : 7;
+        for (let i = 0; i < mCount; i++) {
+          const a = (i / mCount) * Math.PI * 2 + 0.35;
+          if (Math.cos(a) > 0.78) continue; // leave front steps open
+          const [mx, mz] = toW(Math.sin(a) * 5.25, Math.cos(a) * 5.25);
+          B.cyl('stone', 0.14, 0.19, 0.55, 6, mx, 0.82, mz, a, 0, 0, 0.4, [0.94, 0.96, 0.90]);
+          B.dome('fairyCap', 0.56, 1.0, 0.66, 1.0, 8, mx, 1.12, mz, a, 0, 0, [0.74, 1.0, 0.96], false);
+        }
+        const hyS = wg ? wg.terrainHeight(cx, cz) : 0;
+        fireflyZones.push([cx, hyS + 1.6, cz, 6.5]);
+        fairyZones.push([cx, hyS + 1.0, cz, 4.8, [0.28, 0.98, 0.76]]);
+      }
+
+      if (lm && lm.kind === 'cat_gate') {
+        // CATACOMBS LANDMARK #1: Gothic Crypt Gatehouse Arch (straddling Boss Road)
+        const pt = this._sampleRoadPath(rec.path, lm.dist);
+        const cx = pt.x, cz = pt.z, yaw = pt.ang;
+        const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+        const toW = (lx, lz) => [cx + lx * cosY + lz * sinY, cz - lx * sinY + lz * cosY];
+        const crypt = [0.72, 0.76, 0.86];
+        const darkSt = [0.64, 0.68, 0.78];
+        const halfSpan = 6.45;
+
+        [-1, 1].forEach((side) => {
+          const [px, pz] = toW(side * halfSpan, 0);
+          // Stepped fortified gothic bastion tower
+          B.box('stoneDark', 3.35, 0.92, 3.35, px, 0.46, pz, yaw, 0, 0, 0.38, darkSt);
+          B.box('slate', 2.48, 6.45, 2.48, px, 3.95, pz, yaw, 0, 0, 0.42, crypt);
+          // Flared corner gothic buttresses
+          [-1, 1].forEach((fb) => {
+            const [bx, bz] = toW(side * (halfSpan + 0.55), fb * 1.42);
+            B.box('stoneDark', 0.95, 4.25, 0.95, bx, 2.12, bz, yaw, fb * 0.10, -side * 0.08, 0.40, darkSt);
+          });
+          // Glowing spectral slit windows + steep gothic needle spire + iron cross finial
+          B.panel('crystalGlow', 0.24, 2.25, 2.58, px, 4.65, pz, yaw, 0, 0);
+          B.box('stoneDark', 2.86, 0.42, 2.86, px, 7.28, pz, yaw, 0, 0, 0.40, darkSt, false);
+          B.cone('slate', 1.72, 3.15, 4, px, 9.05, pz, yaw + Math.PI * 0.25, 0.44, [0.60, 0.65, 0.78]);
+          B.box('iron', 0.12, 0.95, 0.12, px, 10.95, pz, yaw, 0, 0, 0.5, null, false);
+          B.box('iron', 0.52, 0.10, 0.10, px, 11.12, pz, yaw, 0, 0, 0.5, null, false);
+          // Tattered crimson-violet gothic banner hanging down front & back
+          const [banX, banZ] = toW(side * (halfSpan - 0.15), 1.42);
+          B.box('iron', 1.25, 0.10, 0.10, banX, 5.95, banZ, yaw, 0, 0, 0.5, null, false);
+          B.panel('canvasCrimson', 0.98, 2.85, 0.08, banX, 4.48, banZ, yaw, 0, 0);
+          // Forward spectral-teal crypt brazier on pedestal
+          const [fx, fz] = toW(side * (halfSpan - 1.55), 1.85);
+          B.box('stoneDark', 1.02, 1.38, 1.02, fx, 0.69, fz, yaw, 0, 0, 0.42, darkSt);
+          B.cyl('iron', 0.66, 0.42, 0.48, 6, fx, 1.62, fz, yaw, 0, 0, 0.5, null, false);
+          B.cone('crystalGlow', 0.40, 1.15, 6, fx, 2.28, fz, yaw + side, 0.5);
+          if (this.addFlameGlowSprite) this.addFlameGlowSprite(fx, 2.42, fz, 2.15, blueTex, side > 0 ? 0.8 : 2.3);
+          addPool(fx, fz, 6.6, SPECTRAL_TEAL, 0.09, -1.1);
+          obs.push({ x: px, z: pz, r: 1.85 });
+        });
+
+        // Pointed Gothic Arch spanning cleanly overhead (y=5.9..9.1m)
+        const gSteps = 8;
+        for (let i = 0; i < gSteps; i++) {
+          const u = (i / (gSteps - 1)) * 2 - 1; // -1..+1
+          const ax = u * (halfSpan - 1.0);
+          const ay = 6.05 + (1.0 - Math.pow(Math.abs(u), 1.25)) * 2.85;
+          const tilt = -Math.sign(u) * 0.46;
+          const [wx, wz] = toW(ax, 0);
+          B.box('slate', 1.85, 1.18, 1.72, wx, ay, wz, yaw, 0, tilt, 0.42, crypt, false);
+        }
+        // Central pointed gable capstone & spectral emblem
+        B.cone('stoneDark', 1.28, 1.75, 4, cx, 9.75, cz, yaw + Math.PI * 0.25, 0.44, darkSt);
+        B.panel('crystalGlow', 0.55, 0.95, 1.86, cx, 8.65, cz, yaw, 0, 0);
+        // Suspended wrought-iron portcullis teeth safely overhead (y=5.7..6.5m)
+        const teeth = low ? 5 : 9;
+        for (let t = 0; t < teeth; t++) {
+          const txOff = ((t / (teeth - 1)) * 2 - 1) * (halfSpan - 2.1);
+          const [txW, tzW] = toW(txOff, 0);
+          B.box('iron', 0.14, 1.15, 0.14, txW, 6.35, tzW, yaw, 0, 0, 0.5, null, false);
+          B.cone('iron', 0.12, 0.44, 4, txW, 5.58, tzW, yaw, 0.5, null);
+        }
+        B.box('iron', (halfSpan - 1.8) * 2, 0.16, 0.18, cx, 6.55, cz, yaw, 0, 0, 0.5, null, false);
+        const hyC = wg ? wg.terrainHeight(cx, cz) : 0;
+        fairyZones.push([cx, hyC + 0.9, cz, 6.0, [0.24, 0.94, 0.98]]);
+      }
+
+      if (lm && lm.kind === 'cat_shrine') {
+        // CATACOMBS LANDMARK #2: Spectral Brazier Ossuary Shrine (dead-flat clearing!)
+        const cx = rec.cx, cz = rec.cz;
+        const roadPt = rec.anchor;
+        const faceYaw = Math.atan2(roadPt.x - cx, roadPt.z - cz);
+        const cosY = Math.cos(faceYaw), sinY = Math.sin(faceYaw);
+        const toW = (lx, lz) => [cx + lx * cosY + lz * sinY, cz - lx * sinY + lz * cosY];
+        const crypt = [0.72, 0.76, 0.86];
+        const darkSt = [0.62, 0.66, 0.76];
+
+        // Stepped octagonal dark-slate ossuary dais + road-facing steps
+        B.cyl('stoneDark', 7.15, 7.65, 0.85, 8, cx, -0.05, cz, faceYaw + Math.PI * 0.125, 0, 0, 0.40, darkSt);
+        B.cyl('slate', 5.85, 6.25, 0.36, 8, cx, 0.46, cz, faceYaw + Math.PI * 0.125, 0, 0, 0.42, crypt, false);
+        for (let st = 0; st < 2; st++) {
+          const [sx, sz] = toW(0, 6.25 + st * 0.95);
+          B.box('slate', 3.6, 0.30, 1.05, sx, 0.34 - st * 0.14, sz, faceYaw, 0, 0, 0.42, crypt);
+        }
+
+        // Central gothic reliquary altar + roaring spectral-teal soul crystal brazier
+        B.box('stoneDark', 2.85, 0.52, 2.85, cx, 0.82, cz, faceYaw, 0, 0, 0.42, darkSt);
+        B.box('slate', 1.95, 1.25, 1.95, cx, 1.62, cz, faceYaw, 0, 0, 0.44, crypt);
+        B.cyl('iron', 0.96, 0.62, 0.58, 8, cx, 2.48, cz, faceYaw, 0, 0, 0.5, null, false);
+        B.cone('crystalGlow', 0.58, 2.15, 6, cx, 3.65, cz, faceYaw + 0.3, 0.5, [0.78, 1.0, 1.0]);
+        if (this.addFlameGlowSprite) this.addFlameGlowSprite(cx, 3.65, cz, 2.85, blueTex, 0.5);
+        addPool(cx, cz, 7.2, SPECTRAL_TEAL, 0.12, -1.6);
+        obs.push({ x: cx, z: cz, r: 1.95 });
+
+        // 4 rear gothic crypt colonnade piers + 2 full pointed arches + 1 fractured ruin bay
+        const pAngs = [-0.72, -0.24, 0.24, 0.72];
+        const pPos = [];
+        pAngs.forEach((aRel, k) => {
+          const a = Math.PI + aRel * Math.PI * 0.60;
+          const [px, pz] = toW(Math.sin(a) * 5.25, Math.cos(a) * 5.25);
+          const pYaw = Math.atan2(cx - px, cz - pz);
+          pPos.push([px, pz, pYaw]);
+          const brokenPier = k === 3;
+          const ph = brokenPier ? 3.25 : 5.45;
+          B.box('stoneDark', 1.32, 0.68, 1.32, px, 0.88, pz, pYaw, 0, 0, 0.42, darkSt);
+          B.box('slate', 0.94, ph, 0.94, px, 1.22 + ph * 0.5, pz, pYaw, 0, 0, 0.44, crypt);
+          if (!brokenPier) {
+            B.cone('slate', 0.76, 1.45, 4, px, 1.22 + ph + 0.72, pz, pYaw + Math.PI * 0.25, 0.44, darkSt);
+            // Wrought-iron hanging spectral lantern facing center
+            const [lx, lz] = toW(Math.sin(a) * 4.35, Math.cos(a) * 4.35);
+            B.panel('crystalGlow', 0.32, 0.46, 0.32, lx, 3.85, lz, pYaw, 0, 0);
+            B.cone('iron', 0.32, 0.24, 4, lx, 4.18, lz, pYaw + 0.78, 0.5);
+            if (this.addFlameGlowSprite) this.addFlameGlowSprite(lx, 3.85, lz, 1.45, blueTex, k * 1.4 + 0.2);
+            addPool(lx, lz, 4.8, SPECTRAL_TEAL, 0.12);
+          } else {
+            // Tumbled fallen gothic masonry blocks beside the ruined eastern pier
+            const [rx, rz] = toW(Math.sin(a) * 4.65 + 1.25, Math.cos(a) * 4.65 + 1.15);
+            B.box('slate', 1.15, 0.72, 0.88, rx, 0.82, rz, pYaw + 0.6, 0.18, 0.22, 0.42, crypt);
+            B.box('stoneDark', 0.86, 0.54, 0.72, rx + 0.8, 0.68, rz - 0.6, pYaw - 0.4, -0.14, 0.12, 0.42, darkSt);
+          }
+          obs.push({ x: px, z: pz, r: 0.88 });
+        });
+        // Two pointed gothic connecting arches (bays 0-1 and 1-2)
+        for (let i = 0; i < 2; i++) {
+          const [x0, z0] = pPos[i], [x1, z1] = pPos[i + 1];
+          const mx = (x0 + x1) * 0.5, mz = (z0 + z1) * 0.5;
+          const bYaw = Math.atan2(x1 - x0, z1 - z0);
+          const span = Math.hypot(x1 - x0, z1 - z0);
+          B.box('slate', 0.78, 0.78, span * 0.56, (x0 + mx) * 0.5, 6.25, (z0 + mz) * 0.5, bYaw, -0.34, 0, 0.44, crypt, false);
+          B.box('slate', 0.78, 0.78, span * 0.56, (x1 + mx) * 0.5, 6.25, (z1 + mz) * 0.5, bYaw, 0.34, 0, 0.44, crypt, false);
+        }
+        const hyO = wg ? wg.terrainHeight(cx, cz) : 0;
+        fairyZones.push([cx, hyO + 1.1, cz, 5.5, [0.22, 0.96, 1.0]]);
+      }
+
+      if (lm && lm.kind === 'bad_aqueduct') {
+        // BADLANDS LANDMARK #1: Colossal Ruined Sandstone Aqueduct Arches (straddling Boss Road)
+        const pt = this._sampleRoadPath(rec.path, lm.dist);
+        const cx = pt.x, cz = pt.z, yaw = pt.ang;
+        const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+        const toW = (lx, lz) => [cx + lx * cosY + lz * sinY, cz - lx * sinY + lz * cosY];
+        const sand = [1.26, 1.00, 0.70];
+        const ochre = [1.12, 0.80, 0.48];
+        const darkSand = [0.94, 0.68, 0.44];
+        const piersX = [-17.2, -6.65, 6.65, 17.2];
+
+        piersX.forEach((pxLocal, idx) => {
+          const [px, pz] = toW(pxLocal, 0);
+          const isCollapsedEnd = idx === 3;
+          const ph = isCollapsedEnd ? 4.35 : 7.45;
+          // Heavy battered dressed-sandstone pier + terracotta band courses
+          B.box('stone', 3.45, 0.95, 3.25, px, 0.48, pz, yaw, 0, 0, 0.38, darkSand);
+          B.box('stone', 2.55, ph, 2.45, px, 0.95 + ph * 0.5, pz, yaw, 0, 0, 0.34, sand);
+          B.box('stone', 2.82, 0.36, 2.72, px, 3.85, pz, yaw, 0, 0, 0.38, ochre, false);
+          if (!isCollapsedEnd) {
+            B.box('stone', 2.95, 0.46, 2.85, px, 8.42, pz, yaw, 0, 0, 0.38, ochre, false);
+          } else {
+            // Ruined jagged broken top + fallen desert sandstone rubble blocks safely off right shoulder
+            B.box('stone', 1.45, 0.85, 1.35, px - cosY * 0.45, 5.55, pz + sinY * 0.45, yaw, 0, 0.16, 0.36, ochre, false);
+            const [rx1, rz1] = toW(14.0, 2.35);
+            const [rx2, rz2] = toW(12.2, -1.95);
+            B.box('stone', 2.15, 1.12, 1.45, rx1, 0.56, rz1, yaw + 0.45, 0.14, 0.12, 0.38, sand);
+            B.box('stone', 1.55, 0.88, 1.25, rx2, 0.44, rz2, yaw - 0.52, -0.10, 0.18, 0.38, ochre);
+          }
+          // Twin central road piers get crimson desert war-banners + blazing sandstone war-braziers!
+          if (idx === 1 || idx === 2) {
+            const side = idx === 1 ? -1 : 1;
+            const [banX, banZ] = toW(pxLocal, 1.38);
+            B.box('gold', 1.45, 0.12, 0.12, banX, 6.85, banZ, yaw, 0, 0, 0.5, null, false);
+            B.panel('canvasCrimson', 1.18, 3.45, 0.08, banX, 5.05, banZ, yaw, 0, 0);
+            const [fx, fz] = toW(pxLocal - side * 1.45, 1.95);
+            B.box('stone', 1.05, 1.45, 1.05, fx, 0.72, fz, yaw, 0, 0, 0.38, ochre);
+            B.cyl('iron', 0.68, 0.44, 0.46, 6, fx, 1.66, fz, yaw, 0, 0, 0.5, null, false);
+            B.dome('emberGlow', 0.52, 1.0, 0.82, 1.0, 7, fx, 1.95, fz, idx, 0, 0, null, false);
+            if (this.addFlameGlowSprite) this.addFlameGlowSprite(fx, 2.25, fz, 2.25, glowTex, idx * 1.3 + 0.6);
+            addPool(fx, fz, 6.8, SOLAR_FIRE, 0.09, -1.2);
+          }
+          obs.push({ x: px, z: pz, r: 1.82 });
+        });
+
+        // Helper for curved sandstone aqueduct arch bay between xA and xB
+        const buildSandArch = (xA, xB, brokenRight) => {
+          const mid = (xA + xB) * 0.5;
+          const half = (xB - xA) * 0.5 - 1.1;
+          const steps = brokenRight ? 4 : 7;
+          for (let i = 0; i < steps; i++) {
+            const u = (i / 6) * 2 - 1;
+            const ax = mid + u * half;
+            const ay = 6.15 + Math.cos(u * Math.PI * 0.5) * 2.15;
+            const tilt = -Math.sin(u * Math.PI * 0.5) * 0.44;
+            const [wx, wz] = toW(ax, 0);
+            B.box('stone', 2.05, 1.18, 1.92, wx, ay, wz, yaw, 0, tilt, 0.36, sand, false);
+          }
+          // Upper aqueduct water-channel deck + side parapet walls
+          const deckLen = brokenRight ? (xB - xA) * 0.45 : (xB - xA);
+          const deckCenter = brokenRight ? (xA + deckLen * 0.5) : mid;
+          const [dx, dz] = toW(deckCenter, 0);
+          B.box('stone', deckLen + 0.4, 0.72, 2.35, dx, 8.78, dz, yaw, 0, 0, 0.36, ochre, false);
+          [-1, 1].forEach((fb) => {
+            const [px, pz] = toW(deckCenter, fb * 0.96);
+            B.box('stone', deckLen + 0.2, 0.85, 0.38, px, 9.52, pz, yaw, 0, 0, 0.36, sand, false);
+          });
+        };
+        buildSandArch(piersX[0], piersX[1], false); // Full left desert arch
+        buildSandArch(piersX[1], piersX[2], false); // Full central highway arch (13m span!)
+        buildSandArch(piersX[2], piersX[3], true);  // Dramatic half-collapsed eastern ruin arch
+      }
+
+      if (lm && lm.kind === 'bad_obelisk') {
+        // BADLANDS LANDMARK #2: Sun-Bleached Desert Waystation & Carved Solar Obelisk
+        const cx = rec.cx, cz = rec.cz;
+        const roadPt = rec.anchor;
+        const faceYaw = Math.atan2(roadPt.x - cx, roadPt.z - cz);
+        const cosY = Math.cos(faceYaw), sinY = Math.sin(faceYaw);
+        const toW = (lx, lz) => [cx + lx * cosY + lz * sinY, cz - lx * sinY + lz * cosY];
+        const sand = [1.26, 1.00, 0.70];
+        const ochre = [1.12, 0.80, 0.48];
+        const darkSand = [0.94, 0.68, 0.44];
+
+        // Stepped carved-sandstone caravan terrace (deep base skirt prevents corner floating on dune slope)
+        B.cyl('stone', 7.35, 7.95, 1.25, 8, cx, -0.22, cz, faceYaw + Math.PI * 0.125, 0, 0, 0.38, darkSand);
+        B.cyl('stone', 6.15, 6.55, 0.38, 8, cx, 0.48, cz, faceYaw + Math.PI * 0.125, 0, 0, 0.34, sand, false);
+        for (let st = 0; st < 2; st++) {
+          const [sx, sz] = toW(0, 6.45 + st * 0.98);
+          B.box('stone', 3.8, 0.34, 1.05, sx, 0.38 - st * 0.14, sz, faceYaw, 0, 0, 0.36, ochre);
+        }
+
+        // Towering Carved Solar Obelisk (h = 10.8m) at rear-left focal point — visible far down highway!
+        const [ox, oz] = toW(-2.35, -2.55);
+        B.box('stone', 2.85, 0.72, 2.85, ox, 0.92, oz, faceYaw, 0, 0, 0.38, darkSand);
+        B.box('stone', 2.15, 0.58, 2.15, ox, 1.54, oz, faceYaw, 0, 0, 0.36, ochre);
+        B.cyl('stone', 0.62, 1.18, 7.65, 4, ox, 5.62, oz, faceYaw + Math.PI * 0.25, 0, 0, 0.34, sand);
+        // Three inlaid burnished-gold band collars + golden pyramidion + glowing solar crystal apex
+        [3.2, 5.4, 7.6].forEach((gy, k) => {
+          const gr = 1.06 - k * 0.16;
+          B.cyl('gold', gr, gr + 0.04, 0.22, 4, ox, gy, oz, faceYaw + Math.PI * 0.25, 0, 0, 0.5, null, false);
+        });
+        B.cone('gold', 0.64, 1.18, 4, ox, 10.02, oz, faceYaw + Math.PI * 0.25, 0.5);
+        B.cone('emberGlow', 0.38, 0.95, 6, ox, 10.95, oz, faceYaw, 0.5);
+        if (this.addFlameGlowSprite) this.addFlameGlowSprite(ox, 11.05, oz, 2.8, glowTex, 0.9);
+        addPool(ox, oz, 6.4, SOLAR_FIRE, 0.14, -1.3);
+        obs.push({ x: ox, z: oz, r: 1.65 });
+
+        // Shaded Desert Caravan Awning + Ruined Sandstone Wall Arch on rear-right side
+        const [ax, az] = toW(2.45, -1.75);
+        const [wbX, wbZ] = toW(2.45, -3.15);
+        // Back weathered sandstone wall + arch ribs
+        B.box('stone', 4.2, 3.25, 0.68, wbX, 2.22, wbZ, faceYaw, 0, 0, 0.36, sand);
+        B.box('stone', 4.45, 0.36, 0.88, wbX, 3.92, wbZ, faceYaw, 0, 0, 0.38, ochre, false);
+        // 4 cedar shade poles + sloped crimson desert canopy
+        [[-1.85, -1.25, 3.85], [1.85, -1.25, 3.85], [-1.85, 1.45, 3.05], [1.85, 1.45, 3.05]].forEach(([pxL, pzL, ph]) => {
+          const [pxW, pzW] = toW(2.45 + pxL, -1.75 + pzL);
+          B.cyl('timber', 0.11, 0.13, ph, 5, pxW, 0.65 + ph * 0.5, pzW, faceYaw, 0, 0, 0.46, [0.86, 0.68, 0.48]);
+        });
+        B.box('canvasCrimson', 4.25, 0.10, 3.35, ax, 4.10, az, faceYaw, 0.28, 0, 0.45, [1.08, 0.84, 0.68], false);
+        // Caravan supply crates & timber barrels under shade
+        const [crX, crZ] = toW(3.35, -2.05);
+        const [brX, brZ] = toW(2.15, -2.00);
+        B.box('timber', 1.05, 0.92, 0.95, crX, 1.10, crZ, faceYaw + 0.25, 0, 0, 0.45, [0.92, 0.76, 0.54]);
+        B.cyl('timber', 0.38, 0.42, 0.88, 7, brX, 1.08, brZ, 0, 0, 0, 0.45, [0.85, 0.68, 0.48]);
+        obs.push({ x: ax, z: az, r: 1.85 });
+
+        // Crackling desert caravan campfire + stone benches in terrace foreground
+        const [cfX, cfZ] = toW(0.55, 2.35);
+        addCampfireAndBenches(B, this, obs, cfX, cfZ, glowTex, 1.1, {
+          stoneMat: 'stone', stoneTint: ochre, benchMat: 'timber', benchTint: [0.92, 0.76, 0.55]
+        });
+        addPool(cfX, cfZ, 6.2, SOLAR_FIRE, 0.14);
+        const hyD = wg ? wg.terrainHeight(cx, cz) : 0;
+        fairyZones.push([cx, hyD + 1.0, cz, 5.8, [1.0, 0.64, 0.24]]);
+      }
+
+      const grp = B.buildGroup(rec.id || ('road_' + zid));
+      const poolMesh = buildLightPoolMesh(this, rec.cx, rec.cz, pools);
+      if (poolMesh) grp.add(poolMesh);
+      if (fireflyZones.length || fairyZones.length) {
+        const atmoPts = buildAtmoPoints(this, rec.cx, rec.cz, null, fireflyZones.length ? fireflyZones : null, low, fairyZones.length ? fairyZones : null);
+        if (atmoPts) grp.add(atmoPts);
+      }
+      const px = this.player ? this.player.pos.x : 0;
+      const pz = this.player ? this.player.pos.z : 0;
+      grp.visible = ((rec.cx - px) * (rec.cx - px) + (rec.cz - pz) * (rec.cz - pz)) <= 12100;
+      this.scene.add(grp);
+      this.worldProps.push(grp);
+      return true;
     }
   });
 })();

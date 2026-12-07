@@ -439,6 +439,8 @@
       mask *= smoothstep(2.4, 3.6, length(w - vec2(26.0, 71.0)));
       // Keep Mycelord Fungaron's stone Fungal Amphitheater floor (339, 921) cleanly legible
       mask *= smoothstep(20.5, 24.5, length(w - vec2(339.0, 921.0)));
+      // Clear grass cleanly under Whisperwood's Sylvan Lantern Shrine dais (-1431.1, 601.7)
+      mask *= smoothstep(6.8, 8.8, length(w - vec2(-1431.1, 601.7)));
       for (int hi = 0; hi < 8; hi++) {
         vec4 hm = uHamlets[hi];
         float dH = length(w - hm.xy);
