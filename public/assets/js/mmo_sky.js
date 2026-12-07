@@ -26,12 +26,12 @@
   const _c1 = new THREE.Color(), _c2 = new THREE.Color();
   const C = {
     noonHorizon: new THREE.Color(0xbfe0ff), sunsetHot: new THREE.Color(0xff7a3c),
-    nightHorizon: new THREE.Color(0x1c2850), nightZenith: new THREE.Color(0x060b22), nightCloud: new THREE.Color(0x6a78a8),
-    nightFog: new THREE.Color(0x141c36), goldenFog: new THREE.Color(0xf0c090),
-    noonSun: new THREE.Color(0xfff3e0), goldenSun: new THREE.Color(0xffb26a), moonLight: new THREE.Color(0x8fa8ff),
-    daySkyFill: new THREE.Color(0x9cd2ff), nightSkyFill: new THREE.Color(0x2c3c70),
-    dayGroundFill: new THREE.Color(0x8a6a48), nightGroundFill: new THREE.Color(0x1a1a2c),
-    goldenRim: new THREE.Color(0xffd9a8), nightRim: new THREE.Color(0x88aaff)
+    nightHorizon: new THREE.Color(0x263868), nightZenith: new THREE.Color(0x0b1434), nightCloud: new THREE.Color(0x7688bd),
+    nightFog: new THREE.Color(0x1f2e54), goldenFog: new THREE.Color(0xf0c090),
+    noonSun: new THREE.Color(0xfff3e0), goldenSun: new THREE.Color(0xffb26a), moonLight: new THREE.Color(0xb2ccff),
+    daySkyFill: new THREE.Color(0x9cd2ff), nightSkyFill: new THREE.Color(0x5c80c4),
+    dayGroundFill: new THREE.Color(0x8a6a48), nightGroundFill: new THREE.Color(0x344362),
+    goldenRim: new THREE.Color(0xffd9a8), nightRim: new THREE.Color(0x9cbcff)
   };
   const pt = new URLSearchParams(location.search).get('time');
 
@@ -577,6 +577,8 @@
       const sm = (e0, e1, x) => { const k = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return k * k * (3 - 2 * k); };
       const day = sm(-0.1, 0.2, sun.y);
       const night = 1 - sm(-0.2, 0.04, sun.y);
+      this.dayFactor = day;
+      this.nightFactor = night;
       const golden = (1 - sm(0.06, 0.42, sun.y)) * sm(-0.14, 0.02, sun.y);
       const zs = this.zoneSky || {
         horizon: new THREE.Color(window.MMO.ZONES[0].sky.horizon), zenith: new THREE.Color(window.MMO.ZONES[0].sky.zenith),
@@ -619,14 +621,14 @@
         this.sunLight.intensity = 2.35 * (0.55 + 0.45 * sm(0.0, 0.55, sun.y)) * sm(-0.02, 0.06, sun.y) + 0.0001;
       } else {
         this.sunLight.color.copy(C.moonLight);
-        this.sunLight.intensity = 0.55 * sm(-0.02, 0.15, moon.y);
+        this.sunLight.intensity = 0.92 * (0.44 + 0.56 * sm(-0.02, 0.15, moon.y));
       }
       this.hemiLight.color.copy(C.nightSkyFill).lerp(C.daySkyFill, day);
       this.hemiLight.groundColor.copy(C.nightGroundFill).lerp(C.dayGroundFill, day);
-      this.hemiLight.intensity = 0.42 + 0.53 * day;
+      this.hemiLight.intensity = 0.72 + 0.26 * day;
       const G = this.groundUniforms;
       if (G && G.uRimColor) G.uRimColor.value.copy(C.nightRim).lerp(C.goldenRim, day);
-      const exposure = EXPOSURE + night * 0.22;
+      const exposure = EXPOSURE + night * 0.28;
       if (this.finalPass) this.finalPass.uniforms.uExposure.value = exposure;
       this.renderer.toneMappingExposure = exposure;
       const st = this._superSkyTint;

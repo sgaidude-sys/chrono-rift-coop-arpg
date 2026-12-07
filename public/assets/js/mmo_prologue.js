@@ -121,6 +121,13 @@
     background: rgba(11,14,22,.92); border: 1px solid rgba(154,164,184,.24); border-top: 2px solid #c9a452;
     box-shadow: 0 0 0 1px rgba(4,5,9,.85), 0 12px 30px rgba(0,0,0,.6); font-family: 'Plus Jakarta Sans', Inter, sans-serif; }
   body.cr-boss-hud-on #cr-op-banner { top: calc(176px + env(safe-area-inset-top)); }
+  /* Desktop climate zones: dock Alpha/Hunt banner cleanly on upper-right beneath Objective Tracker so Hazard + Tonic stay 100% unobstructed */
+  body:not(.touch-ui).cr-climate-on:not(.cr-prologue):not(.cr-boss-hud-on) #cr-op-banner {
+    top: calc(114px + env(safe-area-inset-top)); left: auto; right: calc(18px + env(safe-area-inset-right)); transform: none;
+    min-width: 224px; max-width: 276px; padding: 7px 14px 8px; text-align: right;
+  }
+  body:not(.touch-ui).cr-climate-on:not(.cr-prologue):not(.cr-boss-hud-on) #cr-op-banner .t { font-size: 11.5px; letter-spacing: .12em; }
+  body:not(.touch-ui).cr-climate-on:not(.cr-prologue):not(.cr-boss-hud-on) #cr-op-banner .c { font-size: 10.5px; }
   #cr-op-banner.on { display: block; animation: crOpIn .35s cubic-bezier(.2,.8,.2,1); }
   #cr-op-banner .t { font: 600 14px 'Cinzel', serif; letter-spacing: .16em; color: #f5e2ae; }
   #cr-op-banner .c { font: 600 11.5px 'Plus Jakarta Sans', Inter, sans-serif; color: #d8c292; margin-top: 3px; letter-spacing: .05em; }
@@ -222,11 +229,11 @@
   /* compact mobile layout for opening banners, dialogue & hints */
   #cr-op-banner.runnable { pointer-events: auto; cursor: pointer; }
   #cr-op-banner.running { border-color: #2ee68a; box-shadow: 0 4px 18px rgba(0,0,0,.45), 0 0 18px rgba(46,230,138,.35); }
-  body.touch-ui #cr-op-banner { top: calc(82px + env(safe-area-inset-top)); min-width: 0; max-width: min(72vw, 264px); padding: 5px 12px 6px; border-radius: 2px; }
+  body.touch-ui #cr-op-banner { top: calc(102px + env(safe-area-inset-top)); width: min(74vw, 286px); min-width: 0; max-width: min(74vw, 286px); padding: 5px 12px 6px; border-radius: 2px; }
   body.touch-ui #cr-op-banner .t { font-size: 11.5px; letter-spacing: .09em; }
   body.touch-ui #cr-op-banner .c { font-size: 10px; margin-top: 2px; }
   body.touch-ui #cr-op-banner .bar { height: 3px; margin-top: 4px; }
-  body.touch-ui #cr-op-talk { left: 50%; transform: translateX(-50%); bottom: calc(216px + env(safe-area-inset-bottom)); max-width: min(88vw, 340px); padding: 7px 11px; gap: 8px; border-radius: 2px; animation: none; }
+  body.touch-ui #cr-op-talk { left: 50%; transform: translateX(-50%); bottom: calc(250px + env(safe-area-inset-bottom)); max-width: min(88vw, 340px); padding: 7px 11px; gap: 8px; border-radius: 2px; animation: none; z-index: 46; }
   body.touch-ui #cr-op-talk .pf { width: 28px; height: 28px; font-size: 14px; border-width: 1.5px; }
   body.touch-ui #cr-op-talk .nm { font-size: 9.5px; }
   body.touch-ui #cr-op-talk .tx { font-size: 11.5px; line-height: 1.35; margin-top: 1px; min-height: 16px; }
@@ -239,7 +246,7 @@
     #cr-call .s { font-size: 11px; margin-top: 3px; line-height: 1.3; }
   }
   @media (max-height: 500px) {
-    body.touch-ui #cr-op-banner { top: calc(5px + env(safe-area-inset-top)); max-width: min(44vw, 250px); padding: 4px 11px 5px; }
+    body.touch-ui #cr-op-banner { top: calc(5px + env(safe-area-inset-top)); width: auto; max-width: min(44vw, 250px); padding: 4px 11px 5px; }
     body.touch-ui #cr-op-banner .t { font-size: 10.5px; }
     body.touch-ui #cr-op-banner .c { font-size: 9.5px; }
     body.touch-ui #cr-op-talk { bottom: calc(8px + env(safe-area-inset-bottom)); max-width: min(40vw, 300px); padding: 5px 9px; gap: 7px; }

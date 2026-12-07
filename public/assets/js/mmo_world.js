@@ -827,6 +827,7 @@
         }
       }
       if (this.ensureNearbyOutposts) this.ensureNearbyOutposts(false);
+      if (this.updateArchAtmosphere) this.updateArchAtmosphere(dt);
       this.updatePropStreaming(false);
       this.updateZoneTracking(dt);
       const now = performance.now();

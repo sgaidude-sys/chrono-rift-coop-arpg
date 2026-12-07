@@ -16,14 +16,15 @@
 
   const css = `
   body.touch-ui #hud-top { top: 6px; left: 6px; right: 6px; gap: 6px; }
-  body.touch-ui #party-panel { width: 152px !important; min-width: 0 !important; max-width: 44vw; padding: 5px 7px !important; gap: 3px !important; border-radius: 10px !important; }
-  body.touch-ui #party-panel .hero-header { gap: 4px !important; align-items: center !important; }
-  body.touch-ui #party-panel .hero-title-wrap { gap: 5px !important; min-width: 0; }
-  body.touch-ui #party-panel .hero-name-line { font-size: 11px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 96px; }
+  body.touch-ui #party-panel { width: 168px !important; min-width: 0 !important; max-width: 47vw; padding: 5px 7px !important; gap: 4px !important; border-radius: 10px !important; }
+  body.touch-ui #party-panel .hero-header { gap: 4px !important; align-items: center !important; flex-wrap: wrap !important; }
+  body.touch-ui #party-panel .hero-title-wrap { gap: 6px !important; min-width: 0; flex: 1 1 100% !important; }
+  body.touch-ui #party-panel .hero-name-line { font-size: 11px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 114px; }
   body.touch-ui #party-panel .hero-sub-line { font-size: 9.5px !important; line-height: 1.1; }
   body.touch-ui #hud-weapon-label, body.touch-ui #party-panel .hero-sub-line > span:nth-child(2) { display: none !important; }
-  body.touch-ui #party-panel .class-badge { width: 22px !important; height: 22px !important; font-size: 11px !important; flex: none; }
-  body.touch-ui #party-panel .currency-pills { transform: scale(0.7); transform-origin: top right; }
+  body.touch-ui #party-panel .class-badge { width: 32px !important; height: 32px !important; font-size: 11px !important; flex: none; padding: 0 !important; border-radius: 50% !important; overflow: hidden !important; border: 1.5px solid rgba(212,175,55,.85) !important; box-shadow: 0 0 8px rgba(212,175,55,.28) !important; background: #141926 !important; }
+  body.touch-ui #party-panel .currency-pills { transform: none !important; display: flex !important; gap: 5px !important; width: 100%; justify-content: flex-start; padding-left: 38px; margin-top: -2px; }
+  body.touch-ui #party-panel .currency-pills > span { padding: 1px 5px !important; font-size: 9.5px !important; }
   body.touch-ui #party-panel .bar-group { gap: 2px !important; }
   body.touch-ui #party-panel .stat-bar { height: 9px !important; }
   body.touch-ui #party-panel .stat-bar-label { font-size: 8px !important; justify-content: center !important; padding: 0 4px !important; }
@@ -41,7 +42,7 @@
   body.touch-ui #story-tracker .mmo-trk:nth-child(n+3) { display: none; }
   body.touch-ui #story-tracker .story-obj-line { font-size: 10px !important; }
   body.touch-ui .zone-pill { display: none !important; }
-  body.touch-ui #center-banner { position: fixed !important; top: 82px; left: 50%; transform: translateX(-50%); width: min(84vw, 340px); }
+  body.touch-ui #center-banner { position: fixed !important; top: 104px; left: 50%; transform: translateX(-50%); width: min(84vw, 340px); }
   body.touch-ui #boss-hud { padding: 4px 8px !important; }
   body.touch-ui #boss-name-label { font-size: 12px !important; letter-spacing: 2px !important; }
   body.touch-ui #network-panel { display: none !important; }
@@ -175,7 +176,7 @@
   body.cr-title-on #cr-equip-card, body.cr-acct-on #cr-equip-card, body.hs-open #cr-equip-card,
   body.epic-cine #cr-equip-card, body.cr-prologue #cr-equip-card, body.cr-lyra-call #cr-equip-card { display: none !important; }
   /* Phase 2: Tappable Clean-HUD Objective Chip + Auto-Run */
-  #cr-obj-chip { position: fixed; left: 6px; top: 62px; z-index: 14; max-width: 210px; display: none; align-items: center; gap: 5px;
+  #cr-obj-chip { position: fixed; left: 6px; top: 74px; z-index: 14; max-width: 210px; display: none; align-items: center; gap: 5px;
     padding: 4px 9px; border-radius: 2px; cursor: pointer; color: #F5F2EB; font: 600 10.5px/1.2 'Plus Jakarta Sans', Inter, sans-serif;
     background: rgba(11,14,22,.84); border: 1px solid rgba(154,164,184,.24); border-left: 2px solid #c9a452; box-shadow: 0 3px 10px rgba(0,0,0,.45);
     -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

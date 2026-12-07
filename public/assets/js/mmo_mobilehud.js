@@ -32,7 +32,7 @@
   };
 
   const css = `
-  #hud-sys { display: none; position: fixed; top: 6px; left: 158px; z-index: 14; gap: 4px; }
+  #hud-sys { display: none; position: fixed; top: 6px; left: 178px; z-index: 14; gap: 4px; }
   body.touch-ui #hud-sys { display: flex; }
   body.cr-title-on #hud-sys, body.cr-acct-on #hud-sys, body.epic-cine #hud-sys, body.hs-open #hud-sys, body.cr-lyra-call #hud-sys { display: none !important; }
   #hud-sys button { all: unset; box-sizing: border-box; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; cursor: pointer;

@@ -166,8 +166,8 @@
   #cr-climate button { font: 800 10px 'Plus Jakarta Sans', Inter, sans-serif; padding: 4px 7px; border-radius: 2px; cursor: pointer; color: #1a1406; background: #ffd56b; border: 0; white-space: nowrap; }
   #cr-climate button[disabled] { opacity: .45; cursor: default; }
   body.cr-prologue #cr-climate, body.cr-acct-on #cr-climate, body.cr-title-on #cr-climate, body.hs-open #cr-climate, body.epic-cine #cr-climate, body.menu-open #cr-climate { display: none !important; }
-  /* phones: the top is full (minimap, quests, banners): sit just above the thumb controls */
-  body.touch-ui #cr-climate { top: auto; bottom: calc(232px + env(safe-area-inset-bottom)); font-size: 10px; gap: 6px; padding: 4px 8px; max-width: calc(100vw - 16px); }
+  /* phones: non-overlapping vertical stack above thumb controls (Talents 174px -> Climate 210px -> Talk 250px) */
+  body.touch-ui #cr-climate { top: auto; bottom: calc(210px + env(safe-area-inset-bottom)); font-size: 10px; gap: 6px; padding: 4px 8px; max-width: calc(100vw - 16px); z-index: 43; }
   body.touch-ui #cr-climate .sm { display: none; }
   @media (orientation: landscape) { body.touch-ui #cr-climate { bottom: calc(22px + env(safe-area-inset-bottom)); } }
   body.touch-ui #cr-climate .bar { width: 60px; }
@@ -510,7 +510,7 @@
         if (this.addChatMessage) this.addChatMessage('Climate', `${C.icon} ${z.name}: ${how}`, 'sys-boss');
         if (prot < 1 && this.showLootToast) this.showLootToast(`${C.icon} ${C.name}: ${C.hurt}`);
       } else if (!C) K.zone = null;
-      if (off) { K.v = Math.max(0, K.v - dt / 10); if (el && el.classList.contains('on')) { el.classList.remove('on'); const ht = document.getElementById('hud-toast'); if (ht) ht.style.top = ''; } return; }
+      if (off) { K.v = Math.max(0, K.v - dt / 10); if (el && el.classList.contains('on')) { el.classList.remove('on'); const ht = document.getElementById('hud-toast'); if (ht) ht.style.top = ''; } document.body.classList.remove('cr-climate-on'); return; }
       const prot = this.climateProtection(z.id);
       // resting = standing still and out of a fight for 2 s
       const moved = Math.hypot(p.pos.x - K.lx, p.pos.z - K.lz) > 0.02; K.lx = p.pos.x; K.lz = p.pos.z;
@@ -548,7 +548,8 @@
       b.textContent = `Tonic ${cost}g`;
       b.disabled = (p.gold || 0) < cost;
       el.classList.add('on');
-      // desktop: docked right under the zone name pill (top centre), not floating over the world
+      document.body.classList.add('cr-climate-on');
+      // desktop: docked right under the zone name pill (top centre), unobstructed by Alpha/Hunt banners
       if (!document.body.classList.contains('touch-ui')) {
         const zp = document.querySelector('#center-banner .zone-pill'), r = zp && zp.getBoundingClientRect();
         el.style.top = r && r.height > 0 ? Math.round(r.bottom + 6) + 'px' : '';

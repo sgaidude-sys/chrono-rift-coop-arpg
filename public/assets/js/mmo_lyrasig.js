@@ -66,7 +66,7 @@
   #story-tracker #cr-lyra-sig .tx small { margin-left: 6px; }
   #story-tracker #cr-lyra-sig .bar { width: auto; }
   #story-tracker.collapsed #cr-lyra-sig, #story-tracker.folded #cr-lyra-sig { display: none !important; }
-  body.touch-ui.cr-opb-on #story-tracker { margin-top: 70px !important; transition: margin-top .25s; }
+  body.touch-ui.cr-opb-on #story-tracker { margin-top: 90px !important; transition: margin-top .25s; }
   body.touch-ui #story-tracker #cr-lyra-sig { margin: 3px 0 4px; padding: 3px 4px 3px 3px; gap: 6px; }
   body.touch-ui #story-tracker #cr-lyra-sig .av { width: 22px; height: 22px; }
   body.touch-ui #story-tracker #cr-lyra-sig .tx b { font-size: 8.5px; letter-spacing: .12em; }

@@ -455,6 +455,164 @@
   }
 
   // ---------------------------------------------------------------------------
+  // 2B. Single-Draw-Call Ground Light Pools & GPU Chimney Smoke / Fireflies
+  // ---------------------------------------------------------------------------
+  const POOL_V = `
+    attribute vec3 aColor;
+    attribute float aPhase;
+    varying vec2 vUv; varying vec3 vCol; varying float vPhase;
+    void main() {
+      vUv = uv; vCol = aColor; vPhase = aPhase;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`;
+  const POOL_F = `
+    uniform float uTime; uniform float uNight;
+    varying vec2 vUv; varying vec3 vCol; varying float vPhase;
+    void main() {
+      float d = length(vUv);
+      if (d > 1.0) discard;
+      float fall = pow(max(0.0, 1.0 - d), 2.1);
+      float core = pow(max(0.0, 1.0 - d * 1.48), 2.5) * 0.42;
+      float flick = 0.91 + 0.09 * sin(uTime * 4.4 + vPhase * 6.283) * sin(uTime * 7.1 + vPhase * 3.141);
+      float boost = mix(0.22, 0.78, uNight) * flick;
+      float a = clamp((fall + core) * boost, 0.0, 0.85);
+      gl_FragColor = vec4(vCol * (fall * 0.92 + core * 1.15) * boost, a);
+    }`;
+
+  // GPU-animated chimney smoke & drifting fireflies (1 draw call, zero per-frame JS loops!)
+  const ATMO_V = `
+    uniform float uTime; uniform float uNight; uniform float uPSize;
+    attribute vec4 aData; // x=phase, y=speed, z=radius/spread, w=kind (0=smoke, 1=firefly)
+    attribute vec3 aColor;
+    varying float vAlpha; varying vec3 vCol; varying float vKind;
+    void main() {
+      vCol = aColor; vKind = aData.w;
+      vec3 p = position;
+      float ph = aData.x, spd = aData.y, rad = aData.z;
+      if (aData.w < 0.5) {
+        // Rising curling chimney smoke puff
+        float cyc = fract(uTime * spd + ph);
+        p.y += cyc * 5.6;
+        p.x += sin(cyc * 4.8 + ph * 6.283) * (0.22 + cyc * rad);
+        p.z += cos(cyc * 3.9 + ph * 4.1) * (0.18 + cyc * rad * 0.8);
+        vAlpha = sin(cyc * 3.14159) * (0.20 + 0.12 * uNight);
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_PointSize = clamp((14.0 + cyc * 26.0) * uPSize / max(1.0, -mv.z * 0.055), 3.0, 44.0);
+        gl_Position = projectionMatrix * mv;
+      } else {
+        // Lazily drifting golden firefly (fades smoothly in at dusk & night)
+        float t = uTime * spd + ph * 6.283;
+        p.x += sin(t * 1.1) * rad;
+        p.z += cos(t * 0.9 + ph * 3.0) * rad;
+        p.y += sin(t * 1.7 + ph * 5.0) * 0.55;
+        float twinkle = 0.45 + 0.55 * sin(uTime * 3.4 + ph * 19.0);
+        vAlpha = smoothstep(0.12, 0.65, uNight) * twinkle * 0.92;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_PointSize = clamp((9.5 + 4.5 * twinkle) * uPSize / max(1.0, -mv.z * 0.055), 2.5, 18.0);
+        gl_Position = projectionMatrix * mv;
+      }
+    }`;
+  const ATMO_F = `
+    varying float vAlpha; varying vec3 vCol; varying float vKind;
+    void main() {
+      vec2 uv = gl_PointCoord * 2.0 - 1.0;
+      float d = length(uv);
+      if (d > 1.0 || vAlpha < 0.01) discard;
+      float soft = vKind < 0.5 ? pow(1.0 - d, 1.8) : pow(1.0 - d, 2.8);
+      gl_FragColor = vec4(vCol, clamp(soft * vAlpha, 0.0, 0.92));
+    }`;
+
+  function getSharedAtmoUniforms(game) {
+    if (!game._archAtmoU) {
+      game._archAtmoU = {
+        uTime: { value: 0 },
+        uNight: { value: 0 },
+        uPSize: { value: Math.min(2, window.devicePixelRatio || 1) }
+      };
+    }
+    return game._archAtmoU;
+  }
+
+  function buildLightPoolMesh(game, ox, oz, pools) {
+    if (!pools || !pools.length) return null;
+    const U = getSharedAtmoUniforms(game);
+    if (!game._archPoolMat) {
+      const m = new T.ShaderMaterial({
+        uniforms: U, vertexShader: POOL_V, fragmentShader: POOL_F,
+        transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide
+      });
+      m.userData.noTerrain = true;
+      game._archPoolMat = m;
+    }
+    const P = [], UV = [], COL = [], PH = [];
+    for (let i = 0; i < pools.length; i++) {
+      const lp = pools[i];
+      const lx = lp.x - ox, lz = lp.z - oz, r = lp.r || 4.8, y = lp.y || 0.075;
+      const cr = lp.col[0], cg = lp.col[1], cb = lp.col[2], ph = lp.phase || (i * 0.37);
+      const quad = [
+        [lx - r, y, lz - r, -1, -1], [lx + r, y, lz - r, 1, -1], [lx + r, y, lz + r, 1, 1],
+        [lx - r, y, lz - r, -1, -1], [lx + r, y, lz + r, 1, 1], [lx - r, y, lz + r, -1, 1]
+      ];
+      for (let q = 0; q < 6; q++) {
+        P.push(quad[q][0], quad[q][1], quad[q][2]);
+        UV.push(quad[q][3], quad[q][4]);
+        COL.push(cr, cg, cb);
+        PH.push(ph);
+      }
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(P, 3));
+    g.setAttribute('uv', new T.Float32BufferAttribute(UV, 2));
+    g.setAttribute('aColor', new T.Float32BufferAttribute(COL, 3));
+    g.setAttribute('aPhase', new T.Float32BufferAttribute(PH, 1));
+    const mesh = new T.Mesh(g, game._archPoolMat);
+    mesh.renderOrder = 6;
+    mesh.frustumCulled = false;
+    return mesh;
+  }
+
+  function buildAtmoPoints(game, ox, oz, chimneys, fireflyZones, low) {
+    const P = [], D = [], COL = [];
+    const rng = makeRng(0xF1EEF1);
+    const smokePerChimney = low ? 4 : 8;
+    (chimneys || []).forEach(([cx, cy, cz]) => {
+      for (let i = 0; i < smokePerChimney; i++) {
+        P.push(cx - ox, cy, cz - oz);
+        D.push(i / smokePerChimney, 0.14 + rng() * 0.05, 0.65 + rng() * 0.45, 0.0);
+        COL.push(0.74, 0.78, 0.86);
+      }
+    });
+    const flyCount = low ? 10 : 24;
+    if (fireflyZones && fireflyZones.length) {
+      for (let i = 0; i < flyCount; i++) {
+        const z = fireflyZones[i % fireflyZones.length];
+        const a = rng() * Math.PI * 2, rr = rng() * z[3];
+        P.push(z[0] + Math.cos(a) * rr - ox, z[1] + rng() * 1.4, z[2] + Math.sin(a) * rr - oz);
+        D.push(rng(), 0.55 + rng() * 0.55, 0.9 + rng() * 1.1, 1.0);
+        COL.push(1.0, 0.86, 0.42);
+      }
+    }
+    if (!P.length) return null;
+    const U = getSharedAtmoUniforms(game);
+    if (!game._archAtmoMat) {
+      const m = new T.ShaderMaterial({
+        uniforms: U, vertexShader: ATMO_V, fragmentShader: ATMO_F,
+        transparent: true, depthWrite: false, blending: T.AdditiveBlending
+      });
+      m.userData.noTerrain = true;
+      game._archAtmoMat = m;
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(P, 3));
+    g.setAttribute('aData', new T.Float32BufferAttribute(D, 4));
+    g.setAttribute('aColor', new T.Float32BufferAttribute(COL, 3));
+    const pts = new T.Points(g, game._archAtmoMat);
+    pts.renderOrder = 12;
+    pts.frustumCulled = false;
+    return pts;
+  }
+
+  // ---------------------------------------------------------------------------
   // 3. Modular Architectural Component Helpers
   // ---------------------------------------------------------------------------
   function addStoneCurtainWall(B, obstacles, x1, z1, x2, z2, opts) {
@@ -965,6 +1123,11 @@
 
       const B = new GeoBatcher(mats, 0, 10);
       const obs = this.worldObstacles;
+      const pools = [];
+      const addPool = (x, z, r, col, y) => pools.push({ x, z, r, col, y: y || 0.08, phase: pools.length * 0.43 });
+      const WARM_AMBER = [1.0, 0.62, 0.22];
+      const FIRE_ORANGE = [1.0, 0.48, 0.14];
+      const ARCANE_CYAN = [0.22, 0.94, 0.96];
 
       // ---- A. Fortress Perimeter Walls & 4 Slate-Roofed Corner Watchtowers ----
       const XW = 23.5, ZN = -9.5, ZS = 30.5;
@@ -990,6 +1153,15 @@
         this.placeBrazierPost(-4.6, ZN - 2.6, 1.05, glowTex, 1.2);
         this.placeBrazierPost(4.6, ZN - 2.6, 1.05, glowTex, 3.0);
       }
+      // Warm ground light pools under South & North Gatehouse braziers + inner portal braziers
+      addPool(-5.6, ZS + 3.2, 5.4, FIRE_ORANGE);
+      addPool(5.6, ZS + 3.2, 5.4, FIRE_ORANGE);
+      addPool(-4.6, ZN - 2.6, 4.8, FIRE_ORANGE);
+      addPool(4.6, ZN - 2.6, 4.8, FIRE_ORANGE);
+      addPool(-5.2, 2.8, 4.8, WARM_AMBER);
+      addPool(5.2, 2.8, 4.8, WARM_AMBER);
+      // Radiant cyan pool bathing the stepped Astral Portal dais
+      addPool(0, 0, 8.6, ARCANE_CYAN, 0.34);
 
       // ---- B. Stepped Astral Portal Dais (0, 0) ----
       const daisSegs = low ? 8 : 12;
@@ -1004,13 +1176,18 @@
       // ---- C. West Blacksmith Quarter & East Cleric Sanctuary ----
       addMedievalLodge(B, obs, -17.0, 7.6, Math.PI * 0.5, { w: 6.2, d: 7.4, roofMat: 'slate', forge: true, chimney: true, low });
       if (this.addFlameGlowSprite) this.addFlameGlowSprite(-11.8, 1.75, 9.1, 1.85, glowTex, 0.9);
+      addPool(-11.4, 8.6, 6.2, FIRE_ORANGE); // Blacksmith forge hearth warm light spill
       addMedievalLodge(B, obs, -17.0, 21.8, Math.PI * 0.5, { w: 5.6, d: 6.8, hUpper: 2.0, roofH: 2.5, roofMat: 'slate', chimney: true, low });
+      addPool(-13.2, 21.8, 4.4, WARM_AMBER); // SW Guild workshop doorway spill
 
       addMedievalLodge(B, obs, 17.0, 7.6, -Math.PI * 0.5, { w: 6.4, d: 8.0, hBase: 1.65, hUpper: 2.55, roofH: 3.1, roofMat: 'slate', spire: true, chimney: false, low });
+      addPool(12.2, 7.6, 5.0, WARM_AMBER); // Cleric Sanctuary warm stained-window spill
       addMedievalLodge(B, obs, 17.0, 22.8, -Math.PI * 0.5, { w: 5.6, d: 6.6, hUpper: 2.0, roofH: 2.45, roofMat: 'slate', chimney: true, low });
+      addPool(13.2, 22.8, 4.4, WARM_AMBER);
 
       // Glowing Healing Crystal Fountain + Herb Planter Beds
       const fx = 13.0, fz = 13.0;
+      addPool(fx, fz, 5.8, ARCANE_CYAN);
       B.cyl('stoneDark', 1.68, 1.84, 0.46, 8, fx, 0.23, fz, Math.PI / 8, 0, 0, 0.4);
       B.cyl('crystalGlow', 1.38, 1.38, 0.14, 8, fx, 0.42, fz, Math.PI / 8, 0, 0, 0.5, [0.75, 0.95, 1.0], false);
       B.cone('crystalGlow', 0.44, 1.65, 6, fx, 1.25, fz, 0.2, 0.5);
@@ -1044,8 +1221,26 @@
       addStreetLantern(B, this, 6.2, 21.0, glowTex, 1.8, Math.PI);
       addStreetLantern(B, this, -6.4, 4.2, glowTex, 3.1, 0);
       addStreetLantern(B, this, 6.4, 4.2, glowTex, 4.4, Math.PI);
+      addPool(-5.5, 21.0, 5.4, WARM_AMBER);
+      addPool(5.5, 21.0, 5.4, WARM_AMBER);
+      addPool(-5.7, 4.2, 5.0, WARM_AMBER);
+      addPool(5.7, 4.2, 5.0, WARM_AMBER);
 
       const grp = B.buildGroup('ashenvale_bastion_arch');
+      const poolMesh = buildLightPoolMesh(this, 0, 10, pools);
+      if (poolMesh) grp.add(poolMesh);
+      // Rising chimney smoke & dusk/night golden fireflies (1 single GPU draw call!)
+      const atmoPts = buildAtmoPoints(this, 0, 10, [
+        [-19.1, 8.2, 9.7],  // Blacksmith Forge Lodge chimney
+        [-18.8, 7.6, 23.8], // SW Guild Workshop chimney
+        [18.8, 7.4, 20.8]   // SE Apothecary chimney
+      ], [
+        [13.4, 1.0, 17.6, 3.2], // East Herb Beds fireflies
+        [-12.5, 1.2, 16.0, 3.5], // West courtyard fireflies
+        [18.0, 1.5, -14.0, 6.0], // Outer north-east pines
+        [-18.0, 1.5, 34.0, 6.0]  // Outer south-west pines
+      ], low);
+      if (atmoPts) grp.add(atmoPts);
       this.scene.add(grp);
       this.worldProps.push(grp);
       this._bastionGroup = grp;
@@ -1102,6 +1297,10 @@
 
       const B = new GeoBatcher(mats, cx, cz);
       const obs = this.worldObstacles;
+      const pools = [];
+      const addPool = (x, z, r, col, y) => pools.push({ x, z, r, col, y: y || 0.08, phase: pools.length * 0.41 });
+      const poolWarm = th.useBlueGlow ? [0.24, 0.92, 0.94] : [1.0, 0.56, 0.18];
+      const poolCyan = [0.22, 0.94, 0.98];
       const R = 20.0, BAYS = 24, dA = (Math.PI * 2) / BAYS;
 
       // 1) Road-aware 2-bay (~10.2m wide) gate openings so roads stay clear & crowned with themed gatehouses
@@ -1179,6 +1378,7 @@
           const lx = px + outX * (bOff + 0.28), lz = pz + outZ * (bOff + 0.28);
           B.panel(th.lanternMat || 'windowGlow', 0.32, 0.44, 0.32, lx, 3.65, lz, gYaw, 0, 0);
           if (this.addFlameGlowSprite) this.addFlameGlowSprite(lx, 3.65, lz, 1.45, flameTex, side * 1.1 + g.start);
+          addPool(lx, lz, 4.6, poolWarm);
           obs.push({ x: px, z: pz, r: isStoneGate ? 1.15 : 0.85 });
         });
 
@@ -1347,6 +1547,7 @@
       if (th.wallKind === 'citadel' || th.wallKind === 'aether') {
         B.cyl(th.wallKind === 'citadel' ? 'gold' : 'crystalGlow', 2.75, 2.75, 0.05, daisSegs, wpX, 0.39, wpZ, Math.PI / 8, 0, 0, 0.5, null, false);
       }
+      addPool(wpX, wpZ, 6.6, poolCyan, 0.32);
 
       // 7) Cohesive Interior Camp Layout (respects roads, waypoint, quest giver)
       const placed = [];
@@ -1386,6 +1587,7 @@
       const lodgeSlot = pickCampSlot(10.6, 12.8, 3.8, 7.0, -Math.PI * 0.5);
       if (lodgeSlot) {
         addMedievalLodge(B, obs, lodgeSlot.x, lodgeSlot.z, Math.atan2(cx - lodgeSlot.x, cz - lodgeSlot.z), Object.assign({ low }, th.lodge));
+        addPool(lodgeSlot.x * 0.72 + cx * 0.28, lodgeSlot.z * 0.72 + cz * 0.28, 4.8, poolWarm);
         placed.push({ x: lodgeSlot.x, z: lodgeSlot.z, r: 4.0 });
       }
 
@@ -1393,6 +1595,7 @@
       const tentSlot = pickCampSlot(10.2, 12.6, 2.8, 6.2, lodgeSlot ? lodgeSlot.a + 0.62 : 0.4);
       if (tentSlot) {
         addOutpostPavilion(B, obs, tentSlot.x, tentSlot.z, Math.atan2(cx - tentSlot.x, cz - tentSlot.z), this, flameTex, th);
+        addPool(tentSlot.x * 0.78 + cx * 0.22, tentSlot.z * 0.78 + cz * 0.22, 4.2, poolWarm);
         placed.push({ x: tentSlot.x, z: tentSlot.z, r: 3.1 });
       }
 
@@ -1401,6 +1604,7 @@
         || pickCampSlot(4.0, 13.5, 1.9, 3.2, -Math.PI * 0.25);
       if (fireSlot) {
         addCampfireAndBenches(B, this, obs, fireSlot.x, fireSlot.z, flameTex, z.idx * 1.4, th);
+        addPool(fireSlot.x, fireSlot.z, 6.4, poolWarm);
         placed.push({ x: fireSlot.x, z: fireSlot.z, r: 3.0 });
       }
 
@@ -1415,6 +1619,7 @@
         B.box('iron', 0.82, 0.48, 0.46, forgeSlot.x + fCos * 1.55, 0.48, forgeSlot.z - fSin * 1.55, fyaw + 0.3, 0, 0, 0.5);
         B.cyl('timber', 0.36, 0.40, 0.48, 6, forgeSlot.x + fCos * 1.55, 0.24, forgeSlot.z - fSin * 1.55, 0, 0, 0, 0.48);
         if (this.addFlameGlowSprite) this.addFlameGlowSprite(forgeSlot.x + fSin * 0.16, 1.58, forgeSlot.z + fCos * 0.16, 1.65, flameTex, 2.2);
+        addPool(forgeSlot.x, forgeSlot.z, 4.6, poolWarm);
         obs.push({ x: forgeSlot.x, z: forgeSlot.z, r: 1.55 });
         placed.push({ x: forgeSlot.x, z: forgeSlot.z, r: 2.3 });
       }
@@ -1436,12 +1641,25 @@
       }
 
       const grp = B.buildGroup('outpost_' + z.id);
+      const poolMesh = buildLightPoolMesh(this, cx, cz, pools);
+      if (poolMesh) grp.add(poolMesh);
+      if (!low && lodgeSlot && th.lodge && th.lodge.chimney) {
+        const atmoPts = buildAtmoPoints(this, cx, cz, [[lodgeSlot.x, 7.2, lodgeSlot.z]], null, true);
+        if (atmoPts) grp.add(atmoPts);
+      }
       const px = this.player ? this.player.pos.x : 0;
       const pz = this.player ? this.player.pos.z : 0;
       grp.visible = ((cx - px) * (cx - px) + (cz - pz) * (cz - pz)) <= 12100;
       this.scene.add(grp);
       this.worldProps.push(grp);
       return true;
+    },
+
+    updateArchAtmosphere(dt) {
+      const U = this._archAtmoU;
+      if (!U) return;
+      U.uTime.value += Math.min(0.1, dt || 0.016);
+      U.uNight.value = this.nightFactor !== undefined ? this.nightFactor : 0.25;
     },
 
     // Keep backward-compatible alias
