@@ -161,6 +161,7 @@
     uniform float uNight;
     uniform float uWStyle;
     uniform vec4 uWParam;           // x=vy (neg=fall, pos=rise), y=windMult, z=sizeMult, w=opacityMult
+    uniform float uShelter;         // 0=open wilds, 1=inside town/outpost walls (softens weather!)
     varying float vKind;
     varying float vAlpha;
     varying float vRot;
@@ -193,19 +194,20 @@
       vec3 pos = vec3(w.x, th + hgt, w.y);
       vec4 mv = viewMatrix * vec4(pos, 1.0);
       gl_Position = projectionMatrix * mv;
-      // fade smoothly at the horizontal box edges and very close to the camera
+      // fade smoothly at the horizontal box edges and well clear of the camera foreground (no giant lens blobs!)
       vec2 e = abs(w - uCenter.xz) / (uBox * 0.5);
-      float edge = 1.0 - smoothstep(0.65, 0.98, max(e.x, e.y));
-      float near = smoothstep(1.1, 2.8, -mv.z);
+      float edge = 1.0 - smoothstep(0.62, 0.98, max(e.x, e.y));
+      float near = smoothstep(5.0, 11.0, -mv.z);
       vTw = 0.58 + 0.42 * sin(uTime * (1.8 + r.z * 3.0) + aRnd.w * 50.0);
       float dayNightVis = uWStyle < 0.5
-        ? mix(0.55 + 0.75 * uNight, 0.90 - 0.40 * uNight, vKind)
-        : (0.78 + 0.34 * uNight);
-      vAlpha = edge * near * vFade * dayNightVis * uWParam.w;
+        ? mix(0.45 + 0.55 * uNight, 0.68 - 0.30 * uNight, vKind)
+        : (0.48 + 0.20 * uNight);
+      float shelterFade = mix(1.0, 0.36, uShelter);
+      vAlpha = edge * near * vFade * dayNightVis * uWParam.w * shelterFade;
       vRot = uTime * (0.35 + r.x) * (r.z > 0.5 ? 1.0 : -1.0) + aRnd.w * 20.0;
-      float baseSz = mix(0.24 + 0.18 * fract(aRnd.w * 13.0), 0.38 + 0.22 * fract(aRnd.w * 7.0), vKind);
-      float size = baseSz * uWParam.z * mix(1.0, 1.45, isMistRain);
-      gl_PointSize = clamp(size * uScale / max(-mv.z, 0.1), 1.5, 64.0);
+      float baseSz = mix(0.18 + 0.12 * fract(aRnd.w * 13.0), 0.28 + 0.14 * fract(aRnd.w * 7.0), vKind);
+      float size = baseSz * uWParam.z * mix(1.0, 1.30, isMistRain);
+      gl_PointSize = clamp(size * uScale / max(-mv.z, 0.1), 1.5, 22.0);
       if (vAlpha < 0.01) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     }`;
 
@@ -262,16 +264,16 @@
         col = mix(uWColA, uWColB, vKind) * (core * 2.1 + halo);
         a = (core + halo) * vTw;
       } else if (vStyle < 3.5) {
-        // 3: Scorched Badlands — wind-whipped golden sand streaks + sunlit desert dust motes
+        // 3: Scorched Badlands — subtle delicate golden sand streaks + light warm desert dust
         if (vKind > 0.5) {
           vec2 q = mat2(0.97, 0.24, -0.24, 0.97) * pc;
-          float streak = smoothstep(0.085, 0.02, abs(q.y)) * smoothstep(0.48, 0.05, abs(q.x));
-          a = streak * 0.68;
-          col = uWColA * (0.85 + 0.3 * uKeyCol) * a;
+          float streak = smoothstep(0.06, 0.015, abs(q.y)) * smoothstep(0.46, 0.06, abs(q.x));
+          a = streak * 0.44;
+          col = uWColA * (0.75 + 0.25 * uKeyCol) * a;
         } else {
-          float puff = exp(-r * r * 18.0);
-          col = uWColB * (0.85 + 0.35 * uKeyCol);
-          a = puff * 0.65 * vTw;
+          float puff = exp(-r * r * 24.0);
+          col = uWColB * (0.72 + 0.25 * uKeyCol);
+          a = puff * 0.38 * vTw;
         }
       } else if (vStyle < 4.5) {
         // 4: Frostpeak Tundra — 6-pointed falling snowflakes + glittering ice-diamond dust
@@ -376,9 +378,9 @@
       this.scene.add(water);
       this.waterMesh = water;
 
-      // ---- per-biome GPU weather & living air (tighter hero box = 6x higher visible density at 0 extra draws!) ----
-      const COUNT = LOW ? 460 : 780;
-      const BOX = LOW ? 34 : 42;
+      // ---- per-biome GPU weather & living air (refined, airy, zero foreground clutter!) ----
+      const COUNT = LOW ? 220 : 380;
+      const BOX = LOW ? 52 : 64;
       const rnd = new Float32Array(COUNT * 4);
       const rng = (window.ChronoWorld && window.ChronoWorld.mulberry32) ? window.ChronoWorld.mulberry32(777) : Math.random;
       for (let i = 0; i < rnd.length; i++) rnd[i] = rng();
@@ -395,9 +397,10 @@
         uNight: A.uNight,
         uKeyCol: A.uKeyCol,
         uWStyle: { value: 0 },
-        uWParam: { value: new THREE.Vector4(0, 1.0, 1.0, 1.0) },
+        uWParam: { value: new THREE.Vector4(0, 1.0, 0.8, 0.7) },
         uWColA: { value: new THREE.Color(1.0, 0.86, 0.50) },
-        uWColB: { value: new THREE.Color(0.55, 1.0, 0.75) }
+        uWColB: { value: new THREE.Color(0.55, 1.0, 0.75) },
+        uShelter: { value: 0 }
       });
       const pMat = new THREE.ShaderMaterial({
         uniforms: this.moteU,
@@ -447,22 +450,32 @@
         const h = this.renderer.domElement.height || window.innerHeight;
         this.moteU.uScale.value = h * 0.9;
 
-        // Wave 2 Phase 3: Per-biome dynamic GPU weather director (0 extra draw calls)
+        // Per-biome dynamic GPU weather director (tastefully balanced so combat & NPCs stay crisp!)
         const WEATHER_PROFILES = {
-          meadows:     { st: 0, p: [ 0.00, 1.00, 1.00, 1.00], colA: 0xffdb80, colB: 0x8cffbf },
-          whisperwood: { st: 1, p: [ 0.42, 1.15, 1.24, 1.24], colA: 0x45f5b2, colB: 0xc2f0ff },
-          catacombs:   { st: 2, p: [ 0.68, 0.65, 1.32, 1.26], colA: 0x42f4ff, colB: 0xa4b4e8 },
-          badlands:    { st: 3, p: [ 0.00, 3.05, 1.32, 1.12], colA: 0xf6c878, colB: 0xffe4a8 },
-          frostpeak:   { st: 4, p: [-2.25, 2.15, 1.44, 1.32], colA: 0xf4fbff, colB: 0x9ef0ff },
-          breach:      { st: 5, p: [ 1.30, 0.72, 1.30, 1.28], colA: 0x52f8ff, colB: 0xbe72ff },
-          infernal:    { st: 6, p: [ 2.25, 1.35, 1.38, 1.45], colA: 0xff681a, colB: 0xffc842 },
-          citadel:     { st: 7, p: [ 0.50, 0.80, 1.28, 1.24], colA: 0xffda6a, colB: 0x62f8ff }
+          meadows:     { st: 0, p: [ 0.00, 0.95, 0.82, 0.74], colA: 0xffdb80, colB: 0x8cffbf },
+          whisperwood: { st: 1, p: [ 0.38, 1.05, 0.82, 0.72], colA: 0x45f5b2, colB: 0xbcecff },
+          catacombs:   { st: 2, p: [ 0.55, 0.60, 0.84, 0.72], colA: 0x42f0ff, colB: 0x9aaad8 },
+          badlands:    { st: 3, p: [ 0.00, 2.35, 0.76, 0.58], colA: 0xe6b868, colB: 0xf4d492 },
+          frostpeak:   { st: 4, p: [-1.85, 1.65, 0.84, 0.76], colA: 0xedf8ff, colB: 0x98ebff },
+          breach:      { st: 5, p: [ 1.05, 0.65, 0.80, 0.74], colA: 0x52f6ff, colB: 0xb66eff },
+          infernal:    { st: 6, p: [ 1.75, 1.15, 0.78, 0.80], colA: 0xff6618, colB: 0xffbe38 },
+          citadel:     { st: 7, p: [ 0.42, 0.72, 0.78, 0.70], colA: 0xffd464, colB: 0x60f4ff }
         };
         const zid = (this.worldGen && this.worldGen.zoneIdAt) ? this.worldGen.zoneIdAt(p.x, p.z) : (this.currentZone || 'meadows');
         const wp = WEATHER_PROFILES[zid] || WEATHER_PROFILES.meadows;
         const jumped = !this._wLastP || Math.hypot(p.x - this._wLastP[0], p.z - this._wLastP[1]) > 40;
         this._wLastP = [p.x, p.z];
         const k = jumped ? 1.0 : 0.06;
+        // Soften weather smoothly inside Ashenvale Bastion & walled biome outposts
+        let sheltered = (p.x * p.x + (p.z - 12) * (p.z - 12)) < 36 * 36 ? 1 : 0;
+        if (!sheltered && this.worldGen && this.worldGen.zones) {
+          const zs = this.worldGen.zones;
+          for (let i = 0; i < zs.length; i++) {
+            const c = zs[i].center;
+            if (c && ((p.x - c[0]) * (p.x - c[0]) + (p.z - c[1]) * (p.z - c[1])) < 26 * 26) { sheltered = 1; break; }
+          }
+        }
+        this.moteU.uShelter.value += (sheltered - this.moteU.uShelter.value) * (jumped ? 1.0 : 0.08);
         // Switch discrete shape style when changing zones, smoothly lerp velocities/sizes/colors
         this.moteU.uWStyle.value = wp.st;
         const up = this.moteU.uWParam.value;
