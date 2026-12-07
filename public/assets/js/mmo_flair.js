@@ -551,6 +551,15 @@
     cp_nomad: {
       main: '#2a3731', mid: '#1f2924', dark: '#141a17', trim: '#6e4c34', innerTrim: '#a87d56',
       hardware: 0x7c7468, collar: 0x3b2c20, emblem: 'nomad', hem: 'notched'
+    },
+    // Phase 7 Boss-Trophy Cloaks (earned from boss defeats, co-op synced)
+    cp_mycelord: {
+      main: '#183c54', mid: '#122a40', dark: '#0c1828', trim: '#4cf0e0', innerTrim: '#e8c468',
+      hardware: 0x56d8d0, collar: 0x132c44, emblem: 'mycelord', hem: 'scallop'
+    },
+    cp_gronk: {
+      main: '#5c181a', mid: '#381014', dark: '#1c0a0d', trim: '#cf9644', innerTrim: '#d8cfc0',
+      hardware: 0xb8823c, collar: 0x261214, emblem: 'gronk', hem: 'notched'
     }
   };
 
@@ -667,6 +676,32 @@
         x.beginPath(); x.moveTo(24, k * 14); x.lineTo(66 - Math.abs(k) * 14, k * 20 - 12); x.stroke();
         x.beginPath(); x.moveTo(-24, k * 14); x.lineTo(-66 + Math.abs(k) * 14, k * 20 - 12); x.stroke();
       }
+    } else if (cfg.emblem === 'mycelord') {
+      // Bioluminescent Fungal Crown + Glowing Spore Veins
+      x.strokeStyle = '#4cf0e0'; x.fillStyle = '#e8c468'; x.lineWidth = 4;
+      x.beginPath(); x.arc(0, -14, 42, Math.PI, 0); x.closePath(); x.stroke();
+      x.fillStyle = 'rgba(76, 240, 224, 0.24)'; x.fill();
+      x.fillStyle = '#4cf0e0';
+      [[-20, -28, 7], [0, -36, 9], [22, -26, 6], [-10, -20, 4], [12, -20, 4]].forEach(([sx, sy, sr]) => {
+        x.beginPath(); x.arc(sx, sy, sr, 0, Math.PI * 2); x.fill();
+      });
+      x.strokeStyle = '#e8c468'; x.lineWidth = 5;
+      x.beginPath(); x.moveTo(-12, -14); x.quadraticCurveTo(-8, 22, -16, 52); x.moveTo(12, -14); x.quadraticCurveTo(8, 22, 16, 52); x.stroke();
+      x.strokeStyle = 'rgba(76, 240, 224, 0.65)'; x.lineWidth = 3;
+      [-48, -24, 24, 48].forEach((ox) => {
+        x.beginPath(); x.moveTo(ox * 0.4, 16); x.quadraticCurveTo(ox, 90, ox * 1.4, 180); x.stroke();
+      });
+    } else if (cfg.emblem === 'gronk') {
+      // Warlord Gronk's Crossed Battle-Cleavers & Horned Crest
+      x.strokeStyle = '#cf9644'; x.fillStyle = '#d8cfc0'; x.lineWidth = 5;
+      [-1, 1].forEach((side) => {
+        x.save(); x.rotate(side * 0.65);
+        x.beginPath(); x.moveTo(0, -54); x.lineTo(0, 56); x.stroke();
+        x.beginPath(); x.moveTo(0, -48); x.lineTo(side * 26, -34); x.lineTo(side * 22, -10); x.lineTo(0, -18); x.closePath(); x.fill(); x.stroke();
+        x.restore();
+      });
+      x.fillStyle = '#cf9644';
+      x.beginPath(); x.moveTo(0, -22); x.lineTo(16, 0); x.lineTo(0, 22); x.lineTo(-16, 0); x.closePath(); x.fill();
     } else {
       x.beginPath(); x.arc(0, 0, 34, 0, Math.PI * 2); x.stroke();
       x.beginPath(); x.moveTo(0, -46); x.lineTo(10, -10); x.lineTo(46, 0); x.lineTo(10, 10); x.lineTo(0, 46); x.lineTo(-10, 10); x.lineTo(-46, 0); x.lineTo(-10, -10); x.closePath(); x.fill();
@@ -726,12 +761,13 @@
 
   function buildWingHarness(kind) {
     const g = new THREE.Group();
-    const isDark = kind === 'wg_abyssal' || kind === 'wg_raven';
+    const isDark = kind === 'wg_abyssal' || kind === 'wg_raven' || kind === 'wg_ignaroth';
     const isBlades = kind === 'wg_blades';
-    const bodyCol = isBlades ? 0x1b2134 : (isDark ? 0x262936 : 0xd6b058);
-    const trimCol = isBlades ? 0xd8ae54 : (isDark ? 0x8e98ad : 0xf4ebd6);
+    const isIce = kind === 'wg_hywirl';
+    const bodyCol = kind === 'wg_ignaroth' ? 0x261518 : (isIce ? 0x1c3558 : (isBlades ? 0x1b2134 : (isDark ? 0x262936 : 0xd6b058)));
+    const trimCol = kind === 'wg_ignaroth' ? 0xff7b22 : (isIce ? 0x8ef2ff : (isBlades ? 0xd8ae54 : (isDark ? 0x8e98ad : 0xf4ebd6)));
     const bodyMat = animeMat(bodyCol, { metal: true });
-    const trimMat = animeMat(trimCol, { metal: true });
+    const trimMat = animeMat(trimCol, { metal: true, emissive: kind === 'wg_ignaroth' ? 0xff4c12 : (isIce ? 0x28b8e6 : 0), emissiveIntensity: (kind === 'wg_ignaroth' || isIce) ? 0.32 : 0, keepEm: kind === 'wg_ignaroth' || isIce });
 
     // Sculpted diamond crest plate + bevel collar
     const plate = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), bodyMat);
@@ -911,6 +947,186 @@
     };
   }
 
+  // ---- Phase 7 Boss-Trophy Wings: Ignaroth's Ember-Wyrm Pinions & Hywirl's Ice-Gale Wings ----
+  const EMBER_MEM_TEX = { t: null };
+  function emberMembraneTex() {
+    if (EMBER_MEM_TEX.t) return EMBER_MEM_TEX.t;
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256;
+    const x = cv.getContext('2d');
+    x.clearRect(0, 0, 256, 256);
+    x.save();
+    x.beginPath();
+    x.moveTo(8, 12); x.lineTo(248, 22); x.lineTo(234, 214);
+    x.quadraticCurveTo(186, 174, 152, 232);
+    x.quadraticCurveTo(106, 184, 68, 236);
+    x.quadraticCurveTo(36, 186, 10, 216);
+    x.closePath();
+    x.clip();
+    const gr = x.createLinearGradient(0, 10, 240, 236);
+    gr.addColorStop(0, '#2a0f12'); gr.addColorStop(0.45, '#591a14'); gr.addColorStop(0.82, '#a83312'); gr.addColorStop(1, '#ff7d1c');
+    x.fillStyle = gr; x.fillRect(0, 0, 256, 256);
+    // Glowing molten magma veins branching across the wing leather
+    x.strokeStyle = '#ffae38'; x.lineWidth = 4;
+    [[14, 24, 198, 196], [24, 42, 134, 214], [18, 66, 74, 218], [94, 22, 224, 154]].forEach(([x0, y0, x1, y1]) => {
+      x.beginPath(); x.moveTo(x0, y0); x.quadraticCurveTo((x0 + x1) * 0.45, (y0 + y1) * 0.55, x1, y1); x.stroke();
+    });
+    x.strokeStyle = 'rgba(255, 236, 158, 0.72)'; x.lineWidth = 1.6;
+    [[14, 24, 198, 196], [24, 42, 134, 214]].forEach(([x0, y0, x1, y1]) => {
+      x.beginPath(); x.moveTo(x0, y0); x.quadraticCurveTo((x0 + x1) * 0.45, (y0 + y1) * 0.55, x1, y1); x.stroke();
+    });
+    x.restore();
+    const t = new THREE.CanvasTexture(cv);
+    if (THREE.sRGBEncoding !== undefined) t.encoding = THREE.sRGBEncoding;
+    EMBER_MEM_TEX.t = t;
+    return t;
+  }
+
+  function buildIgnarothWings() {
+    const root = new THREE.Group();
+    const harness = buildWingHarness('wg_ignaroth');
+    harness.position.set(0, 0.02, 0.02);
+    root.add(harness);
+
+    const boneMat = animeMat(0x24171a, { metal: true });
+    const hornMat = animeMat(0xc98842, { metal: true });
+    const emberMat = animeMat(0xff6b1a, { emissive: 0xff4e10, emissiveIntensity: 0.45, metal: true, keepEm: true });
+    const memMat = animeMat(0xffffff, { map: emberMembraneTex(), side: THREE.DoubleSide, alphaTest: 0.42, emissive: 0x6e1f08, emissiveIntensity: 0.28, keepEm: true });
+
+    const memGeo = new THREE.PlaneGeometry(0.76, 0.72, 4, 4);
+    memGeo.translate(0.38, -0.30, 0);
+    const gp = memGeo.attributes.position;
+    for (let i = 0; i < gp.count; i++) {
+      const px = gp.getX(i), py = gp.getY(i);
+      gp.setZ(i, -Math.sin((px / 0.76) * Math.PI) * 0.09 - Math.abs(py) * 0.08);
+    }
+    memGeo.computeVertexNormals();
+
+    const pivots = [];
+    [-1, 1].forEach((side) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(side * 0.10, 0.09, -0.04);
+
+      // Sweeping dragon wing arm + elbow horn spur
+      const arm = new THREE.Mesh(makeTaperedSpireGeo(0.56, 0.036), boneMat);
+      arm.rotation.z = -side * 0.96;
+      arm.rotation.x = -0.18;
+      const spur = new THREE.Mesh(makeTaperedSpireGeo(0.22, 0.024), hornMat);
+      spur.position.set(side * 0.44, 0.30, -0.06);
+      spur.rotation.z = -side * 0.32;
+      spur.rotation.x = -0.14;
+      pivot.add(arm, spur);
+
+      // 4 radiated dragon finger ribs + glowing molten knuckles
+      const ribs = [
+        { len: 0.66, rz: 1.18, rx: -0.22 },
+        { len: 0.62, rz: 1.56, rx: -0.24 },
+        { len: 0.52, rz: 1.98, rx: -0.22 },
+        { len: 0.38, rz: 2.38, rx: -0.18 }
+      ];
+      ribs.forEach((rb, idx) => {
+        const bone = new THREE.Mesh(makeTaperedSpireGeo(rb.len, 0.024 - idx * 0.002), idx === 0 ? hornMat : boneMat);
+        bone.position.set(side * 0.42, 0.28, -0.06);
+        bone.rotation.z = -side * rb.rz;
+        bone.rotation.x = rb.rx;
+        pivot.add(bone);
+      });
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.042, 0), emberMat);
+      gem.position.set(side * 0.42, 0.28, -0.06);
+      pivot.add(gem);
+
+      // Volcanic ember-veined membrane sheet mirrored cleanly per side
+      const mem = new THREE.Mesh(memGeo, memMat);
+      mem.scale.x = side;
+      mem.position.set(side * 0.06, 0.28, -0.06);
+      mem.rotation.z = side * 0.14;
+      mem.rotation.y = side * 0.16;
+      pivot.add(mem);
+
+      root.add(pivot);
+      pivots.push({ pivot, side });
+    });
+
+    return {
+      root,
+      mats: [boneMat, hornMat, emberMat, memMat],
+      customUpdate(dt, t, moving) {
+        const sweepTarget = moving ? 0.42 : 0.10;
+        this._sw = (this._sw || 0) + (sweepTarget - (this._sw || 0)) * Math.min(1, dt * 5.5);
+        const flap = Math.sin(t * (moving ? 5.8 : 2.1)) * (moving ? 0.16 : 0.055);
+        for (let i = 0; i < pivots.length; i++) {
+          const p = pivots[i];
+          p.pivot.rotation.y = p.side * (-0.30 - this._sw - flap);
+          p.pivot.rotation.x = moving ? -0.14 : 0.02;
+          p.pivot.rotation.z = -p.side * (flap * 0.25);
+        }
+      }
+    };
+  }
+
+  function buildHywirlWings() {
+    const root = new THREE.Group();
+    const harness = buildWingHarness('wg_hywirl');
+    harness.position.set(0, 0.02, 0.02);
+    root.add(harness);
+
+    const silverMat = animeMat(0xcde2f4, { metal: true });
+    const iceMat = animeMat(0x7beeff, { emissive: 0x26b4e8, emissiveIntensity: 0.34, metal: true, keepEm: true });
+    const deepIceMat = animeMat(0x2c68b8, { emissive: 0x16468a, emissiveIntensity: 0.22, metal: true, keepEm: true });
+    const frostTipMat = animeMat(0xf0fbff, { emissive: 0x6ce8ff, emissiveIntensity: 0.24, metal: true, keepEm: true });
+
+    const crystalSpecs = [
+      { x: 0.25, y: 0.20, z: -0.05, len: 0.78, w: 0.082, rotZ: 0.92, rotX: -0.20 },
+      { x: 0.22, y: 0.13, z: -0.07, len: 0.70, w: 0.074, rotZ: 1.24, rotX: -0.22 },
+      { x: 0.18, y: 0.06, z: -0.08, len: 0.62, w: 0.066, rotZ: 1.56, rotX: -0.24 },
+      { x: 0.14, y: -0.01, z: -0.08, len: 0.54, w: 0.060, rotZ: 1.88, rotX: -0.24 },
+      { x: 0.10, y: -0.07, z: -0.07, len: 0.46, w: 0.052, rotZ: 2.18, rotX: -0.22 },
+      { x: 0.06, y: -0.12, z: -0.05, len: 0.36, w: 0.044, rotZ: 2.46, rotX: -0.18 }
+    ];
+
+    const pivots = [];
+    [-1, 1].forEach((side) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(side * 0.10, 0.07, -0.04);
+
+      const spar = new THREE.Mesh(makeSwordFeatherGeo(0.42, 0.056, 0.032), silverMat);
+      spar.position.set(side * 0.04, 0.03, 0.01);
+      spar.rotation.z = -side * 0.98;
+      spar.rotation.x = -0.16;
+      pivot.add(spar);
+
+      crystalSpecs.forEach((sp, idx) => {
+        const bg = new THREE.Group();
+        bg.position.set(side * sp.x, sp.y, sp.z);
+        bg.rotation.z = -side * sp.rotZ;
+        bg.rotation.x = sp.rotX;
+        bg.rotation.y = side * 0.14;
+        const body = new THREE.Mesh(makeSwordFeatherGeo(sp.len, sp.w, 0.028), idx % 2 === 0 ? iceMat : frostTipMat);
+        const core = new THREE.Mesh(makeSwordFeatherGeo(sp.len * 0.56, sp.w * 0.56, 0.036), deepIceMat);
+        const hilt = new THREE.Mesh(makeSwordFeatherGeo(sp.len * 0.22, sp.w * 0.72, 0.038), silverMat);
+        bg.add(body, core, hilt);
+        pivot.add(bg);
+      });
+      root.add(pivot);
+      pivots.push({ pivot, side });
+    });
+
+    return {
+      root,
+      mats: [silverMat, iceMat, deepIceMat, frostTipMat],
+      customUpdate(dt, t, moving) {
+        const sweepTarget = moving ? 0.36 : 0.06;
+        this._sw = (this._sw || 0) + (sweepTarget - (this._sw || 0)) * Math.min(1, dt * 6);
+        const gale = Math.sin(t * (moving ? 6.0 : 2.6)) * (moving ? 0.095 : 0.04);
+        for (let i = 0; i < pivots.length; i++) {
+          const p = pivots[i];
+          p.pivot.rotation.y = p.side * (-0.32 - this._sw - gale);
+          p.pivot.rotation.x = moving ? -0.14 : 0.04;
+          p.pivot.rotation.z = -p.side * (gale * 0.35);
+        }
+      }
+    };
+  }
+
   // ---- custom sculpted anime crowns & filigree halo (refined regal proportions) ----------------
   function buildCustomCrown(styleId) {
     const root = new THREE.Group();
@@ -988,6 +1204,79 @@
         }
       });
       return { root, mats, styleId };
+    }
+
+    if (styleId === 'cr_frostmaw') {
+      // Phase 7 Boss-Trophy Crown: Frostmaw's Glacial Crystal Crown
+      const silverMat = animeMat(0xc4d8ec, { metal: true });
+      const iceMat = animeMat(0x88f2ff, { emissive: 0x2ec4f0, emissiveIntensity: 0.36, metal: true, keepEm: true });
+      const coreMat = animeMat(0x2c7cf2, { emissive: 0x1d5ed8, emissiveIntensity: 0.42, metal: true, keepEm: true });
+      mats.push(silverMat, iceMat, coreMat);
+
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.164, 0.156, 0.036, 16, 1, true), silverMat);
+      band.position.y = 0.018;
+      root.add(band);
+
+      [-1.08, -0.72, -0.36, 0, 0.36, 0.72, 1.08].forEach((ang, idx) => {
+        const dist = Math.abs(idx - 3);
+        const h = dist === 0 ? 0.165 : (dist === 1 ? 0.118 : (dist === 2 ? 0.088 : 0.068));
+        const sp = new THREE.Mesh(makeTaperedSpireGeo(h, dist === 0 ? 0.028 : 0.019), dist % 2 === 0 ? iceMat : silverMat);
+        sp.position.set(Math.sin(ang) * 0.158, 0.030, Math.cos(ang) * 0.158);
+        sp.rotation.x = 0.14;
+        sp.rotation.z = -Math.sin(ang) * 0.14;
+        root.add(sp);
+      });
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.028, 0), coreMat);
+      gem.scale.set(0.85, 1.4, 0.55);
+      gem.position.set(0, 0.052, 0.172);
+      root.add(gem);
+      return { root, mats, styleId };
+    }
+
+    if (styleId === 'cr_malakor') {
+      // Phase 7 Endgame Boss-Trophy Halo: Archon Malakor's Dual-Ring Chrono-Orrery Halo
+      const goldMat = animeMat(0xe6be5c, { metal: true });
+      const darkGoldMat = animeMat(0x9a732a, { metal: true });
+      const chronoMat = animeMat(0x52f6ff, { emissive: 0x26d8ea, emissiveIntensity: 0.55, metal: true, keepEm: true });
+      const indigoMat = animeMat(0x28244a, { metal: true });
+      mats.push(goldMat, darkGoldMat, chronoMat, indigoMat);
+
+      const spin = new THREE.Group();
+      const outerRing = new THREE.Mesh(new THREE.TorusGeometry(0.255, 0.013, 6, 36), goldMat);
+      const midTrack = new THREE.Mesh(new THREE.TorusGeometry(0.222, 0.006, 6, 32), darkGoldMat);
+      spin.add(outerRing, midTrack);
+      for (let k = 0; k < 12; k++) {
+        const a = (k / 12) * Math.PI * 2;
+        const major = (k % 3 === 0);
+        const ray = new THREE.Mesh(makeTaperedSpireGeo(major ? 0.125 : 0.062, major ? 0.020 : 0.011), major ? goldMat : darkGoldMat);
+        ray.position.set(Math.cos(a) * 0.252, Math.sin(a) * 0.252, 0);
+        ray.rotation.z = a - Math.PI * 0.5;
+        spin.add(ray);
+        if (major) {
+          const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.022, 0), chronoMat);
+          gem.scale.set(0.85, 0.85, 0.55);
+          gem.position.set(Math.cos(a) * 0.236, Math.sin(a) * 0.236, 0);
+          spin.add(gem);
+        }
+      }
+
+      // Inner counter-rotating chrono gyre + central temporal crystal
+      const spin2 = new THREE.Group();
+      const innerRing = new THREE.Mesh(new THREE.TorusGeometry(0.155, 0.009, 6, 28), chronoMat);
+      const brace = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.006, 6, 24), indigoMat);
+      spin2.add(innerRing, brace);
+      for (let k = 0; k < 4; k++) {
+        const a = (k / 4) * Math.PI * 2 + Math.PI * 0.25;
+        const spoke = new THREE.Mesh(makeTaperedSpireGeo(0.055, 0.010), goldMat);
+        spoke.position.set(Math.cos(a) * 0.155, Math.sin(a) * 0.155, 0);
+        spoke.rotation.z = a - Math.PI * 0.5;
+        spin2.add(spoke);
+      }
+      const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.044, 0), chronoMat);
+      core.scale.set(0.8, 1.35, 0.6);
+      spin2.add(core);
+      root.add(spin, spin2);
+      return { root, spin, spin2, mats, styleId };
     }
 
     // cr_sunburst: refined 0.22m Celestial Filigree Halo mounted behind the head
@@ -1324,7 +1613,7 @@
     resolveWing(ent, chestR) {
       const pref = this.wingPref(ent);
       if (pref === 'none') return null;
-      if (pref === 'wg_seraph' || pref === 'wg_abyssal' || pref === 'wg_blades' || pref === 'wg_raven') return pref;
+      if (pref === 'wg_seraph' || pref === 'wg_abyssal' || pref === 'wg_blades' || pref === 'wg_raven' || pref === 'wg_ignaroth' || pref === 'wg_hywirl') return pref;
       if (pref === 'angel') return 'wg_seraph';
       if (pref === 'demon') return 'wg_abyssal';
       return chestR >= R_LEG ? (DEMON_CLS[ent.classId] ? 'wg_abyssal' : 'wg_seraph') : null;
@@ -1333,7 +1622,7 @@
     resolveCrown(ent, headR) {
       const pref = this.crownPref(ent);
       if (pref === 'none') return null;
-      if (pref === 'cr_sovereign' || pref === 'cr_valkyrie' || pref === 'cr_archon' || pref === 'cr_sunburst') return pref;
+      if (pref === 'cr_sovereign' || pref === 'cr_valkyrie' || pref === 'cr_archon' || pref === 'cr_sunburst' || pref === 'cr_frostmaw' || pref === 'cr_malakor') return pref;
       if (headR >= R_MYTH) return 'cr_sunburst';
       if (headR >= R_LEG) return 'cr_sovereign';
       return null;
@@ -1397,7 +1686,7 @@
       });
 
       const chest = F.a[1] || 0, head = F.a[0] || 0;
-      const expW = (wp === 'wg_seraph' || wp === 'wg_abyssal' || wp === 'wg_blades' || wp === 'wg_raven' || wp === 'angel' || wp === 'demon');
+      const expW = (wp === 'wg_seraph' || wp === 'wg_abyssal' || wp === 'wg_blades' || wp === 'wg_raven' || wp === 'wg_ignaroth' || wp === 'wg_hywirl' || wp === 'angel' || wp === 'demon');
       const expC = !!CAPE_STYLES[cpp];
       let wantW = this.resolveWing(ent, chest) || '';
       let wantCape = this.resolveCape(ent, chest, hasCloak) || '';
@@ -1407,12 +1696,13 @@
       else if (wantW) wantCape = '';
 
       const wantC = this.resolveCrown(ent, head) || '';
-      const isBrowCrown = wantC === 'cr_sovereign' || wantC === 'cr_valkyrie' || wantC === 'cr_archon';
+      const isBrowCrown = wantC === 'cr_sovereign' || wantC === 'cr_valkyrie' || wantC === 'cr_archon' || wantC === 'cr_frostmaw';
+      const isBackHalo = wantC === 'cr_sunburst' || wantC === 'cr_malakor';
 
       // Hide class built-in accessories cleanly when replaced by Wardrobe cosmetics
       A.builtinBack.forEach((o) => { o.visible = !(wantW || expC); });
       A.builtinHead.forEach((o) => { o.visible = !isBrowCrown; });
-      A.builtinHalo.forEach((o) => { o.visible = !(wantC === 'cr_sunburst' || wantW); });
+      A.builtinHalo.forEach((o) => { o.visible = !(isBackHalo || wantW); });
 
       if (A.capeKey !== wantCape) {
         if (A.cape) {
@@ -1525,7 +1815,9 @@
     cosBuildWing(styleId) {
       if (styleId === 'wg_seraph') return this.cosBuildGLB('wings_angel', 'wg_seraph');
       if (styleId === 'wg_abyssal') return this.cosBuildGLB('wings_demon', 'wg_abyssal');
-      const built = styleId === 'wg_blades' ? buildBladesWings() : buildRavenWings();
+      const built = styleId === 'wg_blades' ? buildBladesWings()
+        : (styleId === 'wg_ignaroth' ? buildIgnarothWings()
+        : (styleId === 'wg_hywirl' ? buildHywirlWings() : buildRavenWings()));
       built.root.userData.flairFx = true;
       built.custom = true;
       built.styleId = styleId;
@@ -1570,15 +1862,17 @@
         } else if (W.customUpdate && W.root.visible) {
           W.customUpdate(dt, t, moving);
         }
-        // Restrained sprint feather motes in Full gear-fx mode only
-        if ((W.styleId === 'wg_seraph' || W.styleId === 'wg_raven') && moving && gfx().spark >= 0.8 && this.vfxSparks && W.root.visible) {
+        // Subtle signature ember / frost / feather motes on boss-trophy & feathered wings
+        if ((W.styleId === 'wg_seraph' || W.styleId === 'wg_raven' || W.styleId === 'wg_ignaroth' || W.styleId === 'wg_hywirl') && (moving || W.styleId === 'wg_ignaroth' || W.styleId === 'wg_hywirl') && gfx().spark >= 0.2 && this.vfxSparks && W.root.visible) {
           W.spark = (W.spark || 0) - dt;
           if (W.spark <= 0) {
-            W.spark = 0.55;
+            W.spark = (W.styleId === 'wg_ignaroth' || W.styleId === 'wg_hywirl') ? (moving ? 0.24 : 0.48) : 0.55;
             const side = Math.random() < 0.5 ? -1 : 1, rx = Math.cos(by), rz = -Math.sin(by);
-            const c = W.styleId === 'wg_seraph' ? [0xf8f0dc, 0xe8d08e] : [0x2c3654, 0x8ea0c8];
-            _v.set(W.root.position.x + rx * side * (0.35 + Math.random() * 0.35) - fx * 0.25, W.root.position.y + 0.1 + Math.random() * 0.4, W.root.position.z + rz * side * (0.35 + Math.random() * 0.35) - fz * 0.25);
-            this.vfxSparks(_v, 1, { cols: c, speed: [0.15, 0.45], life: [0.55, 0.9], grav: 0.75, width: 0.035 });
+            const c = W.styleId === 'wg_ignaroth' ? [0xff6b1a, 0xffe078]
+              : (W.styleId === 'wg_hywirl' ? [0x78f0ff, 0xffffff]
+              : (W.styleId === 'wg_seraph' ? [0xf8f0dc, 0xe8d08e] : [0x2c3654, 0x8ea0c8]));
+            _v.set(W.root.position.x + rx * side * (0.35 + Math.random() * 0.42) - fx * 0.25, W.root.position.y + 0.08 + Math.random() * 0.42, W.root.position.z + rz * side * (0.35 + Math.random() * 0.42) - fz * 0.25);
+            this.vfxSparks(_v, 1, { cols: c, speed: [0.18, 0.55], life: [0.55, 0.9], grav: W.styleId === 'wg_ignaroth' ? -1.4 : 0.55, width: 0.036 });
           }
         }
       }
@@ -1592,10 +1886,11 @@
         const by = this.bodyYaw(A, ent), fx = Math.sin(by), fz = Math.cos(by);
         const hOff = HEAD_OFFSET[ent.classId] || HEAD_OFFSET.vanguard;
         A.bones.Head.getWorldPosition(_v);
-        if (C.styleId === 'cr_sunburst') {
-          C.root.position.set(_v.x - fx * 0.17, _v.y + hOff.up + 0.06, _v.z - fz * 0.17);
-          C.root.rotation.set(-0.24, by, 0, 'YXZ');
-          if (C.spin && vis) C.spin.rotation.z += dt * 0.22;
+        if (C.styleId === 'cr_sunburst' || C.styleId === 'cr_malakor') {
+          C.root.position.set(_v.x - fx * 0.18, _v.y + hOff.up + (C.styleId === 'cr_malakor' ? 0.11 : 0.06), _v.z - fz * 0.18);
+          C.root.rotation.set(-0.22, by, 0, 'YXZ');
+          if (C.spin && vis) C.spin.rotation.z += dt * (C.styleId === 'cr_malakor' ? 0.28 : 0.22);
+          if (C.spin2 && vis) C.spin2.rotation.z -= dt * 0.46;
         } else {
           C.root.position.set(_v.x + fx * hOff.fwd, _v.y + hOff.up, _v.z + fz * hOff.fwd);
           C.root.rotation.set(0, by, 0);

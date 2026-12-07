@@ -67,6 +67,199 @@
   const _v = new THREE.Vector3();
   const depthAt = (g, x, z) => WL - (g.terrainVisualHeight ? g.terrainVisualHeight(x, z) : 0);
 
+  // ---- Phase 7: Cel-Shaded Mount Palette, Ground Hoof-Sigil & Elemental Trail Ring-Buffer ----
+  function mountPaletteFor(game, ent, id) {
+    const def = id === 'fly'
+      ? { rim: 0xffaa42, colA: 0xff6218, colB: 0xffe478, dust: 0xffa64d }
+      : { rim: 0x72ecff, colA: 0x36e6ff, colB: 0xffe38a, dust: 0xd8d0be };
+    const C = game && game.cosOf ? game.cosOf(ent) : null;
+    const COS = window.CR_GACHA && window.CR_GACHA.COS;
+    const tr = C && COS && COS[C.tr];
+    if (tr && tr.col !== undefined) {
+      if (tr.col < 0) {
+        const h = (performance.now() / 2400) % 1;
+        const c1 = new THREE.Color().setHSL(h, 0.92, 0.62);
+        const c2 = new THREE.Color().setHSL((h + 0.18) % 1, 0.92, 0.72);
+        return { rim: c1.getHex(), colA: c1.getHex(), colB: c2.getHex(), dust: c2.getHex(), prism: true };
+      }
+      const c1 = new THREE.Color(tr.col);
+      const c2 = c1.clone().lerp(new THREE.Color(0xffffff), 0.42);
+      return { rim: c1.getHex(), colA: c1.getHex(), colB: c2.getHex(), dust: c2.getHex() };
+    }
+    return def;
+  }
+
+  function buildMountHoofHalo(pal) {
+    const u = {
+      uTime: { value: 0 },
+      uSpeed: { value: 0 },
+      uColA: { value: new THREE.Color(pal.colA) },
+      uColB: { value: new THREE.Color(pal.colB) }
+    };
+    const mat = new THREE.ShaderMaterial({
+      uniforms: u,
+      vertexShader: `
+        #include <common>
+        varying vec2 vUv;
+        void main() {
+          vUv = uv * 2.0 - 1.0;
+          vec3 transformed = position;
+          #include <project_vertex>
+        }`,
+      fragmentShader: `
+        uniform float uTime; uniform float uSpeed; uniform vec3 uColA; uniform vec3 uColB;
+        varying vec2 vUv;
+        void main() {
+          float r = length(vUv);
+          if (r > 1.0 || r < 0.34) discard;
+          float ang = atan(vUv.y, vUv.x);
+          float spin = ang - uTime * (1.2 + uSpeed * 2.4);
+          float outer = smoothstep(0.055, 0.0, abs(r - 0.88)) * (0.55 + 0.45 * cos(spin * 2.0));
+          float inner = smoothstep(0.032, 0.0, abs(r - 0.66)) * 0.60;
+          float ticks = smoothstep(0.84, 0.96, cos(spin * 8.0)) * smoothstep(0.68, 0.72, r) * smoothstep(0.85, 0.80, r);
+          float glow = pow(max(0.0, 1.0 - abs(r - 0.78) * 3.8), 2.2) * 0.34;
+          float m = clamp(outer + inner + ticks * 0.85 + glow, 0.0, 1.0);
+          float a = m * (0.34 + uSpeed * 0.32);
+          if (a < 0.02) discard;
+          vec3 col = mix(uColA, uColB, clamp(ticks * 0.7 + outer * 0.45, 0.0, 1.0));
+          gl_FragColor = vec4(col * 1.15, clamp(a, 0.0, 0.82));
+        }`,
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+    });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2.65, 3.25).rotateX(-Math.PI / 2), mat);
+    mesh.position.set(0, 0.06, 0.05);
+    mesh.renderOrder = 5;
+    mesh.frustumCulled = false;
+    mesh.userData.haloU = u;
+    return mesh;
+  }
+
+  function buildMountTrailSystem(pal, isFly) {
+    const count = PHONE ? 38 : 76;
+    const pos = new Float32Array(count * 3);
+    const vel = new Float32Array(count * 3);
+    const age = new Float32Array(count);
+    const life = new Float32Array(count);
+    const size = new Float32Array(count);
+    const col = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) { age[i] = 99; life[i] = 1; }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
+    geo.setAttribute('aFrac', new THREE.BufferAttribute(new Float32Array(count), 1));
+    geo.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { uPSize: { value: Math.min(2, window.devicePixelRatio || 1) } },
+      vertexShader: `
+        #include <common>
+        uniform float uPSize;
+        attribute vec3 aColor; attribute float aFrac; attribute float aSize;
+        varying vec3 vCol; varying float vAlpha;
+        void main() {
+          vCol = aColor;
+          vAlpha = aFrac < 1.0 ? (smoothstep(0.0, 0.14, aFrac) * (1.0 - smoothstep(0.35, 1.0, aFrac))) : 0.0;
+          vec3 transformed = position;
+          #include <project_vertex>
+          float grow = 0.72 + 0.55 * (1.0 - aFrac);
+          gl_PointSize = vAlpha > 0.01 ? clamp(aSize * grow * uPSize / max(1.0, -mvPosition.z * 0.075), 2.5, 28.0) : 0.0;
+        }`,
+      fragmentShader: `
+        varying vec3 vCol; varying float vAlpha;
+        void main() {
+          if (vAlpha < 0.015) discard;
+          vec2 uv = gl_PointCoord * 2.0 - 1.0;
+          float d = length(uv);
+          if (d > 1.0) discard;
+          float core = smoothstep(0.42, 0.0, d);
+          float star = max(0.0, 1.0 - (abs(uv.x) + abs(uv.y)) * 0.92);
+          float glow = pow(1.0 - d, 2.0);
+          float a = clamp((glow * 0.75 + core * 0.55 + star * 0.35) * vAlpha, 0.0, 0.92);
+          gl_FragColor = vec4(vCol * (1.12 + core * 0.38), a);
+        }`,
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
+    });
+    const pts = new THREE.Points(geo, mat);
+    pts.renderOrder = 14;
+    pts.frustumCulled = false;
+    return {
+      pts, geo, mat, count, pos, vel, age, life, size, col,
+      frac: geo.attributes.aFrac.array,
+      head: 0, emitAcc: 0, isFly, pal,
+      cA: new THREE.Color(pal.colA), cB: new THREE.Color(pal.colB), cD: new THREE.Color(pal.dust)
+    };
+  }
+
+  function spawnMountParticle(tr, wx, wy, wz, vx, vy, vz, maxLife, sz, colorObj) {
+    const i = tr.head;
+    tr.head = (tr.head + 1) % tr.count;
+    tr.pos[i * 3] = wx; tr.pos[i * 3 + 1] = wy; tr.pos[i * 3 + 2] = wz;
+    tr.vel[i * 3] = vx; tr.vel[i * 3 + 1] = vy; tr.vel[i * 3 + 2] = vz;
+    tr.age[i] = 0; tr.life[i] = maxLife; tr.size[i] = sz;
+    tr.frac[i] = 0.01;
+    tr.col[i * 3] = colorObj.r; tr.col[i * 3 + 1] = colorObj.g; tr.col[i * 3 + 2] = colorObj.b;
+  }
+
+  function tickMountTrail(game, tr, ent, mt, dt, moving, pal) {
+    if (!tr || !ent || !mt) return;
+    tr.cA.setHex(pal.colA); tr.cB.setHex(pal.colB); tr.cD.setHex(pal.dust);
+    const yaw = ent.meshRoot ? ent.meshRoot.rotation.y : (ent.yaw || 0);
+    const fx = Math.sin(yaw), fz = Math.cos(yaw);
+    const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    const px = ent.pos.x, pz = ent.pos.z, alt = mt.alt || 0;
+    const baseY = (game && game.terrainVisualHeight) ? game.terrainVisualHeight(px, pz) : 0;
+    const rate = tr.isFly ? (moving ? (PHONE ? 26 : 48) : (PHONE ? 8 : 16)) : (moving ? (PHONE ? 24 : 44) : (PHONE ? 5 : 10));
+    tr.emitAcc += dt * rate;
+    while (tr.emitAcc >= 1) {
+      tr.emitAcc -= 1;
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const j = (Math.random() - 0.5);
+      if (tr.isFly) {
+        // Dual Ember Drake wingtip ember ribbons + dorsal tail flame stream
+        const tailPick = Math.random() < 0.28;
+        if (tailPick) {
+          const wx = px - fx * 2.8 + rx * j * 0.35;
+          const wz = pz - fz * 2.8 + rz * j * 0.35;
+          spawnMountParticle(tr, wx, baseY + alt + 0.38 + j * 0.22, wz, -fx * 1.6 + j * 0.5, 0.7 + Math.random() * 0.8, -fz * 1.6 + j * 0.5, 0.55 + Math.random() * 0.35, moving ? 16.5 : 11.5, Math.random() < 0.55 ? tr.cA : tr.cB);
+        } else {
+          const span = 2.65 + Math.random() * 0.55;
+          const flapY = Math.sin((ent._trvT || 0) * (moving ? 6.2 : 3.2)) * (moving ? 0.85 : 0.45);
+          const wx = px + rx * side * span - fx * (0.25 + Math.random() * 0.4);
+          const wz = pz + rz * side * span - fz * (0.25 + Math.random() * 0.4);
+          spawnMountParticle(tr, wx, baseY + alt + 0.95 + flapY + j * 0.2, wz, -fx * (moving ? 2.4 : 0.6) + rx * side * 0.35, 0.35 + Math.random() * 0.55, -fz * (moving ? 2.4 : 0.6) + rz * side * 0.35, moving ? 0.68 : 0.48, moving ? 15.0 : 10.5, Math.random() < 0.65 ? tr.cA : tr.cB);
+        }
+      } else {
+        // Ashen Steed hoof elemental sparks + warm ground gallop speed-streaks
+        const isSpark = Math.random() < 0.72;
+        const back = moving ? (0.72 + Math.random() * 0.45) : (j * 0.95);
+        const lat = side * (0.24 + Math.random() * 0.22);
+        const wx = px - fx * back + rx * lat;
+        const wz = pz - fz * back + rz * lat;
+        const ty = (game && game.terrainVisualHeight) ? game.terrainVisualHeight(wx, wz) : baseY;
+        const wy = ty + (moving ? (0.12 + Math.random() * 0.28) : (0.14 + Math.random() * 0.35));
+        const spdB = moving ? (1.8 + Math.random() * 1.4) : 0.25;
+        spawnMountParticle(tr, wx, wy, wz, -fx * spdB + rx * side * 0.45, (isSpark ? 0.85 : 0.45) + Math.random() * 0.8, -fz * spdB + rz * side * 0.45, moving ? (0.48 + Math.random() * 0.28) : 0.62, isSpark ? (moving ? 14.0 : 10.0) : 16.5, isSpark ? (Math.random() < 0.6 ? tr.cA : tr.cB) : tr.cD);
+      }
+    }
+    const grav = tr.isFly ? -0.55 : -1.1;
+    for (let i = 0; i < tr.count; i++) {
+      if (tr.age[i] >= tr.life[i]) { tr.frac[i] = 1.0; continue; }
+      tr.age[i] += dt;
+      const f = tr.age[i] / tr.life[i];
+      if (f >= 1.0) { tr.frac[i] = 1.0; continue; }
+      tr.frac[i] = f;
+      tr.pos[i * 3] += tr.vel[i * 3] * dt;
+      tr.pos[i * 3 + 1] += tr.vel[i * 3 + 1] * dt;
+      tr.pos[i * 3 + 2] += tr.vel[i * 3 + 2] * dt;
+      tr.vel[i * 3 + 1] += grav * dt;
+      tr.vel[i * 3] *= (1 - dt * 1.2);
+      tr.vel[i * 3 + 2] *= (1 - dt * 1.2);
+    }
+    tr.geo.attributes.position.needsUpdate = true;
+    tr.geo.attributes.aColor.needsUpdate = true;
+    tr.geo.attributes.aFrac.needsUpdate = true;
+    tr.geo.attributes.aSize.needsUpdate = true;
+  }
+
   Object.assign(GP, {
     initMMOWorld() {
       orig.initMMOWorld.call(this);
@@ -132,12 +325,20 @@
 
     mountEntity(ent, id, local) {
       const d = MOUNTS[id]; if (!d || !ent.meshRoot) return;
-      const mt = { id, d, root: new THREE.Group(), mixer: null, actions: {}, cur: '', alt: 0, k: 0, ready: false };
+      const pal = mountPaletteFor(this, ent, id);
+      const mt = { id, d, root: new THREE.Group(), mixer: null, actions: {}, cur: '', alt: 0, k: 0, ready: false, animeMats: [] };
       ent._mount = mt;
       mt.owner = ent;
       (this._trvMounts = this._trvMounts || new Set()).add(mt);
       this.scene.add(mt.root);
       mt.root.position.copy(ent.pos);
+      // Phase 7: Engraved elemental hoof-sigil halo under Ashen Steed + continuous GPU elemental gallop/flight trail
+      if (id === 'land') {
+        mt.halo = buildMountHoofHalo(pal);
+        mt.root.add(mt.halo);
+      }
+      mt.trail = buildMountTrailSystem(pal, id === 'fly');
+      this.scene.add(mt.trail.pts);
       this.loadMountModel(d, (ok) => {
         if (!ok || ent._mount !== mt) return;
         const tpl = this.modelCache[d.model];
@@ -150,6 +351,7 @@
           c.position.y = -(tpl.userData.minY || 0) * s;
         }
         const tc = new THREE.Color(d.tint);
+        const rimStrength = local ? 0.96 : 0.78;
         c.traverse((o) => {
           o.frustumCulled = false;
           if (o.isMesh) {
@@ -157,6 +359,11 @@
             o.material = o.material.clone();
             if (o.isSkinnedMesh) o.material.skinning = true;
             if (o.material.color && d.tint !== 0xffffff) o.material.color.lerp(tc, 0.3);
+            // Phase 7: Cel-shaded anime 2-step ramp + silhouette rim-light matching heroes!
+            if (window.makeAnimeMaterial) {
+              window.makeAnimeMaterial(o.material, { heroRim: rimStrength, heroCol: pal.rim, preserveMetal: true });
+              mt.animeMats.push(o.material);
+            }
           }
         });
         mt.root.add(c); mt.model = c;
@@ -182,6 +389,17 @@
     disposeMount(mt) {
       if (this._trvMounts) this._trvMounts.delete(mt);
       this.scene.remove(mt.root);
+      if (mt.trail) {
+        if (mt.trail.pts && mt.trail.pts.parent) mt.trail.pts.parent.remove(mt.trail.pts);
+        if (mt.trail.geo) mt.trail.geo.dispose();
+        if (mt.trail.mat) mt.trail.mat.dispose();
+        mt.trail = null;
+      }
+      if (mt.halo) {
+        if (mt.halo.geometry) mt.halo.geometry.dispose();
+        if (mt.halo.material) mt.halo.material.dispose();
+        mt.halo = null;
+      }
       if (mt.mixer) mt.mixer.stopAllAction();
       mt.root.traverse((o) => { if (o.isMesh && o.material) o.material.dispose(); });
       mt.disposed = true;
@@ -379,21 +597,42 @@
         mt.root.position.set(ent.pos.x, mt.alt, ent.pos.z);
         const yaw = ent.meshRoot.rotation.y;
         mt.root.rotation.set(d.alt ? (moving ? 0.12 : 0) : 0, yaw, 0);
+        const qaMove = !!(local && this._qaMountMove);
+        const animMoving = moving || qaMove;
         if (mt.ready) {
-          const want = moving ? 'move' : 'idle';
+          const want = animMoving ? 'move' : 'idle';
           const a = mt.actions[want] || mt.actions.idle;
           if (a && mt.cur !== want) {
             Object.values(mt.actions).forEach(x => { if (x !== a) x.fadeOut(0.2); });
             a.reset().fadeIn(0.2).play(); mt.cur = want;
           }
-          mt.mixer.update(dt * (moving ? 1.25 : (d.idleRate || 1)));
+          mt.mixer.update(dt * (animMoving ? 1.25 : (d.idleRate || 1)));
         }
         // hero on the saddle, riding the mount's own body motion (gallop bob / wingbeat heave)
         const bob = this.mountBob(ent, mt);
         ent.meshRoot.position.y = mt.alt + (d.seat + bob) * mt.k;
-        if (node) { node.rotation.x = d.alt && moving ? 0.1 : 0; node.position.z = d.seatZ; }
+        if (node) { node.rotation.x = d.alt && animMoving ? 0.1 : 0; node.position.z = d.seatZ; }
         this.ridePose(ent);
         this.stowWeapons(ent, true);
+        // Phase 7: Update cel-shaded rim dye harmony, hoof-sigil halo, and continuous GPU elemental trail
+        const pal = mountPaletteFor(this, ent, mt.id);
+        if (mt.animeMats && mt.animeMats.length && (pal.prism || mt._lastRim !== pal.rim)) {
+          mt._lastRim = pal.rim;
+          for (let mi = 0; mi < mt.animeMats.length; mi++) {
+            const lm = mt.animeMats[mi]._animeLocal;
+            if (lm && lm.uHeroCol) lm.uHeroCol.value.setHex(pal.rim);
+          }
+        }
+        if (mt.halo && mt.halo.userData && mt.halo.userData.haloU) {
+          const hu = mt.halo.userData.haloU;
+          hu.uTime.value = T;
+          hu.uSpeed.value += ((animMoving ? 1.0 : 0.18) - hu.uSpeed.value) * Math.min(1, dt * 6);
+          hu.uColA.value.setHex(pal.colA);
+          hu.uColB.value.setHex(pal.colB);
+        }
+        if (mt.trail) {
+          tickMountTrail(this, mt.trail, ent, mt, dt, animMoving, pal);
+        }
       }
     },
 
@@ -606,6 +845,32 @@
     updateMMOWorld(dt) {
       orig.updateMMOWorld.call(this, dt);
       if (!this._trv || !this.isInWorld) return;
+      // Optional QA showcase trigger (?qaMount=land or ?qaMount=fly)
+      if (this._qaMountParam === undefined) this._qaMountParam = new URLSearchParams(location.search).get('qaMount') || '';
+      if (this._qaMountParam && !this._qaMountDone && this.player && this.player.meshRoot && MOUNTS[this._qaMountParam]) {
+        this._qaMountDone = true;
+        this._qaMountMove = true;
+        if (this.mmoState) this.mmoState.opening = { stage: 99, kills: 6, done: true };
+        if (this._op) { this._op.done = true; this._op = null; }
+        ['cr-op-banner', 'cr-op-talk', 'cr-op-hints'].forEach((id) => {
+          const el = document.getElementById(id); if (el) el.style.display = 'none';
+        });
+        this.mountEntity(this.player, this._qaMountParam, true);
+        if (this._qaMountParam === 'fly') {
+          this.player.pos.set(0, 0, 52);
+          this.player.yaw = 0.65;
+          this.cameraYaw = 2.45;
+          this.cameraPitch = 0.28;
+          this.cameraZoom = 18.5;
+        } else {
+          this.player.pos.set(0, 0, 14.5);
+          this.player.yaw = 0.72;
+          this.cameraYaw = 2.25;
+          this.cameraPitch = 0.24;
+          this.cameraZoom = 10.5;
+        }
+        this.refreshTravelBar();
+      }
       this.updateTravelEntity(this.player, dt, true);
       if (this.remotePeers) this.remotePeers.forEach(pe => this.updateTravelEntity(pe, dt, false));
       // a peer that left / reconnected is dropped without unmounting: clear its orphaned mount

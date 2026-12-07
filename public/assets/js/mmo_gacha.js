@@ -29,16 +29,22 @@
     cp_swallowtail: { kind: 'cape', star: 4, name: 'Shadow Swallowtail Cloak', icon: '🦇' },
     cp_valkyrie: { kind: 'cape', star: 4, name: 'Valkyrie Ivory Mantle', icon: '🕊️' },
     cp_nomad: { kind: 'cape', star: 4, name: 'Ashen Nomad Battle-Cloak', icon: '🛡️' },
+    cp_mycelord: { kind: 'cape', star: 0, earned: true, bossType: 'big_mushroomking', name: 'Mycelord Bioluminescent Mantle', icon: '🍄', how: 'Slay Mycelord Fungaron (Meadows)' },
+    cp_gronk: { kind: 'cape', star: 0, earned: true, bossType: 'puglin_chief', name: "Warlord Gronk's Trophy Mantle", icon: '🪓', how: 'Slay Gronk, Puglin Warlord (Catacombs)' },
     // wings
     wg_seraph: { kind: 'wing', star: 4, name: 'Valkyrie Seraph Wings', icon: '🪽' },
     wg_abyssal: { kind: 'wing', star: 4, name: 'Abyssal Dragon Pinions', icon: '🦇' },
     wg_raven: { kind: 'wing', star: 4, name: 'Eclipse Raven Plumes', icon: '🪶' },
     wg_blades: { kind: 'wing', star: 5, name: 'Chrono-Valkyrie Blade-Wings', icon: '⚔️' },
+    wg_ignaroth: { kind: 'wing', star: 0, earned: true, bossType: 'ember_wyrm', name: "Ignaroth's Ember-Wyrm Pinions", icon: '🐉', how: 'Slay Ignaroth, World Boss (Badlands)' },
+    wg_hywirl: { kind: 'wing', star: 0, earned: true, bossType: 'storm_sovereign', name: 'Tempest Sovereign Ice-Gale Wings', icon: '❄️', how: 'Slay Hywirl, World Boss (Frostpeak)' },
     // crowns & headgear
     cr_sovereign: { kind: 'crown', star: 4, name: 'Ashenvale Sovereign Crown', icon: '👑' },
     cr_valkyrie: { kind: 'crown', star: 4, name: 'Valkyrie Winged Diadem', icon: '⚜️' },
     cr_archon: { kind: 'crown', star: 5, name: 'Fallen Archon Horned Crown', icon: '😈' },
     cr_sunburst: { kind: 'crown', star: 5, name: 'Celestial Filigree Halo', icon: '☀️' },
+    cr_frostmaw: { kind: 'crown', star: 0, earned: true, bossType: 'yeti_brute', name: "Frostmaw's Glacial Crown", icon: '🧊', how: 'Slay Frostmaw, The Avalanche (Frostpeak)' },
+    cr_malakor: { kind: 'crown', star: 0, earned: true, bossType: 'malakor', name: "Malakor's Chrono-Orrery Halo", icon: '⏳', how: 'Slay Archon Malakor (Chrono Citadel)' },
     // trail dyes
     tr_solar: { kind: 'trail', star: 4, name: 'Solar Trail', col: 0xffd56b, icon: '☀️' },
     tr_void: { kind: 'trail', star: 4, name: 'Void Trail', col: 0x7a3cff, icon: '🌌' },
@@ -63,6 +69,8 @@
     ti_unbroken: { kind: 'title', star: 5, name: 'The Unbroken', icon: '👑' }
   };
   const STARTER_COS = ['cp_commander', 'cp_swallowtail', 'wg_seraph', 'wg_abyssal', 'cr_sovereign', 'cr_valkyrie'];
+  const BOSS_TROPHY_BY_TYPE = {};
+  Object.keys(COS).forEach((id) => { if (COS[id].bossType) BOSS_TROPHY_BY_TYPE[COS[id].bossType] = id; });
   const cosOf = (star, kind) => Object.keys(COS).filter(k => COS[k].star === star && (!kind || COS[k].kind === kind));
 
   const POWERS = () => (window.CR_LEGEND && window.CR_LEGEND.POWERS) || {};
@@ -76,8 +84,11 @@
   const ICON_BASE = (typeof ASSET_ROOT !== 'undefined' ? ASSET_ROOT : 'assets/') + 'icons/';
   const COS_IMG = {
     cp_commander: 'gear_chest', cp_swallowtail: 'skill_dodge', cp_valkyrie: 'crest_vanguard', cp_nomad: 'crest_ranger',
+    cp_mycelord: 'skill_ranger_1', cp_gronk: 'skill_berserker_1',
     wg_seraph: 'skill_vanguard_4', wg_abyssal: 'skill_berserker_4', wg_raven: 'skill_ranger_3', wg_blades: 'skill_ult',
+    wg_ignaroth: 'skill_berserker_2', wg_hywirl: 'skill_arcanist_3',
     cr_sovereign: 'ui_crown', cr_valkyrie: 'gear_head', cr_archon: 'ui_skull', cr_sunburst: 'crest_arcanist',
+    cr_frostmaw: 'skill_arcanist_3', cr_malakor: 'ui_portal',
     tr_solar: 'skill_vanguard_1', tr_void: 'skill_arcanist_1', tr_frost: 'skill_arcanist_3', tr_sakura: 'skill_ranger_4',
     tr_verdant: 'skill_ranger_1', tr_prism: 'skill_ult', tr_abyss: 'skill_berserker_1',
     au_fireflies: 'skill_vanguard_4', au_snow: 'skill_dodge', au_embers: 'skill_berserker_2', au_petals: 'skill_ranger_3',
@@ -215,7 +226,7 @@
   const orig = {
     initMMOWorld: GP.initMMOWorld, updateMMOWorld: GP.updateMMOWorld, updateWeaponTrails: GP.updateWeaponTrails,
     buildPlayerStatePayload: GP.buildPlayerStatePayload, handleRemotePlayerState: GP.handleRemotePlayerState,
-    closeModals: GP.closeModals,
+    closeModals: GP.closeModals, onBossDefeated: GP.onBossDefeated,
     jackpot: GP.jackpot, bountyBoard: GP.bountyBoard, riftReward: GP.riftReward, grantKillRewards: GP.grantKillRewards
   };
 
@@ -252,6 +263,36 @@
       G.sigils += n;
       if (why) this.showLootToast && this.showLootToast(`💎 +${n} Rift Sigil${n > 1 ? 's' : ''} (${why}) — press U to pull`);
       this.gcBadge();
+    },
+
+    onBossDefeated(mob, fromNetwork) {
+      const r = orig.onBossDefeated ? orig.onBossDefeated.apply(this, arguments) : undefined;
+      try {
+        const bType = mob && mob.bossDef && mob.bossDef.type;
+        const tid = bType && BOSS_TROPHY_BY_TYPE[bType];
+        if (tid && COS[tid]) this.grantBossTrophy(tid, false);
+      } catch (e) { /* cosmetic unlock optional */ }
+      return r;
+    },
+
+    grantBossTrophy(id, quiet) {
+      const G = this.gc(), c = COS[id];
+      if (!G || !c || G.own.includes(id)) return false;
+      G.own.push(id);
+      this.saveMMOState && this.saveMMOState();
+      this.broadcastPlayerState && this.broadcastPlayerState(false);
+      if (!quiet) {
+        if (this.showLootToast) this.showLootToast(`🏆 Boss Trophy Unlocked: ${c.name} — Equip in Wardrobe [U] → Collection!`);
+        if (this.audio && this.audio.playLootChime) this.audio.playLootChime();
+      }
+      return true;
+    },
+
+    syncRetroBossTrophies() {
+      const comp = this.storyState && this.storyState.completed;
+      if (!comp || !comp.has) return;
+      if (comp.has('ch2')) this.grantBossTrophy('cp_gronk', true);
+      if (comp.has('ch4') || comp.has('ch5')) this.grantBossTrophy('cr_malakor', true);
     },
 
     // earn sigils from the reward loop
@@ -365,11 +406,11 @@
           <button data-cam="3q">3/4 Close</button>
         </div>
         <div class="cl-row" style="opacity:.85">Wings:</div>
-        <div class="cl-row">${mkBtns([['wg_seraph', 'Seraph'], ['wg_abyssal', 'Abyssal'], ['wg_blades', 'Blades'], ['wg_raven', 'Raven'], ['w_none', 'No Wing']])}</div>
+        <div class="cl-row">${mkBtns([['wg_seraph', 'Seraph'], ['wg_abyssal', 'Abyssal'], ['wg_blades', 'Blades'], ['wg_raven', 'Raven'], ['wg_ignaroth', 'Ignaroth'], ['wg_hywirl', 'Hywirl'], ['w_none', 'No Wing']])}</div>
         <div class="cl-row" style="opacity:.85">Crowns:</div>
-        <div class="cl-row">${mkBtns([['cr_sovereign', 'Sovereign'], ['cr_valkyrie', 'Valkyrie'], ['cr_archon', 'Archon'], ['cr_sunburst', 'Halo'], ['c_none', 'No Crown']])}</div>
+        <div class="cl-row">${mkBtns([['cr_sovereign', 'Sovereign'], ['cr_valkyrie', 'Valkyrie'], ['cr_archon', 'Archon'], ['cr_sunburst', 'Halo'], ['cr_frostmaw', 'Frostmaw'], ['cr_malakor', 'Orrery'], ['c_none', 'No Crown']])}</div>
         <div class="cl-row" style="opacity:.85">Capes:</div>
-        <div class="cl-row">${mkBtns([['cp_commander', 'Commander'], ['cp_swallowtail', 'Swallowtail'], ['cp_valkyrie', 'Valkyrie'], ['cp_nomad', 'Nomad'], ['p_none', 'No Cape']])}</div>
+        <div class="cl-row">${mkBtns([['cp_commander', 'Commander'], ['cp_swallowtail', 'Swallowtail'], ['cp_valkyrie', 'Valkyrie'], ['cp_nomad', 'Nomad'], ['cp_mycelord', 'Mycelord'], ['cp_gronk', 'Gronk'], ['p_none', 'No Cape']])}</div>
       `;
       document.body.appendChild(bar);
       bar.addEventListener('click', (e) => {
@@ -415,7 +456,7 @@
       }
     },
 
-    openGacha() { this.gc(); this._gcTab = this._gcTab || 'banner'; this.gcRender(); this.openModal('gacha-modal'); },
+    openGacha() { this.gc(); this._gcTab = this._gcTab || 'banner'; this.openModal('gacha-modal'); this.gcRender(); },
 
     gcRender() {
       const G = this.gc(); const m = document.getElementById('gacha-modal'); if (!G || !m) return;
@@ -445,7 +486,9 @@
               const btn = own
                 ? `<button data-equip="${id}">${on ? 'Equipped ✓' : 'Equip'}</button>`
                 : `<button class="try" data-try="${id}">${isPrev ? 'Previewing (Stop)' : 'Try On'}</button>`;
-              return `<div class="gc-ci ${own ? '' : 'lock'} ${on ? 'on' : ''} ${isPrev ? 'prev' : ''}"><div class="k">${'★'.repeat(c.star)} ${own ? label.split(' ')[0] : 'Rift Cache'}</div>${c.icon} ${esc(c.name)}<br>${btn}</div>`;
+              const tag = c.earned ? '🏆 Boss Trophy' : `${'★'.repeat(c.star)} ${own ? label.split(' ')[0] : 'Rift Cache'}`;
+              const hint = (!own && c.how) ? `<div style="font-size:10px;color:#ffd56b;opacity:.88;margin-top:2px">${esc(c.how)}</div>` : '';
+              return `<div class="gc-ci ${own ? '' : 'lock'} ${on ? 'on' : ''} ${isPrev ? 'prev' : ''}"><div class="k">${tag}</div>${c.icon} ${esc(c.name)}${hint}<br>${btn}</div>`;
             }).join('') + '</div>';
         });
         html += cosKinds.map(([k, label]) => `<div class="gc-sec"><span class="gc-sec-title">${label}</span></div><div class="gc-coll">` +
@@ -674,6 +717,44 @@
     updateMMOWorld(dt) {
       orig.updateMMOWorld.call(this, dt);
       if (!this.isInWorld || !this.player || !this.mmoState) return;
+      if (!this._retroTrophyDone) { this._retroTrophyDone = true; this.syncRetroBossTrophies(); }
+      if (this._qaTrophyParam === undefined) this._qaTrophyParam = new URLSearchParams(location.search).get('qaTrophy') || '';
+      if (this._qaTrophyParam && !this._qaTrophyDone && this.player && this.player.pos) {
+        this._qaTrophyDone = true;
+        const presets = {
+          ignaroth: { wing: 'wg_ignaroth', crown: 'cr_malakor', cape: 'none', trail: 'tr_solar' },
+          hywirl:   { wing: 'wg_hywirl',   crown: 'cr_frostmaw', cape: 'none', trail: 'tr_frost' },
+          mycelord: { cape: 'cp_mycelord', crown: 'cr_malakor', wing: 'none', trail: 'tr_frost' },
+          gronk:    { cape: 'cp_gronk',    crown: 'cr_frostmaw', wing: 'none', trail: 'tr_abyss' },
+          malakor:  { crown: 'cr_malakor', wing: 'none', cape: 'none', trail: 'tr_solar' }
+        };
+        const pr = presets[this._qaTrophyParam];
+        if (pr) {
+          this._cosPreview = { wing: pr.wing || 'none', crown: pr.crown || 'none', cape: pr.cape || 'none' };
+          const G = this.gc();
+          if (G && pr.trail) G.trail = pr.trail;
+          if (!new URLSearchParams(location.search).get('qaMount')) {
+            if (this.mmoState) this.mmoState.opening = { stage: 99, kills: 6, done: true };
+            if (this._op) { this._op.done = true; this._op = null; }
+            ['cr-op-banner', 'cr-op-talk', 'cr-op-hints'].forEach((id) => {
+              const el = document.getElementById(id); if (el) el.style.display = 'none';
+            });
+            this.player.pos.set(0, 0, 12.0);
+            this.player.yaw = 0.42;
+            this.cameraYaw = 0.42 + Math.PI * 0.86;
+            this.cameraPitch = 0.50;
+            this.cameraZoom = 6.8;
+          }
+          if (new URLSearchParams(location.search).get('qaWardrobe') === '1') {
+            this._gcTab = 'coll';
+            setTimeout(() => {
+              this.openGacha();
+              this._cosPreview = { wing: pr.wing || 'none', crown: pr.crown || 'none', cape: pr.cape || 'none' };
+              this.gcRender();
+            }, 600);
+          }
+        }
+      }
       this.gcQuickBtn();
       const t = performance.now() / 1000;
       try {
