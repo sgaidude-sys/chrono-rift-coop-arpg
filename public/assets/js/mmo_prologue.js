@@ -389,11 +389,30 @@
 
   // First run & mobile load diet: download just what the opening scene needs immediately.
   // Remaining heroes, weapons, NPCs, props and later-zone monsters stream smoothly in the background.
+  // Low-end phones only (2 GB memory or less, 2 cores or fewer, Data Saver on, or a 2G/3G link) also get
+  // the lighter start below on the website: town NPCs, the other heroes and props wait until the hero
+  // is in the world, then stream in a few at a time. Same models, same quality, just a little later.
+  // Mid/high-end phones, tablets and desktops load exactly as before.
+  // ?lowend=0 (or localStorage cr_lowend_off = 1) turns it off; ?lowend=1 forces it on a phone (testing).
+  const LOWEND = (function () {
+    try {
+      const q = new URLSearchParams(location.search).get('lowend');
+      if (q === '0') return false;
+      if (localStorage.getItem('cr_lowend_off') === '1') return false;
+      const coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+      if (q === '1') return coarse;
+      if (!coarse) return false;
+      const n = navigator, c = n.connection || {};
+      return (n.deviceMemory > 0 && n.deviceMemory <= 2) || (n.hardwareConcurrency > 0 && n.hardwareConcurrency <= 2)
+        || !!c.saveData || /(^|-)(2g|3g)$/.test(c.effectiveType || '');
+    } catch (e) { return false; }
+  })();
+  window.CR_LOWEND = LOWEND;
   const loadAll0 = GP.loadAllAssets;
   const mmoLoadProp0 = GP.mmoLoadProp;
   if (mmoLoadProp0) {
     GP.mmoLoadProp = function (file, cb) {
-      if (!window.CR_FIRST_RUN || this._mmoPropsReleased || !this.loader) return mmoLoadProp0.apply(this, arguments);
+      if (!(window.CR_FIRST_RUN || LOWEND) || this._mmoPropsReleased || !this.loader) return mmoLoadProp0.apply(this, arguments);
       const L = this.loader, real = L.load.bind(L);
       const q = this._deferredLoads || (this._deferredLoads = []);
       L.load = function () { q.push(Array.prototype.slice.call(arguments)); return undefined; };
@@ -430,7 +449,8 @@
         const hm = /heroes\/hero_(\w+)\.glb/.exec(u);
         const wm = /models\/weapons\/([^/?]+)\.glb/.exec(u);
         if (/models\/monsters\/(monster_|boss_)/.test(u)
-            || (hm && hm[1] !== cls && hm[1] !== 'ranger')
+            || (hm && hm[1] !== cls && (LOWEND || hm[1] !== 'ranger'))
+            || (LOWEND && (/models\/npcs\//.test(u) || /models\/props\//.test(u)))
             || (wm && !keepW.has(wm[1]))) {
           q.push(Array.prototype.slice.call(arguments));
           return undefined;
