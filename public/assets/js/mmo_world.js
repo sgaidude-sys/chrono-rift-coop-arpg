@@ -937,6 +937,42 @@
           if (this.updateTerrainGround) this.updateTerrainGround(true);
         }
       }
+      const qaOutpost = this._visitOutpostParam === undefined
+        ? (this._visitOutpostParam = new URLSearchParams(location.search).get('visitOutpost') || '')
+        : this._visitOutpostParam;
+      if (qaOutpost && !this._qaOutpostDone && this.isInWorld && this.player && this.player.pos && this.worldGen) {
+        const townViews = {
+          town_forge:     { px: -3.2, pz: 11.4, tx: -12.2, tz: 8.8,  pitch: 0.30, zoom: 16.5 },
+          town_sanctuary: { px: 3.4,  pz: 12.2, tx: 12.2,  tz: 9.2,  pitch: 0.30, zoom: 16.5 },
+          town_promenade: { px: 0.0,  pz: 16.2, tx: 0.0,   tz: 26.8, pitch: 0.28, zoom: 14.5 },
+          town_courtyard: { px: 0.0,  pz: 15.2, tx: 0.0,   tz: 4.0,  pitch: 0.30, zoom: 21.0 }
+        };
+        const tv = townViews[qaOutpost];
+        const z = !tv && this.worldGen.zoneById && this.worldGen.zoneById[qaOutpost];
+        if (tv || (z && z.center)) {
+          this._qaOutpostDone = true;
+          if (this.mmoState) this.mmoState.opening = { stage: 99, kills: 6, done: true };
+          if (this._op) { this._op.done = true; this._op = null; }
+          ['cr-op-banner', 'cr-op-talk', 'cr-op-hints'].forEach((id) => {
+            const el = document.getElementById(id); if (el) el.style.display = 'none';
+          });
+          const px = tv ? tv.px : (z.center[0] - 0.5);
+          const pz = tv ? tv.pz : (z.center[1] + 7.4);
+          const tx = tv ? tv.tx : (z.center[0] - 0.5);
+          const tz = tv ? tv.tz : (z.center[1] - 4.0);
+          this.player.pos.set(px, 0, pz);
+          this.player.yaw = Math.atan2(tx - px, tz - pz);
+          if (this.aiAllies) this.aiAllies.forEach((a, i) => a.pos.set(px + (i === 0 ? -2.0 : 2.0), 0, pz + 1.8));
+          if (this.player.vel) this.player.vel.set(0, 0, 0);
+          this.cameraYaw = Math.atan2(px - tx, pz - tz);
+          this.cameraPitch = tv ? tv.pitch : 0.34;
+          this.cameraZoom = tv ? tv.zoom : 15.8;
+          this.frameCount = 14;
+          if (this.ensureNearbyOutposts) this.ensureNearbyOutposts(true);
+          if (this.updatePropStreaming) this.updatePropStreaming(true);
+          if (this.updateTerrainGround) this.updateTerrainGround(true);
+        }
+      }
       if (!this._qaForgeDone && this.isInWorld && new URLSearchParams(location.search).get('qaForge') === '1') {
         this._qaForgeDone = true;
         setTimeout(() => { if (this.openModal) this.openModal('forge-modal'); }, 900);

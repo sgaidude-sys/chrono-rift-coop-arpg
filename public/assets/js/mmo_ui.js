@@ -739,10 +739,265 @@
     },
 
     // =========================================================================
+    // Phase 6: Crisp Diegetic Floating NPC Role Crests & Lively Idle Presence
+    // =========================================================================
+    createNPCNameplateSprite(nameText, badgeText = '!') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 420;
+      canvas.height = 126;
+      const ctx = canvas.getContext('2d');
+      const tex = new THREE.CanvasTexture(canvas);
+      if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+      const sprite = new THREE.Sprite(mat);
+      sprite.position.set(0, 2.46, 0);
+      sprite.scale.set(2.38, 0.714, 1);
+      sprite.renderOrder = 12;
+      sprite.userData = { canvas, ctx, tex, nameText, badgeText, baseY: 2.46 };
+      this.drawNPCNameplateCanvas(sprite, nameText, badgeText);
+      return sprite;
+    },
+
+    drawNPCNameplateCanvas(sprite, nameText, badgeText = '!') {
+      if (!sprite || !sprite.userData || !sprite.userData.ctx) return;
+      const { canvas, ctx, tex } = sprite.userData;
+      const W = canvas.width, H = canvas.height, cx = W * 0.5;
+      sprite.userData.nameText = nameText;
+      sprite.userData.badgeText = badgeText;
+      ctx.clearRect(0, 0, W, H);
+
+      const nm = String(nameText || '');
+      const b = String(badgeText || '!');
+      let kind = 'quest_avail', sub = 'QUEST GIVER', accent = '#ffd56b', glow = 'rgba(255, 213, 107, 0.55)', medFill = '#241a0a';
+      if (b.includes('⚒') || /kaelen|blacksmith/i.test(nm)) {
+        kind = 'blacksmith'; sub = 'RELIC FORGE'; accent = '#ffba52'; glow = 'rgba(255, 142, 44, 0.52)'; medFill = '#2a150b';
+      } else if (b.includes('✨') || /seraphina|cleric/i.test(nm)) {
+        kind = 'cleric'; sub = 'SANCTUARY HEALER'; accent = '#ffe9a6'; glow = 'rgba(110, 232, 255, 0.48)'; medFill = '#122238';
+      } else if (b.includes('🌀') || /lyra|gatekeeper/i.test(nm)) {
+        kind = 'gatekeeper'; sub = 'WORLD WAYPOINT'; accent = '#66f2ff'; glow = 'rgba(94, 231, 255, 0.58)'; medFill = '#111634';
+      } else if (b.includes('📜') || /aldous|scholar|lorekeeper/i.test(nm)) {
+        kind = 'scholar'; sub = 'LORE ARCHIVIST'; accent = '#f2cf7e'; glow = 'rgba(168, 139, 250, 0.46)'; medFill = '#1b1634';
+      } else if (b === '?') {
+        kind = 'quest_ready'; sub = 'TURN IN QUEST'; accent = '#4ade80'; glow = 'rgba(74, 222, 128, 0.62)'; medFill = '#0c291b';
+      } else if (b === '…' || b === '...') {
+        kind = 'quest_prog'; sub = 'QUEST IN PROGRESS'; accent = '#9ef0ff'; glow = 'rgba(158, 240, 255, 0.42)'; medFill = '#101d30';
+      } else if (b === '✦') {
+        kind = 'quest_done'; sub = 'OUTPOST WARDEN'; accent = '#c8d6ea'; glow = 'rgba(180, 200, 230, 0.34)'; medFill = '#121826';
+      }
+
+      // 1) Sleek Obsidian-Gold Nameplate Pill with Subtle Role Subtitle
+      const px = 22, py = 54, pw = W - 44, ph = 64, rad = 12;
+      ctx.save();
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+      ctx.shadowBlur = 12;
+      ctx.shadowOffsetY = 3;
+      const bg = ctx.createLinearGradient(0, py, 0, py + ph);
+      bg.addColorStop(0, 'rgba(15, 20, 34, 0.92)');
+      bg.addColorStop(1, 'rgba(8, 11, 20, 0.94)');
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(px, py, pw, ph, rad);
+      else ctx.rect(px, py, pw, ph);
+      ctx.fill();
+      ctx.restore();
+
+      // Double forged rim
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(px, py, pw, ph, rad);
+      else ctx.rect(px, py, pw, ph);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(px + 3, py + 3, pw - 6, ph - 6, rad - 3);
+      else ctx.rect(px + 3, py + 3, pw - 6, ph - 6);
+      ctx.stroke();
+
+      // Side filigree diamonds on pill flanks
+      [px + 11, px + pw - 11].forEach((dx) => {
+        ctx.fillStyle = accent;
+        ctx.beginPath();
+        ctx.moveTo(dx, py + ph * 0.5 - 4);
+        ctx.lineTo(dx + 4, py + ph * 0.5);
+        ctx.lineTo(dx, py + ph * 0.5 + 4);
+        ctx.lineTo(dx - 4, py + ph * 0.5);
+        ctx.closePath();
+        ctx.fill();
+      });
+
+      // NPC Name (auto-fit so long titles never clip)
+      let nameSize = 21;
+      ctx.font = `700 ${nameSize}px Cinzel, Georgia, serif`;
+      while (nameSize > 15 && ctx.measureText(nm).width > pw - 44) {
+        nameSize -= 1;
+        ctx.font = `700 ${nameSize}px Cinzel, Georgia, serif`;
+      }
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#070a12';
+      ctx.fillText(nm, cx, py + 25);
+      ctx.fillStyle = '#fff1be';
+      ctx.fillText(nm, cx, py + 23.5);
+
+      // Role Subtitle
+      ctx.font = '800 11.5px "Plus Jakarta Sans", Inter, sans-serif';
+      ctx.fillStyle = accent;
+      ctx.fillText(sub, cx, py + 47.5);
+
+      // 2) Hand-Crafted Vector Role Crest Medallion perched atop the pill
+      const cy = 31;
+      ctx.save();
+      ctx.shadowColor = glow;
+      ctx.shadowBlur = 16;
+      const isDiamond = kind.startsWith('quest_');
+      if (isDiamond) {
+        const dr = 23;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - dr);
+        ctx.lineTo(cx + dr, cy);
+        ctx.lineTo(cx, cy + dr);
+        ctx.lineTo(cx - dr, cy);
+        ctx.closePath();
+        ctx.fillStyle = medFill;
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = accent;
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - dr + 4.5);
+        ctx.lineTo(cx + dr - 4.5, cy);
+        ctx.lineTo(cx, cy + dr - 4.5);
+        ctx.lineTo(cx - dr + 4.5, cy);
+        ctx.closePath();
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.arc(cx, cy, 23, 0, Math.PI * 2);
+        ctx.fillStyle = medFill;
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = accent;
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 18.5, 0, Math.PI * 2);
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = 'rgba(255,255,255,0.24)';
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // 3) Crisp Custom Vector Emblem inside Crest
+      ctx.save();
+      ctx.translate(cx, cy);
+      if (kind === 'blacksmith') {
+        // Forged Anvil + Raised Hammer Silhouette
+        ctx.fillStyle = '#ffe599';
+        ctx.beginPath();
+        ctx.moveTo(-13, 1); ctx.lineTo(9, 1); ctx.lineTo(14, 3); ctx.lineTo(8, 6);
+        ctx.lineTo(6, 10); ctx.lineTo(10, 12); ctx.lineTo(-10, 12); ctx.lineTo(-6, 10);
+        ctx.lineTo(-7, 6); ctx.lineTo(-13, 4); ctx.closePath();
+        ctx.fill();
+        // Crossed Forging Hammer above anvil
+        ctx.rotate(-0.42);
+        ctx.fillStyle = '#ffba52';
+        ctx.fillRect(-1.8, -11, 3.6, 12);
+        ctx.fillStyle = '#fff3cc';
+        ctx.fillRect(-7.5, -13.5, 15, 5.5);
+      } else if (kind === 'cleric') {
+        // Radiant 8-Ray Golden Sunburst + Luminous Cyan Core
+        ctx.fillStyle = '#ffe99e';
+        ctx.beginPath();
+        for (let i = 0; i < 16; i++) {
+          const a = (i * Math.PI) / 8 - Math.PI * 0.5;
+          const rr = i % 2 === 0 ? 14 : 6.2;
+          const x = Math.cos(a) * rr, y = Math.sin(a) * rr;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#8ef5ff';
+        ctx.beginPath();
+        ctx.arc(0, 0, 4.6, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (kind === 'gatekeeper') {
+        // Astral Rift Orbital Arcs + 4-Point Portal Star
+        ctx.strokeStyle = '#66f2ff';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.arc(0, 0, 12.5, -0.4, 2.3); ctx.stroke();
+        ctx.strokeStyle = '#b494ff';
+        ctx.beginPath(); ctx.arc(0, 0, 12.5, Math.PI - 0.4, Math.PI + 2.3); ctx.stroke();
+        ctx.fillStyle = '#e8ffff';
+        ctx.beginPath();
+        for (let i = 0; i < 8; i++) {
+          const a = (i * Math.PI) / 4;
+          const rr = i % 2 === 0 ? 9.5 : 3.4;
+          const x = Math.cos(a) * rr, y = Math.sin(a) * rr;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+        ctx.fill();
+      } else if (kind === 'scholar') {
+        // Open Illuminated Tome with Gold Spine
+        ctx.fillStyle = '#f8e6b4';
+        ctx.beginPath();
+        ctx.moveTo(-12, -7); ctx.quadraticCurveTo(-6, -10, -1, -6); ctx.lineTo(-1, 9); ctx.quadraticCurveTo(-6, 6, -12, 8); ctx.closePath();
+        ctx.moveTo(12, -7); ctx.quadraticCurveTo(6, -10, 1, -6); ctx.lineTo(1, 9); ctx.quadraticCurveTo(6, 6, 12, 8); ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#c89b3c';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(0, 10); ctx.stroke();
+        ctx.strokeStyle = '#6a5230';
+        ctx.lineWidth = 1.2;
+        [-3, 1, 5].forEach((ly) => {
+          ctx.beginPath(); ctx.moveTo(-9.5, ly); ctx.lineTo(-3.2, ly); ctx.moveTo(3.2, ly); ctx.lineTo(9.5, ly); ctx.stroke();
+        });
+      } else {
+        // Quest Giver Symbol (!, ?, …, ✦)
+        const sym = kind === 'quest_ready' ? '?' : (kind === 'quest_avail' ? '!' : (kind === 'quest_prog' ? '…' : '✦'));
+        ctx.font = '900 26px Cinzel, Georgia, serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = accent;
+        ctx.fillText(sym, 0, 1.5);
+      }
+      ctx.restore();
+      tex.needsUpdate = true;
+    },
+
+    // =========================================================================
     updateAAAUI(dt) {
       const U = this._aaa, p = this.player;
       if (!U || !p) return;
       U.t += dt;
+      // Subtle diegetic breathing hover + near-camera fade on NPC crests (O(12) lightweight math)
+      if (this.townNPCs && this.townNPCs.length && p.pos) {
+        const px = p.pos.x, pz = p.pos.z;
+        const cam = this.camera && this.camera.position;
+        for (let i = 0; i < this.townNPCs.length; i++) {
+          const npc = this.townNPCs[i];
+          const sp = npc && npc.nameplateSprite;
+          if (!sp || !npc.pos) continue;
+          const dx = npc.pos.x - px, dz = npc.pos.z - pz;
+          const dSq = dx * dx + dz * dz;
+          if (dSq < 1225) {
+            const baseY = (sp.userData && sp.userData.baseY) || 2.46;
+            sp.position.y = baseY + Math.sin(U.t * 2.25 + i * 1.15) * 0.05;
+            if (cam && sp.material) {
+              const cd = Math.hypot(npc.pos.x - cam.x, (npc.pos.y + 2.2) - cam.y, npc.pos.z - cam.z);
+              const op = cd >= 8.6 ? 1.0 : Math.max(0, Math.min(1, (cd - 6.0) / 2.6));
+              sp.material.opacity = op;
+              sp.visible = op > 0.04;
+            }
+          }
+        }
+      }
       // vitals (every frame: the catch-up trail needs smooth motion)
       const hpF = Math.max(0, Math.min(1, p.hp / Math.max(1, p.maxHp)));
       if (U.hpShown - hpF >= 0.10 && !p.dead) this.triggerCombatFlash('hurt');
@@ -824,6 +1079,27 @@
       }
       const slotP = document.getElementById('slot-parry');
       if (slotP) slotP.classList.toggle('blocking', !!this._blocking);
+      // Live quest-status badge sync on Quest Giver crests ('?' ready > '!' available > '…' active > '✦' done)
+      if (this.townNPCs && this.questDefs && this.questStatus) {
+        for (let i = 0; i < this.townNPCs.length; i++) {
+          const npc = this.townNPCs[i];
+          if (!npc || !npc.questZone || !npc.nameplateSprite) continue;
+          let hasReady = false, hasAvail = false, hasActive = false;
+          for (let q = 0; q < this.questDefs.length; q++) {
+            const qd = this.questDefs[q];
+            if (qd.zone !== npc.questZone) continue;
+            const st = this.questStatus(qd);
+            if (st === 'ready') { hasReady = true; break; }
+            if (st === 'available') hasAvail = true;
+            else if (st === 'active') hasActive = true;
+          }
+          const nextB = hasReady ? '?' : (hasAvail ? '!' : (hasActive ? '…' : '✦'));
+          if (npc._liveBadge !== nextB) {
+            npc._liveBadge = nextB;
+            this.drawNPCNameplateCanvas(npc.nameplateSprite, npc.name, nextB);
+          }
+        }
+      }
     },
 
     updateMMOWorld(dt) {

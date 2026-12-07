@@ -508,10 +508,10 @@
       gl_FragColor = vec4(vCol * (fall * 0.92 + core * 1.15) * boost, a);
     }`;
 
-  // GPU-animated chimney smoke, dusk fireflies & fairy spores (1 draw call, zero per-frame JS loops!)
+  // GPU-animated chimney smoke, dusk fireflies, fairy spores, forge anvil sparks & rising embers (1 draw call!)
   const ATMO_V = `
     uniform float uTime; uniform float uNight; uniform float uPSize;
-    attribute vec4 aData; // x=phase, y=speed, z=radius/spread, w=kind (0=smoke, 1=firefly, 2=fairy spore)
+    attribute vec4 aData; // x=phase, y=speed, z=radius/spread, w=kind (0=smoke, 1=firefly, 2=fairy spore, 3=anvil spark, 4=rising ember)
     attribute vec3 aColor;
     varying float vAlpha; varying vec3 vCol; varying float vKind;
     void main() {
@@ -528,7 +528,18 @@
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_PointSize = clamp((14.0 + cyc * 26.0) * uPSize / max(1.0, -mv.z * 0.055), 3.0, 44.0);
         gl_Position = projectionMatrix * mv;
-      } else if (aData.w > 1.5) {
+      } else if (aData.w < 1.5) {
+        // Lazily drifting golden firefly (fades smoothly in at dusk & night)
+        float t = uTime * spd + ph * 6.283;
+        p.x += sin(t * 1.1) * rad;
+        p.z += cos(t * 0.9 + ph * 3.0) * rad;
+        p.y += sin(t * 1.7 + ph * 5.0) * 0.55;
+        float twinkle = 0.45 + 0.55 * sin(uTime * 3.4 + ph * 19.0);
+        vAlpha = smoothstep(0.12, 0.65, uNight) * twinkle * 0.92;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_PointSize = clamp((9.5 + 4.5 * twinkle) * uPSize / max(1.0, -mv.z * 0.055), 2.5, 18.0);
+        gl_Position = projectionMatrix * mv;
+      } else if (aData.w < 2.5) {
         // Bioluminescent fairy ring spores (visible softly in daylight, vivid at dusk/night)
         float cyc = fract(uTime * (spd * 0.32) + ph);
         float ang = uTime * spd + ph * 6.283;
@@ -540,16 +551,28 @@
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_PointSize = clamp((10.5 + 5.5 * twinkle) * uPSize / max(1.0, -mv.z * 0.055), 3.0, 20.0);
         gl_Position = projectionMatrix * mv;
-      } else {
-        // Lazily drifting golden firefly (fades smoothly in at dusk & night)
-        float t = uTime * spd + ph * 6.283;
-        p.x += sin(t * 1.1) * rad;
-        p.z += cos(t * 0.9 + ph * 3.0) * rad;
-        p.y += sin(t * 1.7 + ph * 5.0) * 0.55;
-        float twinkle = 0.45 + 0.55 * sin(uTime * 3.4 + ph * 19.0);
-        vAlpha = smoothstep(0.12, 0.65, uNight) * twinkle * 0.92;
+      } else if (aData.w < 3.5) {
+        // Rhythmic parabolic forging anvil sparks (incandescent day & night)
+        float cyc = fract(uTime * spd + ph);
+        float ang = ph * 43.982297;
+        float burst = smoothstep(0.0, 0.08, cyc) * (1.0 - smoothstep(0.52, 0.98, cyc));
+        p.x += cos(ang) * cyc * rad;
+        p.z += sin(ang) * cyc * rad;
+        p.y += cyc * 1.55 - cyc * cyc * 1.68;
+        vAlpha = burst * (0.76 + 0.24 * uNight);
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
-        gl_PointSize = clamp((9.5 + 4.5 * twinkle) * uPSize / max(1.0, -mv.z * 0.055), 2.5, 18.0);
+        gl_PointSize = clamp((8.8 - cyc * 4.8) * uPSize / max(1.0, -mv.z * 0.055), 2.2, 14.0);
+        gl_Position = projectionMatrix * mv;
+      } else {
+        // Rising warm hearth / campfire / brazier embers
+        float cyc = fract(uTime * spd + ph);
+        p.y += cyc * 2.85;
+        p.x += sin(cyc * 5.2 + ph * 12.566) * rad;
+        p.z += cos(cyc * 4.4 + ph * 9.424) * rad;
+        float twinkle = 0.62 + 0.38 * sin(uTime * 6.8 + ph * 29.0);
+        vAlpha = sin(cyc * 3.14159) * (0.58 + 0.38 * uNight) * twinkle;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_PointSize = clamp((7.8 - cyc * 3.4) * uPSize / max(1.0, -mv.z * 0.055), 2.0, 13.0);
         gl_Position = projectionMatrix * mv;
       }
     }`;
@@ -559,8 +582,8 @@
       vec2 uv = gl_PointCoord * 2.0 - 1.0;
       float d = length(uv);
       if (d > 1.0 || vAlpha < 0.01) discard;
-      float soft = vKind < 0.5 ? pow(1.0 - d, 1.8) : pow(1.0 - d, 2.8);
-      gl_FragColor = vec4(vCol, clamp(soft * vAlpha, 0.0, 0.92));
+      float soft = vKind < 0.5 ? pow(1.0 - d, 1.8) : (vKind > 2.5 ? pow(1.0 - d, 2.2) : pow(1.0 - d, 2.8));
+      gl_FragColor = vec4(vCol, clamp(soft * vAlpha, 0.0, 0.94));
     }`;
 
   function getSharedAtmoUniforms(game) {
@@ -612,7 +635,7 @@
     return mesh;
   }
 
-  function buildAtmoPoints(game, ox, oz, chimneys, fireflyZones, low, fairyZones) {
+  function buildAtmoPoints(game, ox, oz, chimneys, fireflyZones, low, fairyZones, sparkZones) {
     const P = [], D = [], COL = [];
     const rng = makeRng(0xF1EEF1);
     const smokePerChimney = low ? 4 : 8;
@@ -644,6 +667,31 @@
         else if (i % 3 === 0) COL.push(0.68, 0.52, 1.0);
         else COL.push(0.32, 0.95, 1.0);
       }
+    }
+    if (sparkZones && sparkZones.length) {
+      sparkZones.forEach((sz) => {
+        const isAnvil = sz[4] === 'anvil';
+        const cnt = isAnvil ? (low ? 8 : 16) : (low ? 6 : 12);
+        const col = sz[5] || (isAnvil ? [1.0, 0.80, 0.30] : [1.0, 0.56, 0.18]);
+        for (let i = 0; i < cnt; i++) {
+          const jitter = isAnvil ? 0.16 : 0.34;
+          P.push(
+            sz[0] + (rng() - 0.5) * jitter - ox,
+            sz[1] + (rng() - 0.5) * 0.12,
+            sz[2] + (rng() - 0.5) * jitter - oz
+          );
+          if (isAnvil) {
+            // Staggered rhythmic forge strike cadence
+            const grpPhase = (Math.floor(i / 4) * 0.25) + rng() * 0.08;
+            D.push(grpPhase, 0.72 + rng() * 0.28, (sz[3] || 1.15) * (0.55 + rng() * 0.65), 3.0);
+            const hot = i % 3 === 0 ? 1.0 : 0.84;
+            COL.push(col[0], Math.min(1, col[1] * (0.9 + hot * 0.18)), Math.min(1, col[2] * (0.7 + hot * 0.5)));
+          } else {
+            D.push(rng(), 0.26 + rng() * 0.18, (sz[3] || 0.48) * (0.65 + rng() * 0.55), 4.0);
+            COL.push(col[0], col[1], col[2]);
+          }
+        }
+      });
     }
     if (!P.length) return null;
     const U = getSharedAtmoUniforms(game);
@@ -892,17 +940,35 @@
         const [px, pz] = toWorld(side * (w * 0.38), d * 0.5 + 3.25);
         B.box('timber', 0.28, 2.85, 0.28, px, 1.42, pz, yaw, 0, 0, 0.45);
       });
+      // Stone Forge Hearth + Layered Glowing Coal Bed + Heated Ingot + Leather Bellows
       const [fx, fz] = toWorld(-w * 0.24, d * 0.5 + 1.45);
       const [fhx, fhz] = toWorld(-w * 0.24, d * 0.5 + 1.25);
       B.box('stone', 2.05, 1.25, 1.75, fx, 0.625, fz, yaw, 0, 0, 0.38);
       B.box('stoneDark', 1.85, 1.85, 1.45, fhx, 2.15, fhz, yaw, 0, 0, 0.38, null, false);
-      B.box('emberGlow', 1.22, 0.36, 0.98, fx, 1.32, fz, yaw, 0, 0, 0.5, null, false);
-      if (!o.low) {
-        for (let l = 0; l < 3; l++) {
-          const [lx, lz] = toWorld(w * 0.30, d * 0.5 + 1.1 + l * 0.28);
-          B.cyl('timber', 0.14, 0.14, 1.3, 5, lx, 0.16 + (l === 1 ? 0.22 : 0), lz, yaw, Math.PI * 0.5, 0, 0.45);
-        }
-      }
+      B.box('iron', 2.12, 0.12, 1.82, fx, 1.27, fz, yaw, 0, 0, 0.5, null, false);
+      B.box('emberGlow', 1.24, 0.32, 1.02, fx, 1.38, fz, yaw, 0, 0, 0.5, null, false);
+      B.dome('emberGlow', 0.44, 1.15, 0.58, 0.92, 7, fx, 1.46, fz, yaw, 0, 0, [1.18, 0.92, 0.65], false);
+      const [igx, igz] = toWorld(-w * 0.24 + 0.18, d * 0.5 + 1.82);
+      B.box('emberGlow', 0.14, 0.08, 0.64, igx, 1.50, igz, yaw + 0.22, -0.14, 0, 0.5, [1.25, 1.0, 0.72], false);
+      // Oak & dark leather bellows flanking the left side of the firebox
+      const [blx, blz] = toWorld(-w * 0.44, d * 0.5 + 1.45);
+      B.box('timber', 0.44, 0.56, 0.68, blx, 0.28, blz, yaw, 0, 0, 0.45);
+      B.box('timber', 0.56, 0.12, 0.84, blx, 0.82, blz, yaw, 0.18, -0.18, 0.48, [0.95, 0.82, 0.68], false);
+      B.box('stoneDark', 0.46, 0.34, 0.72, blx, 0.66, blz, yaw, 0.06, -0.10, 0.5, [0.68, 0.46, 0.34], false);
+
+      // Master Blacksmith Anvil Station (clear of forge wall, hearth & Kaelen!)
+      const [avx, avz] = toWorld(w * 0.20, d * 0.5 + 2.35);
+      addSculptedAnvil(B, avx, avz, yaw + 0.38, true);
+      if (obstacles) obstacles.push({ x: avx, z: avz, r: 0.68 });
+
+      // Iron-Hooped Water Quenching Barrel
+      const [qbx, qbz] = toWorld(w * 0.42, d * 0.5 + 2.05);
+      addQuenchingBarrel(B, qbx, qbz);
+      if (obstacles) obstacles.push({ x: qbx, z: qbz, r: 0.48 });
+
+      // Master Forged Weapon & Shield Rack under the forge eaves
+      const [wrx, wrz] = toWorld(w * 0.34, d * 0.5 + 0.65);
+      addWeaponRack(B, wrx, wrz, yaw, !!o.low);
     }
 
     if (obstacles) {
@@ -916,7 +982,66 @@
     }
   }
 
-  function addMarketStall(B, obstacles, x, z, yaw, matKey) {
+  function addSculptedAnvil(B, x, z, yaw, glowingBlank = true) {
+    const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+    const toW = (lx, lz) => [x + lx * cosY + lz * sinY, z - lx * sinY + lz * cosY];
+    // Seasoned oak chopping stump with forged iron reinforcement hoop
+    B.cyl('timber', 0.36, 0.43, 0.54, 7, x, 0.27, z, yaw, 0, 0, 0.48, [0.92, 0.84, 0.74]);
+    B.cyl('iron', 0.39, 0.39, 0.06, 7, x, 0.44, z, yaw, 0, 0, 0.5, null, false);
+    // Anvil flared foot, sculpted waist, hardened face, tapered horn & heel
+    B.box('iron', 0.60, 0.12, 0.38, x, 0.60, z, yaw, 0, 0, 0.5, [0.88, 0.90, 0.96]);
+    B.box('iron', 0.38, 0.18, 0.24, x, 0.75, z, yaw, 0, 0, 0.5, [0.78, 0.82, 0.90]);
+    B.box('iron', 0.78, 0.18, 0.34, x, 0.91, z, yaw, 0, 0, 0.5, [1.20, 1.24, 1.32], false);
+    const [hx, hz] = toW(0.56, 0);
+    B.cyl('iron', 0.03, 0.14, 0.42, 6, hx, 0.92, hz, yaw, 0, -Math.PI * 0.5, 0.5, [1.18, 1.22, 1.30], false);
+    const [ex, ez] = toW(-0.46, 0);
+    B.box('iron', 0.20, 0.13, 0.26, ex, 0.935, ez, yaw, 0, 0, 0.5, [1.12, 1.16, 1.24], false);
+    if (glowingBlank) {
+      // Glowing white-hot steel blade blank + resting iron tongs
+      B.box('emberGlow', 0.52, 0.045, 0.095, x, 1.022, z, yaw + 0.22, 0, 0, 0.5, [1.22, 0.96, 0.68], false);
+      const [tx, tz] = toW(-0.22, 0.12);
+      B.box('iron', 0.34, 0.035, 0.05, tx, 1.018, tz, yaw - 0.35, 0, 0, 0.5, [0.76, 0.80, 0.88], false);
+    }
+  }
+
+  function addQuenchingBarrel(B, x, z) {
+    B.cyl('timber', 0.36, 0.32, 0.78, 8, x, 0.39, z, 0, 0, 0, 0.46, [0.94, 0.86, 0.76]);
+    B.cyl('iron', 0.375, 0.365, 0.065, 8, x, 0.22, z, 0, 0, 0, 0.5, null, false);
+    B.cyl('iron', 0.375, 0.375, 0.065, 8, x, 0.60, z, 0, 0, 0, 0.5, null, false);
+    B.cyl('timber', 0.365, 0.365, 0.045, 8, x, 0.775, z, 0, 0, 0, 0.48, [0.78, 0.70, 0.60], false);
+    B.cyl('fairyPool', 0.31, 0.31, 0.04, 8, x, 0.735, z, 0, 0, 0, 0.5, [1.12, 1.32, 1.42], false);
+  }
+
+  function addWeaponRack(B, x, z, yaw, low) {
+    const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+    const toW = (lx, lz) => [x + lx * cosY + lz * sinY, z - lx * sinY + lz * cosY];
+    [-0.68, 0.68].forEach((sx) => {
+      const [px, pz] = toW(sx, 0);
+      B.box('timber', 0.13, 1.54, 0.13, px, 0.77, pz, yaw, 0, 0, 0.48);
+      B.box('timber', 0.16, 0.12, 0.62, px, 0.06, pz, yaw, 0, 0, 0.48);
+    });
+    B.box('timber', 1.52, 0.10, 0.10, x, 0.44, z, yaw, 0, 0, 0.48, null, false);
+    B.box('timber', 1.52, 0.10, 0.10, x, 1.22, z, yaw, 0, 0, 0.48, null, false);
+    // Golden Greatsword
+    const [s1x, s1z] = toW(-0.36, 0.10);
+    B.box('timber', 0.055, 0.28, 0.055, s1x, 0.42, s1z, yaw, -0.14, 0, 0.5, null, false);
+    B.box('gold', 0.40, 0.065, 0.065, s1x, 0.58, s1z, yaw, -0.14, 0, 0.5, null, false);
+    B.box('gold', 0.105, 1.02, 0.036, s1x, 1.12, s1z, yaw, -0.14, 0, 0.5, [1.12, 1.08, 0.96], false);
+    // Forged Iron Battleaxe
+    const [s2x, s2z] = toW(0.02, 0.10);
+    B.cyl('timber', 0.038, 0.038, 1.36, 5, s2x, 0.78, s2z, yaw, -0.14, 0, 0.5, null, false);
+    B.box('iron', 0.40, 0.24, 0.055, s2x, 1.28, s2z, yaw, -0.14, 0, 0.5, [1.22, 1.26, 1.34], false);
+    // Gilded Heater Shield
+    if (!low) {
+      const [s3x, s3z] = toW(0.42, 0.14);
+      B.box('slate', 0.46, 0.62, 0.065, s3x, 0.88, s3z, yaw, -0.16, 0, 0.5, [1.05, 1.10, 1.24], false);
+      B.box('gold', 0.50, 0.065, 0.08, s3x, 1.17, s3z, yaw, -0.16, 0, 0.5, null, false);
+      B.box('gold', 0.15, 0.15, 0.09, s3x, 0.88, s3z, yaw, -0.16, Math.PI * 0.25, 0.5, null, false);
+    }
+  }
+
+  function addMarketStall(B, obstacles, x, z, yaw, matKey, opts) {
+    const o = opts || {};
     const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
     const toWorld = (lx, lz) => [x + lx * cosY + lz * sinY, z - lx * sinY + lz * cosY];
     B.box('timber', 3.4, 0.96, 1.55, x, 0.48, z, yaw, 0, 0, 0.45);
@@ -928,10 +1053,92 @@
     B.box(matKey || 'canvasNavy', 3.85, 0.14, 2.35, x, 2.66, z, yaw, 0.22, 0, 0.32, null, false);
     const [vx, vz] = toWorld(0, 1.12);
     B.box(matKey || 'canvasNavy', 3.85, 0.38, 0.08, vx, 2.26, vz, yaw, 0, 0, 0.32, null, false);
-    const [c1x, c1z] = toWorld(-0.85, 0.05), [c2x, c2z] = toWorld(0.75, -0.05);
-    B.box('timber', 0.72, 0.44, 0.62, c1x, 1.24, c1z, yaw + 0.18, 0, 0, 0.55, [1.1, 0.95, 0.8], false);
-    B.box('foliage', 0.58, 0.26, 0.48, c1x, 1.50, c1z, yaw + 0.18, 0, 0, 0.55, [1.15, 0.82, 0.42], false);
-    B.box('timber', 0.78, 0.48, 0.64, c2x, 1.26, c2z, yaw - 0.12, 0, 0, 0.55, [0.95, 0.85, 0.75], false);
+    // Warm corner hanging stall lantern
+    const [ltx, ltz] = toWorld(1.56, 0.92);
+    B.box('iron', 0.08, 0.24, 0.34, ltx, 2.24, ltz, yaw, 0, 0, 0.5, null, false);
+    B.panel('windowGlow', 0.24, 0.32, 0.24, ltx, 1.98, ltz, yaw, 0, 0);
+    B.cone('iron', 0.22, 0.16, 4, ltx, 2.20, ltz, yaw + Math.PI * 0.25, 0.5);
+    if (o.game && o.game.addFlameGlowSprite && o.glowTex) {
+      o.game.addFlameGlowSprite(ltx, 1.98, ltz, 0.92, o.glowTex, x * 0.17 + z * 0.11);
+    }
+
+    const kind = o.kind || 'provisions';
+    if (kind === 'apothecary') {
+      // Glowing Ruby, Sapphire & Emerald Potion Flasks on oak display tray + Scrolls + Brass Scale
+      const [tx, tz] = toWorld(-0.78, 0.10);
+      B.box('timber', 1.18, 0.07, 0.72, tx, 1.085, tz, yaw + 0.08, 0, 0, 0.5, [0.95, 0.86, 0.76], false);
+      [
+        [-1.12, 0.18, 'emberGlow', [1.18, 0.28, 0.36], 0.24],
+        [-0.86, 0.04, 'crystalGlow', [0.55, 1.05, 1.25], 0.30],
+        [-0.60, 0.20, 'foliage', [0.75, 1.38, 0.72], 0.22],
+        [-0.42, 0.02, 'crystalGlow', [0.95, 0.62, 1.35], 0.27],
+        [-0.98, -0.12, 'emberGlow', [1.22, 0.52, 0.22], 0.20]
+      ].forEach(([lx, lz, mk, ct, vh]) => {
+        const [vx2, vz2] = toWorld(lx, lz);
+        B.cyl(mk, 0.055, 0.095, vh, 6, vx2, 1.12 + vh * 0.5, vz2, yaw, 0, 0, 0.5, ct, false);
+        B.cyl('gold', 0.042, 0.042, 0.055, 5, vx2, 1.12 + vh + 0.025, vz2, yaw, 0, 0, 0.5, null, false);
+      });
+      // Brass Balance Scale & Rolled Parchment Scrolls
+      const [scx, scz] = toWorld(0.32, -0.05);
+      B.cyl('gold', 0.14, 0.18, 0.06, 6, scx, 1.08, scz, 0, 0, 0, 0.5, null, false);
+      B.cyl('gold', 0.03, 0.035, 0.52, 5, scx, 1.34, scz, 0, 0, 0, 0.5, null, false);
+      B.box('gold', 0.54, 0.035, 0.035, scx, 1.56, scz, yaw, 0, 0, 0.5, null, false);
+      [-0.24, 0.24].forEach((side) => {
+        const [px, pz] = toWorld(0.32 + side, -0.05);
+        B.cyl('gold', 0.11, 0.08, 0.045, 6, px, 1.32, pz, 0, 0, 0, 0.5, null, false);
+      });
+      [[0.92, 0.12, 0.16], [1.06, -0.08, -0.22], [1.14, 0.08, 0.08]].forEach(([lx, lz, rr], i) => {
+        const [rx, rz] = toWorld(lx, lz);
+        B.cyl('plaster', 0.065, 0.065, 0.52, 6, rx, 1.12 + (i === 2 ? 0.11 : 0), rz, yaw + rr, 0, Math.PI * 0.5, 0.5, [1.04, 1.0, 0.90], false);
+        B.cyl('canvasCrimson', 0.072, 0.072, 0.06, 6, rx, 1.12 + (i === 2 ? 0.11 : 0), rz, yaw + rr, 0, Math.PI * 0.5, 0.5, null, false);
+      });
+      if (!o.low) {
+        const [bx, bz] = toWorld(-2.02, 0.12);
+        B.cyl('timber', 0.28, 0.25, 0.64, 7, bx, 0.32, bz, 0, 0, 0, 0.48);
+        B.cyl('iron', 0.29, 0.29, 0.05, 7, bx, 0.48, bz, 0, 0, 0, 0.5, null, false);
+      }
+    } else if (kind === 'armory') {
+      // Rolled Fine Silk Bolts + Gilded Reliquary Coffer + Chalice + Propped Heater Shield
+      [
+        [-1.08, 0.02, 'canvasNavy', 1.16],
+        [-0.86, 0.08, 'canvasCrimson', 1.16],
+        [-0.96, 0.04, 'gold', 1.34]
+      ].forEach(([lx, lz, mk, py]) => {
+        const [rx, rz] = toWorld(lx, lz);
+        B.cyl(mk, 0.11, 0.11, 0.74, 7, rx, py, rz, yaw + 0.12, Math.PI * 0.5, 0, 0.5, null, false);
+      });
+      const [cfx, cfz] = toWorld(0.08, -0.02);
+      B.box('timber', 0.66, 0.32, 0.44, cfx, 1.21, cfz, yaw - 0.08, 0, 0, 0.5, [0.78, 0.58, 0.42], false);
+      B.box('gold', 0.69, 0.07, 0.47, cfx, 1.34, cfz, yaw - 0.08, 0, 0, 0.5, null, false);
+      const [chx, chz] = toWorld(0.84, 0.12);
+      B.cyl('gold', 0.12, 0.07, 0.24, 7, chx, 1.24, chz, 0, 0, 0, 0.5, null, false);
+      B.cyl('gold', 0.10, 0.12, 0.06, 7, chx, 1.09, chz, 0, 0, 0, 0.5, null, false);
+      const [shx, shz] = toWorld(1.18, -0.08);
+      B.box('slate', 0.46, 0.58, 0.07, shx, 1.34, shz, yaw - 0.32, -0.22, 0, 0.5, [1.06, 1.12, 1.26], false);
+      B.box('gold', 0.16, 0.16, 0.09, shx, 1.34, shz, yaw - 0.32, -0.22, Math.PI * 0.25, 0.5, null, false);
+    } else {
+      // Provisions Stall: Market Produce Crate, Crusty Bread Loaves, Golden Cheese Wheel & Grain Sacks
+      const [c1x, c1z] = toWorld(-0.92, 0.06), [c2x, c2z] = toWorld(0.82, -0.04);
+      B.box('timber', 0.78, 0.36, 0.64, c1x, 1.23, c1z, yaw + 0.14, 0, 0, 0.55, [1.08, 0.94, 0.80], false);
+      [[-0.18, -0.10], [0.16, -0.08], [0.0, 0.12], [-0.12, 0.14], [0.20, 0.12]].forEach(([dx, dz], idx) => {
+        const [ax, az] = toWorld(-0.92 + dx, 0.06 + dz);
+        B.dome(idx % 2 === 0 ? 'canvasCrimson' : 'foliage', 0.13, 1.0, 0.88, 1.0, 6, ax, 1.40, az, 0, 0, 0, idx % 2 === 0 ? [1.22, 0.48, 0.42] : [1.05, 1.28, 0.65], false);
+      });
+      // Golden Cheese Wheel + Crusty Bread Loaves
+      const [chx, chz] = toWorld(0.02, 0.10);
+      B.cyl('gold', 0.24, 0.24, 0.15, 8, chx, 1.13, chz, yaw, 0, 0, 0.5, [1.14, 1.02, 0.68], false);
+      [[-0.08, -0.22], [0.24, -0.24]].forEach(([dx, dz]) => {
+        const [bx, bz] = toWorld(dx, dz);
+        B.dome('shingleWarm', 0.18, 1.38, 0.68, 0.86, 6, bx, 1.06, bz, yaw + 0.22, 0, 0, [1.24, 1.06, 0.82], false);
+      });
+      B.box('timber', 0.78, 0.42, 0.64, c2x, 1.26, c2z, yaw - 0.12, 0, 0, 0.55, [0.96, 0.86, 0.75], false);
+      B.dome('foliage', 0.30, 1.1, 0.65, 0.95, 6, c2x, 1.44, c2z, yaw, 0, 0, [1.12, 0.86, 0.44], false);
+      if (!o.low) {
+        const [sk1x, sk1z] = toWorld(-1.12, 0.98), [sk2x, sk2z] = toWorld(-0.62, 1.02);
+        B.dome('plaster', 0.32, 0.92, 1.42, 0.86, 7, sk1x, 0.04, sk1z, yaw + 0.2, 0, 0, [0.92, 0.84, 0.70]);
+        B.dome('plaster', 0.26, 0.92, 1.28, 0.86, 7, sk2x, 0.04, sk2z, yaw - 0.2, 0, 0, [0.88, 0.78, 0.64]);
+      }
+    }
     if (obstacles) obstacles.push({ x, z, r: 1.85 });
   }
 
@@ -966,9 +1173,31 @@
         const a = (i / 4) * Math.PI + 0.25;
         B.cyl('timber', 0.11, 0.13, 1.25, 5, x, by + 0.24, z, a, Math.PI * 0.42, 0, 0.45, [0.75, 0.62, 0.52]);
       }
+      // Wrought-iron cooking tripod + suspended cast-iron camp cauldron
+      for (let t = 0; t < 3; t++) {
+        const ta = (t / 3) * Math.PI * 2 + 0.35;
+        const lx = x + Math.cos(ta) * 0.46, lz = z + Math.sin(ta) * 0.46;
+        B.cyl('iron', 0.036, 0.044, 1.82, 5, lx, by + 0.84, lz, Math.atan2(-Math.cos(ta), -Math.sin(ta)), 0.48, 0, 0.5);
+      }
+      B.cyl('iron', 0.03, 0.03, 0.46, 5, x, by + 1.38, z, 0, 0, 0, 0.5, null, false);
+      B.cyl('iron', 0.34, 0.26, 0.36, 8, x, by + 0.90, z, 0, 0, 0, 0.5, [0.82, 0.84, 0.90], false);
+      B.cyl('iron', 0.37, 0.37, 0.05, 8, x, by + 1.07, z, 0, 0, 0, 0.5, null, false);
+      B.cyl('emberGlow', 0.28, 0.28, 0.04, 8, x, by + 1.05, z, 0, 0, 0, 0.5, [0.95, 0.72, 0.32], false);
+      // Stacked camp firewood pile tucked beside bench 0
+      const fx = x + 1.72, fz = z - 0.12;
+      for (let l = 0; l < 3; l++) {
+        const oy = l === 2 ? 0.22 : 0.10;
+        const ox = l === 2 ? 0 : (l === 0 ? -0.12 : 0.12);
+        B.cyl('timber', 0.095, 0.095, 0.78, 5, fx + ox, by + oy, fz, 0.25, Math.PI * 0.5, 0, 0.48, [0.90, 0.78, 0.66]);
+      }
     } else {
-      // Astral / Temporal floating resonance crystal in center of firepit
+      // Astral / Temporal floating resonance crystal framed by 3 gilded/iron resonance prongs
       B.cone('crystalGlow', 0.36, 1.35, 6, x, by + 0.92, z, 0.2, 0.5);
+      const prMat = th.trimMat || 'gold';
+      for (let t = 0; t < 3; t++) {
+        const ta = (t / 3) * Math.PI * 2 + 0.2;
+        B.cyl(prMat, 0.04, 0.075, 1.18, 5, x + Math.cos(ta) * 0.66, by + 0.62, z + Math.sin(ta) * 0.66, Math.atan2(-Math.cos(ta), -Math.sin(ta)), -0.18, 0, 0.5);
+      }
     }
     for (let i = 0; i < 4; i++) {
       const a = (i * Math.PI * 0.5) + Math.PI * 0.25;
@@ -1022,6 +1251,23 @@
     if (game && game.addFlameGlowSprite && glowTex) {
       game.addFlameGlowSprite(lx, 1.92, lz, 1.45, glowTex, x * 0.1);
     }
+    // Lived-in command tent apron micro-props (within existing obstacle footprint)
+    const [crx, crz] = toWorld(-1.38, 2.34);
+    B.box('timber', 0.68, 0.58, 0.62, crx, 0.29, crz, yaw + 0.14, 0, 0, 0.5, [0.95, 0.86, 0.76]);
+    B.box('iron', 0.71, 0.07, 0.65, crx, 0.48, crz, yaw + 0.14, 0, 0, 0.5, null, false);
+    const [brx, brz] = toWorld(-1.95, 1.92);
+    B.cyl('timber', 0.26, 0.23, 0.64, 7, brx, 0.32, brz, 0, 0, 0, 0.48);
+    B.cyl('iron', 0.27, 0.27, 0.05, 7, brx, 0.48, brz, 0, 0, 0, 0.5, null, false);
+    // Compact right-apron field dispatch table with scroll & glowing biome vial
+    const [tbx, tbz] = toWorld(1.56, 1.98);
+    B.box('timber', 0.88, 0.09, 0.56, tbx, 0.74, tbz, yaw - 0.12, 0, 0, 0.5, null, false);
+    [[-0.34, -0.20], [0.34, -0.20], [-0.34, 0.20], [0.34, 0.20]].forEach(([dx, dz]) => {
+      const [lgx, lgz] = toWorld(1.56 + dx, 1.98 + dz);
+      B.box('timber', 0.08, 0.72, 0.08, lgx, 0.36, lgz, yaw - 0.12, 0, 0, 0.5);
+    });
+    B.box('plaster', 0.44, 0.03, 0.32, tbx, 0.80, tbz, yaw - 0.04, 0, 0, 0.5, [1.04, 0.98, 0.88], false);
+    const [vlx, vlz] = toWorld(1.82, 2.04);
+    B.cyl(th.fireMat || 'crystalGlow', 0.05, 0.085, 0.24, 6, vlx, 0.90, vlz, 0, 0, 0, 0.5, null, false);
     if (obstacles) obstacles.push({ x, z, r: 2.55 });
   }
 
@@ -1531,10 +1777,86 @@
         obs.push({ x: hx, z: hz, r: 1.15 });
       });
 
-      // ---- D. Striped Market Stalls, Wooden Noticeboard & Street Lanterns ----
-      addMarketStall(B, obs, -11.2, 15.2, Math.PI * 0.42, 'canvasNavy');
-      addMarketStall(B, obs, -10.4, 24.4, Math.PI * 0.68, 'canvasCrimson');
-      addMarketStall(B, obs, 10.4, 24.4, -Math.PI * 0.68, 'canvasCrimson');
+      // ---- D. Stocked Market Stalls, Cleric Sanctuary, Scholar Desk, Promenade & Lanterns ----
+      addMarketStall(B, obs, -11.2, 15.2, Math.PI * 0.42, 'canvasNavy', { kind: 'apothecary', game: this, glowTex, low });
+      addMarketStall(B, obs, -10.4, 24.4, Math.PI * 0.68, 'canvasCrimson', { kind: 'provisions', game: this, glowTex, low });
+      addMarketStall(B, obs, 10.4, 24.4, -Math.PI * 0.68, 'canvasCrimson', { kind: 'armory', game: this, glowTex, low });
+      addPool(-10.2, 16.4, 3.8, WARM_AMBER);
+      addPool(-9.5, 25.4, 3.8, WARM_AMBER);
+      addPool(9.5, 25.4, 3.8, WARM_AMBER);
+
+      // Cleric Sanctuary Forecourt: Twin Gilded Sun-Braziers + Illuminated Prayer Lectern
+      [[11.4, 5.2], [11.4, 10.0]].forEach(([bx, bz], idx) => {
+        B.cyl('stoneDark', 0.42, 0.50, 0.24, 8, bx, 0.12, bz, 0, 0, 0, 0.4);
+        B.cyl('stone', 0.24, 0.30, 0.78, 8, bx, 0.62, bz, 0, 0, 0, 0.4);
+        B.cyl('gold', 0.46, 0.24, 0.30, 8, bx, 1.14, bz, 0, 0, 0, 0.5, null, false);
+        B.dome('emberGlow', 0.28, 1.0, 0.85, 1.0, 7, bx, 1.24, bz, 0, 0, 0, [1.18, 0.96, 0.68], false);
+        if (this.addFlameGlowSprite) this.addFlameGlowSprite(bx, 1.48, bz, 1.35, glowTex, 0.6 + idx * 1.9);
+        addPool(bx, bz, 3.8, WARM_AMBER);
+        obs.push({ x: bx, z: bz, r: 0.55 });
+      });
+      // Illuminated Prayer Lectern facing west toward High Cleric Seraphina
+      {
+        const lx = 11.6, lz = 7.6, lyaw = -Math.PI * 0.5;
+        B.box('stoneDark', 0.78, 0.16, 0.78, lx, 0.08, lz, lyaw, 0, 0, 0.45);
+        B.cyl('timber', 0.16, 0.22, 0.96, 6, lx, 0.60, lz, lyaw, 0, 0, 0.48);
+        B.box('gold', 0.72, 0.08, 0.52, lx, 1.12, lz, lyaw, 0.32, 0, 0.5, null, false);
+        B.box('plaster', 0.54, 0.04, 0.38, lx - 0.02, 1.18, lz, lyaw, 0.32, 0, 0.5, [1.06, 1.02, 0.92], false);
+        B.box('canvasCrimson', 0.06, 0.05, 0.40, lx - 0.02, 1.19, lz, lyaw, 0.32, 0, 0.5, null, false);
+        B.cyl('windowGlow', 0.045, 0.05, 0.24, 6, lx + 0.08, 1.28, lz - 0.30, 0, 0, 0, 0.5, null, false);
+        obs.push({ x: lx, z: lz, r: 0.55 });
+      }
+
+      // Lorekeeper Aldous's Scholar Desk (Stacked Tomes, Map Scroll & Warm Candle)
+      {
+        const dx = -7.6, dz = 13.6, dyaw = 2.45;
+        const cD = Math.cos(dyaw), sD = Math.sin(dyaw);
+        const toD = (lx, lz) => [dx + lx * cD + lz * sD, dz - lx * sD + lz * cD];
+        B.box('timber', 1.85, 0.12, 0.92, dx, 0.86, dz, dyaw, 0, 0, 0.48, [0.95, 0.84, 0.72], false);
+        [[-0.78, -0.34], [0.78, -0.34], [-0.78, 0.34], [0.78, 0.34]].forEach(([px, pz]) => {
+          const [wx, wz] = toD(px, pz);
+          B.box('timber', 0.12, 0.82, 0.12, wx, 0.41, wz, dyaw, 0, 0, 0.48);
+        });
+        B.box('plaster', 0.62, 0.03, 0.46, dx, 0.935, dz, dyaw + 0.08, 0, 0, 0.5, [1.06, 1.0, 0.88], false);
+        const [t1x, t1z] = toD(-0.56, -0.06);
+        B.box('canvasNavy', 0.34, 0.09, 0.26, t1x, 0.965, t1z, dyaw + 0.12, 0, 0, 0.5, null, false);
+        B.box('canvasCrimson', 0.32, 0.09, 0.24, t1x, 1.055, t1z, dyaw - 0.18, 0, 0, 0.5, null, false);
+        B.box('gold', 0.28, 0.07, 0.22, t1x, 1.135, t1z, dyaw + 0.05, 0, 0, 0.5, null, false);
+        const [cdx, cdz] = toD(0.58, -0.14);
+        B.cyl('gold', 0.11, 0.13, 0.05, 6, cdx, 0.945, cdz, 0, 0, 0, 0.5, null, false);
+        B.cyl('windowGlow', 0.05, 0.055, 0.24, 6, cdx, 1.09, cdz, 0, 0, 0, 0.5, null, false);
+        if (this.addFlameGlowSprite) this.addFlameGlowSprite(cdx, 1.24, cdz, 0.72, glowTex, 2.7);
+        addPool(dx, dz, 3.4, WARM_AMBER);
+        obs.push({ x: dx, z: dz, r: 0.95 });
+      }
+
+      // South Promenade Oak Courtyard Benches & Carved Stone Flower Urns
+      [[-6.2, 25.0, Math.PI * 0.5], [6.2, 25.0, -Math.PI * 0.5]].forEach(([bx, bz, byaw]) => {
+        const cB = Math.cos(byaw), sB = Math.sin(byaw);
+        const toB = (lx, lz) => [bx + lx * cB + lz * sB, bz - lx * sB + lz * cB];
+        B.box('timber', 2.05, 0.12, 0.52, bx, 0.48, bz, byaw, 0, 0, 0.48, [1.02, 0.92, 0.80], false);
+        const [bkx, bkz] = toB(0, -0.22);
+        B.box('timber', 2.05, 0.34, 0.09, bkx, 0.82, bkz, byaw, -0.16, 0, 0.48, [1.02, 0.92, 0.80], false);
+        [-0.86, 0.86].forEach((sx) => {
+          const [lx, lz] = toB(sx, 0);
+          B.box('iron', 0.12, 0.46, 0.50, lx, 0.23, lz, byaw, 0, 0, 0.5);
+          const [ax, az] = toB(sx, -0.22);
+          B.box('iron', 0.10, 0.52, 0.10, ax, 0.72, az, byaw, -0.16, 0, 0.5, null, false);
+        });
+        obs.push({ x: bx, z: bz, r: 0.95 });
+      });
+      [[-4.4, 26.8], [4.4, 26.8]].forEach(([ux, uz]) => {
+        B.cyl('stoneDark', 0.42, 0.48, 0.24, 8, ux, 0.12, uz, 0, 0, 0, 0.42);
+        B.cyl('stone', 0.52, 0.34, 0.56, 8, ux, 0.50, uz, 0, 0, 0, 0.42);
+        B.cyl('stoneDark', 0.56, 0.56, 0.08, 8, ux, 0.80, uz, 0, 0, 0, 0.45, null, false);
+        B.dome('foliage', 0.44, 1.05, 0.75, 1.05, 7, ux, 0.82, uz, 0, 0, 0, [0.92, 1.18, 0.82], false);
+        if (!low) {
+          [[-0.18, 0.14, 'gold'], [0.20, 0.10, 'canvasCrimson'], [0.02, -0.16, 'gold'], [-0.14, -0.14, 'canvasCrimson']].forEach(([fx2, fz2, mk]) => {
+            B.dome(mk, 0.12, 1.0, 0.9, 1.0, 5, ux + fx2, 1.10, uz + fz2, 0, 0, 0, mk === 'gold' ? [1.22, 1.08, 0.65] : [1.28, 0.55, 0.55], false);
+          });
+        }
+        obs.push({ x: ux, z: uz, r: 0.58 });
+      });
 
       const nx = 7.3, nz = 15.4, nyaw = -0.35;
       B.box('timber', 0.18, 2.35, 0.18, nx - 0.92 * Math.cos(nyaw), 1.175, nz + 0.92 * Math.sin(nyaw), nyaw, 0, 0, 0.45);
@@ -1555,7 +1877,7 @@
       const grp = B.buildGroup('ashenvale_bastion_arch');
       const poolMesh = buildLightPoolMesh(this, 0, 10, pools);
       if (poolMesh) grp.add(poolMesh);
-      // Rising chimney smoke & dusk/night golden fireflies (1 single GPU draw call!)
+      // Rising chimney smoke, fireflies, rhythmic forging anvil sparks & hearth embers (1 single GPU draw call!)
       const atmoPts = buildAtmoPoints(this, 0, 10, [
         [-19.1, 8.2, 9.7],  // Blacksmith Forge Lodge chimney
         [-18.8, 7.6, 23.8], // SW Guild Workshop chimney
@@ -1565,7 +1887,12 @@
         [-12.5, 1.2, 16.0, 3.5], // West courtyard fireflies
         [18.0, 1.5, -14.0, 6.0], // Outer north-east pines
         [-18.0, 1.5, 34.0, 6.0]  // Outer south-west pines
-      ], low);
+      ], low, null, [
+        [-10.95, 1.08, 6.36, 1.25, 'anvil', [1.0, 0.84, 0.34]], // Kaelen's Sculpted Anvil sparks
+        [-11.85, 1.58, 9.09, 0.44, 'ember', [1.0, 0.54, 0.16]], // Blacksmith Hearth embers
+        [11.40, 1.44, 5.20, 0.24, 'ember', [1.0, 0.78, 0.32]],  // North Cleric Sun-Brazier
+        [11.40, 1.44, 10.00, 0.24, 'ember', [1.0, 0.78, 0.32]]  // South Cleric Sun-Brazier
+      ]);
       if (atmoPts) grp.add(atmoPts);
       this.scene.add(grp);
       this.worldProps.push(grp);
@@ -2101,20 +2428,70 @@
         placed.push({ x: fireSlot.x, z: fireSlot.z, r: 3.0 });
       }
 
-      // D) Field Forge Hearth / Resonance Relay Console
+      // D) Field Forge Hearth / Resonance Relay Console + Sculpted Anvil, Quenching Barrel & Weapon Rack
       const forgeSlot = pickCampSlot(10.8, 13.8, 2.1, 5.2, tentSlot ? tentSlot.a + 0.55 : -1.2);
+      const outSparks = [];
+      const emberCol = th.useBlueGlow ? [0.32, 0.96, 1.0] : [1.0, 0.56, 0.18];
+      if (fireSlot) outSparks.push([fireSlot.x, 1.08, fireSlot.z, 0.46, 'ember', emberCol]);
       if (forgeSlot) {
         const fyaw = Math.atan2(cx - forgeSlot.x, cz - forgeSlot.z);
         const fCos = Math.cos(fyaw), fSin = Math.sin(fyaw);
+        const toF = (lx, lz) => [forgeSlot.x + lx * fCos + lz * fSin, forgeSlot.z - lx * fSin + lz * fCos];
         B.box(th.wallMat || 'stone', 1.95, 1.10, 1.65, forgeSlot.x, 0.55, forgeSlot.z, fyaw, 0, 0, 0.4, th.wallTint);
         B.box('stoneDark', 1.35, 1.48, 1.05, forgeSlot.x - fSin * 0.32, 1.78, forgeSlot.z - fCos * 0.32, fyaw, 0, 0, 0.4, th.baseTint, false);
         B.box(th.fireMat || 'emberGlow', 1.15, 0.34, 0.88, forgeSlot.x + fSin * 0.16, 1.20, forgeSlot.z + fCos * 0.16, fyaw, 0, 0, 0.5, null, false);
-        B.box('iron', 0.82, 0.48, 0.46, forgeSlot.x + fCos * 1.55, 0.48, forgeSlot.z - fSin * 1.55, fyaw + 0.3, 0, 0, 0.5);
-        B.cyl('timber', 0.36, 0.40, 0.48, 6, forgeSlot.x + fCos * 1.55, 0.24, forgeSlot.z - fSin * 1.55, 0, 0, 0, 0.48);
+        const [avx, avz] = toF(1.52, 0.18);
+        if (th.wallKind === 'aether' || th.wallKind === 'citadel') {
+          // Arcane calibration crystal pedestal instead of wooden stump
+          B.cyl('stoneDark', 0.36, 0.44, 0.72, 6, avx, 0.36, avz, fyaw, 0, 0, 0.4, th.baseTint);
+          B.cyl(th.trimMat || 'gold', 0.40, 0.40, 0.08, 6, avx, 0.74, avz, fyaw, 0, 0, 0.5, null, false);
+          B.cone('crystalGlow', 0.24, 0.72, 6, avx, 1.16, avz, fyaw, 0.5);
+          outSparks.push([avx, 1.24, avz, 0.62, 'ember', [0.36, 0.96, 1.0]]);
+        } else {
+          addSculptedAnvil(B, avx, avz, fyaw + 0.32, true);
+          const [qbx, qbz] = toF(1.42, 1.05);
+          addQuenchingBarrel(B, qbx, qbz);
+          outSparks.push([avx, 1.06, avz, 1.05, 'anvil', [1.0, 0.84, 0.34]]);
+        }
+        const [wrx, wrz] = toF(-1.58, 0.16);
+        addWeaponRack(B, wrx, wrz, fyaw, low);
         if (this.addFlameGlowSprite) this.addFlameGlowSprite(forgeSlot.x + fSin * 0.16, 1.58, forgeSlot.z + fCos * 0.16, 1.65, flameTex, 2.2);
+        outSparks.push([forgeSlot.x + fSin * 0.16, 1.44, forgeSlot.z + fCos * 0.16, 0.36, 'ember', emberCol]);
         addPool(forgeSlot.x, forgeSlot.z, 4.6, poolWarm);
         obs.push({ x: forgeSlot.x, z: forgeSlot.z, r: 1.55 });
         placed.push({ x: forgeSlot.x, z: forgeSlot.z, r: 2.3 });
+      }
+
+      // D2) Biome War-Banner Standard & Lantern framing each Outpost Quest Giver
+      if (hasQG) {
+        const cands = [[-1.65, -1.25], [1.65, -1.25], [-1.75, 0.45], [1.75, 0.45]];
+        let bestB = null, bestRd = -1;
+        for (let ci = 0; ci < cands.length; ci++) {
+          const cx2 = qgX + cands[ci][0], cz2 = qgZ + cands[ci][1];
+          if (Math.hypot(cx2 - cx, cz2 - cz) >= R - 2.4) continue;
+          if (Math.hypot(cx2 - wpX, cz2 - wpZ) < 4.0) continue;
+          let blocked = false;
+          for (let pi = 0; pi < placed.length; pi++) {
+            if (Math.hypot(cx2 - placed[pi].x, cz2 - placed[pi].z) < placed[pi].r + 0.85) { blocked = true; break; }
+          }
+          if (blocked) continue;
+          const rd = wg.roadDist(cx2, cz2);
+          if (rd > bestRd) { bestRd = rd; bestB = [cx2, cz2]; }
+        }
+        if (bestB && bestRd >= 1.4) {
+          const bx = bestB[0], bz = bestB[1];
+          const byaw = Math.atan2(cx - bx, cz - bz);
+          const bCos = Math.cos(byaw), bSin = Math.sin(byaw);
+          B.cyl('stoneDark', 0.36, 0.44, 0.28, 6, bx, 0.14, bz, 0, 0, 0, 0.45, th.baseTint);
+          B.cyl(th.trimMat || 'iron', 0.065, 0.085, 3.65, 6, bx, 1.96, bz, 0, 0, 0, 0.5);
+          B.box(th.trimMat || 'gold', 1.18, 0.10, 0.10, bx + bSin * 0.12, 3.48, bz + bCos * 0.12, byaw, 0, 0, 0.5, null, false);
+          B.panel('banner', 0.94, 1.92, 0.05, bx + bSin * 0.12, 2.46, bz + bCos * 0.12, byaw, 0, 0, th.bannerTint);
+          const lx = bx + bCos * 0.62 + bSin * 0.16, lz = bz - bSin * 0.62 + bCos * 0.16;
+          B.panel(th.lanternMat || 'windowGlow', 0.24, 0.34, 0.24, lx, 3.22, lz, byaw, 0, 0);
+          if (this.addFlameGlowSprite) this.addFlameGlowSprite(lx, 3.22, lz, 1.05, flameTex, z.idx * 0.9);
+          addPool(bx, bz, 3.6, poolWarm);
+          obs.push({ x: bx, z: bz, r: 0.45 });
+        }
       }
 
       // E) Supply Wagon + Crate/Barrel cluster (on non-sci-fi zones, skip extra props on ultra-low if crowded)
@@ -2136,8 +2513,9 @@
       const grp = B.buildGroup('outpost_' + z.id);
       const poolMesh = buildLightPoolMesh(this, cx, cz, pools);
       if (poolMesh) grp.add(poolMesh);
-      if (!low && lodgeSlot && th.lodge && th.lodge.chimney) {
-        const atmoPts = buildAtmoPoints(this, cx, cz, [[lodgeSlot.x, 7.2, lodgeSlot.z]], null, true);
+      const outChimneys = (!low && lodgeSlot && th.lodge && th.lodge.chimney) ? [[lodgeSlot.x, 7.2, lodgeSlot.z]] : null;
+      if (outChimneys || outSparks.length) {
+        const atmoPts = buildAtmoPoints(this, cx, cz, outChimneys, null, low, null, outSparks);
         if (atmoPts) grp.add(atmoPts);
       }
       const px = this.player ? this.player.pos.x : 0;
