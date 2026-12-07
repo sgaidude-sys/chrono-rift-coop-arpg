@@ -446,7 +446,8 @@
         } else if (!o.settled) {
           o.vel.y -= 24 * dt;
           g.position.addScaledVector(o.vel, dt);
-          const floor = o.item ? 0.48 : 0.30;
+          const daisY = this.getDaisFloorY ? this.getDaisFloorY(g.position.x, g.position.z) : 0;
+          const floor = daisY + (o.item ? 0.48 : 0.30);
           if (g.position.y <= floor) {
             g.position.y = floor;
             if (Math.abs(o.vel.y) > 2.2 && o.bounces < 3) {
@@ -457,12 +458,12 @@
                 if (this.vfxSparks) {
                   const spCount = IS_LOW_FX ? 4 : (o.rarIdx >= 4 ? 16 : (o.rarIdx === 3 ? 10 : 6));
                   const thB = this.terrainVisualHeight ? this.terrainVisualHeight(g.position.x, g.position.z) : 0;
-                  this.vfxSparks(new THREE.Vector3(g.position.x, thB + 0.25, g.position.z), spCount,
+                  this.vfxSparks(new THREE.Vector3(g.position.x, thB + daisY + 0.25, g.position.z), spCount,
                     { cols: [o.color.getHex(), o.accent.getHex()], speed: [1.8, 4.6], life: [0.24, 0.48], grav: 6.5, width: 0.036 });
                 }
               }
             } else {
-              o.vel.set(0, 0, 0); o.settled = true; o.restT = 0;
+              o.vel.set(0, 0, 0); o.settled = true; o.restT = 0; o.restFloorY = daisY;
               if (o.shockT < 0) o.shockT = 0;
               if (!o.chimed) { o.chimed = true; this.playDiabloDropChime(o.rid); }
             }
@@ -470,7 +471,7 @@
           if (this.resolveObstacleCollisions && (o.vel.x || o.vel.z)) this.resolveObstacleCollisions(g.position, 0.25);
         } else {
           o.restT += dt;
-          const baseY = o.item ? 0.52 : 0.32;
+          const baseY = (o.restFloorY || 0) + (o.item ? 0.52 : 0.32);
           g.position.y = baseY + Math.sin(o.age * 2.6 + o.spin) * 0.11;
         }
 
@@ -484,8 +485,9 @@
         // Animate soaring sky-beam, plasma spine & rotating engraved ground sigil
         if (o.shockT >= 0 && o.shockT < 1.0) o.shockT = Math.min(1.0, o.shockT + dt * 1.55);
         if (o.pillar) {
+          const beamBaseY = o.settled ? (o.restFloorY || 0) : (this.getDaisFloorY ? this.getDaisFloorY(g.position.x, g.position.z) : 0);
           const pl = o.pillar;
-          pl.position.set(g.position.x, 0, g.position.z);
+          pl.position.set(g.position.x, beamBaseY, g.position.z);
           const u = pl.material.uniforms;
           u.uT.value = o.age;
           let beamA = u.uA.value, beamH = pl.scale.y;
@@ -500,13 +502,13 @@
           pl.scale.set(o.pillarW, beamH, o.pillarW);
           u.uA.value = beamA;
           if (o.coreBeam) {
-            o.coreBeam.position.set(g.position.x, 0, g.position.z);
+            o.coreBeam.position.set(g.position.x, beamBaseY, g.position.z);
             o.coreBeam.scale.set(1, beamH * 0.92, 1);
             o.coreBeam.material.uniforms.uT.value = o.age * 1.3;
             o.coreBeam.material.uniforms.uA.value = beamA * 0.52;
           }
           if (o.runeRing) {
-            o.runeRing.position.set(g.position.x, 0, g.position.z);
+            o.runeRing.position.set(g.position.x, beamBaseY, g.position.z);
             const ru = o.runeRing.material.uniforms;
             ru.uT.value = o.age;
             ru.uA.value = o.pillarFade ? Math.max(0, ru.uA.value - dt * 5) : Math.min(1, beamA * 1.05);
@@ -592,23 +594,54 @@
     // =========================================================================
     // 1b) ORNATE INTERACTIVE LANDMARK TREASURE CHESTS ACROSS ALL 8 ZONES
     // =========================================================================
+    getDaisFloorY(x, z) {
+      const pads = this._soc && this._soc._daisPads;
+      if (!pads) return 0;
+      for (let i = 0; i < pads.length; i++) {
+        const p = pads[i];
+        const dx = x - p.x, dz = z - p.z;
+        if (dx * dx + dz * dz <= p.r2) return p.y;
+      }
+      return 0;
+    },
+
     initLandmarkChests() {
       const S = this._soc;
       if (!S || S._chestsInit || !this.scene) return;
       S._chestsInit = true;
       if (!this.interactables) this.interactables = [];
+      // Exact verified ground & raised-dais coordinates (synced with mmo_architecture.js shrines!)
       const CHEST_SITES = [
-        { id: 'chest_meadows_mill',   zone: 'meadows',     x: -20.5,   z: 69.2,    yaw: 0.72,  lv: 3,  minRar: 'rare',      label: 'Ancient Windmill Chest' },
-        { id: 'chest_meadows_fairy',  zone: 'meadows',     x: 22.8,    z: 68.4,    yaw: -0.95, lv: 5,  minRar: 'rare',      label: 'Fairy Ring Treasure Chest' },
-        { id: 'chest_whisperwood',    zone: 'whisperwood', x: -1427.5, z: 598.8,   yaw: 2.35,  lv: 10, minRar: 'rare',      label: 'Sylvan Shrine Reliquary' },
-        { id: 'chest_catacombs',      zone: 'catacombs',   x: -1589.5, z: -236.5,  yaw: 1.10,  lv: 16, minRar: 'epic',      label: 'Spectral Ossuary Coffer' },
-        { id: 'chest_badlands',       zone: 'badlands',    x: -265.2,  z: -1659.2, yaw: -0.65, lv: 22, minRar: 'epic',      label: 'Sun-Forged Caravan Chest' },
-        { id: 'chest_frostpeak',      zone: 'frostpeak',   x: 840.2,   z: -1358.8, yaw: 0.75,  lv: 29, minRar: 'epic',      label: 'Glacial Runic Chest' },
-        { id: 'chest_breach',         zone: 'breach',      x: 1552.8,  z: 371.5,   yaw: 1.45,  lv: 36, minRar: 'epic',      label: 'Astral Relay Vault' },
-        { id: 'chest_infernal',       zone: 'infernal',    x: 1503.8,  z: 1584.0,  yaw: 2.40,  lv: 43, minRar: 'legendary', label: 'Titan-Forged Obsidian Chest' },
-        { id: 'chest_citadel',        zone: 'citadel',     x: -130.5,  z: 1882.2,  yaw: -0.35, lv: 50, minRar: 'legendary', label: 'Chrono Vault Coffer' }
+        { id: 'chest_meadows_mill',  zone: 'meadows',     x: -19.00,  z: 69.18,    yaw: 0.56,  baseY: 0.00, lv: 3,  minRar: 'rare',      label: 'Ancient Windmill Chest' },
+        { id: 'chest_meadows_fairy', zone: 'meadows',     x: 21.00,   z: 68.50,    yaw: -1.25, baseY: 0.00, lv: 5,  minRar: 'rare',      label: 'Fairy Ring Treasure Chest' },
+        { id: 'chest_whisperwood',   zone: 'whisperwood', lmKey: 'whisperwood_shrine', lx: 2.15, lz: 3.25, daisR: 5.8, dcx: -1431.00, dcz: 601.54,   x: -1430.57, z: 597.67,   yaw: 2.45, baseY: 0.65, lv: 10, minRar: 'rare',      label: 'Sylvan Shrine Reliquary' },
+        { id: 'chest_catacombs',     zone: 'catacombs',   lmKey: 'catacombs_shrine',   lx: 2.35, lz: 3.25, daisR: 6.0, dcx: -1592.48, dcz: -239.35,  x: -1588.51, z: -239.95,  yaw: 1.09, baseY: 0.64, lv: 16, minRar: 'epic',      label: 'Spectral Ossuary Coffer' },
+        { id: 'chest_badlands',      zone: 'badlands',    lmKey: 'badlands_obelisk',   lx: 3.15, lz: 2.35, daisR: 6.3, dcx: -268.63,  dcz: -1661.31, x: -264.70,  z: -1661.44, yaw: 0.67, baseY: 0.67, lv: 22, minRar: 'epic',      label: 'Sun-Forged Caravan Chest' },
+        { id: 'chest_frostpeak',     zone: 'frostpeak',   lmKey: 'frostpeak_cairn',    lx: 2.35, lz: 3.25, daisR: 6.0, dcx: 823.35,   dcz: -1359.53, x: 823.77,   z: -1363.51, yaw: 2.41, baseY: 0.58, lv: 29, minRar: 'epic',      label: 'Glacial Runic Chest' },
+        { id: 'chest_breach',        zone: 'breach',      lmKey: 'breach_relay',       lx: 1.45, lz: 3.65, daisR: 5.9, dcx: 1550.97,  dcz: 368.73,   x: 1554.89,  z: 368.91,   yaw: 1.15, baseY: 0.65, lv: 36, minRar: 'epic',      label: 'Astral Relay Vault' },
+        { id: 'chest_infernal',      zone: 'infernal',    lmKey: 'infernal_blade',     lx: 0.00, lz: 5.15, daisR: 7.0, dcx: 1501.23,  dcz: 1588.52,  x: 1503.85,  z: 1584.08,  yaw: 2.61, baseY: 0.40, lv: 43, minRar: 'legendary', label: 'Titan-Forged Obsidian Chest' },
+        { id: 'chest_citadel',       zone: 'citadel',     lmKey: 'citadel_orrery',     lx: 2.45, lz: 3.25, daisR: 6.2, dcx: -131.69,  dcz: 1886.98,  x: -132.88,  z: 1883.08,  yaw: 2.79, baseY: 0.71, lv: 50, minRar: 'legendary', label: 'Chrono Vault Coffer' }
       ];
-      CHEST_SITES.forEach((def) => this.spawnLandmarkChest(def));
+      S._daisPads = [];
+      CHEST_SITES.forEach((def) => {
+        // Dynamically resolve exact dais coordinates when mmo_architecture.js has registered landmarks
+        if (def.lmKey && this.getZoneLandmarkTarget) {
+          const lm = this.getZoneLandmarkTarget(def.lmKey);
+          if (lm) {
+            const fy = Math.atan2(lm.x - lm.cx, lm.z - lm.cz);
+            const c = Math.cos(fy), s = Math.sin(fy);
+            def.x = lm.cx + def.lx * c + def.lz * s;
+            def.z = lm.cz - def.lx * s + def.lz * c;
+            def.yaw = fy;
+            def.dcx = lm.cx;
+            def.dcz = lm.cz;
+          }
+        }
+        if (def.baseY > 0 && def.daisR) {
+          S._daisPads.push({ x: def.dcx, z: def.dcz, r2: def.daisR * def.daisR, y: def.baseY });
+        }
+        this.spawnLandmarkChest(def);
+      });
     },
 
     spawnLandmarkChest(def) {
@@ -634,8 +667,9 @@
       }
       const M2 = S._chestMats, G2 = S._chestGeos;
       const isCyan = def.zone === 'frostpeak' || def.zone === 'breach' || def.zone === 'catacombs';
+      const by = def.baseY || 0;
       const grp = new THREE.Group();
-      grp.position.set(def.x, 0, def.z);
+      grp.position.set(def.x, by, def.z);
       grp.rotation.y = def.yaw || 0;
 
       const body = new THREE.Mesh(G2.base, M2.wood);
@@ -682,7 +716,7 @@
       auraMat.userData.noTerrain = true;
       auraMat.customProgramCacheKey = () => 'cr-loot-pillar-v2';
       const auraBeam = new THREE.Mesh(S.geos.pillar, auraMat);
-      auraBeam.position.set(def.x, 0, def.z);
+      auraBeam.position.set(def.x, by, def.z);
       auraBeam.scale.set(1.25, 5.2, 1.25);
       auraBeam.frustumCulled = false;
       auraBeam.renderOrder = 7;
@@ -690,13 +724,14 @@
 
       grp.traverse((ch) => { if (ch.isMesh) ch.frustumCulled = false; });
       this.scene.add(grp);
+      if (this.worldObstacles) this.worldObstacles.push({ x: def.x, z: def.z, r: 0.85 });
 
       const rec = {
         def, grp, lidPivot, lockGem, auraBeam, opened: false, openAnim: 0, respawnAt: 0, interactObj: null
       };
       const inter = {
         id: def.id,
-        pos: new THREE.Vector3(def.x, 0, def.z),
+        pos: new THREE.Vector3(def.x, by, def.z),
         radius: 4.5,
         label: '✨ Open ' + (def.label || 'Ancient Chest'),
         action: () => this.openLandmarkChest(rec)
@@ -714,23 +749,26 @@
       rec.respawnAt = (this._soc ? this._soc.t : 0) + 300;
       if (rec.interactObj) rec.interactObj.radius = 0.01;
       const d = rec.def;
-      const origin = new THREE.Vector3(d.x, 0.9, d.z);
+      const by = d.baseY || 0;
+      const origin = new THREE.Vector3(d.x, by + 0.9, d.z);
       const th = this.terrainVisualHeight ? this.terrainVisualHeight(d.x, d.z) : 0;
-      if (this.vfxFlash) this.vfxFlash(new THREE.Vector3(d.x, th + 1.1, d.z), 4.5, 0xffd56b, 0xffffff, 0.35);
-      if (this.vfxSparks) this.vfxSparks(new THREE.Vector3(d.x, th + 1.0, d.z), IS_LOW_FX ? 12 : 28,
+      if (this.vfxFlash) this.vfxFlash(new THREE.Vector3(d.x, th + by + 1.1, d.z), 4.5, 0xffd56b, 0xffffff, 0.35);
+      if (this.vfxSparks) this.vfxSparks(new THREE.Vector3(d.x, th + by + 1.0, d.z), IS_LOW_FX ? 12 : 28,
         { cols: [0xffd56b, 0xff9a2e, 0xffffff], speed: [3.0, 7.5], life: [0.35, 0.75], grav: 9.0, width: 0.045 });
       this.playDiabloDropChime(d.minRar === 'legendary' ? 'legendary' : 'epic');
       if (this.spawnFloatingText) this.spawnFloatingText(origin, '✦ TREASURE CHEST OPENED! ✦', '#ffd56b', 22);
 
-      // Celebratory Diablo Loot Fountain bursting out of the open chest!
+      // Celebratory Diablo Loot Fountain bursting forward from the open chest toward the hero!
       const L = Math.max(d.lv || 1, (this.player && this.player.level) || 1);
       const cls = this.player ? this.player.classId : 'vanguard';
+      const fwdAng = Math.PI * 0.5 - (d.yaw || 0); // maps Three.js rotation.y (+Z) to spawnItemDrop (cos, sin)
       const goldCoins = IS_LOW_FX ? 5 : 7;
       const goldEach = Math.round((12 + L * 5) * (0.85 + Math.random() * 0.35));
       for (let i = 0; i < goldCoins; i++) {
-        const ang = (i / goldCoins) * Math.PI * 2 + Math.random() * 0.35;
+        const spread = ((i / Math.max(1, goldCoins - 1)) - 0.5) * 1.45;
+        const ang = by > 0 ? (fwdAng + spread) : ((i / goldCoins) * Math.PI * 2 + Math.random() * 0.35);
         setTimeout(() => {
-          if (this._soc) this.spawnItemDrop(origin, null, goldEach, null, { angle: ang, out: 2.2 + Math.random() * 2.0, up: 7.5 + Math.random() * 3.0 });
+          if (this._soc) this.spawnItemDrop(origin, null, goldEach, null, { angle: ang, out: (by > 0 ? 3.2 : 2.2) + Math.random() * 1.8, up: 7.5 + Math.random() * 3.0 });
         }, i * 55);
       }
       if (this.generateItem) {
@@ -741,9 +779,9 @@
             : [Math.random() < 0.18 ? 'legendary' : (Math.random() < 0.55 ? 'epic' : 'rare'), 'rare']);
         gearRars.forEach((rar, k) => {
           const it = this.generateItem({ ilvl: L + 1, cls: k === 0 ? cls : null, rarity: rar });
-          const ang = (d.yaw || 0) + (k - (gearRars.length - 1) * 0.5) * 0.85;
+          const ang = fwdAng + (k - (gearRars.length - 1) * 0.5) * 0.72;
           setTimeout(() => {
-            if (this._soc && it) this.spawnItemDrop(origin, it, 0, null, { angle: ang, out: 3.4 + k * 0.7, up: 9.8 + k * 1.1 });
+            if (this._soc && it) this.spawnItemDrop(origin, it, 0, null, { angle: ang, out: (by > 0 ? 4.1 : 3.4) + k * 0.65, up: 9.8 + k * 1.1 });
           }, 90 + k * 140);
         });
       }

@@ -949,6 +949,8 @@
 
   function addCampfireAndBenches(B, game, obstacles, x, z, glowTex, phase, theme) {
     const th = theme || {};
+    const by = th.baseY || 0;
+    const bRad = th.benchRad || 2.55;
     const emberMat = th.fireMat || 'emberGlow';
     const stoneMat = th.stoneMat || 'stoneDark';
     const stoneT = th.stoneTint || null;
@@ -956,31 +958,47 @@
     const benchT = th.benchTint || null;
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
-      B.cyl(stoneMat, 0.24, 0.32, 0.34, 6, x + Math.cos(a) * 0.92, 0.17, z + Math.sin(a) * 0.92, a, 0, 0, 0.45, stoneT);
+      B.cyl(stoneMat, 0.24, 0.32, 0.34, 6, x + Math.cos(a) * 0.92, by + 0.17, z + Math.sin(a) * 0.92, a, 0, 0, 0.45, stoneT);
     }
-    B.cyl(emberMat, 0.68, 0.82, 0.18, 8, x, 0.10, z, 0, 0, 0, 0.5, null, false);
+    B.cyl(emberMat, 0.68, 0.82, 0.18, 8, x, by + 0.10, z, 0, 0, 0, 0.5, null, false);
     if (emberMat === 'emberGlow') {
       for (let i = 0; i < 4; i++) {
         const a = (i / 4) * Math.PI + 0.25;
-        B.cyl('timber', 0.11, 0.13, 1.25, 5, x, 0.24, z, a, Math.PI * 0.42, 0, 0.45, [0.75, 0.62, 0.52]);
+        B.cyl('timber', 0.11, 0.13, 1.25, 5, x, by + 0.24, z, a, Math.PI * 0.42, 0, 0.45, [0.75, 0.62, 0.52]);
       }
     } else {
       // Astral / Temporal floating resonance crystal in center of firepit
-      B.cone('crystalGlow', 0.36, 1.35, 6, x, 0.92, z, 0.2, 0.5);
+      B.cone('crystalGlow', 0.36, 1.35, 6, x, by + 0.92, z, 0.2, 0.5);
     }
     for (let i = 0; i < 4; i++) {
       const a = (i * Math.PI * 0.5) + Math.PI * 0.25;
-      const bx = x + Math.cos(a) * 2.55, bz = z + Math.sin(a) * 2.55;
+      const bx = x + Math.cos(a) * bRad, bz = z + Math.sin(a) * bRad;
       const byaw = Math.atan2(-Math.cos(a), -Math.sin(a));
-      B.box(benchMat, 1.95, 0.18, 0.48, bx, 0.48, bz, byaw, 0, 0, 0.48, benchT, false);
-      const sx = -Math.sin(a) * 0.72, sz = Math.cos(a) * 0.72;
-      B.box(benchMat, 0.24, 0.42, 0.36, bx + sx, 0.21, bz + sz, byaw, 0, 0, 0.48, benchT);
-      B.box(benchMat, 0.24, 0.42, 0.36, bx - sx, 0.21, bz - sz, byaw, 0, 0, 0.48, benchT);
+      B.box(benchMat, 1.85, 0.18, 0.48, bx, by + 0.48, bz, byaw, 0, 0, 0.48, benchT, false);
+      const sx = -Math.sin(a) * 0.68, sz = Math.cos(a) * 0.68;
+      B.box(benchMat, 0.24, 0.42, 0.36, bx + sx, by + 0.21, bz + sz, byaw, 0, 0, 0.48, benchT);
+      B.box(benchMat, 0.24, 0.42, 0.36, bx - sx, by + 0.21, bz - sz, byaw, 0, 0, 0.48, benchT);
     }
     if (game && game.addFlameGlowSprite && glowTex) {
-      game.addFlameGlowSprite(x, 0.98, z, 2.35, glowTex, phase || 0.7);
+      game.addFlameGlowSprite(x, by + 0.98, z, 2.35, glowTex, phase || 0.7);
     }
     if (obstacles) obstacles.push({ x, z, r: 1.25 });
+  }
+
+  function addDaisSteps(B, toW, faceYaw, matKey, tint, innerEdgeZ, outerRimZ, daisTopY, width) {
+    // Two crisp, solid, zero-overlap stone risers grounded to y = -0.35 (never float, never Z-fight!)
+    const w = width || 3.6;
+    const z0a = innerEdgeZ - 0.14;
+    const z0b = Math.max(innerEdgeZ + 0.94, outerRimZ + 0.08);
+    const z1b = z0b + 0.96;
+    const top0 = Math.max(0.46, daisTopY * 0.68);
+    const top1 = daisTopY * 0.34;
+    const h0 = top0 + 0.35;
+    const h1 = top1 + 0.35;
+    const [s0x, s0z] = toW(0, (z0a + z0b) * 0.5);
+    const [s1x, s1z] = toW(0, (z0b + z1b) * 0.5);
+    B.box(matKey, w, h0, z0b - z0a, s0x, top0 - h0 * 0.5, s0z, faceYaw, 0, 0, 0.36, tint);
+    B.box(matKey, w + 0.24, h1, z1b - z0b, s1x, top1 - h1 * 0.5, s1z, faceYaw, 0, 0, 0.36, tint);
   }
 
   function addOutpostPavilion(B, obstacles, x, z, yaw, game, glowTex, theme) {
@@ -3125,10 +3143,7 @@
         B.cyl('stoneDark', 6.85, 7.35, 1.05, 8, cx, -0.18, cz, faceYaw + Math.PI * 0.125, 0, 0, 0.38, mossy);
         B.cyl('stone', 5.65, 6.05, 0.42, 8, cx, 0.44, cz, faceYaw + Math.PI * 0.125, 0, 0, 0.34, warmSt, false);
         // Entrance stone steps facing the highway
-        for (let st = 0; st < 2; st++) {
-          const [sx, sz] = toW(0, 5.95 + st * 0.95);
-          B.box('stone', 3.4, 0.32, 1.05, sx, 0.36 - st * 0.14, sz, faceYaw, 0, 0, 0.36, mossy);
-        }
+        addDaisSteps(B, toW, faceYaw, 'stone', mossy, 5.22, 6.45, 0.65, 3.4);
         // Central glowing emerald forest spring basin + floating Sylvan Crystal Cluster
         B.cyl('stoneDark', 2.45, 2.75, 0.68, 10, cx, 0.72, cz, 0, 0, 0, 0.38, mossy);
         B.cyl('fairyPool', 2.02, 2.02, 0.16, 10, cx, 0.96, cz, 0, 0, 0, 0.5, [0.65, 1.0, 0.88], false);
@@ -3250,7 +3265,7 @@
           const txOff = ((t / (teeth - 1)) * 2 - 1) * (halfSpan - 2.1);
           const [txW, tzW] = toW(txOff, 0);
           B.box('iron', 0.14, 1.15, 0.14, txW, 6.35, tzW, yaw, 0, 0, 0.5, null, false);
-          B.cone('iron', 0.12, 0.44, 4, txW, 5.58, tzW, yaw, 0.5, null);
+          B.cyl('iron', 0.10, 0.01, 0.46, 4, txW, 5.56, tzW, yaw + Math.PI * 0.25, 0, 0, 0.5, null, false);
         }
         B.box('iron', (halfSpan - 1.8) * 2, 0.16, 0.18, cx, 6.55, cz, yaw, 0, 0, 0.5, null, false);
         const hyC = wg ? wg.terrainHeight(cx, cz) : 0;
@@ -3270,10 +3285,7 @@
         // Stepped octagonal dark-slate ossuary dais + road-facing steps
         B.cyl('stoneDark', 7.15, 7.65, 0.85, 8, cx, -0.05, cz, faceYaw + Math.PI * 0.125, 0, 0, 0.40, darkSt);
         B.cyl('slate', 5.85, 6.25, 0.36, 8, cx, 0.46, cz, faceYaw + Math.PI * 0.125, 0, 0, 0.42, crypt, false);
-        for (let st = 0; st < 2; st++) {
-          const [sx, sz] = toW(0, 6.25 + st * 0.95);
-          B.box('slate', 3.6, 0.30, 1.05, sx, 0.34 - st * 0.14, sz, faceYaw, 0, 0, 0.42, crypt);
-        }
+        addDaisSteps(B, toW, faceYaw, 'slate', crypt, 5.40, 6.72, 0.64, 3.6);
 
         // Central gothic reliquary altar + roaring spectral-teal soul crystal brazier
         B.box('stoneDark', 2.85, 0.52, 2.85, cx, 0.82, cz, faceYaw, 0, 0, 0.42, darkSt);
@@ -3412,10 +3424,7 @@
         // Stepped carved-sandstone caravan terrace (deep base skirt prevents corner floating on dune slope)
         B.cyl('stone', 7.35, 7.95, 1.25, 8, cx, -0.22, cz, faceYaw + Math.PI * 0.125, 0, 0, 0.38, darkSand);
         B.cyl('stone', 6.15, 6.55, 0.38, 8, cx, 0.48, cz, faceYaw + Math.PI * 0.125, 0, 0, 0.34, sand, false);
-        for (let st = 0; st < 2; st++) {
-          const [sx, sz] = toW(0, 6.45 + st * 0.98);
-          B.box('stone', 3.8, 0.34, 1.05, sx, 0.38 - st * 0.14, sz, faceYaw, 0, 0, 0.36, ochre);
-        }
+        addDaisSteps(B, toW, faceYaw, 'stone', ochre, 5.68, 6.96, 0.67, 3.8);
 
         // Towering Carved Solar Obelisk (h = 10.8m) at rear-left focal point — visible far down highway!
         const [ox, oz] = toW(-2.35, -2.55);
@@ -3452,12 +3461,13 @@
         B.cyl('timber', 0.38, 0.42, 0.88, 7, brX, 1.08, brZ, 0, 0, 0, 0.45, [0.85, 0.68, 0.48]);
         obs.push({ x: ax, z: az, r: 1.85 });
 
-        // Crackling desert caravan campfire + stone benches in terrace foreground
-        const [cfX, cfZ] = toW(0.55, 2.35);
+        // Crackling desert caravan campfire + timber benches seated cleanly ON TOP of the 0.67m sandstone terrace
+        const [cfX, cfZ] = toW(-1.55, 2.25);
         addCampfireAndBenches(B, this, obs, cfX, cfZ, glowTex, 1.1, {
+          baseY: 0.67, benchRad: 2.05,
           stoneMat: 'stone', stoneTint: ochre, benchMat: 'timber', benchTint: [0.92, 0.76, 0.55]
         });
-        addPool(cfX, cfZ, 6.2, SOLAR_FIRE, 0.14);
+        addPool(cfX, cfZ, 6.2, SOLAR_FIRE, 0.74);
         const hyD = wg ? wg.terrainHeight(cx, cz) : 0;
         fairyZones.push([cx, hyD + 1.0, cz, 5.8, [1.0, 0.64, 0.24]]);
       }
@@ -3526,10 +3536,7 @@
         // Octagonal snow-trimmed granite dais + road-facing steps
         B.cyl('stone', 6.85, 7.35, 0.85, 8, cx, -0.05, cz, faceYaw + Math.PI * 0.125, 0, 0, 0.38, darkIce);
         B.cyl('snow', 5.85, 6.15, 0.28, 8, cx, 0.44, cz, faceYaw + Math.PI * 0.125, 0, 0, 0.44, null, false);
-        for (let st = 0; st < 2; st++) {
-          const [sx, sz] = toW(0, 6.05 + st * 0.95);
-          B.box('stone', 3.4, 0.30, 1.02, sx, 0.34 - st * 0.14, sz, faceYaw, 0, 0, 0.36, frostSt);
-        }
+        addDaisSteps(B, toW, faceYaw, 'stone', frostSt, 5.40, 6.48, 0.58, 3.4);
 
         // Centerpiece Towering Runic Glacial Cairn (h = 8.4m) pierced by glowing ice crystal blades
         B.cyl('stone', 2.25, 2.65, 1.15, 7, cx, 1.02, cz, faceYaw, 0, 0, 0.38, darkIce);
@@ -3631,11 +3638,12 @@
         const toW = (lx, lz) => [cx + lx * cosY + lz * sinY, cz - lx * sinY + lz * cosY];
         const hull = [0.62, 0.70, 0.88];
 
-        // Stepped octagonal obsidian-iron relay pad + glowing cyan conduit cross
+        // Stepped octagonal obsidian-iron relay pad + glowing cyan conduit cross + front steps
         B.cyl('iron', 6.85, 7.45, 0.95, 8, cx, -0.08, cz, faceYaw + Math.PI * 0.125, 0, 0, 0.48);
         B.cyl('slate', 5.75, 6.05, 0.34, 8, cx, 0.48, cz, faceYaw + Math.PI * 0.125, 0, 0, 0.42, hull, false);
+        addDaisSteps(B, toW, faceYaw, 'iron', null, 5.31, 6.52, 0.65, 3.4);
         B.box('crystalGlow', 10.6, 0.08, 0.34, cx, 0.67, cz, faceYaw, 0, 0, 0.5, null, false);
-        B.box('crystalGlow', 0.34, 0.08, 10.6, cx, 0.67, cz, faceYaw, 0, 0, 0.5, null, false);
+        B.box('crystalGlow', 0.34, 0.08, 10.6, cx, 0.674, cz, faceYaw, 0, 0, 0.5, null, false);
         // Central metallic emitter pedestal
         B.cyl('iron', 1.45, 1.95, 1.25, 8, cx, 1.18, cz, faceYaw, 0, 0, 0.48);
         B.cyl('gold', 1.56, 1.56, 0.16, 8, cx, 1.84, cz, faceYaw, 0, 0, 0.5, null, false);
@@ -3745,10 +3753,11 @@
         // Shattered volcanic impact crater + glowing molten fissure core
         B.cyl('stoneDark', 6.85, 7.65, 0.95, 9, cx, -0.08, cz, faceYaw, 0, 0, 0.44, charT);
         B.cyl('emberGlow', 3.45, 3.85, 0.24, 9, cx, 0.42, cz, faceYaw, 0, 0, 0.5, null, false);
-        // Radiating cracked magma fissure ribs + upturned basalt crater crags around the rim
+        // Radiating cracked magma fissure ribs + upturned basalt crater crags around the rim (leaving front approach open!)
         const cragCount = low ? 5 : 8;
         for (let i = 0; i < cragCount; i++) {
           const a = (i / cragCount) * Math.PI * 2 + 0.25;
+          if (Math.cos(a) > 0.72) continue;
           const [rx, rz] = toW(Math.sin(a) * 5.65, Math.cos(a) * 5.65);
           const rYaw = Math.atan2(cx - rx, cz - rz);
           const ch = 1.65 + (i % 3) * 0.65;
@@ -3888,14 +3897,11 @@
         const ivory = [1.08, 1.04, 0.94];
         const marbleTrim = [0.96, 0.92, 0.82];
 
-        // Two-tier circular ivory-and-gold marble terrace (deep skirt for gentle slope safety!)
-        B.cyl('stone', 7.25, 7.85, 1.25, 10, cx, -0.20, cz, faceYaw, 0, 0, 0.34, marbleTrim);
-        B.cyl('stone', 6.15, 6.45, 0.38, 10, cx, 0.48, cz, faceYaw, 0, 0, 0.30, ivory, false);
-        B.cyl('gold', 6.22, 6.22, 0.10, 10, cx, 0.68, cz, faceYaw, 0, 0, 0.5, null, false);
-        for (let st = 0; st < 2; st++) {
-          const [sx, sz] = toW(0, 6.35 + st * 0.96);
-          B.box('stone', 3.6, 0.32, 1.02, sx, 0.38 - st * 0.14, sz, faceYaw, 0, 0, 0.34, ivory);
-        }
+        // Two-tier circular ivory-and-gold marble terrace (flat decagon face aligned flush with front stairs!)
+        B.cyl('stone', 7.25, 7.85, 1.25, 10, cx, -0.20, cz, faceYaw + Math.PI * 0.1, 0, 0, 0.34, marbleTrim);
+        B.cyl('gold', 6.26, 6.26, 0.12, 10, cx, 0.61, cz, faceYaw + Math.PI * 0.1, 0, 0, 0.5, null, false);
+        B.cyl('stone', 6.08, 6.42, 0.44, 10, cx, 0.49, cz, faceYaw + Math.PI * 0.1, 0, 0, 0.30, ivory, false);
+        addDaisSteps(B, toW, faceYaw, 'stone', ivory, 5.78, 7.10, 0.71, 3.6);
 
         // Central ivory-and-gold astronomical plinth + Multi-Ring Rotating Celestial Orrery!
         B.cyl('stone', 1.75, 2.25, 1.35, 8, cx, 1.25, cz, faceYaw, 0, 0, 0.32, ivory);

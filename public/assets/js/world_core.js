@@ -329,9 +329,12 @@
         if ((isTree || t === 'flower' || t === 'mushroom') && (this.terrainSlope(x, z) > 0.5 || this.terrainHeight(x, z) < W.waterLevel + 0.4)) continue;
         // nothing but rocks stands in the lakes (cacti, crystals, ruins, bones, pylons...)
         if (!ROCKY[t] && this.terrainHeight(x, z) < W.waterLevel + 0.35) continue;
-        ch.props.push({ t, x, z, r: rng() * 6.28, s, c: rng(), zone: zr.i });
-        const or = PROP_COLLIDE[t];
-        if (or) ch.obstacles.push({ x, z, r: or * s });
+        const pr = rng() * 6.28, pc = rng();
+        if (!inLandmarkClear(x, z)) {
+          ch.props.push({ t, x, z, r: pr, s, c: pc, zone: zr.i });
+          const or = PROP_COLLIDE[t];
+          if (or) ch.obstacles.push({ x, z, r: or * s });
+        }
         if (isTree && t !== 'snowpine' && t !== 'deadtree') {
           // undergrowth bushes: separate seeded stream so every other prop keeps its place
           const brng = mulberry32(((Math.round(x * 16) * 73856093) ^ (Math.round(z * 16) * 19349663)) >>> 0);
@@ -340,7 +343,7 @@
             for (let k = 0; k < nb; k++) {
               const ang = brng() * 6.283, rad = 2.2 + brng() * 2.4 * s;
               const bx = x + Math.cos(ang) * rad, bz = z + Math.sin(ang) * rad;
-              if (this.roadDist(bx, bz) < 7 || this.terrainHeight(bx, bz) < W.waterLevel + 0.3) continue;
+              if (this.roadDist(bx, bz) < 7 || this.terrainHeight(bx, bz) < W.waterLevel + 0.3 || inLandmarkClear(bx, bz)) continue;
               ch.props.push({ t: 'bush', x: bx, z: bz, r: brng() * 6.28, s: 0.7 + brng() * 0.6, c: brng(), zone: zr.i });
             }
           }
@@ -354,8 +357,9 @@
             for (let k = 0; k < n; k++) {
               const ang = rng() * 6.283, rad = 1.6 + rng() * 2.6 * s;
               const fx = x + Math.cos(ang) * rad, fz = z + Math.sin(ang) * rad;
-              if (this.roadDist(fx, fz) < 7 || this.terrainHeight(fx, fz) < W.waterLevel + 0.3) continue;
-              ch.props.push({ t: 'flower', x: fx, z: fz, r: rng() * 6.28, s: 0.7 + rng() * 0.5, c: (fc + rng() * 0.25) % 1, zone: zr.i });
+              const fr = rng() * 6.28, fs = 0.7 + rng() * 0.5, fcol = (fc + rng() * 0.25) % 1;
+              if (this.roadDist(fx, fz) < 7 || this.terrainHeight(fx, fz) < W.waterLevel + 0.3 || inLandmarkClear(fx, fz)) continue;
+              ch.props.push({ t: 'flower', x: fx, z: fz, r: fr, s: fs, c: fcol, zone: zr.i });
             }
           }
           if (rng() < 0.38) {
@@ -363,9 +367,9 @@
             for (let k = 0; k < n; k++) {
               const ang = rng() * 6.283, rad = 1.8 + rng() * 2.2;
               const rx = x + Math.cos(ang) * rad, rz = z + Math.sin(ang) * rad;
-              if (this.roadDist(rx, rz) < 8) continue;
-              const rs = 0.45 + rng() * 0.45;
-              ch.props.push({ t: 'rock', x: rx, z: rz, r: rng() * 6.28, s: rs, c: rng(), zone: zr.i });
+              const rs = 0.45 + rng() * 0.45, rr = rng() * 6.28, rc = rng();
+              if (this.roadDist(rx, rz) < 8 || inLandmarkClear(rx, rz)) continue;
+              ch.props.push({ t: 'rock', x: rx, z: rz, r: rr, s: rs, c: rc, zone: zr.i });
               ch.obstacles.push({ x: rx, z: rz, r: PROP_COLLIDE.rock * rs });
             }
           }
@@ -386,6 +390,46 @@
       this.chunkCache.set(key, ch);
       return ch;
     }
+  }
+
+  // Handcrafted landmark prop-clear footprints [cx, cz, clearR] so procedural rocks/crystals/pillars never clip inside setpieces
+  const LANDMARK_CLEARS = [
+    [-24.0, 66.0, 8.8],       // Meadows Old Windmill
+    [26.0, 71.0, 8.2],        // Meadows Fairy Ring
+    [16.5, 126.0, 10.0],      // Meadows Wayside Stone Arch
+    [-1203.8, 740.5, 11.5],   // Whisperwood Gate
+    [-1431.0, 601.5, 11.0],   // Whisperwood Sylvan Shrine
+    [-1489.3, -393.5, 11.5],  // Catacombs Crypt Gate
+    [-1592.5, -239.4, 11.0],  // Catacombs Ossuary Shrine
+    [-406.7, -1474.5, 22.0],  // Badlands Sandstone Aqueduct (full 3-bay span)
+    [-268.6, -1661.3, 11.0],  // Badlands Solar Obelisk Waystation
+    [914.1, -1289.3, 11.8],   // Frostpeak Ice-Bridge Arch
+    [823.3, -1359.5, 11.0],   // Frostpeak Runic Cairn
+    [1606.5, 133.7, 11.8],    // Astral Breach Rift Gate
+    [1551.0, 368.7, 11.0],    // Astral Breach Crystal Relay
+    [1203.2, 1330.2, 11.8],   // Infernal Obsidian Horn-Gate
+    [1501.2, 1588.5, 11.0],   // Infernal Titan Blade Crater
+    [18.3, 1928.0, 11.8],     // Chrono Citadel Clock-Arch
+    [-131.7, 1887.0, 11.0]    // Chrono Citadel Astrolabe Orrery
+  ];
+  // Level ceremonial ground pads [cx, cz, flatIn, flatOut] for off-road shrine daises & wide aqueduct piers
+  const LANDMARK_FLATS = [
+    [-1431.0, 601.5, 11.0, 23.0],
+    [-1592.5, -239.4, 11.0, 23.0],
+    [-406.7, -1474.5, 20.0, 34.0],
+    [-268.6, -1661.3, 11.0, 23.0],
+    [823.3, -1359.5, 11.0, 23.0],
+    [1551.0, 368.7, 11.0, 23.0],
+    [1501.2, 1588.5, 11.0, 23.0],
+    [-131.7, 1887.0, 11.0, 23.0]
+  ];
+  function inLandmarkClear(x, z) {
+    for (let i = 0; i < LANDMARK_CLEARS.length; i++) {
+      const c = LANDMARK_CLEARS[i];
+      const dx = x - c[0], dz = z - c[1];
+      if (dx * dx + dz * dz <= c[2] * c[2]) return true;
+    }
+    return false;
   }
 
   const PROP_SCALE = {
@@ -471,6 +515,12 @@
     const zone = this.zones[zr.i];
     flat = Math.max(flat, near(zone.outpost, 55, 110), near(zone.center, 45, 95), near(zone.bossPos, 42, 90), near(zone.worldBossPos, 50, 100), near(zone.waypoint, 20, 40));
     for (let k = 0; k < zone.sites.length; k++) flat = Math.max(flat, near(zone.sites[k], 16, 38));
+    for (let k = 0; k < LANDMARK_FLATS.length; k++) {
+      const lf = LANDMARK_FLATS[k];
+      if (Math.abs(x - lf[0]) < lf[3] && Math.abs(z - lf[1]) < lf[3]) {
+        flat = Math.max(flat, 1 - smooth(lf[2], lf[3], Math.hypot(x - lf[0], z - lf[1])));
+      }
+    }
     // mountain ranges on impassable zone borders and the world rim (never across a road pass)
     const edge = W.half - Math.max(Math.abs(x), Math.abs(z));
     let mtn = d0 > 300 ? 1 - smooth(W.borderBand * 0.15, W.borderBand * 1.9, zr.f) : 0;
