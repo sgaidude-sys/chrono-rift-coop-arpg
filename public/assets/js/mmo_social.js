@@ -22,9 +22,15 @@
   const TU = window.TERRAIN_UNIFORMS || {};
   const RAR = {};
   (M.RARITIES || []).forEach((r, i) => { RAR[r.id] = Object.assign({ idx: i }, r); });
-  const PILLAR_H = { common: 1.2, uncommon: 2.2, rare: 3.4, epic: 4.6, legendary: 6.2, mythic: 7.5, chrono: 9 };
+  const PILLAR_H = { common: 2.6, uncommon: 5.0, rare: 9.2, epic: 14.5, legendary: 23.0, mythic: 28.0, chrono: 32.0 };
+  const PILLAR_ACCENT = {
+    common: 0xffffff, uncommon: 0x9cffc8, rare: 0x9ce2ff, epic: 0xf0b8ff,
+    legendary: 0xfff0a0, mythic: 0xffc848, chrono: 0xffdc70
+  };
   const CHIME = { gold: 1.5, common: 1.35, uncommon: 1.25, rare: 1.12, epic: 1.0, legendary: 0.9, mythic: 0.82, chrono: 0.74 };
   const INTERP_MS = 110;
+  const IS_LOW_FX = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches)
+    || new URLSearchParams(location.search).get('fx') === 'low';
 
   const CSS = `
   #loot-feed { position: fixed; right: 18px; top: 34%; z-index: 40; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: none; width: 340px; }
@@ -42,6 +48,27 @@
   body.touch-ui #loot-feed { top: 200px; right: 62px; width: min(62vw, 300px); }
   body.touch-ui #loot-feed .lf { font-size: 11px; }
   #loot-toast-container { display: none !important; }
+
+  /* Diablo-style world-space ground loot nameplate pills (pooled, clickable) */
+  #cr-loot-labels { position: fixed; inset: 0; z-index: 34; pointer-events: none; overflow: hidden; }
+  body.cr-title-on #cr-loot-labels { visibility: hidden !important; }
+  .cr-lpill { position: absolute; left: 0; top: 0; transform: translate(-50%, -100%); pointer-events: auto; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px 3px 7px; border-radius: 5px; max-width: min(260px, calc(100vw - 24px));
+    background: rgba(9, 11, 17, 0.90); border: 1.5px solid var(--lc, #c8ccd6); border-left: 4px solid var(--lc, #c8ccd6);
+    color: #f6f3eb; font: 700 11.5px/1.2 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .25px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.78), 0 0 12px -2px var(--lc, rgba(200,204,214,0.35));
+    text-shadow: 0 1px 2px #000; transition: filter .12s ease; user-select: none; }
+  .cr-lpill:hover { filter: brightness(1.22); }
+  .cr-lpill .lp-rar { flex-shrink: 0; font-size: 9.5px; font-weight: 800; letter-spacing: .9px; text-transform: uppercase; color: var(--lc, #c8ccd6); opacity: .95; }
+  .cr-lpill .lp-name { color: #fff; font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+  .cr-lpill.hi { padding: 4px 11px 4px 8px; font-size: 12.2px;
+    background: linear-gradient(90deg, rgba(22, 16, 12, 0.94), rgba(10, 12, 18, 0.90));
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.85), 0 0 18px 1px var(--lc, rgba(255,154,46,0.55));
+    animation: lpPulse 1.8s ease-in-out infinite; }
+  .cr-lpill.hi .lp-name { color: var(--lc, #ffcf70); }
+  @keyframes lpPulse { 50% { box-shadow: 0 4px 16px rgba(0,0,0,0.88), 0 0 26px 3px var(--lc); } }
+  body.touch-ui .cr-lpill { font-size: 10.5px; padding: 3px 7px 3px 6px; }
+  body.touch-ui .cr-lpill.hi { font-size: 11px; padding: 3px 8px 3px 7px; }
 
   /* emote wheel */
   #emote-wheel { position: fixed; left: 50%; top: 50%; width: 300px; height: 300px; margin: -150px 0 0 -150px; z-index: 45; pointer-events: none; opacity: 0; transform: scale(.9);
@@ -86,6 +113,7 @@
   `;
 
   // ---------------------------------------------------------------------------
+  // Diablo-grade dual-core sky-pillar & rotating engraved ground rune sigil shaders
   const PILLAR_V = `
     ${TERR}
     varying vec2 vUv;
@@ -96,15 +124,80 @@
       gl_Position = projectionMatrix * viewMatrix * w;
     }`;
   const PILLAR_F = `
-    uniform vec3 uColor; uniform float uT; uniform float uA;
+    uniform vec3 uColor; uniform vec3 uAccent; uniform float uT; uniform float uA; uniform float uTier;
     varying vec2 vUv;
     void main() {
       float y = vUv.y;
-      float body = pow(1.0 - y, 1.6) * smoothstep(0.0, 0.04, y);
-      float streak = 0.75 + 0.25 * sin(vUv.x * 37.7 + uT * 2.0) * sin(y * 9.0 - uT * 3.0);
-      vec3 col = uColor * body * streak * 1.6 + uColor * pow(1.0 - y, 10.0) * 0.6 + vec3(1.0) * pow(1.0 - y, 14.0) * 0.12;
+      // Richly saturated, sleek cathedral light shaft (avoids bloom white-out!)
+      float body = pow(max(0.0, 1.0 - y), 1.55) * smoothstep(0.0, 0.04, y);
+      float spiral1 = 0.5 + 0.5 * sin(vUv.x * 18.85 + y * 12.0 - uT * 4.2);
+      float spiral2 = 0.5 + 0.5 * sin(vUv.x * 31.42 - y * 16.0 - uT * 5.6);
+      float streak = mix(0.55, 1.18, spiral1 * 0.62 + spiral2 * 0.38);
+      float baseBurst = pow(max(0.0, 1.0 - y), 9.5) * (0.48 + 0.18 * uTier);
+      float hotSpine = pow(max(0.0, 1.0 - y), 2.8) * pow(spiral1, 5.0) * (0.18 + 0.22 * uTier);
+      vec3 col = uColor * body * streak * (0.78 + 0.18 * uTier)
+               + mix(uColor, uAccent, 0.45) * baseBurst
+               + uAccent * hotSpine;
       gl_FragColor = vec4(col * uA, 1.0);
     }`;
+
+  const RUNE_RING_V = `
+    ${TERR}
+    varying vec2 vUv;
+    void main() {
+      vUv = uv * 2.0 - 1.0;
+      vec4 w = modelMatrix * vec4(position, 1.0);
+      w.y += terrainHeightAt(w.xz) + 0.09;
+      gl_Position = projectionMatrix * viewMatrix * w;
+    }`;
+  const RUNE_RING_F = `
+    uniform vec3 uColor; uniform vec3 uAccent; uniform float uT; uniform float uA; uniform float uTier; uniform float uShock;
+    varying vec2 vUv;
+    void main() {
+      float r = length(vUv);
+      if (r > 1.0) discard;
+      float ang = atan(vUv.y, vUv.x);
+      // Soft radial ground illumination pool
+      float pool = pow(max(0.0, 1.0 - r), 2.2) * (0.52 + 0.22 * uTier);
+      // Outer rotating notched arcane ring
+      float aRot = ang + uT * 1.15;
+      float outerRing = smoothstep(0.065, 0.012, abs(r - 0.78)) * (0.58 + 0.42 * sin(aRot * 12.0));
+      // Inner counter-rotating sigil band (Legendary / Mythic / Chrono)
+      float bRot = ang - uT * 1.75;
+      float innerRing = smoothstep(0.055, 0.012, abs(r - 0.50)) * (0.55 + 0.45 * step(0.15, sin(bRot * 8.0))) * step(0.35, uTier);
+      // Expanding landing impact shockwave ring
+      float shockR = clamp(uShock, 0.0, 1.0);
+      float shock = smoothstep(0.12, 0.015, abs(r - shockR)) * (1.0 - shockR) * 1.65 * step(0.01, shockR) * step(shockR, 0.99);
+      float glow = pool + outerRing * 1.15 + innerRing * 0.95 + shock;
+      vec3 col = mix(uColor, uAccent, clamp(innerRing + shock * 0.65, 0.0, 1.0)) * glow;
+      gl_FragColor = vec4(col * uA, clamp(glow * uA, 0.0, 0.95));
+    }`;
+
+  function starFlareTexture() {
+    const S = 128, c = document.createElement('canvas'); c.width = c.height = S;
+    const g = c.getContext('2d');
+    const rg = g.createRadialGradient(64, 64, 0, 64, 64, 52);
+    rg.addColorStop(0, 'rgba(255,255,255,1)');
+    rg.addColorStop(0.22, 'rgba(255,255,255,0.75)');
+    rg.addColorStop(0.55, 'rgba(255,255,255,0.12)');
+    rg.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = rg; g.fillRect(0, 0, S, S);
+    // Crisp 4-point Diablo star rays
+    g.save(); g.translate(64, 64);
+    for (let k = 0; k < 2; k++) {
+      const lg = g.createLinearGradient(-60, 0, 60, 0);
+      lg.addColorStop(0, 'rgba(255,255,255,0)');
+      lg.addColorStop(0.45, 'rgba(255,255,255,0.85)');
+      lg.addColorStop(0.5, 'rgba(255,255,255,1)');
+      lg.addColorStop(0.55, 'rgba(255,255,255,0.85)');
+      lg.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = lg;
+      g.fillRect(-60, -2.5, 120, 5);
+      g.rotate(Math.PI * 0.5);
+    }
+    g.restore();
+    const t = new THREE.CanvasTexture(c); t.minFilter = THREE.LinearFilter; return t;
+  }
 
   function glowTexture() {
     const S = 128, c = document.createElement('canvas'); c.width = c.height = S;
@@ -139,55 +232,180 @@
 
     initSocial() {
       if (this._soc) return;
-      this._soc = { orbs: [], t: 0, glow: glowTexture(), feed: null, wheel: null, emoteSel: 0 };
+      const sharedGeos = {
+        coin: new THREE.CylinderGeometry(0.16, 0.16, 0.055, 10).rotateZ(Math.PI * 0.5),
+        gem: new THREE.OctahedronGeometry(0.22, 0),
+        relic: new THREE.OctahedronGeometry(0.28, 0).scale(0.82, 1.48, 0.82),
+        pillar: new THREE.CylinderGeometry(0.11, 0.34, 1, 16, 1, true).translate(0, 0.5, 0),
+        coreBeam: new THREE.CylinderGeometry(0.032, 0.085, 1, 10, 1, true).translate(0, 0.5, 0),
+        ring: new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI * 0.5)
+      };
+      this._soc = {
+        orbs: [], chests: [], t: 0, glow: glowTexture(), star: starFlareTexture(),
+        geos: sharedGeos, feed: null, labelBox: null, labelPool: [], wheel: null, emoteSel: 0
+      };
       const st = document.createElement('style'); st.id = 'social-css'; st.textContent = CSS; document.head.appendChild(st);
       const feed = document.createElement('div'); feed.id = 'loot-feed'; document.body.appendChild(feed); this._soc.feed = feed;
+      // Pooled Diablo ground loot label overlay (zero DOM allocations per frame!)
+      const lbox = document.createElement('div'); lbox.id = 'cr-loot-labels'; document.body.appendChild(lbox);
+      this._soc.labelBox = lbox;
+      const maxLabels = IS_LOW_FX ? 6 : 12;
+      for (let i = 0; i < maxLabels; i++) {
+        const el = document.createElement('div');
+        el.className = 'cr-lpill';
+        el.style.display = 'none';
+        el.innerHTML = '<span class="lp-rar"></span><span class="lp-name"></span>';
+        el.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          const orb = el._orb;
+          if (orb && !orb.magnet) { orb.magnet = true; orb.blockUntil = 0; if (orb.pillar) orb.pillarFade = true; }
+        });
+        lbox.appendChild(el);
+        this._soc.labelPool.push({ el, rarEl: el.firstChild, nameEl: el.lastChild });
+      }
       this.buildEmoteWheel();
       this.bindSocialKeys();
       this.relabelTalentKey();
+      this.initLandmarkChests();
       if (!this.isInWorld && document.getElementById('hero-modal')?.classList.contains('active')) this.showTitleScreen();
     },
 
     // =========================================================================
-    // 1) LOOT ORBS
+    // 1) DIABLO-STYLE LOOT FOUNTAIN, SKY-BEAMS, GROUND SIGILS & NAMEPLATES
     // =========================================================================
-    spawnItemDrop(pos, item, gold, trophy) {
+    playDiabloDropChime(rid) {
+      try {
+        const A = this.audio;
+        const ctx = A && A.ctx;
+        if (!ctx || ctx.state !== 'running') return;
+        const R = RAR[rid];
+        const idx = R ? R.idx : 0;
+        if (idx < 2) return; // Rare+ gets distinct drop audio!
+        const now = ctx.currentTime;
+        const notes = idx >= 5 ? [523.25, 659.25, 783.99, 1046.5, 1567.98]   // Mythic/Chrono celestial chord
+          : (idx === 4 ? [392.0, 587.33, 783.99, 1174.66]                    // Legendary iconic Diablo bell gong!
+          : (idx === 3 ? [493.88, 739.99, 987.77]                            // Epic resonant amethyst chime
+          : [659.25, 987.77]));                                              // Rare crystalline ping
+        const dur = idx >= 4 ? 1.55 : (idx === 3 ? 0.95 : 0.55);
+        notes.forEach((freq, k) => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = k === 0 && idx >= 4 ? 'triangle' : 'sine';
+          osc.frequency.setValueAtTime(freq, now + k * 0.045);
+          const peak = (idx >= 4 ? 0.14 : 0.085) / (1 + k * 0.35);
+          g.gain.setValueAtTime(0.0001, now + k * 0.045);
+          g.gain.exponentialRampToValueAtTime(peak, now + k * 0.045 + 0.015);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + k * 0.045 + dur);
+          osc.connect(g); g.connect(A.master || ctx.destination);
+          osc.start(now + k * 0.045);
+          osc.stop(now + k * 0.045 + dur + 0.05);
+        });
+      } catch (e) { /* audio locked */ }
+    },
+
+    spawnItemDrop(pos, item, gold, trophy, opts) {
       if (!this._soc) return orig.spawnItemDrop.apply(this, arguments);
+      const S = this._soc;
       const rid = item ? item.rarity : (trophy ? 'uncommon' : 'gold');
       const R = RAR[rid];
-      const color = new THREE.Color(R ? R.color : '#f3c86b');
-      const big = item ? 1 + (R ? R.idx : 0) * 0.08 : 0.75;
+      const idx = R ? R.idx : 0;
+      const tierNorm = Math.min(1, Math.max(0, (idx - 1) / 4));
+      const color = new THREE.Color(R ? R.color : '#f5cf5b');
+      const accent = new THREE.Color(PILLAR_ACCENT[rid] || 0xfff0a0);
+      const big = item ? (1.0 + idx * 0.12) : 0.85;
       const group = new THREE.Group();
-      group.position.set(pos.x, 1.1, pos.z);
-      // core gem + additive halo
-      const core = new THREE.Mesh(item ? new THREE.OctahedronGeometry(0.17 * big, 0) : new THREE.IcosahedronGeometry(0.12, 0),
-        new THREE.MeshBasicMaterial({ color: color.clone().lerp(new THREE.Color(1, 1, 1), 0.2) }));
+      group.position.set(pos.x, 1.15, pos.z);
+
+      // Sculpted loot mesh: spinning Diablo gold coin, faceted gem, or double-pointed Epic+ relic diamond
+      const coreGeo = !item && !trophy ? S.geos.coin : (idx >= 3 ? S.geos.relic : S.geos.gem);
+      const coreMat = new THREE.MeshBasicMaterial({ color: color.clone().lerp(new THREE.Color(1, 1, 1), idx >= 4 ? 0.35 : 0.22) });
+      const core = new THREE.Mesh(coreGeo, coreMat);
+      core.scale.setScalar(item ? (0.95 + idx * 0.08) : 1.0);
       group.add(core);
-      const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: this._soc.glow, color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.95 }));
-      halo.scale.setScalar((item ? 1.25 : 0.9) * big);
+
+      const haloTex = (item && idx >= 4) ? S.star : S.glow;
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: haloTex, color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.96
+      }));
+      halo.scale.setScalar((item ? (idx >= 4 ? 2.6 : 1.55) : 0.95) * big);
       group.add(halo);
-      // rarity pillar (grows once the orb settles)
-      let pillar = null;
+
+      // Soaring Diablo sky-pillar + inner plasma spine + rotating ground rune sigil
+      let pillar = null, coreBeam = null, runeRing = null;
       if (item || trophy) {
-        pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.34, 1, 16, 1, true).translate(0, 0.5, 0),
-          new THREE.ShaderMaterial({ uniforms: Object.assign({ uColor: { value: color }, uT: { value: 0 }, uA: { value: 0 } }, TU), vertexShader: PILLAR_V, fragmentShader: PILLAR_F,
-            transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
-        pillar.material.userData.noTerrain = true;
-        pillar.material.customProgramCacheKey = () => 'cr-loot-pillar';
-        pillar.scale.set(1, 0.01, 1);
+        const pMat = new THREE.ShaderMaterial({
+          uniforms: Object.assign({
+            uColor: { value: color }, uAccent: { value: accent },
+            uT: { value: 0 }, uA: { value: 0 }, uTier: { value: tierNorm }
+          }, TU),
+          vertexShader: PILLAR_V, fragmentShader: PILLAR_F,
+          transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide
+        });
+        pMat.userData.noTerrain = true;
+        pMat.customProgramCacheKey = () => 'cr-loot-pillar-v2';
+        pillar = new THREE.Mesh(S.geos.pillar, pMat);
+        pillar.scale.set(0.78 + idx * 0.08, 0.01, 0.78 + idx * 0.08);
         pillar.frustumCulled = false;
+        pillar.renderOrder = 8;
         this.scene.add(pillar);
+
+        // Sleek luminous central plasma filament for Epic / Legendary / Mythic / Chrono!
+        if (idx >= 3 && !IS_LOW_FX) {
+          const cMat = new THREE.ShaderMaterial({
+            uniforms: Object.assign({
+              uColor: { value: color.clone().lerp(accent, 0.45) }, uAccent: { value: accent },
+              uT: { value: 0 }, uA: { value: 0 }, uTier: { value: tierNorm }
+            }, TU),
+            vertexShader: PILLAR_V, fragmentShader: PILLAR_F,
+            transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide
+          });
+          cMat.userData.noTerrain = true;
+          cMat.customProgramCacheKey = () => 'cr-loot-pillar-v2';
+          coreBeam = new THREE.Mesh(S.geos.coreBeam, cMat);
+          coreBeam.scale.set(1, 0.01, 1);
+          coreBeam.frustumCulled = false;
+          coreBeam.renderOrder = 9;
+          this.scene.add(coreBeam);
+        }
+
+        // Rotating engraved ground rune sigil + expanding landing shockwave for Rare+ drops!
+        if (idx >= 2) {
+          const rMat = new THREE.ShaderMaterial({
+            uniforms: Object.assign({
+              uColor: { value: color }, uAccent: { value: accent },
+              uT: { value: 0 }, uA: { value: 0 }, uTier: { value: tierNorm }, uShock: { value: 0 }
+            }, TU),
+            vertexShader: RUNE_RING_V, fragmentShader: RUNE_RING_F,
+            transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide
+          });
+          rMat.userData.noTerrain = true;
+          rMat.customProgramCacheKey = () => 'cr-loot-sigil-v1';
+          runeRing = new THREE.Mesh(S.geos.ring, rMat);
+          const rad = idx >= 5 ? 2.75 : (idx === 4 ? 2.35 : (idx === 3 ? 1.75 : 1.25));
+          runeRing.scale.set(rad, 1, rad);
+          runeRing.frustumCulled = false;
+          runeRing.renderOrder = 5;
+          this.scene.add(runeRing);
+        }
       }
       this.scene.add(group);
-      // burst: arc outward and up
-      const a = Math.random() * Math.PI * 2, out = 2.2 + Math.random() * 2.4;
+
+      // Parabolic Diablo fountain launch: fans drops cleanly out in an arc!
+      const oOpt = opts || {};
+      const a = oOpt.angle !== undefined ? oOpt.angle : (Math.random() * Math.PI * 2);
+      const out = oOpt.out !== undefined ? oOpt.out : (2.6 + Math.random() * 2.8 + (idx >= 4 ? 0.6 : 0));
+      const up = oOpt.up !== undefined ? oOpt.up : (7.8 + Math.random() * 3.8 + (idx >= 4 ? 1.5 : 0));
       const orb = {
-        group, core, halo, pillar, item, gold: gold || 0, trophy, rid, color, big,
-        vel: new THREE.Vector3(Math.cos(a) * out, 6.5 + Math.random() * 3.5, Math.sin(a) * out),
-        settled: false, age: 0, bounces: 0, magnet: false, pillarH: item ? (PILLAR_H[rid] || 2) : 1.6, spin: (Math.random() - 0.5) * 6
+        group, core, halo, pillar, coreBeam, runeRing, item, gold: gold || 0, trophy, rid, rarIdx: idx,
+        color, accent, big,
+        vel: new THREE.Vector3(Math.cos(a) * out, up, Math.sin(a) * out),
+        settled: false, age: 0, bounces: 0, magnet: false, noAutoMagnet: !!oOpt.noAutoMagnet,
+        pillarH: item ? (PILLAR_H[rid] || 3.0) : 2.2,
+        pillarW: 0.78 + idx * 0.08,
+        spin: (Math.random() - 0.5) * 7,
+        shockT: -1, trailT: 0, chimed: false
       };
-      this._soc.orbs.push(orb);
-      // keep the legacy list consistent for other code that counts drops (never picked up there)
+      S.orbs.push(orb);
       return orb;
     },
 
@@ -199,56 +417,396 @@
         const dx = p.pos.x - g.position.x, dz = p.pos.z - g.position.z;
         const dy = (p.pos.y + 1.0) - g.position.y;
         const d = Math.hypot(dx, dy, dz);
-        if (!o.magnet && o.age > 0.45 && d < 4 && !p.dead && o.age > (o.blockUntil || 0)) {
+        const autoRad = o.item ? 4.2 : 5.2;
+        if (!o.magnet && !o.noAutoMagnet && o.age > 0.52 && d < autoRad && !p.dead && o.age > (o.blockUntil || 0)) {
           o.magnet = true;
           if (o.pillar) o.pillarFade = true;
         }
         if (o.magnet) {
-          // accelerate into the hero's chest
-          const sp = Math.min(26, 6 + o.age * 3 + (4 - Math.min(4, d)) * 6);
+          // Curved magnetic vacuum pull into the hero with glowing spark ribbon trail
+          const sp = Math.min(28, 7 + o.age * 3 + (autoRad - Math.min(autoRad, d)) * 7);
           const k = Math.min(1, (sp * dt) / Math.max(0.001, d));
           g.position.x += dx * k; g.position.y += dy * k; g.position.z += dz * k;
           g.scale.setScalar(Math.max(0.4, Math.min(1, d / 1.2)));
-          if (d < 0.55) {
+          if (!IS_LOW_FX && this.vfxSparks) {
+            o.trailT += dt;
+            if (o.trailT >= 0.045) {
+              o.trailT = 0;
+              const thT = this.terrainVisualHeight ? this.terrainVisualHeight(g.position.x, g.position.z) : 0;
+              this.vfxSparks(new THREE.Vector3(g.position.x, thT + g.position.y, g.position.z), o.rarIdx >= 4 ? 3 : 2,
+                { cols: [o.color.getHex(), o.accent.getHex()], speed: [0.6, 1.8], life: [0.16, 0.28], grav: 0, width: 0.032 });
+            }
+          }
+          if (d < 0.6) {
             if (this.collectLootOrb(o)) { this.disposeLootOrb(o); orbs.splice(i, 1); continue; }
-            // bag full: the orb pops back out and waits (the item is never lost)
             o.magnet = false; o.settled = false; o.blockUntil = o.age + 4; o.pillarFade = false;
             const a = Math.random() * Math.PI * 2;
-            o.vel.set(Math.cos(a) * 3, 5, Math.sin(a) * 3); g.scale.setScalar(1);
+            o.vel.set(Math.cos(a) * 3, 5.5, Math.sin(a) * 3); g.scale.setScalar(1);
           }
         } else if (!o.settled) {
-          o.vel.y -= 22 * dt;
+          o.vel.y -= 24 * dt;
           g.position.addScaledVector(o.vel, dt);
-          const floor = 0.42;
+          const floor = o.item ? 0.48 : 0.30;
           if (g.position.y <= floor) {
             g.position.y = floor;
             if (Math.abs(o.vel.y) > 2.2 && o.bounces < 3) {
-              o.vel.y = -o.vel.y * 0.42; o.vel.x *= 0.6; o.vel.z *= 0.6; o.bounces++;
-              if (o.bounces === 1 && this.vfxSparks) this.vfxSparks(new THREE.Vector3(g.position.x, 0.2, g.position.z), 6, { cols: [o.color.getHex()], speed: [1.5, 3.5], life: [0.2, 0.4], grav: 6, width: 0.03 });
-            } else { o.vel.set(0, 0, 0); o.settled = true; o.restT = 0; }
+              o.vel.y = -o.vel.y * 0.44; o.vel.x *= 0.58; o.vel.z *= 0.58; o.bounces++;
+              if (o.bounces === 1) {
+                o.shockT = 0;
+                if (!o.chimed) { o.chimed = true; this.playDiabloDropChime(o.rid); }
+                if (this.vfxSparks) {
+                  const spCount = IS_LOW_FX ? 4 : (o.rarIdx >= 4 ? 16 : (o.rarIdx === 3 ? 10 : 6));
+                  const thB = this.terrainVisualHeight ? this.terrainVisualHeight(g.position.x, g.position.z) : 0;
+                  this.vfxSparks(new THREE.Vector3(g.position.x, thB + 0.25, g.position.z), spCount,
+                    { cols: [o.color.getHex(), o.accent.getHex()], speed: [1.8, 4.6], life: [0.24, 0.48], grav: 6.5, width: 0.036 });
+                }
+              }
+            } else {
+              o.vel.set(0, 0, 0); o.settled = true; o.restT = 0;
+              if (o.shockT < 0) o.shockT = 0;
+              if (!o.chimed) { o.chimed = true; this.playDiabloDropChime(o.rid); }
+            }
           }
           if (this.resolveObstacleCollisions && (o.vel.x || o.vel.z)) this.resolveObstacleCollisions(g.position, 0.25);
         } else {
           o.restT += dt;
-          g.position.y = 0.42 + Math.sin(o.age * 2.4 + o.spin) * 0.09;     // idle bob
+          const baseY = o.item ? 0.52 : 0.32;
+          g.position.y = baseY + Math.sin(o.age * 2.6 + o.spin) * 0.11;
         }
-        o.core.rotation.y += dt * (2.2 + o.spin * 0.2); o.core.rotation.x += dt * 0.7;
-        o.halo.material.opacity = 0.75 + 0.25 * Math.sin(o.age * 5);
+
+        // Spin sculpted gem / Diablo coin + pulse star-flare halo
+        o.core.rotation.y += dt * (o.item ? (2.4 + o.spin * 0.18) : 5.2);
+        if (o.item) o.core.rotation.x += dt * 0.65;
+        const pulse = 0.80 + 0.20 * Math.sin(o.age * (o.rarIdx >= 4 ? 6.5 : 4.5));
+        o.halo.material.opacity = pulse;
+        if (o.rarIdx >= 4 && o.halo.material.rotation !== undefined) o.halo.material.rotation = Math.sin(o.age * 1.4) * 0.22;
+
+        // Animate soaring sky-beam, plasma spine & rotating engraved ground sigil
+        if (o.shockT >= 0 && o.shockT < 1.0) o.shockT = Math.min(1.0, o.shockT + dt * 1.55);
         if (o.pillar) {
           const pl = o.pillar;
           pl.position.set(g.position.x, 0, g.position.z);
           const u = pl.material.uniforms;
           u.uT.value = o.age;
-          if (o.pillarFade) { u.uA.value = Math.max(0, u.uA.value - dt * 5); }
-          else if (o.settled) {
-            const k = Math.min(1, o.restT / 0.5);
+          let beamA = u.uA.value, beamH = pl.scale.y;
+          if (o.pillarFade) {
+            beamA = Math.max(0, beamA - dt * 5.2);
+          } else if (o.settled || o.bounces >= 1) {
+            const k = Math.min(1, ((o.restT || 0) + (o.bounces >= 1 ? 0.18 : 0)) / 0.42);
             const e = 1 - Math.pow(1 - k, 3);
-            pl.scale.set(1, Math.max(0.01, o.pillarH * e), 1);
-            u.uA.value = Math.min(1, k * 1.4) * (0.85 + 0.15 * Math.sin(o.age * 3));
+            beamH = Math.max(0.01, o.pillarH * e);
+            beamA = Math.min(1, k * 1.5) * (0.88 + 0.12 * Math.sin(o.age * 3.4));
+          }
+          pl.scale.set(o.pillarW, beamH, o.pillarW);
+          u.uA.value = beamA;
+          if (o.coreBeam) {
+            o.coreBeam.position.set(g.position.x, 0, g.position.z);
+            o.coreBeam.scale.set(1, beamH * 0.92, 1);
+            o.coreBeam.material.uniforms.uT.value = o.age * 1.3;
+            o.coreBeam.material.uniforms.uA.value = beamA * 0.52;
+          }
+          if (o.runeRing) {
+            o.runeRing.position.set(g.position.x, 0, g.position.z);
+            const ru = o.runeRing.material.uniforms;
+            ru.uT.value = o.age;
+            ru.uA.value = o.pillarFade ? Math.max(0, ru.uA.value - dt * 5) : Math.min(1, beamA * 1.05);
+            ru.uShock.value = o.shockT >= 0 ? o.shockT : 0;
           }
         }
-        // despawn very old, never-collected drops (5 min) so they can't pile up
         if (o.age > 300) { this.disposeLootOrb(o); orbs.splice(i, 1); }
+      }
+      this.updateLootNameplates();
+      this.updateLandmarkChests(dt);
+    },
+
+    updateLootNameplates() {
+      const S = this._soc;
+      if (!S || !S.labelPool || !this.camera) return;
+      const pool = S.labelPool;
+      const orbs = S.orbs;
+      if (!orbs.length || !this.isInWorld) {
+        for (let i = 0; i < pool.length; i++) pool[i].el.style.display = 'none';
+        return;
+      }
+      const w = window.innerWidth, h = window.innerHeight;
+      const visible = [];
+      for (let i = 0; i < orbs.length; i++) {
+        const o = orbs[i];
+        if (!o.item && !o.trophy) continue;
+        if (o.magnet || (!o.settled && o.bounces < 1)) continue;
+        const g = o.group;
+        const th = this.terrainVisualHeight ? this.terrainVisualHeight(g.position.x, g.position.z) : 0;
+        _v.set(g.position.x, th + g.position.y + 0.95, g.position.z);
+        const dist = _v.distanceTo(this.camera.position);
+        if (dist > 52) continue;
+        _v.project(this.camera);
+        if (_v.z > 1 || _v.z < -1) continue;
+        const sx = (_v.x * 0.5 + 0.5) * w;
+        const sy = (-_v.y * 0.5 + 0.5) * h;
+        if (sx < -60 || sx > w + 60 || sy < 40 || sy > h - 60) continue;
+        visible.push({ o, sx, sy, pri: (o.rarIdx || 0) * 100 - dist });
+      }
+      // Show highest-rarity & closest loot drops first, capped to pool size
+      visible.sort((a, b) => b.pri - a.pri);
+      const count = Math.min(pool.length, visible.length);
+      const shown = visible.slice(0, count);
+      const isNarrow = w < 640;
+      const halfPad = isNarrow ? Math.min(w * 0.44, 132) : 138;
+      const stepY = isNarrow ? 27 : 30;
+      const horizSpan = isNarrow ? w : 272;
+      for (let i = 0; i < shown.length; i++) {
+        // Clamp cleanly inside viewport so pills NEVER clip off left/right phone edges!
+        shown[i].sx = isNarrow ? (w * 0.5) : Math.max(halfPad, Math.min(w - halfPad, shown[i].sx));
+      }
+      // Anti-overlap vertical stacking (Diablo-style crisp stacked ground pills, 0 overlap!)
+      shown.sort((a, b) => b.sy - a.sy);
+      for (let i = 0; i < shown.length; i++) {
+        for (let iter = 0; iter < 3; iter++) {
+          for (let j = 0; j < i; j++) {
+            if (Math.abs(shown[i].sx - shown[j].sx) < horizSpan && Math.abs(shown[i].sy - shown[j].sy) < stepY) {
+              shown[i].sy = shown[j].sy - stepY;
+            }
+          }
+        }
+        shown[i].sy = Math.max(82, shown[i].sy);
+      }
+      for (let i = 0; i < pool.length; i++) {
+        const slot = pool[i];
+        if (i >= shown.length) { slot.el.style.display = 'none'; slot.el._orb = null; continue; }
+        const rec = shown[i], o = rec.o;
+        const R = RAR[o.rid] || { name: 'Item', color: '#c8ccd6', idx: 0 };
+        const colHex = R.color || '#c8ccd6';
+        slot.el._orb = o;
+        slot.el.style.display = 'inline-flex';
+        slot.el.style.left = Math.round(rec.sx) + 'px';
+        slot.el.style.top = Math.round(rec.sy) + 'px';
+        slot.el.style.setProperty('--lc', colHex);
+        slot.el.className = 'cr-lpill' + (o.rarIdx >= 4 ? ' hi' : '');
+        const star = o.rarIdx >= 5 ? '◆ ' : (o.rarIdx === 4 ? '★ ' : '');
+        slot.rarEl.textContent = star + (o.trophy ? 'TROPHY' : (R.name || 'GEAR'));
+        const icon = (o.item && o.item.icon) ? (o.item.icon + ' ') : '';
+        slot.nameEl.textContent = '· ' + icon + (o.item ? o.item.name : (o.trophy ? o.trophy.name : 'Loot'));
+      }
+    },
+
+    // =========================================================================
+    // 1b) ORNATE INTERACTIVE LANDMARK TREASURE CHESTS ACROSS ALL 8 ZONES
+    // =========================================================================
+    initLandmarkChests() {
+      const S = this._soc;
+      if (!S || S._chestsInit || !this.scene) return;
+      S._chestsInit = true;
+      if (!this.interactables) this.interactables = [];
+      const CHEST_SITES = [
+        { id: 'chest_meadows_mill',   zone: 'meadows',     x: -20.5,   z: 69.2,    yaw: 0.72,  lv: 3,  minRar: 'rare',      label: 'Ancient Windmill Chest' },
+        { id: 'chest_meadows_fairy',  zone: 'meadows',     x: 22.8,    z: 68.4,    yaw: -0.95, lv: 5,  minRar: 'rare',      label: 'Fairy Ring Treasure Chest' },
+        { id: 'chest_whisperwood',    zone: 'whisperwood', x: -1427.5, z: 598.8,   yaw: 2.35,  lv: 10, minRar: 'rare',      label: 'Sylvan Shrine Reliquary' },
+        { id: 'chest_catacombs',      zone: 'catacombs',   x: -1589.5, z: -236.5,  yaw: 1.10,  lv: 16, minRar: 'epic',      label: 'Spectral Ossuary Coffer' },
+        { id: 'chest_badlands',       zone: 'badlands',    x: -265.2,  z: -1659.2, yaw: -0.65, lv: 22, minRar: 'epic',      label: 'Sun-Forged Caravan Chest' },
+        { id: 'chest_frostpeak',      zone: 'frostpeak',   x: 840.2,   z: -1358.8, yaw: 0.75,  lv: 29, minRar: 'epic',      label: 'Glacial Runic Chest' },
+        { id: 'chest_breach',         zone: 'breach',      x: 1552.8,  z: 371.5,   yaw: 1.45,  lv: 36, minRar: 'epic',      label: 'Astral Relay Vault' },
+        { id: 'chest_infernal',       zone: 'infernal',    x: 1503.8,  z: 1584.0,  yaw: 2.40,  lv: 43, minRar: 'legendary', label: 'Titan-Forged Obsidian Chest' },
+        { id: 'chest_citadel',        zone: 'citadel',     x: -130.5,  z: 1882.2,  yaw: -0.35, lv: 50, minRar: 'legendary', label: 'Chrono Vault Coffer' }
+      ];
+      CHEST_SITES.forEach((def) => this.spawnLandmarkChest(def));
+    },
+
+    spawnLandmarkChest(def) {
+      const S = this._soc;
+      if (!S || !this.scene) return null;
+      if (!S._chestMats) {
+        S._chestMats = {
+          wood: new THREE.MeshStandardMaterial({ color: 0x4b2a17, roughness: 0.78, metalness: 0.12 }),
+          gold: new THREE.MeshStandardMaterial({ color: 0xebb842, emissive: 0x523408, emissiveIntensity: 0.38, roughness: 0.28, metalness: 0.78 }),
+          iron: new THREE.MeshStandardMaterial({ color: 0x262b38, roughness: 0.44, metalness: 0.70 }),
+          gem: new THREE.MeshStandardMaterial({ color: 0xffb838, emissive: 0xff8c1a, emissiveIntensity: 1.55, roughness: 0.20, metalness: 0.25 }),
+          gemCyan: new THREE.MeshStandardMaterial({ color: 0x54f6ff, emissive: 0x20d6e8, emissiveIntensity: 1.55, roughness: 0.20, metalness: 0.25 })
+        };
+        S._chestGeos = {
+          base: new THREE.BoxGeometry(1.48, 0.74, 0.96),
+          band: new THREE.BoxGeometry(1.56, 0.14, 1.02),
+          strap: new THREE.BoxGeometry(0.16, 0.78, 1.02),
+          lid: new THREE.CylinderGeometry(0.48, 0.48, 1.48, 8, 1, false, 0, Math.PI).rotateZ(Math.PI * 0.5),
+          lidBand: new THREE.CylinderGeometry(0.50, 0.50, 0.16, 8, 1, false, 0, Math.PI).rotateZ(Math.PI * 0.5),
+          lock: new THREE.BoxGeometry(0.28, 0.34, 0.12),
+          gem: new THREE.OctahedronGeometry(0.13, 0)
+        };
+      }
+      const M2 = S._chestMats, G2 = S._chestGeos;
+      const isCyan = def.zone === 'frostpeak' || def.zone === 'breach' || def.zone === 'catacombs';
+      const grp = new THREE.Group();
+      grp.position.set(def.x, 0, def.z);
+      grp.rotation.y = def.yaw || 0;
+
+      const body = new THREE.Mesh(G2.base, M2.wood);
+      body.position.y = 0.38;
+      grp.add(body);
+      const topRim = new THREE.Mesh(G2.band, M2.gold);
+      topRim.position.y = 0.70;
+      grp.add(topRim);
+      [-0.56, 0.56].forEach((sx) => {
+        const sMesh = new THREE.Mesh(G2.strap, M2.gold);
+        sMesh.position.set(sx, 0.39, 0);
+        grp.add(sMesh);
+      });
+      const lockPlate = new THREE.Mesh(G2.lock, M2.gold);
+      lockPlate.position.set(0, 0.64, 0.50);
+      grp.add(lockPlate);
+      const lockGem = new THREE.Mesh(G2.gem, isCyan ? M2.gemCyan : M2.gem);
+      lockGem.position.set(0, 0.64, 0.57);
+      grp.add(lockGem);
+
+      // Animated hinged curved treasure lid
+      const lidPivot = new THREE.Group();
+      lidPivot.position.set(0, 0.75, -0.46);
+      const lidMesh = new THREE.Mesh(G2.lid, M2.wood);
+      lidMesh.position.set(0, 0, 0.46);
+      lidPivot.add(lidMesh);
+      [-0.56, 0, 0.56].forEach((sx) => {
+        const lb = new THREE.Mesh(G2.lidBand, M2.gold);
+        lb.position.set(sx, 0, 0.46);
+        lidPivot.add(lb);
+      });
+      grp.add(lidPivot);
+
+      // Inviting subtle vertical treasure shimmer beam while unopened
+      const auraCol = new THREE.Color(isCyan ? 0x52f2ff : 0xffbe3b);
+      const auraMat = new THREE.ShaderMaterial({
+        uniforms: Object.assign({
+          uColor: { value: auraCol }, uAccent: { value: new THREE.Color(1, 0.96, 0.75) },
+          uT: { value: 0 }, uA: { value: 0.68 }, uTier: { value: 0.6 }
+        }, TU),
+        vertexShader: PILLAR_V, fragmentShader: PILLAR_F,
+        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide
+      });
+      auraMat.userData.noTerrain = true;
+      auraMat.customProgramCacheKey = () => 'cr-loot-pillar-v2';
+      const auraBeam = new THREE.Mesh(S.geos.pillar, auraMat);
+      auraBeam.position.set(def.x, 0, def.z);
+      auraBeam.scale.set(1.25, 5.2, 1.25);
+      auraBeam.frustumCulled = false;
+      auraBeam.renderOrder = 7;
+      this.scene.add(auraBeam);
+
+      grp.traverse((ch) => { if (ch.isMesh) ch.frustumCulled = false; });
+      this.scene.add(grp);
+
+      const rec = {
+        def, grp, lidPivot, lockGem, auraBeam, opened: false, openAnim: 0, respawnAt: 0, interactObj: null
+      };
+      const inter = {
+        id: def.id,
+        pos: new THREE.Vector3(def.x, 0, def.z),
+        radius: 4.5,
+        label: '✨ Open ' + (def.label || 'Ancient Chest'),
+        action: () => this.openLandmarkChest(rec)
+      };
+      rec.interactObj = inter;
+      this.interactables.push(inter);
+      S.chests.push(rec);
+      return rec;
+    },
+
+    openLandmarkChest(rec) {
+      if (!rec || rec.opened) return;
+      rec.opened = true;
+      rec.openAnim = 0.001;
+      rec.respawnAt = (this._soc ? this._soc.t : 0) + 300;
+      if (rec.interactObj) rec.interactObj.radius = 0.01;
+      const d = rec.def;
+      const origin = new THREE.Vector3(d.x, 0.9, d.z);
+      const th = this.terrainVisualHeight ? this.terrainVisualHeight(d.x, d.z) : 0;
+      if (this.vfxFlash) this.vfxFlash(new THREE.Vector3(d.x, th + 1.1, d.z), 4.5, 0xffd56b, 0xffffff, 0.35);
+      if (this.vfxSparks) this.vfxSparks(new THREE.Vector3(d.x, th + 1.0, d.z), IS_LOW_FX ? 12 : 28,
+        { cols: [0xffd56b, 0xff9a2e, 0xffffff], speed: [3.0, 7.5], life: [0.35, 0.75], grav: 9.0, width: 0.045 });
+      this.playDiabloDropChime(d.minRar === 'legendary' ? 'legendary' : 'epic');
+      if (this.spawnFloatingText) this.spawnFloatingText(origin, '✦ TREASURE CHEST OPENED! ✦', '#ffd56b', 22);
+
+      // Celebratory Diablo Loot Fountain bursting out of the open chest!
+      const L = Math.max(d.lv || 1, (this.player && this.player.level) || 1);
+      const cls = this.player ? this.player.classId : 'vanguard';
+      const goldCoins = IS_LOW_FX ? 5 : 7;
+      const goldEach = Math.round((12 + L * 5) * (0.85 + Math.random() * 0.35));
+      for (let i = 0; i < goldCoins; i++) {
+        const ang = (i / goldCoins) * Math.PI * 2 + Math.random() * 0.35;
+        setTimeout(() => {
+          if (this._soc) this.spawnItemDrop(origin, null, goldEach, null, { angle: ang, out: 2.2 + Math.random() * 2.0, up: 7.5 + Math.random() * 3.0 });
+        }, i * 55);
+      }
+      if (this.generateItem) {
+        const gearRars = d.minRar === 'legendary'
+          ? ['legendary', Math.random() < 0.25 ? 'mythic' : 'epic', 'rare']
+          : (d.minRar === 'epic'
+            ? [Math.random() < 0.32 ? 'legendary' : 'epic', 'rare']
+            : [Math.random() < 0.18 ? 'legendary' : (Math.random() < 0.55 ? 'epic' : 'rare'), 'rare']);
+        gearRars.forEach((rar, k) => {
+          const it = this.generateItem({ ilvl: L + 1, cls: k === 0 ? cls : null, rarity: rar });
+          const ang = (d.yaw || 0) + (k - (gearRars.length - 1) * 0.5) * 0.85;
+          setTimeout(() => {
+            if (this._soc && it) this.spawnItemDrop(origin, it, 0, null, { angle: ang, out: 3.4 + k * 0.7, up: 9.8 + k * 1.1 });
+          }, 90 + k * 140);
+        });
+      }
+    },
+
+    updateLandmarkChests(dt) {
+      const S = this._soc;
+      if (!S || !S.chests || !S.chests.length || !this.player) return;
+      const px = this.player.pos.x, pz = this.player.pos.z;
+      for (let i = 0; i < S.chests.length; i++) {
+        const c = S.chests[i];
+        const dx = c.def.x - px, dz = c.def.z - pz;
+        const near = (dx * dx + dz * dz) <= 130 * 130;
+        c.grp.visible = near;
+        if (c.auraBeam) {
+          c.auraBeam.visible = near && !c.opened;
+          if (c.auraBeam.visible) {
+            c.auraBeam.material.uniforms.uT.value = S.t + i;
+            c.auraBeam.material.uniforms.uA.value = 0.55 + 0.18 * Math.sin(S.t * 2.6 + i);
+          }
+        }
+        if (c.opened && c.openAnim > 0 && c.openAnim < 1) {
+          c.openAnim = Math.min(1, c.openAnim + dt * 2.4);
+          const ease = 1 - Math.pow(1 - c.openAnim, 3);
+          c.lidPivot.rotation.x = -ease * 1.88; // swings lid cleanly open ~108°!
+        } else if (c.opened && S.t > c.respawnAt) {
+          c.opened = false; c.openAnim = 0; c.lidPivot.rotation.x = 0;
+          if (c.interactObj) c.interactObj.radius = 4.5;
+        }
+      }
+      // QA showcase trigger (?qaLoot=1): spawns an ornate open chest + full Rare..Chrono Diablo loot fountain cleanly ahead!
+      if (!this._qaLootDone && this.isInWorld && this.generateItem && new URLSearchParams(location.search).get('qaLoot') === '1') {
+        this._qaLootDone = true;
+        if (this.mmoState) this.mmoState.opening = { stage: 99, kills: 6, done: true };
+        const p = this.player;
+        const fx = Math.sin(p.yaw || 0), fz = Math.cos(p.yaw || 0);
+        const rx = fz, rz = -fx;
+        const chestX = p.pos.x + fx * 10.5, chestZ = p.pos.z + fz * 10.5;
+        const qaRec = this.spawnLandmarkChest({
+          id: 'qa_chest', zone: 'meadows', x: chestX, z: chestZ,
+          yaw: Math.atan2(-fx, -fz), lv: 45, minRar: 'legendary', label: 'Ancient Sovereign Chest'
+        });
+        if (qaRec) { qaRec.opened = true; qaRec.openAnim = 0.01; }
+        const rars = ['rare', 'epic', 'legendary', 'mythic', 'chrono'];
+        const cls = p.classId || 'vanguard';
+        rars.forEach((rar, k) => {
+          const spread = (k - 2) * 2.65;
+          const dist = 7.4 + (k % 2) * 1.45;
+          const tx = p.pos.x + fx * dist + rx * spread;
+          const tz = p.pos.z + fz * dist + rz * spread;
+          const it = this.generateItem({ ilvl: 45 + k * 2, cls, rarity: rar });
+          if (it) {
+            const orb = this.spawnItemDrop(new THREE.Vector3(tx, 0.8, tz), it, 0, null, {
+              angle: 0, out: 0.05, up: 5.5 + k * 0.7, noAutoMagnet: true
+            });
+            if (orb) orb.blockUntil = 999;
+          }
+        });
+        for (let g = 0; g < 6; g++) {
+          const tx = p.pos.x + fx * (6.2 + (g % 3) * 1.3) + rx * ((g - 2.5) * 1.6);
+          const tz = p.pos.z + fz * (6.2 + (g % 3) * 1.3) + rz * ((g - 2.5) * 1.6);
+          this.spawnItemDrop(new THREE.Vector3(tx, 0.8, tz), null, 45, null, { angle: 0, out: 0.05, up: 4.5, noAutoMagnet: true });
+        }
       }
     },
 
@@ -284,8 +842,10 @@
 
     disposeLootOrb(o) {
       this.scene.remove(o.group);
-      o.core.geometry.dispose(); o.core.material.dispose(); o.halo.material.dispose();
-      if (o.pillar) { this.scene.remove(o.pillar); o.pillar.geometry.dispose(); o.pillar.material.dispose(); }
+      o.core.material.dispose(); o.halo.material.dispose();
+      if (o.pillar) { this.scene.remove(o.pillar); o.pillar.material.dispose(); }
+      if (o.coreBeam) { this.scene.remove(o.coreBeam); o.coreBeam.material.dispose(); }
+      if (o.runeRing) { this.scene.remove(o.runeRing); o.runeRing.material.dispose(); }
     },
 
     // side-screen loot feed (replaces the centred toast stack)

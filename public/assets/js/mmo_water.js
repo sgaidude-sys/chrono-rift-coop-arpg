@@ -376,9 +376,9 @@
       this.scene.add(water);
       this.waterMesh = water;
 
-      // ---- ambient motes + dandelion seeds ----
-      const COUNT = LOW ? 380 : 500;
-      const BOX = LOW ? 60 : 80;
+      // ---- per-biome GPU weather & living air (tighter hero box = 6x higher visible density at 0 extra draws!) ----
+      const COUNT = LOW ? 460 : 780;
+      const BOX = LOW ? 34 : 42;
       const rnd = new Float32Array(COUNT * 4);
       const rng = (window.ChronoWorld && window.ChronoWorld.mulberry32) ? window.ChronoWorld.mulberry32(777) : Math.random;
       for (let i = 0; i < rnd.length; i++) rnd[i] = rng();
