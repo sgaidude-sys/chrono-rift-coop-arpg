@@ -1695,21 +1695,51 @@
     },
 
     ensureNearbyOutposts(force) {
-      const list = this._lazyOutposts;
-      if (!list || !list.length || !this.player) return;
       const now = performance.now();
       if (!force && now - (this._lazyOutpostT || 0) < 420) return;
       this._lazyOutpostT = now;
+      if (!this.player) return;
       const px = this.player.pos.x, pz = this.player.pos.z;
-      for (let i = 0; i < list.length; i++) {
-        const rec = list[i];
-        if (rec.built) continue;
-        const dx = rec.z.center[0] - px, dz = rec.z.center[1] - pz;
-        if (dx * dx + dz * dz <= 185 * 185) {
-          rec.built = true;
-          this.buildZoneOutpost(rec.z, rec.glowTex, rec.blueTex);
+      const list = this._lazyOutposts;
+      if (list && list.length) {
+        for (let i = 0; i < list.length; i++) {
+          const rec = list[i];
+          if (rec.built) continue;
+          const dx = rec.z.center[0] - px, dz = rec.z.center[1] - pz;
+          if (dx * dx + dz * dz <= 185 * 185) {
+            rec.built = true;
+            this.buildZoneOutpost(rec.z, rec.glowTex, rec.blueTex);
+          }
         }
       }
+      const arenas = this._lazyArenas;
+      if (arenas && arenas.length) {
+        for (let i = 0; i < arenas.length; i++) {
+          const rec = arenas[i];
+          if (rec.built) continue;
+          const dx = rec.cx - px, dz = rec.cz - pz;
+          if (dx * dx + dz * dz <= 190 * 190) {
+            rec.built = true;
+            this.buildBossArena(rec.z, rec.isWorldBoss, rec.glowTex, rec.blueTex);
+          }
+        }
+      }
+    },
+
+    // Phase D: Lazy 185m Setpiece Boss Arena Registry (zero boot-time GPU buffers for distant bosses!)
+    registerLazyBossArena(z, isWorldBoss, glowTex, blueTex) {
+      const pos = isWorldBoss ? z.worldBossPos : z.bossPos;
+      if (!z || !pos) return false;
+      this._lazyArenas = this._lazyArenas || [];
+      const rec = { z, isWorldBoss: !!isWorldBoss, cx: pos[0], cz: pos[1], glowTex, blueTex, built: false };
+      this._lazyArenas.push(rec);
+      const px = this.player ? this.player.pos.x : 0;
+      const pz = this.player ? this.player.pos.z : 0;
+      if (Math.hypot(rec.cx - px, rec.cz - pz) <= 190) {
+        rec.built = true;
+        this.buildBossArena(z, rec.isWorldBoss, glowTex, blueTex);
+      }
+      return true;
     },
 
     buildZoneOutpost(z, glowTex, blueTex) {
@@ -2087,6 +2117,543 @@
       return true;
     },
 
+    // =========================================================================
+    // 6. Phase D — Lazy Setpiece Boss Arenas (All 11 Zone & World Bosses)
+    //    Flagship 3: Mycelord Fungal Amphitheater, Ignaroth Dragon Crater,
+    //    Malakor Chrono Clockwork Sanctum + Themed Rings for Every Biome!
+    // =========================================================================
+    buildBossArena(z, isWorldBoss, glowTex, blueTex) {
+      const pos = isWorldBoss ? z.worldBossPos : z.bossPos;
+      if (!z || !pos || !this.scene) return false;
+      const cx = pos[0], cz = pos[1];
+      const low = isLowTier(this);
+      const mats = buildSharedMaterials(this);
+      const wg = this.worldGen || (window.ChronoWorld && window.ChronoWorld.sharedWorld());
+      if (!this.worldObstacles) this.worldObstacles = [];
+      if (!this.worldProps) this.worldProps = [];
+      const obs = this.worldObstacles;
+      const R = isWorldBoss ? 30.0 : 23.0;
+      const U = getSharedAtmoUniforms(this);
+      const rng = makeRng((Math.round(cx) * 73856093) ^ (Math.round(cz) * 19349663) ^ (isWorldBoss ? 0xB0551 : 0xB0550));
+      const flameTex = this._warmFlameTex || (this._warmFlameTex = this.createGlowSpriteTex('rgba(255, 225, 130, 0.95)', 'rgba(255, 105, 25, 0.42)'));
+      const lanternTex = this._lanternHaloTex || (this._lanternHaloTex = this.createGlowSpriteTex('rgba(255, 224, 138, 0.78)', 'rgba(255, 148, 42, 0.0)'));
+      const cyanTex = blueTex || this._cyanGlowTex || (this._cyanGlowTex = this.createGlowSpriteTex('#b8fff7', 'rgba(32,216,196,0.45)'));
+
+      // Detect exact incoming branch-road angle so every arena opens a welcoming ~12-14m grand entrance toward the approach road!
+      let entryAng = Math.PI * 0.5; // fallback south
+      if (wg && wg.roadDist) {
+        let bestD = 999;
+        for (let deg = 0; deg < 360; deg += 5) {
+          const a = deg * Math.PI / 180;
+          const d = wg.roadDist(cx + Math.cos(a) * (R + 4), cz + Math.sin(a) * (R + 4));
+          if (d < bestD) { bestD = d; entryAng = a; }
+        }
+      }
+      const angDiff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+      const inEntrance = (a, halfRad) => angDiff(a, entryAng) < (halfRad || 0.28);
+      const isSouthCam = (a) => Math.sin(a) > 0.42; // +Z side toward default isometric ARPG camera
+
+      const B = new GeoBatcher(mats, cx, cz);
+      const pools = [];
+      const addPool = (x, zPos, r, col, y, phase) => pools.push({ x, z: zPos, r, col, y: y || 0.085, phase: phase !== undefined ? phase : (pools.length * 0.47 + 0.1) });
+
+      // Classify arena visual style
+      let style = z.id;
+      if (isWorldBoss && z.id === 'badlands') style = 'ignaroth';
+      else if (isWorldBoss && z.id === 'frostpeak') style = 'frostpeak';
+      else if (isWorldBoss && z.id === 'infernal') style = 'infernal';
+
+      let floorMesh = null;
+      let extraMeshes = [];
+      let fairyZones = null;
+      let fireflyZones = null;
+
+      // -----------------------------------------------------------------------
+      // FLAGSHIP #1: MYCELORD FUNGARON — FUNGAL AMPHITHEATER (meadows)
+      // -----------------------------------------------------------------------
+      if (style === 'meadows') {
+        const mossyStone = [0.82, 0.94, 0.78];
+        const darkMoss = [0.68, 0.80, 0.66];
+        const segs = low ? 18 : 24;
+        const dA = (Math.PI * 2) / segs;
+
+        // 1) Stepped circular mossy stone amphitheater walls & seating tiers
+        for (let i = 0; i < segs; i++) {
+          const a = (i + 0.5) * dA;
+          const segW = 2 * R * Math.sin(dA * 0.5) + 0.35;
+          const segYaw = Math.atan2(Math.cos(a), Math.sin(a));
+          if (inEntrance(a, 0.26)) {
+            // Wide mossy stone entrance stairs welcoming hero into amphitheater
+            for (let st = 0; st < 3; st++) {
+              const sr = R - 0.8 + st * 1.15;
+              const sx = cx + Math.cos(a) * sr, sz = cz + Math.sin(a) * sr;
+              B.box('stone', segW + 0.4, 0.22 + st * 0.12, 1.18, sx, (0.22 + st * 0.12) * 0.5, sz, segYaw, 0, 0, 0.32, mossyStone);
+            }
+            continue;
+          }
+          const camLow = isSouthCam(a);
+          const tiers = camLow ? 2 : 3;
+          for (let tr = 0; tr < tiers; tr++) {
+            const rr = R + 0.5 + tr * 1.45;
+            const th = 0.78 + tr * 0.68 + (rng() - 0.5) * 0.18;
+            const bx = cx + Math.cos(a) * rr, bz = cz + Math.sin(a) * rr;
+            B.box(tr === 0 ? 'stoneDark' : 'stone', segW + tr * 0.38, th, 1.48, bx, th * 0.5, bz, segYaw, 0, 0, 0.30, tr === 0 ? darkMoss : mossyStone);
+            if (!low && tr === tiers - 1 && i % 3 === 0) {
+              // Tiny glowing cyan toadstool perched naturally on mossy wall ledge (no blocky green domes!)
+              const mh = 0.55 + rng() * 0.35;
+              B.cyl('stone', 0.10, 0.14, mh, 5, bx, th + mh * 0.45, bz, a, 0.1, 0, 0.45, [0.86, 0.94, 1.05]);
+              B.dome('fairyCap', mh * 0.55, 1.15, 0.58, 1.15, 6, bx, th + mh * 0.88, bz, a, 0.08, 0, [0.32, 1.08, 1.16], false);
+            }
+          }
+          obs.push({ x: cx + Math.cos(a) * (R + 1.2), z: cz + Math.sin(a) * (R + 1.2), r: 1.85 });
+        }
+
+        // 2) Colossal Bioluminescent Giant Fungal Spires + Hanging Lanterns + Gnarled Roots around northern/flanking rim
+        const spireCount = low ? 7 : 10;
+        const capPal = [
+          [0.34, 1.08, 1.12], // glowing fairy teal-cyan
+          [0.72, 0.62, 1.25], // royal luminous violet
+          [0.42, 0.85, 1.22]  // azure-indigo
+        ];
+        for (let k = 0; k < spireCount; k++) {
+          // Sweep full upper semicircle (-PI..0) + upper flanks so towering glowing canopies frame the entire arena vista!
+          const a = -Math.PI * 1.04 + (k / (spireCount - 1)) * (Math.PI * 1.22);
+          if (inEntrance(a, 0.30)) continue;
+          const rr = R + 2.4 + (k % 2) * 0.9;
+          const mx = cx + Math.cos(a) * rr, mz = cz + Math.sin(a) * rr;
+          const tall = (k === 2 || k === 5 || k === 7) ? 9.8 : (6.8 + (k % 3) * 1.3);
+          const capR = 3.3 + (k % 3) * 0.85;
+          const leanInX = -Math.cos(a) * 0.26, leanInZ = -Math.sin(a) * 0.26;
+          // Flared gnarled tree-roots wrapping the amphitheater ledge
+          for (let rt = 0; rt < 3; rt++) {
+            const ra = a + Math.PI + (rt - 1) * 0.55;
+            const rx = mx + Math.cos(ra) * 1.75, rz = mz + Math.sin(ra) * 1.75;
+            B.cyl('timber', 0.28, 0.62, 3.2, 6, rx, 1.35, rz, ra, 0.45, 0, 0.36, [0.76, 0.68, 0.52]);
+          }
+          // Thick curved cream-amber fungal stalk
+          B.cyl('stone', capR * 0.20, capR * 0.34, tall, low ? 6 : 8, mx, tall * 0.48, mz, a, leanInZ, -leanInX, 0.30, [0.92, 0.88, 0.78]);
+          // Giant glowing spotted mushroom canopy
+          const topX = mx - Math.cos(a) * (tall * 0.16);
+          const topZ = mz - Math.sin(a) * (tall * 0.16);
+          B.dome('fairyCap', capR, 1.12, 0.58, 1.12, low ? 8 : 12, topX, tall * 0.88, topZ, a, leanInZ * 0.6, -leanInX * 0.6, capPal[k % capPal.length], false);
+          // Warm glowing hanging forest lantern suspended beneath giant cap
+          const lx = topX - Math.cos(a) * (capR * 0.42), lz = topZ - Math.sin(a) * (capR * 0.42);
+          B.cyl('iron', 0.05, 0.05, 1.5, 4, lx, tall * 0.72, lz, 0, 0, 0, 0.5, null, false);
+          B.panel('windowGlow', 0.58, 0.78, 0.58, lx, tall * 0.58, lz, a, 0, 0);
+          if (this.addFlameGlowSprite) this.addFlameGlowSprite(lx, tall * 0.58, lz, 1.6, lanternTex, k * 0.9);
+          addPool(mx - Math.cos(a) * 3.8, mz - Math.sin(a) * 3.8, 7.2, [1.0, 0.68, 0.24], 0.09);
+          // Baby glowing turquoise toadstool cluster at base
+          for (let sm = 0; sm < (low ? 2 : 3); sm++) {
+            const sa = a + Math.PI + (sm - 1) * 0.65;
+            const bx = mx + Math.cos(sa) * 3.2, bz = mz + Math.sin(sa) * 3.2;
+            const bh = 1.2 + sm * 0.45;
+            B.cyl('stone', 0.16, 0.24, bh, 5, bx, bh * 0.5, bz, sa, 0, 0, 0.45, [0.85, 0.95, 1.05]);
+            B.dome('fairyCap', bh * 0.55, 1.1, 0.6, 1.1, 6, bx, bh * 0.92, bz, sa, 0, 0, [0.35, 1.08, 1.15], false);
+          }
+          obs.push({ x: mx, z: mz, r: 2.2 });
+        }
+
+        // 3) Glowing Amphitheater Floor Disc (concentric mossy stone + bioluminescent cyan-teal fissures)
+        const fMat = new T.ShaderMaterial({
+          uniforms: { uTime: U.uTime, uNight: U.uNight },
+          vertexShader: `varying vec2 vUv; void main(){ vUv = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+          fragmentShader: `
+            uniform float uTime; uniform float uNight;
+            varying vec2 vUv;
+            float fh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+            float fn(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+              return mix(mix(fh(i), fh(i + vec2(1.0, 0.0)), u.x), mix(fh(i + vec2(0.0, 1.0)), fh(i + vec2(1.0, 1.0)), u.x), u.y); }
+            void main() {
+              float r = length(vUv);
+              if (r > 1.0) discard;
+              float ang = atan(vUv.y, vUv.x);
+              float n1 = fn(vUv * 5.2 + 2.1), n2 = fn(vUv * 14.0 - 1.7);
+              // Concentric ancient stone flagstones + radial block joints
+              float ringIdx = floor(r * 7.0);
+              float ringF = fract(r * 7.0);
+              float radF = fract((ang / 6.2831 + 0.5) * (8.0 + ringIdx * 4.0) + mod(ringIdx, 2.0) * 0.5);
+              float grout = smoothstep(0.0, 0.065, min(min(ringF, 1.0 - ringF), min(radF, 1.0 - radF)));
+              vec3 stoneC = mix(vec3(0.32, 0.36, 0.32), vec3(0.46, 0.50, 0.44), fh(vec2(ringIdx, floor(radF * 12.0)))) * mix(0.62, 1.0, grout);
+              float moss = smoothstep(0.38, 0.72, n1 * 0.72 + n2 * 0.28 + (1.0 - r) * 0.16);
+              vec3 col = mix(stoneC, mix(vec3(0.16, 0.42, 0.20), vec3(0.28, 0.58, 0.26), n2), moss * 0.68);
+              // Bioluminescent cyan-teal spore pools & hairline rune glow
+              float sporeSpot = smoothstep(0.66, 0.88, fn(vUv * 4.2 + vec2(1.4, -2.3))) * smoothstep(0.92, 0.35, r);
+              float ringGlow = smoothstep(0.025, 0.0, abs(r - 0.52)) + smoothstep(0.02, 0.0, abs(r - 0.86)) * 0.7;
+              float pulse = 0.78 + 0.22 * sin(uTime * 2.2 + r * 5.0);
+              vec3 bio = vec3(0.18, 0.92, 0.88) * (sporeSpot * 0.65 + ringGlow * 0.42) * pulse * mix(0.75, 1.25, uNight);
+              col = col * mix(0.95, 0.60, uNight) + bio;
+              float alpha = smoothstep(1.0, 0.92, r) * 0.95;
+              gl_FragColor = vec4(col, alpha);
+            }`,
+          transparent: true, depthWrite: false
+        });
+        fMat.userData.noTerrain = true;
+        floorMesh = new T.Mesh(new T.PlaneGeometry((R + 0.8) * 2, (R + 0.8) * 2).rotateX(-Math.PI / 2), fMat);
+        floorMesh.position.y = 0.045;
+        floorMesh.renderOrder = 3;
+        floorMesh.frustumCulled = false;
+
+        addPool(cx, cz, 12.5, [0.18, 0.92, 0.86], 0.09, -1.5);
+        addPool(cx - 8, cz - 7, 7.5, [0.58, 0.42, 1.0], 0.09, -2.8);
+        addPool(cx + 8, cz - 6, 7.5, [0.22, 0.94, 0.90], 0.09, -4.1);
+        fairyZones = [[cx, 0.9, cz, R * 0.72], [cx, 2.2, cz - R * 0.45, R * 0.5]];
+
+      // -----------------------------------------------------------------------
+      // FLAGSHIP #2: IGNAROTH DRAGON CRATER & INFERNAL CRUCIBLE (ignaroth / infernal)
+      // -----------------------------------------------------------------------
+      } else if (style === 'ignaroth' || style === 'infernal') {
+        const basalt = [0.36, 0.33, 0.36];
+        const obsidian = [0.22, 0.20, 0.24];
+        const crimsonB = [1.35, 0.30, 0.22];
+        const spikes = low ? 18 : 26;
+        const dA = (Math.PI * 2) / spikes;
+
+        // 1) Jagged asymmetrical obsidian & charred basalt volcanic crags + glowing lava seams
+        for (let i = 0; i < spikes; i++) {
+          const a = (i + 0.5) * dA;
+          if (inEntrance(a, 0.24)) continue;
+          const camLow = isSouthCam(a);
+          const rr = R + 1.4 + (i % 2) * 1.3;
+          const sx = cx + Math.cos(a) * rr, sz = cz + Math.sin(a) * rr;
+          const h = camLow ? (2.8 + rng() * 1.8) : (5.8 + rng() * 5.2);
+          const rad = 1.8 + rng() * 1.35;
+          const yaw = Math.atan2(-Math.cos(a), -Math.sin(a));
+          const tiltIn = 0.16 + rng() * 0.20;
+          const tiltSide = (rng() - 0.5) * 0.24;
+          // Chunky sheared volcanic cliff crag (tapered faceted prism leaning inward, NOT symmetric upright cones!)
+          B.cyl('stoneDark', rad * 0.28, rad * 1.08, h, 5, sx, h * 0.44, sz, yaw + rng(), tiltIn, tiltSide, 0.28, i % 2 ? basalt : obsidian);
+          // Paired asymmetrical lower rock shoulder for rugged jagged caldera silhouette
+          const shA = a + 0.06 * (i % 2 ? 1 : -1);
+          const shX = cx + Math.cos(shA) * (rr + 0.9), shZ = cz + Math.sin(shA) * (rr + 0.9);
+          B.cyl('stoneDark', rad * 0.45, rad * 1.15, h * 0.56, 5, shX, h * 0.25, shZ, yaw + 0.8, -0.14, -tiltSide, 0.28, obsidian);
+          if (!low && !camLow && i % 2 === 0) {
+            const bx = cx + Math.cos(a) * (rr + 2.6), bz = cz + Math.sin(a) * (rr + 2.6);
+            B.cyl('stoneDark', rad * 0.22, rad * 1.25, h * 0.78, 5, bx, h * 0.36, bz, yaw + 1.2, 0.22, tiltSide, 0.28, basalt);
+          }
+          // Glowing magma seam nestled at the inner base of crater crags
+          if (i % 3 === 0) {
+            const gx = cx + Math.cos(a) * (R + 0.3), gz = cz + Math.sin(a) * (R + 0.3);
+            B.box('emberGlow', 0.65, 1.6, 0.45, gx, 0.75, gz, yaw, 0, 0.18, 0.5, null, false);
+          }
+          obs.push({ x: sx, z: sz, r: rad * 0.9 });
+        }
+
+        // 2) Ancient Colossal Curved Dragon Rib-Bones framing the northern crest (Ignaroth's Lair signature!)
+        if (style === 'ignaroth') {
+          const boneCol = [0.98, 0.94, 0.84];
+          [-0.78, -0.40, 0.40, 0.78].forEach((offA) => {
+            const a = -Math.PI * 0.5 + offA;
+            if (inEntrance(a, 0.25)) return;
+            const bx = cx + Math.cos(a) * (R + 2.0), bz = cz + Math.sin(a) * (R + 2.0);
+            const inX = -Math.cos(a), inZ = -Math.sin(a);
+            const yaw = Math.atan2(inX, inZ);
+            // 3 thick curved ivory dragon-rib segments arching dramatically inward over the crater rim
+            B.cyl('snow', 0.62, 0.92, 4.8, 6, bx, 2.3, bz, yaw, 0.24, 0, 0.4, boneCol);
+            B.cyl('snow', 0.46, 0.62, 4.4, 6, bx + inX * 1.5, 6.2, bz + inZ * 1.5, yaw, 0.66, 0, 0.4, boneCol, false);
+            B.cone('snow', 0.46, 3.8, 5, bx + inX * 4.3, 9.0, bz + inZ * 4.3, yaw, 0.4, boneCol);
+          });
+        }
+
+        // 3) 6 Colossal Flaming Obsidian War-Braziers + Tattered Crimson War-Banners
+        const brazN = 6;
+        for (let b = 0; b < brazN; b++) {
+          const a = (b / brazN) * Math.PI * 2 + 0.22;
+          if (inEntrance(a, 0.24)) continue;
+          const bx = cx + Math.cos(a) * (R + 0.4), bz = cz + Math.sin(a) * (R + 0.4);
+          const yaw = Math.atan2(-Math.cos(a), -Math.sin(a));
+          B.box('stoneDark', 2.4, 2.2, 2.4, bx, 1.1, bz, yaw, 0, 0, 0.38, obsidian);
+          B.cyl('iron', 1.45, 0.95, 0.95, 6, bx, 2.65, bz, yaw, 0, 0, 0.45);
+          B.cyl('emberGlow', 1.25, 1.10, 0.32, 6, bx, 3.12, bz, yaw, 0, 0, 0.5, null, false);
+          if (this.addFlameGlowSprite) this.addFlameGlowSprite(bx, 3.85, bz, 2.9, flameTex, b * 1.3);
+          addPool(bx - Math.cos(a) * 1.8, bz - Math.sin(a) * 1.8, 8.2, [1.0, 0.44, 0.10], 0.095, -(b + 1));
+          obs.push({ x: bx, z: bz, r: 1.5 });
+          // Leaning crimson war-banner beside alternating braziers
+          if (!isSouthCam(a) && b % 2 === 0) {
+            const px = cx + Math.cos(a + 0.14) * (R + 2.8), pz = cz + Math.sin(a + 0.14) * (R + 2.8);
+            B.cyl('iron', 0.10, 0.14, 7.6, 5, px, 3.8, pz, yaw, 0.12, 0.08, 0.5);
+            B.panel('banner', 1.65, 3.4, 0.08, px - Math.cos(a) * 0.4, 5.4, pz - Math.sin(a) * 0.4, yaw + 0.3, 0.10, 0, crimsonB, false);
+          }
+        }
+
+        // 4) Blazing Cracked Basalt & Glowing X-Cross Molten Magma Fissure Floor Disc!
+        const lavaFloorMat = new T.ShaderMaterial({
+          uniforms: { uTime: U.uTime, uNight: U.uNight },
+          vertexShader: `varying vec2 vUv; void main(){ vUv = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+          fragmentShader: `
+            uniform float uTime; uniform float uNight;
+            varying vec2 vUv;
+            float lh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+            float ln(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+              return mix(mix(lh(i), lh(i + vec2(1.0, 0.0)), u.x), mix(lh(i + vec2(0.0, 1.0)), lh(i + vec2(1.0, 1.0)), u.x), u.y); }
+            void main() {
+              float r = length(vUv);
+              if (r > 1.0) discard;
+              // Cracked charred basalt paving slabs
+              vec2 p = vUv * 5.8 + vec2(ln(vUv * 4.0) - 0.5, ln(vUv * 4.0 + 7.3) - 0.5) * 0.35;
+              vec2 pf = fract(p), pid = floor(p);
+              float slabEdge = min(min(pf.x, 1.0 - pf.x), min(pf.y, 1.0 - pf.y));
+              float slab = smoothstep(0.03, 0.11, slabEdge);
+              vec3 darkRock = mix(vec3(0.14, 0.13, 0.15), vec3(0.24, 0.21, 0.22), lh(pid)) * mix(0.45, 1.0, slab);
+              // Iconic blazing X-cross + radial volcanic fissures + molten rim ring
+              float warp = (ln(vUv * 5.5 + vec2(1.7, -2.4)) - 0.5) * 0.16;
+              float diag1 = abs(vUv.x - vUv.y + warp);
+              float diag2 = abs(vUv.x + vUv.y - warp * 0.9);
+              float xCrack = max(smoothstep(0.095, 0.008, diag1), smoothstep(0.095, 0.008, diag2));
+              float rimCrack = smoothstep(0.065, 0.01, abs(r - 0.84 + warp * 0.35)) * 0.85;
+              float branch = smoothstep(0.045, 0.005, slabEdge) * smoothstep(0.50, 0.82, ln(vUv * 4.8 + 3.0)) * 0.72;
+              float lava = clamp(max(max(xCrack, rimCrack), branch) * smoothstep(0.98, 0.72, r), 0.0, 1.0);
+              float pulse = 0.82 + 0.18 * sin(uTime * 2.6 - r * 6.0 + ln(vUv * 6.0) * 3.0);
+              vec3 molten = mix(vec3(0.95, 0.24, 0.02), vec3(1.0, 0.88, 0.36), smoothstep(0.25, 0.92, lava)) * (1.28 * pulse);
+              vec3 col = mix(darkRock * mix(0.92, 0.65, uNight), molten, lava);
+              // Warm heat glow bleeding onto nearby basalt edges
+              col += vec3(0.65, 0.16, 0.02) * smoothstep(0.22, 0.0, min(diag1, diag2)) * (1.0 - lava) * 0.35;
+              float alpha = smoothstep(1.0, 0.90, r) * 0.96;
+              gl_FragColor = vec4(col, alpha);
+            }`,
+          transparent: true, depthWrite: false
+        });
+        lavaFloorMat.userData.noTerrain = true;
+        floorMesh = new T.Mesh(new T.PlaneGeometry((R + 1.0) * 2, (R + 1.0) * 2).rotateX(-Math.PI / 2), lavaFloorMat);
+        floorMesh.position.y = 0.045;
+        floorMesh.renderOrder = 3;
+        floorMesh.frustumCulled = false;
+
+        addPool(cx, cz, 14.5, [1.0, 0.42, 0.08], 0.09, -1.0);
+        fireflyZones = [[cx, 1.0, cz, R * 0.78]];
+
+      // -----------------------------------------------------------------------
+      // FLAGSHIP #3: MALAKOR — CHRONO CLOCKWORK SANCTUM (citadel)
+      // -----------------------------------------------------------------------
+      } else if (style === 'citadel') {
+        const ivory = [1.14, 1.12, 1.16];
+        const goldT = [1.08, 0.96, 0.68];
+        const darkSl = [0.64, 0.68, 0.82];
+
+        // 1) Crisp Procedural Roman-Numeral Ivory & Burnished-Gold Clockface Floor Disc!
+        const cSz = low ? 256 : 512;
+        const clockTex = mkCanvasTex(cSz, (ctx, S) => {
+          const h = S * 0.5;
+          ctx.clearRect(0, 0, S, S);
+          // Outer golden gear bezel + ivory marble dial face
+          ctx.beginPath(); ctx.arc(h, h, h * 0.96, 0, Math.PI * 2);
+          ctx.fillStyle = '#c89b3c'; ctx.fill();
+          ctx.beginPath(); ctx.arc(h, h, h * 0.88, 0, Math.PI * 2);
+          const mg = ctx.createRadialGradient(h, h, h * 0.08, h, h, h * 0.88);
+          mg.addColorStop(0, '#eef4ff'); mg.addColorStop(0.55, '#dcd6c6'); mg.addColorStop(1, '#b6aa92');
+          ctx.fillStyle = mg; ctx.fill();
+          // Engraved golden concentric rings
+          ctx.strokeStyle = '#c99b38';
+          [0.86, 0.64, 0.42, 0.24].forEach((rf, idx) => {
+            ctx.lineWidth = Math.max(2, S * (idx === 0 || idx === 1 ? 0.014 : 0.008));
+            ctx.beginPath(); ctx.arc(h, h, h * rf, 0, Math.PI * 2); ctx.stroke();
+          });
+          // 12 radial spokes & Roman numerals XII..XI
+          const romans = ['XII', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'];
+          ctx.fillStyle = '#8b6822';
+          ctx.font = `700 ${Math.round(S * 0.072)}px Georgia, serif`;
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          for (let i = 0; i < 12; i++) {
+            const a = (i / 12) * Math.PI * 2 - Math.PI * 0.5;
+            ctx.save(); ctx.translate(h, h); ctx.rotate(a + Math.PI * 0.5);
+            ctx.fillText(romans[i], 0, -h * 0.74);
+            ctx.restore();
+            ctx.strokeStyle = 'rgba(155,116,42,0.55)'; ctx.lineWidth = Math.max(1.5, S * 0.005);
+            ctx.beginPath();
+            ctx.moveTo(h + Math.cos(a) * h * 0.24, h + Math.sin(a) * h * 0.24);
+            ctx.lineTo(h + Math.cos(a) * h * 0.64, h + Math.sin(a) * h * 0.64);
+            ctx.stroke();
+          }
+          // Glowing astral-cyan temporal core vortex
+          const cg = ctx.createRadialGradient(h, h, 0, h, h, h * 0.23);
+          cg.addColorStop(0, 'rgba(220,252,255,0.96)');
+          cg.addColorStop(0.55, 'rgba(56,220,255,0.82)');
+          cg.addColorStop(1, 'rgba(120,86,255,0.0)');
+          ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(h, h, h * 0.23, 0, Math.PI * 2); ctx.fill();
+        }, { aniso: low ? 1 : 4, clampS: true, clampT: true });
+        const clockMat = new T.MeshStandardMaterial({
+          map: clockTex, transparent: true, alphaTest: 0.1, roughness: 0.42, metalness: 0.32,
+          emissive: 0x3894c8, emissiveMap: clockTex, emissiveIntensity: 0.34
+        });
+        clockMat.userData.noTerrain = true;
+        floorMesh = new T.Mesh(new T.PlaneGeometry(R * 2.02, R * 2.02).rotateX(-Math.PI / 2), clockMat);
+        // Sit cleanly ABOVE the thin rotating gear plinth (top y=0.05) so every Roman numeral XII..XI shines crisply!
+        floorMesh.position.y = 0.085;
+        floorMesh.renderOrder = 4;
+        floorMesh.frustumCulled = false;
+
+        // 2) Slowly Rotating Colossal Burnished-Gold Outer Clockwork Gear Ring (teeth protrude OUTSIDE floorMesh!)
+        const gearB = new GeoBatcher(mats, 0, 0);
+        const teeth = low ? 16 : 24;
+        for (let t = 0; t < teeth; t++) {
+          const a = (t / teeth) * Math.PI * 2;
+          const gx = Math.cos(a) * (R + 1.25), gz = Math.sin(a) * (R + 1.25);
+          const gyaw = Math.atan2(Math.cos(a), Math.sin(a));
+          gearB.box('gold', 2.4, 0.42, 2.3, gx, 0.21, gz, gyaw, 0, 0, 0.42, goldT, false);
+        }
+        gearB.cyl('gold', R + 0.35, R + 0.55, 0.05, low ? 18 : 28, 0, 0.025, 0, 0, 0, 0, 0.32, goldT, false);
+        const gearGrp = gearB.buildGroup('chrono_main_gear');
+        gearGrp.position.set(0, 0.0, 0);
+        extraMeshes.push(gearGrp);
+        this._chronoGears = this._chronoGears || [];
+        this._chronoGears.push({ obj: gearGrp, speed: 0.055 });
+
+        // Secondary counter-rotating protruding bronze-gold cogwheel on the northern flank!
+        if (!low) {
+          const subB = new GeoBatcher(mats, 0, 0);
+          const sR = 9.2;
+          subB.cyl('gold', sR, sR, 0.30, 18, 0, 0.15, 0, 0, 0, 0, 0.35, [0.88, 0.72, 0.42], false);
+          for (let t = 0; t < 12; t++) {
+            const a = (t / 12) * Math.PI * 2;
+            subB.box('gold', 1.85, 0.36, 1.75, Math.cos(a) * (sR + 0.8), 0.18, Math.sin(a) * (sR + 0.8), Math.atan2(Math.cos(a), Math.sin(a)), 0, 0, 0.4, [0.92, 0.76, 0.44], false);
+          }
+          const subGear = subB.buildGroup('chrono_sub_gear');
+          subGear.position.set(-R * 0.72, -0.02, -R * 0.72);
+          extraMeshes.push(subGear);
+          this._chronoGears.push({ obj: subGear, speed: -0.11 });
+        }
+
+        // 3) 6 Towering Ivory-and-Gold Chrono Obelisk Pylons ringing the Sanctum
+        for (let p = 0; p < 6; p++) {
+          const a = (p / 6) * Math.PI * 2 + entryAng + Math.PI / 6; // ensures entryAng falls cleanly between two pylons!
+          const px = cx + Math.cos(a) * (R + 0.3), pz = cz + Math.sin(a) * (R + 0.3);
+          const pyaw = Math.atan2(-Math.cos(a), -Math.sin(a));
+          const h = isSouthCam(a) ? 7.2 : 10.6;
+          B.box('stone', 3.4, 0.95, 3.4, px, 0.48, pz, pyaw, 0, 0, 0.36, ivory);
+          B.box('gold', 3.55, 0.24, 3.55, px, 1.02, pz, pyaw, 0, 0, 0.45, goldT, false);
+          B.box('stone', 2.25, h, 2.25, px, 1.0 + h * 0.5, pz, pyaw, 0, 0, 0.32, ivory);
+          // Vertical gleaming burnished-gold inlay strips on all 4 faces
+          B.box('gold', 0.65, h - 0.5, 2.42, px, 1.0 + h * 0.5, pz, pyaw, 0, 0, 0.42, goldT, false);
+          B.box('gold', 2.42, h - 0.5, 0.65, px, 1.0 + h * 0.5, pz, pyaw, 0, 0, 0.42, goldT, false);
+          // Luminous astral-cyan conduit bands + golden pyramidal obelisk tip
+          B.box('crystalGlow', 2.46, 0.36, 2.46, px, h * 0.66, pz, pyaw, 0, 0, 0.5, null, false);
+          B.cone('gold', 1.62, 2.65, 4, px, 1.0 + h + 1.32, pz, pyaw + Math.PI * 0.25, 0.42, goldT);
+          if (this.addFlameGlowSprite) this.addFlameGlowSprite(px, h * 0.72, pz, 2.6, cyanTex, p * 1.1);
+          addPool(px - Math.cos(a) * 2.2, pz - Math.sin(a) * 2.2, 7.6, [0.24, 0.86, 1.0], 0.095, -(p + 1));
+          obs.push({ x: px, z: pz, r: 1.85 });
+        }
+
+        // 4) Crackling Astral-Cyan Chrono Lightning Arc Ring connecting obelisk to obelisk overhead!
+        const arcMat = new T.ShaderMaterial({
+          uniforms: { uTime: U.uTime },
+          vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+          fragmentShader: `
+            uniform float uTime;
+            varying vec2 vUv;
+            void main() {
+              float x = vUv.x * 6.28318;
+              float bolt1 = 0.5 + 0.24 * sin(x * 6.0 - uTime * 7.5) + 0.13 * sin(x * 19.0 + uTime * 13.0) + 0.06 * sin(x * 37.0 - uTime * 21.0);
+              float bolt2 = 0.5 + 0.20 * sin(x * 9.0 + uTime * 6.2) - 0.11 * sin(x * 23.0 - uTime * 15.0);
+              float d1 = abs(vUv.y - bolt1);
+              float d2 = abs(vUv.y - bolt2);
+              float core = smoothstep(0.055, 0.0, d1) + smoothstep(0.045, 0.0, d2) * 0.75;
+              float halo = smoothstep(0.28, 0.0, d1) * 0.55 + smoothstep(0.22, 0.0, d2) * 0.42;
+              float a = clamp(core + halo, 0.0, 0.95);
+              if (a < 0.02) discard;
+              vec3 col = mix(vec3(0.22, 0.68, 1.0), vec3(0.86, 0.98, 1.0), clamp(core, 0.0, 1.0));
+              gl_FragColor = vec4(col * 1.45, a);
+            }`,
+          transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+        });
+        arcMat.userData.noTerrain = true;
+        const arcRing = new T.Mesh(new T.CylinderGeometry(R + 0.1, R + 0.1, 2.35, low ? 32 : 56, 1, true), arcMat);
+        arcRing.position.y = 6.2;
+        arcRing.renderOrder = 14;
+        arcRing.frustumCulled = false;
+        extraMeshes.push(arcRing);
+
+        addPool(cx, cz, 12.0, [0.28, 0.88, 1.0], 0.095, -9.0);
+        fairyZones = [[cx, 1.2, cz, R * 0.7]];
+
+      // -----------------------------------------------------------------------
+      // COHESIVE THEMED SETPIECE RINGS FOR ALL OTHER 7 BIOME BOSS / WORLD-BOSS ARENAS
+      // -----------------------------------------------------------------------
+      } else {
+        const cfgMap = {
+          whisperwood: { mat: 'stone', tint: [0.74, 0.88, 0.70], topMat: 'timber', glow: 'windowGlow', pool: [0.35, 0.95, 0.55], h: 6.4, count: 10, kind: 'henge' },
+          catacombs:   { mat: 'stoneDark', tint: [0.64, 0.68, 0.78], topMat: 'iron', glow: 'crystalGlow', pool: [0.24, 0.90, 0.82], h: 7.4, count: 10, kind: 'gothic' },
+          badlands:    { mat: 'stone', tint: [1.14, 0.82, 0.56], topMat: 'banner', glow: 'emberGlow', pool: [1.0, 0.52, 0.14], h: 6.8, count: 10, kind: 'sandstone' },
+          frostpeak:   { mat: 'stone', tint: [0.84, 0.92, 1.05], topMat: 'crystalGlow', glow: 'crystalGlow', pool: [0.38, 0.86, 1.0], h: 8.2, count: 10, kind: 'glacial' },
+          breach:      { mat: 'stoneDark', tint: [0.62, 0.72, 0.96], topMat: 'crystalGlow', glow: 'crystalGlow', pool: [0.24, 0.92, 1.0], h: 8.6, count: 8, kind: 'aether' }
+        };
+        const c = cfgMap[style] || cfgMap.catacombs;
+        const n = low ? Math.max(6, c.count - 2) : c.count;
+        for (let k = 0; k < n; k++) {
+          const a = (k / n) * Math.PI * 2 + entryAng + Math.PI / n;
+          if (inEntrance(a, 0.24)) continue;
+          const px = cx + Math.cos(a) * (R + 1.0), pz = cz + Math.sin(a) * (R + 1.0);
+          const pyaw = Math.atan2(-Math.cos(a), -Math.sin(a));
+          const h = isSouthCam(a) ? c.h * 0.62 : c.h * (0.85 + (k % 3) * 0.16);
+          if (c.kind === 'glacial') {
+            // Jagged frost-cyan ice spires paired with snow-capped granite monoliths
+            B.box('stone', 2.4, h * 0.72, 2.2, px, h * 0.36, pz, pyaw, 0, 0, 0.34, c.tint);
+            B.box('snow', 2.6, 0.38, 2.4, px, h * 0.74, pz, pyaw, 0, 0, 0.4, null, false);
+            B.cone('crystalGlow', 1.35, h * 1.08, 5, px + Math.cos(a) * 1.1, h * 0.54, pz + Math.sin(a) * 1.1, pyaw + 0.4, 0.45, [0.76, 0.96, 1.1]);
+          } else if (c.kind === 'aether') {
+            B.box('stoneDark', 2.2, h, 2.0, px, h * 0.5, pz, pyaw, 0, 0, 0.35, c.tint);
+            B.box('crystalGlow', 2.34, 0.28, 2.14, px, h * 0.65, pz, pyaw, 0, 0, 0.5, null, false);
+            B.cone('crystalGlow', 0.85, 2.1, 5, px, h + 1.05, pz, pyaw, 0.5);
+          } else if (c.kind === 'sandstone') {
+            B.box('stone', 2.5, h, 2.1, px, h * 0.5, pz, pyaw, 0, 0, 0.32, c.tint);
+            B.box('stoneDark', 2.75, 0.42, 2.35, px, h + 0.21, pz, pyaw, 0, 0, 0.36, [0.95, 0.72, 0.48], false);
+            if (k % 2 === 0 && !isSouthCam(a)) {
+              B.panel('banner', 1.5, 3.0, 0.08, px - Math.cos(a) * 1.2, h * 0.68, pz - Math.sin(a) * 1.2, pyaw, 0, 0, [1.35, 0.32, 0.24], false);
+            }
+          } else {
+            // Gothic catacombs / Druidic whisperwood henge monoliths + braziers
+            B.box(c.mat, 2.3, h, 2.1, px, h * 0.5, pz, pyaw, 0, 0, 0.34, c.tint);
+            B.box('stoneDark', 2.6, 0.42, 2.4, px, h + 0.21, pz, pyaw, 0, 0, 0.38, c.tint, false);
+            if (c.kind === 'gothic') B.cone('iron', 0.42, 1.5, 4, px, h + 1.15, pz, pyaw + Math.PI * 0.25, 0.5);
+          }
+          if (k % 2 === 0) {
+            const fx = px - Math.cos(a) * 1.9, fz = pz - Math.sin(a) * 1.9;
+            B.box('stoneDark', 1.2, 1.1, 1.2, fx, 0.55, fz, pyaw, 0, 0, 0.4);
+            B.cyl(c.glow, 0.55, 0.45, 0.22, 6, fx, 1.18, fz, 0, 0, 0, 0.5, null, false);
+            if (this.addFlameGlowSprite) this.addFlameGlowSprite(fx, 1.65, fz, 2.1, c.glow === 'emberGlow' ? flameTex : cyanTex, k);
+            addPool(fx, fz, 6.8, c.pool, 0.09, -(k + 1));
+          }
+          obs.push({ x: px, z: pz, r: 1.5 });
+        }
+        // Subtle thematic floor ring
+        const genMat = new T.ShaderMaterial({
+          uniforms: { uTime: U.uTime, uCol: { value: new T.Color(c.pool[0], c.pool[1], c.pool[2]) } },
+          vertexShader: `varying vec2 vUv; void main(){ vUv = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+          fragmentShader: `
+            uniform float uTime; uniform vec3 uCol; varying vec2 vUv;
+            void main() {
+              float r = length(vUv); if (r > 1.0) discard;
+              float ring = smoothstep(0.032, 0.0, abs(r - 0.90)) + smoothstep(0.024, 0.0, abs(r - 0.52)) * 0.65;
+              float ang = atan(vUv.y, vUv.x);
+              float ticks = smoothstep(0.88, 0.98, cos(ang * 12.0 - uTime * 0.35)) * smoothstep(0.54, 0.58, r) * smoothstep(0.88, 0.84, r);
+              float a = clamp((ring + ticks * 0.7) * (0.48 + 0.14 * sin(uTime * 2.0)), 0.0, 0.78);
+              if (a < 0.015) discard;
+              gl_FragColor = vec4(uCol * 1.15, a);
+            }`,
+          transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
+        });
+        genMat.userData.noTerrain = true;
+        floorMesh = new T.Mesh(new T.PlaneGeometry(R * 2.0, R * 2.0).rotateX(-Math.PI / 2), genMat);
+        floorMesh.position.y = 0.05;
+        floorMesh.renderOrder = 3;
+        floorMesh.frustumCulled = false;
+      }
+
+      const grp = B.buildGroup('boss_arena_' + z.id + (isWorldBoss ? '_wb' : ''));
+      if (floorMesh) grp.add(floorMesh);
+      extraMeshes.forEach((m) => grp.add(m));
+      const poolMesh = buildLightPoolMesh(this, cx, cz, pools);
+      if (poolMesh) grp.add(poolMesh);
+      if (fairyZones || fireflyZones) {
+        const atmoPts = buildAtmoPoints(this, cx, cz, null, fireflyZones, low, fairyZones);
+        if (atmoPts) grp.add(atmoPts);
+      }
+      const px = this.player ? this.player.pos.x : 0;
+      const pz = this.player ? this.player.pos.z : 0;
+      grp.visible = ((cx - px) * (cx - px) + (cz - pz) * (cz - pz)) <= 12100;
+      this.scene.add(grp);
+      this.worldProps.push(grp);
+      return true;
+    },
+
     updateArchAtmosphere(dt) {
       const step = Math.min(0.1, dt || 0.016);
       const U = this._archAtmoU;
@@ -2096,6 +2663,11 @@
       }
       if (this._windmillSails) {
         this._windmillSails.rotation.z -= step * 0.34;
+      }
+      if (this._chronoGears) {
+        for (let i = 0; i < this._chronoGears.length; i++) {
+          this._chronoGears[i].obj.rotation.y += step * this._chronoGears[i].speed;
+        }
       }
     },
 

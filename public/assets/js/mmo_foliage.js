@@ -437,6 +437,8 @@
       float mpT = clamp(dot(w - mpA, mpV) / dot(mpV, mpV), 0.0, 1.0);
       mask *= smoothstep(1.3, 2.5, length(w - (mpA + mpV * mpT)));
       mask *= smoothstep(2.4, 3.6, length(w - vec2(26.0, 71.0)));
+      // Keep Mycelord Fungaron's stone Fungal Amphitheater floor (339, 921) cleanly legible
+      mask *= smoothstep(20.5, 24.5, length(w - vec2(339.0, 921.0)));
       for (int hi = 0; hi < 8; hi++) {
         vec4 hm = uHamlets[hi];
         float dH = length(w - hm.xy);

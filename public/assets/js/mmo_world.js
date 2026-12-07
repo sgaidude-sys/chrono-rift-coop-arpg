@@ -695,25 +695,30 @@
         } else {
           this.waypoints.push({ id: 'wp_meadows', name: 'Meadow Watch', zone: 'meadows', x: z.center[0] + 8, z: z.center[1] + 6 });
         }
-        // Boss arena: ring of ruined pillars + grounded braziers
-        const [bx, bz] = z.bossPos;
-        for (let k = 0; k < 10; k++) {
-          const a = (k / 10) * Math.PI * 2;
-          const px = bx + Math.cos(a) * 25, pz = bz + Math.sin(a) * 25;
-          if (k % 2 === 0) {
-            if (this.placeBrazierPost) this.placeBrazierPost(px, pz, 1.25, glowTex, k);
-            else { this.placeMMOProp('prop_torch.glb', px, pz, 1.6, 0, 0.35); this.addFlameGlowSprite(px, 2.8, pz, 2.2, glowTex, k); }
-          } else {
-            this.placeMMOProp('prop_column_astra.glb', px, pz, 1.2, a, 0.9);
+        // Boss & World Boss arenas: lazy 185m themed setpiece architecture (mmo_architecture.js)
+        if (this.registerLazyBossArena) {
+          this.registerLazyBossArena(z, false, glowTex, blueTex);
+          if (z.worldBossPos) this.registerLazyBossArena(z, true, glowTex, blueTex);
+        } else {
+          const [bx, bz] = z.bossPos;
+          for (let k = 0; k < 10; k++) {
+            const a = (k / 10) * Math.PI * 2;
+            const px = bx + Math.cos(a) * 25, pz = bz + Math.sin(a) * 25;
+            if (k % 2 === 0) {
+              if (this.placeBrazierPost) this.placeBrazierPost(px, pz, 1.25, glowTex, k);
+              else { this.placeMMOProp('prop_torch.glb', px, pz, 1.6, 0, 0.35); this.addFlameGlowSprite(px, 2.8, pz, 2.2, glowTex, k); }
+            } else {
+              this.placeMMOProp('prop_column_astra.glb', px, pz, 1.2, a, 0.9);
+            }
           }
-        }
-        if (z.worldBossPos) {
-          const [wx, wz] = z.worldBossPos;
-          for (let k = 0; k < 12; k++) {
-            const a = (k / 12) * Math.PI * 2;
-            const px = wx + Math.cos(a) * 33, pz = wz + Math.sin(a) * 33;
-            this.placeMMOProp(k % 3 === 0 ? 'prop_column_pipes.glb' : 'prop_column_astra.glb', px, pz, 1.5, a, 1.0);
-            if (k % 3 === 0) this.addFlameGlowSprite(px, 3.4, pz, 2.6, blueTex, k);
+          if (z.worldBossPos) {
+            const [wx, wz] = z.worldBossPos;
+            for (let k = 0; k < 12; k++) {
+              const a = (k / 12) * Math.PI * 2;
+              const px = wx + Math.cos(a) * 33, pz = wz + Math.sin(a) * 33;
+              this.placeMMOProp(k % 3 === 0 ? 'prop_column_pipes.glb' : 'prop_column_astra.glb', px, pz, 1.5, a, 1.0);
+              if (k % 3 === 0) this.addFlameGlowSprite(px, 3.4, pz, 2.6, blueTex, k);
+            }
           }
         }
       });
@@ -869,6 +874,29 @@
           if (this.bindAnimationsToEntity) this.bindAnimationsToEntity(this.player);
           if (this.attachWeaponsToEntity) this.attachWeaponsToEntity(this.player);
           if (this.player._flair) this.player._flair.key = '';
+        }
+      }
+      const qaBoss = this._visitBossParam === undefined
+        ? (this._visitBossParam = new URLSearchParams(location.search).get('visitBoss') || '')
+        : this._visitBossParam;
+      if (qaBoss && !this._qaBossDone && this.isInWorld && this.player && this.player.pos) {
+        this._qaBossDone = true;
+        const isWb = qaBoss === 'ignaroth' || qaBoss === 'hywirl' || qaBoss === 'leviathan';
+        const zid = qaBoss === 'ignaroth' ? 'badlands' : (qaBoss === 'hywirl' ? 'frostpeak' : (qaBoss === 'leviathan' ? 'infernal' : qaBoss));
+        const z = this.worldGen.zoneById[zid];
+        const pt = z && (isWb ? z.worldBossPos : z.bossPos);
+        if (pt) {
+          const zOff = isWb ? 24 : 18;
+          this.player.pos.set(pt[0], 0, pt[1] + zOff);
+          if (this.aiAllies) this.aiAllies.forEach((a, i) => a.pos.set(pt[0] - 2 - i * 1.5, 0, pt[1] + zOff + 2));
+          if (this.player.vel) this.player.vel.set(0, 0, 0);
+          this.cameraYaw = 0;
+          this.cameraPitch = 0.56;
+          this.cameraZoom = isWb ? 34 : 28;
+          this.frameCount = 14;
+          if (this.ensureNearbyOutposts) this.ensureNearbyOutposts(true);
+          if (this.updatePropStreaming) this.updatePropStreaming(true);
+          if (this.updateTerrainGround) this.updateTerrainGround(true);
         }
       }
       if (!this._qaForgeDone && this.isInWorld && new URLSearchParams(location.search).get('qaForge') === '1') {
