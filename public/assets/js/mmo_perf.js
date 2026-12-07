@@ -1,17 +1,20 @@
 /* =============================================================================
- * Chrono-Rift — lighter materials on phones and Low graphics (performance phase 1)
+ * Chrono-Rift — lighter materials on phones and tablets (performance phase 1)
  *
  *  Measured on phone settings in the Bastion: ~256 textures on the GPU, 124 of them 256x256
  *  normal / roughness / metalness maps on the town NPCs and heroes (999 material slots). On a phone
  *  screen those detail maps are barely visible, yet every pixel of every character samples them and
  *  they hold ~40 MB of GPU memory, the usual reason a phone browser drops the WebGL context.
  *
- *  Here, on phones and Low graphics: every MeshStandard/Physical material in the scene (and in the
+ *  Here, on touch devices only (phones / tablets): every MeshStandard/Physical material in the scene (and in the
  *  model cache, so new copies arrive already light) loses its normal / roughness / metalness / AO /
  *  bump maps, keeps its colour map, and the dropped textures are freed from the GPU. Metal that had
  *  no map left is toned down so it does not render black.
  *
- *  Off switch: ?lite=0 (or localStorage cr_lite_off = 1). ?lite=on forces it on a desktop.
+ *  Desktops are never touched, at any graphics level: an automatic drop to Low on a slow moment must
+ *  not strip a desktop's detail maps for the rest of the session.
+ *
+ *  Off switch: ?lite=0 (or localStorage cr_lite_off = 1). ?lite=on forces it on a desktop (testing).
  *  window.CR_LITE.stats shows what it did.
  * ============================================================================= */
 (function () {
@@ -89,8 +92,8 @@
   }
 
   // phones: slim every model as it finishes loading, before its first frame, so nothing is uploaded to the
-  // GPU twice (the per-frame sweep below still catches Low graphics on a desktop and anything missed)
-  if (coarse || force || QP.get('fx') === 'low') {
+  // GPU twice (the per-frame sweep below catches anything missed)
+  if (coarse || force) {
     const LP = THREE.GLTFLoader && THREE.GLTFLoader.prototype;
     if (LP && LP.parse && !LP.__crLite) {
       LP.__crLite = true;
@@ -108,8 +111,7 @@
   const orig = { updateMMOWorld: GP.updateMMOWorld };
   Object.assign(GP, {
     perfLiteOn() {
-      if (force) return true;
-      return coarse || this.gfxQuality === 'low' || !!this._ultraLow || QP.get('fx') === 'low';
+      return force || coarse;
     },
     perfSweep() {
       const t0 = performance.now();
