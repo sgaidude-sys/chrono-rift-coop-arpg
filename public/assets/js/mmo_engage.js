@@ -37,6 +37,7 @@
   };
   const saveChest = (s) => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* storage blocked */ } };
   const lyraGuest = () => !!(window.CR_ACCOUNT && CR_ACCOUNT.playing && CR_ACCOUNT.playing.prologue);
+  const ONE_LYRA_OFF = new URLSearchParams(location.search).get('onelyra') === '0';
   const isTouch = () => document.body.classList.contains('touch-ui');
   const blockedUi = () => { const b = document.body.classList; return b.contains('cr-prologue') || b.contains('cr-lyra-call') || b.contains('cr-acct-on') || b.contains('cr-title-on') || b.contains('hs-open'); };
   const fmt = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -465,6 +466,29 @@
         <div class="nx">AI Squad button: change your companions any time</div>`, 7000);
     },
 
+    // only one Lyra: while she walks with the hero (the companion, or the hero playing as her), the NPC copies
+    // of her (the Bastion gatekeeper and the Citadel quest giver) step aside. Their posts keep working: the
+    // prompt at the same spot now reads "Talk to Lyra", and she is right beside the hero. ?onelyra=0: as before
+    updateLyraOne() {
+      if (ONE_LYRA_OFF) return;
+      const withHer = lyraGuest() || !!(this.aiAllies && this.aiAllies.some((a) => String(a.name || '').indexOf('Lyra') === 0));
+      const ids = { gatekeeper: 'npc_gatekeeper', qg_citadel: 'qg_citadel' };
+      (this.townNPCs || []).forEach((n) => {
+        if (!(n.id in ids) || !n.meshRoot) return;
+        // (the root's visibility belongs to distance streaming: hide what is inside it, model and nameplate)
+        n.meshRoot.children.forEach((c) => {
+          if (withHer) { if (c.visible) { c.visible = false; c.userData._lyraHid = 1; } }
+          else if (c.userData._lyraHid) { c.visible = true; c.userData._lyraHid = 0; }
+        });
+      });
+      (this.interactables || []).forEach((it) => {
+        if (it.id !== 'npc_gatekeeper' && it.id !== 'qg_citadel') return;
+        if (it._lyraLabel === undefined) it._lyraLabel = it.label;
+        const want = withHer ? (it.id === 'qg_citadel' ? 'Talk to Lyra (Quests)' : 'Talk to Lyra (Warp & Rift Wave)') : it._lyraLabel;
+        if (it.label !== want) { it.label = want; if (this.uiState) this.uiState.activeInterId = ''; }
+      });
+    },
+
     // about 2 minutes in, a new hero's first Rift Surge opens beside them (once per hero)
     updateFirstSurge(dt) {
       this._fsT = (this._fsT || 0) - dt;
@@ -504,6 +528,8 @@
         this._lockUiT = (this._lockUiT || 0) - dt;
         if (this._lockUiT <= 0) { this._lockUiT = 0.5; this.updateSkillLocks(); }
         this.updateCompanion(dt);
+        this._lyraOneT = (this._lyraOneT || 0) - dt;
+        if (this._lyraOneT <= 0) { this._lyraOneT = 0.5; this.updateLyraOne(); }
         this.updateFirstSurge(dt);
       } catch (e) { if (!this._engErr) { this._engErr = true; console.warn('[engage]', e); } }
     }
