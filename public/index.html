@@ -3903,60 +3903,42 @@
       }
 
       placeWorldProps() {
-        const placements = [
-          // Custom Blender Centerpieces
+        if (!this.worldObstacles) this.worldObstacles = [];
+        if (!this.worldProps) this.worldProps = [];
+        if (this.buildAshenvaleBastion) this.buildAshenvaleBastion();
+
+        const placements = this._bastionBuilt ? [
+          // Custom Centerpieces & Interactive Station Dressing (aligned to Modular Ashenvale Bastion)
           { file: 'prop_astral_portal.glb', x: 0, z: 0, scale: 1.18, yaw: 0 },
           { file: 'prop_revive_shrine.glb', x: 9.0, z: 7.4, scale: 1.15, yaw: -0.4 },
-
-          // North Citadel Gatehouse (Portal Flanks & Outer Keep Wings)
+          { file: 'prop_anvil.glb', x: -9.1, z: 7.6, scale: 1.45, yaw: 0.5 },
+          { file: 'prop_cauldron.glb', x: 10.4, z: 6.0, scale: 1.4, yaw: -0.4 },
+          { file: 'prop_bookstand.glb', x: -6.0, z: 13.5, scale: 1.45, yaw: 2.6 },
+          { file: 'prop_wagon.glb', x: 11.8, z: -0.5, scale: 1.15, yaw: -0.55 },
+          { file: 'prop_barrel.glb', x: -13.2, z: 12.2, scale: 1.2, yaw: 0.2 },
+          { file: 'prop_crate.glb', x: -13.6, z: 17.8, scale: 1.15, yaw: 0.5 },
+          { file: 'prop_barrel.glb', x: -7.8, z: 26.8, scale: 1.15, yaw: 0.8 },
+          { file: 'prop_crate.glb', x: 8.2, z: 26.6, scale: 1.15, yaw: 0.1 },
+          { file: 'prop_barrel.glb', x: 9.4, z: 27.1, scale: 1.15, yaw: -0.7 },
+          { file: 'prop_crate.glb', x: -10.8, z: -4.2, scale: 1.18, yaw: 0.35 },
+          { file: 'prop_barrel.glb', x: -9.4, z: -4.8, scale: 1.18, yaw: -0.4 }
+        ] : [
+          // Legacy fallback if mmo_architecture.js is disabled
+          { file: 'prop_astral_portal.glb', x: 0, z: 0, scale: 1.18, yaw: 0 },
+          { file: 'prop_revive_shrine.glb', x: 9.0, z: 7.4, scale: 1.15, yaw: -0.4 },
           { file: 'bg_medieval_tower.glb', x: -11.5, z: -2.5, scale: 1.25, yaw: 0.25 },
           { file: 'bg_medieval_tower.glb', x: 11.5, z: -2.5, scale: 1.25, yaw: -0.25 },
           { file: 'bg_medieval_house.glb', x: -20.5, z: -1.5, scale: 1.18, yaw: 0.35 },
           { file: 'bg_medieval_house.glb', x: 20.5, z: -1.5, scale: 1.18, yaw: -0.35 },
-          { file: 'bg_fence_iron.glb', x: -7.2, z: -2.8, scale: 1.25, yaw: 0 },
-          { file: 'bg_fence_iron.glb', x: -4.8, z: -2.8, scale: 1.25, yaw: 0 },
-          { file: 'bg_fence_iron.glb', x: 4.8, z: -2.8, scale: 1.25, yaw: 0 },
-          { file: 'bg_fence_iron.glb', x: 7.2, z: -2.8, scale: 1.25, yaw: 0 },
-          { file: 'bg_fence_iron.glb', x: -14.2, z: 1.8, scale: 1.25, yaw: 1.15 },
-          { file: 'bg_fence_iron.glb', x: 14.2, z: 1.8, scale: 1.25, yaw: -1.15 },
-
-          // West District (Blacksmith Forge & Guildhall Row, facing East)
           { file: 'bg_medieval_house.glb', x: -18.5, z: 8.2, scale: 1.22, yaw: Math.PI / 2 },
           { file: 'bg_medieval_house.glb', x: -18.5, z: 19.8, scale: 1.22, yaw: Math.PI / 2 },
-          { file: 'bg_market_stall.glb', x: -12.5, z: 15.2, scale: 1.22, yaw: Math.PI / 2 - 0.18 },
-          { file: 'bg_market_stall.glb', x: -12.2, z: 19.6, scale: 1.22, yaw: Math.PI / 2 - 0.35 },
-
-          // East District (Cleric Sanctuary & Apothecary Row, facing West)
           { file: 'bg_medieval_house.glb', x: 18.5, z: 8.2, scale: 1.22, yaw: -Math.PI / 2 },
           { file: 'bg_medieval_house.glb', x: 18.5, z: 19.8, scale: 1.22, yaw: -Math.PI / 2 },
-          { file: 'bg_market_stall.glb', x: 12.5, z: 15.2, scale: 1.22, yaw: -Math.PI / 2 + 0.18 },
-          { file: 'bg_market_stall.glb', x: 12.2, z: 19.6, scale: 1.22, yaw: -Math.PI / 2 + 0.35 },
-
-          // South District (Merchant Row & South Gatehouse — wide 12m clear South Boulevard)
           { file: 'bg_medieval_house.glb', x: -11.2, z: 29.8, scale: 1.22, yaw: Math.PI },
           { file: 'bg_medieval_house.glb', x: 11.2, z: 29.8, scale: 1.22, yaw: Math.PI },
-          { file: 'bg_medieval_tower.glb', x: -21.2, z: 29.5, scale: 1.22, yaw: 0.4 },
-          { file: 'bg_medieval_tower.glb', x: 21.2, z: 29.5, scale: 1.22, yaw: -0.4 },
-          { file: 'prop_house_corner.glb', x: -5.6, z: 26.2, scale: 1.35, yaw: 0 },
-          { file: 'prop_house_corner.glb', x: 5.6, z: 26.2, scale: 1.35, yaw: Math.PI / 2 },
-          { file: 'bg_fence_wood.glb', x: -5.8, z: 33.6, scale: 1.25, yaw: Math.PI / 2 },
-          { file: 'bg_fence_wood.glb', x: -5.8, z: 36.1, scale: 1.25, yaw: Math.PI / 2 },
-          { file: 'bg_fence_wood.glb', x: 5.8, z: 33.6, scale: 1.25, yaw: Math.PI / 2 },
-          { file: 'bg_fence_wood.glb', x: 5.8, z: 36.1, scale: 1.25, yaw: Math.PI / 2 },
-
-          // Anchored Station & Courtyard Dressing (tightly clustered against buildings/stations)
           { file: 'prop_anvil.glb', x: -9.1, z: 7.6, scale: 1.45, yaw: 0.5 },
-          { file: 'prop_weaponstand.glb', x: -10.2, z: 6.2, scale: 1.35, yaw: 0.3 },
           { file: 'prop_cauldron.glb', x: 10.4, z: 6.0, scale: 1.4, yaw: -0.4 },
-          { file: 'prop_bookstand.glb', x: -6.0, z: 13.5, scale: 1.45, yaw: 2.6 },
-          { file: 'prop_wagon.glb', x: -8.5, z: 22.8, scale: 1.15, yaw: 1.35 },
-          { file: 'prop_barrel.glb', x: -13.2, z: 13.0, scale: 1.2, yaw: 0.2 },
-          { file: 'prop_crate.glb', x: -13.4, z: 21.8, scale: 1.15, yaw: 0.5 },
-          { file: 'prop_barrel.glb', x: 13.2, z: 13.0, scale: 1.2, yaw: -0.4 },
-          { file: 'prop_crate.glb', x: 13.4, z: 21.8, scale: 1.15, yaw: -0.2 },
-          { file: 'prop_barrel.glb', x: -6.5, z: 23.8, scale: 1.15, yaw: 0.8 },
-          { file: 'prop_crate.glb', x: 8.5, z: 22.8, scale: 1.15, yaw: 0.1 },
-          { file: 'prop_barrel.glb', x: 9.6, z: 23.2, scale: 1.15, yaw: -0.7 }
+          { file: 'prop_bookstand.glb', x: -6.0, z: 13.5, scale: 1.45, yaw: 2.6 }
         ];
 
         const obstacleRadiusByFile = {
@@ -3981,18 +3963,19 @@
         if (!this.worldObstacles) this.worldObstacles = [];
         if (!this.worldProps) this.worldProps = [];
 
-        // 6 Grounded Bastion Brazier Posts + 4 Full-Height Banner Standards
+        // Grounded Bastion Brazier Posts (gatehouse towers & banners handle perimeter dressing)
         this.placeBrazierPost(-5.2, 2.8, 1.05, this._warmFlameTex, 0.4);
         this.placeBrazierPost(5.2, 2.8, 1.05, this._warmFlameTex, 1.9);
-        this.placeBrazierPost(-11.0, 11.2, 1.05, this._warmFlameTex, 3.1);
-        this.placeBrazierPost(11.0, 11.2, 1.05, this._warmFlameTex, 4.6);
-        this.placeBrazierPost(-5.8, 25.0, 1.1, this._warmFlameTex, 5.4);
-        this.placeBrazierPost(5.8, 25.0, 1.1, this._warmFlameTex, 6.2);
-
-        this.placeBannerStandard(-4.4, 0.6, 1.15, -Math.PI * 0.25);
-        this.placeBannerStandard(4.4, 0.6, 1.15, Math.PI * 1.25);
-        this.placeBannerStandard(-6.4, 26.2, 1.2, 0);
-        this.placeBannerStandard(6.4, 26.2, 1.2, Math.PI);
+        if (!this._bastionBuilt) {
+          this.placeBrazierPost(-11.0, 11.2, 1.05, this._warmFlameTex, 3.1);
+          this.placeBrazierPost(11.0, 11.2, 1.05, this._warmFlameTex, 4.6);
+          this.placeBrazierPost(-5.8, 25.0, 1.1, this._warmFlameTex, 5.4);
+          this.placeBrazierPost(5.8, 25.0, 1.1, this._warmFlameTex, 6.2);
+          this.placeBannerStandard(-4.4, 0.6, 1.15, -Math.PI * 0.25);
+          this.placeBannerStandard(4.4, 0.6, 1.15, Math.PI * 1.25);
+          this.placeBannerStandard(-6.4, 26.2, 1.2, 0);
+          this.placeBannerStandard(6.4, 26.2, 1.2, Math.PI);
+        }
 
         placements.forEach((p) => {
           const obsR = obstacleRadiusByFile[p.file];
@@ -11171,13 +11154,14 @@
   <script src="assets/js/mmo_icons.js?v=2"></script>
   <script src="assets/js/mmo_data.js?v=22"></script>
   <script src="assets/js/world_core.js?v=23"></script>
-  <script src="assets/js/mmo_world.js?v=45"></script>
+  <script src="assets/js/mmo_architecture.js?v=2"></script>
+  <script src="assets/js/mmo_world.js?v=46"></script>
   <script src="assets/js/mmo_rpg.js?v=21"></script>
   <script src="assets/js/mmo_audio.js?v=14"></script>
   <script src="assets/js/mmo_vfx.js?v=17"></script>
   <script src="assets/js/mmo_mobile.js?v=21"></script>
   <script src="assets/js/mmo_sky.js?v=27"></script>
-  <script src="assets/js/mmo_terrain.js?v=19"></script>
+  <script src="assets/js/mmo_terrain.js?v=20"></script>
   <script src="assets/js/mmo_foliage.js?v=32"></script>
   <script src="assets/js/mmo_rocks.js?v=5"></script>
   <script src="assets/js/mmo_props.js?v=6"></script>

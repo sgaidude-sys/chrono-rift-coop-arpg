@@ -294,14 +294,13 @@
             biome *= ca.rgb * 1.6 * (0.9 + macroN * 0.14) * (0.93 + microN * 0.12);
             float roadM = smoothstep(0.3, 0.75, ca.a + (microN - 0.5) * 0.25);
             vec3 col = mix(biome, sCobble, roadM);
-            // Ashenvale Bastion plaza & wings (hand-built town core)
-            float dPlaza = length(gUv - vec2(0.0, 12.5));
-            float dPlazaCenter = length(gUv - vec2(0.0, 9.5));
-            float coreSq = smoothstep(23.2, 19.8, dPlaza);
-            float northEsp = smoothstep(16.5, 13.0, abs(gUv.x)) * smoothstep(-6.5, -2.5, gUv.y) * smoothstep(14.0, 8.0, gUv.y);
-            float southBlvd = smoothstep(5.8, 3.6, abs(gUv.x)) * smoothstep(12.0, 16.0, gUv.y) * smoothstep(46.0, 34.0, gUv.y);
-            float sideWings = smoothstep(23.5, 20.5, abs(gUv.x)) * smoothstep(2.0, 5.5, gUv.y) * smoothstep(32.0, 27.5, gUv.y);
-            float townRoad = clamp(max(max(coreSq, northEsp), max(southBlvd, sideWings)), 0.0, 1.0);
+            // Ashenvale Bastion enclosed courtyard & gate avenues (aligned to fortress walls x=±23.5, z=-9.5..30.5)
+            float dPlaza = length(gUv - vec2(0.0, 10.5));
+            float dPlazaCenter = length(gUv - vec2(0.0, 8.0));
+            float fortRect = (1.0 - smoothstep(22.4, 23.8, abs(gUv.x))) * smoothstep(-9.9, -8.5, gUv.y) * (1.0 - smoothstep(29.5, 30.9, gUv.y));
+            float southBlvd = (1.0 - smoothstep(3.6, 5.4, abs(gUv.x))) * smoothstep(28.0, 30.5, gUv.y) * (1.0 - smoothstep(35.0, 46.0, gUv.y));
+            float northApron = (1.0 - smoothstep(3.0, 4.6, abs(gUv.x))) * smoothstep(-17.0, -11.5, gUv.y) * (1.0 - smoothstep(-9.8, -8.0, gUv.y));
+            float townRoad = clamp(max(fortRect, max(southBlvd, northApron)), 0.0, 1.0);
             vec3 texP = pow(max(vec3(1e-4), texture2D(uTexPlaza, gUv * 0.36).rgb), vec3(1.03)) * vec3(0.98, 0.93, 0.86);
             vec3 plazaCol = mix(sCobble, texP, smoothstep(21.0, 11.0, dPlaza));
             float outerCurb = smoothstep(0.55, 0.08, abs(dPlazaCenter - 12.6)) + smoothstep(0.5, 0.08, abs(dPlaza - 20.2)) * 0.75;
@@ -494,6 +493,10 @@
     },
 
     buildZoneHamlet(z, glowTex, blueTex) {
+      // Phase 1: Use cohesive Timber Palisade Frontier Outposts for Meadows & Whisperwood
+      if ((z.id === 'meadows' || z.id === 'whisperwood') && this.buildFrontierOutpost) {
+        if (this.buildFrontierOutpost(z, glowTex, blueTex)) return;
+      }
       const wg = this.worldGen;
       const [cx, cz] = z.center;
       const wpX = cx + 8, wpZ = cz + 6;

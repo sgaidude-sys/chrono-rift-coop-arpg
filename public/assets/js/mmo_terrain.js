@@ -176,14 +176,13 @@ gl_Position = projectionMatrix * mvPosition;`;
     col = mix(col, vec3(0.93, 0.95, 1.0), snow);
     col *= 0.94 + n3 * 0.12;
 
-    // Ashenvale Bastion plaza: procedural flagstones + carved rune rings + biome hamlet courtyards
-    float dPlaza = length(gUv - vec2(0.0, 12.5));
-    float dPlazaCenter = length(gUv - vec2(0.0, 9.5));
-    float coreSq = smoothstep(23.2, 19.8, dPlaza);
-    float northEsp = smoothstep(16.5, 13.0, abs(gUv.x)) * smoothstep(-6.5, -2.5, gUv.y) * smoothstep(14.0, 8.0, gUv.y);
-    float southBlvd = smoothstep(5.8, 3.6, abs(gUv.x)) * smoothstep(12.0, 16.0, gUv.y) * smoothstep(46.0, 34.0, gUv.y);
-    float sideWings = smoothstep(23.5, 20.5, abs(gUv.x)) * smoothstep(2.0, 5.5, gUv.y) * smoothstep(32.0, 27.5, gUv.y);
-    float townPave = clamp(max(max(coreSq, northEsp), max(southBlvd, sideWings)), 0.0, 1.0);
+    // Ashenvale Bastion plaza: procedural flagstones aligned cleanly inside fortress walls (x=±23.5, z=-9.5..30.5)
+    float dPlaza = length(gUv - vec2(0.0, 10.5));
+    float dPlazaCenter = length(gUv - vec2(0.0, 8.0));
+    float fortRect = (1.0 - smoothstep(22.4, 23.8, abs(gUv.x))) * smoothstep(-9.9, -8.5, gUv.y) * (1.0 - smoothstep(29.5, 30.9, gUv.y));
+    float southBlvd = (1.0 - smoothstep(3.6, 5.4, abs(gUv.x))) * smoothstep(28.0, 30.5, gUv.y) * (1.0 - smoothstep(35.0, 46.0, gUv.y));
+    float northApron = (1.0 - smoothstep(3.0, 4.6, abs(gUv.x))) * smoothstep(-17.0, -11.5, gUv.y) * (1.0 - smoothstep(-9.8, -8.0, gUv.y));
+    float townPave = clamp(max(fortRect, max(southBlvd, northApron)), 0.0, 1.0);
     vec2 fq = gUv * 0.62;
     fq.x += mod(floor(fq.y), 2.0) * 0.5;
     vec2 fid = floor(fq), ff = fract(fq);
