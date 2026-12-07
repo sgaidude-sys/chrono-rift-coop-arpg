@@ -261,7 +261,13 @@
       if (move && !this._joyActive && !this._autoRun && this.touchVec) this.touchVec.set(0, 0);
     },
 
+    // steer toward (x, z), around walls and objects (mmo_autopath); false = no way there
     ahSteer(x, z, dt) {
+      if (this.crPathNext) {
+        const w = this.crPathNext(x, z, dt);
+        if (!w) { if (this.touchVec && !this._joyActive) this.touchVec.set(0, 0); if (this.crPathReset) this.crPathReset(); return false; }
+        x = w.x; z = w.z;
+      }
       const p = this.player, dx = x - p.pos.x, dz = z - p.pos.z, d = Math.hypot(dx, dz) || 1;
       const wx = dx / d, wz = dz / d;
       const cosY = Math.cos(this.cameraYaw), sinY = Math.sin(this.cameraYaw);
@@ -272,6 +278,7 @@
         while (delta < -Math.PI) delta += Math.PI * 2;
         this.cameraYaw += delta * Math.min(1, dt * 0.9);
       }
+      return true;
     },
 
     updateAutoHunt(dt) {
@@ -300,7 +307,7 @@
       let best = null, bd = 18 * 18;
       for (let i = 0; i < this.monsters.length; i++) {
         const m = this.monsters[i];
-        if (m.dead || (m.meshRoot && !m.meshRoot.visible)) continue;
+        if (m.dead || (m.meshRoot && !m.meshRoot.visible) || (m._ahSkip && m._ahSkip > now)) continue;
         const d = (m.pos.x - p.pos.x) ** 2 + (m.pos.z - p.pos.z) ** 2;
         if (d < bd) { bd = d; best = m; }
       }
@@ -309,7 +316,11 @@
         const d = Math.sqrt(bd);
         const melee = p.classId === 'vanguard' || p.classId === 'berserker';
         const reach = melee ? 2.4 : 9;
-        if (d > reach) { this.ahSteer(best.pos.x, best.pos.z, dt); if (H.atk && !melee) { /* ranged keeps shooting while closing in */ } else this.ahRelease(false); }
+        if (d > reach) {
+          // can't get to it (behind a wall with no way round): leave it alone for a while
+          if (!this.ahSteer(best.pos.x, best.pos.z, dt)) { best._ahSkip = now + 12000; this.ahRelease(true); return; }
+          if (H.atk && !melee) { /* ranged keeps shooting while closing in */ } else this.ahRelease(false);
+        }
         else if (this.touchVec) this.touchVec.set(0, 0);
         if (d <= reach + (melee ? 0.6 : 3)) {
           H.atk = true; this._touchAttack = true; this.mouseDownLeft = true;
@@ -321,9 +332,14 @@
       // nothing nearby: head for the objective (or the nearest pack)
       H.seekT -= dt;
       if (this._autoRun) return;
-      if (H.seekT > 0) { if (H.roam) this.ahSteer(H.roam.x, H.roam.z, dt); return; }
+      if (H.seekT > 0) {
+        if (H.roam && !this.ahSteer(H.roam.x, H.roam.z, dt)) { if (H.roam.m) H.roam.m._ahSkip = now + 20000; H.roam = null; H.seekT = 0; }
+        return;
+      }
       H.seekT = 1.2; H.roam = null;
       let tgt = null; try { tgt = this.getMobileObjectiveTarget ? this.getMobileObjectiveTarget() : null; } catch (e) { tgt = null; }
+      // the objective just proved unreachable: hunt nearby packs for a while instead of retrying it
+      if (tgt && this._autoRunFailAt && now - this._autoRunFailAt < 20000) tgt = null;
       if (tgt) {
         const d = Math.hypot(tgt.x - p.pos.x, tgt.z - p.pos.z);
         if (tgt.action === 'npc' && d < 6) {
@@ -334,11 +350,11 @@
       let far = null, fd = 90 * 90;
       for (let i = 0; i < this.monsters.length; i++) {
         const m = this.monsters[i];
-        if (m.dead || m.isBoss) continue;
+        if (m.dead || m.isBoss || (m._ahSkip && m._ahSkip > now)) continue;
         const d = (m.pos.x - p.pos.x) ** 2 + (m.pos.z - p.pos.z) ** 2;
         if (d < fd) { fd = d; far = m; }
       }
-      if (far) H.roam = { x: far.pos.x, z: far.pos.z };
+      if (far) H.roam = { x: far.pos.x, z: far.pos.z, m: far };
       else if (this.touchVec && !this._autoRun) this.touchVec.set(0, 0);
     },
 

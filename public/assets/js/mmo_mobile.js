@@ -827,7 +827,21 @@
           return;
         }
       }
-      ar.stuckT += dt;
+      // the way there goes round walls and objects (mmo_autopath); no way there = stop
+      const pathOn = !!(this.crPathNext && !(window.CR_AUTOPATH && window.CR_AUTOPATH.off));
+      let sx = target.x, sz = target.z;
+      if (pathOn) {
+        const w = this.crPathNext(target.x, target.z, dt);
+        if (!w) {
+          this._autoRunFailAt = performance.now();
+          if (this.crPathReset) this.crPathReset();
+          this.stopAutoRun();
+          if (this.hudToast) this.hudToast(`Can't find a way to ${target.label || 'the objective'} from here`, 2200);
+          return;
+        }
+        sx = w.x; sz = w.z;
+      }
+      ar.stuckT += pathOn ? 0 : dt;
       if (ar.stuckT >= 0.7) {
         const moved = Math.hypot(p.pos.x - ar.lastX, p.pos.z - ar.lastZ);
         ar.lastX = p.pos.x; ar.lastZ = p.pos.z; ar.stuckT = 0;
@@ -840,7 +854,8 @@
           ar.retries = 0;
         }
       }
-      let wx = dx / d, wz = dz / d;
+      const sdx = sx - p.pos.x, sdz = sz - p.pos.z, sd = Math.hypot(sdx, sdz) || 1;
+      let wx = sdx / sd, wz = sdz / sd;
       if (ar.sidestepT > 0) {
         ar.sidestepT -= dt;
         const a = ar.sidestepDir * 0.95;

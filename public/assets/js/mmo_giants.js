@@ -68,8 +68,9 @@
     'giant/thornback': { file: 'giants/thornback' + sfx + '.glb', rigged: true },
     'giant/hywirl': { file: 'giants/hywirl' + sfx + '.glb?v=2', rigged: true, rotY: Math.PI / 2, tint: [0x8fcfff, 0.35] },      // pale model: a touch of storm blue under the game's light
     'giant/leviathan': { file: 'giants/leviathan' + sfx + '.glb?v=2', rigged: true },
-    // the scythe is part of the model (child of the right-hand bone, placed in Blender): no runtime weapon
-    'giant/malakor_knight': { file: 'giants/malakor_knight' + sfx + '.glb?v=2', rigged: true },
+    // the scythe baked into the model (child of the right-hand bone) was held by the end of its shaft and poked out
+    // sideways, and his clips are sword clips: it is hidden and he carries a sword in his fist instead (?malsword=0: scythe)
+    'giant/malakor_knight': { file: 'giants/malakor_knight' + sfx + '.glb?v=2', rigged: true, sword: new URLSearchParams(location.search).get('malsword') !== '0' },
     // the titan: a blade-armed colossus rooted on its pedestal (rigged in Blender); Malakor becomes it in his last phase
     'giant/malakor_titan': { file: 'giants/malakor_titan' + sfx + '.glb?v=2', rigged: true }
   };
@@ -451,6 +452,56 @@
         m.glbNode.traverse((o) => { if (o.isMesh && o.material && o.material.color && !o.material.userData.giantTint) { o.material.userData.giantTint = true; o.material.color.lerp(tc, def.tint[1]); } });
       }
       if (def.weapon) this.giantWeapon(m, def.weapon, def.hand);
+      if (def.sword) this.giantKnightSword(m);
+    },
+
+    // Malakor's sword: gripped through the middle of his (sculpted, closed) right fist. The grip is built from the hand's
+    // own finger bones (the fingers don't move in any clip), so it sits right in every pose and in the phone model too:
+    // the blade comes out on the thumb side along the knuckle line, the crossguard rests on top of the fist
+    giantKnightSword(m) {
+      const root = m.glbNode; if (!root) return;
+      const hand = root.getObjectByName('mixamorigRightHand');
+      const bone = (k) => hand && hand.getObjectByName('mixamorigRightHand' + k);
+      const idx = bone('Index1'), mid = bone('Middle1'), pin = bone('Pinky1');
+      if (!idx || !mid || !pin) return;                                     // unexpected skeleton: keep the scythe
+      const put = (tpl) => {
+        if (m.dead || m.glbNode !== root || hand.getObjectByName('crKnightSword')) return;
+        const fing = mid.position.clone().normalize();
+        const along = idx.position.clone().sub(pin.position).normalize();
+        const Y = along.sub(fing.clone().multiplyScalar(along.dot(fing))).normalize();   // blade
+        const X = fing.clone().sub(Y.clone().multiplyScalar(fing.dot(Y))).normalize();   // crossguard along the fingers
+        const Z = new THREE.Vector3().crossVectors(X, Y);
+        const w = tpl.clone(true);
+        w.traverse((o) => {
+          if (!o.isMesh || !o.material) return;
+          o.frustumCulled = false; o.castShadow = true;
+          // dark chrono steel with a faint violet glow (the scythe's colour), reads at a distance and in his dark arena
+          const mt = o.material.clone();
+          // (low metalness: his arena has no reflections to light a mirror-metal blade, it rendered black)
+          if (mt.color) mt.color.setHex(0xc9cbe0);
+          if (mt.emissive) { mt.emissive.setHex(0x6a35c4); mt.emissiveIntensity = 0.6; }
+          if (mt.metalness !== undefined) { mt.metalness = 0.3; mt.roughness = 0.35; }
+          o.material = mt;
+          if (m.materials && m.materials.push) m.materials.push(mt);
+        });
+        const b = new THREE.Box3().setFromObject(tpl), sz = new THREE.Vector3(); b.getSize(sz);
+        const LEN = 0.6, GRIP = 0.5;                                        // model units (he is ~1 tall); grip height on the sword
+        const k = LEN / Math.max(sz.y, 1e-4);
+        w.scale.setScalar(k); w.position.set(0, -GRIP * k, 0);
+        const g = new THREE.Group(); g.name = 'crKnightSword'; g.add(w);
+        g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z));
+        g.position.set(0.005, 0.085, 0.02);                                  // centre of the fist (hand bone space)
+        hand.add(g);
+        const scy = root.getObjectByName('Scythe'); if (scy) scy.visible = false;
+        m._gWeapon = g;
+      };
+      const cached = this.modelCache && this.modelCache.weapon_Sword_Golden;
+      if (cached) { put(cached); return; }
+      this._gWeapons = this._gWeapons || {};
+      if (this._gWeapons.Sword_Golden) { put(this._gWeapons.Sword_Golden); return; }
+      const src = (document.querySelector('script[src*="mmo_giants.js"]') || document.querySelector('script[src*="game.bundle.js"]') || {}).src || '';
+      const base = (src ? src.replace(/js\/[^/]+$/, '') : 'assets/') + 'models/weapons/';
+      (this.loader || new THREE.GLTFLoader()).load(base + 'Sword_Golden.glb', (gl) => { this._gWeapons.Sword_Golden = gl.scene; put(gl.scene); }, undefined, () => {});
     },
     giantWeapon(m, id, handName) {
       const src = (document.querySelector('script[src*="mmo_giants.js"]') || document.querySelector('script[src*="game.bundle.js"]') || {}).src || '';
