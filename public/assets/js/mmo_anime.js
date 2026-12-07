@@ -27,12 +27,38 @@
     uAnimeFill: { value: new THREE.Color(0.22, 0.21, 0.30) },     // albedo-scaled fill so dark outfits stay readable
     uAnimeWarm: { value: new THREE.Color(1.08, 1.0, 0.9) },     // warm sunlight multiply
     uAnimeRim: { value: new THREE.Color(1.0, 0.86, 0.66) },
-    uAnimeRimK: { value: 0.45 }
+    uAnimeRimK: { value: 0.45 },
+    uAnimeNight: { value: 0.0 },
+    uAnimeTime: { value: 0.0 }
   };
   window.ANIME_UNIFORMS = AU;
 
+  const CLASS_RIM = {
+    vanguard: 0xf4e8cc,
+    ranger: 0x9cf2da,
+    arcanist: 0xd0a8ff,
+    berserker: 0xffc67d
+  };
+
+  function ensureAnimeLocal(mat) {
+    if (!mat) return null;
+    if (!mat._animeLocal) {
+      mat._animeLocal = {
+        uHeroRim: { value: 0.0 },
+        uHeroCol: { value: new THREE.Color(0xf6ecd6) },
+        uTemperLv: { value: 0.0 },
+        uTemperColA: { value: new THREE.Color(0x28dcff) },
+        uTemperColB: { value: new THREE.Color(0xc8fbff) }
+      };
+    }
+    return mat._animeLocal;
+  }
+
   const DOT_DIRECT = 'float dotNL = saturate( dot( geometry.normal, directLight.direction ) );';
   const RAMP_DIRECT = 'float dotNL = animeRamp( dot( geometry.normal, directLight.direction ) );';
+
+  const VPARS = `varying vec3 vAnimePos;`;
+  const VBEGIN = `#include <begin_vertex>\nvAnimePos = position;`;
 
   const PARS = `
     uniform vec3 uAnimeSunV;
@@ -42,6 +68,14 @@
     uniform vec3 uAnimeFill;
     uniform vec3 uAnimeRim;
     uniform float uAnimeRimK;
+    uniform float uAnimeNight;
+    uniform float uAnimeTime;
+    uniform float uHeroRim;
+    uniform vec3 uHeroCol;
+    uniform float uTemperLv;
+    uniform vec3 uTemperColA;
+    uniform vec3 uTemperColB;
+    varying vec3 vAnimePos;
     // 2-step cel ramp with a slightly softened terminator
     float animeRamp(float ndl) { return smoothstep(0.02, 0.10, ndl); }
   `;
@@ -51,6 +85,7 @@
     {
       vec3 nV = normalize(normal + vec3(1e-5));
       vec3 vV = normalize(vViewPosition + vec3(1e-5));                // surface -> camera (view space)
+      float ndv = clamp(dot(nV, vV), 0.0, 1.0);
       float lit = animeRamp(dot(nV, uAnimeSunV));
       // painted look: very little PBR sheen
       reflectedLight.directSpecular *= 0.3;
@@ -58,25 +93,66 @@
       // lit side: subtle warm sunlight; shadow side: cool indigo ambient
       reflectedLight.directDiffuse *= uAnimeWarm;
       reflectedLight.indirectDiffuse *= mix(uAnimeShadow, vec3(1.0), lit);
-      // soft violet fill (stronger on the shadow side) keeps dark textures readable
-      reflectedLight.indirectDiffuse += diffuseColor.rgb * uAnimeFill * (1.0 - 0.5 * lit);
-      // anime shadow ratio: the shadow side keeps ~40% of the key light, tinted violet,
-      // so backlit / dark-armoured characters never collapse to black
-      reflectedLight.indirectDiffuse += diffuseColor.rgb * uAnimeSunCol * uAnimeShadow * 0.42 * (1.0 - lit);
-      // Fresnel rim: stronger on the side turned away from the sun and when backlit
-      float fres = pow(max(1e-4, 1.0 - clamp(dot(nV, vV), 0.0, 1.0)), 3.0);
+      // soft violet fill (stronger on heroes so dark robes/armor never crush into mud)
+      float heroFillBoost = 1.0 + 0.58 * uHeroRim;
+      reflectedLight.indirectDiffuse += diffuseColor.rgb * uAnimeFill * heroFillBoost * (1.0 - 0.45 * lit);
+      reflectedLight.indirectDiffuse += vec3(0.032, 0.030, 0.048) * uHeroRim * (1.0 - 0.5 * lit);
+      // anime shadow ratio: the shadow side keeps ~42% of the key light, tinted violet
+      reflectedLight.indirectDiffuse += diffuseColor.rgb * uAnimeSunCol * uAnimeShadow * (0.42 + 0.10 * uHeroRim) * (1.0 - lit);
+      // Standard directional Fresnel rim
+      float fres = pow(max(1e-4, 1.0 - ndv), 3.0);
       float awayFromSun = 1.0 - lit;
       float backlit = clamp(-dot(vV, uAnimeSunV), 0.0, 1.0);
       float rimMask = smoothstep(0.35, 0.75, fres) * (0.35 + 0.65 * awayFromSun) * (0.7 + 0.8 * backlit);
       totalEmissiveRadiance += uAnimeRim * rimMask * uAnimeRimK;
+      // Hero Silhouette 360-degree Fresnel Rim-Light (makes heroes pop cleanly day & midnight!)
+      if (uHeroRim > 0.01) {
+        float hFres = pow(max(1e-4, 1.0 - ndv), 2.15);
+        float hEdge = smoothstep(0.20, 0.72, hFres);
+        vec3 skyRim = mix(uAnimeRim, vec3(0.72, 0.86, 1.0), uAnimeNight * 0.78);
+        vec3 heroRimCol = mix(skyRim, uHeroCol, 0.48);
+        float rimPower = (0.46 + 0.34 * uAnimeNight) * uHeroRim;
+        totalEmissiveRadiance += heroRimCol * hEdge * rimPower;
+      }
+      // Escalating Blacksmith Temper Weapon Glow Shader (+1..+2 gleam, +3 Azure, +6 Arcane, +9 Solar, +12 Sovereign)
+      if (uTemperLv > 0.05) {
+        float wFres = pow(max(1e-4, 1.0 - ndv), 1.65);
+        float wEdge = smoothstep(0.10, 0.78, wFres);
+        if (uTemperLv < 0.5) {
+          // +1..+2 polished steel edge glint
+          float glint = 0.5 + 0.5 * sin(vAnimePos.y * 8.0 - uAnimeTime * 2.2);
+          totalEmissiveRadiance += uTemperColB * (wEdge * 0.24 + glint * 0.08) * (uTemperLv * 2.5);
+        } else {
+          float tier = clamp(uTemperLv, 1.0, 4.0);
+          float spd = 2.6 + tier * 1.15;
+          float wave1 = 0.5 + 0.5 * sin((vAnimePos.y * 11.0 + vAnimePos.x * 6.5 + vAnimePos.z * 5.0) - uAnimeTime * spd);
+          float wave2 = 0.5 + 0.5 * sin((vAnimePos.y * 23.0 - vAnimePos.x * 13.0) + uAnimeTime * (spd * 1.45));
+          float energy = clamp(wave1 * 0.65 + wave2 * 0.35, 0.0, 1.0);
+          float vein = smoothstep(0.56 - tier * 0.05, 0.94, energy);
+          float pulse = 0.86 + 0.14 * sin(uAnimeTime * (3.0 + tier * 0.8));
+          vec3 tCol = mix(uTemperColA, uTemperColB, clamp(wEdge * 0.62 + vein * 0.55, 0.0, 1.0));
+          // Sovereign +12 harmonic shimmer between solar gold and astral cyan
+          if (tier > 3.5) {
+            float dual = 0.5 + 0.5 * sin(uAnimeTime * 3.8 + vAnimePos.y * 9.0);
+            tCol = mix(uTemperColA, uTemperColB, clamp(dual * 0.72 + wEdge * 0.4, 0.0, 1.0));
+          }
+          float coreWash = 0.24 + tier * 0.14;
+          float edgeBoost = 0.85 + tier * 0.36;
+          totalEmissiveRadiance += tCol * (coreWash + wEdge * edgeBoost + vein * (0.42 + tier * 0.18)) * pulse;
+        }
+      }
     }`;
 
   // one shared hook -> one shared program per material variant
   function animeHook(shader, renderer) {
     if (window.injectTerrain) window.injectTerrain(shader, this);
-    Object.assign(shader.uniforms, AU);
+    const localU = ensureAnimeLocal(this);
+    Object.assign(shader.uniforms, AU, localU);
     const physPars = THREE.ShaderChunk.lights_physical_pars_fragment;
     if (physPars.indexOf(DOT_DIRECT) < 0) return;          // unexpected three.js build: leave untouched
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\n' + VPARS)
+      .replace('#include <begin_vertex>', VBEGIN);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\n' + PARS)
       .replace('#include <lights_physical_pars_fragment>', physPars.replace(DOT_DIRECT, RAMP_DIRECT))
@@ -84,7 +160,11 @@
   }
 
   function makeAnime(mat, opts) {
-    if (!mat || !mat.isMeshStandardMaterial || mat.userData.anime) return;
+    if (!mat || !mat.isMeshStandardMaterial) return;
+    const localU = ensureAnimeLocal(mat);
+    if (opts && opts.heroRim !== undefined) localU.uHeroRim.value = opts.heroRim;
+    if (opts && opts.heroCol !== undefined) localU.uHeroCol.value.setHex(opts.heroCol);
+    if (mat.userData.anime) return;
     mat.userData.anime = true;
     const prev = mat.onBeforeCompile;
     if (prev && prev !== THREE.Material.prototype.onBeforeCompile) {
@@ -92,6 +172,7 @@
       mat.onBeforeCompile = function (shader, r) { prev.call(this, shader, r); animeHook.call(this, shader, r); };
     } else {
       mat.onBeforeCompile = animeHook;
+      mat.customProgramCacheKey = () => 'cr-anime-v3';
     }
     // built-in model glow (e.g. gold trims) would bloom into white blobs under the HDR sun
     if (mat.emissive && !(opts && opts.noEmissiveCut)) {
@@ -108,7 +189,41 @@
     }
     mat.needsUpdate = true;
   }
+
+  function setHeroRimMaterial(mat, strength, accentHex) {
+    if (!mat || !mat.isMeshStandardMaterial) return;
+    if (!mat.userData.anime) makeAnime(mat);
+    else if (!mat.customProgramCacheKey) mat.customProgramCacheKey = () => 'cr-anime-v3';
+    const localU = ensureAnimeLocal(mat);
+    localU.uHeroRim.value = strength || 0;
+    if (accentHex !== undefined) localU.uHeroCol.value.setHex(accentHex);
+  }
+
+  function setTemperWeaponMaterial(mat, level, colAHex, colBHex) {
+    if (!mat || !mat.isMeshStandardMaterial) return;
+    if (!mat.userData.anime) makeAnime(mat, { preserveMetal: true });
+    else if (!mat.customProgramCacheKey) mat.customProgramCacheKey = () => 'cr-anime-v3';
+    const localU = ensureAnimeLocal(mat);
+    localU.uTemperLv.value = level || 0;
+    if (colAHex !== undefined) localU.uTemperColA.value.setHex(colAHex);
+    if (colBHex !== undefined) localU.uTemperColB.value.setHex(colBHex);
+  }
+
   window.makeAnimeMaterial = makeAnime;
+  window.setHeroRimMaterial = setHeroRimMaterial;
+  window.setTemperWeaponMaterial = setTemperWeaponMaterial;
+  window.CR_CLASS_RIM = CLASS_RIM;
+
+  function heroRimOptsFor(game, entity, modelKey) {
+    if (!entity) return null;
+    if (entity === game.player) {
+      return { heroRim: 1.0, heroCol: CLASS_RIM[entity.classId] || 0xf4e8cc };
+    }
+    if ((entity.isAlly && !entity.isNPC) || entity.isRemote || (!entity.isNPC && !entity.isMonster && typeof modelKey === 'string' && /^hero_/.test(modelKey))) {
+      return { heroRim: 0.78, heroCol: CLASS_RIM[entity.classId] || 0xdbeaff };
+    }
+    return null;
+  }
 
   const GP = ChronoRiftCoOpGame.prototype;
   const orig = { upgradeEntityToGLB: GP.upgradeEntityToGLB, updateMMOWorld: GP.updateMMOWorld, attachWeaponsToEntity: GP.attachWeaponsToEntity };
@@ -117,7 +232,8 @@
   Object.assign(GP, {
     upgradeEntityToGLB(entity, modelKey, scale) {
       const r = orig.upgradeEntityToGLB.apply(this, arguments);
-      if (entity && entity.materials) entity.materials.forEach(makeAnime);
+      const hOpts = heroRimOptsFor(this, entity, modelKey);
+      if (entity && entity.materials) entity.materials.forEach((m) => makeAnime(m, hOpts));
       // characters use the terrain-fitted contact shadows (mmo_grounding.js) now;
       // drop the old flat blob so they don't double up
       if (entity && entity.meshRoot && this.contactShadowMat && this.charAO) {
@@ -137,7 +253,7 @@
         entity.meshRoot.traverse((o) => {
           if (!o.userData || !o.userData.isAttachedWeapon) return;
           o.traverse((c) => {
-            if (c.isMesh && c.material) (Array.isArray(c.material) ? c.material : [c.material]).forEach(makeAnime);
+            if (c.isMesh && c.material) (Array.isArray(c.material) ? c.material : [c.material]).forEach((m) => makeAnime(m, { preserveMetal: true }));
           });
         });
       }
@@ -152,12 +268,15 @@
       _d.normalize().transformDirection(this.camera.matrixWorldInverse);
       AU.uAnimeSunV.value.copy(_d);
       AU.uAnimeSunCol.value.copy(sl.color).multiplyScalar(Math.min(1.5, sl.intensity * 0.6));
-      const night = this.skyUniforms && this.skyUniforms.uNight ? this.skyUniforms.uNight.value : 0;
+      const night = this.skyUniforms && this.skyUniforms.uNight ? this.skyUniforms.uNight.value : (this.nightFactor || 0);
+      AU.uAnimeNight.value = night;
+      AU.uAnimeTime.value = this.clock ? this.clock.getElapsedTime() : (performance.now() * 0.001);
       // warm multiply fades to neutral at night; shadows a touch bluer
       AU.uAnimeWarm.value.setRGB(1.08 - 0.08 * night, 1.0, 0.9 + 0.1 * night);
       AU.uAnimeShadow.value.setRGB(0.80 - 0.08 * night, 0.76 - 0.04 * night, 1.06);
-      AU.uAnimeFill.value.setRGB(0.22 - 0.05 * night, 0.21 - 0.04 * night, 0.30);
-      AU.uAnimeRimK.value = 0.45 + 0.25 * night;            // silhouettes pop more under moonlight
+      AU.uAnimeFill.value.setRGB(0.24 - 0.04 * night, 0.23 - 0.03 * night, 0.34);
+      AU.uAnimeRim.value.setRGB(1.0 - 0.26 * night, 0.86 + 0.02 * night, 0.66 + 0.34 * night);
+      AU.uAnimeRimK.value = 0.48 + 0.28 * night;            // silhouettes pop crisply under moonlight
     },
 
     updateMMOWorld(dt) {
@@ -173,7 +292,8 @@
     const all = [this.player].concat(this.townNPCs || [], this.monsters || [], this.aiAllies || []);
     all.forEach((e) => {
       if (!e) return;
-      if (e.materials) e.materials.forEach(makeAnime);
+      const hOpts = heroRimOptsFor(this, e, e.modelKey);
+      if (e.materials) e.materials.forEach((m) => makeAnime(m, hOpts));
       if (e.meshRoot && this.contactShadowMat && this.charAO) {
         for (let i = e.meshRoot.children.length - 1; i >= 0; i--) {
           if (e.meshRoot.children[i].material === this.contactShadowMat) e.meshRoot.remove(e.meshRoot.children[i]);

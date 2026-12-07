@@ -839,11 +839,41 @@
           if (isFinite(parts[2])) this.cameraYaw = parts[2];
           if (isFinite(parts[3])) this.cameraPitch = parts[3];
           if (isFinite(parts[4])) this.cameraZoom = parts[4];
+          if (isFinite(parts[5])) this.player.yaw = parts[5];
           this.frameCount = 14;
           if (this.ensureNearbyOutposts) this.ensureNearbyOutposts(true);
           if (this.updatePropStreaming) this.updatePropStreaming(true);
           if (this.updateTerrainGround) this.updateTerrainGround(true);
         }
+      }
+      const qaCls = this._qaClsParam === undefined
+        ? (this._qaClsParam = new URLSearchParams(location.search).get('qaClass') || '')
+        : this._qaClsParam;
+      if (qaCls && !this._qaClsDone && this.isInWorld && this.player && typeof HERO_CLASSES !== 'undefined' && HERO_CLASSES[qaCls]) {
+        const cls = HERO_CLASSES[qaCls];
+        const mKey = 'hero_' + qaCls;
+        const wKey = cls.defaultWeapon ? ('weapon_' + cls.defaultWeapon) : '';
+        const oKey = cls.defaultOffhand ? ('weapon_' + cls.defaultOffhand) : '';
+        const heroReady = this.modelCache && this.modelCache[mKey];
+        const wepReady = !wKey || (this.modelCache && this.modelCache[wKey]);
+        const offReady = !oKey || (this.modelCache && this.modelCache[oKey]);
+        if (heroReady && wepReady && offReady) {
+          this._qaClsDone = true;
+          this.player.classId = qaCls;
+          this.player.weaponId = cls.defaultWeapon || this.player.weaponId;
+          this.player.offhandId = cls.defaultOffhand || '';
+          if (this.mmoState && this.mmoState.equip && this.mmoState.equip.weapon && cls.defaultWeapon) {
+            this.mmoState.equip.weapon.model = cls.defaultWeapon;
+          }
+          if (this.upgradeEntityToGLB) this.upgradeEntityToGLB(this.player, mKey, 1.05);
+          if (this.bindAnimationsToEntity) this.bindAnimationsToEntity(this.player);
+          if (this.attachWeaponsToEntity) this.attachWeaponsToEntity(this.player);
+          if (this.player._flair) this.player._flair.key = '';
+        }
+      }
+      if (!this._qaForgeDone && this.isInWorld && new URLSearchParams(location.search).get('qaForge') === '1') {
+        this._qaForgeDone = true;
+        setTimeout(() => { if (this.openModal) this.openModal('forge-modal'); }, 900);
       }
       if (this.ensureNearbyOutposts) this.ensureNearbyOutposts(false);
       if (this.updateArchAtmosphere) this.updateArchAtmosphere(dt);

@@ -1421,6 +1421,16 @@
       const w = this.mmoState.equip.weapon;
       const t = (w && w.temper) || 0;
       const tg = Math.round((25 + L * 8) * (t + 1)), ts = 2 + t;
+      const milestones = [
+        { lv: 3, lbl: '+3 Azure', col: '#3be8ff' },
+        { lv: 6, lbl: '+6 Arcane', col: '#c872ff' },
+        { lv: 9, lbl: '+9 Solar', col: '#ff9d2e' },
+        { lv: 12, lbl: '+12 Sovereign', col: '#ffe16b' }
+      ];
+      const mHtml = milestones.map(m => {
+        const on = t >= m.lv;
+        return `<span style="display:inline-block;padding:2px 6px;border-radius:3px;font-size:10px;font-weight:700;letter-spacing:.04em;border:1px solid ${on ? m.col : 'rgba(255,255,255,.16)'};color:${on ? m.col : 'rgba(220,214,200,.48)'};background:${on ? 'rgba(255,255,255,.07)' : 'transparent'};">${on ? '✦ ' : ''}${m.lbl}</span>`;
+      }).join(' ');
       const opts = [
         { id: 'weapon', label: 'Forge a Weapon', img: 'gear_sword' },
         { id: 'armor', label: 'Forge Armor', img: 'gear_chest' },
@@ -1433,11 +1443,12 @@
           <div style="display:flex;align-items:center;gap:12px;">
             <div class="mmo-item-ic" style="border-color:rgba(212,175,55,.6);"><img src="${ICON_BASE}ui_forge.webp" alt="" decoding="async"/></div>
             <div>
-              <div style="font-family:'Cinzel',serif;font-weight:700;color:var(--gold-bright);">Temper ${w ? esc(w.name) : 'weapon'} (+${t} → +${t + 1})</div>
-              <div style="font-size:12px;color:var(--text-muted);">Each temper adds +6% weapon damage (max +10).</div>
+              <div style="font-family:'Cinzel',serif;font-weight:700;color:var(--gold-bright);">Temper ${w ? esc(w.name) : 'weapon'} (+${t}${t < 12 ? ` → +${t + 1}` : ' MAX'})</div>
+              <div style="font-size:12px;color:var(--text-muted);">Each temper adds +6% weapon damage (max +12) and awakens escalating weapon auras.</div>
+              <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;">${mHtml}</div>
             </div>
           </div>
-          <button class="cta-btn" style="margin-top:8px;padding:8px 14px;font-size:12px;" ${t >= 10 ? 'disabled' : ''} onclick="window.game.temperWeapon()">Temper — ${tg} 🪙, ${ts} 💠</button>
+          <button class="cta-btn" style="margin-top:8px;padding:8px 14px;font-size:12px;" ${t >= 12 ? 'disabled' : ''} onclick="window.game.temperWeapon()">${t >= 12 ? 'MAX TEMPER (+12)' : `Temper — ${tg} 🪙, ${ts} 💠`}</button>
         </div>
         ${opts.map(o => `<div class="weapon-card">
           <div style="display:flex;align-items:center;gap:10px;">
@@ -1456,16 +1467,23 @@
       const w = this.mmoState.equip.weapon;
       if (!w) return;
       const t = w.temper || 0;
-      if (t >= 10) return;
+      if (t >= 12) return;
       const L = this.player.level;
       const tg = Math.round((25 + L * 8) * (t + 1)), ts = 2 + t;
       if (this.player.gold < tg || this.player.shards < ts) { this.showLootToast(`Need ${tg} 🪙 and ${ts} 💠`); this.audio.playVoice('kaelen_broke', 2); return; }
       this.player.gold -= tg; this.player.shards -= ts;
       w.temper = t + 1;
       this.recalcPlayerStats(false);
+      if (this.player._flair) this.player._flair.key = '';
       this.audio.playLootChime();
       this.audio.playVoice('kaelen_temper', 2);
-      this.spawnVFXFlipbook('bighit', this.player.pos, 3.5, 0.45, 0xf3c86b);
+      const tierCfg = window.CR_TEMPER_TIER_FOR ? window.CR_TEMPER_TIER_FOR(w.temper) : null;
+      const fxCol = (tierCfg && tierCfg.tier >= 1) ? tierCfg.colA : 0xf3c86b;
+      this.spawnVFXFlipbook('bighit', this.player.pos, 3.8, 0.5, fxCol);
+      if (tierCfg && (w.temper === 3 || w.temper === 6 || w.temper === 9 || w.temper === 12)) {
+        if (this.vfxShock) this.vfxShock(this.player.pos.clone(), 4.2, 2.0, tierCfg.colA, tierCfg.colB, { r0: 0.4, dur: 0.55 });
+        this.spawnFloatingText(this.player.pos.clone().add(new THREE.Vector3(0, 2.7, 0)), `✦ +${w.temper} ${tierCfg.name.toUpperCase()} AWAKENED!`, tierCfg.hex, 17);
+      }
       this.renderForgeModal();
       this.saveMMOState();
     },
