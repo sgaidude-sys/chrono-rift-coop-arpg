@@ -6,6 +6,8 @@
  *   • Fastest to Level 50, by play time: the first heroes to get there stay for good
  *   • This week: most levels gained since Monday (resets weekly, so new heroes can win it)
  *  plus the player's own place ("You: #143 · 6 levels to the top 100").
+ *  Rift Trials (mmo_trials.js) add: best Trial tier ever, this week's Trial League (Bronze to Chrono,
+ *  by share of players, so everyone has a next step), and Champions filtered by class.
  *
  *  Each hero gets a random id (mmoState.fame.id) and counts its own play time (mmoState.fame.play).
  *  The name shown is the CrazyGames username when the player is signed in there, otherwise the
@@ -70,6 +72,11 @@
   #cr-journey .hf-me-av { width: 38px; height: 38px; border-radius: 50%; object-fit: cover; flex: none; border: 1.5px solid #f0c968; box-shadow: 0 0 10px rgba(240,201,104,.35); }
   #cr-journey .hf-me-txt { flex: 1; min-width: 0; }
   #cr-journey .hf-me b { color: #f8e296; font-family: 'Cinzel', serif; }
+  #cr-journey .hf-cls { margin-top: -6px; } #cr-journey .hf-cls button { padding: 4px 9px; font-size: 10px; }
+  #cr-journey .hf-lg { display: inline-block; padding: 0 7px; border-radius: 9px; border: 1px solid var(--lc); color: var(--lc); font: 700 11px 'Cinzel', serif; letter-spacing: .05em; white-space: nowrap; background: rgba(0,0,0,.25); }
+  #cr-journey .hf-lgt { position: relative; z-index: 1; margin: -6px 2px 12px; padding: 6px 10px; border-radius: 3px; background: rgba(0,0,0,.22); border: 1px solid rgba(168,119,42,.18); }
+  #cr-journey .hf-lgr { display: flex; align-items: center; gap: 8px; font-size: 11px; color: #c4b79a; padding: 2px 0; }
+  #cr-journey .hf-lgr > span:nth-child(2) { flex: 1; } #cr-journey .hf-lgr > span:last-child { color: #e9dcb8; text-transform: capitalize; }
   #cr-journey .hf-chase { font-size: 11.5px; color: #d1c39f; margin-top: 3px; font-style: italic; display: flex; align-items: center; gap: 5px; }
   #cr-journey .hf-chase img { width: 14px; height: 14px; border-radius: 50%; }
 
@@ -192,6 +199,8 @@
       const F = this.fameState(); if (!F) return;
       const P = this.mmoState.paragon || {};
       const body = { id: F.id, name: await this.fameName(), cls: this.player.classId, lvl: this.player.level || 1, par: P.lv || 0, play: Math.round(F.play), host: location.hostname };
+      const T = this.trials ? this.trials() : null;
+      if (T && T.best > 0) Object.assign(body, { tr: T.best, trt: T.bestLeft || 0, trw: T.wbest || 0, trwk: T.wk });
       try { await fetch(BASE() + '/fame', { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'text/plain' }, mode: 'cors', keepalive: true }); } catch (e) { /* offline */ }
     },
 
@@ -202,6 +211,7 @@
         const D = await r.json();
         this._fame = D; this._fameAt = Date.now();
         this.fameRankChange(D);
+        try { if (this.trialLeagueSeen) this.trialLeagueSeen(D); } catch (e) { /* trials off */ }
       } catch (e) { if (!this._fame || this._fame.err) this._fame = { err: true }; }
       this.fameHud();
       if (this._jTab === 'fame') this.renderJourney();
@@ -275,7 +285,10 @@
         if (!document.getElementById('cr-fame-css')) { const st = document.createElement('style'); st.id = 'cr-fame-css'; st.textContent = CSS; document.head.appendChild(st); }
         const t = document.createElement('button'); t.className = 'tab'; t.dataset.tab = 'fame'; t.textContent = '🏆 Hall of Fame';
         j.querySelector('.tabs').appendChild(t);
-        j.addEventListener('click', (e) => { const b = e.target.closest('[data-hf]'); if (b) { e.stopPropagation(); this._fameBoard = b.dataset.hf; this.renderJourney(); } });
+        j.addEventListener('click', (e) => {
+          const c = e.target.closest('[data-hfc]'); if (c) { e.stopPropagation(); this._fameCls = c.dataset.hfc || ''; this.renderJourney(); return; }
+          const b = e.target.closest('[data-hf]'); if (b) { e.stopPropagation(); this._fameBoard = b.dataset.hf; this.renderJourney(); }
+        });
       }
       if (this._jTab !== 'fame') return orig.renderJourney.apply(this, arguments);
       // let the other tabs set themselves up (Paragon adds its button there), then draw this one
@@ -288,11 +301,12 @@
       }
       const D = this._fame, tab = this._fameBoard || 'top';
       if (D.err) { body.innerHTML = '<div class="hf-empty">The Hall of Fame can\'t be reached right now. Try again in a moment.</div>'; return; }
-      const sub = [['top', 'Champions'], ['fast', 'First to 50'], ['week', 'This Week']].map(([k, l]) => `<button data-hf="${k}" class="${k === tab ? 'on' : ''}">${l}</button>`).join('');
+      const TR = window.CR_TRIALS && !CR_TRIALS.off ? CR_TRIALS : null;
+      const sub = [['top', 'Champions'], ...(TR ? [['trial', 'Rift Trials'], ['league', 'League']] : []), ['fast', 'First to 50'], ['week', 'This Week']].map(([k, l]) => `<button data-hf="${k}" class="${k === tab ? 'on' : ''}">${l}</button>`).join('');
       const me = D.me;
       const myCls = CLS[this.player && this.player.classId] ? this.player.classId : 'vanguard';
       const chase = me ? (me.rank === 1 ? `<img src="${ICON_BASE}ui_crown.webp" alt=""/>You hold the Crown. Every level defends #1.` : me.next ? `Next rival: <b>${esc(me.next.name)}</b>, ${me.next.gap > 0 ? `${me.next.gap} level${me.next.gap === 1 ? '' : 's'} ahead` : 'one level away to overtake'}` : '') : '';
-      const meLine = me ? `<div class="hf-me"><img class="hf-me-av" src="${ICON_BASE}portrait_${myCls}.webp?v=2" alt=""/><div class="hf-me-txt">Standing: <b>#${me.rank}</b> · ${esc(me.name)} · Level ${me.lvl}${me.par ? ` · Paragon ${me.par}` : ''}${me.rank > 100 && me.toTop100 ? ` · <b>${me.toTop100}</b> level${me.toTop100 === 1 ? '' : 's'} to top 100` : ''}${chase ? `<div class="hf-chase">${chase}</div>` : ''}</div></div>`
+      let meLine = me ? `<div class="hf-me"><img class="hf-me-av" src="${ICON_BASE}portrait_${myCls}.webp?v=2" alt=""/><div class="hf-me-txt">Standing: <b>#${me.rank}</b> · ${esc(me.name)} · Level ${me.lvl}${me.par ? ` · Paragon ${me.par}` : ''}${me.rank > 100 && me.toTop100 ? ` · <b>${me.toTop100}</b> level${me.toTop100 === 1 ? '' : 's'} to top 100` : ''}${chase ? `<div class="hf-chase">${chase}</div>` : ''}</div></div>`
         : `<div class="hf-me"><img class="hf-me-av" src="${ICON_BASE}portrait_${myCls}.webp?v=2" alt=""/><div class="hf-me-txt">Earn XP or ascend to carve your name into the Hall of Fame. Can you claim <b>#1</b>?</div></div>`;
       const ttl = (r) => { const t = this.ascTitleFor ? this.ascTitleFor(r.lvl, r.par) : null; return t ? `<em class="hf-t">${t.icon} ${esc(t.name)}</em>` : ''; };
       const isMe = (r) => me && r.name === me.name && (r.lvl == null || r.lvl === me.lvl);
@@ -306,12 +320,42 @@
       };
       let list = '';
       const lv = (r) => `Lv ${r.lvl}${r.par ? ` · P${r.par}` : ''}`;
-      if (tab === 'top') list = D.top && D.top.length ? podium(D.top, lv) + rows(D.top, lv, 3) : '<div class="hf-empty">No names are carved here yet.<br>The first hero to rise takes the crown.</div>';
+      const av = `<img class="hf-me-av" src="${ICON_BASE}portrait_${myCls}.webp?v=2" alt=""/>`;
+      const T = this.trials ? this.trials() : null;
+      const LG = TR ? (id) => TR.LEAGUES.find((x) => x.id === id) : () => null;
+      const lgBadge = (id) => { const l = LG(id); return l ? `<span class="hf-lg" style="--lc:${l.col}">${l.icon} ${l.name}</span>` : ''; };
+      const fcls = this._fameCls || '';
+      if (tab === 'top' && fcls && D.cls) {
+        const L = D.cls[fcls] || [];
+        list = L.length ? podium(L, lv) + rows(L, lv, 3) : `<div class="hf-empty">No ${CLS[fcls]} has been carved here yet.</div>`;
+        if (me && me.cls === fcls && me.clsRank) meLine = `<div class="hf-me">${av}<div class="hf-me-txt">Among ${CLS[fcls]}s: <b>#${me.clsRank}</b> · ${esc(me.name)} · Level ${me.lvl}${me.par ? ` · Paragon ${me.par}` : ''}</div></div>`;
+      } else if (tab === 'trial') {
+        const tv = (r) => `Tier ${r.tr}`;
+        list = D.trial && D.trial.length ? podium(D.trial, tv) + rows(D.trial, tv, 3) : '<div class="hf-empty">No Rift Trial has been cleared yet.<br>From Level 30, open one from the quest tracker.</div>';
+        const mt = me && me.trial, nx = T && TR.MILESTONES.find((x) => x.t > T.best);
+        meLine = `<div class="hf-me">${av}<div class="hf-me-txt">${T && T.best ? `Best: <b>Tier ${T.best}</b>${mt ? ` · <b>#${mt.rank}</b> all-time` : ''}` : (this.trialUnlocked && this.trialUnlocked() ? 'Clear a Rift Trial to carve your tier here.' : `Rift Trials unlock at Level ${TR.UNLOCK}.`)}` +
+          `${nx ? `<div class="hf-chase">Next milestone: <b>Tier ${nx.t}</b>, earned by everyone who gets there</div>` : ''}</div></div>`;
+      } else if (tab === 'league') {
+        const tv = (r) => `Tier ${r.trw}`;
+        list = D.trweek && D.trweek.length ? rows(D.trweek, tv) : '<div class="hf-empty">No Trial cleared yet this week.<br>Clear any Trial to join a league.</div>';
+        const ml = me && me.league;
+        let txt;
+        if (ml && ml.id) {
+          const nl = ml.next && LG(ml.next.id);
+          txt = `This week: <b>Tier ${ml.tier}</b> · ${lgBadge(ml.id)} · #${ml.rank} of ${ml.n} (top ${ml.pct}%)` +
+            `<div class="hf-chase">${nl ? `Clear <b>Tier ${ml.next.tier}</b> to reach ${lgBadge(nl.id)}` : 'You are in the top league. Hold it until Monday!'}</div>`;
+        } else txt = `Clear any Rift Trial this week to join the ${lgBadge('bronze')} league${ml && ml.n ? ` (${ml.n} heroes this week)` : ''}.`;
+        const pay = TR.LEAGUES.map((l) => `<div class="hf-lgr">${lgBadge(l.id)}<span>${l.id === 'bronze' ? 'any clear' : l.id === 'chrono' ? 'top 1% or #1' : l.id === 'diamond' ? 'top 5% or top 3' : `top ${Math.round(l.share * 100)}%`}</span><span>${l.rar} · ${l.sig} sigils · ${l.shards} 💠</span></div>`).join('');
+        meLine = `<div class="hf-me">${av}<div class="hf-me-txt">${txt}</div></div><div class="hf-lgt">${pay}</div>`;
+      } else if (tab === 'top') list = D.top && D.top.length ? podium(D.top, lv) + rows(D.top, lv, 3) : '<div class="hf-empty">No names are carved here yet.<br>The first hero to rise takes the crown.</div>';
       else if (tab === 'fast') list = D.fast && D.fast.length ? podium(D.fast, (r) => hms(r.t50)) + rows(D.fast, (r) => hms(r.t50), 3) : `<div class="hf-empty">No hero has reached Level ${CAP} yet.<br>The first to get there are carved here for good, fastest first.</div>`;
       else list = rows(D.week, (r) => `+${r.gain} level${r.gain === 1 ? '' : 's'}`) || '<div class="hf-empty">No levels gained yet this week.<br>The board resets every Monday.</div>';
-      const note = tab === 'fast' ? 'Ranked by time played, not days. Heroes stay here for good.' : tab === 'week' ? 'Levels and Paragon levels gained since Monday. Resets weekly.' : 'Level, then Paragon level.';
+      const note = tab === 'fast' ? 'Ranked by time played, not days. Heroes stay here for good.' : tab === 'week' ? 'Levels and Paragon levels gained since Monday. Resets weekly.'
+        : tab === 'trial' ? 'Highest Rift Trial tier ever cleared, then time to spare. Milestones at tiers 5, 10, 15, 20, 30, 40, 50, 75 and 100.'
+        : tab === 'league' ? 'Best Trial tier this week. Your league pays out after the Monday reset, then everyone starts again.' : 'Level, then Paragon level.';
+      const clsBar = tab === 'top' && D.cls ? `<div class="hf-sub hf-cls">${[['', 'All'], ...Object.keys(CLS).map((k) => [k, CLS[k]])].map(([k, l]) => `<button data-hfc="${k}" class="${k === fcls ? 'on' : ''}">${l}</button>`).join('')}</div>` : '';
       const head = `<div class="hf-head"><img class="hf-trophy" src="${ICON_BASE}ui_trophy.webp" alt=""/><div class="ttl">${LAUREL}<h4>Hall of Fame</h4><span style="display:contents">${LAUREL.replace('class="lau"', 'class="lau r"')}</span></div><div class="sub">The greatest heroes of Ashenvale</div></div><div class="hf-rule"></div>`;
-      body.innerHTML = `<div class="hf-wrap"><div class="hf-rays" aria-hidden="true"></div>${head}<div class="hf-sub">${sub}</div>${meLine}<div>${list}</div><div class="hf-foot">${note}</div></div>`;
+      body.innerHTML = `<div class="hf-wrap"><div class="hf-rays" aria-hidden="true"></div>${head}<div class="hf-sub">${sub}</div>${clsBar}${meLine}<div>${list}</div><div class="hf-foot">${note}</div></div>`;
     },
 
     gainXP() {

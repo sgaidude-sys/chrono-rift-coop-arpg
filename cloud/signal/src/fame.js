@@ -12,6 +12,15 @@
  *     fast  fastest to Level 50, by play time; entries stay for good
  *     week  most levels gained since Monday 00:00 UTC
  *
+ *  Rift Trials (mmo_trials.js), sent with the same POST: tr (best tier ever), trt (seconds left on
+ *  that clear), trw + trwk (best tier this week, by the game's own Monday week key):
+ *     trial   best Trial tier ever (top 20)
+ *     trweek  best Trial tier this week (top 20)
+ *     cls     top 10 heroes of each class (level + Paragon)
+ *  me.trial gives the asking hero's Trial place, their weekly league (Chrono top 1% or #1, Diamond
+ *  top 5% or top 3, Gold top 20%, Silver top 50%, Bronze: any clear) and the tier that reaches the
+ *  next league; me.clsRank their place among their own class.
+ *
  *  Anti-cheat (saves live in the player's browser): progress faster than the game allows, or play
  *  time going backwards, hides the hero from the boards (hidden = 1). Hidden, not banned.
  * ============================================================================= */
@@ -22,8 +31,26 @@ const SCHEMA = [
   'CREATE INDEX IF NOT EXISTS f_t50 ON fame(hidden, t50)',
   'CREATE INDEX IF NOT EXISTS f_wk ON fame(hidden, wk)'
 ];
+// Rift Trials columns, added to the existing table (each fails harmlessly once it exists)
+const ADD = ['ALTER TABLE fame ADD COLUMN tr INTEGER DEFAULT 0', 'ALTER TABLE fame ADD COLUMN trt INTEGER DEFAULT 0',
+  'ALTER TABLE fame ADD COLUMN trw INTEGER DEFAULT 0', 'ALTER TABLE fame ADD COLUMN trwk TEXT'];
+const INDEX2 = ['CREATE INDEX IF NOT EXISTS f_tr ON fame(hidden, tr)', 'CREATE INDEX IF NOT EXISTS f_trw ON fame(hidden, trwk, trw)',
+  'CREATE INDEX IF NOT EXISTS f_cls ON fame(hidden, cls, pl)'];
 let ready = false;
-async function ensure(db) { if (ready) return; await db.batch(SCHEMA.map((q) => db.prepare(q))); ready = true; }
+async function ensure(db) {
+  if (ready) return;
+  await db.batch(SCHEMA.map((q) => db.prepare(q)));
+  for (const q of ADD) { try { await db.prepare(q).run(); } catch (e) { /* column already there */ } }
+  await db.batch(INDEX2.map((q) => db.prepare(q)));
+  ready = true;
+}
+
+// weekly Trial leagues, best first: a share of this week's Trial heroes (and a top-N floor for small weeks)
+const LEAGUES = [['chrono', 0.01, 1], ['diamond', 0.05, 3], ['gold', 0.20, 0], ['silver', 0.50, 0], ['bronze', 1, 0]];
+function leagueOf(rank, n) {
+  for (const [id, share, top] of LEAGUES) if (rank <= Math.max(top, Math.floor(n * share))) return id;
+  return 'bronze';
+}
 
 const ID = /^[a-z0-9-]{8,40}$/;
 const CLS = ['vanguard', 'ranger', 'arcanist', 'berserker'];
@@ -67,35 +94,45 @@ export async function famePost(req, env, cors) {
   const cls = CLS.includes(b.cls) ? b.cls : 'vanguard';
   const lvl = int(b.lvl, 1, 50), par = int(b.par, 0, 100000), play = int(b.play, 0, 10 * 365 * 86400);
   const pl = lvl + par, wk = weekKey(now);
+  // Rift Trials unlock at Level 30; the weekly best only counts for this week
+  const tr = lvl >= 30 ? int(b.tr, 0, 999) : 0, trt = int(b.trt, 0, 600);
+  const trw = tr && b.trwk === wk ? Math.min(tr, int(b.trw, 0, 999)) : 0;
   const host = String(new URL(req.url).searchParams.get('h') || b.host || '').toLowerCase().replace(/[^a-z0-9.-]/g, '').slice(0, 40);
   try {
     await ensure(db);
     const old = await db.prepare('SELECT * FROM fame WHERE id = ?1').bind(b.id).first();
-    if (old && now - (old.upd || 0) < 8000 && old.pl === pl) return res({ ok: true });            // nothing new, too soon
+    if (old && now - (old.upd || 0) < 8000 && old.pl === pl && (old.tr || 0) >= tr && (old.trw || 0) >= trw) return res({ ok: true });            // nothing new, too soon
     // progress the game can't produce: hide from the boards
     let hidden = old ? old.hidden : 0;
     if (play < minPlay(lvl)) hidden = 1;
+    if (tr > 2 + play / 60) hidden = 1;                                                           // Trial tiers take real play time
     if (old) {
       if (play + 60 < old.play) hidden = 1;                                                       // play time went backwards
       const dPlay = Math.max(0, play - old.play), dLvl = lvl - old.lvl;
       if (dLvl > 1 + dPlay / 15) hidden = 1;                                                      // levels faster than one per 15 s
+      if (tr - (old.tr || 0) > 2 + dPlay / 50) hidden = 1;                                        // a Trial takes about a minute at least
     }
     // "fastest to 50" only counts a climb the board saw happen (heroes first seen at 50 don't enter)
     const t50 = old && old.t50 ? old.t50 : (old && old.lvl < 50 && lvl >= 50 ? play : null);
     const wk0 = old && old.wk === wk ? old.wk0 : (old ? old.pl : pl);                             // level at the start of the week (or when first seen)
     const name = clean(b.name, cls, b.id);
-    await db.prepare(`INSERT INTO fame (id, name, cls, lvl, par, pl, play, t50, wk, wk0, upd, hidden, host) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)
+    await db.prepare(`INSERT INTO fame (id, name, cls, lvl, par, pl, play, t50, wk, wk0, upd, hidden, host, tr, trt, trw, trwk) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17)
       ON CONFLICT(id) DO UPDATE SET name = excluded.name, cls = excluded.cls, lvl = MAX(lvl, excluded.lvl), par = MAX(par, excluded.par),
         pl = MAX(pl, excluded.pl), play = MAX(play, excluded.play), t50 = COALESCE(t50, excluded.t50), wk = excluded.wk, wk0 = excluded.wk0,
-        upd = excluded.upd, hidden = excluded.hidden`)
-      .bind(b.id, name, cls, lvl, par, pl, play, t50, wk, wk0, now, hidden, host).run();
+        upd = excluded.upd, hidden = excluded.hidden,
+        trt = CASE WHEN excluded.tr > COALESCE(tr, 0) THEN excluded.trt WHEN excluded.tr = COALESCE(tr, 0) THEN MAX(COALESCE(trt, 0), excluded.trt) ELSE COALESCE(trt, 0) END,
+        tr = MAX(COALESCE(tr, 0), excluded.tr),
+        trw = CASE WHEN trwk = excluded.trwk THEN MAX(COALESCE(trw, 0), excluded.trw) ELSE excluded.trw END,
+        trwk = excluded.trwk`)
+      .bind(b.id, name, cls, lvl, par, pl, play, t50, wk, wk0, now, hidden, host, tr, trt, trw, wk).run();
     return res({ ok: true, name });
   } catch (e) { return res({ ok: false }); }
 }
 
 export async function fameGet(req, env, cors, ctx) {
   const hdr = { ...cors, 'Content-Type': 'application/json' };
-  if (!env.STATS) return new Response('{"top":[],"fast":[],"week":[]}', { headers: hdr });
+  const EMPTY = '{"top":[],"fast":[],"week":[],"trial":[],"trweek":[],"cls":{}}';
+  if (!env.STATS) return new Response(EMPTY, { headers: hdr });
   const u = new URL(req.url), id = u.searchParams.get('id') || '';
   // which site is asking: the game says so (?site=), older builds are told apart by the page's origin
   const from = String(req.headers.get('Origin') || req.headers.get('Referer') || '');
@@ -103,24 +140,28 @@ export async function fameGet(req, env, cors, ctx) {
   const site = q === 'cg' || q === 'web' ? q : (/crazygames/i.test(from) ? 'cg' : 'web'), S = SITE_SQL[site];
   const db = env.STATS, wk = weekKey(Date.now());
   // the three boards are the same for everyone: cached for 60 s
-  const cache = caches.default, key = new Request(`https://fame.cache/boards?wk=${wk}&site=${site}`);
+  const cache = caches.default, key = new Request(`https://fame.cache/boards2?wk=${wk}&site=${site}`);
   let boards = null;
   try { const c = await cache.match(key); if (c) boards = await c.json(); } catch (e) { /* no cache */ }
   try {
     await ensure(db);
     if (!boards) {
-      const [top, fast, week] = await db.batch([
+      const [top, fast, week, trial, trweek, ...byCls] = await db.batch([
         db.prepare('SELECT name, cls, lvl, par FROM fame WHERE hidden = 0' + S + ' ORDER BY pl DESC, play ASC LIMIT 20'),
         db.prepare('SELECT name, cls, lvl, par, t50 FROM fame WHERE hidden = 0 AND t50 IS NOT NULL' + S + ' ORDER BY t50 ASC LIMIT 20'),
-        db.prepare('SELECT name, cls, lvl, par, (pl - wk0) AS gain FROM fame WHERE hidden = 0 AND wk = ?1 AND pl > wk0' + S + ' ORDER BY gain DESC, play ASC LIMIT 20').bind(wk)
+        db.prepare('SELECT name, cls, lvl, par, (pl - wk0) AS gain FROM fame WHERE hidden = 0 AND wk = ?1 AND pl > wk0' + S + ' ORDER BY gain DESC, play ASC LIMIT 20').bind(wk),
+        db.prepare('SELECT name, cls, lvl, par, tr, trt FROM fame WHERE hidden = 0 AND tr > 0' + S + ' ORDER BY tr DESC, trt DESC LIMIT 20'),
+        db.prepare('SELECT name, cls, lvl, par, trw FROM fame WHERE hidden = 0 AND trwk = ?1 AND trw > 0' + S + ' ORDER BY trw DESC, upd ASC LIMIT 20').bind(wk),
+        ...CLS.map((c) => db.prepare('SELECT name, cls, lvl, par FROM fame WHERE hidden = 0 AND cls = ?1' + S + ' ORDER BY pl DESC, play ASC LIMIT 10').bind(c))
       ]);
-      boards = { top: top.results, fast: fast.results, week: week.results, wk };
+      const cls = {}; CLS.forEach((c, i) => { cls[c] = byCls[i].results; });
+      boards = { top: top.results, fast: fast.results, week: week.results, trial: trial.results, trweek: trweek.results, cls, wk };
       const put = cache.put(key, new Response(JSON.stringify(boards), { headers: { 'Cache-Control': 'max-age=60' } }));
       if (ctx && ctx.waitUntil) ctx.waitUntil(put.catch(() => {})); else await put.catch(() => {});
     }
     let me = null;
     if (ID.test(id)) {
-      const row = await db.prepare('SELECT name, lvl, par, pl, t50, hidden FROM fame WHERE id = ?1').bind(id).first();
+      const row = await db.prepare('SELECT name, cls, lvl, par, pl, t50, hidden, tr, trt, trw, trwk FROM fame WHERE id = ?1').bind(id).first();
       if (row && !row.hidden) {
         const above = await db.prepare('SELECT COUNT(*) AS n FROM fame WHERE hidden = 0 AND pl > ?1' + S).bind(row.pl).first();
         const t100 = await db.prepare('SELECT pl FROM fame WHERE hidden = 0' + S + ' ORDER BY pl DESC LIMIT 1 OFFSET 99').first();
@@ -133,8 +174,34 @@ export async function fameGet(req, env, cors, ctx) {
           const f = await db.prepare('SELECT COUNT(*) AS n FROM fame WHERE hidden = 0 AND t50 IS NOT NULL AND t50 < ?1' + S).bind(row.t50).first();
           me.fast = { rank: (f ? f.n : 0) + 1, t50: row.t50 };
         }
+        // their place among their own class
+        const ca = await db.prepare('SELECT COUNT(*) AS n FROM fame WHERE hidden = 0 AND cls = ?1 AND pl > ?2' + S).bind(row.cls, row.pl).first();
+        me.cls = row.cls; me.clsRank = (ca ? ca.n : 0) + 1;
+        // Rift Trials: best ever, and this week's league
+        if (row.tr > 0) {
+          const ta = await db.prepare('SELECT COUNT(*) AS n FROM fame WHERE hidden = 0 AND (tr > ?1 OR (tr = ?1 AND trt > ?2))' + S).bind(row.tr, row.trt || 0).first();
+          me.trial = { tier: row.tr, left: row.trt || 0, rank: (ta ? ta.n : 0) + 1 };
+        }
+        const tw = row.trwk === wk ? (row.trw || 0) : 0;
+        const tn = await db.prepare('SELECT COUNT(*) AS n FROM fame WHERE hidden = 0 AND trwk = ?1 AND trw > 0' + S).bind(wk).first();
+        const n = tn ? tn.n : 0;
+        if (tw > 0) {
+          const wa = await db.prepare('SELECT COUNT(*) AS n FROM fame WHERE hidden = 0 AND trwk = ?1 AND trw > ?2' + S).bind(wk, tw).first();
+          const rank = (wa ? wa.n : 0) + 1, lg = leagueOf(rank, n);
+          me.league = { id: lg, tier: tw, rank, n, pct: Math.max(1, Math.round(rank / n * 100)) };
+          // the tier that reaches the next league up: the weakest tier still inside it
+          const li = LEAGUES.findIndex((x) => x[0] === lg);
+          if (li > 0) {
+            const [nid, share, top] = LEAGUES[li - 1];
+            const cut = Math.max(top, Math.floor(n * share));
+            if (cut >= 1) {
+              const at = await db.prepare('SELECT trw FROM fame WHERE hidden = 0 AND trwk = ?1 AND trw > 0' + S + ' ORDER BY trw DESC LIMIT 1 OFFSET ?2').bind(wk, cut - 1).first();
+              if (at) me.league.next = { id: nid, tier: at.trw + 1 };
+            }
+          }
+        } else me.league = { id: null, n };
       }
     }
     return new Response(JSON.stringify({ ...boards, me }), { headers: hdr });
-  } catch (e) { return new Response('{"top":[],"fast":[],"week":[]}', { headers: hdr }); }
+  } catch (e) { return new Response(EMPTY, { headers: hdr }); }
 }

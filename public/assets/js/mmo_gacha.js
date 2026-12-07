@@ -451,7 +451,7 @@
         html += cosKinds.map(([k, label]) => `<div class="gc-sec"><span class="gc-sec-title">${label}</span></div><div class="gc-coll">` +
           Object.keys(COS).filter(id => COS[id].kind === k).map((id) => {
             const c = COS[id], own = G.own.includes(id), on = G[k] === id;
-            return `<div class="gc-ci ${own ? '' : 'lock'} ${on ? 'on' : ''}"><div class="k">${'★'.repeat(c.star)} ${k}</div>${c.icon} ${esc(c.name)}${own ? `<br><button data-equip="${id}">${on ? 'Unequip' : 'Equip'}</button>` : ''}</div>`;
+            return `<div class="gc-ci ${own ? '' : 'lock'} ${on ? 'on' : ''}"><div class="k">${'★'.repeat(c.star)} ${k}</div>${c.icon} ${esc(c.name)}${own ? `<br><button data-equip="${id}">${on ? 'Unequip' : 'Equip'}</button>` : (c.how ? `<br><small>${esc(c.how)}</small>` : '')}</div>`;
           }).join('') + '</div>').join('');
         body.innerHTML = html;
         return;
@@ -653,7 +653,7 @@
         if (!c) continue;
         if (c.col < 0) _c.setHSL((performance.now() / 1600) % 1, 0.9, 0.62); else _c.setHex(c.col);
         tr.uniforms.uColor.value.copy(_c);
-        if (tr.uniforms.uAlpha) tr.uniforms.uAlpha.value = Math.max(tr.uniforms.uAlpha.value || 1, c.star >= 5 ? 1.6 : 1.3);
+        if (tr.uniforms.uAlpha) tr.uniforms.uAlpha.value = Math.max(tr.uniforms.uAlpha.value || 1, (c.star >= 5 || c.earned) ? 1.6 : 1.3);
       }
     },
 
@@ -662,13 +662,13 @@
       if (!A || !ent.meshRoot || !ent.meshRoot.visible || ent.dead || !this.vfxSparks) return;
       ent._gcAura = (ent._gcAura || 0) - dt;
       if (ent._gcAura > 0) return;
-      ent._gcAura = A.star >= 5 ? 0.30 : 0.42;
+      ent._gcAura = (A.star >= 5 || A.earned) ? 0.30 : 0.42;
       const p = ent.pos, y = p.y || 0;
       if (A.at === 'orbit') { const a = t * 1.8 + Math.random() * 6.28; _v.set(p.x + Math.cos(a) * (0.6 + Math.random() * 0.45), y + 0.45 + Math.random() * 1.3, p.z + Math.sin(a) * (0.6 + Math.random() * 0.45)); }
       else if (A.at === 'above') _v.set(p.x + (Math.random() - 0.5) * 1.5, y + 2.3 + Math.random() * 0.4, p.z + (Math.random() - 0.5) * 1.5);
       else if (A.at === 'feet') _v.set(p.x + (Math.random() - 0.5) * 0.9, y + 0.1, p.z + (Math.random() - 0.5) * 0.9);
       else _v.set(p.x + (Math.random() - 0.5) * 0.65, y + 0.5 + Math.random() * 1.1, p.z + (Math.random() - 0.5) * 0.65);
-      this.vfxSparks(_v, A.star >= 5 ? 2 : 1, { cols: A.c, speed: A.sp, life: A.life, grav: A.grav, width: 0.032 });
+      this.vfxSparks(_v, (A.star >= 5 || A.earned) ? 2 : 1, { cols: A.c, speed: A.sp, life: A.life, grav: A.grav, width: 0.032 });
     },
 
     updateMMOWorld(dt) {
