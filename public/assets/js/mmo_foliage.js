@@ -388,6 +388,11 @@
     uniform vec4 uVortexCfg;
     uniform vec4 uSlashLine;
     uniform vec4 uSlashCfg;
+    uniform vec4 uBiomeCfg;           // x=altDensity, y=heightScale, z=emissiveTips, w=swayScale
+    uniform vec3 uBiomeBase;
+    uniform vec3 uBiomeTip;
+    uniform vec3 uBiomeBloom;
+    uniform vec4 uClearSite;          // nearest boss arena or roadside shrine (x, z, rIn, rOut)
     varying vec3 vSunPart;
     varying vec3 vAmbPart;
     #include <fog_pars_vertex>
@@ -421,8 +426,12 @@
       vec4 ca = texture2D(uCtrlA, cUv);
       vec4 cb = texture2D(uCtrlB, cUv);
       float grassW = cb.r / (cb.r + cb.g + cb.b + cb.a + 0.0001);
-      float mask = smoothstep(0.45, 0.75, grassW) * (1.0 - smoothstep(0.22, 0.45, ca.a));
-      mask *= smoothstep(0.84, 0.92, tn.y) * (1.0 - smoothstep(14.0, 18.0, th));          // slope + peaks
+      float grassMask = smoothstep(0.45, 0.75, grassW);
+      float altBiome = (1.0 - grassMask) * step(0.01, uBiomeCfg.x);
+      float altClump = gn(w * 0.082 + 1.7) * 0.62 + gn(w * 0.23 - 3.3) * 0.38;
+      float altMask = altBiome * smoothstep(0.88 - uBiomeCfg.x * 0.68, 0.96 - uBiomeCfg.x * 0.36, altClump) * step(0.95 - uBiomeCfg.x * 1.35, rnd);
+      float mask = max(grassMask, altMask) * (1.0 - smoothstep(0.20, 0.44, ca.a));
+      mask *= smoothstep(mix(0.84, 0.74, altBiome), mix(0.92, 0.84, altBiome), tn.y) * (1.0 - smoothstep(14.0, 18.0, th)); // slope + peaks
       mask *= smoothstep(uWaterLevel + 0.3, uWaterLevel + 0.9, th);                       // lakes / beaches
       float dPlaza = length(w - vec2(0.0, 12.5));
       float coreClear = smoothstep(20.5, 24.0, dPlaza);
@@ -441,19 +450,21 @@
       mask *= smoothstep(20.5, 24.5, length(w - vec2(339.0, 921.0)));
       // Clear grass cleanly under Whisperwood's Sylvan Lantern Shrine dais (-1431.1, 601.7)
       mask *= smoothstep(6.8, 8.8, length(w - vec2(-1431.1, 601.7)));
+      // Dynamic clearing for whichever boss arena or roadside shrine is closest to the hero
+      mask *= smoothstep(uClearSite.z, uClearSite.w, length(w - uClearSite.xy));
       for (int hi = 0; hi < 8; hi++) {
         vec4 hm = uHamlets[hi];
         float dH = length(w - hm.xy);
         mask *= smoothstep(hm.z - 1.5, hm.z + 2.8, dH);
       }
       mask = clamp(mask, 0.0, 1.0);
-      // natural clumping / lushness patches (very few bald spots)
+      // natural clumping / lushness patches (very few bald spots in meadows)
       float patchN = gn(w * 0.055);
       float lush = smoothstep(0.12, 0.85, patchN * 0.8 + gn(w * 0.19) * 0.35);
-      mask *= step(0.05, patchN * 0.6 + rnd * 0.5);
+      mask *= mix(step(0.05, patchN * 0.6 + rnd * 0.5), 1.0, altBiome);
       float dist = length(w - uCenter);
       float fade = 1.0 - smoothstep(uFade.x, uFade.y, dist);                              // 45-55 m ring
-      float hgt = 0.42 + 0.55 * lush + 0.22 * rnd2;
+      float hgt = (0.42 + 0.55 * lush + 0.22 * rnd2) * mix(1.0, uBiomeCfg.y, altBiome);
       float sc = mask * fade;
       if (sc < 0.03) {
         collapse();
@@ -463,7 +474,8 @@
         return;
       }
       float flowerClump = gn(w * 0.11 + 3.1);
-      float flowerOn = step(0.84, gh(w * 3.7 + 1.3) + (flowerClump - 0.5) * 0.14) * step(0.28, lush);
+      float fThresh = mix(0.84, 0.87, altBiome);
+      float flowerOn = step(fThresh, gh(w * 3.7 + 1.3) + (flowerClump - 0.5) * 0.14) * mix(step(0.28, lush), 1.0, altBiome);
       if (aPart > 0.5 && flowerOn < 0.5) {
         collapse();
         #ifdef USE_FOG
@@ -474,7 +486,7 @@
       float ang = rnd2 * 6.2831;
       float c = cos(ang), s = sin(ang);
       vec3 p = position;
-      p.xz = mat2(c, -s, s, c) * p.xz * (0.85 + rnd * 0.4);
+      p.xz = mat2(c, -s, s, c) * p.xz * (0.85 + rnd * 0.4) * mix(1.0, 1.15, altBiome);
       p.y *= hgt * sc;
       // layered wind: broad gust bands sweeping across the field + finer ripples + flutter
       vec2 wd = uWindDir, wp = vec2(-wd.y, wd.x);
@@ -482,8 +494,9 @@
       float band2 = sin(dot(w, wd) * 0.21 - uTime * 2.7 + dot(w, wp) * 0.05);
       float gust = clamp(band1 * 0.6 + band2 * 0.3 + 0.35, 0.0, 1.0);
       gust = gust * gust * (3.0 - 2.0 * gust);
-      float flutter = sin(uTime * 5.2 + rnd * 40.0 + aH * 2.0) * 0.04;
-      float bendAmt = (0.12 + 0.75 * gust) * aH * aH * hgt;
+      float swayScale = mix(1.0, uBiomeCfg.w, altBiome);
+      float flutter = sin(uTime * 5.2 + rnd * 40.0 + aH * 2.0) * 0.04 * swayScale;
+      float bendAmt = (0.12 + 0.75 * gust) * aH * aH * hgt * swayScale;
       p.xz += wd * bendAmt + vec2(flutter, flutter * 0.7) * aH;
       p.y -= bendAmt * 0.3;
       // blades part around the hero's feet
@@ -536,7 +549,7 @@
       #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
         vDirectionalShadowCoord[ 0 ] = directionalShadowMatrix[ 0 ] * vec4(world + tn * 0.06, 1.0);
       #endif
-      // colour: rich emerald base -> sun-kissed lime tips, dry golden-green patches, zone tint
+      // colour: rich emerald grass in Meadows/Whisperwood; biome-native scrub/frost/reeds/crystals in all other zones
       float n2 = gn(w * 0.37 + 7.1);
       vec3 emerald = vec3(0.12, 0.44, 0.17), rich = vec3(0.21, 0.58, 0.21);
       vec3 lime = vec3(0.60, 0.85, 0.27), dry = vec3(0.58, 0.55, 0.25);
@@ -545,12 +558,16 @@
       baseC = mix(baseC, dry * 0.85, dryK * 0.6);
       baseC *= mix(vec3(1.0), ca.rgb * 1.6, 0.85);
       vec3 tipC = mix(lime, dry * 1.15, dryK) * mix(vec3(1.0), ca.rgb * 1.6, 0.6);
-      vec3 albedo = mix(baseC * 0.78, tipC, smoothstep(0.12, 1.0, aH)) * uAlbedoScale * 1.1;
-      albedo += vec3(0.05, 0.06, 0.02) * gust * aH;                                        // wind sheen
+      vec3 grassAlbedo = mix(baseC * 0.78, tipC, smoothstep(0.12, 1.0, aH)) * uAlbedoScale * 1.1;
+      grassAlbedo += vec3(0.05, 0.06, 0.02) * gust * aH;
+      vec3 altBaseC = uBiomeBase * (0.80 + 0.38 * n2);
+      vec3 altTipC = uBiomeTip * (0.86 + 0.28 * lush);
+      vec3 altAlbedo = mix(altBaseC, altTipC, smoothstep(0.10, 0.96, aH)) * uAlbedoScale * 1.24;
+      vec3 albedo = mix(grassAlbedo, altAlbedo, altBiome);
       if (aPart > 0.5) {
         float fc = gh(w * 9.1);
         vec3 fcol = fc < 0.46 ? vec3(1.0, 0.84, 0.20) : (fc < 0.74 ? vec3(0.98, 0.98, 0.95) : (fc < 0.89 ? vec3(0.42, 0.72, 1.0) : vec3(1.0, 0.56, 0.78)));
-        albedo = fcol * 0.92;
+        albedo = mix(fcol * 0.92, uBiomeBloom * 0.98, altBiome);
       }
       // normals bent upward: blends with the terrain lighting, no harsh dark backfaces
       vec3 nrm = normalize(tn + vec3(0.0, 0.7, 0.0));
@@ -559,7 +576,8 @@
       vSunPart = albedo * uSunCol * band * (0.9 + 0.18 * aH);
       vec3 toCam = normalize(uCamPos - world);
       float backlit = pow(clamp(dot(-toCam, uSunDir), 0.0, 1.0), 3.0) * smoothstep(0.0, 0.25, uSunDir.y + 0.05);
-      vAmbPart = albedo * uAmbCol + tipC * uAlbedoScale * uSunCol * backlit * aH * aH * 0.45;
+      vec3 emTip = mix(uBiomeTip, uBiomeBloom, aPart) * altBiome * uBiomeCfg.z * smoothstep(0.42, 1.0, aH) * (0.38 + 0.62 * aPart);
+      vAmbPart = albedo * uAmbCol + mix(tipC, altTipC, altBiome) * uAlbedoScale * uSunCol * backlit * aH * aH * 0.45 + emTip;
     }`;
 
   const GRASS_FRAG = `
@@ -694,7 +712,12 @@
         uVortexPos: VORTEX.uVortexPos,
         uVortexCfg: VORTEX.uVortexCfg,
         uSlashLine: VORTEX.uSlashLine,
-        uSlashCfg: VORTEX.uSlashCfg
+        uSlashCfg: VORTEX.uSlashCfg,
+        uBiomeCfg: { value: new THREE.Vector4(0, 0.7, 0, 1) },
+        uBiomeBase: { value: new THREE.Color(0x6b5632) },
+        uBiomeTip: { value: new THREE.Color(0xc8a45e) },
+        uBiomeBloom: { value: new THREE.Color(0xffc248) },
+        uClearSite: { value: new THREE.Vector4(99999, 99999, 1, 2) }
       }, TU);
       const mat = new THREE.ShaderMaterial({
         uniforms: this.grassU,
@@ -720,7 +743,8 @@
       const t = this.clock.getElapsedTime();
       this.foliageU.uTime.value = t;
       if (this.grassU) {
-        this.grassU.uCenter.value.set(this.player.pos.x, this.player.pos.z);
+        const px = this.player.pos.x, pz = this.player.pos.z;
+        this.grassU.uCenter.value.set(px, pz);
         this.grassU.uCamPos.value.copy(this.camera.position);
         this.grassU.uPlayerPos.value.copy(this.player.pos);
         const sl = this.sunLight;
@@ -728,6 +752,59 @@
         if (!isFinite(d.x)) d.set(0, 1, 0);
         this.grassU.uSunCol.value.copy(sl.color).multiplyScalar(sl.intensity);
         this.grassU.uAmbCol.value.copy(this.hemiLight.color).multiplyScalar(this.hemiLight.intensity * 0.85);
+
+        // Wave 2 Phase 3: Biome-native ground cover for all 6 non-grass biomes (0 extra draw calls!)
+        const BIOME_FLORA = {
+          meadows:     { cfg: [0.00, 1.00, 0.00, 1.00], base: 0x1e6e2b, tip: 0x98d844, bloom: 0xffd633 },
+          whisperwood: { cfg: [0.00, 1.00, 0.00, 1.00], base: 0x1b6634, tip: 0x62d67a, bloom: 0x4ef4cc },
+          catacombs:   { cfg: [0.54, 0.92, 0.46, 0.78], base: 0x1a283c, tip: 0x467c8c, bloom: 0x52f6ee },
+          badlands:    { cfg: [0.56, 0.96, 0.08, 1.08], base: 0x544a22, tip: 0xd0a24c, bloom: 0xffb838 },
+          frostpeak:   { cfg: [0.54, 0.88, 0.44, 0.58], base: 0x245270, tip: 0x9ce6ff, bloom: 0x74f8ff },
+          breach:      { cfg: [0.46, 0.88, 0.68, 0.42], base: 0x24265c, tip: 0x6278f2, bloom: 0x50f8ff },
+          infernal:    { cfg: [0.52, 0.92, 0.92, 0.68], base: 0x261412, tip: 0xd84e14, bloom: 0xff9a28 },
+          citadel:     { cfg: [0.46, 0.84, 0.56, 0.48], base: 0x5c5038, tip: 0xf0cc6a, bloom: 0x60f6ff }
+        };
+        const zid = (this.worldGen && this.worldGen.zoneIdAt) ? this.worldGen.zoneIdAt(px, pz) : (this.currentZone || 'meadows');
+        const prof = BIOME_FLORA[zid] || BIOME_FLORA.meadows;
+        const jumped = !this._folLastP || Math.hypot(px - this._folLastP[0], pz - this._folLastP[1]) > 40;
+        this._folLastP = [px, pz];
+        const kLerp = jumped ? 1.0 : Math.min(1.0, (dt || 0.016) * 2.8);
+        const bc = this.grassU.uBiomeCfg.value;
+        bc.x += (prof.cfg[0] - bc.x) * kLerp;
+        bc.y += (prof.cfg[1] - bc.y) * kLerp;
+        bc.z += (prof.cfg[2] - bc.z) * kLerp;
+        bc.w += (prof.cfg[3] - bc.w) * kLerp;
+        if (!this._folTmpCol) this._folTmpCol = new THREE.Color();
+        this.grassU.uBiomeBase.value.lerp(this._folTmpCol.setHex(prof.base), kLerp);
+        this.grassU.uBiomeTip.value.lerp(this._folTmpCol.setHex(prof.tip), kLerp);
+        this.grassU.uBiomeBloom.value.lerp(this._folTmpCol.setHex(prof.bloom), kLerp);
+
+        // Keep nearest boss arena or roadside shrine dais cleanly free of ground-cover blades
+        let bestX = 99999, bestZ = 99999, bestIn = 1, bestOut = 2, bestD2 = 1e12;
+        if (this.worldGen && this.worldGen.zones) {
+          const zs = this.worldGen.zones;
+          for (let i = 0; i < zs.length; i++) {
+            const z = zs[i];
+            if (z.bossPos) {
+              const d2 = (z.bossPos[0] - px) * (z.bossPos[0] - px) + (z.bossPos[1] - pz) * (z.bossPos[1] - pz);
+              if (d2 < bestD2) { bestD2 = d2; bestX = z.bossPos[0]; bestZ = z.bossPos[1]; bestIn = 23.5; bestOut = 27.0; }
+            }
+            if (z.worldBossPos) {
+              const d2 = (z.worldBossPos[0] - px) * (z.worldBossPos[0] - px) + (z.worldBossPos[1] - pz) * (z.worldBossPos[1] - pz);
+              if (d2 < bestD2) { bestD2 = d2; bestX = z.worldBossPos[0]; bestZ = z.worldBossPos[1]; bestIn = 30.5; bestOut = 34.5; }
+            }
+          }
+        }
+        if (this._landmarkTargets) {
+          const keys = Object.keys(this._landmarkTargets);
+          for (let i = 0; i < keys.length; i++) {
+            const lm = this._landmarkTargets[keys[i]];
+            if (!lm || !lm.sideOff) continue;
+            const d2 = (lm.cx - px) * (lm.cx - px) + (lm.cz - pz) * (lm.cz - pz);
+            if (d2 < bestD2) { bestD2 = d2; bestX = lm.cx; bestZ = lm.cz; bestIn = 7.6; bestOut = 9.8; }
+          }
+        }
+        this.grassU.uClearSite.value.set(bestX, bestZ, bestIn, bestOut);
       }
       if (this.foliageU.uFlowerGlow && this.skyUniforms && this.skyUniforms.uNight) {
         this.foliageU.uFlowerGlow.value = 0.55 + this.skyUniforms.uNight.value * 1.6;

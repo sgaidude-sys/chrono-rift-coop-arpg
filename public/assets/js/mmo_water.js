@@ -144,7 +144,11 @@
     }`;
 
   // ---------------------------------------------------------------------------
-  // Ambient particles: motes of light + dandelion seeds (all in the vertex shader)
+  // Wave 2 Phase 3: Per-Biome Dynamic GPU Weather & Living Air (1 draw call!)
+  //   0 Meadows (blossoms/dandelions/fireflies)  4 Frostpeak (falling snow flurries)
+  //   1 Whisperwood (emerald spores + rain-mist) 5 Breach (rising anti-gravity shards)
+  //   2 Catacombs (ghostly soul wisps + ash)     6 Infernal (rising molten embers)
+  //   3 Badlands (wind-whipped desert sand dust) 7 Citadel (golden hourglass motes)
   // ---------------------------------------------------------------------------
   const MOTE_VERT = `
     attribute vec4 aRnd;            // xyz: position in box / phase, w: kind + variation
@@ -155,72 +159,154 @@
     uniform float uScale;
     uniform float uWaterLevel;
     uniform float uNight;
+    uniform float uWStyle;
+    uniform vec4 uWParam;           // x=vy (neg=fall, pos=rise), y=windMult, z=sizeMult, w=opacityMult
     varying float vKind;
     varying float vAlpha;
     varying float vRot;
     varying float vTw;
+    varying float vStyle;
     __TERRAIN__
     void main() {
       vec3 r = aRnd.xyz;
-      vKind = step(0.55, aRnd.w);                               // 45% seeds, 55% motes
-      float spd = 0.55 + r.y * 0.9;
-      // drift with the wind + lazy curling, wrapped into the box nearest the hero
-      vec2 drift = uWind * uTime * spd * mix(0.35, 1.0, vKind);
-      drift += vec2(sin(uTime * 0.31 + r.x * 37.0), cos(uTime * 0.27 + r.z * 41.0)) * 2.5;
+      vStyle = uWStyle;
+      vKind = step(0.52, aRnd.w);
+      float spd = (0.55 + r.y * 0.9) * uWParam.y;
+      // Whisperwood rain streaks (style 1, vKind > 0.5) fall faster than emerald spores (vKind < 0.5)
+      float isMistRain = step(0.5, uWStyle) * (1.0 - step(1.5, uWStyle)) * vKind;
+      float vy = mix(uWParam.x, -6.2, isMistRain);
+      // drift with the wind + curling eddies, wrapped seamlessly into the box around the hero
+      vec2 drift = uWind * uTime * spd * mix(0.45, 1.15, vKind);
+      float curlAmt = mix(2.2, 0.35, isMistRain);
+      drift += vec2(sin(uTime * 0.34 + r.x * 37.0), cos(uTime * 0.29 + r.z * 41.0)) * curlAmt;
       vec2 local = r.xz * uBox + drift;
       vec2 w = local + floor((uCenter.xz - local) / uBox + 0.5) * uBox;
       float th = uTerrOn > 0.5 ? terrSample(w).r : 0.0;
       th = max(th, uWaterLevel);
-      float hgt = mix(0.4, 3.2, r.y * r.y) + vKind * 1.6;
-      hgt += sin(uTime * (0.45 + r.x * 0.5) + r.z * 30.0) * 0.55;  // bob
+      float vBox = 16.5;
+      float vFrac = fract(r.y + (vy * uTime * (0.68 + 0.52 * r.x)) / vBox);
+      float bobH = mix(0.45, 3.6, r.y * r.y) + vKind * 1.6 + sin(uTime * (0.45 + r.x * 0.5) + r.z * 30.0) * 0.55;
+      float streamH = 0.25 + vFrac * vBox;
+      float useStream = step(0.08, abs(vy));
+      float hgt = mix(bobH, streamH, useStream);
+      float vFade = mix(1.0, smoothstep(0.0, 0.14, vFrac) * (1.0 - smoothstep(0.84, 1.0, vFrac)), useStream);
       vec3 pos = vec3(w.x, th + hgt, w.y);
       vec4 mv = viewMatrix * vec4(pos, 1.0);
       gl_Position = projectionMatrix * mv;
-      // fade at the box edge (no popping when wrapping) and very close to the lens
+      // fade smoothly at the horizontal box edges and very close to the camera
       vec2 e = abs(w - uCenter.xz) / (uBox * 0.5);
       float edge = 1.0 - smoothstep(0.65, 0.98, max(e.x, e.y));
-      float near = smoothstep(1.2, 3.0, -mv.z);
-      vTw = 0.6 + 0.4 * sin(uTime * (1.5 + r.z * 2.5) + aRnd.w * 50.0);   // twinkle
-      // seeds read in daylight, motes (fireflies) glow brighter at night
-      float vis = mix(0.55 + 0.75 * uNight, 0.9 - 0.45 * uNight, vKind);
-      vAlpha = edge * near * vis;
-      vRot = uTime * (0.3 + r.x) * (r.z > 0.5 ? 1.0 : -1.0) + aRnd.w * 20.0;
-      float size = mix(0.22 + 0.16 * fract(aRnd.w * 13.0), 0.36 + 0.2 * fract(aRnd.w * 7.0), vKind);
-      gl_PointSize = clamp(size * uScale / max(-mv.z, 0.1), 1.0, 64.0);
+      float near = smoothstep(1.1, 2.8, -mv.z);
+      vTw = 0.58 + 0.42 * sin(uTime * (1.8 + r.z * 3.0) + aRnd.w * 50.0);
+      float dayNightVis = uWStyle < 0.5
+        ? mix(0.55 + 0.75 * uNight, 0.90 - 0.40 * uNight, vKind)
+        : (0.78 + 0.34 * uNight);
+      vAlpha = edge * near * vFade * dayNightVis * uWParam.w;
+      vRot = uTime * (0.35 + r.x) * (r.z > 0.5 ? 1.0 : -1.0) + aRnd.w * 20.0;
+      float baseSz = mix(0.24 + 0.18 * fract(aRnd.w * 13.0), 0.38 + 0.22 * fract(aRnd.w * 7.0), vKind);
+      float size = baseSz * uWParam.z * mix(1.0, 1.45, isMistRain);
+      gl_PointSize = clamp(size * uScale / max(-mv.z, 0.1), 1.5, 64.0);
       if (vAlpha < 0.01) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     }`;
 
   const MOTE_FRAG = `
     uniform float uNight;
     uniform vec3 uKeyCol;
+    uniform vec3 uWColA;
+    uniform vec3 uWColB;
     varying float vKind;
     varying float vAlpha;
     varying float vRot;
     varying float vTw;
+    varying float vStyle;
     void main() {
       vec2 pc = gl_PointCoord - 0.5;
       float r = length(pc);
       if (r > 0.5) discard;
-      vec3 col;
-      float a;
-      if (vKind < 0.5) {
-        // glowing mote: hot core + soft halo; gold by day, green-cyan fireflies at night
-        float core = exp(-r * r * 90.0);
-        float halo = exp(-r * r * 14.0) * 0.45;
-        col = mix(vec3(1.0, 0.86, 0.5), vec3(0.55, 1.0, 0.75), uNight) * (core * 2.4 + halo);
+      vec3 col = uWColA;
+      float a = 0.0;
+      if (vStyle < 0.5) {
+        // 0: Ashenvale Meadows — glowing golden/emerald fireflies + delicate dandelion seeds & spring petals
+        if (vKind < 0.5) {
+          float core = exp(-r * r * 88.0);
+          float halo = exp(-r * r * 14.0) * 0.45;
+          col = mix(uWColA, uWColB, uNight) * (core * 2.4 + halo);
+          a = (core + halo) * vTw;
+        } else {
+          float c = cos(vRot), s = sin(vRot);
+          vec2 q = mat2(c, -s, s, c) * pc;
+          float ang = atan(q.y, q.x);
+          float rays = pow(abs(cos(ang * 6.0)), 40.0) * smoothstep(0.42, 0.08, r) * smoothstep(0.02, 0.07, r);
+          float tips = smoothstep(0.1, 0.0, abs(r - 0.36)) * (0.35 + 0.65 * pow(abs(cos(ang * 6.0)), 6.0));
+          float body = smoothstep(0.07, 0.03, r);
+          a = clamp(rays * 0.8 + tips * 0.55 + body, 0.0, 1.0);
+          col = vec3(1.0, 0.96, 0.94) * (0.58 + uKeyCol * 0.35) * a;
+        }
+      } else if (vStyle < 1.5) {
+        // 1: Whisperwood Forest — glowing emerald spores + diagonal silver forest rain-mist streaks
+        if (vKind < 0.5) {
+          float core = exp(-r * r * 72.0);
+          float halo = exp(-r * r * 13.0) * 0.52;
+          col = mix(uWColA, uWColB, vTw * 0.5) * (core * 2.1 + halo);
+          a = (core + halo) * vTw;
+        } else {
+          vec2 q = mat2(0.96, -0.28, 0.28, 0.96) * pc;
+          float streak = smoothstep(0.085, 0.018, abs(q.x)) * smoothstep(0.49, 0.04, abs(q.y));
+          a = streak * 0.84;
+          col = uWColB * (0.95 + 0.35 * uKeyCol) * a;
+        }
+      } else if (vStyle < 2.5) {
+        // 2: Bestiary Catacombs — ghostly spectral-teal soul wisps + pale drifting crypt ash
+        float core = exp(-r * r * mix(55.0, 90.0, vKind));
+        float halo = exp(-r * r * mix(10.0, 18.0, vKind)) * mix(0.60, 0.32, vKind);
+        col = mix(uWColA, uWColB, vKind) * (core * 2.1 + halo);
         a = (core + halo) * vTw;
-      } else {
-        // dandelion seed: thin radial filaments, fluffy tips, tiny seed body
+      } else if (vStyle < 3.5) {
+        // 3: Scorched Badlands — wind-whipped golden sand streaks + sunlit desert dust motes
+        if (vKind > 0.5) {
+          vec2 q = mat2(0.97, 0.24, -0.24, 0.97) * pc;
+          float streak = smoothstep(0.085, 0.02, abs(q.y)) * smoothstep(0.48, 0.05, abs(q.x));
+          a = streak * 0.68;
+          col = uWColA * (0.85 + 0.3 * uKeyCol) * a;
+        } else {
+          float puff = exp(-r * r * 18.0);
+          col = uWColB * (0.85 + 0.35 * uKeyCol);
+          a = puff * 0.65 * vTw;
+        }
+      } else if (vStyle < 4.5) {
+        // 4: Frostpeak Tundra — 6-pointed falling snowflakes + glittering ice-diamond dust
         float c = cos(vRot), s = sin(vRot);
         vec2 q = mat2(c, -s, s, c) * pc;
         float ang = atan(q.y, q.x);
-        float rays = pow(abs(cos(ang * 6.0)), 40.0) * smoothstep(0.42, 0.08, r) * smoothstep(0.02, 0.07, r);
-        float tips = smoothstep(0.1, 0.0, abs(r - 0.36)) * (0.35 + 0.65 * pow(abs(cos(ang * 6.0)), 6.0));
-        float body = smoothstep(0.07, 0.03, r);
-        a = clamp(rays * 0.8 + tips * 0.55 + body, 0.0, 1.0);
-        col = vec3(1.0, 0.98, 0.92) * (0.55 + uKeyCol * 0.35) * a;
+        float hex = pow(abs(cos(ang * 3.0)), 6.0) * smoothstep(0.46, 0.08, r);
+        float puff = exp(-r * r * 26.0);
+        a = clamp(puff * 0.85 + hex * 0.72, 0.0, 1.0) * mix(0.95, 0.75 * vTw, vKind);
+        col = mix(uWColA, uWColB, vKind) * (0.95 + 0.45 * puff);
+      } else if (vStyle < 5.5) {
+        // 5: Astral Breach — anti-gravity rising rotating violet-cyan crystal shards
+        float c = cos(vRot), s = sin(vRot);
+        vec2 q = mat2(c, -s, s, c) * pc;
+        float dia = smoothstep(0.34, 0.14, abs(q.x) * 1.45 + abs(q.y));
+        float halo = exp(-r * r * 14.0) * 0.48;
+        a = clamp(dia * 0.95 + halo, 0.0, 1.0) * vTw;
+        col = mix(uWColA, uWColB, vKind) * (dia * 1.85 + halo);
+      } else if (vStyle < 6.5) {
+        // 6: Infernal Rift — rising incandescent volcanic embers + glowing orange cinder sparks
+        float core = exp(-r * r * 85.0);
+        float halo = exp(-r * r * 13.0) * 0.62;
+        col = mix(uWColA, uWColB, vKind) * (core * 2.8 + halo * 1.25);
+        col += vec3(1.0, 0.92, 0.62) * core * 0.75;
+        a = clamp(core + halo, 0.0, 1.0) * vTw;
+      } else {
+        // 7: Chrono Citadel — golden hourglass sand motes + shimmering astral-cyan time crystals
+        float c = cos(vRot), s = sin(vRot);
+        vec2 q = mat2(c, -s, s, c) * pc;
+        float star = smoothstep(0.28, 0.06, abs(q.x) + abs(q.y));
+        float halo = exp(-r * r * 15.0) * 0.50;
+        col = mix(uWColA, uWColB, vKind) * (star * 2.2 + halo);
+        a = clamp(star + halo, 0.0, 1.0) * vTw;
       }
-      gl_FragColor = vec4(col, a * vAlpha);
+      gl_FragColor = vec4(col, clamp(a * vAlpha, 0.0, 0.95));
       #include <tonemapping_fragment>
     }`;
 
@@ -307,7 +393,11 @@
         uScale: { value: 400 },
         uWaterLevel: A.uWaterLevel,
         uNight: A.uNight,
-        uKeyCol: A.uKeyCol
+        uKeyCol: A.uKeyCol,
+        uWStyle: { value: 0 },
+        uWParam: { value: new THREE.Vector4(0, 1.0, 1.0, 1.0) },
+        uWColA: { value: new THREE.Color(1.0, 0.86, 0.50) },
+        uWColB: { value: new THREE.Color(0.55, 1.0, 0.75) }
       });
       const pMat = new THREE.ShaderMaterial({
         uniforms: this.moteU,
@@ -356,6 +446,33 @@
         // point size in pixels at 1 m: follows the viewport height + pixel ratio
         const h = this.renderer.domElement.height || window.innerHeight;
         this.moteU.uScale.value = h * 0.9;
+
+        // Wave 2 Phase 3: Per-biome dynamic GPU weather director (0 extra draw calls)
+        const WEATHER_PROFILES = {
+          meadows:     { st: 0, p: [ 0.00, 1.00, 1.00, 1.00], colA: 0xffdb80, colB: 0x8cffbf },
+          whisperwood: { st: 1, p: [ 0.42, 1.15, 1.24, 1.24], colA: 0x45f5b2, colB: 0xc2f0ff },
+          catacombs:   { st: 2, p: [ 0.68, 0.65, 1.32, 1.26], colA: 0x42f4ff, colB: 0xa4b4e8 },
+          badlands:    { st: 3, p: [ 0.00, 3.05, 1.32, 1.12], colA: 0xf6c878, colB: 0xffe4a8 },
+          frostpeak:   { st: 4, p: [-2.25, 2.15, 1.44, 1.32], colA: 0xf4fbff, colB: 0x9ef0ff },
+          breach:      { st: 5, p: [ 1.30, 0.72, 1.30, 1.28], colA: 0x52f8ff, colB: 0xbe72ff },
+          infernal:    { st: 6, p: [ 2.25, 1.35, 1.38, 1.45], colA: 0xff681a, colB: 0xffc842 },
+          citadel:     { st: 7, p: [ 0.50, 0.80, 1.28, 1.24], colA: 0xffda6a, colB: 0x62f8ff }
+        };
+        const zid = (this.worldGen && this.worldGen.zoneIdAt) ? this.worldGen.zoneIdAt(p.x, p.z) : (this.currentZone || 'meadows');
+        const wp = WEATHER_PROFILES[zid] || WEATHER_PROFILES.meadows;
+        const jumped = !this._wLastP || Math.hypot(p.x - this._wLastP[0], p.z - this._wLastP[1]) > 40;
+        this._wLastP = [p.x, p.z];
+        const k = jumped ? 1.0 : 0.06;
+        // Switch discrete shape style when changing zones, smoothly lerp velocities/sizes/colors
+        this.moteU.uWStyle.value = wp.st;
+        const up = this.moteU.uWParam.value;
+        up.x += (wp.p[0] - up.x) * k;
+        up.y += (wp.p[1] - up.y) * k;
+        up.z += (wp.p[2] - up.z) * k;
+        up.w += (wp.p[3] - up.w) * k;
+        if (!this._wTmpCol) this._wTmpCol = new THREE.Color();
+        this.moteU.uWColA.value.lerp(this._wTmpCol.setHex(wp.colA), k);
+        this.moteU.uWColB.value.lerp(this._wTmpCol.setHex(wp.colB), k);
       }
     },
 
