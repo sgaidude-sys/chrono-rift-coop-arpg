@@ -2679,7 +2679,9 @@
       }
       if (this._chronoGears) {
         for (let i = 0; i < this._chronoGears.length; i++) {
-          this._chronoGears[i].obj.rotation.y += step * this._chronoGears[i].speed;
+          const g = this._chronoGears[i];
+          const ax = g.axis || 'y';
+          g.obj.rotation[ax] += step * g.speed;
         }
       }
     },
@@ -2754,7 +2756,8 @@
 
     registerLazyZoneRoads(z, glowTex, blueTex) {
       if (!z || !this.worldGen) return false;
-      const supported = z.id === 'whisperwood' || z.id === 'catacombs' || z.id === 'badlands';
+      const supported = z.id === 'whisperwood' || z.id === 'catacombs' || z.id === 'badlands'
+        || z.id === 'frostpeak' || z.id === 'breach' || z.id === 'infernal' || z.id === 'citadel';
       if (!supported) return false;
       const wg = this.worldGen;
       const bossPath = this._traceZoneRoadPath(wg, z.center, z.bossPos);
@@ -2812,6 +2815,34 @@
             addChunk('road_bad_wb_entry', null, wbPath, 105, 52, 165, { kind: 'wb_sign', dist: 56, sideOff: 0, signDist: 56 });
           }
         }
+      } else if (z.id === 'frostpeak') {
+        addChunk('road_fp_bridge', 'frostpeak_bridge', bossPath, 75, 48, 138, { kind: 'fp_bridge', dist: 75, sideOff: 0, signDist: 52 });
+        addChunk('road_fp_cairn', 'frostpeak_cairn', bossPath, 190, 155, 255, { kind: 'fp_cairn', dist: 190, sideOff: 13.5 });
+        addChunk('road_fp_mid', null, bossPath, 345, 290, 415, null);
+        addChunk('road_fp_approach', null, bossPath, 525, 460, 600, null);
+        if (z.worldBossPos) {
+          const wbPath = this._traceZoneRoadPath(wg, z.center, z.worldBossPos);
+          if (wbPath) addChunk('road_fp_wb_entry', null, wbPath, 105, 52, 165, { kind: 'wb_sign', dist: 56, sideOff: 0, signDist: 56 });
+        }
+      } else if (z.id === 'breach') {
+        addChunk('road_br_gate', 'breach_gate', bossPath, 75, 48, 138, { kind: 'br_gate', dist: 75, sideOff: 0, signDist: 52 });
+        addChunk('road_br_mid', null, bossPath, 200, 165, 245, null);
+        addChunk('road_br_relay', 'breach_relay', bossPath, 320, 270, 385, { kind: 'br_relay', dist: 320, sideOff: -13.5 });
+        addChunk('road_br_approach', null, bossPath, 495, 430, 555, null);
+      } else if (z.id === 'infernal') {
+        addChunk('road_inf_gate', 'infernal_gate', bossPath, 75, 48, 138, { kind: 'inf_gate', dist: 75, sideOff: 0, signDist: 52 });
+        addChunk('road_inf_mid1', null, bossPath, 220, 170, 275, null);
+        addChunk('road_inf_mid2', null, bossPath, 350, 305, 405, null);
+        addChunk('road_inf_blade', 'infernal_blade', bossPath, 470, 430, 575, { kind: 'inf_blade', dist: 470, sideOff: -12.5 });
+        if (z.worldBossPos) {
+          const wbPath = this._traceZoneRoadPath(wg, z.center, z.worldBossPos);
+          if (wbPath) addChunk('road_inf_wb_entry', null, wbPath, 105, 52, 165, { kind: 'wb_sign', dist: 56, sideOff: 0, signDist: 56 });
+        }
+      } else if (z.id === 'citadel') {
+        addChunk('road_cit_arch', 'citadel_arch', bossPath, 75, 48, 138, { kind: 'cit_arch', dist: 75, sideOff: 0, signDist: 52 });
+        addChunk('road_cit_orrery', 'citadel_orrery', bossPath, 230, 170, 305, { kind: 'cit_orrery', dist: 230, sideOff: 12.5 });
+        addChunk('road_cit_mid', null, bossPath, 405, 345, 470, null);
+        addChunk('road_cit_approach', null, bossPath, 565, 505, 625, null);
       }
       return true;
     },
@@ -2834,6 +2865,7 @@
       const lanternTex = this._lanternHaloTex || (this._lanternHaloTex = this.createGlowSpriteTex('rgba(255, 224, 138, 0.78)', 'rgba(255, 148, 42, 0.0)'));
 
       const B = new GeoBatcher(mats, rec.cx, rec.cz);
+      const extraMeshes = [];
       const pools = [];
       const addPool = (x, z, r, col, y, phase) => {
         const hy = wg ? wg.terrainHeight(x, z) : 0;
@@ -2845,6 +2877,9 @@
       const EMERALD_CYAN = [0.22, 0.95, 0.72];
       const SPECTRAL_TEAL = [0.22, 0.92, 0.98];
       const SOLAR_FIRE = [1.0, 0.54, 0.14];
+      const FROST_CYAN = [0.36, 0.92, 1.0];
+      const INFERNAL_MAGMA = [1.0, 0.36, 0.08];
+      const CHRONO_GOLD = [1.0, 0.80, 0.30];
 
       // ---- Biome roadside prop helpers ----
       const addBiomeLamp = (pt, side, k) => {
@@ -2871,6 +2906,41 @@
           B.cone('crystalGlow', 0.32, 0.88, 6, lx, 2.86, lz, pt.ang + 0.4, 0.5, [0.85, 1.0, 1.0]);
           if (this.addFlameGlowSprite) this.addFlameGlowSprite(lx, 2.95, lz, 1.65, blueTex, k * 1.1 + 0.4);
           addPool(lx - pt.nx * side * 0.85, lz - pt.nz * side * 0.85, 5.8, SPECTRAL_TEAL);
+        } else if (zid === 'frostpeak') {
+          const iceSt = [0.88, 0.95, 1.06];
+          B.box('stone', 0.96, 0.46, 0.96, lx, 0.23, lz, pt.ang, 0, 0, 0.38, iceSt);
+          B.box('stone', 0.62, 1.95, 0.62, lx, 1.42, lz, pt.ang, 0, 0, 0.36, iceSt);
+          B.box('snow', 0.78, 0.22, 0.78, lx, 2.46, lz, pt.ang, 0, 0, 0.45, null, false);
+          B.cone('crystalGlow', 0.38, 1.15, 6, lx, 3.05, lz, pt.ang + 0.3, 0.5, [0.85, 0.98, 1.0]);
+          if (this.addFlameGlowSprite) this.addFlameGlowSprite(lx, 3.15, lz, 1.75, blueTex, k * 1.2 + 0.3);
+          addPool(lx - pt.nx * side * 0.9, lz - pt.nz * side * 0.9, 5.8, FROST_CYAN);
+        } else if (zid === 'breach') {
+          const steel = [0.68, 0.76, 0.92];
+          B.cyl('iron', 0.46, 0.62, 0.44, 6, lx, 0.22, lz, pt.ang, 0, 0, 0.48);
+          B.box('slate', 0.44, 2.65, 0.44, lx, 1.72, lz, pt.ang, 0, side * 0.08, 0.44, steel);
+          B.panel('crystalGlow', 0.14, 1.65, 0.48, lx, 1.72, lz, pt.ang, 0, side * 0.08);
+          B.box('gold', 0.54, 0.14, 0.54, lx, 3.02, lz, pt.ang, 0, 0, 0.5, null, false);
+          B.cone('crystalGlow', 0.30, 0.72, 6, lx, 3.55, lz, pt.ang, 0.5);
+          if (this.addFlameGlowSprite) this.addFlameGlowSprite(lx, 3.55, lz, 1.80, blueTex, k * 1.3 + 0.4);
+          addPool(lx - pt.nx * side * 0.9, lz - pt.nz * side * 0.9, 6.2, SPECTRAL_TEAL);
+        } else if (zid === 'infernal') {
+          const obsT = [0.46, 0.40, 0.42];
+          B.box('stoneDark', 1.02, 0.48, 1.02, lx, 0.24, lz, pt.ang, 0, 0, 0.44, obsT);
+          B.cyl('stoneDark', 0.36, 0.52, 2.05, 6, lx, 1.48, lz, pt.ang, 0, 0, 0.42, obsT);
+          B.cyl('emberGlow', 0.42, 0.42, 0.16, 6, lx, 2.15, lz, pt.ang, 0, 0, 0.5, null, false);
+          B.cyl('iron', 0.64, 0.40, 0.46, 6, lx, 2.72, lz, pt.ang, 0, 0, 0.5, null, false);
+          B.dome('emberGlow', 0.48, 1.0, 0.85, 1.0, 6, lx, 2.98, lz, k, 0, 0, null, false);
+          if (this.addFlameGlowSprite) this.addFlameGlowSprite(lx, 3.20, lz, 2.10, glowTex, k * 1.5 + 0.2);
+          addPool(lx - pt.nx * side * 0.9, lz - pt.nz * side * 0.9, 6.4, INFERNAL_MAGMA);
+        } else if (zid === 'citadel') {
+          const ivory = [1.08, 1.04, 0.94];
+          B.box('stone', 0.96, 0.46, 0.96, lx, 0.23, lz, pt.ang, 0, 0, 0.34, ivory);
+          B.cyl('stone', 0.30, 0.40, 2.45, 8, lx, 1.66, lz, pt.ang, 0, 0, 0.32, ivory);
+          B.cyl('gold', 0.42, 0.42, 0.18, 8, lx, 2.94, lz, pt.ang, 0, 0, 0.5, null, false);
+          B.panel('windowGlow', 0.40, 0.54, 0.40, lx, 3.34, lz, pt.ang + 0.4, 0, 0);
+          B.cone('gold', 0.38, 0.44, 4, lx, 3.82, lz, pt.ang + Math.PI * 0.25, 0.5);
+          if (this.addFlameGlowSprite) this.addFlameGlowSprite(lx, 3.38, lz, 1.65, lanternTex, k * 1.1 + 0.6);
+          addPool(lx - pt.nx * side * 0.9, lz - pt.nz * side * 0.9, 6.0, CHRONO_GOLD);
         } else {
           // Scorched Badlands: Carved sandstone war-brazier pillar + crimson pennant
           const sand = [1.26, 1.00, 0.70];
@@ -2908,6 +2978,26 @@
           B.cone('slate', 0.46, 0.62, 4, wx, 2.15, wz, pt.ang + Math.PI * 0.25, 0.45, crypt);
           B.box('iron', 0.10, 0.52, 0.10, wx, 2.66, wz, pt.ang, 0, 0, 0.5, null, false);
           B.box('iron', 0.38, 0.08, 0.08, wx, 2.74, wz, pt.ang, 0, 0, 0.5, null, false);
+        } else if (zid === 'frostpeak') {
+          const iceSt = [0.88, 0.95, 1.06];
+          B.box('stone', 0.92, 0.40, 0.92, wx, 0.20, wz, pt.ang, 0, 0, 0.38, iceSt);
+          B.box('stone', 0.64, 1.62, 0.52, wx, 1.16, wz, pt.ang, 0, 0, 0.36, iceSt);
+          B.box('snow', 0.74, 0.24, 0.62, wx, 2.06, wz, pt.ang, 0, 0, 0.44, null, false);
+          B.cone('crystalGlow', 0.24, 0.82, 5, wx + 0.34, 0.95, wz, pt.ang, 0.5);
+        } else if (zid === 'breach') {
+          B.box('iron', 0.88, 0.36, 0.88, wx, 0.18, wz, pt.ang, 0, 0, 0.48);
+          B.cyl('slate', 0.26, 0.42, 1.85, 4, wx, 1.28, wz, pt.ang + Math.PI * 0.25, 0, 0, 0.44, [0.70, 0.78, 0.94]);
+          B.panel('crystalGlow', 0.14, 1.15, 0.48, wx, 1.28, wz, pt.ang, 0, 0);
+        } else if (zid === 'infernal') {
+          const obsT = [0.46, 0.40, 0.42];
+          B.cyl('stoneDark', 0.42, 0.68, 2.15, 5, wx, 1.05, wz, pt.ang, 0.06, 0.08, 0.42, obsT);
+          B.panel('emberGlow', 0.16, 1.15, 0.56, wx, 1.15, wz, pt.ang, 0, 0);
+        } else if (zid === 'citadel') {
+          const ivory = [1.08, 1.04, 0.94];
+          B.box('stone', 0.92, 0.38, 0.92, wx, 0.19, wz, pt.ang, 0, 0, 0.34, ivory);
+          B.box('stone', 0.60, 1.72, 0.60, wx, 1.20, wz, pt.ang, 0, 0, 0.32, ivory);
+          B.box('gold', 0.68, 0.14, 0.68, wx, 1.82, wz, pt.ang, 0, 0, 0.5, null, false);
+          B.cone('gold', 0.42, 0.58, 4, wx, 2.38, wz, pt.ang + Math.PI * 0.25, 0.5);
         } else {
           const sand = [1.26, 1.00, 0.70];
           const ochre = [1.08, 0.78, 0.48];
@@ -2927,7 +3017,8 @@
 
       // ---- 1. Road lamps & waystones along this chunk's road span ----
       const lm = rec.landmarkSpec;
-      const gateClearDist = (lm && (lm.kind === 'ww_gate' || lm.kind === 'cat_gate' || lm.kind === 'bad_aqueduct')) ? lm.dist : -999;
+      const gateKinds = { ww_gate: 1, cat_gate: 1, bad_aqueduct: 1, fp_bridge: 1, br_gate: 1, inf_gate: 1, cit_arch: 1 };
+      const gateClearDist = (lm && gateKinds[lm.kind]) ? lm.dist : -999;
       if (lm && lm.signDist) {
         const sp = this._sampleRoadPath(rec.path, lm.signDist);
         if (sp) addBiomeSign(sp, -1);
@@ -3371,7 +3462,495 @@
         fairyZones.push([cx, hyD + 1.0, cz, 5.8, [1.0, 0.64, 0.24]]);
       }
 
+      // ---- Wave 2 Phase 2: Zones 4–7 Endgame Handcrafted Landmarks ----
+      if (lm && lm.kind === 'fp_bridge') {
+        // FROSTPEAK LANDMARK #1: Frozen Runic Ice-Bridge Arch (straddling Boss Road)
+        const pt = this._sampleRoadPath(rec.path, lm.dist);
+        const cx = pt.x, cz = pt.z, yaw = pt.ang;
+        const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+        const toW = (lx, lz) => [cx + lx * cosY + lz * sinY, cz - lx * sinY + lz * cosY];
+        const frostSt = [0.86, 0.94, 1.08];
+        const darkIce = [0.70, 0.80, 0.96];
+        const halfSpan = 6.45;
+
+        [-1, 1].forEach((side) => {
+          const [px, pz] = toW(side * halfSpan, 0);
+          B.box('stone', 3.45, 0.92, 3.35, px, 0.46, pz, yaw, 0, 0, 0.38, darkIce);
+          B.box('stone', 2.48, 6.15, 2.42, px, 3.85, pz, yaw, 0, 0, 0.34, frostSt);
+          // Thick snow-draped ledges + jutting glacial ice spires framing the towers
+          B.box('snow', 2.95, 0.46, 2.85, px, 7.05, pz, yaw, 0, 0, 0.44, null, false);
+          B.cone('crystalGlow', 1.12, 3.25, 6, px, 8.85, pz, yaw + side * 0.4, 0.5, [0.84, 0.98, 1.0]);
+          const [spX, spZ] = toW(side * (halfSpan + 1.65), 0.75);
+          B.cone('crystalGlow', 0.68, 3.65, 5, spX, 1.75, spZ, yaw + side * 0.6, 0.5, [0.76, 0.96, 1.0]);
+          // Vertical glowing frost-rune inlay
+          B.panel('crystalGlow', 0.28, 3.45, 2.52, px, 3.75, pz, yaw, 0, 0);
+          // Forward frost-flame pedestal braziers lighting the snowy road passage
+          const [fx, fz] = toW(side * (halfSpan - 1.55), 1.85);
+          B.box('stone', 1.05, 1.38, 1.05, fx, 0.69, fz, yaw, 0, 0, 0.38, frostSt);
+          B.box('snow', 1.14, 0.18, 1.14, fx, 1.44, fz, yaw, 0, 0, 0.45, null, false);
+          B.cone('crystalGlow', 0.44, 1.25, 6, fx, 2.15, fz, yaw + side, 0.5);
+          if (this.addFlameGlowSprite) this.addFlameGlowSprite(fx, 2.35, fz, 2.25, blueTex, side > 0 ? 0.6 : 2.2);
+          addPool(fx, fz, 6.6, FROST_CYAN, 0.09, -1.2);
+          obs.push({ x: px, z: pz, r: 1.85 });
+        });
+
+        // Curved translucent glacial ice & snow-capped bridge span overhead
+        const bSteps = 7;
+        for (let i = 0; i < bSteps; i++) {
+          const u = (i / (bSteps - 1)) * 2 - 1;
+          const ax = u * (halfSpan - 1.0);
+          const ay = 6.05 + Math.cos(u * Math.PI * 0.5) * 2.25;
+          const tilt = -Math.sin(u * Math.PI * 0.5) * 0.42;
+          const [wx, wz] = toW(ax, 0);
+          B.box(i % 2 === 1 ? 'crystalGlow' : 'stone', 2.08, 1.15, 2.10, wx, ay, wz, yaw, 0, tilt, 0.38, i % 2 === 1 ? [0.80, 0.98, 1.0] : frostSt, false);
+          B.box('snow', 2.14, 0.34, 2.24, wx, ay + 0.68, wz, yaw, 0, tilt, 0.45, null, false);
+          if (!low || i % 2 === 0) {
+            // Hanging crystalline icicle teeth pointing downward cleanly overhead (y=5.4..7.2m)
+            B.cyl('crystalGlow', 0.24, 0.02, 1.15 + (i === 3 ? 0.35 : 0), 5, wx, ay - 0.98, wz, yaw + i, 0, 0, 0.5, [0.85, 0.98, 1.0], false);
+          }
+        }
+        const hyF = wg ? wg.terrainHeight(cx, cz) : 0;
+        fairyZones.push([cx, hyF + 1.2, cz, 6.5, [0.68, 0.96, 1.0]]);
+      }
+
+      if (lm && lm.kind === 'fp_cairn') {
+        // FROSTPEAK LANDMARK #2: Frostbound Runic Cairn & Glacial Sanctuary
+        const cx = rec.cx, cz = rec.cz;
+        const roadPt = rec.anchor;
+        const faceYaw = Math.atan2(roadPt.x - cx, roadPt.z - cz);
+        const cosY = Math.cos(faceYaw), sinY = Math.sin(faceYaw);
+        const toW = (lx, lz) => [cx + lx * cosY + lz * sinY, cz - lx * sinY + lz * cosY];
+        const frostSt = [0.86, 0.94, 1.08];
+        const darkIce = [0.70, 0.80, 0.96];
+
+        // Octagonal snow-trimmed granite dais + road-facing steps
+        B.cyl('stone', 6.85, 7.35, 0.85, 8, cx, -0.05, cz, faceYaw + Math.PI * 0.125, 0, 0, 0.38, darkIce);
+        B.cyl('snow', 5.85, 6.15, 0.28, 8, cx, 0.44, cz, faceYaw + Math.PI * 0.125, 0, 0, 0.44, null, false);
+        for (let st = 0; st < 2; st++) {
+          const [sx, sz] = toW(0, 6.05 + st * 0.95);
+          B.box('stone', 3.4, 0.30, 1.02, sx, 0.34 - st * 0.14, sz, faceYaw, 0, 0, 0.36, frostSt);
+        }
+
+        // Centerpiece Towering Runic Glacial Cairn (h = 8.4m) pierced by glowing ice crystal blades
+        B.cyl('stone', 2.25, 2.65, 1.15, 7, cx, 1.02, cz, faceYaw, 0, 0, 0.38, darkIce);
+        B.cyl('stone', 1.45, 2.05, 2.15, 7, cx, 2.62, cz, faceYaw + 0.4, 0, 0, 0.36, frostSt);
+        B.box('snow', 2.20, 0.32, 2.20, cx, 3.72, cz, faceYaw, 0, 0, 0.45, null, false);
+        B.cyl('stone', 0.88, 1.38, 2.25, 6, cx, 4.92, cz, faceYaw + 0.8, 0, 0, 0.36, frostSt);
+        B.cone('crystalGlow', 0.86, 3.15, 6, cx, 7.35, cz, faceYaw + 0.3, 0.5, [0.84, 0.98, 1.0]);
+        // Three angled glacial crystal blades bursting outward around the cairn core
+        for (let i = 0; i < 3; i++) {
+          const a = faceYaw + i * (Math.PI * 2 / 3) + 0.4;
+          const [kx, kz] = toW(Math.sin(a) * 1.45, Math.cos(a) * 1.45);
+          B.cone('crystalGlow', 0.48, 2.85, 5, kx, 2.65, kz, a, 0.5, [0.74, 0.96, 1.0]);
+        }
+        if (this.addFlameGlowSprite) this.addFlameGlowSprite(cx, 7.55, cz, 2.95, blueTex, 0.8);
+        addPool(cx, cz, 7.4, FROST_CYAN, 0.12, -1.5);
+        obs.push({ x: cx, z: cz, r: 2.35 });
+
+        // 4 snow-capped glacial rune monolith pillars ringing the rear semicircle
+        [-0.72, -0.24, 0.24, 0.72].forEach((aRel, k) => {
+          const a = Math.PI + aRel * Math.PI * 0.58;
+          const [px, pz] = toW(Math.sin(a) * 5.05, Math.cos(a) * 5.05);
+          const pYaw = Math.atan2(cx - px, cz - pz);
+          B.box('stone', 1.24, 3.85, 1.08, px, 2.32, pz, pYaw, 0, 0, 0.36, frostSt);
+          B.box('snow', 1.38, 0.30, 1.22, px, 4.35, pz, pYaw, 0, 0, 0.45, null, false);
+          B.panel('crystalGlow', 0.24, 2.25, 1.18, px, 2.35, pz, pYaw, 0, 0);
+          B.cone('crystalGlow', 0.42, 1.35, 5, px, 5.15, pz, pYaw, 0.5);
+          if (this.addFlameGlowSprite) this.addFlameGlowSprite(px, 5.15, pz, 1.55, blueTex, k * 1.3 + 0.3);
+          addPool(px, pz, 4.8, FROST_CYAN, 0.12);
+          obs.push({ x: px, z: pz, r: 0.82 });
+        });
+        const hyC2 = wg ? wg.terrainHeight(cx, cz) : 0;
+        fairyZones.push([cx, hyC2 + 1.2, cz, 5.6, [0.68, 0.96, 1.0]]);
+      }
+
+      if (lm && lm.kind === 'br_gate') {
+        // ASTRAL BREACH LANDMARK #1: Suspended Rift Conduit Gate (straddling Boss Road)
+        const pt = this._sampleRoadPath(rec.path, lm.dist);
+        const cx = pt.x, cz = pt.z, yaw = pt.ang;
+        const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+        const toW = (lx, lz) => [cx + lx * cosY + lz * sinY, cz - lx * sinY + lz * cosY];
+        const hull = [0.62, 0.70, 0.88];
+        const halfSpan = 6.55;
+
+        [-1, 1].forEach((side) => {
+          const [px, pz] = toW(side * halfSpan, 0);
+          // Stepped metallic foundation + sleek canted astral conduit pylon (h = 9.4m)
+          B.box('iron', 3.45, 0.88, 3.25, px, 0.44, pz, yaw, 0, 0, 0.48);
+          B.box('slate', 2.25, 7.65, 2.15, px, 4.45, pz, yaw, 0, -side * 0.08, 0.42, hull);
+          // Burnished gold energy coupling collars + vertical glowing cyan plasma strip
+          [2.2, 5.0, 7.6].forEach((gy) => {
+            const [gx, gz] = toW(side * (halfSpan - (gy - 4.45) * 0.08), 0);
+            B.box('gold', 2.48, 0.24, 2.38, gx, gy, gz, yaw, 0, -side * 0.08, 0.5, null, false);
+          });
+          B.panel('crystalGlow', 0.36, 6.25, 2.28, px, 4.55, pz, yaw, 0, -side * 0.08);
+          // Hovering upper split-arch wing cantilevering cleanly over the highway
+          const [wx, wz] = toW(side * (halfSpan - 2.35), 0);
+          B.box('slate', 4.15, 0.82, 1.55, wx, 8.65, wz, yaw, 0, side * 0.22, 0.44, hull, false);
+          B.panel('crystalGlow', 3.85, 0.22, 1.66, wx, 8.32, wz, yaw, 0, side * 0.22);
+          // Glowing astral beacon node at base
+          const [nx, nz] = toW(side * (halfSpan - 1.55), 1.65);
+          B.cyl('iron', 0.56, 0.72, 1.25, 6, nx, 0.62, nz, yaw, 0, 0, 0.48);
+          B.cone('crystalGlow', 0.38, 1.25, 6, nx, 1.85, nz, yaw, 0.5);
+          if (this.addFlameGlowSprite) this.addFlameGlowSprite(nx, 2.05, nz, 2.05, blueTex, side > 0 ? 0.5 : 2.1);
+          addPool(nx, nz, 6.6, SPECTRAL_TEAL, 0.09, -1.3);
+          obs.push({ x: px, z: pz, r: 1.85 });
+        });
+
+        // Levitating rotating Astral Core Diamond + Containment Ring suspended dead-center overhead (y=8.8m)
+        const hyB = wg ? wg.terrainHeight(cx, cz) : 0;
+        const coreMat = new T.MeshStandardMaterial({ color: 0x62fff2, emissive: 0x20d8d8, emissiveIntensity: 1.55, roughness: 0.2, metalness: 0.2 });
+        coreMat.userData.noTerrain = true;
+        const coreMesh = new T.Mesh(new T.OctahedronGeometry(1.18, 0), coreMat);
+        coreMesh.position.set(cx - rec.cx, hyB + 8.95, cz - rec.cz);
+        coreMesh.frustumCulled = false;
+        extraMeshes.push(coreMesh);
+        this._chronoGears = this._chronoGears || [];
+        this._chronoGears.push({ obj: coreMesh, speed: 0.85, axis: 'y' });
+
+        const ringMat = new T.MeshStandardMaterial({ color: 0xe6be5a, emissive: 0x5c4212, emissiveIntensity: 0.45, roughness: 0.3, metalness: 0.7 });
+        ringMat.userData.noTerrain = true;
+        const ringMesh = new T.Mesh(new T.TorusGeometry(2.05, 0.14, 8, low ? 18 : 28), ringMat);
+        ringMesh.position.set(cx - rec.cx, hyB + 8.95, cz - rec.cz);
+        ringMesh.rotation.y = yaw;
+        ringMesh.frustumCulled = false;
+        extraMeshes.push(ringMesh);
+        this._chronoGears.push({ obj: ringMesh, speed: -0.55, axis: 'z' });
+
+        if (this.addFlameGlowSprite) this.addFlameGlowSprite(cx, 8.95, cz, 3.6, blueTex, 1.1);
+        addPool(cx, cz, 7.2, SPECTRAL_TEAL, 0.09, -1.5);
+        fairyZones.push([cx, hyB + 1.4, cz, 6.2, [0.32, 0.94, 1.0]]);
+      }
+
+      if (lm && lm.kind === 'br_relay') {
+        // ASTRAL BREACH LANDMARK #2: Floating Astral Crystal Relay & Monolith Ring
+        const cx = rec.cx, cz = rec.cz;
+        const roadPt = rec.anchor;
+        const faceYaw = Math.atan2(roadPt.x - cx, roadPt.z - cz);
+        const cosY = Math.cos(faceYaw), sinY = Math.sin(faceYaw);
+        const toW = (lx, lz) => [cx + lx * cosY + lz * sinY, cz - lx * sinY + lz * cosY];
+        const hull = [0.62, 0.70, 0.88];
+
+        // Stepped octagonal obsidian-iron relay pad + glowing cyan conduit cross
+        B.cyl('iron', 6.85, 7.45, 0.95, 8, cx, -0.08, cz, faceYaw + Math.PI * 0.125, 0, 0, 0.48);
+        B.cyl('slate', 5.75, 6.05, 0.34, 8, cx, 0.48, cz, faceYaw + Math.PI * 0.125, 0, 0, 0.42, hull, false);
+        B.box('crystalGlow', 10.6, 0.08, 0.34, cx, 0.67, cz, faceYaw, 0, 0, 0.5, null, false);
+        B.box('crystalGlow', 0.34, 0.08, 10.6, cx, 0.67, cz, faceYaw, 0, 0, 0.5, null, false);
+        // Central metallic emitter pedestal
+        B.cyl('iron', 1.45, 1.95, 1.25, 8, cx, 1.18, cz, faceYaw, 0, 0, 0.48);
+        B.cyl('gold', 1.56, 1.56, 0.16, 8, cx, 1.84, cz, faceYaw, 0, 0, 0.5, null, false);
+
+        // Levitating Double-Pyramid Astral Relay Prism + Rotating Golden Containment Gyro!
+        const hyR = wg ? wg.terrainHeight(cx, cz) : 0;
+        const prismMat = new T.MeshStandardMaterial({ color: 0x5af8ff, emissive: 0x24d2ee, emissiveIntensity: 1.45, roughness: 0.18, metalness: 0.25 });
+        prismMat.userData.noTerrain = true;
+        const prism = new T.Mesh(new T.OctahedronGeometry(1.45, 0), prismMat);
+        prism.scale.set(0.85, 1.85, 0.85);
+        prism.position.set(cx - rec.cx, hyR + 5.15, cz - rec.cz);
+        prism.frustumCulled = false;
+        extraMeshes.push(prism);
+        this._chronoGears = this._chronoGears || [];
+        this._chronoGears.push({ obj: prism, speed: 0.72, axis: 'y' });
+
+        const gyroMat = new T.MeshStandardMaterial({ color: 0xebc258, emissive: 0x624610, emissiveIntensity: 0.42, roughness: 0.3, metalness: 0.72 });
+        gyroMat.userData.noTerrain = true;
+        const gyro = new T.Mesh(new T.TorusGeometry(2.65, 0.16, 8, low ? 18 : 28), gyroMat);
+        gyro.position.set(cx - rec.cx, hyR + 5.15, cz - rec.cz);
+        gyro.rotation.x = 0.52;
+        gyro.frustumCulled = false;
+        extraMeshes.push(gyro);
+        this._chronoGears.push({ obj: gyro, speed: -0.48, axis: 'y' });
+
+        if (this.addFlameGlowSprite) this.addFlameGlowSprite(cx, 5.15, cz, 3.4, blueTex, 0.6);
+        addPool(cx, cz, 7.6, SPECTRAL_TEAL, 0.12, -1.6);
+        obs.push({ x: cx, z: cz, r: 2.05 });
+
+        // 4 canted floating obsidian-iron monolith slabs hovering cleanly around the relay pad
+        for (let i = 0; i < 4; i++) {
+          const a = i * (Math.PI * 0.5) + Math.PI * 0.25;
+          const [mx, mz] = toW(Math.sin(a) * 5.15, Math.cos(a) * 5.15);
+          const mYaw = Math.atan2(cx - mx, cz - mz);
+          B.box('iron', 1.35, 0.45, 1.35, mx, 0.78, mz, mYaw, 0, 0, 0.48);
+          // Hovering monolith crystal-veined slab starting cleanly at y = 2.05m
+          B.box('slate', 1.12, 4.25, 0.62, mx, 4.25, mz, mYaw, -0.14, 0, 0.42, hull, false);
+          B.panel('crystalGlow', 0.24, 3.25, 0.72, mx, 4.25, mz, mYaw, -0.14, 0);
+          B.cone('gold', 0.56, 0.85, 4, mx, 6.65, mz, mYaw + Math.PI * 0.25, 0.5);
+          addPool(mx, mz, 4.2, SPECTRAL_TEAL, 0.12);
+          obs.push({ x: mx, z: mz, r: 0.92 });
+        }
+        fairyZones.push([cx, hyR + 1.4, cz, 5.8, [0.45, 0.78, 1.0]]);
+      }
+
+      if (lm && lm.kind === 'inf_gate') {
+        // INFERNAL RIFT LANDMARK #1: Obsidian Molten Horn-Gate (straddling Boss Road)
+        const pt = this._sampleRoadPath(rec.path, lm.dist);
+        const cx = pt.x, cz = pt.z, yaw = pt.ang;
+        const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+        const toW = (lx, lz) => [cx + lx * cosY + lz * sinY, cz - lx * sinY + lz * cosY];
+        const obsT = [0.44, 0.38, 0.40];
+        const charT = [0.34, 0.30, 0.34];
+        const halfSpan = 6.55;
+
+        [-1, 1].forEach((side) => {
+          const [px, pz] = toW(side * halfSpan, 0);
+          // Massive jagged charcoal-obsidian bastion pier + blazing vertical magma fissure veins
+          B.box('stoneDark', 3.65, 1.05, 3.45, px, 0.52, pz, yaw, 0, 0, 0.44, charT);
+          B.box('stoneDark', 2.65, 6.45, 2.55, px, 4.05, pz, yaw, 0, side * 0.06, 0.42, obsT);
+          B.panel('emberGlow', 0.38, 5.15, 2.66, px, 3.95, pz, yaw, 0, side * 0.06);
+          // Colossal inward-curving jagged basalt horns crowning each pier (h = 7.2..11.2m)
+          const [h1x, h1z] = toW(side * (halfSpan - 0.55), 0);
+          const [h2x, h2z] = toW(side * (halfSpan - 2.25), 0);
+          B.cyl('stoneDark', 0.85, 1.35, 3.15, 5, h1x, 8.15, h1z, yaw, 0, side * 0.42, 0.44, charT, false);
+          B.cone('stoneDark', 0.86, 3.45, 5, h2x, 10.35, h2z, yaw + side * 0.3, 0.44, obsT);
+          // Scorching crimson war-banner hanging down the front pier face
+          const [banX, banZ] = toW(side * halfSpan, 1.48);
+          B.box('iron', 1.45, 0.14, 0.14, banX, 6.25, banZ, yaw, 0, 0, 0.5, null, false);
+          B.panel('canvasCrimson', 1.16, 3.35, 0.08, banX, 4.52, banZ, yaw, 0, 0);
+          // Twin roaring molten cauldron war-braziers lighting the road passage
+          const [fx, fz] = toW(side * (halfSpan - 1.65), 1.95);
+          B.box('stoneDark', 1.15, 1.42, 1.15, fx, 0.71, fz, yaw, 0, 0, 0.44, charT);
+          B.cyl('iron', 0.78, 0.50, 0.52, 6, fx, 1.68, fz, yaw, 0, 0, 0.5, null, false);
+          B.dome('emberGlow', 0.62, 1.0, 0.88, 1.0, 7, fx, 2.02, fz, side, 0, 0, null, false);
+          if (this.addFlameGlowSprite) this.addFlameGlowSprite(fx, 2.38, fz, 2.55, glowTex, side > 0 ? 0.7 : 2.5);
+          addPool(fx, fz, 7.2, INFERNAL_MAGMA, 0.09, -1.4);
+          obs.push({ x: px, z: pz, r: 1.95 });
+        });
+
+        // Jagged obsidian volcanic cross-arch spanning cleanly overhead + fiery magma keystone core
+        const iSteps = 7;
+        for (let i = 0; i < iSteps; i++) {
+          const u = (i / (iSteps - 1)) * 2 - 1;
+          const ax = u * (halfSpan - 1.05);
+          const ay = 6.15 + (1.0 - Math.pow(Math.abs(u), 1.35)) * 2.55;
+          const tilt = -Math.sign(u) * 0.36;
+          const [wx, wz] = toW(ax, 0);
+          B.box('stoneDark', 2.15, i === 3 ? 1.85 : 1.25, 1.95, wx, ay, wz, yaw, 0, tilt, 0.44, obsT, false);
+        }
+        B.panel('emberGlow', 0.95, 1.25, 2.08, cx, 8.65, cz, yaw, 0, 0);
+        if (this.addFlameGlowSprite) this.addFlameGlowSprite(cx, 8.75, cz, 2.8, glowTex, 1.4);
+        const hyI = wg ? wg.terrainHeight(cx, cz) : 0;
+        fairyZones.push([cx, hyI + 1.1, cz, 6.8, [1.0, 0.42, 0.10]]);
+      }
+
+      if (lm && lm.kind === 'inf_blade') {
+        // INFERNAL RIFT LANDMARK #2: Colossal Half-Buried Obsidian Titan Blade (h = 14.5m!)
+        const cx = rec.cx, cz = rec.cz;
+        const roadPt = rec.anchor;
+        const faceYaw = Math.atan2(roadPt.x - cx, roadPt.z - cz);
+        const cosY = Math.cos(faceYaw), sinY = Math.sin(faceYaw);
+        const toW = (lx, lz) => [cx + lx * cosY + lz * sinY, cz - lx * sinY + lz * cosY];
+        const obsT = [0.42, 0.36, 0.38];
+        const charT = [0.32, 0.28, 0.32];
+
+        // Shattered volcanic impact crater + glowing molten fissure core
+        B.cyl('stoneDark', 6.85, 7.65, 0.95, 9, cx, -0.08, cz, faceYaw, 0, 0, 0.44, charT);
+        B.cyl('emberGlow', 3.45, 3.85, 0.24, 9, cx, 0.42, cz, faceYaw, 0, 0, 0.5, null, false);
+        // Radiating cracked magma fissure ribs + upturned basalt crater crags around the rim
+        const cragCount = low ? 5 : 8;
+        for (let i = 0; i < cragCount; i++) {
+          const a = (i / cragCount) * Math.PI * 2 + 0.25;
+          const [rx, rz] = toW(Math.sin(a) * 5.65, Math.cos(a) * 5.65);
+          const rYaw = Math.atan2(cx - rx, cz - rz);
+          const ch = 1.65 + (i % 3) * 0.65;
+          B.cyl('stoneDark', 0.42, 1.38, ch, 5, rx, ch * 0.48, rz, rYaw, -0.32, 0, 0.44, obsT);
+          if (i % 2 === 0) {
+            const [fx, fz] = toW(Math.sin(a) * 3.85, Math.cos(a) * 3.85);
+            B.box('emberGlow', 0.34, 0.14, 3.15, fx, 0.46, fz, rYaw, 0, 0, 0.5, null, false);
+          }
+        }
+
+        // THE COLOSSAL TITAN GREATSWORD (tilted 18° dramatically in local Z/X — built cleanly as a single rotated Group!)
+        const hyT = wg ? wg.terrainHeight(cx, cz) : 0;
+        const swordGrp = new T.Group();
+        swordGrp.position.set(cx - rec.cx, hyT + 0.35, cz - rec.cz);
+        swordGrp.rotation.set(0.22, faceYaw + 0.35, 0.24);
+        const mkSwordMat = (hex, emHex, emInt, rough, met) => {
+          const m = new T.MeshStandardMaterial({ color: hex, emissive: emHex || 0x000000, emissiveIntensity: emInt || 0, roughness: rough, metalness: met });
+          m.userData.noTerrain = true;
+          return m;
+        };
+        const bladeMat = mkSwordMat(0x282630, 0x180909, 0.25, 0.38, 0.72);
+        const edgeMat = mkSwordMat(0x464454, 0x221010, 0.2, 0.30, 0.80);
+        const runeMat = mkSwordMat(0xff6b1a, 0xff4808, 1.65, 0.25, 0.2);
+        const guardMat = mkSwordMat(0xd4a242, 0x4a2a08, 0.35, 0.34, 0.75);
+        const gripMat = mkSwordMat(0x4a1d1d, 0x000000, 0, 0.85, 0.1);
+        const addPart = (geo, mat, x, y, z, rx, ry, rz) => {
+          const m = new T.Mesh(geo, mat);
+          m.position.set(x, y, z);
+          if (rx || ry || rz) m.rotation.set(rx || 0, ry || 0, rz || 0);
+          m.frustumCulled = false;
+          swordGrp.add(m);
+        };
+        // Wide beveled obsidian greatsword blade plunging deep into crater (y = -1.5..8.8m)
+        addPart(new T.BoxGeometry(1.95, 10.2, 0.46), bladeMat, 0, 3.65, 0);
+        addPart(new T.BoxGeometry(2.35, 9.8, 0.20), edgeMat, 0, 3.65, 0);
+        // Blazing molten fuller rune channel running straight up the center of the blade
+        addPart(new T.BoxGeometry(0.42, 8.6, 0.54), runeMat, 0, 3.85, 0);
+        // Colossal gilded horned crossguard (5.2m wide at y = 8.95m!)
+        addPart(new T.BoxGeometry(5.15, 0.92, 1.05), guardMat, 0, 8.95, 0);
+        addPart(new T.ConeGeometry(0.55, 1.65, 4), guardMat, -2.75, 9.55, 0, 0, 0, 0.55);
+        addPart(new T.ConeGeometry(0.55, 1.65, 4), guardMat, 2.75, 9.55, 0, 0, 0, -0.55);
+        addPart(new T.OctahedronGeometry(0.68, 0), runeMat, 0, 8.95, 0.25);
+        // Leather-wrapped giant hilt + spiked golden pommel (y = 9.4..13.8m!)
+        addPart(new T.CylinderGeometry(0.36, 0.44, 3.45, 8), gripMat, 0, 11.05, 0);
+        addPart(new T.OctahedronGeometry(0.82, 0), guardMat, 0, 13.15, 0);
+        extraMeshes.push(swordGrp);
+
+        // Twin flanking molten war-braziers near road steps
+        [-1, 1].forEach((side) => {
+          const [bx, bz] = toW(side * 4.45, 4.65);
+          B.box('stoneDark', 1.15, 1.45, 1.15, bx, 0.72, bz, faceYaw, 0, 0, 0.44, charT);
+          B.cyl('iron', 0.76, 0.48, 0.52, 6, bx, 1.68, bz, faceYaw, 0, 0, 0.5, null, false);
+          B.dome('emberGlow', 0.58, 1.0, 0.85, 1.0, 6, bx, 2.02, bz, side, 0, 0, null, false);
+          if (this.addFlameGlowSprite) this.addFlameGlowSprite(bx, 2.35, bz, 2.35, glowTex, side > 0 ? 0.5 : 2.1);
+          addPool(bx, bz, 6.2, INFERNAL_MAGMA, 0.12);
+          obs.push({ x: bx, z: bz, r: 0.95 });
+        });
+        if (this.addFlameGlowSprite) this.addFlameGlowSprite(cx, 2.15, cz, 3.6, glowTex, 1.2);
+        addPool(cx, cz, 8.2, INFERNAL_MAGMA, 0.14, -1.6);
+        obs.push({ x: cx, z: cz, r: 2.35 });
+        fairyZones.push([cx, hyT + 1.4, cz, 6.8, [1.0, 0.46, 0.12]]);
+      }
+
+      if (lm && lm.kind === 'cit_arch') {
+        // CHRONO CITADEL LANDMARK #1: Shattered Golden Clock-Arch (straddling Boss Road)
+        const pt = this._sampleRoadPath(rec.path, lm.dist);
+        const cx = pt.x, cz = pt.z, yaw = pt.ang;
+        const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+        const toW = (lx, lz) => [cx + lx * cosY + lz * sinY, cz - lx * sinY + lz * cosY];
+        const ivory = [1.08, 1.04, 0.94];
+        const marbleTrim = [0.96, 0.92, 0.82];
+        const halfSpan = 6.55;
+
+        [-1, 1].forEach((side) => {
+          const [px, pz] = toW(side * halfSpan, 0);
+          // Monumental fluted ivory-and-gold triumphal pier
+          B.box('stone', 3.45, 0.92, 3.25, px, 0.46, pz, yaw, 0, 0, 0.34, marbleTrim);
+          B.box('stone', 2.48, 6.65, 2.38, px, 4.15, pz, yaw, 0, 0, 0.30, ivory);
+          // Vertical inlaid burnished-gold pilasters & glowing cyan chrono-conduit
+          B.box('gold', 2.74, 0.28, 2.64, px, 2.35, pz, yaw, 0, 0, 0.5, null, false);
+          B.box('gold', 2.74, 0.28, 2.64, px, 5.55, pz, yaw, 0, 0, 0.5, null, false);
+          B.panel('crystalGlow', 0.28, 4.85, 2.52, px, 4.05, pz, yaw, 0, 0);
+          // Gold cornice + tapered golden obelisk finial
+          B.box('gold', 2.96, 0.42, 2.86, px, 7.62, pz, yaw, 0, 0, 0.5, null, false);
+          B.cone('gold', 1.38, 2.65, 4, px, 9.15, pz, yaw + Math.PI * 0.25, 0.5);
+          // Warm golden-cyan pier lantern sconce facing the highway
+          const [lx, lz] = toW(side * (halfSpan - 1.55), 1.65);
+          B.box('stone', 1.02, 1.48, 1.02, lx, 0.74, lz, yaw, 0, 0, 0.34, ivory);
+          B.box('gold', 1.14, 0.18, 1.14, lx, 1.56, lz, yaw, 0, 0, 0.5, null, false);
+          B.panel('windowGlow', 0.48, 0.72, 0.48, lx, 2.02, lz, yaw + 0.4, 0, 0);
+          B.cone('gold', 0.46, 0.52, 4, lx, 2.64, lz, yaw + Math.PI * 0.25, 0.5);
+          if (this.addFlameGlowSprite) this.addFlameGlowSprite(lx, 2.15, lz, 2.05, lanternTex, side > 0 ? 0.6 : 2.4);
+          addPool(lx, lz, 6.4, CHRONO_GOLD, 0.09, -1.2);
+          obs.push({ x: px, z: pz, r: 1.85 });
+        });
+
+        // Sweeping Golden Gear-Toothed Clockwork Arch spanning overhead + time-fractured floating keystone shards!
+        const cSteps = 9;
+        for (let i = 0; i < cSteps; i++) {
+          const u = (i / (cSteps - 1)) * 2 - 1;
+          const ax = u * (halfSpan - 0.95);
+          const ay = 6.25 + Math.cos(u * Math.PI * 0.5) * 2.55;
+          const tilt = -Math.sin(u * Math.PI * 0.5) * 0.44;
+          const [wx, wz] = toW(ax, 0);
+          // Leave subtle "time-shattered" floating gap on keystone (i=4) lifted slightly higher!
+          const lift = i === 4 ? 0.78 : ((i === 3 || i === 5) ? 0.22 : 0);
+          B.box('stone', 1.72, 1.08, 1.72, wx, ay + lift, wz, yaw, 0, tilt, 0.32, ivory, false);
+          B.box('gold', 1.78, 0.26, 1.88, wx, ay + lift + 0.62, wz, yaw, 0, tilt, 0.5, null, false);
+          // Projecting burnished-gold clockwork gear tooth radiating along the outer crest
+          const [txW, tzW] = toW(ax + Math.sin(u * Math.PI * 0.5) * 0.42, 0);
+          B.box('gold', 0.58, 0.72, 0.54, txW, ay + lift + 1.08, tzW, yaw, 0, tilt, 0.5, null, false);
+        }
+        // Rotating hovering golden astrolabe ring suspended in the arch crown!
+        const hyA = wg ? wg.terrainHeight(cx, cz) : 0;
+        const astroMat = new T.MeshStandardMaterial({ color: 0xf0c858, emissive: 0x6b4d12, emissiveIntensity: 0.52, roughness: 0.28, metalness: 0.75 });
+        astroMat.userData.noTerrain = true;
+        const astroRing = new T.Mesh(new T.TorusGeometry(1.85, 0.14, 8, low ? 18 : 28), astroMat);
+        astroRing.position.set(cx - rec.cx, hyA + 7.25, cz - rec.cz);
+        astroRing.rotation.y = yaw;
+        astroRing.frustumCulled = false;
+        extraMeshes.push(astroRing);
+        this._chronoGears = this._chronoGears || [];
+        this._chronoGears.push({ obj: astroRing, speed: 0.62, axis: 'z' });
+
+        if (this.addFlameGlowSprite) this.addFlameGlowSprite(cx, 7.25, cz, 2.8, blueTex, 0.9);
+        addPool(cx, cz, 6.8, SPECTRAL_TEAL, 0.09, -1.4);
+        fairyZones.push([cx, hyA + 1.3, cz, 6.2, [1.0, 0.84, 0.36]]);
+      }
+
+      if (lm && lm.kind === 'cit_orrery') {
+        // CHRONO CITADEL LANDMARK #2: Rotating Chrono Astrolabe Orrery Sanctuary
+        const cx = rec.cx, cz = rec.cz;
+        const roadPt = rec.anchor;
+        const faceYaw = Math.atan2(roadPt.x - cx, roadPt.z - cz);
+        const cosY = Math.cos(faceYaw), sinY = Math.sin(faceYaw);
+        const toW = (lx, lz) => [cx + lx * cosY + lz * sinY, cz - lx * sinY + lz * cosY];
+        const ivory = [1.08, 1.04, 0.94];
+        const marbleTrim = [0.96, 0.92, 0.82];
+
+        // Two-tier circular ivory-and-gold marble terrace (deep skirt for gentle slope safety!)
+        B.cyl('stone', 7.25, 7.85, 1.25, 10, cx, -0.20, cz, faceYaw, 0, 0, 0.34, marbleTrim);
+        B.cyl('stone', 6.15, 6.45, 0.38, 10, cx, 0.48, cz, faceYaw, 0, 0, 0.30, ivory, false);
+        B.cyl('gold', 6.22, 6.22, 0.10, 10, cx, 0.68, cz, faceYaw, 0, 0, 0.5, null, false);
+        for (let st = 0; st < 2; st++) {
+          const [sx, sz] = toW(0, 6.35 + st * 0.96);
+          B.box('stone', 3.6, 0.32, 1.02, sx, 0.38 - st * 0.14, sz, faceYaw, 0, 0, 0.34, ivory);
+        }
+
+        // Central ivory-and-gold astronomical plinth + Multi-Ring Rotating Celestial Orrery!
+        B.cyl('stone', 1.75, 2.25, 1.35, 8, cx, 1.25, cz, faceYaw, 0, 0, 0.32, ivory);
+        B.cyl('gold', 1.88, 1.88, 0.18, 8, cx, 1.98, cz, faceYaw, 0, 0, 0.5, null, false);
+
+        const hyO2 = wg ? wg.terrainHeight(cx, cz) : 0;
+        const goldRingMat = new T.MeshStandardMaterial({ color: 0xf2ca5a, emissive: 0x6b4c10, emissiveIntensity: 0.48, roughness: 0.28, metalness: 0.78 });
+        goldRingMat.userData.noTerrain = true;
+        const orreryOuter = new T.Mesh(new T.TorusGeometry(3.15, 0.16, 8, low ? 20 : 32), goldRingMat);
+        orreryOuter.position.set(cx - rec.cx, hyO2 + 5.65, cz - rec.cz);
+        orreryOuter.rotation.set(0.42, faceYaw, 0);
+        orreryOuter.frustumCulled = false;
+        extraMeshes.push(orreryOuter);
+
+        const orreryInner = new T.Mesh(new T.TorusGeometry(2.15, 0.14, 8, low ? 18 : 28), goldRingMat);
+        orreryInner.position.set(cx - rec.cx, hyO2 + 5.65, cz - rec.cz);
+        orreryInner.rotation.set(1.12, faceYaw + 0.5, 0.35);
+        orreryInner.frustumCulled = false;
+        extraMeshes.push(orreryInner);
+
+        const coreMat2 = new T.MeshStandardMaterial({ color: 0x64faff, emissive: 0x26d8ee, emissiveIntensity: 1.55, roughness: 0.18, metalness: 0.2 });
+        coreMat2.userData.noTerrain = true;
+        const coreGem = new T.Mesh(new T.OctahedronGeometry(1.05, 0), coreMat2);
+        coreGem.scale.set(0.82, 1.65, 0.82);
+        coreGem.position.set(cx - rec.cx, hyO2 + 5.65, cz - rec.cz);
+        coreGem.frustumCulled = false;
+        extraMeshes.push(coreGem);
+
+        this._chronoGears = this._chronoGears || [];
+        this._chronoGears.push({ obj: orreryOuter, speed: 0.42, axis: 'y' });
+        this._chronoGears.push({ obj: orreryInner, speed: -0.68, axis: 'z' });
+        this._chronoGears.push({ obj: coreGem, speed: 0.95, axis: 'y' });
+
+        if (this.addFlameGlowSprite) this.addFlameGlowSprite(cx, 5.65, cz, 3.6, blueTex, 0.8);
+        addPool(cx, cz, 7.8, CHRONO_GOLD, 0.14, -1.5);
+        obs.push({ x: cx, z: cz, r: 2.25 });
+
+        // 4 fluted ivory-and-gold obelisk columns ringing the sanctuary terrace
+        [-0.72, -0.24, 0.24, 0.72].forEach((aRel, k) => {
+          const a = Math.PI + aRel * Math.PI * 0.60;
+          const [px, pz] = toW(Math.sin(a) * 5.25, Math.cos(a) * 5.25);
+          const pYaw = Math.atan2(cx - px, cz - pz);
+          B.box('stone', 1.15, 0.55, 1.15, px, 0.92, pz, pYaw, 0, 0, 0.34, marbleTrim);
+          B.cyl('stone', 0.42, 0.50, 3.85, 8, px, 3.08, pz, pYaw, 0, 0, 0.30, ivory);
+          B.cyl('gold', 0.58, 0.58, 0.18, 8, px, 5.05, pz, pYaw, 0, 0, 0.5, null, false);
+          B.cone('crystalGlow', 0.34, 0.95, 6, px, 5.65, pz, pYaw, 0.5);
+          if (this.addFlameGlowSprite) this.addFlameGlowSprite(px, 5.65, pz, 1.55, blueTex, k * 1.3 + 0.4);
+          addPool(px, pz, 4.8, SPECTRAL_TEAL, 0.14);
+          obs.push({ x: px, z: pz, r: 0.78 });
+        });
+        fairyZones.push([cx, hyO2 + 1.4, cz, 5.8, [1.0, 0.86, 0.40]]);
+      }
+
       const grp = B.buildGroup(rec.id || ('road_' + zid));
+      extraMeshes.forEach((m) => grp.add(m));
       const poolMesh = buildLightPoolMesh(this, rec.cx, rec.cz, pools);
       if (poolMesh) grp.add(poolMesh);
       if (fireflyZones.length || fairyZones.length) {
