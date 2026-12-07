@@ -1873,7 +1873,7 @@
       if (typeof params.yaw === 'number') { m.yaw = params.yaw; m.targetYaw = params.yaw; }
       m.attackAnimTimer = Math.max(m.attackAnimTimer || 0, wind + 0.4);
       this.playEntityAnim(m, key === 'swipe' || key === 'cleave' ? 'Sword_Attack' : (key === 'summon' || key === 'nova' ? 'Taunt' : 'Sword_Heavy_Combo'), true);
-      if (castName) this.showBossCast(m, castName, ab.hint, wind);
+      if (castName) this.showBossCast(m, castName, ab.hint, wind, { interruptible: wind >= 1.1 && key !== 'swipe' });
       const ox = m.pos.x, oz = m.pos.z;
       const yaw = m.yaw;
       const T = this.bossTheme(m);
@@ -2449,25 +2449,68 @@
     },
 
     // ---- cast bar ------------------------------------------------------------------
-    showBossCast(m, name, hint, dur) {
+    showBossCast(m, name, hint, dur, opts) {
       const d = Math.hypot(this.player.pos.x - m.pos.x, this.player.pos.z - m.pos.z);
       if (d > 60) return;
-      this._bossCast = { name, hint, dur, start: performance.now(), mob: m };
+      const interruptible = (opts && opts.interruptible !== undefined) ? !!opts.interruptible : (dur >= 1.1);
+      this._bossCast = { name, hint, dur, start: performance.now(), mob: m, interruptible, interruptedAt: 0 };
     },
 
     updateBossCastBar() {
       const wrap = document.getElementById('boss-cast');
       if (!wrap) return;
       const c = this._bossCast;
-      if (!c) { wrap.style.opacity = '0'; return; }
-      const k = (performance.now() - c.start) / 1000 / c.dur;
-      if (k > 1.25 || c.mob.dead) { this._bossCast = null; wrap.style.opacity = '0'; return; }
+      const brkChip = document.querySelector('#dir-moves .mv[data-mv="mv_break"]');
+      if (!c) {
+        wrap.style.opacity = '0';
+        wrap.classList.remove('on', 'interruptible', 'urgent', 'interrupted');
+        if (brkChip) brkChip.classList.remove('break-now');
+        return;
+      }
+      const now = performance.now();
+      if (c.interruptedAt) {
+        if (now - c.interruptedAt > 680 || c.mob.dead) {
+          this._bossCast = null;
+          wrap.style.opacity = '0';
+          wrap.classList.remove('on', 'interruptible', 'urgent', 'interrupted');
+          if (brkChip) brkChip.classList.remove('break-now');
+          return;
+        }
+        wrap.style.opacity = '1';
+        wrap.classList.add('on', 'interrupted');
+        wrap.classList.remove('interruptible', 'urgent');
+        const nm = wrap.querySelector('.bc-name'); if (nm) nm.textContent = `${c.name} — BROKEN!`;
+        const tm = wrap.querySelector('.bc-time'); if (tm) tm.textContent = '✓';
+        const ht = wrap.querySelector('.bc-hint'); if (ht) ht.textContent = '✦ CAST INTERRUPTED · +65 POSTURE!';
+        if (brkChip) brkChip.classList.remove('break-now');
+        return;
+      }
+      const elapsed = (now - c.start) / 1000;
+      const k = elapsed / Math.max(0.1, c.dur);
+      if (k > 1.25 || c.mob.dead) {
+        this._bossCast = null;
+        wrap.style.opacity = '0';
+        wrap.classList.remove('on', 'interruptible', 'urgent', 'interrupted');
+        if (brkChip) brkChip.classList.remove('break-now');
+        return;
+      }
+      const rem = Math.max(0, c.dur - elapsed);
+      const canBreak = !!(c.interruptible && k < 0.96);
       wrap.style.opacity = '1';
-      wrap.querySelector('.bc-name').textContent = c.name;
-      wrap.querySelector('.bc-hint').textContent = c.hint || '';
-      wrap.querySelector('.bc-fill').style.width = `${Math.min(100, k * 100)}%`;
+      wrap.classList.add('on');
+      wrap.classList.remove('interrupted');
+      wrap.classList.toggle('interruptible', canBreak);
+      wrap.classList.toggle('urgent', k >= 0.65);
+      const nm = wrap.querySelector('.bc-name'); if (nm) nm.textContent = c.name;
+      const tm = wrap.querySelector('.bc-time'); if (tm) tm.textContent = rem > 0.05 ? `${rem.toFixed(1)}s` : 'NOW!';
+      const ht = wrap.querySelector('.bc-hint'); if (ht) ht.textContent = c.hint || '';
+      const fl = wrap.querySelector('.bc-fill'); if (fl) fl.style.width = `${Math.min(100, k * 100)}%`;
       const ph = document.getElementById('boss-phase-label');
       if (ph && c.mob.bossState) ph.textContent = `PHASE ${(c.mob.bossState.phase || 0) + 1}${c.mob.enraged ? ' • ENRAGED' : ''}`;
+      if (brkChip) {
+        const ready = !(this._moves && this._moves.cd && this._moves.cd.mv_break > 0.05);
+        brkChip.classList.toggle('break-now', canBreak && ready);
+      }
     },
 
     // ---- legacy hooks replaced ------------------------------------------------------
@@ -3214,7 +3257,7 @@
       if (bossHud) {
         const cast = document.createElement('div');
         cast.id = 'boss-cast';
-        cast.innerHTML = '<div class="bc-row"><span class="bc-name"></span><span id="boss-phase-label"></span></div><div class="bc-track"><div class="bc-fill"></div></div><div class="bc-hint"></div>';
+        cast.innerHTML = '<div class="bc-row"><span class="bc-name"></span><span class="bc-right"><span class="bc-break-badge"><kbd>F</kbd> BREAKER!</span><span class="bc-time"></span></span></div><div class="bc-track"><div class="bc-fill"></div></div><div class="bc-hint"></div>';
         bossHud.appendChild(cast);
       }
       // World map modal (Illuminated Obsidian & Gold Cartographic Atlas)

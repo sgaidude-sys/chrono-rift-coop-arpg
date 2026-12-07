@@ -171,6 +171,19 @@
   body.touch-ui #cr-climate .sm { display: none; }
   @media (orientation: landscape) { body.touch-ui #cr-climate { bottom: calc(22px + env(safe-area-inset-bottom)); } }
   body.touch-ui #cr-climate .bar { width: 60px; }
+  /* Phase 4: during active boss fights, dock Climate gauge cleanly off-center so Boss HP + Cast Bar stay 100% unobstructed */
+  body:not(.touch-ui).cr-boss-hud-on #cr-climate {
+    left: auto !important; right: calc(18px + env(safe-area-inset-right)) !important;
+    top: calc(118px + env(safe-area-inset-top)) !important; transform: none !important;
+    padding: 4px 9px; gap: 7px; z-index: 16;
+  }
+  body:not(.touch-ui).cr-boss-hud-on #cr-climate .sm { display: none; }
+  body:not(.touch-ui).cr-boss-hud-on #cr-climate .bar { width: 64px; }
+  body.touch-ui.cr-boss-hud-on #cr-climate {
+    left: 8px !important; right: auto !important; transform: none !important;
+    top: auto !important; bottom: calc(162px + env(safe-area-inset-bottom)) !important;
+    padding: 3px 7px; gap: 5px;
+  }
   .cr-set-tip { margin-top: 6px; padding-top: 5px; border-top: 1px solid rgba(255,255,255,.12); font-size: 11px; line-height: 1.45; }
   `;
 
@@ -549,14 +562,20 @@
       b.disabled = (p.gold || 0) < cost;
       el.classList.add('on');
       document.body.classList.add('cr-climate-on');
-      // desktop: docked right under the zone name pill (top centre), unobstructed by Alpha/Hunt banners
-      if (!document.body.classList.contains('touch-ui')) {
+      // desktop: docked right under the zone name pill (top centre), or upper-right when Boss HUD is active
+      const bhEl = document.getElementById('boss-hud');
+      const bossOn = document.body.classList.contains('cr-boss-hud-on') || !!(bhEl && bhEl.classList.contains('visible'));
+      if (!document.body.classList.contains('touch-ui') && !bossOn) {
         const zp = document.querySelector('#center-banner .zone-pill'), r = zp && zp.getBoundingClientRect();
         el.style.top = r && r.height > 0 ? Math.round(r.bottom + 6) + 'px' : '';
         // toasts drop just below the meter instead of covering it
         const ht = document.getElementById('hud-toast'), cr = el.getBoundingClientRect();
         if (ht) ht.style.top = cr.height > 0 ? Math.round(cr.bottom + 6) + 'px' : '';
-      } else el.style.top = '';
+      } else {
+        el.style.top = '';
+        const ht = document.getElementById('hud-toast');
+        if (ht && bossOn) ht.style.top = '';
+      }
     },
 
     climateTonicCost(z) { return 40 + ((z && z.lv && z.lv[0]) || 10) * 10; },

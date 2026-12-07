@@ -42,6 +42,9 @@
   #dir-moves .mv b { color: #ffd56b; margin-right: 4px; }
   #dir-moves .mv.cd { opacity: .45; border-color: rgba(255,255,255,.12); }
   #dir-moves .mv.fire { border-color: #ffd56b; box-shadow: 0 0 10px rgba(255,213,107,.6); }
+  #dir-moves .mv.break-now { border-color: #ffd55a; background: rgba(52,26,8,.94); color: #fff6d2;
+    box-shadow: 0 0 0 1px rgba(255,196,68,.5), 0 0 14px rgba(255,176,44,.75); animation: crMvBreak .38s ease-in-out infinite alternate; }
+  @keyframes crMvBreak { from { transform: translateY(0) scale(1); } to { transform: translateY(-2px) scale(1.06); } }
   body.touch-ui #dir-moves, body.cr-title-on #dir-moves, body.epic-cine #dir-moves { display: none; }`;
 
   const GP = ChronoRiftCoOpGame.prototype;
@@ -237,7 +240,25 @@
         setTimeout(() => {
           const at = c || ent.pos.clone().addScaledVector(fwd, 2);
           if (this.ccArea) this.ccArea(at, 3.6, 'slam', {}, ent);
-          if (local) this.damageEnemiesInRadius(at, 3.6, Math.round(w.dmg * 1.55), true, ent);
+          if (local) {
+            this.damageEnemiesInRadius(at, 3.6, Math.round(w.dmg * 1.55), true, ent);
+            // Phase 4: Rift Breaker boss-cast interrupt payoff!
+            const bc = this._bossCast;
+            if (bc && bc.mob && !bc.mob.dead && bc.interruptible && !bc.interruptedAt) {
+              const reach = 4.5 + (bc.mob.desiredHeight || 3) * 0.45;
+              if (Math.hypot(bc.mob.pos.x - at.x, bc.mob.pos.z - at.z) <= reach) {
+                bc.interruptedAt = performance.now();
+                if (this.addPosture) this.addPosture(bc.mob, 65);
+                if (this.spawnFloatingText) this.spawnFloatingText(bc.mob.pos, 'CAST BROKEN!', '#68ffbd', 24);
+                if (this.spawnShockwaveRing) this.spawnShockwaveRing(new THREE.Vector3(bc.mob.pos.x, 0.08, bc.mob.pos.z), 5.2, 0x68ffbd, 0.42);
+                if (this.triggerCombatFlash) this.triggerCombatFlash('break');
+                this.hitStopTimer = Math.max(this.hitStopTimer || 0, 0.055);
+                this.screenShake = Math.max(this.screenShake || 0, 0.44);
+                if (this.haptic) this.haptic([16, 24, 34]);
+                if (this.audio && this.audio.playSample) this.audio.playSample('sfx_impact', 1.25, 0.55);
+              }
+            }
+          }
           if (this.vfxArc) this.vfxArc(_v.set(at.x, 1.1, at.z), ent.yaw, 3.2, col, 0xffffff, { pitch: 1.2, arc: 2.3, dur: 0.3 });
           if (this.vfxRune) this.vfxRune(at, 3.6, col, 0xffffff, 0.75);
           if (this.vfxShock) this.vfxShock(_v.set(at.x, 0, at.z), 4.0, 1.5, col, 0xffffff, { dur: 0.36 });

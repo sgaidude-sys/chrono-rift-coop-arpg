@@ -412,8 +412,36 @@
       return 'hit';
     },
 
+    onPerfectDodge(attacker) {
+      const p = this.player;
+      if (!p) return;
+      // Throttle to once per roll (or 350ms for dash i-frames) so multi-hit AoEs feel crisp, never spammy
+      if (this._roll) {
+        if (this._roll.perfectDone) return;
+        this._roll.perfectDone = true;
+      } else {
+        const now = performance.now();
+        if (now - (this._lastPerfDodgeAt || 0) < 350) return;
+        this._lastPerfDodgeAt = now;
+      }
+      if (this.stamina !== undefined) this.stamina = Math.min(100, this.stamina + 15);
+      p.synergy = Math.min(100, (p.synergy || 0) + 6);
+      const pos = p.pos;
+      this.spawnFloatingText(pos, 'PERFECT DODGE!', '#58f6ff', 21);
+      if (this.triggerCombatFlash) this.triggerCombatFlash('dodge');
+      if (this.spawnHeroAfterimage) this.spawnHeroAfterimage(p, pos.clone(), p.yaw, 0x58f6ff, 0.44);
+      if (this.spawnShockwaveRing) this.spawnShockwaveRing(new THREE.Vector3(pos.x, 0.08, pos.z), 2.8, 0x58f6ff, 0.28);
+      if (this.vfxFlash) this.vfxFlash(_v.set(pos.x, 1.05, pos.z), 2.6, 0x58f6ff, 0xffffff, 0.20);
+      if (this.vfxSparks) this.vfxSparks(_v.set(pos.x, 0.9, pos.z), isTouch ? 8 : 16, { cols: [0x58f6ff, 0xffffff], speed: [4, 10], life: [0.18, 0.36], grav: 3, width: 0.042 });
+      this.hitStopTimer = Math.max(this.hitStopTimer || 0, 0.035);
+      this.screenShake = Math.max(this.screenShake || 0, 0.16);
+      if (this.haptic) this.haptic([10, 18]);
+      if (this.audio && this.audio.playSwing) this.audio.playSwing(true);
+      if (this.styleAdd) this.styleAdd(8);
+    },
+
     mobStrikePlayer(mob) {
-      if (this.player.dodgeTimer > 0) { this.spawnFloatingText(this.player.pos, 'EVADED!', '#38e8ff', 15); return; }
+      if (this.player.dodgeTimer > 0) { this.onPerfectDodge(mob); return; }
       const r = this.defendStrike(mob, mob.dmg);
       if (r === 'parry') return;
       const mult = r === 'block' ? this.blockTakenMult() : (r === 'guardbreak' ? 0.6 : 1);
@@ -441,7 +469,7 @@
     },
 
     bossHit(m, mult, label) {
-      if (this.player.dodgeTimer > 0) return orig.bossHit.call(this, m, mult, label);       // i-frames: EVADED
+      if (this.player.dodgeTimer > 0) { this.onPerfectDodge(m); return; }
       // only weapon strikes can be blocked / parried; spells and shockwaves must be dodged
       if (!(m._meleeLabels && m._meleeLabels.has(label))) return orig.bossHit.call(this, m, mult, label);
       const r = this.defendStrike(m, (m.dmg || 50) * mult);
@@ -469,10 +497,11 @@
       this.spawnHitSparks(hitPos, dir.clone(), 0xffd56b, 32);
       this.spawnHitSparks(hitPos, dir.clone().negate(), 0xfff2c4, 14);
       this.spawnShockwaveRing(new THREE.Vector3(hitPos.x, 0.05, hitPos.z), 3.6, 0xffe08a, 0.3);
-      this.spawnFloatingText(p.pos, 'PARRY!', '#ffd56b', 22);
-      // 50 ms freeze frame + a sharp shake
-      this.hitStopTimer = Math.max(this.hitStopTimer || 0, 0.05);
-      this.screenShake = Math.max(this.screenShake || 0, 0.38);
+      this.spawnFloatingText(p.pos, 'PERFECT PARRY!', '#ffe07a', 24);
+      if (this.triggerCombatFlash) this.triggerCombatFlash('parry');
+      // 60 ms freeze frame + a sharp shake
+      this.hitStopTimer = Math.max(this.hitStopTimer || 0, 0.06);
+      this.screenShake = Math.max(this.screenShake || 0, 0.42);
       this.haptic && this.haptic([18, 28, 32]);
       if (this.audio) {
         // steel-on-steel (mmo_sfx adds the clash) + a heavy impact underneath; no chime

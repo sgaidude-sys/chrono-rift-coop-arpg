@@ -131,18 +131,91 @@
   #region-banner .rb-rule { background: linear-gradient(90deg, transparent, var(--ui-gold)) !important; }
   #region-banner .rb-rule.r { background: linear-gradient(270deg, transparent, var(--ui-gold)) !important; }
 
-  /* ---------- boss bar: wide, thin, centred, fades ---------- */
+  /* ---------- boss bar: wide, forged, centred, with damage-drain trail, phase markers & cast breaker ---------- */
   #boss-hud { display: flex !important; opacity: 0; visibility: hidden; transform: translateY(-6px); pointer-events: none !important;
-    transition: opacity .35s ease, transform .35s var(--ui-ease), visibility 0s linear .35s; gap: 5px !important; padding: 0 !important; }
-  #boss-hud.visible { opacity: 1; visibility: visible; transform: none; transition: opacity .35s ease, transform .35s var(--ui-ease), visibility 0s; }
-  #boss-hud .boss-name-row { justify-content: center !important; position: relative; color: var(--ui-ivory) !important; text-shadow: var(--ui-shadow), 0 0 18px rgba(212,175,55,.35); }
-  #boss-name-label { font-family: 'Cinzel', serif !important; font-weight: 700 !important; font-size: 17px !important; letter-spacing: 4px !important; text-transform: uppercase; }
-  #boss-hp-label { position: absolute; right: 0; bottom: 1px; font: 600 11px var(--ui-num) !important; color: var(--ui-ivory-dim); letter-spacing: .5px; }
-  #boss-hud .boss-hp-track { height: 6px !important; border-radius: 0 !important; background: rgba(0,0,0,.45) !important; border: 0 !important; box-shadow: 0 0 0 1px var(--ui-hair) !important; }
-  #boss-hp-fill { background: linear-gradient(90deg, #8e1d2c, #d8344a 60%, #ff7a6a) !important; box-shadow: 0 0 10px rgba(216, 52, 74, .55); transition: width .25s ease-out !important; }
-  #boss-hud .boss-posture-track { height: 3px !important; margin-top: 2px !important; border: 0 !important; border-radius: 0 !important; background: rgba(0,0,0,.4) !important; width: 62%; align-self: center; }
-  #boss-posture-fill { background: linear-gradient(90deg, rgba(212,175,55,.6), #F3D98A) !important; box-shadow: 0 0 6px rgba(212,175,55,.8) !important; }
-  #boss-hud::before { content: ''; height: 1px; background: linear-gradient(90deg, transparent, var(--ui-hair), transparent); order: 99; margin-top: 4px; }
+    transition: opacity .32s ease, transform .32s var(--ui-ease), visibility 0s linear .32s; gap: 5px !important; padding: 0 !important; }
+  #boss-hud.visible { opacity: 1; visibility: visible; transform: none; transition: opacity .32s ease, transform .32s var(--ui-ease), visibility 0s; }
+  #boss-hud .boss-name-row { display: flex !important; flex-wrap: wrap !important; align-items: center !important; justify-content: space-between !important; row-gap: 3px; column-gap: 8px; position: relative; color: var(--ui-ivory) !important; text-shadow: var(--ui-shadow), 0 0 18px rgba(212,175,55,.35); }
+  #boss-name-label { order: 1; flex: 1 0 100%; text-align: center; font-family: 'Cinzel', serif !important; font-weight: 700 !important; font-size: 16.5px !important; letter-spacing: 3.4px !important; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.15; }
+  #boss-phase-pill { order: 2; position: static; font: 800 9.5px var(--ui-num) !important; letter-spacing: 1px; padding: 2px 7px; border-radius: 2px;
+    background: rgba(11, 14, 22, 0.88); border: 1px solid rgba(212, 175, 55, 0.48); color: #f3d98a; text-transform: uppercase; text-shadow: none; white-space: nowrap; }
+  #boss-hud.enraged #boss-phase-pill { border-color: rgba(255, 78, 96, 0.82); color: #ffb3be; background: rgba(48, 10, 18, 0.92); box-shadow: 0 0 10px rgba(255, 50, 74, 0.45); animation: crBossPulse .65s ease-in-out infinite alternate; }
+  #boss-hud.staggered #boss-phase-pill { border-color: #ffe799; color: #1b1305; background: linear-gradient(90deg, #e8b642, #fff0b4); box-shadow: 0 0 14px rgba(255, 218, 112, 0.85); animation: crBossPulse .35s ease-in-out infinite alternate; }
+  @keyframes crBossPulse { from { filter: brightness(0.95); } to { filter: brightness(1.32); } }
+  #boss-hp-label { order: 3; position: static; margin-left: auto; font: 700 11px var(--ui-num) !important; color: var(--ui-ivory-dim); letter-spacing: .4px; font-variant-numeric: tabular-nums; }
+  #boss-hp-label b { color: var(--ui-ivory); font-weight: 800; }
+  #boss-hud .boss-hp-track { position: relative !important; height: 11px !important; border-radius: 2px !important; background: rgba(8,10,16,.72) !important; border: 0 !important;
+    box-shadow: 0 0 0 1px rgba(212,175,55,.48), 0 4px 14px rgba(0,0,0,.62) !important; overflow: hidden !important; }
+  #boss-hud.enraged .boss-hp-track { box-shadow: 0 0 0 1px rgba(255,78,96,.85), 0 0 16px rgba(255,44,68,.5), 0 4px 14px rgba(0,0,0,.65) !important; }
+  #boss-hp-trail { position: absolute; inset: 0; width: 100%; transform-origin: 0 50%; transform: scaleX(1); pointer-events: none; z-index: 1;
+    background: linear-gradient(90deg, #f3d28c, #fff8e2); opacity: 0.92; }
+  #boss-hp-fill { position: relative; z-index: 2; height: 100%; background: linear-gradient(180deg, rgba(255,255,255,.22), transparent 52%), linear-gradient(90deg, #8e182a, #dc2f48 64%, #ff7666) !important;
+    box-shadow: 0 0 10px rgba(216, 52, 74, .55); transition: width .12s ease-out !important; }
+  #boss-hud.enraged #boss-hp-fill { background: linear-gradient(180deg, rgba(255,255,255,.28), transparent 52%), linear-gradient(90deg, #a80d22, #ff2a48 60%, #ff9b42) !important; }
+  #boss-phase-ticks { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+  .boss-phase-tick { position: absolute; top: 0; bottom: 0; width: 2px; transform: translateX(-50%);
+    background: linear-gradient(180deg, #fff5cf, #d4af37 55%, #6e4b10); box-shadow: 0 0 6px rgba(255, 224, 130, 0.85); transition: opacity .3s ease; }
+  .boss-phase-tick.enrage-tick { background: linear-gradient(180deg, #ffd4db, #ff4b64 55%, #7a1020); box-shadow: 0 0 7px rgba(255, 75, 100, 0.9); }
+  .boss-phase-tick.passed { opacity: 0.24; box-shadow: none; }
+  #boss-hud .boss-posture-track { height: 4px !important; margin-top: 2px !important; border: 0 !important; border-radius: 1px !important;
+    background: rgba(8,10,16,.62) !important; box-shadow: 0 0 0 1px rgba(212,175,55,.26); width: 68%; align-self: center; overflow: hidden; }
+  #boss-posture-fill { background: linear-gradient(90deg, #c98d24, #f6d97e 70%, #fff7d4) !important; box-shadow: 0 0 8px rgba(255,213,107,.85) !important; }
+  #boss-hud.staggered .boss-posture-track { box-shadow: 0 0 0 1px #ffe799, 0 0 12px rgba(255,218,112,.75); }
+  #boss-hud::before { content: ''; height: 1px; background: linear-gradient(90deg, transparent, var(--ui-hair), transparent); order: 99; margin-top: 3px; }
+
+  /* ---------- forged boss cast bar + [F] BREAKER! interrupt callout ---------- */
+  #boss-cast { margin-top: 4px !important; padding: 5px 10px 6px; border-radius: 3px;
+    background: rgba(10, 13, 22, 0.90); border: 1px solid rgba(255, 213, 107, 0.36);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.62); opacity: 0; pointer-events: none; transition: opacity .16s ease, border-color .16s ease, box-shadow .16s ease; }
+  #boss-cast.on { opacity: 1 !important; }
+  #boss-cast.interruptible { border-color: rgba(255, 196, 68, 0.82); box-shadow: 0 6px 22px rgba(0,0,0,.68), 0 0 16px rgba(255, 178, 48, 0.28); }
+  #boss-cast.urgent { border-color: rgba(255, 92, 92, 0.92); box-shadow: 0 6px 22px rgba(0,0,0,.7), 0 0 18px rgba(255, 62, 78, 0.42); }
+  #boss-cast.interrupted { border-color: #68ffbd; background: rgba(10, 28, 24, 0.94); box-shadow: 0 0 22px rgba(104, 255, 189, 0.55); }
+  #boss-cast .bc-row { display: flex !important; align-items: center; justify-content: space-between; gap: 8px; font: 700 11.5px var(--ui-num) !important; color: #ffe5a0 !important; letter-spacing: .5px; }
+  #boss-cast .bc-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #boss-cast .bc-right { display: inline-flex; align-items: center; gap: 7px; flex-shrink: 0; }
+  #boss-cast .bc-time { font: 700 10.5px var(--ui-num); color: rgba(245, 242, 235, 0.78); font-variant-numeric: tabular-nums; min-width: 28px; text-align: right; }
+  #boss-cast .bc-break-badge { display: none; align-items: center; gap: 4px; padding: 1px 6px; border-radius: 2px;
+    background: linear-gradient(90deg, #ff7a1a, #ffd55a); color: #1a0f04; font: 900 9.5px var(--ui-num); letter-spacing: .6px; text-transform: uppercase;
+    box-shadow: 0 0 12px rgba(255, 196, 68, 0.75); animation: crBreakPulse .42s ease-in-out infinite alternate; }
+  #boss-cast .bc-break-badge kbd { display: inline-block; padding: 0 4px; border-radius: 2px; background: rgba(20, 12, 4, 0.85); color: #ffe79a; font: 800 9px var(--ui-num); }
+  #boss-cast.interruptible:not(.interrupted) .bc-break-badge { display: inline-flex; }
+  body.touch-ui #boss-cast .bc-break-badge kbd { display: none; }
+  @keyframes crBreakPulse { from { transform: scale(0.98); filter: brightness(0.96); } to { transform: scale(1.06); filter: brightness(1.22); } }
+  #boss-cast .bc-track { position: relative; height: 7px !important; background: rgba(0, 0, 0, 0.65) !important; border-radius: 2px !important;
+    overflow: hidden; margin-top: 4px !important; border: 1px solid rgba(255, 213, 107, 0.35) !important; }
+  #boss-cast .bc-fill { position: relative; height: 100%; width: 0%; background: linear-gradient(90deg, #e86c1a, #ffb938 68%, #fff3be) !important; }
+  #boss-cast.urgent .bc-fill { background: linear-gradient(90deg, #d82238, #ff5f38 65%, #ffe699) !important; }
+  #boss-cast.interrupted .bc-fill { background: linear-gradient(90deg, #1ea878, #68ffbd) !important; width: 100% !important; }
+  #boss-cast .bc-hint { font: 600 10.5px var(--ui-num) !important; color: #9ef0ff !important; margin-top: 3px !important; text-align: center; letter-spacing: .3px; }
+  #boss-cast.interrupted .bc-hint { color: #7dffca !important; font-weight: 800 !important; letter-spacing: 1px; }
+
+  /* ---------- zero-overlap boss combat layout (desktop + mobile) ---------- */
+  body.cr-boss-hud-on:not(.cr-prologue) #cr-op-banner { opacity: 0 !important; pointer-events: none !important; transform: translate(-50%, -14px) !important; transition: opacity .22s ease, transform .22s ease; }
+  body.touch-ui.cr-boss-hud-on #center-banner { top: 102px !important; left: 8px !important; right: 48px !important; width: auto !important; transform: none !important; z-index: 16 !important; }
+  body.touch-ui.cr-boss-hud-on #boss-hud .boss-hp-track { height: 9px !important; }
+  body.touch-ui.cr-boss-hud-on #boss-name-label { font-size: 12px !important; letter-spacing: 2px !important; }
+  body.touch-ui.cr-boss-hud-on #boss-phase-pill { font-size: 8px !important; padding: 1px 5px !important; letter-spacing: .6px; }
+  body.touch-ui.cr-boss-hud-on #boss-hp-label { font-size: 9.5px !important; }
+  body.touch-ui.cr-boss-hud-on #boss-cast { padding: 4px 7px 5px; }
+  body.touch-ui.cr-boss-hud-on #boss-cast .bc-row { font-size: 10px !important; }
+  body.touch-ui.cr-boss-hud-on #boss-cast .bc-hint { font-size: 9.5px !important; }
+  body.touch-ui.cr-boss-hud-on #story-tracker, body.touch-ui.cr-boss-hud-on #cr-obj-chip,
+  body.touch-ui.cr-boss-hud-on #cr-story-obj, body.touch-ui.cr-boss-hud-on #cr-tal-nudge,
+  body.touch-ui.cr-boss-hud-on #cr-trk-pill, body.touch-ui.cr-boss-hud-on #tut-pill { display: none !important; }
+
+  /* mobile hero HP damage-drain trail */
+  .m-hp-trail { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; transform-origin: 0 50%; transform: scaleX(1);
+    background: linear-gradient(90deg, #f3d28c, #fff8e2); opacity: 0.85; pointer-events: none; z-index: 0; }
+  #hud-hp-fill { position: relative; z-index: 1; }
+
+  /* screen-edge combat feel vignette flash (0 GPU cost, pure CSS) */
+  #cr-combat-flash { position: fixed; inset: 0; pointer-events: none; z-index: 32; opacity: 0; }
+  #cr-combat-flash.parry { background: radial-gradient(ellipse at 50% 50%, transparent 52%, rgba(255, 214, 102, 0.36) 86%, rgba(255, 242, 188, 0.62) 100%); animation: crFlashOut .30s ease-out forwards; }
+  #cr-combat-flash.dodge { background: radial-gradient(ellipse at 50% 50%, transparent 56%, rgba(56, 232, 255, 0.30) 88%, rgba(168, 250, 255, 0.52) 100%); animation: crFlashOut .25s ease-out forwards; }
+  #cr-combat-flash.break { background: radial-gradient(ellipse at 50% 50%, transparent 50%, rgba(104, 255, 189, 0.32) 85%, rgba(255, 224, 118, 0.55) 100%); animation: crFlashOut .36s ease-out forwards; }
+  #cr-combat-flash.hurt  { background: radial-gradient(ellipse at 50% 50%, transparent 55%, rgba(220, 28, 52, 0.36) 88%, rgba(255, 58, 78, 0.56) 100%); animation: crFlashOut .28s ease-out forwards; }
+  @keyframes crFlashOut { 0% { opacity: 1; } 100% { opacity: 0; } }
 
   /* =====================================================================
      DESKTOP LAYOUT
@@ -331,7 +404,10 @@
 
     initAAAUI() {
       if (this._aaa) return;
-      const U = this._aaa = { cd: {}, cdMax: {}, hpShown: 1, trail: 1, trailHold: 0, t: 0, statusT: 0 };
+      const U = this._aaa = {
+        cd: {}, cdMax: {}, hpShown: 1, trail: 1, trailHold: 0, t: 0, statusT: 0,
+        bossId: null, bossHpShown: 1, bossTrail: 1, bossTrailHold: 0, bossTicks: []
+      };
       if (!document.getElementById('ui-font')) {
         const l = document.createElement('link');
         l.id = 'ui-font'; l.rel = 'stylesheet';
@@ -449,6 +525,40 @@
         const n = document.createElement('span'); n.id = 'ui-potion-n'; pot.appendChild(n); U.potN = n;
       }
 
+      // ---- Phase 4: Boss HUD damage-drain trail, phase markers, phase pill, mobile HP trail & screen-edge flash ----
+      const bTrack = document.querySelector('#boss-hud .boss-hp-track');
+      if (bTrack && !document.getElementById('boss-hp-trail')) {
+        const bt = document.createElement('div');
+        bt.id = 'boss-hp-trail';
+        bTrack.insertBefore(bt, bTrack.firstChild);
+        const ticks = document.createElement('div');
+        ticks.id = 'boss-phase-ticks';
+        bTrack.appendChild(ticks);
+        U.bossTrailEl = bt;
+        U.bossTicksEl = ticks;
+      }
+      const bRow = document.querySelector('#boss-hud .boss-name-row');
+      if (bRow && !document.getElementById('boss-phase-pill')) {
+        const pp = document.createElement('span');
+        pp.id = 'boss-phase-pill';
+        pp.textContent = 'PHASE 1';
+        bRow.insertBefore(pp, bRow.firstChild);
+        U.bossPhasePill = pp;
+      }
+      const mHpFill = document.getElementById('hud-hp-fill');
+      if (mHpFill && mHpFill.parentNode && !mHpFill.parentNode.querySelector('.m-hp-trail')) {
+        const mt = document.createElement('div');
+        mt.className = 'm-hp-trail';
+        mHpFill.parentNode.insertBefore(mt, mHpFill);
+        U.mHpTrail = mt;
+      }
+      if (!document.getElementById('cr-combat-flash')) {
+        const fl = document.createElement('div');
+        fl.id = 'cr-combat-flash';
+        document.body.appendChild(fl);
+        U.flashEl = fl;
+      }
+
       // ---- micro-interactions ----
       document.addEventListener('mousedown', (e) => {
         const bd = e.target;
@@ -535,6 +645,99 @@
       b.dataset.tip = muted ? 'Audio: off' : 'Audio: on';
     },
 
+    triggerCombatFlash(kind) {
+      const fl = (this._aaa && this._aaa.flashEl) || document.getElementById('cr-combat-flash');
+      if (!fl) return;
+      fl.className = '';
+      void fl.offsetWidth;
+      fl.className = kind || 'parry';
+      clearTimeout(this._combatFlashT);
+      this._combatFlashT = setTimeout(() => { fl.className = ''; }, 380);
+    },
+
+    updateBossHudPolish(dt) {
+      const U = this._aaa;
+      const bh = document.getElementById('boss-hud');
+      const bossOn = !!(bh && bh.classList.contains('visible'));
+      if (U.lastBossOn !== bossOn) {
+        U.lastBossOn = bossOn;
+        document.body.classList.toggle('cr-boss-hud-on', bossOn);
+        const cl = document.getElementById('cr-climate');
+        if (cl && bossOn) cl.style.top = '';
+      }
+      if (!bossOn) {
+        U.bossId = null;
+        if (bh) { bh.classList.remove('enraged', 'staggered'); }
+        return;
+      }
+      // Locate nearest active boss matching the visible boss HUD
+      let boss = null, bd = 1e9;
+      const ms = this.monsters || [];
+      const p = this.player;
+      for (let i = 0; i < ms.length; i++) {
+        const m = ms[i];
+        if (!m || !m.isBoss || m.dead) continue;
+        const d = p ? m.pos.distanceToSquared(p.pos) : 0;
+        if (d < bd) { bd = d; boss = m; }
+      }
+      if (!boss) return;
+      const hpF = Math.max(0, Math.min(1, boss.hp / Math.max(1, boss.maxHp)));
+      if (U.bossId !== boss.id) {
+        U.bossId = boss.id;
+        U.bossHpShown = hpF;
+        U.bossTrail = hpF;
+        U.bossTrailHold = 0;
+        // Build exact boss phase threshold markers on the HP track
+        if (U.bossTicksEl) {
+          const phases = (boss.bossDef && Array.isArray(boss.bossDef.phases)) ? boss.bossDef.phases : [];
+          const marks = [];
+          phases.forEach((ph) => {
+            if (ph && ph.hp > 0.02 && ph.hp < 0.99) marks.push({ hp: ph.hp, enrage: !!ph.enrage });
+          });
+          if (!marks.length) {
+            marks.push({ hp: 0.75, enrage: false }, { hp: 0.50, enrage: false }, { hp: 0.25, enrage: true });
+          }
+          U.bossTicksEl.innerHTML = marks.map((mk) =>
+            `<span class="boss-phase-tick${mk.enrage ? ' enrage-tick' : ''}" data-hp="${mk.hp}" style="left:${(mk.hp * 100).toFixed(1)}%"></span>`
+          ).join('');
+          U.bossTicks = Array.from(U.bossTicksEl.querySelectorAll('.boss-phase-tick'));
+        }
+      }
+      // Smooth delayed white/champagne-gold boss HP damage-drain trail
+      if (hpF < U.bossTrail - 0.001) {
+        if (U.bossTrailHold <= 0 && U.bossHpShown > hpF + 0.001) U.bossTrailHold = 0.38;
+      } else {
+        U.bossTrail = hpF;
+      }
+      U.bossHpShown = hpF;
+      if (U.bossTrailHold > 0) U.bossTrailHold -= dt;
+      else if (U.bossTrail > hpF) U.bossTrail = Math.max(hpF, U.bossTrail - dt * 0.42);
+      if (U.bossTrailEl) U.bossTrailEl.style.transform = `scaleX(${U.bossTrail.toFixed(4)})`;
+
+      if (U.bossTicks && U.bossTicks.length) {
+        for (let i = 0; i < U.bossTicks.length; i++) {
+          const tk = U.bossTicks[i];
+          const thr = parseFloat(tk.dataset.hp || '0');
+          tk.classList.toggle('passed', hpF <= thr + 0.001);
+        }
+      }
+      const enraged = !!boss.enraged;
+      const staggered = (boss.staggerTimer || 0) > 0.1;
+      bh.classList.toggle('enraged', enraged);
+      bh.classList.toggle('staggered', staggered);
+      if (U.bossPhasePill) {
+        const phNum = (boss.bossState && typeof boss.bossState.phase === 'number') ? (boss.bossState.phase + 1) : 1;
+        const pTxt = staggered ? '✦ STAGGERED · RIPOSTE!' : (enraged ? `☠ P${phNum} · ENRAGED` : `PHASE ${phNum}`);
+        if (U.bossPhaseTxt !== pTxt) { U.bossPhaseTxt = pTxt; U.bossPhasePill.textContent = pTxt; }
+      }
+      const hpLbl = document.getElementById('boss-hp-label');
+      if (hpLbl) {
+        const pct = Math.max(0, Math.ceil(hpF * 100));
+        const lblHtml = `${Math.max(0, Math.round(boss.hp)).toLocaleString()} / ${Math.round(boss.maxHp).toLocaleString()} · <b>${pct}%</b>`;
+        if (U.bossHpLblHtml !== lblHtml || !hpLbl.querySelector('b')) { U.bossHpLblHtml = lblHtml; hpLbl.innerHTML = lblHtml; }
+      }
+    },
+
     // =========================================================================
     updateAAAUI(dt) {
       const U = this._aaa, p = this.player;
@@ -542,6 +745,7 @@
       U.t += dt;
       // vitals (every frame: the catch-up trail needs smooth motion)
       const hpF = Math.max(0, Math.min(1, p.hp / Math.max(1, p.maxHp)));
+      if (U.hpShown - hpF >= 0.10 && !p.dead) this.triggerCombatFlash('hurt');
       if (hpF < U.trail - 0.001) { if (U.trailHold <= 0 && U.trail - hpF > 0.002 && U.hpShown > hpF + 0.002) U.trailHold = 0.45; }
       else U.trail = hpF;
       U.hpShown = hpF;
@@ -551,6 +755,8 @@
         U.v.fill.style.transform = `scaleX(${hpF.toFixed(4)})`;
         U.v.trail.style.transform = `scaleX(${U.trail.toFixed(4)})`;
       }
+      if (U.mHpTrail) U.mHpTrail.style.transform = `scaleX(${U.trail.toFixed(4)})`;
+      this.updateBossHudPolish(dt);
       U.slow = (U.slow || 0) + dt;
       if (U.slow < 0.1) return;
       U.slow = 0;
