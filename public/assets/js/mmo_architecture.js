@@ -274,6 +274,25 @@
       });
     }, { aniso, clampS: true, clampT: true });
 
+    // 11) Bioluminescent spotted indigo-violet fairy mushroom cap texture (for South Highway Fairy Ring)
+    const fairyCapTex = mkCanvasTex(sz, (ctx, S) => {
+      const gr = ctx.createLinearGradient(0, 0, 0, S);
+      gr.addColorStop(0.0, '#3034a8');
+      gr.addColorStop(0.55, '#5948db');
+      gr.addColorStop(0.84, '#4e9af5');
+      gr.addColorStop(1.0, '#6cf4ff');
+      ctx.fillStyle = gr; ctx.fillRect(0, 0, S, S);
+      for (let i = 0; i < 18; i++) {
+        const sx = (0.08 + rng() * 0.84) * S, sy = (0.14 + rng() * 0.64) * S;
+        const sr = (0.032 + rng() * 0.042) * S;
+        const sg = ctx.createRadialGradient(sx, sy, 0, sx, sy, sr);
+        sg.addColorStop(0, 'rgba(225,248,255,0.96)');
+        sg.addColorStop(0.55, 'rgba(135,215,255,0.68)');
+        sg.addColorStop(1, 'rgba(85,115,240,0)');
+        ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2); ctx.fill();
+      }
+    }, { aniso });
+
     const mkMat = (opts) => {
       const m = new T.MeshStandardMaterial(Object.assign({ vertexColors: true, roughness: 0.86, metalness: 0.05 }, opts));
       if (game && game.patchOccluderMaterial) game.patchOccluderMaterial(m);
@@ -295,6 +314,8 @@
       windowGlow: mkMat({ map: windowTex, emissive: 0xffa63a, emissiveMap: windowTex, emissiveIntensity: 1.18, roughness: 0.35 }),
       emberGlow: mkMat({ color: 0xff7b1c, emissive: 0xff5a10, emissiveIntensity: 1.55, roughness: 0.45 }),
       crystalGlow: mkMat({ color: 0x52f2de, emissive: 0x20ccb8, emissiveIntensity: 1.32, roughness: 0.22, metalness: 0.15 }),
+      fairyCap: mkMat({ map: fairyCapTex, emissive: 0x90a8ff, emissiveMap: fairyCapTex, emissiveIntensity: 0.82, roughness: 0.32, metalness: 0.06 }),
+      fairyPool: mkMat({ color: 0x165e68, emissive: 0x124a58, emissiveIntensity: 0.44, roughness: 0.16, metalness: 0.12 }),
       banner: mkMat({ map: bannerTex, roughness: 0.85, side: T.DoubleSide }),
       notice: mkMat({ map: noticeTex, roughness: 0.90 }),
       foliage: mkMat({ color: 0x4b8f3e, roughness: 0.88 })
@@ -427,6 +448,14 @@
         eg.dispose();
       }
     }
+    dome(matKey, r, sx, sy, sz, segs, wx, wy, wz, ry = 0, rx = 0, rz = 0, tint = null, groundAO = true) {
+      const hSegs = Math.max(4, Math.floor((segs || 8) * 0.65));
+      const g = new T.SphereGeometry(r, segs || 8, hSegs, 0, Math.PI * 2, 0, Math.PI * 0.56);
+      g.scale(sx || 1, sy || 1, sz || 1);
+      g.computeVertexNormals();
+      this.pushGeo(matKey, g, wx, wy, wz, ry, rx, rz, tint, groundAO);
+      g.dispose();
+    }
     buildGroup(name) {
       const group = new T.Group();
       group.name = name || 'settlement_arch';
@@ -473,16 +502,16 @@
       if (d > 1.0) discard;
       float fall = pow(max(0.0, 1.0 - d), 2.1);
       float core = pow(max(0.0, 1.0 - d * 1.48), 2.5) * 0.42;
-      float flick = 0.91 + 0.09 * sin(uTime * 4.4 + vPhase * 6.283) * sin(uTime * 7.1 + vPhase * 3.141);
-      float boost = mix(0.22, 0.78, uNight) * flick;
-      float a = clamp((fall + core) * boost, 0.0, 0.85);
+      float flick = 0.91 + 0.09 * sin(uTime * 4.4 + abs(vPhase) * 6.283) * sin(uTime * 7.1 + abs(vPhase) * 3.141);
+      float boost = (vPhase < 0.0 ? mix(0.56, 0.94, uNight) : mix(0.22, 0.78, uNight)) * flick;
+      float a = clamp((fall + core) * boost, 0.0, 0.88);
       gl_FragColor = vec4(vCol * (fall * 0.92 + core * 1.15) * boost, a);
     }`;
 
-  // GPU-animated chimney smoke & drifting fireflies (1 draw call, zero per-frame JS loops!)
+  // GPU-animated chimney smoke, dusk fireflies & fairy spores (1 draw call, zero per-frame JS loops!)
   const ATMO_V = `
     uniform float uTime; uniform float uNight; uniform float uPSize;
-    attribute vec4 aData; // x=phase, y=speed, z=radius/spread, w=kind (0=smoke, 1=firefly)
+    attribute vec4 aData; // x=phase, y=speed, z=radius/spread, w=kind (0=smoke, 1=firefly, 2=fairy spore)
     attribute vec3 aColor;
     varying float vAlpha; varying vec3 vCol; varying float vKind;
     void main() {
@@ -498,6 +527,18 @@
         vAlpha = sin(cyc * 3.14159) * (0.20 + 0.12 * uNight);
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_PointSize = clamp((14.0 + cyc * 26.0) * uPSize / max(1.0, -mv.z * 0.055), 3.0, 44.0);
+        gl_Position = projectionMatrix * mv;
+      } else if (aData.w > 1.5) {
+        // Bioluminescent fairy ring spores (visible softly in daylight, vivid at dusk/night)
+        float cyc = fract(uTime * (spd * 0.32) + ph);
+        float ang = uTime * spd + ph * 6.283;
+        p.x += sin(ang) * rad;
+        p.z += cos(ang * 0.85 + ph * 4.0) * rad;
+        p.y += cyc * 2.4 + sin(ang * 1.6) * 0.22;
+        float twinkle = 0.55 + 0.45 * sin(uTime * 4.1 + ph * 23.0);
+        vAlpha = sin(cyc * 3.14159) * (0.48 + 0.44 * uNight) * twinkle;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_PointSize = clamp((10.5 + 5.5 * twinkle) * uPSize / max(1.0, -mv.z * 0.055), 3.0, 20.0);
         gl_Position = projectionMatrix * mv;
       } else {
         // Lazily drifting golden firefly (fades smoothly in at dusk & night)
@@ -571,7 +612,7 @@
     return mesh;
   }
 
-  function buildAtmoPoints(game, ox, oz, chimneys, fireflyZones, low) {
+  function buildAtmoPoints(game, ox, oz, chimneys, fireflyZones, low, fairyZones) {
     const P = [], D = [], COL = [];
     const rng = makeRng(0xF1EEF1);
     const smokePerChimney = low ? 4 : 8;
@@ -590,6 +631,17 @@
         P.push(z[0] + Math.cos(a) * rr - ox, z[1] + rng() * 1.4, z[2] + Math.sin(a) * rr - oz);
         D.push(rng(), 0.55 + rng() * 0.55, 0.9 + rng() * 1.1, 1.0);
         COL.push(1.0, 0.86, 0.42);
+      }
+    }
+    const fairyCount = low ? 12 : 26;
+    if (fairyZones && fairyZones.length) {
+      for (let i = 0; i < fairyCount; i++) {
+        const z = fairyZones[i % fairyZones.length];
+        const a = rng() * Math.PI * 2, rr = 0.6 + rng() * z[3];
+        P.push(z[0] + Math.cos(a) * rr - ox, z[1] + rng() * 0.6, z[2] + Math.sin(a) * rr - oz);
+        D.push(rng(), 0.48 + rng() * 0.42, 0.55 + rng() * 0.75, 2.0);
+        if (i % 3 === 0) COL.push(0.68, 0.52, 1.0);
+        else COL.push(0.32, 0.95, 1.0);
       }
     }
     if (!P.length) return null;
@@ -890,7 +942,7 @@
     B.panel('windowGlow', 0.34, 0.46, 0.34, x + dx * 0.68, 2.98, z + dz * 0.68, armYaw, 0, 0);
     B.cone('iron', 0.32, 0.24, 4, x + dx * 0.68, 3.32, z + dz * 0.68, armYaw + Math.PI * 0.25, 0.5);
     if (game && game.addFlameGlowSprite && glowTex) {
-      game.addFlameGlowSprite(x + dx * 0.68, 2.98, z + dz * 0.68, 1.35, glowTex, phase || 0);
+      game.addFlameGlowSprite(x + dx * 0.68, 2.98, z + dz * 0.68, 1.15, glowTex, phase || 0);
     }
   }
 
@@ -1108,6 +1160,261 @@
   };
 
   // ---------------------------------------------------------------------------
+  // 4B. First-60-Seconds South Highway Dressing & Landmark Helpers (Phase B)
+  // ---------------------------------------------------------------------------
+  function sampleSouthRoad(wg, zTarget) {
+    // Follow the actual curved South Highway segments from Ashenvale South Gate into Meadows
+    if (wg && wg.segments && wg.segments.length) {
+      let best = null, bestScore = 1e9;
+      for (let i = 0; i < wg.segments.length; i++) {
+        const s = wg.segments[i];
+        const minZ = Math.min(s.az, s.bz), maxZ = Math.max(s.az, s.bz);
+        if (zTarget < minZ - 0.5 || zTarget > maxZ + 0.5) continue;
+        const dz = s.bz - s.az;
+        if (Math.abs(dz) < 0.5) continue;
+        const t = Math.max(0, Math.min(1, (zTarget - s.az) / dz));
+        const x = s.ax + (s.bx - s.ax) * t;
+        if (Math.abs(x) > 95) continue;
+        const score = Math.abs(x - 12);
+        if (score < bestScore) {
+          bestScore = score;
+          const vx = s.bx - s.ax, vz = s.bz - s.az;
+          const len = Math.hypot(vx, vz) || 1;
+          const sgn = vz >= 0 ? 1 : -1;
+          const tx = (vx / len) * sgn, tz = (vz / len) * sgn;
+          best = { x, z: zTarget, tx, tz, nx: tz, nz: -tx, ang: Math.atan2(tx, tz) };
+        }
+      }
+      if (best) return best;
+    }
+    return { x: Math.max(0, (zTarget - 42) * 0.17), z: zTarget, tx: 0.16, tz: 0.987, nx: 0.987, nz: -0.16, ang: 0.16 };
+  }
+
+  function addMileMarker(B, obs, x, z, yaw) {
+    const mossy = [0.90, 0.96, 0.86];
+    B.box('stoneDark', 1.02, 0.34, 1.02, x, 0.17, z, yaw, 0, 0, 0.42, mossy);
+    B.box('stone', 0.62, 1.48, 0.54, x, 1.02, z, yaw, 0, 0, 0.38, [0.98, 0.98, 0.92]);
+    B.box('stoneDark', 0.74, 0.24, 0.66, x, 1.84, z, yaw, 0, 0, 0.42, mossy, false);
+    B.dome('foliage', 0.32, 1.1, 0.42, 0.95, 6, x, 1.92, z, yaw + 0.5, 0, 0, [0.78, 0.98, 0.62], false);
+    if (obs) obs.push({ x, z, r: 0.62 });
+  }
+
+  function addCrossroadsSignpost(B, obs, x, z, yaw) {
+    // Weathered mossy stone collar + rustic oak signpost with 3 angled directional arrow boards
+    B.cyl('stoneDark', 0.48, 0.64, 0.36, 7, x, 0.18, z, 0.2, 0, 0, 0.45, [0.88, 0.94, 0.84]);
+    B.box('timber', 0.24, 3.05, 0.24, x, 1.525, z, yaw, 0.03, -0.02, 0.48, [0.94, 0.86, 0.76]);
+    B.cone('timber', 0.20, 0.26, 4, x, 3.16, z, yaw + Math.PI * 0.25, 0.5, [0.86, 0.76, 0.64]);
+    const boards = [
+      { y: 2.58, ang: yaw + 0.42, len: 1.42, side: 1, tint: [1.08, 0.96, 0.80] },  // Meadows / South
+      { y: 2.18, ang: yaw - 0.95, len: 1.32, side: -1, tint: [1.00, 0.88, 0.72] }, // Old Windmill / West
+      { y: 1.82, ang: yaw + 2.65, len: 1.18, side: 1, tint: [0.95, 0.86, 0.74] }   // Ashenvale Bastion / North
+    ];
+    boards.forEach((bd) => {
+      const dx = Math.cos(bd.ang) * (bd.len * 0.42) * bd.side;
+      const dz = -Math.sin(bd.ang) * (bd.len * 0.42) * bd.side;
+      B.box('timber', bd.len, 0.28, 0.08, x + dx, bd.y, z + dz, bd.ang, 0, 0, 0.52, bd.tint, false);
+      const tx = Math.cos(bd.ang) * (bd.len * 0.92) * bd.side;
+      const tz = -Math.sin(bd.ang) * (bd.len * 0.92) * bd.side;
+      B.box('timber', 0.22, 0.22, 0.08, x + tx, bd.y, z + tz, bd.ang, 0, Math.PI * 0.25, 0.52, bd.tint, false);
+      B.box('iron', 0.28, 0.07, 0.28, x, bd.y, z, yaw, 0, 0, 0.5, null, false);
+    });
+    if (obs) obs.push({ x, z, r: 0.55 });
+  }
+
+  function addOldWindmillRuins(B, obs, cx, cz, yaw, game, glowTex, mats, low, addPool) {
+    const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+    const toW = (lx, lz) => [cx + lx * cosY + lz * sinY, cz - lx * sinY + lz * cosY];
+    const towerSegs = low ? 8 : 12;
+    const warmStone = [1.04, 1.00, 0.90];
+    const mossyStone = [0.88, 0.95, 0.82];
+
+    // 1. Stepped octagonal foundation plinth + tapered weathered stone tower
+    B.cyl('stoneDark', 4.05, 4.45, 0.52, towerSegs, cx, 0.26, cz, yaw, 0, 0, 0.36, mossyStone);
+    B.cyl('stone', 3.48, 3.85, 2.35, towerSegs, cx, 1.62, cz, yaw, 0, 0, 0.34, warmStone);
+    B.cyl('stone', 2.48, 3.48, 5.15, towerSegs, cx, 5.20, cz, yaw, 0, 0, 0.34, warmStone, false);
+    // 4 stone base buttresses gripping the tower
+    for (let i = 0; i < 4; i++) {
+      const ba = yaw + (i * Math.PI * 0.5) + Math.PI * 0.25;
+      const bx = cx + Math.sin(ba) * 3.55, bz = cz + Math.cos(ba) * 3.55;
+      B.box('stoneDark', 0.95, 2.45, 1.15, bx, 1.22, bz, ba, 0.14, 0, 0.38, mossyStone);
+    }
+    // Timber gallery rings & horizontal reinforcement collar
+    B.cyl('timber', 3.04, 3.08, 0.26, towerSegs, cx, 4.65, cz, yaw, 0, 0, 0.44, [0.88, 0.78, 0.66], false);
+    B.cyl('timber', 2.74, 2.66, 0.34, towerSegs, cx, 7.62, cz, yaw, 0, 0, 0.44, [0.84, 0.72, 0.60], false);
+
+    // 2. Arched timber doorway facing the footpath (+Z local) + warm hanging lantern
+    const [dx, dz] = toW(0, 3.52);
+    const [stx, stz] = toW(0, 4.18);
+    B.box('stoneDark', 2.15, 0.34, 1.25, stx, 0.17, stz, yaw, 0, 0, 0.42, mossyStone);
+    B.box('stoneDark', 2.05, 2.55, 0.55, dx, 1.38, dz, yaw, 0, 0, 0.42, mossyStone);
+    B.box('timber', 1.42, 2.18, 0.26, dx + sinY * 0.18, 1.22, dz + cosY * 0.18, yaw, 0, 0, 0.46, [0.84, 0.70, 0.54]);
+    B.box('iron', 1.35, 0.11, 0.30, dx + sinY * 0.22, 1.72, dz + cosY * 0.22, yaw, 0, 0, 0.5, null, false);
+    B.box('iron', 1.35, 0.11, 0.30, dx + sinY * 0.22, 0.78, dz + cosY * 0.22, yaw, 0, 0, 0.5, null, false);
+    // Warm doorway lantern & pool
+    const [lx, lz] = toW(1.22, 3.85);
+    B.box('iron', 0.42, 0.10, 0.12, lx, 2.58, lz, yaw, 0, 0, 0.5, null, false);
+    B.panel('windowGlow', 0.28, 0.38, 0.28, lx, 2.34, lz, yaw, 0, 0);
+    if (game && game.addFlameGlowSprite && glowTex) game.addFlameGlowSprite(lx, 2.34, lz, 1.25, glowTex, 0.8);
+    if (addPool) addPool(stx + sinY * 0.6, stz + cosY * 0.6, 5.2, [1.0, 0.62, 0.22], 0.08);
+
+    // 3. Warm glowing mill windows (flanking sides)
+    [[2.75, 4.9, 1.1, yaw + Math.PI * 0.38], [-2.75, 4.9, 1.1, yaw - Math.PI * 0.38], [0, 3.6, -2.95, yaw + Math.PI]].forEach(([wx, wy, wz, wyaw]) => {
+      const [px, pz] = toW(wx, wz);
+      B.panel('windowGlow', 0.72, 1.05, 0.18, px, wy, pz, wyaw, 0, 0);
+      B.box('timber', 0.92, 0.16, 0.24, px, wy - 0.56, pz, wyaw, 0, 0, 0.45, null, false);
+      B.box('timber', 0.92, 0.16, 0.24, px, wy + 0.56, pz, wyaw, 0, 0, 0.45, null, false);
+    });
+
+    // 4. Weathered conical cedar-shingle cap + jagged exposed broken rafters (authentic ruin silhouette)
+    B.cone('shingleWarm', 3.05, 2.75, towerSegs, cx - sinY * 0.12, 9.02, cz - cosY * 0.12, yaw + 0.3, 0.44, [0.92, 0.84, 0.76]);
+    B.cone('iron', 0.22, 0.65, 5, cx - sinY * 0.12, 10.55, cz - cosY * 0.12, 0, 0.5);
+    // Exposed crooked rafters poking out from the windward broken roof eaves
+    for (let r = 0; r < 4; r++) {
+      const ra = yaw - 1.1 + r * 0.42;
+      const rx = cx + Math.sin(ra) * 2.45, rz = cz + Math.cos(ra) * 2.45;
+      B.box('timber', 0.18, 0.18, 2.2 + (r % 2) * 0.55, rx, 7.95 + (r % 2) * 0.22, rz, ra, -0.58, 0.08 * (r - 1.5), 0.46, [0.76, 0.62, 0.48], false);
+    }
+
+    // 5. Grounded storytelling clutter: leaning cracked millstone, grain crates, low mossy stone wall arc, golden hay mound
+    const [msx, msz] = toW(3.35, 2.25);
+    B.cyl('stoneDark', 1.12, 1.12, 0.36, 10, msx, 1.06, msz, yaw + 0.65, Math.PI * 0.44, 0, 0.42, mossyStone);
+    const [cr1x, cr1z] = toW(-2.35, 3.45);
+    B.box('timber', 0.92, 0.82, 0.85, cr1x, 0.41, cr1z, yaw + 0.32, 0, 0, 0.48, [1.05, 0.94, 0.78]);
+    B.box('timber', 0.68, 0.62, 0.68, cr1x + 0.35, 1.08, cr1z - 0.15, yaw - 0.22, 0, 0, 0.48, [0.96, 0.86, 0.72], false);
+    const [hayX, hayZ] = toW(-4.15, 0.85);
+    B.dome('snow', 1.80, 1.28, 0.76, 1.06, 8, hayX, 0.02, hayZ, yaw + 0.4, 0, 0, [0.92, 0.76, 0.28], true);
+    // Low mossy broken garden wall curving behind the west side
+    for (let w = 0; w < 3; w++) {
+      const wa = yaw + 1.85 + w * 0.52;
+      const wx = cx + Math.sin(wa) * 5.65, wz = cz + Math.cos(wa) * 5.65;
+      B.box('stone', 0.68, 0.92 + (w === 1 ? 0.28 : 0), 2.25, wx, 0.48, wz, wa + Math.PI * 0.5, 0, 0, 0.38, mossyStone);
+    }
+    if (obs) obs.push({ x: cx, z: cz, r: 4.15 });
+
+    // 6. Animated Turning 4-Blade Timber & Latticed-Linen Windmill Sails (1 tiny child group!)
+    const hubPos = toW(0, 2.86);
+    const sailMount = new T.Group();
+    sailMount.position.set(hubPos[0] - B.ox, 6.28, hubPos[1] - B.oz);
+    sailMount.rotation.y = yaw;
+    const sailSpin = new T.Group();
+    sailSpin.rotation.z = 0.38;
+    const SB = new GeoBatcher(mats, 0, 0);
+    // Heavy oak axle hub & iron collar
+    SB.cyl('timber', 0.42, 0.48, 1.05, 8, 0, 0, 0.22, 0, Math.PI * 0.5, 0, 0.45, [0.85, 0.72, 0.56], false);
+    SB.cyl('iron', 0.46, 0.46, 0.22, 8, 0, 0, 0.58, 0, Math.PI * 0.5, 0, 0.5, null, false);
+    // 4 weathered sail spars + framed cream-linen lattice sails (1 slightly shorter/tattered for ruin charm!)
+    const sailLens = [4.9, 4.9, 3.85, 4.9];
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI * 0.5;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      const len = sailLens[i];
+      // Main wooden spar arm
+      SB.box('timber', 0.22, len, 0.18, -sa * (len * 0.5), ca * (len * 0.5), 0.56, 0, 0, a, 0.48, [0.86, 0.72, 0.54], false);
+      // Framed linen/lattice sail panel offset to the trailing side of each spar
+      const pLen = len - 1.15;
+      const pMid = 1.05 + pLen * 0.5;
+      const ox = -sa * pMid + ca * 0.62;
+      const oy = ca * pMid + sa * 0.62;
+      SB.box('plaster', 1.12, pLen, 0.06, ox, oy, 0.52, 0, 0, a, 0.34, [1.08, 1.00, 0.84], false);
+      // Cross wooden batten ribs along the sail
+      if (!low) {
+        const ribs = i === 2 ? 2 : 3;
+        for (let rb = 0; rb < ribs; rb++) {
+          const rf = 1.35 + (rb / Math.max(1, ribs - 1)) * (pLen - 0.55);
+          SB.box('timber', 1.24, 0.10, 0.12, -sa * rf + ca * 0.58, ca * rf + sa * 0.58, 0.57, 0, 0, a, 0.5, [0.82, 0.68, 0.52], false);
+        }
+      }
+    }
+    const sailGrp = SB.buildGroup('windmill_sails_mesh');
+    sailSpin.add(sailGrp);
+    sailMount.add(sailSpin);
+    return { sailMount, sailSpin };
+  }
+
+  function addFungalFairyRing(B, obs, cx, cz, low, addPool) {
+    const rng = makeRng(0xFA1279);
+    // 1. Enchanted deep emerald-teal fairy pool rimmed by mossy river stones
+    B.cyl('fairyPool', 2.45, 2.55, 0.05, low ? 10 : 14, cx, 0.03, cz, 0, 0, 0, 0.35, [0.92, 1.0, 1.0], false);
+    const rockN = low ? 7 : 11;
+    for (let i = 0; i < rockN; i++) {
+      const a = (i / rockN) * Math.PI * 2 + (rng() - 0.5) * 0.25;
+      const rr = 2.65 + rng() * 1.45;
+      const rx = cx + Math.cos(a) * rr, rz = cz + Math.sin(a) * rr;
+      const rs = 0.42 + rng() * 0.46;
+      B.dome(i % 2 ? 'stoneDark' : 'stone', rs, 1.25, 0.55 + rng() * 0.25, 0.95, 6, rx, 0.02, rz, a, 0, 0, [0.72, 0.86, 0.74], true);
+      if (rs > 0.72 && obs) obs.push({ x: rx, z: rz, r: rs * 0.8 });
+    }
+    // 2. Sculpted Bioluminescent Spotted Indigo-Violet Fairy Mushrooms in 3 organic clusters around the pool
+    const mushN = low ? 10 : 16;
+    const capTints = [
+      [0.86, 0.90, 1.15], // luminous royal indigo
+      [0.72, 1.08, 1.15], // electric cyan-blue
+      [1.10, 0.80, 1.15]  // mystic lavender-violet
+    ];
+    for (let i = 0; i < mushN; i++) {
+      // Cluster naturally around 3 arcs (leaving a small welcoming entry gap facing the highway!)
+      const cluster = i % 3;
+      const baseA = [0.65, 2.65, 4.65][cluster];
+      const a = baseA + (rng() - 0.5) * 1.25;
+      const rr = 2.65 + rng() * 2.15;
+      const mx = cx + Math.cos(a) * rr, mz = cz + Math.sin(a) * rr;
+      const tall = (i < 5) ? (1.15 + rng() * 0.72) : (0.50 + rng() * 0.55);
+      const capR = tall * (0.48 + rng() * 0.20);
+      const leanX = (rng() - 0.5) * 0.22, leanZ = (rng() - 0.5) * 0.22;
+      // Pale glowing stem
+      B.cyl('stone', capR * 0.22, capR * 0.34, tall, 6, mx, tall * 0.48, mz, a, leanX, leanZ, 0.45, [0.84, 0.92, 1.12], true);
+      // Glowing wide spotted mushroom dome cap
+      const capX = mx + Math.sin(leanZ) * tall * 0.42;
+      const capZ = mz + Math.sin(leanX) * tall * 0.42;
+      B.dome('fairyCap', capR, 1.08, 0.62, 1.08, low ? 6 : 8, capX, tall * 0.90, capZ, a, leanX * 0.7, leanZ * 0.7, capTints[i % capTints.length], false);
+    }
+    // 3. Day+Night Bioluminescent Fairy Light Pools (negative phase = visible by day, vivid at night!)
+    if (addPool) {
+      addPool(cx, cz, 6.2, [0.32, 0.62, 1.0], 0.085, -1.2);
+      addPool(cx - 2.3, cz + 1.6, 4.6, [0.62, 0.42, 1.0], 0.09, -2.4);
+      addPool(cx + 2.4, cz - 1.5, 4.6, [0.28, 0.88, 1.0], 0.09, -3.6);
+    }
+  }
+
+  function addWaysideStoneArch(B, obs, cx, cz, roadAng, game, glowTex, addPool, low) {
+    // Twin weathered ashlar piers spanning the highway between the twin lakes (clear 9.6m passage!)
+    const cosY = Math.cos(roadAng), sinY = Math.sin(roadAng);
+    const toW = (lx, lz) => [cx + lx * cosY + lz * sinY, cz - lx * sinY + lz * cosY];
+    const mossy = [0.88, 0.94, 0.84];
+    const halfSpan = 5.65;
+    [-1, 1].forEach((side) => {
+      const [px, pz] = toW(side * halfSpan, 0);
+      B.box('stoneDark', 2.45, 0.68, 2.45, px, 0.34, pz, roadAng, 0, 0, 0.38, mossy);
+      B.box('stone', 1.92, 5.15, 1.92, px, 2.95, pz, roadAng, 0, 0, 0.34, [0.98, 0.97, 0.90]);
+      B.box('stoneDark', 2.28, 0.36, 2.28, px, 5.62, pz, roadAng, 0, 0, 0.38, mossy, false);
+      B.box('stone', 1.35, 0.85, 1.35, px, 6.18, pz, roadAng, 0, 0, 0.38, mossy, false);
+      if (obs) obs.push({ x: px, z: pz, r: 1.35 });
+      // Warm hanging pier lantern facing the road
+      const [lx, lz] = toW(side * (halfSpan - 1.32), 0);
+      B.box('iron', 0.82, 0.12, 0.14, lx + cosY * side * 0.25, 4.12, lz - sinY * side * 0.25, roadAng, 0, 0, 0.5, null, false);
+      B.panel('windowGlow', 0.36, 0.48, 0.36, lx, 3.76, lz, roadAng, 0, 0);
+      B.cone('iron', 0.34, 0.24, 4, lx, 4.10, lz, roadAng + Math.PI * 0.25, 0.5);
+      if (game && game.addFlameGlowSprite && glowTex) game.addFlameGlowSprite(lx, 3.76, lz, 1.45, glowTex, side > 0 ? 1.1 : 2.9);
+      if (addPool) addPool(lx, lz, 5.6, [1.0, 0.62, 0.22], 0.08);
+    });
+    // Overhead mossy stone arch beam & carved keystone + weathered broken crown stones
+    B.box('stone', halfSpan * 2 + 0.6, 1.18, 1.56, cx, 5.72, cz, roadAng, 0, 0, 0.34, [0.96, 0.96, 0.88], false);
+    B.box('stoneDark', halfSpan * 2 + 1.1, 0.28, 1.82, cx, 6.42, cz, roadAng, 0, 0, 0.38, mossy, false);
+    B.box('stoneDark', 1.15, 1.48, 1.88, cx, 5.82, cz, roadAng, 0, 0, 0.38, mossy, false);
+    // Decorative corbel brackets under the arch ends
+    [-1, 1].forEach((side) => {
+      const [bx, bz] = toW(side * (halfSpan - 1.35), 0);
+      B.box('stoneDark', 1.15, 0.92, 1.24, bx, 4.85, bz, roadAng, 0, side * 0.38, 0.4, mossy, false);
+    });
+    if (!low) {
+      [-3.1, -1.6, 1.9, 3.3].forEach((ox, k) => {
+        const [mx, mz] = toW(ox, 0);
+        B.box('stone', 0.85, 0.55 + (k % 2) * 0.25, 0.92, mx, 6.78, mz, roadAng, 0, 0, 0.38, mossy, false);
+      });
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // 5. Prototype Mixins: Ashenvale Bastion, All 8 Biome Outposts & Lazy Streaming
   // ---------------------------------------------------------------------------
   Object.assign(GP, {
@@ -1244,6 +1551,131 @@
       this.scene.add(grp);
       this.worldProps.push(grp);
       this._bastionGroup = grp;
+      this.buildSouthHighwayLandmarks(glowTex, cyanTex);
+    },
+
+    // Phase B: Crisp South Highway Curbs, Lanterns, Mile-Markers, Old Windmill Ruins, Fungal Fairy Ring & Lakeside Arch
+    buildSouthHighwayLandmarks(glowTex, cyanTex) {
+      if (this._southHwyBuilt || !this.scene) return;
+      this._southHwyBuilt = true;
+      const low = isLowTier(this);
+      const mats = buildSharedMaterials(this);
+      const wg = this.worldGen || (window.ChronoWorld && window.ChronoWorld.sharedWorld());
+      if (!this.worldObstacles) this.worldObstacles = [];
+      if (!this.worldProps) this.worldProps = [];
+      const obs = this.worldObstacles;
+      const WARM_AMBER = [1.0, 0.62, 0.22];
+
+      // Soft circular amber halo for enclosed glass lanterns (avoids tall open-bonfire tongue sticking below glass!)
+      const lanternTex = this._lanternHaloTex || (this._lanternHaloTex = this.createGlowSpriteTex('rgba(255, 224, 138, 0.78)', 'rgba(255, 148, 42, 0.0)'));
+      // ---- Group 1: Near South Highway (z=34..106) + Old Windmill Ruins (-24, 66) + Fungal Fairy Ring (26, 71) ----
+      const B1 = new GeoBatcher(mats, 0, 66);
+      const pools1 = [];
+      const addPool1 = (x, z, r, col, y, phase) => {
+        const hy = wg ? wg.terrainHeight(x, z) : 0;
+        pools1.push({ x, z, r, col, y: hy + (y || 0.08), phase: phase !== undefined ? phase : (pools1.length * 0.41 + 0.2) });
+      };
+
+      // A. Segmented mossy stone road curbs flanking the King's South Highway leaving the South Gate
+      const curbStep = low ? 4.4 : 3.4;
+      const curbLen = low ? 3.0 : 2.5;
+      const curbRng = makeRng(0xC0BB1E);
+      let idx = 0;
+      for (let z = 35.5; z <= 105.0; z += curbStep, idx++) {
+        const r = sampleSouthRoad(wg, z);
+        // Widen slightly around Lyra's Prologue skirmish zone (z=58..78) so combat stays wide open
+        const proWide = (z >= 57 && z <= 79) ? 2.4 : 0.0;
+        const off = 5.35 + proWide;
+        [-1, 1].forEach((side) => {
+          // Leave clean opening on West shoulder where dirt footpath branches to the Old Windmill Ruins
+          if (side < 0 && z >= 47.5 && z <= 57.5) return;
+          // Natural weathered gaps so curbs feel hand-placed and organic
+          if ((idx + (side > 0 ? 2 : 0)) % 5 === 3) return;
+          const cx = r.x + r.nx * side * off;
+          const cz = r.z + r.nz * side * off;
+          const hVar = 0.36 + curbRng() * 0.14;
+          B1.box('stone', 0.62, hVar, curbLen, cx, hVar * 0.5, cz, r.ang + (curbRng() - 0.5) * 0.06, 0, 0, 0.22, [0.92, 0.96, 0.87]);
+          if (!low && curbRng() < 0.35) {
+            const ox = cx + r.nx * side * 0.68, oz = cz + r.nz * side * 0.68;
+            B1.dome('stoneDark', 0.36 + curbRng() * 0.22, 1.2, 0.52, 0.95, 5, ox, 0.02, oz, r.ang, 0, 0, [0.80, 0.90, 0.78], true);
+          }
+        });
+      }
+
+      // B. Gate Approach Mile-Markers + Wooden Crossroads Signpost
+      const r40 = sampleSouthRoad(wg, 40.5);
+      addMileMarker(B1, obs, r40.x - r40.nx * 6.2, r40.z - r40.nz * 6.2, r40.ang + 0.12);
+      addMileMarker(B1, obs, r40.x + r40.nx * 6.2, r40.z + r40.nz * 6.2, r40.ang - 0.14);
+      const r84 = sampleSouthRoad(wg, 84.0);
+      addMileMarker(B1, obs, r84.x - r84.nx * 6.6, r84.z - r84.nz * 6.6, r84.ang + 0.18);
+
+      const rSign = sampleSouthRoad(wg, 49.5);
+      addCrossroadsSignpost(B1, obs, rSign.x - rSign.nx * 5.8, rSign.z - rSign.nz * 5.8, rSign.ang + 0.25);
+
+      // C. Roadside Timber Lantern Posts + Warm Ground Pools (keeping Prologue lane z=56..83 clear!)
+      [[43, 1], [55, -1], [86, 1], [103, -1]].forEach(([lz, side], k) => {
+        const r = sampleSouthRoad(wg, lz);
+        const lx = r.x + r.nx * side * 6.25, lzW = r.z + r.nz * side * 6.25;
+        const armYaw = side < 0 ? r.ang : (r.ang + Math.PI);
+        addStreetLantern(B1, this, lx, lzW, lanternTex, 0.6 + k * 1.4, armYaw);
+        addPool1(lx - r.nx * side * 0.85, lzW - r.nz * side * 0.85, 5.4, WARM_AMBER);
+        obs.push({ x: lx, z: lzW, r: 0.45 });
+      });
+
+      // D. Landmark #1: Old Windmill Ruins (-24, 66) + Slowly Rotating Sails
+      const mill = addOldWindmillRuins(B1, obs, -24.0, 66.0, 0.56, this, lanternTex, mats, low, addPool1);
+
+      // E. Landmark #2: Glowing Fungal Fairy Ring (26, 71)
+      addFungalFairyRing(B1, obs, 26.0, 71.0, low, addPool1);
+
+      const grp1 = B1.buildGroup('south_highway_near');
+      if (mill && mill.sailMount) {
+        grp1.add(mill.sailMount);
+        this._windmillSails = mill.sailSpin;
+      }
+      const poolMesh1 = buildLightPoolMesh(this, 0, 66, pools1);
+      if (poolMesh1) grp1.add(poolMesh1);
+      const atmo1 = buildAtmoPoints(
+        this, 0, 66,
+        null,
+        [[-22.0, 1.3, 68.0, 7.5], [3.0, 1.3, 52.0, 6.5]],
+        low,
+        [[26.0, 0.55, 71.0, 3.6]]
+      );
+      if (atmo1) grp1.add(atmo1);
+      this.scene.add(grp1);
+      this.worldProps.push(grp1);
+
+      // ---- Group 2: Lakeside South Highway (z=108..194) + Mossy Wayside Stone Arch (z=126) ----
+      const B2 = new GeoBatcher(mats, 20, 146);
+      const pools2 = [];
+      const addPool2 = (x, z, r, col, y, phase) => {
+        const hy = wg ? wg.terrainHeight(x, z) : 0;
+        pools2.push({ x, z, r, col, y: hy + (y || 0.08), phase: phase !== undefined ? phase : (pools2.length * 0.53 + 0.4) });
+      };
+      const rArch = sampleSouthRoad(wg, 126.0);
+      addWaysideStoneArch(B2, obs, rArch.x, rArch.z, rArch.ang, this, lanternTex, addPool2, low);
+
+      [[116, 1], [156, -1], [190, 1]].forEach(([mz, side]) => {
+        const r = sampleSouthRoad(wg, mz);
+        addMileMarker(B2, obs, r.x + r.nx * side * 6.4, r.z + r.nz * side * 6.4, r.ang);
+      });
+      [[144, 1], [168, -1], [192, 1]].forEach(([lz, side], k) => {
+        const r = sampleSouthRoad(wg, lz);
+        const lx = r.x + r.nx * side * 6.25, lzW = r.z + r.nz * side * 6.25;
+        addStreetLantern(B2, this, lx, lzW, lanternTex, 1.2 + k * 1.7, side < 0 ? r.ang : (r.ang + Math.PI));
+        addPool2(lx - r.nx * side * 0.85, lzW - r.nz * side * 0.85, 5.4, WARM_AMBER);
+        obs.push({ x: lx, z: lzW, r: 0.45 });
+      });
+
+      const grp2 = B2.buildGroup('south_highway_lake');
+      const poolMesh2 = buildLightPoolMesh(this, 20, 146, pools2);
+      if (poolMesh2) grp2.add(poolMesh2);
+      const px = this.player ? this.player.pos.x : 0;
+      const pz = this.player ? this.player.pos.z : 0;
+      grp2.visible = ((20 - px) * (20 - px) + (146 - pz) * (146 - pz)) <= 12100;
+      this.scene.add(grp2);
+      this.worldProps.push(grp2);
     },
 
     // Lazy outpost registry: zero GPU buffer allocation on boot for far-away outposts!
@@ -1656,10 +2088,15 @@
     },
 
     updateArchAtmosphere(dt) {
+      const step = Math.min(0.1, dt || 0.016);
       const U = this._archAtmoU;
-      if (!U) return;
-      U.uTime.value += Math.min(0.1, dt || 0.016);
-      U.uNight.value = this.nightFactor !== undefined ? this.nightFactor : 0.25;
+      if (U) {
+        U.uTime.value += step;
+        U.uNight.value = this.nightFactor !== undefined ? this.nightFactor : 0.25;
+      }
+      if (this._windmillSails) {
+        this._windmillSails.rotation.z -= step * 0.34;
+      }
     },
 
     // Keep backward-compatible alias

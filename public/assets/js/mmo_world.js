@@ -826,6 +826,25 @@
           if (this.updateTerrainGround) this.updateTerrainGround(true);
         }
       }
+      const qaPosRaw = this._qaPosParam === undefined
+        ? (this._qaPosParam = new URLSearchParams(location.search).get('qaPos') || '')
+        : this._qaPosParam;
+      if (qaPosRaw && !this._qaPosDone && this.isInWorld && this.player && this.player.pos) {
+        this._qaPosDone = true;
+        const parts = qaPosRaw.split(',').map(Number);
+        if (parts.length >= 2 && isFinite(parts[0]) && isFinite(parts[1])) {
+          this.player.pos.set(parts[0], 0, parts[1]);
+          if (this.aiAllies) this.aiAllies.forEach((a, i) => a.pos.set(parts[0] - 1.5 - i * 1.4, 0, parts[1] + 1.5));
+          if (this.player.vel) this.player.vel.set(0, 0, 0);
+          if (isFinite(parts[2])) this.cameraYaw = parts[2];
+          if (isFinite(parts[3])) this.cameraPitch = parts[3];
+          if (isFinite(parts[4])) this.cameraZoom = parts[4];
+          this.frameCount = 14;
+          if (this.ensureNearbyOutposts) this.ensureNearbyOutposts(true);
+          if (this.updatePropStreaming) this.updatePropStreaming(true);
+          if (this.updateTerrainGround) this.updateTerrainGround(true);
+        }
+      }
       if (this.ensureNearbyOutposts) this.ensureNearbyOutposts(false);
       if (this.updateArchAtmosphere) this.updateArchAtmosphere(dt);
       this.updatePropStreaming(false);

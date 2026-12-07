@@ -145,7 +145,9 @@ gl_Position = projectionMatrix * mvPosition;`;
     float terrH = vTerrW.y;
 
     // flat ground per zone (weights from the generated control map)
-    vec3 grassC = mix(vec3(0.16, 0.52, 0.21), vec3(0.34, 0.70, 0.24), clamp(n1 * 0.75 + n2 * 0.35, 0.0, 1.0));
+    float clover = smoothstep(0.28, 0.78, n1 * 0.65 + n2 * 0.35);
+    vec3 grassC = mix(vec3(0.15, 0.49, 0.19), vec3(0.39, 0.73, 0.24), clover);
+    grassC = mix(grassC, vec3(0.48, 0.76, 0.27), smoothstep(0.62, 0.88, n2) * 0.28);
     vec3 stoneC = mix(vec3(0.34, 0.36, 0.36), vec3(0.46, 0.46, 0.43), n2);
     vec3 scifiC = mix(vec3(0.30, 0.36, 0.52), vec3(0.42, 0.50, 0.66), n2);
     vec3 sandC  = mix(vec3(0.86, 0.71, 0.48), vec3(0.95, 0.82, 0.58), n1);
@@ -153,10 +155,32 @@ gl_Position = projectionMatrix * mvPosition;`;
     vec3 flatC = (grassC * cb.r + stoneC * cb.g + scifiC * cb.b + sandC * cb.a) / wsum;
     flatC *= mix(vec3(1.0), zoneTint, 0.85);
 
-    // warm dirt in low areas and along roads
+    // Stylized packed-earth highway + cart-wheel ruts + weathered cobblestones
     vec3 dirtC = mix(vec3(0.46, 0.30, 0.16), vec3(0.58, 0.41, 0.23), n2) * (0.9 + n3 * 0.16);
     float low = smoothstep(-1.2, -4.8, terrH + (n2 - 0.5) * 1.2);
-    float road = smoothstep(0.3, 0.75, ca.a + (n3 - 0.5) * 0.25);
+    float roadMask = ca.a;
+    float roadShoulder = smoothstep(0.22, 0.56, roadMask + (n2 - 0.5) * 0.16);
+    float road = roadShoulder; // preserved for mmo_realism.js ground micro-detail pass
+    float roadCore = smoothstep(0.44, 0.76, roadMask + (n3 - 0.5) * 0.13);
+    vec3 trailC = mix(vec3(0.62, 0.48, 0.29), vec3(0.79, 0.65, 0.42), clamp(n2 * 0.62 + n3 * 0.38, 0.0, 1.0));
+    float wheelRut = exp(-pow((roadMask - 0.72) * 8.0, 2.0)) * roadCore;
+    trailC *= 1.0 - wheelRut * 0.16;
+    float edgeBevel = clamp(roadShoulder - roadCore, 0.0, 1.0);
+    vec3 roadCol = mix(trailC * 0.78, trailC, roadCore);
+    // World-space hand-laid weathered cobblestones strongest near Ashenvale South Highway & scattered down roads
+    vec2 rcUv = gUv * 0.84 + vec2(n2 - 0.5, n3 - 0.5) * 0.18;
+    rcUv.x += mod(floor(rcUv.y), 2.0) * 0.5;
+    vec2 rcid = floor(rcUv), rcf = fract(rcUv);
+    float cobEdge = min(min(rcf.x, 1.0 - rcf.x), min(rcf.y, 1.0 - rcf.y));
+    float cobStone = smoothstep(0.05, 0.14, cobEdge);
+    float cobVar = gHash(rcid);
+    vec3 cobCol = mix(vec3(0.58, 0.54, 0.47), vec3(0.76, 0.71, 0.61), cobVar) * mix(0.68, 1.03, cobStone);
+    float kingHwy = smoothstep(185.0, 52.0, length(gUv)) * smoothstep(26.0, 38.0, gUv.y);
+    float cobPatch = smoothstep(0.40, 0.72, n1 * 0.62 + n2 * 0.38 + kingHwy * 0.26);
+    float cobPresent = cobStone * cobPatch * smoothstep(0.54, 0.84, roadMask) * step(0.18, cobVar);
+    roadCol = mix(roadCol, cobCol, clamp(cobPresent * (0.48 + kingHwy * 0.36), 0.0, 0.82));
+    float pebble = smoothstep(0.84, 0.94, n3) * edgeBevel;
+    roadCol = mix(roadCol, vec3(0.72, 0.67, 0.58), pebble * 0.55);
 
     // faceted grey-brown cliff rock on steep slopes
     float slope = 1.0 - clamp(vTerrN.y, 0.0, 1.0);
@@ -165,7 +189,8 @@ gl_Position = projectionMatrix * mvPosition;`;
     vec3 rockC = mix(vec3(0.27, 0.23, 0.20), vec3(0.40, 0.35, 0.29), n2);
     rockC *= 0.84 + 0.16 * sin(terrH * 1.6 + n1 * 4.0);   // strata bands
 
-    vec3 col = mix(flatC, dirtC, max(low * 0.85, road * 0.95));
+    vec3 col = mix(flatC, dirtC, low * 0.85);
+    col = mix(col, roadCol, roadShoulder * 0.96);
     col = mix(col, rockC, rockW);
     // pale sand beach at the waterline, darker wet sand + lake bed below it
     float wl = ${(W.waterLevel !== undefined ? W.waterLevel : -2.0).toFixed(2)};
@@ -192,6 +217,24 @@ gl_Position = projectionMatrix * mvPosition;`;
     vec3 townFlag = mix(flag, vec3(0.70, 0.66, 0.58), clamp(bastionCurb, 0.0, 0.78));
     float townW = smoothstep(70.0, 48.0, length(gUv));
     col = mix(col, townFlag, smoothstep(0.26, 0.76, townPave) * townW);
+
+    // First-60-seconds South Highway Landmarks ground accents: Old Windmill Ruins (-24, 66) & Fungal Fairy Ring (26, 71)
+    float dMill = length(gUv - vec2(-24.0, 66.0));
+    float millPad = smoothstep(8.4, 4.5, dMill + (n2 - 0.5) * 1.4);
+    col = mix(col, mix(vec3(0.68, 0.56, 0.34), vec3(0.82, 0.69, 0.40), n2), millPad * 0.72);
+    vec2 mpA = vec2(2.0, 52.0), mpB = vec2(-19.5, 65.5);
+    vec2 mpV = mpB - mpA;
+    float mpT = clamp(dot(gUv - mpA, mpV) / dot(mpV, mpV), 0.0, 1.0);
+    float dMillPath = length(gUv - (mpA + mpV * mpT));
+    float millPathM = smoothstep(2.4, 1.05, dMillPath + (n3 - 0.5) * 0.65);
+    col = mix(col, trailC * 0.95, millPathM * 0.84);
+
+    float dFairy = length(gUv - vec2(26.0, 71.0));
+    float fairyMoss = smoothstep(6.6, 3.2, dFairy + (n2 - 0.5) * 1.1);
+    col = mix(col, vec3(0.14, 0.46, 0.30), fairyMoss * 0.62);
+    float fairyPond = smoothstep(2.9, 1.85, dFairy + (n3 - 0.5) * 0.35);
+    vec3 fairyWater = mix(vec3(0.11, 0.38, 0.50), vec3(0.28, 0.70, 0.78), smoothstep(2.5, 0.4, dFairy));
+    col = mix(col, fairyWater, fairyPond * 0.88);
 
     for (int hi = 0; hi < 8; hi++) {
       vec4 hm = uHamlets[hi];
@@ -236,6 +279,9 @@ gl_Position = projectionMatrix * mvPosition;`;
     float dPlr = length(gUv - uPlayerPos.xz);
     float torchGlow = max(0.0, 1.0 - dPlr * 0.075);
     totalEmissiveRadiance += vec3(0.05, 0.034, 0.014) * torchGlow * torchGlow;
+    float dFairyE = length(gUv - vec2(26.0, 71.0));
+    float fairyRingGlow = smoothstep(5.8, 1.2, dFairyE) * (0.34 + 0.14 * sin(uTime * 2.2 + dFairyE * 0.9));
+    totalEmissiveRadiance += vec3(0.18, 0.54, 0.84) * fairyRingGlow * 0.52;
   `;
 
   function makeGradientMap() {

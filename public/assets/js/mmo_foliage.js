@@ -330,9 +330,9 @@
       const ox = Math.cos(a) * r0, oz = Math.sin(a) * r0;
       const lx = Math.cos(a), lz = Math.sin(a);
       const px = Math.cos(a + 1.57 + (rng() - 0.5) * 0.6), pz = Math.sin(a + 1.57 + (rng() - 0.5) * 0.6);
-      const h = b === 0 ? 1.0 : 0.62 + rng() * 0.38;
-      const w = 0.05 + rng() * 0.028;
-      const curve = 0.16 + rng() * 0.22;
+      const h = b === 0 ? 1.04 : 0.64 + rng() * 0.40;
+      const w = 0.068 + rng() * 0.036;
+      const curve = 0.18 + rng() * 0.24;
       const base = pos.length / 3;
       const rows = [[0, 1], [0.34, 0.82], [0.68, 0.52]];
       rows.forEach(([t, ws]) => {
@@ -348,7 +348,7 @@
                base + 4, base + 5, base + 6);
     }
     // wildflower head: two crossed petal quads on the tallest blade's tip
-    const fs = 0.075;
+    const fs = 0.115;
     [[1, 0], [0, 1]].forEach(([ax, az]) => {
       const base = pos.length / 3;
       pos.push(tip0[0] - ax * fs, tip0[1] - fs * 0.4, tip0[2] - az * fs, tip0[0] + ax * fs, tip0[1] - fs * 0.4, tip0[2] + az * fs,
@@ -430,6 +430,13 @@
       float southClear = 1.0 - smoothstep(4.0, 6.2, abs(w.x)) * smoothstep(12.0, 16.0, w.y) * smoothstep(45.0, 34.0, w.y);
       float wingClear = 1.0 - smoothstep(20.5, 24.0, abs(w.x)) * smoothstep(1.5, 5.5, w.y) * smoothstep(32.5, 27.5, w.y);
       mask *= min(min(coreClear, northClear), min(southClear, wingClear));
+      // Clear grass cleanly under Old Windmill Ruins (-24, 66), its footpath, and Fungal Fairy Ring pond (26, 71)
+      mask *= smoothstep(4.8, 6.8, length(w - vec2(-24.0, 66.0)));
+      vec2 mpA = vec2(2.0, 52.0), mpB = vec2(-19.5, 65.5);
+      vec2 mpV = mpB - mpA;
+      float mpT = clamp(dot(w - mpA, mpV) / dot(mpV, mpV), 0.0, 1.0);
+      mask *= smoothstep(1.3, 2.5, length(w - (mpA + mpV * mpT)));
+      mask *= smoothstep(2.4, 3.6, length(w - vec2(26.0, 71.0)));
       for (int hi = 0; hi < 8; hi++) {
         vec4 hm = uHamlets[hi];
         float dH = length(w - hm.xy);
@@ -451,7 +458,8 @@
         #endif
         return;
       }
-      float flowerOn = step(0.955, gh(w * 3.7 + 1.3)) * step(0.35, lush);
+      float flowerClump = gn(w * 0.11 + 3.1);
+      float flowerOn = step(0.84, gh(w * 3.7 + 1.3) + (flowerClump - 0.5) * 0.14) * step(0.28, lush);
       if (aPart > 0.5 && flowerOn < 0.5) {
         collapse();
         #ifdef USE_FOG
@@ -537,8 +545,8 @@
       albedo += vec3(0.05, 0.06, 0.02) * gust * aH;                                        // wind sheen
       if (aPart > 0.5) {
         float fc = gh(w * 9.1);
-        vec3 fcol = fc < 0.3 ? vec3(1.0, 0.55, 0.75) : (fc < 0.55 ? vec3(1.0, 0.85, 0.3) : (fc < 0.8 ? vec3(0.96, 0.96, 1.0) : vec3(0.55, 0.7, 1.0)));
-        albedo = fcol * 0.5;
+        vec3 fcol = fc < 0.46 ? vec3(1.0, 0.84, 0.20) : (fc < 0.74 ? vec3(0.98, 0.98, 0.95) : (fc < 0.89 ? vec3(0.42, 0.72, 1.0) : vec3(1.0, 0.56, 0.78)));
+        albedo = fcol * 0.92;
       }
       // normals bent upward: blends with the terrain lighting, no harsh dark backfaces
       vec3 nrm = normalize(tn + vec3(0.0, 0.7, 0.0));
