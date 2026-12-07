@@ -493,10 +493,8 @@
     },
 
     buildZoneHamlet(z, glowTex, blueTex) {
-      // Phase 1: Use cohesive Timber Palisade Frontier Outposts for Meadows & Whisperwood
-      if ((z.id === 'meadows' || z.id === 'whisperwood') && this.buildFrontierOutpost) {
-        if (this.buildFrontierOutpost(z, glowTex, blueTex)) return;
-      }
+      // Phase 1 + Phase 2: All 8 biome outposts use batched stylized architecture with lazy 180m mobile streaming
+      if (this.registerLazyOutpost && this.registerLazyOutpost(z, glowTex, blueTex)) return;
       const wg = this.worldGen;
       const [cx, cz] = z.center;
       const wpX = cx + 8, wpZ = cz + 6;
@@ -812,17 +810,23 @@
     // =========================================================================
     updateMMOWorld(dt) {
       if (!this.worldGen) return;
-      if (this._qaWp && !this._qaWpDone && this.isInWorld && this.player && this.player.pos) {
-        const z = this.worldGen.zoneById[this._qaWp];
+      const qaZone = this._qaWp || (this._visitOutpostParam === undefined
+        ? (this._visitOutpostParam = new URLSearchParams(location.search).get('visitOutpost') || '')
+        : this._visitOutpostParam);
+      if (qaZone && !this._qaWpDone && this.isInWorld && this.player && this.player.pos) {
+        const z = this.worldGen.zoneById[qaZone];
         this._qaWpDone = true;
         if (z) {
           this.player.pos.set(z.center[0] + 3, 0, z.center[1] + 9);
+          if (this.aiAllies) this.aiAllies.forEach((a) => a.pos.set(z.center[0] + 1, 0, z.center[1] + 10));
           if (this.player.vel) this.player.vel.set(0, 0, 0);
           this.frameCount = 14;
+          if (this.ensureNearbyOutposts) this.ensureNearbyOutposts(true);
           if (this.updatePropStreaming) this.updatePropStreaming(true);
           if (this.updateTerrainGround) this.updateTerrainGround(true);
         }
       }
+      if (this.ensureNearbyOutposts) this.ensureNearbyOutposts(false);
       this.updatePropStreaming(false);
       this.updateZoneTracking(dt);
       const now = performance.now();
@@ -2423,6 +2427,7 @@
       this.aiAllies.forEach((a) => a.pos.copy(this.player.pos).add(a.offset));
       this.audio.playSpell('warp');
       this.spawnVFXFlipbook('vortex', this.player.pos, 4.0, 0.5, 0x38e8ff);
+      if (this.ensureNearbyOutposts) this.ensureNearbyOutposts(true);
       this.updatePropStreaming(true);
       this.broadcastPlayerState(true);
     },
