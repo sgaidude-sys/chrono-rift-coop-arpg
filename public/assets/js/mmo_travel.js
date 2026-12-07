@@ -34,7 +34,9 @@
     land: { id: 'land', key: 'B', name: 'Ashen Steed', model: 'mount/ashen_steed', file: 'models/mounts/ashen_steed' + LITE + '.glb?v=1', clips: { idle: 'Idle_Loop', move: 'Gallop' }, unlock: 5, speed: 1.9, height: 2.2, seat: 0.8, seatZ: -0.08, tint: 0xffffff },
     // ember drake (Tripo, laid flat and animated in Blender): wingspan ~1, belly at y = 0, head toward +z; back at (0, 0.165, 0.05)
     fly: { id: 'fly', key: 'N', name: 'Ember Drake', model: 'mount/drake', file: 'models/mounts/drake' + LITE + '.glb?v=1', clips: { idle: 'Idle_Loop', move: 'Fly' },
-      unlock: 15, speed: 2.7, scale: 8, offset: [0, 0, 0], seat: 8 * 0.165 - 0.9, seatZ: 8 * 0.05, alt: 11, idleRate: 1, tint: 0xffffff }
+      unlock: 15, speed: 2.7, scale: 8, offset: [0, 0, 0], seat: 8 * 0.165 - 0.9, seatZ: 8 * 0.05, alt: 11, idleRate: 1, tint: 0xffffff,
+      // the model is built rolled 6.3 degrees (left wing high, in the rest pose and every clip): level it, pivoting on the saddle
+      roll: 6.34 * Math.PI / 180, rollY: 8 * 0.165 }
   };
   const ICON = {
     land: '<svg viewBox="0 0 24 24"><path d="M4 15c1-4 4-6 8-6h3l3-3 1 4-2 2v3l-2 3M8 15v4M14 17v2M6 9l2-3"/></svg>',
@@ -141,6 +143,7 @@
         const tpl = this.modelCache[d.model];
         const c = (typeof cloneSkinnedModel === 'function') ? cloneSkinnedModel(tpl) : tpl.clone();
         if (d.scale) { c.scale.setScalar(d.scale); c.position.set(d.offset[0], d.offset[1], d.offset[2]); }
+        if (d.roll) { c.rotation.z = d.roll; c.position.x += (d.rollY || 0) * Math.sin(d.roll); c.position.y += (d.rollY || 0) * (1 - Math.cos(d.roll)); }
         else {
           const s = d.height / (tpl.userData.rawHeight || 1);
           c.scale.setScalar(s);
