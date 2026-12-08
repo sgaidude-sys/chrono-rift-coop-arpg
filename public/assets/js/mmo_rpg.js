@@ -21,6 +21,10 @@
   M.EQUIP_SLOTS.forEach(s => { SLOT[s.id] = s; });
   const SLOT_ORDER = {};
   M.EQUIP_SLOTS.forEach((s, i) => { SLOT_ORDER[s.id] = i; });
+  // fair helpers: AI companions hit at ALLY_DMG of the hero's weapon and feel the same level gap as the
+  // hero; an ally revive (AI or co-op) has a cooldown instead of making the hero unkillable. Off: ?allyfair=0
+  const ALLY_FAIR = !/[?&]allyfair=0\b/.test(location.search);
+  const ALLY_DMG = 0.45, REVIVE_CD = 180000, REVIVE_HP = 0.4;
   const ICON_BASE = (typeof ASSET_ROOT !== 'undefined' ? ASSET_ROOT : 'assets/') + 'icons/';
   const BASE_ICON_FILE = {
     sword: 'gear_sword', claymore: 'gear_sword',
@@ -248,6 +252,8 @@
         if (attacker === this.player || !attacker) {
           this._lastCombatTime = performance.now();
           baseDmg = baseDmg * this.levelDiffDamageMult(mob);
+        } else if (ALLY_FAIR && attacker.isAI && attacker.isAlly) {
+          baseDmg = baseDmg * ALLY_DMG * this.levelDiffDamageMult(mob);
         }
       }
       const before = mob ? mob.hp : 0;
@@ -275,12 +281,18 @@
       this.screenShake = Math.max(this.screenShake, d > p.maxHp * 0.2 ? 0.45 : 0.25);
       this.spawnFloatingText(p.pos, `-${d}`, '#ff3b5c', d > p.maxHp * 0.2 ? 22 : 17);
       if (p.hp <= 0) {
-        if (this.aiAllies.length > 0 || this.remotePeers.size > 0) {
-          p.hp = Math.round(p.maxHp * 0.65);
+        const now = performance.now();
+        const ready = !ALLY_FAIR || !this._allyReviveAt || now - this._allyReviveAt >= REVIVE_CD;
+        if ((this.aiAllies.length > 0 || this.remotePeers.size > 0) && ready) {
+          this._allyReviveAt = now;
+          p.hp = Math.round(p.maxHp * (ALLY_FAIR ? REVIVE_HP : 0.65));
+          const who = this.remotePeers.size > 0 ? 'An ally' : String((this.aiAllies[0] && this.aiAllies[0].name) || 'An ally').replace(/\s*\[.*$/, '');
           this.spawnVFXFlipbook('eldenring', p.pos, 4.5, 0.6, 0x2ee68a);
-          this.spawnFloatingText(p.pos, 'CO-OP ALLY REVIVED YOU!', '#2ee68a', 20);
+          this.spawnFloatingText(p.pos, ALLY_FAIR ? `${who.toUpperCase()} REVIVED YOU!` : 'CO-OP ALLY REVIVED YOU!', '#2ee68a', 20);
           this.audio.playVoice(`hero_${p.classId}_revived`, 2);
-          this.addChatMessage('Co-Op Revive', `✨ An ally channeled Soul Revival to bring ${p.name} back into battle!`, 'sys-synergy');
+          this.addChatMessage('Co-Op Revive', ALLY_FAIR
+            ? `✨ ${who} channeled Soul Revival to bring ${p.name} back. It needs ${Math.round(REVIVE_CD / 60000)} minutes to recover.`
+            : `✨ An ally channeled Soul Revival to bring ${p.name} back into battle!`, 'sys-synergy');
         } else {
           this.respawnAtGraveyard(sourceName);
         }

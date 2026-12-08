@@ -1209,7 +1209,7 @@
           }
         }
         // Special Ignaroth World Boss Rematch memory echo (Ep 4)
-        if (mob && mob.bossDef && mob.bossDef.type === 'ember_wyrm' && !mob._opWyrm) {
+        if (mob && mob.bossDef && mob.bossDef.type === 'ember_wyrm' && !mob._opWyrm && !mob.isIncursion) {   // not Nihilwing (an Incursion boss on the same wyrm)
           this.storyCliffhanger('MEMORY ECHO · IGNAROTH', 'In the wyrm\'s fading flame you see Malakor kneeling beside a dying Seraph: "If the sky must burn to keep you alive, let it burn."');
         }
       } catch (e) { console.warn('[storylive]', e); }

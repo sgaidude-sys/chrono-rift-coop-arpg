@@ -251,7 +251,9 @@
       const r = orig.applyDamageToMonster.apply(this, args);
       const dealt = Math.max(0, hp0 - mob.hp);
       if (!dealt || mob.dead) return r;
-      const src = (attacker && attacker.pos) || this.player.pos;
+      // a teammate's hit arrives with no attacker: find them by id, so the part on THEIR side takes it (not the host's)
+      const net = arguments[5], peer = !attacker && net && net.attackerId && this.remotePeers ? this.remotePeers.get(net.attackerId) : null;
+      const src = (attacker && attacker.pos) || (peer && peer.pos) || this.player.pos;
       const side = sideOf(mob, src.x, src.z);
       const part = S.parts.find((p) => !p.broken && p.side === side);
       if (part) {
