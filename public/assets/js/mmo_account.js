@@ -232,7 +232,14 @@
       // a brand-new hero waits for the loading-screen pick (index.html #cr-pick, mmo_prologue.js)
       if (c.fresh && window.CR_PICKED) {
         document.body.classList.add('cr-pick-ready');
-        if (msg) msg.textContent = window.CR_PICK_CLS ? 'Entering Ashenvale…' : 'Ready! Tap a hero to start';
+        const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+        if (msg) msg.textContent = window.CR_PICK_CLS ? 'Entering Ashenvale…' : (coarse ? 'Ready! Tap a hero to start' : 'Ready! Click a hero to start (or press 1–4)');
+        // nobody has picked after a few seconds (desktop players often sat here and left): make the cards call for a click
+        setTimeout(() => {
+          if (window.CR_PICK_CLS) return;
+          const pk = document.getElementById('cr-pick'); if (pk) pk.classList.add('nudge');
+          if (msg) msg.classList.add('nudge');
+        }, 5000);
         window.CR_PICKED.then((cls) => {
           if (this.applyHeroPick) this.applyHeroPick(cls);
           this._lockedClass = c.cls;
@@ -521,7 +528,17 @@
     async acctCreateFromHeroScreen() {
       const A = this._acct;
       const ni = document.getElementById('hero-name-input');
-      const name = ((ni && ni.value) || '').trim().replace(/\s+/g, ' ');
+      let name = ((ni && ni.value) || '').trim().replace(/\s+/g, ' ');
+      // no name typed: pick one instead of blocking (on a phone the warning showed under the header and players
+      // tapped 'Begin' again and again, or left); they can rename later on the hero screen
+      if (!name) {
+        const P = ['Ash', 'Bran', 'Cael', 'Dawn', 'Eld', 'Fen', 'Gale', 'Hale', 'Iris', 'Kael', 'Lio', 'Mira', 'Nyx', 'Orin', 'Rook', 'Sera', 'Tarn', 'Vale', 'Wren', 'Zephyr'];
+        const S = ['brand', 'fall', 'shade', 'thorn', 'ward', 'wind', 'crest', 'light', 'helm', 'vale'];
+        for (let i = 0; i < 12 && (!name || A.chars.some(c => c.name.toLowerCase() === name.toLowerCase())); i++) {
+          name = P[Math.floor(Math.random() * P.length)] + S[Math.floor(Math.random() * S.length)] + (i > 5 ? ' ' + (10 + Math.floor(Math.random() * 90)) : '');
+        }
+        if (ni) ni.value = name;
+      }
       const cls = this.player.classId || 'vanguard';
       const fail = (t) => { if (this.spawnFloatingText && this.player) this.spawnFloatingText(this.player.pos.clone().setY(2.6), t, '#ff8f9c', 16); if (ni) { ni.focus(); ni.style.borderBottomColor = '#ff8f9c'; setTimeout(() => { ni.style.borderBottomColor = ''; }, 1500); } this.acctToast(t); };
       if (name.length < 2 || name.length > 22) return fail('Names need 2–22 characters');
@@ -579,7 +596,7 @@
       let t = document.getElementById('cr-acct-toast');
       if (!t) {
         t = document.createElement('div'); t.id = 'cr-acct-toast';
-        t.style.cssText = 'position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:90;padding:10px 16px;border-radius:8px;background:rgba(14,17,23,.92);border:1px solid rgba(255,143,156,.5);color:#ffd4d9;font:600 13px "Plus Jakarta Sans",sans-serif;transition:opacity .3s;pointer-events:none';
+        t.style.cssText = 'position:fixed;left:50%;' + (window.innerWidth < 720 ? 'bottom:calc(84px + env(safe-area-inset-bottom));max-width:88vw;text-align:center;' : 'top:18px;') + 'transform:translateX(-50%);z-index:100000;padding:10px 16px;border-radius:8px;background:rgba(14,17,23,.92);border:1px solid rgba(255,143,156,.5);color:#ffd4d9;font:600 13px "Plus Jakarta Sans",sans-serif;transition:opacity .3s;pointer-events:none';
         document.body.appendChild(t);
       }
       t.textContent = text; t.style.opacity = '1';

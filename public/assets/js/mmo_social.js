@@ -46,6 +46,7 @@
   @keyframes lfIn { from { opacity: 0; transform: translateX(26px); } to { opacity: 1; transform: none; } }
   @keyframes lfOut { to { opacity: 0; transform: translateX(16px); } }
   body.touch-ui #loot-feed { top: 200px; right: 62px; width: min(62vw, 300px); }
+  body.touch-ui.cr-boss-hud-on #loot-feed { top: calc(330px + env(safe-area-inset-top)); }   /* below the boss bar, part chips and prompt */
   body.touch-ui #loot-feed .lf { font-size: 11px; }
   #loot-toast-container { display: none !important; }
 
@@ -610,6 +611,21 @@
       if (!S || S._chestsInit || !this.scene) return;
       S._chestsInit = true;
       if (!this.interactables) this.interactables = [];
+      // phones: the interact prompt is a real button (it was plain text with an 'F' key cap, sitting under the
+      // equip card), so a shiny chest always shows something to tap. Applies to every prompt (NPCs, chests, portals).
+      if (!document.getElementById('cr-chest-css')) {
+        const st = document.createElement('style'); st.id = 'cr-chest-css';
+        st.textContent = `
+  body.touch-ui #interact-prompt { bottom: calc(272px + env(safe-area-inset-bottom)) !important; z-index: 47 !important; min-height: 44px; box-sizing: border-box;
+    align-items: center; gap: 8px; padding: 10px 18px !important; border-radius: 22px !important; max-width: 86vw; cursor: pointer; pointer-events: auto !important;
+    background: linear-gradient(180deg, rgba(44,34,15,.95), rgba(18,14,7,.97)) !important; border: 1px solid rgba(212,175,55,.85) !important;
+    box-shadow: 0 4px 16px rgba(0,0,0,.6), 0 0 18px rgba(255,213,107,.35) !important; color: #f5e2ae !important; font-size: 13.5px !important; }
+  body.touch-ui #interact-prompt .key-cap { display: none !important; }
+  body.touch-ui #interact-prompt::before { content: '\\1F446'; font-size: 15px; }
+  body.touch-ui #interact-prompt::after { display: none !important; }
+  @media (max-height: 500px) { body.touch-ui #interact-prompt { bottom: calc(104px + env(safe-area-inset-bottom)) !important; } }`;
+        document.head.appendChild(st);
+      }
       // Exact verified ground & raised-dais coordinates (synced with mmo_architecture.js shrines!)
       const CHEST_SITES = [
         { id: 'chest_meadows_mill',  zone: 'meadows',     x: -19.00,  z: 69.18,    yaw: 0.56,  baseY: 0.00, lv: 3,  minRar: 'rare',      label: 'Ancient Windmill Chest' },
@@ -739,15 +755,44 @@
       rec.interactObj = inter;
       this.interactables.push(inter);
       S.chests.push(rec);
+      if (this.chestLootedToday(def.id)) {                                // looted earlier today on this hero: shown open
+        rec.opened = true; rec.openAnim = 1; lidPivot.rotation.x = -1.88; rec.respawnAt = S.t + 20;
+        inter.label = '\u{1F5DD}\uFE0F Looted today \u00B7 refills tomorrow';
+      }
       return rec;
     },
 
+    // each landmark chest gives loot once per hero per day (it used to refill every 5 minutes: farmable)
+    chestStore() {
+      let tok = 'anon'; try { tok = localStorage.getItem('arpg_player_token') || 'anon'; } catch (e) { /* blocked */ }
+      const k = 'cr_chests_' + tok; let o = {};
+      try { o = JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch (e) { o = {}; }
+      return { k, o };
+    },
+    chestToday() { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); },
+    chestLootedToday(id) { if (/^qa_/.test(id)) return false; return this.chestStore().o[id] === this.chestToday(); },
+    chestMarkLooted(id) {
+      if (/^qa_/.test(id)) return;
+      const { k, o } = this.chestStore(), t = this.chestToday();
+      Object.keys(o).forEach((x) => { if (o[x] !== t) delete o[x]; });
+      o[id] = t;
+      try { localStorage.setItem(k, JSON.stringify(o)); } catch (e) { /* blocked */ }
+    },
+
     openLandmarkChest(rec) {
-      if (!rec || rec.opened) return;
+      if (!rec) return;
+      if (rec.opened) {
+        if (this.spawnFloatingText && this.player) this.spawnFloatingText(this.player.pos.clone().setY(2.6), 'Already looted today \u00B7 it refills tomorrow', '#e6d3a3', 15);
+        return;
+      }
+      this.chestMarkLooted(rec.def.id);
       rec.opened = true;
       rec.openAnim = 0.001;
-      rec.respawnAt = (this._soc ? this._soc.t : 0) + 300;
-      if (rec.interactObj) rec.interactObj.radius = 0.01;
+      rec.respawnAt = (this._soc ? this._soc.t : 0) + 20;
+      if (rec.interactObj) {
+        rec.interactObj.label = '\u{1F5DD}\uFE0F Looted today \u00B7 refills tomorrow';
+        if (this.activeInteractable === rec.interactObj && this.ui && this.ui.interactText) this.ui.interactText.textContent = rec.interactObj.label;
+      }
       const d = rec.def;
       const by = d.baseY || 0;
       const origin = new THREE.Vector3(d.x, by + 0.9, d.z);
@@ -772,11 +817,16 @@
         }, i * 55);
       }
       if (this.generateItem) {
-        const gearRars = d.minRar === 'legendary'
-          ? ['legendary', Math.random() < 0.25 ? 'mythic' : 'epic', 'rare']
-          : (d.minRar === 'epic'
-            ? [Math.random() < 0.32 ? 'legendary' : 'epic', 'rare']
-            : [Math.random() < 0.18 ? 'legendary' : (Math.random() < 0.55 ? 'epic' : 'rare'), 'rare']);
+        // random loot: how many pieces and how rare is rolled each time; the chest's tier sets the odds
+        const roll = (tier) => {
+          const r = Math.random();
+          if (tier === 'legendary') return r < 0.2 ? 'mythic' : (r < 0.75 ? 'legendary' : 'epic');
+          if (tier === 'epic') return r < 0.25 ? 'legendary' : (r < 0.8 ? 'epic' : 'rare');
+          return r < 0.1 ? 'legendary' : (r < 0.42 ? 'epic' : 'rare');
+        };
+        const nGear = d.minRar === 'legendary' ? 2 + (Math.random() < 0.5 ? 1 : 0) : 1 + Math.floor(Math.random() * (d.minRar === 'epic' ? 3 : 2));
+        const gearRars = [];
+        for (let k = 0; k < nGear; k++) gearRars.push(roll(k === 0 ? d.minRar : (d.minRar === 'legendary' ? 'epic' : 'rare')));
         gearRars.forEach((rar, k) => {
           const it = this.generateItem({ ilvl: L + 1, cls: k === 0 ? cls : null, rarity: rar });
           const ang = fwdAng + (k - (gearRars.length - 1) * 0.5) * 0.72;
@@ -784,6 +834,14 @@
             if (this._soc && it) this.spawnItemDrop(origin, it, 0, null, { angle: ang, out: (by > 0 ? 4.1 : 3.4) + k * 0.65, up: 9.8 + k * 1.1 });
           }, 90 + k * 140);
         });
+      }
+      // sometimes a little extra: a potion, a few Rift Shards
+      const pl = this.player;
+      if (pl) {
+        const extra = [];
+        if (Math.random() < 0.4) { pl.potions = (pl.potions || 0) + 1; extra.push('+1 potion'); }
+        if (Math.random() < 0.25) { const n2 = 2 + Math.floor(Math.random() * 4); pl.shards = (pl.shards || 0) + n2; extra.push(`+${n2} Rift Shards`); }
+        if (extra.length && this.showLootToast) setTimeout(() => this.showLootToast('\u{1F381} Also in the chest: ' + extra.join(' \u00B7 ')), 900);
       }
     },
 
@@ -808,8 +866,11 @@
           const ease = 1 - Math.pow(1 - c.openAnim, 3);
           c.lidPivot.rotation.x = -ease * 1.88; // swings lid cleanly open ~108°!
         } else if (c.opened && S.t > c.respawnAt) {
-          c.opened = false; c.openAnim = 0; c.lidPivot.rotation.x = 0;
-          if (c.interactObj) c.interactObj.radius = 4.5;
+          c.respawnAt = S.t + 20;                                         // a looted chest refills the next day
+          if (!/^qa_/.test(c.def.id) && !this.chestLootedToday(c.def.id)) {
+            c.opened = false; c.openAnim = 0; c.lidPivot.rotation.x = 0;
+            if (c.interactObj) { c.interactObj.radius = 4.5; c.interactObj.label = '\u2728 Open ' + (c.def.label || 'Ancient Chest'); }
+          }
         }
       }
       // QA showcase trigger (?qaLoot=1): spawns an ornate open chest + full Rare..Chrono Diablo loot fountain cleanly ahead!

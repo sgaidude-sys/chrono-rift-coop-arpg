@@ -187,7 +187,8 @@
       el.querySelector('.sm').textContent = ready ? 'Claim Cache' : NEXT[s.got];
       el.classList.toggle('epic', s.got === 2);
       // the first time the chest shows today: say what the whole track holds
-      if (!s.told) {
+      const opBusy = () => { const op = this.openingState && this.openingState(); return document.body.classList.contains('touch-ui') && op && op.v2 && (op.stage || 0) < 4; };
+      if (!s.told && !opBusy()) {                                   // phones: not during the first hunt (it covered the hunt banner)
         s.told = 1; saveChest(s);
         const msg = `🎁 Rewards for playing today: ${TIERS.slice(s.got, 3).map((t, i) => `${fmt(t)} ${['potions', 'rare gear', 'EPIC chest'][s.got + i]}`).join(' · ')}`;
         if (s.got < 3) { if (this.hudToast) this.hudToast(msg, 5500); else if (this.showLootToast) this.showLootToast(msg); }

@@ -223,7 +223,8 @@
         if (on && !document.getElementById('cr-opfight-css')) {
           const st = document.createElement('style'); st.id = 'cr-opfight-css';
           st.textContent = 'body.cr-opfight.cr-boss-hud-on #cr-op-banner { opacity: 1 !important; transform: translateX(-50%) !important; top: calc(282px + env(safe-area-inset-top)) !important; }'
-            + ' body.touch-ui.cr-opfight.cr-boss-hud-on #cr-op-banner { top: calc(268px + env(safe-area-inset-top)) !important; }';
+            + ' body.touch-ui.cr-opfight.cr-boss-hud-on #cr-op-banner { top: calc(268px + env(safe-area-inset-top)) !important; }'
+            + ' body.touch-ui.cr-op-clean.cr-opfight.cr-boss-hud-on #cr-op-banner { top: calc(102px + env(safe-area-inset-top)) !important; }';   // boss bar hidden: sit high
           document.head.appendChild(st);
         }
       }

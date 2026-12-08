@@ -348,6 +348,13 @@
     // first time the frame appears after the prologue: say plainly what the fragments are
     lyraFragIntro() {
       const st = this.mmoState; if (!st || st.lyraFragIntro || st.lyraRevived) return;
+      // phones: wait until the first hunt is done; right after the opening fight the hunt banner, Lyra's line and this
+      // card all landed on top of each other on a narrow screen
+      const ready = () => { const op = this.openingState && this.openingState(); return !document.body.classList.contains('touch-ui') || !op || !op.v2 || (op.stage || 0) >= 4; };
+      if (!ready()) {
+        if (!this._fragWait) this._fragWait = setInterval(() => { if (ready()) { clearInterval(this._fragWait); this._fragWait = null; this.lyraFragIntro(); } }, 2000);
+        return;
+      }
       st.lyraFragIntro = 1;
       if (this.saveMMOState) this.saveMMOState();
       setTimeout(() => {

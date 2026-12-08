@@ -723,7 +723,11 @@
         return;
       }
       const w = window.innerWidth, h = window.innerHeight;
-      const sx = Math.max(w * 0.22, Math.min(w * 0.78, (v.x * 0.5 + 0.5) * w));
+      // keep the whole line on screen and clear of the right-hand button column (on a phone a bubble anchored near the
+      // edge shrank to one word per line over the menu buttons)
+      const half = Math.min(ui.talk.offsetWidth || 0, w - 16) / 2;
+      const lo = Math.max(w * 0.22, half + 8), hi = Math.min(w * 0.78, w - half - (w < 720 ? 52 : 8));
+      const sx = lo > hi ? w / 2 : Math.max(lo, Math.min(hi, (v.x * 0.5 + 0.5) * w));
       const sy = Math.max(h * 0.14, Math.min(h * 0.68, (-v.y * 0.5 + 0.5) * h));
       ui.talk.style.left = Math.round(sx) + 'px';
       ui.talk.style.top = Math.round(sy) + 'px';

@@ -1255,6 +1255,13 @@
     #cr-pick .k { display: inline-block; margin-top: 8px; font: 700 10px 'JetBrains Mono', monospace; color: rgba(245,242,235,.55); border: 1px solid rgba(245,242,235,.22); border-radius: 3px; padding: 0 6px; background: rgba(0,0,0,.35); }
     body.touch-ui #cr-pick .k, #cr-pick.coarse .k { display: none; }
     #cr-pick.done button { pointer-events: none; opacity: .35; }
+    /* no pick after a few seconds: the cards breathe one after another, the hint turns gold (mmo_account.js) */
+    #cr-pick.nudge:not(.done) button { animation: crPickNudge 2.4s ease-in-out infinite; }
+    #cr-pick.nudge:not(.done) button:nth-child(2) { animation-delay: .3s; } #cr-pick.nudge:not(.done) button:nth-child(3) { animation-delay: .6s; } #cr-pick.nudge:not(.done) button:nth-child(4) { animation-delay: .9s; }
+    #cr-pick.nudge:not(.done) button:hover { animation: none; }
+    @keyframes crPickNudge { 0%, 70%, 100% { transform: none; border-color: rgba(154,164,184,.24); } 35% { transform: translateY(-4px); border-color: var(--c); box-shadow: 0 10px 26px rgba(0,0,0,.6), 0 0 16px color-mix(in srgb, var(--c) 30%, transparent); } }
+    #cr-boot-msg.nudge { color: #ffd56b; font-weight: 700; }
+    @media (prefers-reduced-motion: reduce) { #cr-pick.nudge:not(.done) button { animation: none; border-color: var(--c); } }
     #cr-pick.done button.on { opacity: 1; border-color: var(--c); background: rgba(255,255,255,.1); transform: scale(1.04); }
     body.cr-picking #cr-boot .bar { margin-top: 18px; }
     @media (max-width: 640px) and (orientation: portrait) { #cr-pick .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } }
@@ -11181,7 +11188,7 @@
   <script src="assets/js/mmo_talents.js?v=7"></script>
   <script src="assets/js/mmo_ui.js?v=16"></script>
   <script src="assets/js/mmo_tutorial.js?v=9"></script>
-  <script src="assets/js/mmo_social.js?v=11"></script>
+  <script src="assets/js/mmo_social.js?v=14"></script>
   <script src="assets/js/mmo_epic.js?v=4"></script>
   <script src="assets/js/mmo_travel.js?v=11"></script>
   <script src="assets/js/mmo_party.js?v=5"></script>
@@ -11210,14 +11217,14 @@
   <script src="assets/js/mmo_flair.js?v=18"></script>
   <script src="assets/js/mmo_gacha.js?v=13"></script>
   <script src="assets/js/mmo_inkcine.js?v=10"></script>
-  <script src="assets/js/mmo_account.js?v=16"></script>
+  <script src="assets/js/mmo_account.js?v=18"></script>
   <script src="assets/js/mmo_heroselect.js?v=15"></script>
   <script src="assets/js/mmo_frontend.js?v=8"></script>
   <script src="assets/js/mmo_offline.js?v=2"></script>
   <script src="assets/js/mmo_daily.js?v=5"></script>
   <script src="assets/js/mmo_prologue.js?v=37"></script>
   <script src="assets/js/mmo_friends.js?v=14"></script>
-  <script src="assets/js/mmo_engage.js?v=11"></script>
+  <script src="assets/js/mmo_engage.js?v=12"></script>
   <script src="assets/js/mmo_sets.js?v=14"></script>
   <script src="assets/js/mmo_paragon.js?v=5"></script>
   <script src="assets/js/mmo_wander.js?v=2"></script>
@@ -11226,12 +11233,12 @@
   <script src="assets/js/mmo_bossfx.js?v=15"></script>
   <script src="assets/js/mmo_giants.js?v=20"></script>
   <script src="assets/js/mmo_mobfx.js?v=4"></script>
-  <script src="assets/js/mmo_bossopen.js?v=20"></script>
-  <script src="assets/js/mmo_storylive.js?v=12"></script>
-  <script src="assets/js/mmo_lyrasig.js?v=8"></script>
+  <script src="assets/js/mmo_bossopen.js?v=21"></script>
+  <script src="assets/js/mmo_storylive.js?v=13"></script>
+  <script src="assets/js/mmo_lyrasig.js?v=9"></script>
   <script src="assets/js/mmo_perf.js?v=6"></script>
   <script src="assets/js/mmo_perfcull.js?v=1"></script>
-  <script src="assets/js/mmo_phoneui.js?v=1"></script>
+  <script src="assets/js/mmo_phoneui.js?v=2"></script>
   <script src="assets/js/mmo_resume.js?v=1"></script>
   <script src="assets/js/mmo_autopath.js?v=1"></script>
   <script src="assets/js/mmo_weekly.js?v=1"></script>

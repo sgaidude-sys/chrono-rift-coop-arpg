@@ -39,7 +39,7 @@
   body.cr-pui #travel-bar button.locked,
   body.cr-pui #mmo-quick button[data-a="quests"], body.cr-pui #mmo-quick button[data-a="fame"], body.cr-pui #mmo-quick button[data-a="emote"],
   body.cr-pui.cr-opb-on #cr-story-obj { display: none !important; }
-  body.cr-pui #cr-story-talk { font-size: 13px !important; line-height: 1.35 !important; max-width: min(72vw, 270px) !important; top: 31% !important; }
+  body.cr-pui #cr-story-talk { font-size: 13px !important; line-height: 1.35 !important; max-width: min(72vw, 270px) !important; width: max-content !important; top: 31% !important; }
   body.cr-pui #mmo-quick { flex-direction: column !important; gap: 6px !important; right: 6px !important; bottom: auto !important; }
   body.cr-pui #mmo-quick button { width: 34px !important; height: 34px !important; }
   body.cr-pui #mmo-quick button[data-a="menu"] { border-color: rgba(243,200,107,.85) !important; box-shadow: 0 0 0 1px rgba(0,0,0,.6), 0 0 10px rgba(243,200,107,.35) !important; }
