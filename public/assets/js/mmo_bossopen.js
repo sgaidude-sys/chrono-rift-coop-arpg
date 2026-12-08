@@ -15,6 +15,8 @@
  *   6. WING BREAK the wing cracks; it staggers. Lyra uses the moment to seal the rift.
  *   7. RETREAT   Ignaroth flees through the closing tear. The sky clears. Hook: it will return, hunt it
  *                at Level 28 in the Scorched Badlands. The opening carries on as before.
+ *  Kept short (play data: new players quit at ~80 s): Lyra steps in at 50 s; while a wing is exposed every hit
+ *  goes into it; it gives way easily from the second landing.
  *  Phones: the model starts loading with the fight; light effects; under ~15 fps for a while the
  *  stand is cut short (Lyra seals the rift early). mmo_track.js reports this opening as op 3.
  * ============================================================================= */
@@ -178,7 +180,7 @@
       m.dmg = Math.max(1, Math.round(M.mobDmg(Math.max(1, L)) * 0.9));
       m.hover = 30;
       const S = this.giantOf && this.giantOf(m);
-      if (S) { S.told = true; S.parts.forEach((q) => { q.max = q.hp = Math.round(m.maxHp * (q.effect === 'wing' ? 0.06 : 0.08)); }); }
+      if (S) { S.told = true; S.parts.forEach((q) => { q.max = q.hp = Math.round(m.maxHp * (q.effect === 'wing' ? 0.03 : 0.08)); }); }
       m.bossState = { phase: 0, rot: 0, cd: 99, cast: 0, engaged: false, resetT: 0, swing: 99 };
       return m;
     },
@@ -213,6 +215,18 @@
         if (this._boErrT > 2.5) { this._boErrT = 0; this.opForceFinish('error'); }
       }
       try { this.opWatchdog(); } catch (e) { /* never block the frame */ }
+      // the stand's 'strike the exposed wing' banner must show over the boss HUD (mmo_ui hides #cr-op-banner while a
+      // boss bar is up, except in the Lyra prologue; in the v2 opening no player ever saw it)
+      const fb = this._op && this._op.boss, on = !!(fb && fb.state === 'stand');
+      if (on !== !!this._opFightCls) {
+        this._opFightCls = on; document.body.classList.toggle('cr-opfight', on);
+        if (on && !document.getElementById('cr-opfight-css')) {
+          const st = document.createElement('style'); st.id = 'cr-opfight-css';
+          st.textContent = 'body.cr-opfight.cr-boss-hud-on #cr-op-banner { opacity: 1 !important; transform: translateX(-50%) !important; top: calc(282px + env(safe-area-inset-top)) !important; }'
+            + ' body.touch-ui.cr-opfight.cr-boss-hud-on #cr-op-banner { top: calc(268px + env(safe-area-inset-top)) !important; }';
+          document.head.appendChild(st);
+        }
+      }
     },
 
     // nothing in the dragon scene may hang: each beat has a time limit, then the story moves on
@@ -220,7 +234,7 @@
       const O = this._op, B = O && O.boss; if (!B || B.state === 'done') return;
       const LIMIT = { omen: 12, tear: 12, arrive: 10, broken: 5, climax: 12, seal: 5, retreat: 7 };
       const lim = LIMIT[B.state];
-      if (B.state === 'stand' && B.t > 110) { this.opForceFinish('stand'); return; }
+      if (B.state === 'stand' && B.t > 65) { this.opForceFinish('stand'); return; }
       if (lim && B.st > lim) {
         if (B.state === 'climax' || B.state === 'broken') {
           try { if (this.storyStopWyrmBreath) this.storyStopWyrmBreath(); if (this.storyHideSuperPrompt) this.storyHideSuperPrompt(); } catch (e) { /* move on */ }
@@ -436,7 +450,7 @@
       const S = m.giant;
       if (S && S.parts.some((q) => q.effect === 'wing' && q.broken)) { this.opSetState('broken'); return; }
       const slow = window.CR_FPS && CR_FPS.now && CR_FPS.now < 15 && B.t > 30;
-      if (B.t > 95 || slow) { lyra("I can't hold it any longer. Take my light!", 3.5); this.opSetState('climax'); return; }
+      if (B.t > 50 || slow) { lyra("I can't hold it any longer. Take my light!", 3.5); this.opSetState('climax'); return; }
       if (!B.step) { B.step = 'roar'; B.st = 0; }
       const step = B.step, go = (s) => { B.step = s; B.st = 0; B.once = false; };
       const first = !B.once; B.once = true;
@@ -445,6 +459,9 @@
         this.opFace(m, p.pos.x, p.pos.z, dt, 3);
         if (B.st > 0.85 && !B.roared) { B.roared = true; this.screenShake = Math.max(this.screenShake || 0, 0.7); if (this.spawnShockwaveRing) this.spawnShockwaveRing(V(m.pos.x, 0, m.pos.z), 14, 0xff9a4a, 0.6); }
         if (B.st > 1.9) { B.roared = false; go('watch'); }
+      } else if (step === 'reroar') {                                    // later cycles: a short glare, no full roar
+        this.opFace(m, p.pos.x, p.pos.z, dt, 4);
+        if (B.st > 0.5) go('takeoff');
       } else if (step === 'watch') {
         if (first) this.opAnim(m, 'Idle_Loop');
         this.opFace(m, p.pos.x, p.pos.z, dt, 3);
@@ -496,9 +513,20 @@
           if (!B.said.wing) { B.said.wing = true; lyra('It landed side-on! Its wing, strike its wing!', 3.5); }
           // after two passes, the wing gives way easily: nobody gets stuck here
           if (B.cycles >= 2 && S) S.parts.forEach((q) => { if (q.effect === 'wing' && !q.broken) q.hp = Math.min(q.hp, Math.max(1, q.max * 0.15)); });
+          B.hp0 = m.hp;
         }
-        if (S) { const w = S.parts.filter((q) => q.effect === 'wing'); const best = Math.max(...w.map((q) => 1 - q.hp / q.max)); banner('STRIKE THE EXPOSED WING', `Wing ${Math.round(best * 100)}% · lifts off in ${Math.max(0, Math.ceil(4 - B.st))}s`, best, 'gold'); }
-        if (B.st > 4) go('stomp');
+        // while a wing is exposed, every hit on the wyrm goes into a wing (the side rule in mmo_giants can send a front-angle
+        // hit into the horns; on a phone with auto-aim that happened a lot)
+        if (S && B.hp0 != null && m.hp < B.hp0) {
+          const dealt = B.hp0 - m.hp; B.hp0 = m.hp;
+          const toHero = Math.atan2(p.pos.x - m.pos.x, p.pos.z - m.pos.z) - (m.yaw || 0);
+          const left = Math.sin(toHero) > 0, sideOn = Math.abs(Math.sin(toHero)) > Math.SQRT1_2;   // +angle = the wyrm's left
+          const wing = sideOn ? null : (S.parts.find((q) => q.effect === 'wing' && !q.broken && q.side === (left ? 'left' : 'right')) || S.parts.find((q) => q.effect === 'wing' && !q.broken));
+          if (wing) {                                                         // side-on hits already land on the wing in mmo_giants
+            wing.hp = Math.max(0, wing.hp - dealt); if (wing.hp <= 0 && this.breakPart) this.breakPart(m, wing.id, false); }
+        }
+        if (S) { const w = S.parts.filter((q) => q.effect === 'wing'); const best = Math.max(...w.map((q) => 1 - q.hp / q.max)); banner('STRIKE THE EXPOSED WING', `Wing ${Math.round(best * 100)}% · lifts off in ${Math.max(0, Math.ceil(5 - B.st))}s`, best, 'gold'); }
+        if (B.st > 5) go('stomp');
       } else if (step === 'stomp') {
         if (first) {
           this.opFace(m, p.pos.x, p.pos.z, 1, 1);
@@ -511,7 +539,7 @@
           });
           if (this.showBossCast) this.showBossCast(m, 'Stomp', 'Get away from it!', 0.8);
         }
-        if (B.st > 1.6) go('takeoff');
+        if (B.st > 1.6) go('reroar');
       }
     }
   });
