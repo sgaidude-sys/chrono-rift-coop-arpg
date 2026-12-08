@@ -142,6 +142,72 @@
       Object.values(EMBERS).forEach((e) => { const d = T[e[0]]; if (d && d.model) keys.add(d.model); });
       const wb = WB(); if (wb && wb.model) keys.add(wb.model);
       keys.forEach((k) => { try { this.ensureMobModel(k, () => {}); } catch (e) { /* loads on spawn */ } });
+      if (!/[?&]warm=0/.test(location.search)) setTimeout(() => { try { this.crWarmWorld(); } catch (e) { /* compiles on first frame instead */ } }, 400);
+    },
+
+    // Compile the world's shaders while the hero cards are up, a few per tick, instead of all at once on the
+    // first frame after the pick: a new player's browser has no shader cache, and that first frame froze for
+    // 5 s on a desktop (longer on phones), then the fight's monsters and Super Spells froze it again.
+    // Each material is compiled on a stand-in object (same mesh, skin and material) in a scratch scene with
+    // the same kinds of lights, fog and environment, so three.js keys and reuses the same shader later.
+    // Stops once the hero is in the world. ?warm=0 turns it off.
+    crWarmWorld() {
+      const r = this.renderer, sc = this.scene, cam = this.camera;
+      if (this._warmW || !r || !r.compile || !r.properties || !sc || !cam || this.isInWorld) return;
+      const tmp = new THREE.Scene();
+      tmp.fog = sc.fog; tmp.environment = sc.environment || null;
+      sc.traverseVisible((o) => {
+        if (!o.isLight || o.parent === tmp) return;
+        const L = o.isDirectionalLight ? new THREE.DirectionalLight() : o.isPointLight ? new THREE.PointLight() : o.isSpotLight ? new THREE.SpotLight()
+          : o.isHemisphereLight ? new THREE.HemisphereLight() : o.isAmbientLight ? new THREE.AmbientLight() : o.isLightProbe ? new THREE.LightProbe() : null;
+        if (!L) return;
+        L.castShadow = !!o.castShadow; L.layers.mask = o.layers.mask; tmp.add(L);
+      });
+      const lights = tmp.children.slice();
+      const W = this._warmW = { q: [], seen: new WeakSet(), t0: performance.now(), passes: 0 };
+      const fresh = (m) => m && !W.seen.has(m) && !(r.properties.get(m) || {}).program;
+      const collect = (root) => root && root.traverse && root.traverse((o) => {
+        if (!o.material || o.isLight) return;
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        if (!mats.some(fresh)) return;
+        mats.forEach((m) => W.seen.add(m));
+        W.q.push(o);
+      });
+      const fill = () => {
+        W.passes++;
+        collect(sc);
+        Object.values(this.modelCache || {}).forEach(collect);          // the preloaded embers, Ignaroth and Lyra
+      };
+      const stand = (o) => { const p = Object.create(o); p.parent = tmp; p.children = []; return p; };
+      const step = () => {
+        if (this.isInWorld || performance.now() - W.t0 > 30000) { this._warmQDone = true; return; }
+        if (!W.q.length) {
+          if (W.passes < 3) fill();                                      // later passes pick up models that finished loading
+          else if (this._super && !this._superWarm && this.superPrewarm) { this.superPrewarm(); }
+          else if (this._superWarmQ && this.superWarmStep && !this.isInWorld) {
+            const tm0 = r.toneMapping;
+            r.toneMapping = (this.composer && this.fxOn) ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+            try { this.superWarmStep(); } finally { r.toneMapping = tm0; }
+          } else { this._warmQDone = true; return; }
+          setTimeout(step, (W.q.length || this._superWarmQ) ? 30 : 600);
+          return;
+        }
+        const s = performance.now(), tm0 = r.toneMapping;
+        // the shader key includes tone mapping: use the world's (mmo_sky.js renderFrame: none under the
+        // bloom composer, ACES without it), not the title screen's
+        r.toneMapping = (this.composer && this.fxOn) ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+        try {
+          while (W.q.length && performance.now() - s < 45) {
+            tmp.children = lights.slice();
+            for (let n = 0; n < 3 && W.q.length; n++) tmp.children.push(stand(W.q.shift()));
+            r.compile(tmp, cam);
+          }
+        } catch (e) { W.q.length = 0; W.passes = 3; }
+        r.toneMapping = tm0;
+        tmp.children = lights.slice();
+        setTimeout(step, 30);
+      };
+      step();
     },
 
     // the breach is only "held" once Ignaroth is gone
