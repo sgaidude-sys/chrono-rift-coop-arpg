@@ -1262,6 +1262,11 @@
     @keyframes crPickNudge { 0%, 70%, 100% { transform: none; border-color: rgba(154,164,184,.24); } 35% { transform: translateY(-4px); border-color: var(--c); box-shadow: 0 10px 26px rgba(0,0,0,.6), 0 0 16px color-mix(in srgb, var(--c) 30%, transparent); } }
     #cr-boot-msg.nudge { color: #ffd56b; font-weight: 700; }
     @media (prefers-reduced-motion: reduce) { #cr-pick.nudge:not(.done) button { animation: none; border-color: var(--c); } }
+    /* auto-start countdown (mmo_account.js): the card it will start with glows and shows the seconds left */
+    #cr-pick button { position: relative; }
+    #cr-pick:not(.done) button.auto { border-color: var(--c); box-shadow: 0 0 0 1px var(--c), 0 0 20px color-mix(in srgb, var(--c) 35%, transparent); }
+    #cr-pick .cd { position: absolute; top: 6px; right: 6px; min-width: 22px; height: 22px; border-radius: 11px; display: grid; place-items: center; font: 800 12px 'Plus Jakarta Sans', 'Inter', sans-serif; color: #0b0e16; background: var(--c); }
+    #cr-pick.done .cd { display: none; }
     #cr-pick.done button.on { opacity: 1; border-color: var(--c); background: rgba(255,255,255,.1); transform: scale(1.04); }
     body.cr-picking #cr-boot .bar { margin-top: 18px; }
     @media (max-width: 640px) and (orientation: portrait) { #cr-pick .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } }
@@ -11217,7 +11222,7 @@
   <script src="assets/js/mmo_flair.js?v=18"></script>
   <script src="assets/js/mmo_gacha.js?v=13"></script>
   <script src="assets/js/mmo_inkcine.js?v=10"></script>
-  <script src="assets/js/mmo_account.js?v=18"></script>
+  <script src="assets/js/mmo_account.js?v=19"></script>
   <script src="assets/js/mmo_heroselect.js?v=15"></script>
   <script src="assets/js/mmo_frontend.js?v=8"></script>
   <script src="assets/js/mmo_offline.js?v=2"></script>

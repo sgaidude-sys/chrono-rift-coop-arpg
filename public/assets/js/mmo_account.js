@@ -240,6 +240,33 @@
           const pk = document.getElementById('cr-pick'); if (pk) pk.classList.add('nudge');
           if (msg) msg.classList.add('nudge');
         }, 5000);
+        // still no pick: count down and start as the hovered hero (or the Vanguard), so nobody sits here and leaves.
+        // Players left this screen after 2-16 s without picking. ?autopick=0 turns it off.
+        const pk = document.getElementById('cr-pick');
+        if (!window.CR_PICK_CLS && pk && !/[?&]autopick=0/.test(location.search)) {
+          const NAMES = { vanguard: 'Vanguard', ranger: 'Ranger', arcanist: 'Arcanist', berserker: 'Berserker' };
+          let left = 7, target = 'vanguard', badge = null;
+          const mark = () => {
+            pk.querySelectorAll('[data-c]').forEach((b) => b.classList.toggle('auto', b.dataset.c === target));
+            const b = pk.querySelector(`[data-c="${target}"]`);
+            if (!badge) { badge = document.createElement('span'); badge.className = 'cd'; }
+            if (b && badge.parentNode !== b) b.appendChild(badge);
+            badge.textContent = left;
+            if (msg) msg.textContent = `Starting as ${NAMES[target]} in ${left}… or ${coarse ? 'tap' : 'click'} any hero`;
+          };
+          pk.querySelectorAll('[data-c]').forEach((b) => b.addEventListener('mouseenter', () => { if (!window.CR_PICK_CLS) { target = b.dataset.c; mark(); } }));
+          mark(); if (msg) msg.classList.add('nudge');
+          const t = setInterval(() => {
+            if (window.CR_PICK_CLS) { clearInterval(t); if (badge) badge.remove(); return; }
+            if (--left <= 0) {
+              clearInterval(t); if (badge) badge.remove();
+              window.CR_PICK_AUTO = 1; if (window.crMark) crMark('pick_auto');
+              const b = pk.querySelector(`[data-c="${target}"]`); if (b) b.click();
+              return;
+            }
+            mark();
+          }, 1000);
+        }
         window.CR_PICKED.then((cls) => {
           if (this.applyHeroPick) this.applyHeroPick(cls);
           this._lockedClass = c.cls;
