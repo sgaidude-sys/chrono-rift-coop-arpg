@@ -81,10 +81,14 @@
   .cr-cb .row .n { font-size: 12px; font-weight: 700; }
   .cr-cb .row .n small { font-weight: 600; color: var(--text-muted, #a9a59b); }
   .cr-cb .none { font-size: 12px; color: var(--text-muted, #a9a59b); padding: 4px 0; }
-  .cr-salv { padding: 3px 6px !important; font-size: 10.5px !important; }
+  .mmo-bag-item.cr-has-salv { position: relative; }
+  .mmo-bag-item .mini-btn { padding-left: 4px !important; padding-right: 4px !important; background-image: none !important; white-space: nowrap; min-width: 0; }
+  .mmo-bag-item .cr-salv { position: absolute; top: 6px; right: 6px; z-index: 2; width: 28px; height: 28px; min-width: 0 !important; padding: 0 !important; font-size: 13px !important; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
+  .mmo-bag-item.cr-has-salv .mmo-up { margin-right: 32px; }
   .cr-salv.sure { border-color: #ff8a5c !important; color: #ffc6a8 !important; }
   body.touch-ui .cr-cb .chip { min-height: 40px; font-size: 12.5px; }
-  body.touch-ui .cr-salv { min-width: 34px; min-height: 30px; }`;
+  body.touch-ui .mmo-bag-item .cr-salv { width: 34px; height: 34px; }
+  body.touch-ui .mmo-bag-item.cr-has-salv .mmo-up { margin-right: 38px; }`;
   const ensureCss = () => {
     if (document.getElementById('cr-craft-css')) return;
     const st = document.createElement('style'); st.id = 'cr-craft-css'; st.textContent = CSS; document.head.appendChild(st);
@@ -326,7 +330,7 @@
           const b = document.createElement('button'); b.className = 'mini-btn cr-salv'; b.textContent = '🔨';
           b.title = 'Salvage for materials';
           b.onclick = (ev) => { ev.stopPropagation(); this.salvageItem(uid, b); };
-          sb.parentNode.appendChild(b);
+          el.classList.add('cr-has-salv'); el.appendChild(b);
         });
       } catch (e) { console.warn('[craft] bag', e); }
       return r;
