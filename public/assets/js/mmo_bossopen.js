@@ -15,7 +15,7 @@
  *   6. WING BREAK the wing cracks; it staggers. Lyra uses the moment to seal the rift.
  *   7. RETREAT   Ignaroth flees through the closing tear. The sky clears. Hook: it will return, hunt it
  *                at Level 28 in the Scorched Badlands. The opening carries on as before.
- *  Kept short (play data: new players quit at ~80 s): Lyra steps in at 50 s; while a wing is exposed every hit
+ *  Kept short (play data: new players quit at ~80 s): Lyra steps in at 50 s (20 s on phones); while a wing is exposed every hit
  *  goes into it; it gives way easily from the second landing.
  *  Phones: the model starts loading with the fight; light effects; under ~15 fps for a while the
  *  stand is cut short (Lyra seals the rift early). mmo_track.js reports this opening as op 3.
@@ -131,6 +131,17 @@
         if (e) { m.name = e[1]; m.ranged = false; if (this.drawMobNameplate) try { this.drawMobNameplate(m); } catch (err) { /* plate redraws later */ } }
       });
       return r;
+    },
+
+    // called while the loading-screen hero pick is up (mmo_account.js): fetch the ember spawn and Ignaroth now,
+    // so their download and parse don't stutter the first fight (phones quit there in the first 15-30 s)
+    crPreloadOpening() {
+      if (this._opPre || !window.CR_OPB || !this.ensureMobModel) return;
+      this._opPre = true;
+      const T = M.MOB_TYPES || {}, keys = new Set();
+      Object.values(EMBERS).forEach((e) => { const d = T[e[0]]; if (d && d.model) keys.add(d.model); });
+      const wb = WB(); if (wb && wb.model) keys.add(wb.model);
+      keys.forEach((k) => { try { this.ensureMobModel(k, () => {}); } catch (e) { /* loads on spawn */ } });
     },
 
     // the breach is only "held" once Ignaroth is gone
@@ -396,7 +407,7 @@
         }
         if (m) this.opFace(m, p.pos.x, p.pos.z, dt, 4);
         if (this.storySetDome && !B.climaxFired) this.storySetDome(true, Math.min(0.75, 0.28 + B.st * 0.08));
-        if (!B.climaxFired && B.st > 8.0 && B._fireFinisher) B._fireFinisher();
+        if (!B.climaxFired && B.st > (document.body.classList.contains('touch-ui') ? 5.0 : 8.0) && B._fireFinisher) B._fireFinisher();
         return;
       }
       if (B.state === 'seal') {
@@ -450,8 +461,10 @@
       if (!m || m.dead) { this.opSetState('seal'); return; }
       const S = m.giant;
       if (S && S.parts.some((q) => q.effect === 'wing' && q.broken)) { this.opSetState('broken'); return; }
-      const slow = window.CR_FPS && CR_FPS.now && CR_FPS.now < 15 && B.t > 30;
-      if (B.t > 50 || slow) { lyra("I can't hold it any longer. Take my light!", 3.5); this.opSetState('climax'); return; }
+      // phones: new players left ~80 s in, before the payoff, so the stand ends at 20 s there (desktop keeps 50 s)
+      const touch = document.body.classList.contains('touch-ui');
+      const slow = window.CR_FPS && CR_FPS.now && CR_FPS.now < 15 && B.t > (touch ? 12 : 30);
+      if (B.t > (touch ? 20 : 50) || slow) { lyra("I can't hold it any longer. Take my light!", 3.5); this.opSetState('climax'); return; }
       if (!B.step) { B.step = 'roar'; B.st = 0; }
       const step = B.step, go = (s) => { B.step = s; B.st = 0; B.once = false; };
       const first = !B.once; B.once = true;

@@ -232,6 +232,8 @@
       // a brand-new hero waits for the loading-screen pick (index.html #cr-pick, mmo_prologue.js)
       if (c.fresh && window.CR_PICKED) {
         document.body.classList.add('cr-pick-ready');
+        // fetch the opening's monster and dragon models while the player chooses (mmo_bossopen.js)
+        try { if (this.crPreloadOpening) this.crPreloadOpening(); } catch (e) { /* they load in the fight instead */ }
         const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
         if (msg) msg.textContent = window.CR_PICK_CLS ? 'Entering Ashenvale…' : (coarse ? 'Ready! Tap a hero to start' : 'Ready! Click a hero to start (or press 1–4)');
         // nobody has picked after a few seconds (desktop players often sat here and left): make the cards call for a click
