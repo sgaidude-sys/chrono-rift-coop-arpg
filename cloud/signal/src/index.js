@@ -17,6 +17,15 @@ import { famePost, fameGet } from './fame.js';
  *  GET /quick             -> { code | null } the busiest public room with space, for Quick Play
  *  Rooms report their player count to one Lobby object whenever someone joins or leaves; empty,
  *  full and stale rooms drop off the list.
+ *  Presence (solo heroes, no room needed):
+ *  POST /here  { id, open, code, title }  every 20 s while a hero is in the world (in memory only,
+ *                            nothing stored). -> { online, knock }: heroes in the world right now
+ *                            (seen in the last 50 s), and whether someone asked to join this
+ *                            hero's open world. A hero with open=1 is listed by /heroes under the
+ *                            room code it will open when someone knocks.
+ *  GET  /heroes           -> { heroes: [{ code, title }] } open heroes not in a room (cached 10 s)
+ *  POST /knock { code }   -> { ok } asks that hero to open its room (it answers within ~20 s)
+ *  Switch: HERE_ENABLED ("false" turns presence off; MP_ENABLED off also turns it off).
  *  Relay fallback: when two players' networks block a direct link (common on mobile data), their
  *  game messages ({ to, msg: { k: 'r', d } }) pass through the room instead. Each player needs a
  *  relay pass: RELAY_DAILY_CAP passes per UTC day (default 30), each good for 1 hour, at most
@@ -46,9 +55,10 @@ const RATE_N = 40, RATE_MS = 10000;
 const RELAY_MAX = 64 * 1024, RELAY_N = 150, RELAY_MS = 60 * 60 * 1000;
 const STALE_SOCKET_MS = 70 * 1000, SWEEP_MS = 60 * 1000;
 
-const STALE_MS = 2 * 60 * 60 * 1000;      // a room that stopped reporting for 2 h is dropped
+const STALE_MS = 2 * 60 * 60 * 1000;
+const HERE_MS = 50 * 1000, HERE_CAP = 2000;   // presence: seen in the last 50 s; at most 2,000 heroes kept in memory      // a room that stopped reporting for 2 h is dropped
 const BAD = /(fuck|shit|cunt|nigg|fag|rape|nazi|hitler|porn|sex|dick|pussy|whore|slut|bitch|kill\s*your)/i;
-const cleanTitle = (t) => { t = String(t || '').replace(/[^\p{L}\p{N} '!.,:-]/gu, '').trim().slice(0, 28); return !t || BAD.test(t) ? "A Hero's Realm" : t; };
+const cleanTitle = (t) => { t = String(t || '').replace(/[^\p{L}\p{N} '!.,:-]/gu, '').trim().slice(0, 40); return !t || BAD.test(t) ? "A Hero's Realm" : t; };
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json', ...cors } });
@@ -78,6 +88,23 @@ export default {
         relayUsedToday: rl.used, relayDailyCap: parseInt(env.RELAY_DAILY_CAP || '30', 10) });
     }
     if (url.pathname === '/turn') return turnServers(env, lobby);
+    if (url.pathname === '/here' || url.pathname === '/knock' || url.pathname === '/heroes') {
+      if (!enabled(env) || String(env.HERE_ENABLED ?? 'true').toLowerCase() === 'false') return json(url.pathname === '/heroes' ? { heroes: [], off: true } : { off: true });
+      if (url.pathname === '/heroes') {
+        const cache = caches.default, key = new Request('https://lobby/heroes-cache');
+        let res = await cache.match(key);
+        if (!res) {
+          const body = await (await lobby().fetch('https://lobby/heroes')).text();
+          res = new Response(body, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=10', ...cors } });
+          await cache.put(key, res.clone());
+        }
+        return res;
+      }
+      if (req.method !== 'POST') return json({ error: 'POST expected' }, 405);
+      const t = await req.text();
+      if (t.length > 400) return json({ ok: false }, 413);
+      return lobby().fetch('https://lobby' + url.pathname, { method: 'POST', body: t });
+    }
     if (url.pathname === '/rooms' || url.pathname === '/quick') {
       if (!enabled(env)) return json(url.pathname === '/rooms' ? { rooms: [], off: true } : { code: null, off: true });
       if (url.pathname === '/quick') return lobby().fetch('https://lobby/quick');
@@ -299,7 +326,13 @@ export class Room {
 
 // One Lobby object: which public rooms exist, how full they are
 export class Lobby {
-  constructor(ctx, env) { this.ctx = ctx; this.env = env; this.rooms = null; }
+  constructor(ctx, env) { this.ctx = ctx; this.env = env; this.rooms = null; this.here = new Map(); }
+
+  // heroes in the world right now (memory only: if the object sleeps, the next pings fill it again)
+  herePrune() {
+    const now = Date.now();
+    this.here.forEach((h, id) => { if (now - h.at > HERE_MS) this.here.delete(id); });
+  }
 
   async load() {
     if (this.rooms) return;
@@ -328,6 +361,29 @@ export class Lobby {
       return json({ ok: true });
     }
     if (path === '/list') return json({ rooms: this.open() });
+    if (path === '/here' && req.method === 'POST') {
+      let b; try { b = await req.json(); } catch (e) { return json({ ok: false }, 400); }
+      if (!b || !/^[a-z0-9]{8,32}$/.test(b.id || '')) return json({ ok: false }, 400);
+      this.herePrune();
+      const old = this.here.get(b.id);
+      const code = /^[A-Z0-9-]{3,24}$/.test(b.code || '') ? b.code : '';
+      if (!old && this.here.size >= HERE_CAP) return json({ online: this.here.size, knock: false });
+      const knock = !!(old && old.knock && old.code === code && Date.now() - old.knock < 60000);
+      this.here.set(b.id, { at: Date.now(), open: !!(b.open && code), code, title: cleanTitle(b.title), knock: 0 });
+      return json({ online: this.here.size, knock });
+    }
+    if (path === '/knock' && req.method === 'POST') {
+      let b; try { b = await req.json(); } catch (e) { return json({ ok: false }, 400); }
+      this.herePrune();
+      for (const h of this.here.values()) { if (h.open && h.code && h.code === b.code) { h.knock = Date.now(); return json({ ok: true }); } }
+      return json({ ok: false });
+    }
+    if (path === '/heroes') {
+      this.herePrune();
+      const out = [];
+      this.here.forEach((h) => { if (h.open && h.code && !this.rooms.has(h.code)) out.push({ code: h.code, title: h.title }); });
+      return json({ heroes: out.slice(-20).reverse() });
+    }
     if (path === '/turnslot' && req.method === 'POST') {
       // a per-UTC-day counter of relay passes handed out
       let b = {}; try { b = await req.json(); } catch (e) { /* default cap */ }

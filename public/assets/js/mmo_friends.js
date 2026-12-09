@@ -20,6 +20,17 @@
  *   • addJoinRoomListener: "join friend" while the game is already running
  *   • isInstantMultiplayer: started from the CrazyGames multiplayer UI -> a new private room
  *   • CrazyGames usernames (when logged in) are shown in the room's player list
+ *
+ *  Heroes online (presence, cloud/signal POST /here every 20 s while in the world):
+ *   • the top pill shows "🟢 3 heroes online · Play together" when others are playing; tap -> panel
+ *   • OPEN TO JOIN (on by default, a toggle in the panel, localStorage cr_mp_open = '0' turns it off):
+ *     after the opening, a solo hero is listed under "Heroes online" with a room code it has not
+ *     opened yet. Nobody connects until someone taps JOIN: that "knocks" (POST /knock), the hero's
+ *     next ping sees it and opens the room, and the visitor arrives. A visitor nobody answers within
+ *     50 s is told so and keeps playing solo. Quick Play tries open rooms first, then open heroes.
+ *   • one-tap asks, each at most once a session and only when others are online: after the opening,
+ *     when an Incursion is announced, when a Rift Trial fails. "<name> joined you!" when a hero arrives.
+ *   • off switches: ?here=0 in the address, HERE_ENABLED / MP_ENABLED on the server
  * ============================================================================= */
 (function () {
   'use strict';
@@ -92,6 +103,19 @@
     padding: 5px 12px; border-radius: 3px; background: rgba(11,14,22,.9); border: 1px solid rgba(255,255,255,.12); border-left: 2px solid #c9a452; color: #f6dc8f;
     font: 800 11px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .06em; pointer-events: auto; box-shadow: 0 0 0 1px rgba(4,5,9,.78), 0 6px 18px rgba(0,0,0,.48); }
   #cr-mp-pill.on { display: block; }
+  #cr-mp-pill.live { border-left-color: #4fd18b; color: #c9f5d9; }
+  #cr-fr .rooms .r.h b { color: #9fe7b8; }
+  #cr-fr .opt { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; padding: 8px 10px; border-radius: 2px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); font-size: 12px; color: rgba(245,242,235,.8); }
+  #cr-fr .opt button { padding: 6px 12px; font-size: 11px; min-width: 52px; }
+  #cr-fr .opt button.on { color: #c9f5d9; border-color: rgba(79,209,139,.7); }
+  #cr-mp-ask { position: fixed; z-index: 4140; left: 50%; top: calc(88px + env(safe-area-inset-top)); transform: translateX(-50%); display: none; align-items: center; gap: 10px; max-width: min(92vw, 460px);
+    padding: 9px 10px 9px 14px; border-radius: 3px; background: rgba(11,14,22,.96); border: 1px solid rgba(154,164,184,.24); border-left: 2px solid #4fd18b; color: #F5F2EB;
+    font: 700 12.5px/1.35 'Plus Jakarta Sans', Inter, sans-serif; box-shadow: 0 0 0 1px rgba(4,5,9,.88), 0 10px 26px rgba(0,0,0,.58); pointer-events: auto; }
+  #cr-mp-ask.on { display: flex; animation: crFrIn .3s ease; }
+  #cr-mp-ask button { all: unset; cursor: pointer; touch-action: manipulation; padding: 7px 12px; border-radius: 2px; font: 700 11px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .08em; white-space: nowrap; }
+  #cr-mp-ask .y { color: #c9f5d9; background: linear-gradient(180deg, #17402b, #0c2418); border: 1px solid rgba(79,209,139,.75); }
+  #cr-mp-ask .n { color: rgba(245,242,235,.6); padding: 7px 8px; }
+  body.cr-prologue #cr-mp-ask, body.cr-lyra-call #cr-mp-ask, body.cr-acct-on #cr-mp-ask, body.cr-title-on #cr-mp-ask { display: none !important; }
   #cr-mp-toast { position: fixed; z-index: 4150; left: 50%; bottom: calc(120px + env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: min(90vw, 420px);
     padding: 9px 14px; border-radius: 3px; background: rgba(11,14,22,.96); border: 1px solid rgba(154,164,184,.24); border-top: 2px solid #c9a452; color: #F5F2EB; font: 700 12.5px/1.4 'Plus Jakarta Sans', Inter, sans-serif;
     text-align: center; display: none; pointer-events: none; box-shadow: 0 0 0 1px rgba(4,5,9,.88), 0 10px 26px rgba(0,0,0,.58); }
@@ -115,14 +139,97 @@
     clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), (secs || 5) * 1000);
   }
 
+  const ls = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* blocked */ } }
+  };
+  const post = (path, body) => fetch(CR_NET.SIGNAL_URL.replace(/\/$/, '') + path, { method: 'POST', body: JSON.stringify(body), cache: 'no-store' }).then((r) => r.json());
+  const HERE_OFF = /[?&]here=0\b/.test(location.search);
+  const SFX = () => (window.CR_NET && CR_NET.ROOM_SUFFIX) || '';
+  const CLS_NAME = { vanguard: 'Vanguard', ranger: 'Ranger', arcanist: 'Arcanist', berserker: 'Berserker' };
+  // this tab's presence id and the room code it opens when someone knocks (kept across the hero-creation reload)
+  let hereId = ss.get('cr_here_id'); if (!/^[a-z0-9]{8,32}$/.test(hereId || '')) { hereId = (Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)).replace(/[^a-z0-9]/g, '').slice(0, 20); ss.set('cr_here_id', hereId); }
+  let openCode = ss.get('cr_open_code'); if (!/^[A-Z0-9]{5}$/.test(openCode || '')) { openCode = newCode(); ss.set('cr_open_code', openCode); }
+
   Object.assign(GP, {
+    mpOpenPref() { return ls.get('cr_mp_open') !== '0'; },
+    mpOpeningDone() { const st = this.mmoState && this.mmoState.opening; return !st || (st.stage || 0) >= 7; },
+
+    // every 20 s in the world: "I'm here" (+ listed as open to join) -> how many heroes are online, and any knock
+    async mpHere() {
+      if (HERE_OFF || this._hereOff || this._hereBusy || document.visibilityState !== 'visible' || !this.isInWorld || !this.player) return;
+      this._hereBusy = true;
+      try {
+        const p = this.player, open = this.mpOpenPref() && !this._mp && this.mpReady() && this.mpOpeningDone();
+        let zone = '';
+        try { const wg = this.worldGen; if (wg && wg.zoneAt && p.pos) { const z = wg.zones[wg.zoneAt(p.pos.x, p.pos.z).i]; zone = z && z.name ? ' - ' + z.name : ''; } } catch (e) { /* no zone */ }
+        const j = await post('/here', { id: hereId, open: open ? 1 : 0, code: openCode + SFX(), title: `Lv ${p.level || 1} ${CLS_NAME[p.classId] || 'Hero'}${zone}` });
+        if (j && j.off) { this._hereOff = true; this._mpOnline = 0; return; }
+        this._mpOnline = Math.max(0, ((j && j.online) || 1) - 1);
+        if (j && j.knock && !this._mp && this.mpReady()) {
+          toast('👋 A hero is on the way to join you!', 5);
+          this.mpJoin(openCode, true, true);
+        }
+      } catch (e) { /* offline: try again next time */ } finally { this._hereBusy = false; }
+    },
+
+    // the open heroes others can knock on (the server caches the list for 10 s)
+    async mpRefreshHeroes() {
+      try {
+        const j = await api('/heroes');
+        const mine = openCode + SFX();
+        this._mpHeroes = (Array.isArray(j.heroes) ? j.heroes : []).filter((h) => h.code !== mine && (!SFX() || String(h.code || '').endsWith(SFX())))
+          .map((h) => ({ code: SFX() ? String(h.code).slice(0, -SFX().length) : h.code, title: h.title }));
+      } catch (e) { this._mpHeroes = []; }
+      if (!this._mp) this.mpRender();
+    },
+
+    // join a solo hero: knock, then wait in their room for them to open it
+    async mpKnock(code, quiet) {
+      if (!this.mpReady()) { toast('You can join other heroes once yours is in the world.', 5); return false; }
+      let ok = false;
+      try { const j = await post('/knock', { code: cleanCode(code) + SFX() }); ok = !!(j && j.ok); } catch (e) { /* unreachable */ }
+      if (!ok) { if (!quiet) { toast('That hero just headed off. Try another one.', 5); this.mpRefreshHeroes(); } return false; }
+      await this.mpJoin(code, false, true);
+      if (this._mp) { this._mp.knock = Date.now(); this.mpRender('Calling the hero… they will open their world in a few seconds.'); }
+      return true;
+    },
+
+    // a one-tap "play together?" ask, each kind once a session, only when others are online
+    mpAsk(kind, text) {
+      if (HERE_OFF || this._mp || !(this._mpOnline > 0) || !this.mpReady()) return;
+      const asked = this._mpAsked || (this._mpAsked = {});
+      if (asked[kind] || (this._mpAskAt && Date.now() - this._mpAskAt < 90000)) return;
+      asked[kind] = 1; this._mpAskAt = Date.now();
+      const el = document.getElementById('cr-mp-ask'); if (!el) return;
+      el.innerHTML = `<span>${esc(text)}</span><button class="y" data-a="go">PLAY TOGETHER</button><button class="n" data-a="no" aria-label="Not now">✕</button>`;
+      el.classList.add('on');
+      clearTimeout(this._mpAskT); this._mpAskT = setTimeout(() => el.classList.remove('on'), 14000);
+    },
+
+    // hooks into systems that load after this file (Incursions, Rift Trials)
+    mpHooks() {
+      if (this._mpHooked) return; this._mpHooked = true;
+      const self = this;
+      if (GP.incAnnounce) { const o = GP.incAnnounce; GP.incAnnounce = function () { const r = o.apply(this, arguments); try { self.mpAsk('inc', `⚔️ A Rift Incursion is coming. ${self._mpOnline} other hero${self._mpOnline === 1 ? ' is' : 'es are'} online: face it together?`); } catch (e) { /* ignore */ } return r; }; }
+      if (GP.riftEnd) { const o = GP.riftEnd; GP.riftEnd = function (won) { const rf = this._rift, trial = !!(rf && rf.trial && rf.phase !== 'done' && rf.phase !== 'fail'); const r = o.apply(this, arguments); if (trial && !won) { try { self.mpAsk('trial', 'That Trial was tough. Bring help next time?'); } catch (e) { /* ignore */ } } return r; }; }
+    },
+
     mpUi() {
       if (document.getElementById('cr-fr')) return;
       const st = document.createElement('style'); st.id = 'cr-fr-css'; st.textContent = CSS; document.head.appendChild(st);
       const el = document.createElement('div'); el.id = 'cr-fr'; el.innerHTML = '<div class="card"></div>';
       const pill = document.createElement('div'); pill.id = 'cr-mp-pill';
       const t = document.createElement('div'); t.id = 'cr-mp-toast';
-      document.body.append(el, pill, t);
+      const ask = document.createElement('div'); ask.id = 'cr-mp-ask';
+      document.body.append(el, pill, t, ask);
+      ['pointerdown', 'touchstart'].forEach((ev) => ask.addEventListener(ev, (e) => e.stopPropagation()));
+      ask.addEventListener('click', (e) => {
+        e.stopPropagation(); const b = e.target.closest('button'); if (!b) return;
+        ask.classList.remove('on');
+        if (b.dataset.a === 'go') { if (this.audio) this.audio.init(); this.mpOpen(); this.mpQuick(); }
+      });
+      this.mpHooks();
       ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach((ev) => el.addEventListener(ev, (e) => e.stopPropagation()));   // the game ignores input aimed at the panel
       el.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -134,6 +241,8 @@
         else if (a === 'create-pub') this.mpJoin(newCode(), true, true);
         else if (a === 'create') this.mpJoin(newCode(), true, false);
         else if (a === 'room') this.mpJoin(b.dataset.code, false, true);
+        else if (a === 'hero') this.mpKnock(b.dataset.code);
+        else if (a === 'open') { ls.set('cr_mp_open', this.mpOpenPref() ? '0' : null); this.mpRender(); this.mpHere(); }
         else if (a === 'join') { const c = cleanCode(el.querySelector('input') && el.querySelector('input').value); if (c.length >= 4) this.mpJoin(c, false); else this.mpRender('Enter the 5-character room code your friend shared.'); }
         else if (a === 'copy') this.mpCopyInvite();
         else if (a === 'leave') { this.mpLeave(); this.mpRender(); }
@@ -172,7 +281,7 @@
       CR_NET.onSignalDown = () => { toast('Lost the matchmaking link. Players already with you stay connected.', 6); this.mpRender(); };
     },
 
-    mpOpen() { this.mpUi(); this.mpRender(); document.getElementById('cr-fr').classList.add('on'); this.mpRefreshRooms(true); },
+    mpOpen() { this.mpUi(); this.mpRender(); document.getElementById('cr-fr').classList.add('on'); this.mpRefreshRooms(true); this.mpRefreshHeroes(); },
 
     // open public rooms (the server caches the list for 10 s)
     async mpRefreshRooms(force) {
@@ -181,6 +290,7 @@
       this._mpRoomsAt = now;
       // only rooms of this version (their codes end in CR_NET.ROOM_SUFFIX); shown without the suffix
       const SFX = (window.CR_NET && CR_NET.ROOM_SUFFIX) || '';
+      if (!this._mp) this.mpRefreshHeroes();
       try { const j = await api('/rooms'); this._mpRooms = (Array.isArray(j.rooms) ? j.rooms : []).filter((r) => !SFX || String(r.code || '').endsWith(SFX)).map((r) => Object.assign({}, r, { code: SFX ? String(r.code).slice(0, -SFX.length) : r.code })); } catch (e) { this._mpRooms = []; }
       if (!this._mp) this.mpRender();
     },
@@ -193,8 +303,13 @@
       try { const j = await api('/quick'); if (j.off) { toast('Multiplayer is resting right now. Playing solo.', 6); this.mpRender(); return; } code = j.code; } catch (e) { /* unreachable: start our own */ }
       // a room from another version would not match this world: open our own instead
       if (code && SFX) code = String(code).endsWith(SFX) ? String(code).slice(0, -SFX.length) : null;
-      if (code) this.mpJoin(code, false, true);
-      else this.mpJoin(newCode(), true, true);                               // nobody around yet: open a public room others can find
+      if (code) { this.mpJoin(code, false, true); return; }
+      // no open room: knock on a hero who is open to join
+      if (!HERE_OFF) {
+        await this.mpRefreshHeroes();
+        for (const h of (this._mpHeroes || []).slice(0, 3)) { if (await this.mpKnock(h.code, true)) return; }
+      }
+      this.mpJoin(newCode(), true, true);                                    // nobody around yet: open a public room others can find
     },
     mpClose() { const el = document.getElementById('cr-fr'); if (el) el.classList.remove('on'); },
 
@@ -225,15 +340,20 @@
         const rooms = list == null ? '<div class="none">Looking for open rooms...</div>'
           : list.length ? list.map((r) => `<div class="r"><span>${esc(r.title || 'A Hero\'s Realm')} · <b>${r.n}/${CR_NET.ROOM_CAP}</b></span><button class="sec" data-a="room" data-code="${esc(r.code)}">JOIN</button></div>`).join('')
           : '<div class="none">No open rooms right now. Quick Play opens one others can join.</div>';
+        const hs = this._mpHeroes || [];
+        const heroes = hs.length ? `<div class="or">HEROES ONLINE · OPEN TO JOIN</div><div class="rooms">${hs.slice(0, 8).map((h) => `<div class="r h"><span><b>●</b> ${esc(h.title || 'A hero')}</span><button class="sec" data-a="hero" data-code="${esc(h.code)}">JOIN</button></div>`).join('')}</div>` : '';
+        const onl = this._mpOnline > 0 ? `<div class="sub" style="margin:-8px 0 12px;color:#9fe7b8">🟢 ${this._mpOnline} other hero${this._mpOnline === 1 ? ' is' : 'es are'} online right now</div>` : '';
         card.innerHTML = `<h3>PLAY TOGETHER</h3>
           <div class="sub">Explore Ashenvale with other heroes, up to 4 per room. Free, no account needed.</div>
-          <button class="quick" data-a="quick">⚡ QUICK PLAY</button>
+          ${onl}<button class="quick" data-a="quick">⚡ QUICK PLAY</button>
+          ${heroes}
           <div class="or">OPEN ROOMS</div>
           <div class="rooms">${rooms}</div>
           <div class="or">OR MAKE YOUR OWN</div>
           <div class="two"><button class="sec" data-a="create-pub">PUBLIC ROOM</button><button class="sec" data-a="create">FRIENDS ONLY</button></div>
           <div class="or">JOIN A FRIEND'S CODE</div>
           <div class="row"><input maxlength="8" placeholder="CODE" autocomplete="off" spellcheck="false"><button class="sec" data-a="join">JOIN</button></div>
+          ${HERE_OFF ? '' : `<div class="opt"><span>Let other heroes join my world</span><button class="sec ${this.mpOpenPref() ? 'on' : ''}" data-a="open">${this.mpOpenPref() ? 'ON' : 'OFF'}</button></div>`}
           <div class="st ${note ? 'warn' : ''}">${esc(note || '')}</div>
           <div class="foot"><span></span><button class="sec" data-a="close">CLOSE</button></div>`;
         return;
@@ -245,7 +365,7 @@
       const empty = Array.from({ length: Math.max(0, CR_NET.ROOM_CAP - 1 - peers.length) }, () => '<div class="empty"><span>Open slot</span><span></span></div>').join('');
       const sig = CR_NET.signalState;
       const status = note || (sig === 'connecting' ? 'Connecting to matchmaking…' : sig === 'retrying' ? 'Reconnecting to matchmaking…' : sig === 'down' ? 'Matchmaking unreachable: friends already here stay connected.'
-        : peers.length ? `${peers.length + 1} of ${CR_NET.ROOM_CAP} heroes together` : (M.created ? 'Room ready. Share the code or the invite link!' : 'Waiting for your friend…'));
+        : peers.length ? `${peers.length + 1} of ${CR_NET.ROOM_CAP} heroes together` : (M.created ? 'Room ready. Share the code or the invite link!' : M.knock ? 'Calling the hero… they will open their world in a few seconds.' : 'Waiting for your friend…'));
       card.innerHTML = `<h3>YOUR ROOM<span class="tag">${M.pub ? 'PUBLIC' : 'FRIENDS ONLY'}</span></h3>
         <div class="code">${esc(M.code)}</div>
         <div class="sub">${M.pub ? 'Listed in Open Rooms, so other heroes can join. ' : ''}Friends can also enter this code, or open your invite link.</div>
@@ -282,7 +402,15 @@
     mpPill() {
       const pill = document.getElementById('cr-mp-pill'); if (!pill) return;
       const M = this._mp;
-      if (!M || !M.code) { pill.classList.remove('on'); return; }
+      if (!M || !M.code) {
+        const k = HERE_OFF ? 0 : (this._mpOnline || 0);
+        if (!k) { pill.classList.remove('on', 'live'); return; }
+        const txt = `🟢 ${k} hero${k === 1 ? '' : 'es'} online · Play together`;
+        if (pill.textContent !== txt) pill.textContent = txt;
+        pill.classList.add('on', 'live');
+        return;
+      }
+      pill.classList.remove('live');
       const n = (this.remotePeers ? this.remotePeers.size : 0) + 1;
       const txt = `👥 ${M.code} · ${n}/${CR_NET.ROOM_CAP}`;
       if (pill.textContent !== txt) pill.textContent = txt;
@@ -363,6 +491,24 @@
       if (pending && (!this._mp || this._mp.code !== pending) && this.mpReady() && !this._mpJoining) {
         this._mpJoining = true;
         this.mpJoin(pending, !!this._mpInstant, ss.get('cr_mp_pub') === '1').finally(() => { this._mpJoining = false; this._mpInstant = false; });
+      }
+      // presence every 20 s of real time (game time runs slow on slow devices); the first soon after entering the world
+      const nowMs = Date.now();
+      if (this._hereAt == null) this._hereAt = nowMs - 17000;
+      if (nowMs - this._hereAt >= 20000 && this.isInWorld) { this._hereAt = nowMs; this.mpHere(); }
+      // a knock nobody answered
+      if (this._mp && this._mp.knock && !(this.remotePeers && this.remotePeers.size) && Date.now() - this._mp.knock > 50000) {
+        this.mpLeave(true); toast('That hero didn\'t answer. Try another one, or Quick Play.', 6); this.mpRender();
+      }
+      // "<name> joined you!"
+      const ids = this.remotePeers ? [...this.remotePeers.keys()] : [];
+      const seen = this._mpSeen || (this._mpSeen = new Set());
+      ids.forEach((id) => { if (!seen.has(id)) { seen.add(id); const p = this.remotePeers.get(id); if (this._mp) { this._mp.knock = 0; toast(`👋 ${safeName(p && p.name)} joined you! Say hi with an emote.`, 6); } } });
+      seen.forEach((id) => { if (!ids.includes(id)) seen.delete(id); });
+      // once a session, a while after the opening: others are online, play together?
+      if (!this._mp && this._mpOnline > 0 && this.mpOpeningDone()) {
+        if (!this._mpWorldAt) this._mpWorldAt = nowMs;
+        if (nowMs - this._mpWorldAt > 45000) this.mpAsk('online', `🟢 ${this._mpOnline} other hero${this._mpOnline === 1 ? ' is' : 'es are'} online. Adventure together?`);
       }
       this.mpPill();
       if (this._mp && CG()) { const open = ((this.remotePeers ? this.remotePeers.size : 0) + 1) < CR_NET.ROOM_CAP; if (open !== this._mpCgOpen) this.mpCgRoom('update'); }
