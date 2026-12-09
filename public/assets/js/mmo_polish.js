@@ -441,6 +441,8 @@
       P.slow = 0;
       // phones well under 18 fps: skip the in-between steps and go straight to Ultra Low (a slow first fight loses the player)
       if (PHONE && P.fps < 18 && !this._ultraLow && this.autoUltraNow()) { P.steps++; P.cool = 2; window.CR_FPS.steps = P.steps; return; }
+      // computers well under 18 fps: skip Medium and go straight to Low (one step at a time took ~30 s, when new players gave up)
+      if (!PHONE && P.fps < 18 && this.gfxQuality !== 'low' && !/[?&]fastdrop=0/.test(location.search) && this.autoLowNow()) { P.steps++; P.cool = 2; window.CR_FPS.steps = P.steps; return; }
       if (this.autoLowerQuality()) { P.steps++; P.cool = 3; window.CR_FPS.steps = P.steps; }
     },
     autoRaiseQuality() {
@@ -467,6 +469,14 @@
       const npr = Math.max(0.5, Math.round(pr * 0.75 * 100) / 100);
       r.setPixelRatio(npr); r.setSize(window.innerWidth, window.innerHeight);
       if (this.composer) { if (this.composer.setPixelRatio) this.composer.setPixelRatio(npr); this.composer.setSize(window.innerWidth, window.innerHeight); }
+      return true;
+    },
+
+    autoLowNow() {
+      let manual = null; try { manual = localStorage.getItem('cr_gfx_quality_v2'); } catch (e) { /* storage blocked */ }
+      if (QUALITY[manual]) return false;                                    // the player chose a quality: leave it
+      this.setGraphicsQuality('low', true);
+      try { localStorage.setItem('cr_gfx_auto_v1', 'low'); } catch (e) { /* storage blocked */ }
       return true;
     },
 
