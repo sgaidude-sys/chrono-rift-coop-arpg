@@ -371,6 +371,9 @@
       const fresh = !!this._op || (st && st.stage >= 1);
       if (!st || !fresh || L > 5) return 0;                              // older heroes / past the opening
       if (slot === 3 && st.stage < 4) return 4;
+      // the Ignaroth stand lends the ultimate once (mmo_bossopen.js charges it and points at the button)
+      const ob = this._op && this._op.boss;
+      if (slot === 5 && ob && ob.ultGiven && !ob.ultUsed && ob.state === 'stand') return 0;
       if ((slot === 4 || slot === 5) && st.stage < 6) return 6;         // the ultimate comes with skill 4
       return 0;
     },

@@ -18,6 +18,8 @@
  * in tools/vendor_cache/.
  */
 const fs = require('fs'), path = require('path'), vm = require('vm');
+// the commit this build was made from, so the stats dashboard can tell builds apart (mmo_track.js 'ver')
+const BUILD = (() => { try { return require('child_process').execSync('git rev-parse --short=7 HEAD', { cwd: path.join(__dirname, '..') }).toString().trim(); } catch (e) { return ''; } })();
 const CRAZY = process.argv.includes('--crazygames');
 const CG_SDK = 'https://sdk.crazygames.com/crazygames-sdk-v3.js';
 const ROOT = path.join(__dirname, '..'), SRC = path.join(ROOT, 'public'), OUT = path.join(ROOT, 'dist', CRAZY ? 'chrono-rift-crazygames' : 'chrono-rift-offline');
@@ -255,7 +257,7 @@ async function cached(url, name, binary) {
   html = html.replace(/<link rel="preconnect" href="https:\/\/fonts\.(googleapis|gstatic)\.com"[^>]*>\s*/g, '');
   // any Google Fonts stylesheet link -> the vendored copy (the page's font list can change without the build knowing)
   html = html.replace(/href="https:\/\/fonts\.googleapis\.com\/css2\?[^"]*"/g, 'href="vendor/fonts.css"');
-  html = html.replace('<head>', '<head>\n  <script>window.CR_OFFLINE = true; window.CR_VENDOR_FONTS = true;</script>' + (CRAZY ? `\n  <script src="${CG_SDK}"></script>` : ''));
+  html = html.replace('<head>', '<head>\n  <script>window.CR_OFFLINE = true; window.CR_VENDOR_FONTS = true;' + (BUILD ? ` window.CR_BUILD = '${BUILD}';` : '') + '</script>' + (CRAZY ? `\n  <script src="${CG_SDK}"></script>` : ''));
   // the offline edition never talks to Supabase: don't ship the project address or key
   html = html.replace(/const SUPABASE_URL = "[^"]*";/, 'const SUPABASE_URL = "";').replace(/const SUPABASE_KEY = "[^"]*";/, 'const SUPABASE_KEY = "";');
 

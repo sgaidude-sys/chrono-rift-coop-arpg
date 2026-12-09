@@ -236,6 +236,32 @@
     },
 
     opSetState(s) { const B = this._op && this._op.boss; if (!B) return; B.state = s; B.st = 0; B.step = 0; },
+    // point at the R / ultimate button: a pulsing ring and a 'TAP!' tag above it (?ultcall=0 turns it off)
+    opUltCall(on) {
+      if (!!on === !!this._ultCallOn) return;
+      this._ultCallOn = !!on;
+      try { if (this.updateSkillLocks) this.updateSkillLocks(); } catch (e) { /* the lock look catches up on its own */ }
+      const slot = document.getElementById('slot-5'); if (!slot) return;
+      if (!document.getElementById('cr-ultcall-css')) {
+        const st = document.createElement('style'); st.id = 'cr-ultcall-css';
+        st.textContent = '#slot-5.cr-ultcall { animation: crUltPulse .9s ease-in-out infinite !important; z-index: 30; overflow: visible !important; }'
+          + ' @keyframes crUltPulse { 0%,100% { transform: scale(1); box-shadow: 0 0 0 2px #ffe08a, 0 0 18px 4px rgba(255,190,80,.7); } 50% { transform: scale(1.16); box-shadow: 0 0 0 3px #fff3c4, 0 0 34px 10px rgba(255,170,60,.95); } }'
+          + ' #cr-ultcall-tag { position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translateX(-50%); white-space: nowrap; pointer-events: none;'
+          + ' font: 800 13px/1 Cinzel, Georgia, serif; letter-spacing: .08em; color: #2a1600; background: linear-gradient(#ffe9a8, #ffb84a); padding: 7px 11px; border-radius: 8px;'
+          + ' box-shadow: 0 4px 16px rgba(0,0,0,.45); animation: crUltBob .9s ease-in-out infinite; }'
+          + ' #cr-ultcall-tag:after { content: ""; position: absolute; left: 50%; top: 100%; margin-left: -7px; border: 7px solid transparent; border-top-color: #ffb84a; }'
+          + ' @keyframes crUltBob { 0%,100% { margin-bottom: 0; } 50% { margin-bottom: 6px; } }'
+          + ' body.touch-ui #cr-ultcall-tag { font-size: 15px; padding: 8px 12px; }';
+        document.head.appendChild(st);
+      }
+      slot.classList.toggle('cr-ultcall', !!on);
+      let tag = document.getElementById('cr-ultcall-tag');
+      if (on && !tag) {
+        tag = document.createElement('div'); tag.id = 'cr-ultcall-tag';
+        tag.textContent = document.body.classList.contains('touch-ui') ? 'ULTIMATE READY · TAP!' : 'ULTIMATE READY · PRESS R';
+        slot.appendChild(tag);
+      } else if (!on && tag) tag.remove();
+    },
     opAnim(m, clip, force) {
       if (!m || !m.mixer || !this.playEntityAnim) return;
       this.playEntityAnim(m, clip, force !== false);
@@ -297,6 +323,7 @@
       const fb = this._op && this._op.boss, on = !!(fb && fb.state === 'stand');
       if (on !== !!this._opFightCls) {
         this._opFightCls = on; document.body.classList.toggle('cr-opfight', on);
+        if (!on) this.opUltCall(false);
         if (on && !document.getElementById('cr-opfight-css')) {
           const st = document.createElement('style'); st.id = 'cr-opfight-css';
           st.textContent = 'body.cr-opfight.cr-boss-hud-on #cr-op-banner { opacity: 1 !important; transform: translateX(-50%) !important; top: calc(282px + env(safe-area-inset-top)) !important; }'
@@ -344,6 +371,7 @@
 
     updateBossOpening(dt) {
       const O = this._op, B = O && O.boss; if (!B || B.state === 'done') return;
+      if (!document.body.classList.contains('cr-booted')) return;       // still behind 'Entering Ashenvale…' (mmo_account.js)
       B.t += dt; B.st += dt;
       const p = this.player, m = B.m, lite = this.bfxLite ? this.bfxLite() : false;
       if (m && m.mixer && B.want && m.animState !== B.want) this.playEntityAnim(m, B.want, true);
@@ -531,6 +559,18 @@
       const touch = document.body.classList.contains('touch-ui');
       const slow = window.CR_FPS && CR_FPS.now && CR_FPS.now < 15 && B.t > (touch ? 12 : 30);
       if (B.t > (touch ? 20 : 50) || slow) { lyra("I can't hold it any longer. Take my light!", 3.5); this.opSetState('climax'); return; }
+      // the ultimate is the opening's best moment, and almost nobody found it (4 of 26 new players who quit during the
+      // stand had cast one): fill it once the roar is over and point at the button until it is used
+      B.standT = (B.standT || 0) + dt;
+      if (!/[?&]ultcall=0/.test(location.search) && p && !p.dead) {
+        const awake = (p._overdriveT || 0) > 0;
+        if (!B.ultGiven && B.standT > 2.2) {
+          B.ultGiven = true;
+          if (!awake) { p.synergy = 100; lyra('Your power is surging! Unleash your ultimate on it!', 3.5); }
+        }
+        if (B.ultGiven && !B.ultUsed && awake) { B.ultUsed = true; lyra('Yes! Now break its wing!', 3); }
+        this.opUltCall(B.ultGiven && !B.ultUsed && !awake && (p.synergy || 0) >= 100);
+      }
       if (!B.step) { B.step = 'roar'; B.st = 0; }
       const step = B.step, go = (s) => { B.step = s; B.st = 0; B.once = false; };
       const first = !B.once; B.once = true;
@@ -620,6 +660,12 @@
           if (this.showBossCast) this.showBossCast(m, 'Stomp', 'Get away from it!', 0.8);
         }
         if (B.st > 1.6) go('reroar');
+      }
+      // the goal stays on screen through the whole stand, not only while the wing is exposed
+      if (B.step !== 'exposed' && S) {
+        const w = S.parts.filter((q) => q.effect === 'wing'), best = w.length ? Math.max(...w.map((q) => 1 - q.hp / q.max)) : 0;
+        const what = (B.step === 'takeoff' || B.step === 'aim' || B.step === 'dive') ? 'dodge the red line' : 'strike when it lands';
+        banner('BREAK ITS WING', `Wing ${Math.round(best * 100)}% · ${what}`, best, 'gold');
       }
     }
   });

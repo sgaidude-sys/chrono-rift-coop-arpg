@@ -210,6 +210,25 @@
       return r;
     },
 
+    // the first world frames compile shaders and upload textures (a stall of seconds on a weak phone, read as a
+    // frozen game): keep 'Entering Ashenvale…' up until the frames run smoothly, at most 3 s (6 s on touch);
+    // the Ignaroth opening's timers wait for the reveal (mmo_bossopen.js). ?holdveil=0 lifts it at 600 ms as before
+    acctRevealWhenSmooth() {
+      const done = () => document.body.classList.add('cr-booted');
+      if (/[?&]holdveil=0/.test(location.search)) { setTimeout(done, 600); return; }
+      const t0 = performance.now(), cap = document.body.classList.contains('touch-ui') ? 6000 : 3000;
+      let last = t0, good = 0;
+      const tick = () => {
+        if (document.body.classList.contains('cr-booted')) return;
+        const n = performance.now(), dt = n - last; last = n;
+        good = (dt < 150 && this.isInWorld) ? good + 1 : 0;           // slow-but-steady phones (10–15 fps) count as smooth
+        if ((n - t0 > 600 && good >= 10) || n - t0 > cap) { window.CR_VEIL_MS = Math.round(n - t0); done(); return; }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+      setTimeout(() => { if (!document.body.classList.contains('cr-booted')) { window.CR_VEIL_MS = cap + 500; done(); } }, cap + 500);   // a hidden tab gets no frames
+    },
+
     // ---- entering the world with the chosen character ------------------------------
     acctAutoEnter() {
       const c = PLAY;
@@ -227,7 +246,7 @@
         this.player.name = c.name;
         if (ni) ni.value = c.name;
         this.startOrResumeGame();
-        setTimeout(() => document.body.classList.add('cr-booted'), 600);
+        this.acctRevealWhenSmooth();
       };
       // a brand-new hero waits for the loading-screen pick (index.html #cr-pick, mmo_prologue.js)
       if (c.fresh && window.CR_PICKED) {
