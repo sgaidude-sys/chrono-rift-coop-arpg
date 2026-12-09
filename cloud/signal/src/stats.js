@@ -8,7 +8,7 @@
  *  GET  /dash?key=DASH_KEY[&day=YYYY-MM-DD|7d]
  *               online now, today's sessions / unique players / returning, rooms & relay, the new
  *               player funnel with drop-off between stages, playtime milestones, where players quit.
- *  No personal data: random ids, device type, furthest stage, seconds played, level.
+ *  No personal data: random ids, device type, furthest stage, seconds played, level, Paragon / Trial progress.
  * ============================================================================= */
 export const STAGES = ['Opened page', 'Loaded', 'In the world', 'First fight started', "Lyra's call (retired opening)", 'First fight won',
   'First hunt started', 'First hunt done', 'Alpha slain', 'Opening complete'];
@@ -29,7 +29,10 @@ const ADDED = ['ALTER TABLE sessions ADD COLUMN pk INTEGER', 'ALTER TABLE sessio
   'ALTER TABLE sessions ADD COLUMN tl INTEGER', 'ALTER TABLE sessions ADD COLUMN tv INTEGER', 'ALTER TABLE sessions ADD COLUMN ta INTEGER',
   // the Ignaroth opening (furthest beat, how the stand ended), hero class, R ultimates cast, finishers seen
   'ALTER TABLE sessions ADD COLUMN cl TEXT', 'ALTER TABLE sessions ADD COLUMN ob INTEGER', 'ALTER TABLE sessions ADD COLUMN obe INTEGER',
-  'ALTER TABLE sessions ADD COLUMN ult INTEGER', 'ALTER TABLE sessions ADD COLUMN fin INTEGER'];
+  'ALTER TABLE sessions ADD COLUMN ult INTEGER', 'ALTER TABLE sessions ADD COLUMN fin INTEGER',
+  // the endgame: Paragon level, best Rift Trial tier, Trials run / cleared and Incursion chests won this session
+  'ALTER TABLE sessions ADD COLUMN par INTEGER', 'ALTER TABLE sessions ADD COLUMN trb INTEGER', 'ALTER TABLE sessions ADD COLUMN trn INTEGER',
+  'ALTER TABLE sessions ADD COLUMN trc INTEGER', 'ALTER TABLE sessions ADD COLUMN inc INTEGER'];
 async function ensureSchema(db) {
   if (schemaReady) return;
   await db.batch(SCHEMA.map((q) => db.prepare(q)));
@@ -51,7 +54,7 @@ export async function track(req, env, cors) {
   try {
     await ensureSchema(env.STATS);
     await env.STATS.prepare(
-      `INSERT INTO sessions (sid, pid, day, t0, last, dev, ret, host, stage, play, mp, lvl, ver, pk, fl, fps, aq, gs, hk, en, op, tp, tk, tl, tv, ta, cl, ob, obe, ult, fin) VALUES (?1,?2,?3,?4,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28,?29,?30)
+      `INSERT INTO sessions (sid, pid, day, t0, last, dev, ret, host, stage, play, mp, lvl, ver, pk, fl, fps, aq, gs, hk, en, op, tp, tk, tl, tv, ta, cl, ob, obe, ult, fin, par, trb, trn, trc, inc) VALUES (?1,?2,?3,?4,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28,?29,?30,?31,?32,?33,?34,?35)
        ON CONFLICT(sid) DO UPDATE SET last = excluded.last, stage = MAX(stage, excluded.stage), play = MAX(play, excluded.play),
          mp = MAX(mp, excluded.mp), lvl = MAX(lvl, excluded.lvl),
          pk = CASE WHEN excluded.pk IS NULL THEN pk ELSE MAX(COALESCE(pk, 0), excluded.pk) END,
@@ -62,14 +65,16 @@ export async function track(req, env, cors) {
          op = COALESCE(op, excluded.op), tp = COALESCE(tp, excluded.tp), tk = COALESCE(tk, excluded.tk),
          tl = COALESCE(tl, excluded.tl), tv = COALESCE(tv, excluded.tv), ta = COALESCE(ta, excluded.ta),
          cl = COALESCE(excluded.cl, cl), ob = MAX(COALESCE(ob, 0), COALESCE(excluded.ob, 0)), obe = COALESCE(obe, excluded.obe),
-         ult = MAX(COALESCE(ult, 0), COALESCE(excluded.ult, 0)), fin = MAX(COALESCE(fin, 0), COALESCE(excluded.fin, 0))`
+         ult = MAX(COALESCE(ult, 0), COALESCE(excluded.ult, 0)), fin = MAX(COALESCE(fin, 0), COALESCE(excluded.fin, 0)),
+         ${['par', 'trb', 'trn', 'trc', 'inc'].map((k) => `${k} = CASE WHEN excluded.${k} IS NULL THEN ${k} ELSE MAX(COALESCE(${k}, 0), excluded.${k}) END`).join(', ')}`
     ).bind(b.sid, b.pid, sgDay(now), now, b.dev === 'm' ? 'm' : 'd', b.ret ? 1 : 0, host, int(b.stage, 0, STAGES.length - 1),
       int(b.play, 0, 86400), b.mp ? 1 : 0, int(b.lvl, 0, 200), String(b.ver || '').slice(0, 24),
       b.pk === undefined ? null : int(b.pk, 0, 6), b.fl === undefined ? null : int(b.fl, 0, 255),
       b.fps ? int(b.fps, 1, 240) : null, b.aq === undefined ? null : int(b.aq, 0, 9), b.gs ? int(b.gs, 1, 150) : null, b.hk === undefined ? null : int(b.hk, 0, 6), b.en === undefined ? null : int(b.en, 0, 65535),
       b.op === undefined ? null : int(b.op, 0, 9), ...['tp', 'tk', 'tl', 'tv', 'ta'].map((k) => (b[k] === undefined || b[k] === null ? null : int(b[k], 0, 86400))),
       /^[vrab]$/.test(b.cl || '') ? b.cl : null, b.ob ? int(b.ob, 0, 8) : null, b.obe ? int(b.obe, 1, 3) : null,
-      b.ult === undefined ? null : int(b.ult, 0, 999), b.fin === undefined ? null : int(b.fin, 0, 9999)).run();
+      b.ult === undefined ? null : int(b.ult, 0, 999), b.fin === undefined ? null : int(b.fin, 0, 9999),
+      ...['par', 'trb', 'trn', 'trc', 'inc'].map((k) => (b[k] === undefined || b[k] === null ? null : int(b[k], 0, k === 'par' ? 100000 : 999)))).run();
   } catch (e) { /* stats are best effort; free-plan limits just drop rows */ }
   return ok;
 }

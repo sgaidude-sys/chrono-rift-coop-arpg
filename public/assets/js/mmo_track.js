@@ -19,6 +19,8 @@
  *         1 wing broken, 2 cut short (time-out or a slow device), 3 the boss model never loaded
  *   ver   'cg-<net version>L-<commit>' (tools/build_offline.js stamps the commit, so each build reports apart)
  *   ult   R ultimates cast this session · fin: monsters finished off by an ultimate (mmo_finishers.js)
+ *   par   Paragon level · trb: best Rift Trial tier ever · trn/trc: Rift Trials run / cleared this session
+ *         · inc: Rift Incursion chests won this session (the endgame after Level 50)
  *  No names, no personal data. A beacon on every new stage, every 45 s while playing, and when the
  *  page is hidden or closed. Nothing is sent when MP_ENABLED-style switches are irrelevant: this is
  *  stats only, and failures are silent.
@@ -44,14 +46,14 @@
   }
   // phone / tablet = touch input (same test as the game's touch controls); laptops with small screens stay desktop
   let dev = (window.matchMedia && matchMedia('(pointer: coarse)').matches) ? 'm' : 'd';
-  const S = { stage: +(ss.get('cr_sid_stage') || 0), play: +(ss.get('cr_sid_play') || 0), mp: 0, lvl: 0, pk: +(ss.get('cr_sid_pk') || 0), fl: +(ss.get('cr_sid_fl') || 0), fps: 0, aq: 0, gs: 0, hk: +(ss.get('cr_sid_hk') || -1), en: +(ss.get('cr_sid_en') || 0), ob: +(ss.get('cr_sid_ob') || 0), obe: +(ss.get('cr_sid_obe') || 0), ult: +(ss.get('cr_sid_ult') || 0), fin: +(ss.get('cr_sid_fin') || 0), cl: '', T: (() => { try { return JSON.parse(ss.get('cr_sid_t') || '{}') || {}; } catch (e) { return {}; } })(), sentT: '', sentStage: -1, sentPk: -1, lastSend: 0 };
+  const S = { stage: +(ss.get('cr_sid_stage') || 0), play: +(ss.get('cr_sid_play') || 0), mp: 0, lvl: 0, pk: +(ss.get('cr_sid_pk') || 0), fl: +(ss.get('cr_sid_fl') || 0), fps: 0, aq: 0, gs: 0, hk: +(ss.get('cr_sid_hk') || -1), en: +(ss.get('cr_sid_en') || 0), ob: +(ss.get('cr_sid_ob') || 0), obe: +(ss.get('cr_sid_obe') || 0), ult: +(ss.get('cr_sid_ult') || 0), fin: +(ss.get('cr_sid_fin') || 0), par: 0, trb: 0, trn: +(ss.get('cr_sid_trn') || 0), trc: +(ss.get('cr_sid_trc') || 0), inc: +(ss.get('cr_sid_inc') || 0), cl: '', T: (() => { try { return JSON.parse(ss.get('cr_sid_t') || '{}') || {}; } catch (e) { return {}; } })(), sentT: '', sentStage: -1, sentPk: -1, lastSend: 0 };
 
   function payload() { return JSON.stringify({ sid, pid, dev, ret: ret === '1' ? 1 : 0, host, stage: S.stage, play: Math.round(S.play), mp: S.mp, lvl: S.lvl, pk: S.pk, fl: S.fl, fps: S.fps, aq: S.aq, gs: S.gs, hk: S.hk >= 0 ? S.hk : undefined, en: S.en, op: (window.CR_ACCOUNT && CR_ACCOUNT.playing && CR_ACCOUNT.playing.op2) ? (window.CR_OPB ? 3 : 2) : undefined,
-    tp: window.CR_PICK_MS ? Math.round(window.CR_PICK_MS / 1000) : undefined, tk: S.T.tk, tl: S.T.tl, tv: S.T.tv, ta: S.T.ta, cl: S.cl || undefined, ob: S.ob || undefined, obe: S.obe || undefined, ult: S.ult, fin: S.fin, ver: 'cg-' + (window.CR_NET && CR_NET.VERSION || 0) + 'L' + (window.CR_BUILD ? '-' + window.CR_BUILD : '') }); }
+    tp: window.CR_PICK_MS ? Math.round(window.CR_PICK_MS / 1000) : undefined, tk: S.T.tk, tl: S.T.tl, tv: S.T.tv, ta: S.T.ta, cl: S.cl || undefined, ob: S.ob || undefined, obe: S.obe || undefined, ult: S.ult, fin: S.fin, par: S.par || undefined, trb: S.trb || undefined, trn: S.trn || undefined, trc: S.trc || undefined, inc: S.inc || undefined, ver: 'cg-' + (window.CR_NET && CR_NET.VERSION || 0) + 'L' + (window.CR_BUILD ? '-' + window.CR_BUILD : '') }); }
   // changes worth a beacon right away: the next opening beat, its ending, the first ultimate / finisher, the class
   function obKey() { return S.ob + '/' + S.obe + '/' + (S.ult > 0 ? 1 : 0) + (S.fin > 0 ? 1 : 0) + S.cl; }
   function send(final) {
-    S.lastSend = Date.now(); S.sentStage = S.stage; S.sentPk = S.pk; S.sentHk = S.hk; S.sentEn = S.en; S.sentOb = obKey(); S.sentT = JSON.stringify(S.T);
+    S.lastSend = Date.now(); S.sentStage = S.stage; S.sentPk = S.pk; S.sentHk = S.hk; S.sentEn = S.en; S.sentOb = obKey(); S.sentEg = egKey(); S.sentT = JSON.stringify(S.T);
     const body = payload();
     try {
       if (final && navigator.sendBeacon) { navigator.sendBeacon(URL_T, new Blob([body], { type: 'text/plain' })); return; }
@@ -94,6 +96,17 @@
     const o = GP.finAssign;
     GP.finAssign = function () { S.fin = Math.min(9999, S.fin + 1); ss.set('cr_sid_fin', String(S.fin)); return o.apply(this, arguments); };
   }
+  // endgame: Rift Trials run / cleared and Incursion chests won this session
+  const bump = (k) => { S[k] = Math.min(999, S[k] + 1); ss.set('cr_sid_' + k, String(S[k])); S.sentEg = ''; };
+  if (GP && GP.riftEnd) {
+    const o = GP.riftEnd;
+    GP.riftEnd = function (won) { const rf = this._rift; if (rf && (rf.trial || (rf.ids || []).some((id) => /^rift~[a-z_]+~\d+~\d+~[345]~/.test(id))) && rf.phase !== 'done' && rf.phase !== 'fail') { bump('trn'); if (won) bump('trc'); } return o.apply(this, arguments); };
+  }
+  if (GP && GP.incChest) {
+    const o = GP.incChest;
+    GP.incChest = function (mob) { const st = this.incState && this.incState(); const had = !!(st && mob && st.claimed.includes(mob.incSlot)); const r = o.apply(this, arguments); if (!had && st && mob && st.claimed.includes(mob.incSlot)) bump('inc'); return r; };
+  }
+  const egKey = () => [S.par, S.trb, S.trn, S.trc, S.inc].join(',');
   const OB_BEAT = { omen: 1, tear: 2, arrive: 3, stand: 4, broken: 5, seal: 6, retreat: 7, done: 8 };
 
   let last = performance.now();
@@ -128,10 +141,13 @@
       if (k > S.ob) { S.ob = k; ss.set('cr_sid_ob', String(k)); }
       if (!S.obe && (B.brokenDone || k >= 6)) { S.obe = B.brokenDone ? 1 : (B.m ? 2 : 3); ss.set('cr_sid_obe', String(S.obe)); }
     }
+    const ms = g && g.mmoState;
+    if (ms && ms.paragon) S.par = ms.paragon.lv || 0;
+    if (ms && ms.trials) S.trb = ms.trials.best || 0;
     if (window.CR_FPS) { S.fps = CR_FPS.avg || 0; S.aq = CR_FPS.steps || 0; }
     const k = stageNow();
     if (k > S.stage) { S.stage = k; ss.set('cr_sid_stage', String(k)); }
-    if (S.stage !== S.sentStage || S.pk !== S.sentPk || S.hk !== S.sentHk || S.en !== S.sentEn || JSON.stringify(S.T) !== S.sentT || obKey() !== S.sentOb) send(false);                                 // every new step, right away
+    if (S.stage !== S.sentStage || S.pk !== S.sentPk || S.hk !== S.sentHk || S.en !== S.sentEn || JSON.stringify(S.T) !== S.sentT || obKey() !== S.sentOb || egKey() !== S.sentEg) send(false);                                 // every new step, right away
     else if (Date.now() - S.lastSend > 45000 && document.visibilityState === 'visible') send(false);   // heartbeat -> "online now"
   }, 2000);
   const bye = () => send(true);
