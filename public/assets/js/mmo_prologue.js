@@ -524,6 +524,26 @@
     }
   };
 
+  // a weapon equipped while its model still waits in the deferred queue (the opening holds most weapons back for
+  // up to 40 s, and hands a new hero a looted weapon in the first seconds) left the hero empty-handed: the old
+  // weapon came off and the new one had no model yet. Load that weapon now; its loader re-attaches it on arrival.
+  GP.pullWeaponLoads = function (ids) {
+    const want = (ids || []).filter((id) => id && !(this.modelCache && this.modelCache['weapon_' + id])).map((id) => 'weapons/' + id + '.glb');
+    if (!want.length) return;
+    [this._deferredLoads, this._staggerQueue].forEach((q) => {
+      if (!q) return;
+      for (let i = q.length - 1; i >= 0; i--) {
+        const u = String(q[i][0]);
+        if (want.some((w) => u.indexOf(w) >= 0)) { const a = q.splice(i, 1)[0]; try { this.loader.load.apply(this.loader, a); } catch (e) { /* load error is logged by the loader */ } }
+      }
+    });
+  };
+  const attach0 = GP.attachWeaponsToEntity;
+  if (attach0) GP.attachWeaponsToEntity = function (entity) {
+    try { if (entity) this.pullWeaponLoads([entity.weaponId, entity.offhandId]); } catch (e) { /* never block the attach */ }
+    return attach0.apply(this, arguments);
+  };
+
   // hero models only (the hero-select previews), one every 700 ms or all at once
   GP.releaseHeroLoads = function (immediate) {
     const q = this._deferredLoads; if (!q) { if (!immediate && this._startDeferredEnvModels) this._startDeferredEnvModels(); return; }
