@@ -175,6 +175,7 @@
       try {
         const op = this.mmoState && this.mmoState.opening;
         if (op && op.stage > 0 && op.stage < 7) return r;                 // not during a new hero's opening
+        if (document.body.classList.contains('cr-calm')) return r;        // nor a new hero's first levels (mmo_calm.js)
         if (document.querySelector('.cr-eng-card, #cr-daily.on, #cr-lvl-card, #cr-wb-card, #cr-asc')) return r;
         const wk = current() && info.week;
         let seen = null; try { seen = localStorage.getItem('cr_weekly_seen'); } catch (e) { seen = wk; }
