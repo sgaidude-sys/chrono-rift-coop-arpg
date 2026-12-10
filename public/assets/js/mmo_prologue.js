@@ -524,6 +524,24 @@
     }
   };
 
+  // the loading-screen pick: start a hero's model (and its starting weapons) downloading before the tap, so entering
+  // the world after the pick takes ~1 s instead of ~8 s (the model used to start only once the player had chosen).
+  // Called for the Vanguard (the countdown's default) as soon as the cards show, and for any card the mouse points at.
+  // ?heropre=0 = off.
+  GP.preloadHeroPick = function (cls) {
+    if (/[?&]heropre=0\b/.test(location.search) || CLASSES.indexOf(cls) < 0) return;
+    const done = this._heroPre || (this._heroPre = {}); if (done[cls]) return; done[cls] = 1;
+    const hc = typeof HERO_CLASSES !== 'undefined' ? HERO_CLASSES[cls] : null;
+    const want = ['heroes/hero_' + cls + '.glb'];
+    if (hc && hc.defaultWeapon) want.push('weapons/' + hc.defaultWeapon + '.glb');
+    if (hc && hc.defaultOffhand) want.push('weapons/' + hc.defaultOffhand + '.glb');
+    const q = this._deferredLoads || [];
+    for (let i = q.length - 1; i >= 0; i--) {
+      const u = String(q[i][0]);
+      if (want.some((w) => u.indexOf(w) >= 0)) { const a = q.splice(i, 1)[0]; try { this.loader.load.apply(this.loader, a); } catch (e) { /* load error is logged by the loader */ } }
+    }
+  };
+
   // a weapon equipped while its model still waits in the deferred queue (the opening holds most weapons back for
   // up to 40 s, and hands a new hero a looted weapon in the first seconds) left the hero empty-handed: the old
   // weapon came off and the new one had no model yet. Load that weapon now; its loader re-attaches it on arrival.

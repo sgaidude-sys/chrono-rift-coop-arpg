@@ -254,6 +254,8 @@
         document.body.classList.add('cr-pick-ready');
         // fetch the opening's monster and dragon models while the player chooses (mmo_bossopen.js)
         try { if (this.crPreloadOpening) this.crPreloadOpening(); } catch (e) { /* they load in the fight instead */ }
+        // and the Vanguard's model (the countdown's default) right away, any other hero as soon as it is pointed at
+        try { if (this.preloadHeroPick) this.preloadHeroPick('vanguard'); } catch (e) { /* it loads after the pick instead */ }
         const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
         if (msg) msg.textContent = window.CR_PICK_CLS ? 'Entering Ashenvale…' : (coarse ? 'Ready! Tap a hero to start' : 'Ready! Click a hero to start (or press 1–4)');
         // nobody has picked after a few seconds (desktop players often sat here and left): make the cards call for a click
@@ -267,7 +269,7 @@
         const pk = document.getElementById('cr-pick');
         if (!window.CR_PICK_CLS && pk && !/[?&]autopick=0/.test(location.search)) {
           const NAMES = { vanguard: 'Vanguard', ranger: 'Ranger', arcanist: 'Arcanist', berserker: 'Berserker' };
-          let left = 7, target = 'vanguard', badge = null;
+          let left = /[?&]pickwait=7\b/.test(location.search) ? 7 : 4, target = 'vanguard', badge = null;   // was 7 s: every second here lost players
           const mark = () => {
             pk.querySelectorAll('[data-c]').forEach((b) => b.classList.toggle('auto', b.dataset.c === target));
             const b = pk.querySelector(`[data-c="${target}"]`);
@@ -276,7 +278,7 @@
             badge.textContent = left;
             if (msg) msg.textContent = `Starting as ${NAMES[target]} in ${left}… or ${coarse ? 'tap' : 'click'} any hero`;
           };
-          pk.querySelectorAll('[data-c]').forEach((b) => b.addEventListener('mouseenter', () => { if (!window.CR_PICK_CLS) { target = b.dataset.c; mark(); } }));
+          pk.querySelectorAll('[data-c]').forEach((b) => b.addEventListener('mouseenter', () => { if (!window.CR_PICK_CLS) { target = b.dataset.c; mark(); try { if (this.preloadHeroPick) this.preloadHeroPick(target); } catch (e) { /* loads after the pick */ } } }));
           mark(); if (msg) msg.classList.add('nudge');
           const t = setInterval(() => {
             if (window.CR_PICK_CLS) { clearInterval(t); if (badge) badge.remove(); return; }
