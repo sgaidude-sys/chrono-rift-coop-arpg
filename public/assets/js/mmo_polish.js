@@ -25,6 +25,7 @@
   'use strict';
   const isTouch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
   const PHONE = isTouch || new URLSearchParams(location.search).get('fx') === 'low';
+  const HITCH_OLD = /[?&]hitchdrop=1/.test(location.search);
 
   // ---------------------------------------------------------------------------
   // 5) Aerial perspective — patched before any program compiles
@@ -426,10 +427,20 @@
       const live = raw > 0 && raw < 1 && document.visibilityState === 'visible' && this.isInWorld && !this.cutsceneActive && !this.isAnyModalOpen;
       if (!live) return;
       if (P.warm < (PHONE ? 2.5 : 4)) { P.warm += raw; return; }                            // skip the first seconds in the world (shader compiles)
-      P.frames++; P.acc += raw; P.sumF++; P.sumT += raw;
+      P.sumF++; P.sumT += raw;                                                // the stats average keeps every frame
+      // a one-off hitch (a model or texture being set up the first time it is seen) is not a slow computer: it said
+      // nothing about steady speed, yet it used to trigger a graphics drop for ~9 in 10 new players, and every drop
+      // freezes the game again while shaders rebuild. Hitches = frames over 3x the usual frame time (and over 0.1 s);
+      // they are counted, but left out of the speed check. ?hitchdrop=1 = the old way.
+      const hitch = !HITCH_OLD && P.ema && raw > Math.max(0.1, P.ema * 3);
+      // the usual frame time follows every frame (a long one counts as 0.25 s at most), so a computer that is
+      // steadily slow soon has a usual frame time to match and is not mistaken for one long string of hitches
+      P.ema = P.ema ? P.ema + (Math.min(raw, 0.25) - P.ema) * 0.1 : raw;
+      if (hitch) { P.hitches = (P.hitches || 0) + 1; return; }
+      P.frames++; P.acc += raw;
       if (P.acc < 2) return;
       P.fps = P.frames / P.acc; P.frames = 0; P.acc = 0;
-      window.CR_FPS = { now: Math.round(P.fps), avg: Math.round(P.sumF / P.sumT), steps: P.steps };
+      window.CR_FPS = { now: Math.round(P.fps), avg: Math.round(P.sumF / P.sumT), steps: P.steps, hitch: P.hitches || 0 };
       if (P.cool > 0) { P.cool--; return; }                                  // let a change settle (it recompiles shaders)
       // step up once: a phone that started on Low and holds 45+ fps for ~20 s gets Medium (remembered for next time)
       if (P.fps >= 45) {

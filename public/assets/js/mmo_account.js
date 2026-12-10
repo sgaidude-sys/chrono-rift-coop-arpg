@@ -211,12 +211,13 @@
     },
 
     // the first world frames compile shaders and upload textures (a stall of seconds on a weak phone, read as a
-    // frozen game): keep 'Entering Ashenvale…' up until the frames run smoothly, at most 3 s (6 s on touch);
+    // frozen game): keep 'Entering Ashenvale…' up until the frames run smoothly, at most 6 s (was 3 s on desktop: a
+    // slower graphics card was still compiling after it and the player saw a frozen game instead of the loading line);
     // the Ignaroth opening's timers wait for the reveal (mmo_bossopen.js). ?holdveil=0 lifts it at 600 ms as before
     acctRevealWhenSmooth() {
       const done = () => document.body.classList.add('cr-booted');
       if (/[?&]holdveil=0/.test(location.search)) { setTimeout(done, 600); return; }
-      const t0 = performance.now(), cap = document.body.classList.contains('touch-ui') ? 6000 : 3000;
+      const t0 = performance.now(), cap = 6000;
       let last = t0, good = 0;
       const tick = () => {
         if (document.body.classList.contains('cr-booted')) return;
