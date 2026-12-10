@@ -1143,16 +1143,27 @@
       }
     },
 
+    // a zone's level range as shown to the player (World Tiers raise it; see mmo_wtier.js)
+    zoneLvRange(z) { return z.lv; },
+    zoneTierTag() { return ''; },
+    shownLv(lv) { return lv; },
+    zoneLvText(z, short) {
+      const r = this.zoneLvRange(z), a = r[0], b = r[1];
+      const t = this.zoneTierTag(short);
+      const lv = a === b ? (short ? `Lv ${a}` : `Level ${a}`) : (short ? `Lv ${a}–${b}` : `Levels ${a}–${b}`);
+      return t ? `${lv} · ${t}` : lv;
+    },
+
     onZoneEntered(zone, inTown, prevKey) {
       const title = document.getElementById('hud-zone-title');
       const label = inTown ? '🏰 ASHENVALE BASTION' : `${zone.icon} ${zone.name.toUpperCase()}`;
       if (title) title.textContent = label;
       const lvEl = document.getElementById('hud-zone-level');
-      if (lvEl) lvEl.textContent = inTown ? 'Sanctuary • Safe Zone' : `Levels ${zone.lv[0]}–${zone.lv[1]}`;
+      if (lvEl) lvEl.textContent = inTown ? 'Sanctuary • Safe Zone' : this.zoneLvText(zone);
       this.currentZone = inTown ? 'ashenvale_bastion' : zone.id;
       this.audio.setZoneAudio && this.audio.setZoneAudio(inTown ? 'town' : zone.music, inTown ? 'town' : zone.amb);
       this.footstepSurface = inTown ? 'grass' : zone.step;
-      if (prevKey !== undefined) this.showZoneBanner(inTown ? 'Ashenvale Bastion' : zone.name, inTown ? 'Sanctuary — you are safe here' : `Levels ${zone.lv[0]} – ${zone.lv[1]}`);
+      if (prevKey !== undefined) this.showZoneBanner(inTown ? 'Ashenvale Bastion' : zone.name, inTown ? 'Sanctuary — you are safe here' : this.zoneLvText(zone));
       if (this.mmoState && !inTown && !this.mmoState.zonesSeen.has(zone.id)) {
         this.mmoState.zonesSeen.add(zone.id);
         this.addChatMessage('World', `${zone.icon} Discovered ${zone.name} (Lv ${zone.lv[0]}–${zone.lv[1]}). Zone boss: ${zone.boss.name}.`, 'sys-synergy');
@@ -3062,8 +3073,9 @@
       wg.zones.forEach((z) => {
         const known = seen.has(z.id) || z.id === 'meadows';
         const [cx, cz] = P(z.center[0], z.center[1] - 120);
-        const lv = `Lv ${z.lv[0]}–${z.lv[1]}`;
-        const lvCol = this.conColor(Math.round((z.lv[0] + z.lv[1]) / 2));
+        const lv = this.zoneLvText(z, true);
+        const zr = this.zoneLvRange(z);
+        const lvCol = this.conColor(Math.round((zr[0] + zr[1]) / 2));
         this._drawAtlasLabel(ctx, cx, cz, known ? z.name : 'Uncharted Reach', lv, known ? '#f6e1a2' : '#96a0b4', lvCol);
         this._mapHotspots.push({
           x: cx, y: cz, r: 44,
@@ -3078,13 +3090,13 @@
         if (bp.r) this.drawSightingRing(ctx, bx, bz, bp.r / (2 * W.half) * S, 'rgba(255,106,106,');
         this._drawAtlasBadge(ctx, bx, bz, 11, 'ui_skull.webp', '#ff647c', '#240b12', 'rgba(255,70,96,0.55)');
         if (known) {
-          this._drawAtlasLabel(ctx, bx, bz + 20, z.boss.name, `Boss Lv ${z.boss.lv}${bp.r ? ' · Last seen' : ''}`, '#ffb3bd', '#d49a9a');
+          this._drawAtlasLabel(ctx, bx, bz + 20, z.boss.name, `Boss Lv ${this.shownLv(z.boss.lv)}${bp.r ? ' · Last seen' : ''}`, '#ffb3bd', '#d49a9a');
         }
         this._mapHotspots.push({
           x: bx, y: bz, r: 16,
           kicker: 'ZONE BOSS',
           title: known ? z.boss.name : 'Unidentified Warden',
-          sub: `Level ${z.boss.lv} encounter in ${known ? z.name : 'uncharted wilds'}.`
+          sub: `Level ${this.shownLv(z.boss.lv)} encounter in ${known ? z.name : 'uncharted wilds'}.`
         });
 
         if (z.worldBossPos) {
@@ -3097,12 +3109,12 @@
           ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(232,168,255,0.65)'; ctx.stroke();
           ctx.restore();
           this._drawAtlasBadge(ctx, wx, wz, 14.5, 'ui_crown.webp', '#e0a8ff', '#1c0f2b', 'rgba(200,75,255,0.65)');
-          this._drawAtlasLabel(ctx, wx, wz + 25, z.worldBoss.name, `WORLD BOSS · Lv ${z.worldBoss.lv}`, '#f1cbff', '#d4af37');
+          this._drawAtlasLabel(ctx, wx, wz + 25, z.worldBoss.name, `WORLD BOSS · Lv ${this.shownLv(z.worldBoss.lv)}`, '#f1cbff', '#d4af37');
           this._mapHotspots.push({
             x: wx, y: wz, r: 22,
             kicker: 'WORLD BOSS',
             title: z.worldBoss.name,
-            sub: `Level ${z.worldBoss.lv} sovereign threat — co-op party recommended.`
+            sub: `Level ${this.shownLv(z.worldBoss.lv)} sovereign threat — co-op party recommended.`
           });
         }
       });
@@ -3198,7 +3210,7 @@
             x, y: z, r: 14, wpId: known ? wp.id : null,
             kicker: known ? 'WAYSTONE UNLOCKED' : 'SEALED WAYSTONE',
             title: wp.name,
-            sub: known ? (canTravel ? 'Click to fast-travel to this Waystone.' : `In ${zRef.name}. Open map from a Waystone to travel.`) : `Discover in ${zRef.name} (Lv ${zRef.lv[0]}–${zRef.lv[1]}).`
+            sub: known ? (canTravel ? 'Click to fast-travel to this Waystone.' : `In ${zRef.name}. Open map from a Waystone to travel.`) : `Discover in ${zRef.name} (${this.zoneLvText(zRef, true)}).`
           });
         }
         const zone = this.worldGen.zoneById[wp.zone];
@@ -3206,7 +3218,7 @@
           ? `<img class="wp-ico" src="${ASSET}icons/ui_portal.webp" alt=""/>`
           : `<span class="wp-lock" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg></span>`;
         html.push(`<button class="mmo-wp-card${known ? ' known' : ''}" ${known && canTravel ? '' : 'disabled'} onclick="window.game.travelToWaypoint('${wp.id}')">
-          ${ico}<span class="wp-meta"><b>${wp.name}</b><small>${wp.isTown ? 'Sanctuary Hub' : `Lv ${zone.lv[0]}–${zone.lv[1]}`}</small></span>${known && canTravel ? '<span class="wp-go">Travel</span>' : ''}</button>`);
+          ${ico}<span class="wp-meta"><b>${wp.name}</b><small>${wp.isTown ? 'Sanctuary Hub' : this.zoneLvText(zone, true)}</small></span>${known && canTravel ? '<span class="wp-go">Travel</span>' : ''}</button>`);
       });
       if (list) list.innerHTML = html.join('') + (canTravel ? '' : '<div class="mmo-map-hint">Interact with a Waystone or Bastion Rift Gate to fast travel.</div>');
 

@@ -1,16 +1,16 @@
 /* =============================================================================
  * Chrono-Rift — World Tiers (end-game for Level 50 heroes)
  *
- *  At Level 50 a hero unlocks World Tier II. On Tier II and above every monster in the open world
+ *  At Level 50 a hero unlocks World Tier 2. On Tier 2 and above every monster in the open world
  *  (camps, elites, zone bosses, world bosses and their adds) rises to Level 50, and each tier adds
- *  15% health and 7% damage on top (the same curve as Rift Trials). Tier I is the normal game.
+ *  15% health and 7% damage on top (the same curve as Rift Trials). Tier 1 is the normal game.
  *  Rewards grow each tier: more Paragon XP, more gold, extra drops with better rarity, and
- *  item level 51 (52 from Tier IV).
+ *  item level 51 (52 from Tier 4).
  *  CLIMB: defeat any boss (zone boss or world boss) on your highest tier to unlock the next one.
- *  Up to Tier XX.
- *  Change tier from the quest tracker (out of combat). The zone banner shows the tier.
+ *  Up to Tier 100. A hero who has cleared Rift Trials starts at half their best Trial tier + 1.
+ *  Change tier from the quest tracker (out of combat). Zone headers, banners and the map show "Level 50 · World Tier N".
  *  Co-op: the host's tier is the world's tier, and only while every hero in the world is Level 50
- *  (a lower-level friend joining pauses it to Tier I so they are not one-shot). The host sends its
+ *  (a lower-level friend joining pauses it to Tier 1 so they are not one-shot). The host sends its
  *  active tier with the player state; clients rescale their monsters to match.
  *  Save: mmoState.wtier = { sel, max, seen }
  *  Off switch: ?tiers=0 (or localStorage cr_tiers_off = 1).
@@ -26,9 +26,8 @@
   const GP = ChronoRiftCoOpGame.prototype;
   const M = window.MMO;
   const CAP = (M.WORLD && M.WORLD.levelCap) || 50;
-  const MAX_T = 20, HP_GROW = 1.15, DMG_GROW = 1.07;
-  const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII', 'XVIII', 'XIX', 'XX'];
-  const R = (t) => ROMAN[t] || String(t);
+  const MAX_T = 100, HP_GROW = 1.15, DMG_GROW = 1.07;
+  const R = (t) => String(t);
   const isHost = (g) => !!(g.isRoomHost || !g.remotePeers || g.remotePeers.size === 0);
   const hpF = (T, lv) => T >= 2 ? (lv < CAP ? M.mobHp(CAP) / M.mobHp(lv) : 1) * Math.pow(HP_GROW, T - 1) : 1;
   const dmgF = (T, lv) => T >= 2 ? (lv < CAP ? M.mobDmg(CAP) / M.mobDmg(lv) : 1) * Math.pow(DMG_GROW, T - 1) : 1;
@@ -48,14 +47,18 @@
     createWorldMob: GP.createWorldMob, rollMobLoot: GP.rollMobLoot, grantKillRewards: GP.grantKillRewards,
     gainXP: GP.gainXP, updateMMOWorld: GP.updateMMOWorld, updateStoryTrackerUI: GP.updateStoryTrackerUI,
     buildPlayerStatePayload: GP.buildPlayerStatePayload, handleRemotePlayerState: GP.handleRemotePlayerState,
-    showZoneBanner: GP.showZoneBanner
+    zoneLvRange: GP.zoneLvRange, zoneTierTag: GP.zoneTierTag, shownLv: GP.shownLv
   };
 
   Object.assign(GP, {
     wtState() {
       const st = this.mmoState; if (!st) return null;
       const S = st.wtier || (st.wtier = { sel: 1, max: 1, seen: 0 });
-      if ((this.player && this.player.level || 1) >= CAP && S.max < 2) S.max = 2;
+      if ((this.player && this.player.level || 1) >= CAP) {
+        if (S.max < 2) S.max = 2;
+        const tb = (st.trials && st.trials.best) || 0;               // a proven hero starts higher: half their best Rift Trial
+        if (tb >= 4 && S.max < Math.floor(tb / 2) + 1) S.max = Math.floor(tb / 2) + 1;
+      }
       S.max = Math.max(1, Math.min(MAX_T, S.max | 0));
       S.sel = Math.max(1, Math.min(S.max, S.sel | 0));
       return S;
@@ -118,14 +121,14 @@
         const T = mob && mob.wt;
         if (T >= 2 && !low && this.generateItem && this.spawnItemDrop && Math.hypot(p.pos.x - mob.pos.x, p.pos.z - mob.pos.z) <= (mob.isBoss ? 110 : 75)) {
           const il = CAP + (T >= 4 ? 2 : 1);
-          const k = T - 1;
+          const k = T - 1, kg = Math.min(k, 20);
           if (mob.isBoss) {
             const leg = Math.random() < Math.min(0.6, 0.12 + k * 0.04);
-            this.spawnItemDrop(mob.pos, this.generateItem({ ilvl: il, minRarity: 'epic', rarity: leg ? (Math.random() < 0.15 + k * 0.01 ? 'mythic' : 'legendary') : 'epic', cls: p.classId }), Math.round(il * 40 * k), null);
+            this.spawnItemDrop(mob.pos, this.generateItem({ ilvl: il, minRarity: 'epic', rarity: leg ? (Math.random() < 0.15 + k * 0.01 ? 'mythic' : 'legendary') : 'epic', cls: p.classId }), Math.round(il * 40 * kg), null);
           } else if (mob.isElite) {
-            if (Math.random() < Math.min(0.9, 0.3 + k * 0.06)) this.spawnItemDrop(mob.pos, this.generateItem({ ilvl: il, minRarity: 'rare', rarity: this.rollRarity(0.5 + k * 0.35) }), Math.round(il * 4 * k), null);
+            if (Math.random() < Math.min(0.9, 0.3 + k * 0.06)) this.spawnItemDrop(mob.pos, this.generateItem({ ilvl: il, minRarity: 'rare', rarity: this.rollRarity(0.5 + k * 0.35) }), Math.round(il * 4 * kg), null);
           } else if (!mob.isAdd && Math.random() < Math.min(0.35, 0.05 + k * 0.025)) {
-            this.spawnItemDrop(mob.pos, this.generateItem({ ilvl: il, rarity: this.rollRarity(0.3 + k * 0.3) }), Math.round(il * 0.8 * k), null);
+            this.spawnItemDrop(mob.pos, this.generateItem({ ilvl: il, rarity: this.rollRarity(0.3 + k * 0.3) }), Math.round(il * 0.8 * kg), null);
           }
         }
       } catch (e) { console.warn('[wtier loot]', e); }
@@ -157,9 +160,9 @@
       return r;
     },
 
-    // more XP (Paragon XP at the cap) from tiered kills: +20% per tier above I
+    // more XP (Paragon XP at the cap) from tiered kills: +20% per tier above 1, up to +300%
     gainXP(amount, showText) {
-      if (this._wtKill >= 2 && amount > 0) amount = Math.round(amount * (1 + 0.2 * (this._wtKill - 1)));
+      if (this._wtKill >= 2 && amount > 0) amount = Math.round(amount * (1 + Math.min(3, 0.2 * (this._wtKill - 1))));
       return orig.gainXP.call(this, amount, showText);
     },
 
@@ -180,10 +183,10 @@
       const S = this.wtState(); if (!S || S.seen || (this.player.level || 1) < CAP || this._op) return;
       S.seen = 1;
       if (this.saveMMOState) this.saveMMOState();
-      const msg = 'At World Tier II every monster in the world rises to Level 50, with better loot and more Paragon XP. Defeat a boss on your highest tier to unlock the next. Pick it in the quest tracker.';
-      if (this.fameBanner) this.fameBanner('NEW: WORLD TIERS', '🌍 World Tier II unlocked', msg);
+      const msg = (S.max > 2 ? `Your Rift Trial record opens World Tiers up to ${S.max}. ` : '') + 'At World Tier 2 every monster in the world rises to Level 50, with better loot and more Paragon XP. Defeat a boss on your highest tier to unlock the next. Pick it in the quest tracker.';
+      if (this.fameBanner) this.fameBanner('NEW: WORLD TIERS', `🌍 World Tier${S.max > 2 ? 's 2–' + S.max : ' 2'} unlocked`, msg);
       else if (this.showLootToast) this.showLootToast('🌍 ' + msg);
-      this.addChatMessage('World Tier', '🌍 World Tier II unlocked: the whole world can rise to your power. Use the 🌍 buttons in the quest tracker.', 'sys-boss');
+      this.addChatMessage('World Tier', `🌍 World Tier${S.max > 2 ? 's 2–' + S.max : ' 2'} unlocked: the whole world can rise to your power. Use the 🌍 buttons in the quest tracker.`, 'sys-boss');
       this._wtNew = true;
     },
 
@@ -202,8 +205,8 @@
         div.innerHTML = `<div class="h"><span>🌍 WORLD TIER ${R(host ? S.sel : act)}${host ? ` / ${R(S.max)}` : ''}</span>` +
           (host ? `<span><button type="button" data-d="-1" aria-label="Lower World Tier" ${S.sel <= 1 ? 'disabled' : ''}>−</button><button type="button" data-d="1" aria-label="Raise World Tier" ${S.sel >= S.max ? 'disabled' : ''}>+</button></span>` : '') + '</div>' +
           `<div class="s">${!host ? "The host's World Tier applies here." :
-            paused ? 'Paused at Tier I while a hero below Level 50 is in your world.' :
-            S.sel < 2 ? (S.max >= 2 ? `Press + for World Tier II: monsters rise to Level 50, better loot.` : '') :
+            paused ? 'Paused at Tier 1 while a hero below Level 50 is in your world.' :
+            S.sel < 2 ? (S.max >= 2 ? `Press + for World Tier 2: monsters rise to Level 50, better loot.` : '') :
             `Monsters Lv 50, +${Math.round((Math.pow(HP_GROW, S.sel - 1) - 1) * 100)}% health. ${S.sel < S.max ? `Tier ${R(S.max)} unlocked: press + to raise it.` : S.max < MAX_T ? `Defeat any boss to unlock Tier ${R(S.max + 1)}.` : ''}`}</div>`;
         div.querySelectorAll('button').forEach((b) => b.addEventListener('click', (ev) => {
           ev.stopPropagation(); this._wtNew = false;
@@ -214,10 +217,20 @@
       return r;
     },
 
-    showZoneBanner(title, sub) {
+    // zone headers, banners and the map show the tier's level, not the zone's normal range
+    zoneLvRange(z) {
+      return (this._wtCur || 1) >= 2 ? [Math.max(CAP, z.lv[1]), Math.max(CAP, z.lv[1])] : orig.zoneLvRange.call(this, z);
+    },
+    zoneTierTag(short) {
       const T = this._wtCur || 1;
-      if (T >= 2 && sub && !/^Sanctuary/.test(sub)) sub = `${sub} · World Tier ${R(T)}`;
-      return orig.showZoneBanner.call(this, title, sub);
+      return T >= 2 ? (short ? 'Tier ' : 'World Tier ') + R(T) : orig.zoneTierTag.call(this, short);
+    },
+    shownLv(lv) { return (this._wtCur || 1) >= 2 ? Math.max(CAP, lv) : orig.shownLv.call(this, lv); },
+    wtRefreshZoneLabel() {
+      const el = document.getElementById('hud-zone-level');
+      if (!el || !this.worldGen || this.currentZone === 'ashenvale_bastion') return;
+      const z = this.worldGen.zones.find((q) => q.id === this.currentZone);
+      if (z) el.textContent = this.zoneLvText(z);
     },
 
     // ---- co-op: the host's active tier rides on the player state ----
@@ -251,7 +264,8 @@
           if (T !== prev) {
             this._wtCur = T;
             this.wtRescaleAll(T);
-            if (this.showLootToast && (prev >= 2 || T >= 2)) this.showLootToast(T >= 2 ? `🌍 World Tier ${R(T)}: monsters are Level 50, +${Math.round((Math.pow(HP_GROW, T - 1) - 1) * 100)}% health. Better loot!` : '🌍 World Tier I: the normal world.');
+            this.wtRefreshZoneLabel();
+            if (this.showLootToast && (prev >= 2 || T >= 2)) this.showLootToast(T >= 2 ? `🌍 World Tier ${R(T)}: monsters are Level 50, +${Math.round((Math.pow(HP_GROW, T - 1) - 1) * 100)}% health. Better loot!` : '🌍 World Tier 1: the normal world.');
             if (isHost(this) && this.broadcastPlayerState) this.broadcastPlayerState(false);
             if (this.updateStoryTrackerUI) this.updateStoryTrackerUI();
           }
