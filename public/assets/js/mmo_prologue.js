@@ -438,6 +438,10 @@
     if (window.CR_FIRST_RUN && cls && this.player && this.player.classId !== cls) this.player.classId = cls;
     const hc = cls && typeof HERO_CLASSES !== 'undefined' ? HERO_CLASSES[cls] : null;
     const keepW = new Set(['Arrow', 'Bow_Golden', 'Dagger_2', (this.player && this.player.weaponId) || (hc && hc.defaultWeapon) || '', (this.player && this.player.offhandId) || (hc && hc.defaultOffhand) || ''].filter(Boolean));
+    // a returning hero on a computer: the town NPCs (~2.3 MB) and the Ranger model kept for Lyra (~2 MB) wait until the
+    // hero is in the world, like a new player's (they stream in a few seconds later). Before, a returning hero downloaded
+    // ~10 MB before entering; CrazyGames' QA measured 20+ s. ?retlight=0 = as before.
+    const RET_LIGHT = !isCoarse && !window.CR_FIRST_RUN && !/[?&]retlight=0\b/.test(location.search);
     const q = this._deferredLoads || (this._deferredLoads = []);
     // the opening's own monsters (the Ember Imps of the prologue fight) load now, or they spawn as placeholders
     const openingMob = /models\/monsters\/monster_imp\.glb/;
@@ -456,8 +460,9 @@
         const hm = /heroes\/hero_(\w+)\.glb/.exec(u);
         const wm = /models\/weapons\/([^/?]+)\.glb/.exec(u);
         if (/models\/monsters\/(monster_|boss_)/.test(u)
-            || (hm && hm[1] !== cls && (LOWEND || hm[1] !== 'ranger'))
-            || (LOWEND && (/models\/npcs\//.test(u) || /models\/props\//.test(u)))
+            || (hm && hm[1] !== cls && (LOWEND || RET_LIGHT || hm[1] !== 'ranger'))
+            || ((LOWEND || RET_LIGHT) && /models\/npcs\//.test(u))
+            || (LOWEND && /models\/props\//.test(u))
             || (wm && !keepW.has(wm[1]))) {
           q.push(Array.prototype.slice.call(arguments));
           return undefined;
