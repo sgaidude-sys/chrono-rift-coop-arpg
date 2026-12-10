@@ -22,7 +22,8 @@
   const PTY_ASSET = (typeof ASSET_ROOT !== 'undefined' ? ASSET_ROOT : 'assets/') + 'icons/';
   const CLS = { vanguard: ['V', '#f3c86b'], ranger: ['R', '#2ee68a'], arcanist: ['A', '#b266ff'], berserker: ['B', '#ff3b5c'] };
   const ptyKey = (c) => (CLS[c] ? c : 'vanguard');
-  const ICON = '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.4 3-5.2 6-5.2s5.4 1.8 6 5.2"/><circle cx="17" cy="9" r="2.5"/><path d="M15.5 13.9c2.5.1 4.6 1.7 5.1 4.6"/></svg>';
+  // three heroes side by side (the "Play with friends" button next to it shows two people)
+  const ICON = '<svg viewBox="0 0 24 24"><circle cx="12" cy="7.4" r="3"/><path d="M7.4 20.5c0-3.8 2-6 4.6-6s4.6 2.2 4.6 6z"/><circle cx="5" cy="10" r="2.2"/><path d="M1.2 19.5c0-3 1.6-4.7 3.8-4.7 1.3 0 2.3.6 2.9 1.5-.6 1-.9 2-1 3.2z"/><circle cx="19" cy="10" r="2.2"/><path d="M22.8 19.5c0-3-1.6-4.7-3.8-4.7-1.3 0-2.3.6-2.9 1.5.6 1 .9 2 1 3.2z"/></svg>';
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   const CSS = `

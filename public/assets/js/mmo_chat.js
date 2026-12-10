@@ -14,6 +14,8 @@
  *    bubbles are not shown. Emotes still work.
  *  • WHO IS HERE: "X joined your world" in the chat with an Invite-to-party card (12 s) and a pulse
  *    on the Party button; "X left your world" when they go. ?joincard=0 = no card or notices.
+ *  • VISIBLE: a "Press Enter to chat" bar stays on screen (desktop); another player's message lights it up
+ *    and puts a red dot on the phone Chat / Menu button until chat is opened.
  *  • ENTER opens chat on desktop again (the input row could not take focus while hidden).
  *  Off switch: ?chatsafe=0 (the old chat, still hidden in portal builds).
  * ============================================================================= */
@@ -67,6 +69,19 @@
   /* Enter couldn't open chat on desktop: the input row was display:none until it had focus, and a hidden
      input can't take focus. Keep it laid out but invisible (mmo_ui.js fades it in on focus / hover). */
   html body:not(.touch-ui) #chat-panel:not(:focus-within):not(:hover) .chat-input-row { display: flex; }
+  /* make chat obvious: the input box stays visible as a "Press Enter to chat" bar (was invisible until hovered) */
+  html body:not(.touch-ui) #chat-panel .chat-input-row { opacity: .92; }
+  html body:not(.touch-ui) #chat-panel:not(:focus-within) .chat-input-row .mini-btn { display: none; }
+  html body:not(.touch-ui) #chat-panel:not(:focus-within) #chat-input { background: rgba(12,15,24,.62) !important; border: 1px solid rgba(232,196,118,.38) !important;
+    border-radius: 8px !important; padding: 6px 10px !important; color: #F5F2EB !important; cursor: text; }
+  html body:not(.touch-ui) #chat-panel:not(:focus-within) #chat-input::placeholder { color: rgba(243,217,138,.85); }
+  html body:not(.touch-ui) #chat-panel #chat-log { max-height: 96px !important; }
+  #chat-panel.cr-chat-new #chat-input { border-color: #f3d98a !important; box-shadow: 0 0 0 2px rgba(243,217,138,.35), 0 0 14px rgba(243,217,138,.35); }
+  #chat-log .chat-msg.cr-player { color: #fff; }
+  #chat-log .chat-msg.cr-player .sender { color: #8fe3ff; }
+  #mmo-quick [data-a="chat"].cr-unread, #mmo-quick [data-a="menu"].cr-unread { position: relative; }
+  #mmo-quick [data-a="chat"].cr-unread::after, #mmo-quick [data-a="menu"].cr-unread::after { content: ''; position: absolute; top: 3px; right: 3px; width: 9px; height: 9px;
+    border-radius: 50%; background: #ff4d5e; box-shadow: 0 0 0 2px #0c0f18; }
   @media (max-width: 900px), (pointer: coarse) { html.cr-offline body:not(.chat-open) #chat-panel { display: none !important; } }`;
   const s = document.createElement('style'); s.id = 'cr-chat-css'; s.textContent = css;
   (document.head || document.documentElement).appendChild(s);
@@ -104,6 +119,18 @@
     div.appendChild(document.createTextNode(' ' + clean(message).slice(0, 400)));
     log.appendChild(div);
     while (log.childNodes.length > 80) log.removeChild(log.firstChild);
+    if (isRemote(this, sender)) {
+      div.classList.add('cr-player');
+      const panel = document.getElementById('chat-panel');
+      const typing = document.activeElement && document.activeElement.id === 'chat-input';
+      if (panel && !typing) {
+        panel.classList.add('cr-chat-new'); clearTimeout(panel._crNewT);
+        panel._crNewT = setTimeout(() => panel.classList.remove('cr-chat-new'), 6000);
+      }
+      if (!typing && !document.body.classList.contains('chat-open')) {
+        ['#mmo-quick [data-a="chat"]', '#mmo-quick [data-a="menu"]'].forEach((q) => { const el = document.querySelector(q); if (el) el.classList.add('cr-unread'); });
+      }
+    }
     log.scrollTop = log.scrollHeight;
   };
 
@@ -116,6 +143,19 @@
   // ---------------------------------------------------------------------------------------------
   // Sending: clean, cut and rate-limit your own message before it goes out
   // ---------------------------------------------------------------------------------------------
+  function chatHint() {
+    const inp = document.getElementById('chat-input'); if (!inp) return false;
+    inp.placeholder = (document.body.classList.contains('touch-ui') ? '💬 Chat with players here…' : '💬 Press Enter to chat with players here');
+    inp.addEventListener('focus', () => {
+      const p = document.getElementById('chat-panel'); if (p) p.classList.remove('cr-chat-new');
+      document.querySelectorAll('#mmo-quick .cr-unread').forEach((el) => el.classList.remove('cr-unread'));
+    });
+    return true;
+  }
+  if (!chatHint()) document.addEventListener('DOMContentLoaded', chatHint);
+  const watchOpen = () => new MutationObserver(() => { if (document.body.classList.contains('chat-open')) document.querySelectorAll('#mmo-quick .cr-unread').forEach((el) => el.classList.remove('cr-unread')); })
+    .observe(document.body, { attributes: true, attributeFilter: ['class'] });   // phones: the Chat button opens the panel
+  if (document.body) watchOpen(); else document.addEventListener('DOMContentLoaded', watchOpen);
   const sent = [];
   const origSend = GP.sendChat;
   GP.sendChat = function (e) {
@@ -209,7 +249,7 @@
       if (greeted.has(id) || !pe || !pe.name || pe.name === 'Co-Op Ally') return;
       greeted.set(id, pe.name);
       const inParty = party && party.members.some((m) => m.id === id);
-      this.addChatMessage('World', clean(pe.name).slice(0, 24) + ' joined your world.' + (inParty ? '' : ' Press P or the party button to invite them. Press Enter to chat.'), 'sys-synergy');
+      this.addChatMessage('World', clean(pe.name).slice(0, 24) + ' joined your world.' + (inParty ? '' : (document.body.classList.contains('touch-ui') ? ' Tap Invite on the card to team up, or Menu → Chat to say hi.' : ' Press P or the party button to invite them. Press Enter to chat.')), 'sys-synergy');
       if (!inParty && !(party && party.leader !== this.playerToken)) showJoinCard(this, id, pe);
       const pb = document.querySelector('#ui-quick [data-a="party"]');
       if (pb) { pb.classList.remove('cr-pty-pulse'); void pb.offsetWidth; pb.classList.add('cr-pty-pulse'); }
