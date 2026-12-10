@@ -210,6 +210,11 @@
         document.body.classList.toggle('touch-ui', on);
         this.touchUI = on;
         if (on && window.innerHeight > window.innerWidth && !this._userZoomed) this.cameraZoom = 21;
+        // phones: the camera sits further back (applied in the camera block of index.html), so the small screen shows
+        // more of what is around the hero. ?phonezoom=<factor> to tune, ?phonezoom=1 = off. Pinch zoom still works on top.
+        const pq = /[?&]phonezoom=([\d.]+)/.exec(location.search);
+        const pk = pq ? Math.max(0.8, Math.min(1.6, parseFloat(pq[1]) || 1)) : (window.innerHeight > window.innerWidth ? 1.12 : 1.22);
+        this._phoneZoomK = on ? pk : 1;
       };
       apply();
       window.addEventListener('resize', apply);

@@ -73,8 +73,11 @@
       const mb = (i) => mobs[Math.min(mobs.length - 1, i)];
       const Q = [];
       const add = (q) => { q.zone = z.id; q.giver = giver; q.id = `${z.id}_${Q.length + 1}`; Q.push(q); };
-      add({ tier: 0, kind: 'kill', target: mb(0).type, targetName: mb(0).name, count: 8, title: `Pest Control: ${mb(0).name}s`, text: `The ${mb(0).name}s have overrun the trails near ${z.id === 'meadows' ? 'the Bastion' : 'our outpost'}. Thin their numbers — 8 should do.` });
-      add({ tier: 0, kind: 'kill', target: mb(1).type, targetName: mb(1).name, count: 10, title: `${mb(1).name} Cull`, text: `Travellers report ${mb(1).name}s attacking caravans. Slay 10 of them.` });
+      // the Meadows are every new hero's first quests after the opening: short (5 / 6 kills, same reward), so the
+      // bounty on the zone's first elite opens a few minutes in instead of after 18 slime and rat kills
+      const k0 = z.id === 'meadows' ? 5 : 8, k1 = z.id === 'meadows' ? 6 : 10;
+      add({ tier: 0, kind: 'kill', target: mb(0).type, targetName: mb(0).name, count: k0, title: `Pest Control: ${mb(0).name}s`, text: `The ${mb(0).name}s have overrun the trails near ${z.id === 'meadows' ? 'the Bastion' : 'our outpost'}. Thin their numbers — ${k0} should do.` });
+      add({ tier: 0, kind: 'kill', target: mb(1).type, targetName: mb(1).name, count: k1, title: `${mb(1).name} Cull`, text: `Travellers report ${mb(1).name}s attacking caravans. Slay ${k1} of them.` });
       add({ tier: 0, kind: 'explore', site: 0, title: `Scout: ${sites[0]}`, text: `Scouts went quiet near the ${sites[0]}. Find it and see what remains.` });
       add({ tier: 1, kind: 'collect', target: src(0, 2).type, targetName: src(0, 2).name, item: items[0], count: 8, chance: 0.5, title: `Gather ${items[0]}`, text: `I need ${items[0]} for my work. ${src(0, 2).name}s carry them. Bring me 8.` });
       add({ tier: 1, kind: 'kill', target: mb(3).type, targetName: mb(3).name, count: 12, title: `Into the Wilds`, text: `Push deeper. ${mb(3).name}s guard the way forward — defeat 12.` });

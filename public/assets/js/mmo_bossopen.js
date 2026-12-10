@@ -634,6 +634,9 @@
         if (k >= 1) {
           const ex = m.pos.x - p.pos.x, ez = m.pos.z - p.pos.z, ed = Math.hypot(ex, ez);
           if (ed < 20) { const push = 20 - ed; m.pos.x += B.dir.x * push; m.pos.z += B.dir.z * push; }   // the hero moved along the line: land clear of them
+          // ...but not too far: the line ran ~26 m past the hero and melee heroes could not reach the wing before it lifted
+          // off. Land ~16 m away (the stomp ring is 9 m), back along the line toward them.
+          else if (ed > 16) { const pull = ed - 16; m.pos.x -= B.dir.x * pull; m.pos.z -= B.dir.z * pull; }
           go('land'); this.opAnim(m, 'Land'); B.once = true; B.cycles++;
         }
       } else if (step === 'land') {
@@ -664,8 +667,13 @@
           if (wing) {                                                         // side-on hits already land on the wing in mmo_giants
             wing.hp = Math.max(0, wing.hp - dealt); if (wing.hp <= 0 && this.breakPart) this.breakPart(m, wing.id, false); }
         }
-        if (S) { const w = S.parts.filter((q) => q.effect === 'wing'); const best = Math.max(...w.map((q) => 1 - q.hp / q.max)); banner('STRIKE THE EXPOSED WING', `Wing ${Math.round(best * 100)}% · lifts off in ${Math.max(0, Math.ceil(5 - B.st))}s`, best, 'gold'); }
-        if (B.st > 5) go('stomp');
+        // the 5 s window only runs down while the hero is close enough to hit it (or ranged); far away it runs at a quarter
+        // speed, so a melee hero running in still gets the window. Never longer than 12 s in all.
+        const near = Math.hypot(p.pos.x - m.pos.x, p.pos.z - m.pos.z) <= 13 || ['ranger', 'arcanist'].includes(p.classId || '');
+        B.exT = (first ? 0 : (B.exT || 0)) + dt * (near ? 1 : 0.25);
+        if (!near && !B.said.run) { B.said.run = true; lyra('Get in close! Hit the wing before it lifts off!', 3); }
+        if (S) { const w = S.parts.filter((q) => q.effect === 'wing'); const best = Math.max(...w.map((q) => 1 - q.hp / q.max)); banner('STRIKE THE EXPOSED WING', `Wing ${Math.round(best * 100)}% · ${near ? `lifts off in ${Math.max(0, Math.ceil(5 - B.exT))}s` : 'run in close!'}`, best, 'gold'); }
+        if (B.exT > 5 || B.st > 12) go('stomp');
       } else if (step === 'stomp') {
         if (first) {
           this.opFace(m, p.pos.x, p.pos.z, 1, 1);

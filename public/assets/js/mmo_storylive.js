@@ -154,8 +154,8 @@
         berserker: 'Those spores shuddered when you struck! They recognize your bloodline.'
       },
       quests: [
-        ['Kill 1', 'Silence the Outskirts', 'Rift-soaked Meadow Slimes are oozing out of the breach toward the Bastion gates. Thin them out.'],
-        ['Kill 2', 'Follow the Tremors', 'Field Rats scattered the caravans south of the road when the sky first cracked. Clear them off the trail.'],
+        ['Kill 1', 'Embers in the Grass', 'Meadow Slimes swallowed the embers Ignaroth shed as it fled. They glow now, and they are rolling toward the Bastion. Burst five before the fields catch.'],
+        ['Kill 2', 'Follow the Tremors', 'The ground still shakes where the wyrm landed, and Field Rats are fleeing it, straight into the caravans. Clear six off the road and see what scared them.'],
         ['Explore 1', 'Listen at the Windmill', 'The Windmill Ruins hum with static whenever lightning hits the sky rift. Scout the stones.'],
         ['Collect 1', 'Residue of the First Tear', 'Collect Rift-singed plumes from Feral Cluckbeasts so Elric can trace the Signal frequency.'],
         ['Kill 3', 'Cut the Swarm', 'Bog Hoppers are swarming toward the meadow center like moths to a flame. Push them back.'],
