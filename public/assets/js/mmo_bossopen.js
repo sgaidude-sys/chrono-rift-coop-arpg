@@ -309,6 +309,23 @@
       m.yaw += d * Math.min(1, dt * (rate || 3)); m.targetYaw = m.yaw;
     },
 
+    // the camera swings round behind the hero to face the wyrm (?opcam=0 = off). The dive line runs from the wyrm
+    // THROUGH the hero, so it often landed right where the camera was: the screen filled with wing and the exposed
+    // wing was off-screen. A player turning the camera themselves wins for a few seconds.
+    opCamFace(m, dt) {
+      if (/[?&]opcam=0\b/.test(location.search) || !m || !m.pos || typeof this.cameraYaw !== 'number') return;
+      const p = this.player; if (!p || !p.pos) return;
+      const now = performance.now();
+      if (typeof this._opCamSet === 'number' && Math.abs(this.cameraYaw - this._opCamSet) > 1e-4) this._opCamHold = now + 2500;
+      if (now < (this._opCamHold || 0)) { this._opCamSet = this.cameraYaw; return; }
+      const dx = m.pos.x - p.pos.x, dz = m.pos.z - p.pos.z;
+      if (dx * dx + dz * dz < 1) return;
+      const want = Math.atan2(-dx, -dz);                                   // camera offset points away from the wyrm
+      let d = want - this.cameraYaw; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+      this.cameraYaw += d * Math.min(1, dt * 3.2);
+      this._opCamSet = this.cameraYaw;
+    },
+
     updateMMOWorld(dt) {
       orig.updateMMOWorld.apply(this, arguments);
       try { this.updateBossOpening(dt); this._boErrT = 0; } catch (e) {
@@ -557,7 +574,7 @@
       if (S && S.parts.some((q) => q.effect === 'wing' && q.broken)) { this.opSetState('broken'); return; }
       // phones: new players left ~80 s in, before the payoff, so the stand ends at 20 s there (desktop keeps 50 s)
       const touch = document.body.classList.contains('touch-ui');
-      const slow = window.CR_FPS && CR_FPS.now && CR_FPS.now < 15 && B.t > (touch ? 12 : 30);
+      const slow = window.CR_FPS && CR_FPS.now && CR_FPS.now < 15 && B.t > (touch ? 12 : 15);
       if (B.t > (touch ? 20 : 50) || slow) { lyra("I can't hold it any longer. Take my light!", 3.5); this.opSetState('climax'); return; }
       // the ultimate is the opening's best moment, and almost nobody found it (4 of 26 new players who quit during the
       // stand had cast one): fill it once the roar is over and point at the button until it is used
@@ -620,6 +637,7 @@
           go('land'); this.opAnim(m, 'Land'); B.once = true; B.cycles++;
         }
       } else if (step === 'land') {
+        this.opCamFace(m, dt);
         // it lands side-on to the hero: one wing faces them
         const side = V(-B.dir.z, 0, B.dir.x);
         const toHero = V(p.pos.x - m.pos.x, 0, p.pos.z - m.pos.z);
@@ -629,6 +647,7 @@
         if (B.st > 0.7 && !B.landed) { B.landed = true; this.screenShake = Math.max(this.screenShake || 0, 0.6); if (this.spawnShockwaveRing) this.spawnShockwaveRing(V(m.pos.x, 0, m.pos.z), 10, 0xff7a3d, 0.5); }
         if (B.st > 1.25) { B.landed = false; go('exposed'); this.opAnim(m, 'Idle_Loop'); B.once = false; }
       } else if (step === 'exposed') {
+        this.opCamFace(m, dt);
         if (first) {
           if (!B.said.wing) { B.said.wing = true; lyra('It landed side-on! Its wing, strike its wing!', 3.5); }
           // after two passes, the wing gives way easily: nobody gets stuck here
