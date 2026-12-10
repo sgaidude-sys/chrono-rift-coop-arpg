@@ -3,7 +3,8 @@
  *
  *  At Level 50 a hero unlocks World Tier 2. On Tier 2 and above every monster in the open world
  *  (camps, elites, zone bosses, world bosses and their adds) rises to Level 50, and each tier adds
- *  15% health and 7% damage on top (the same curve as Rift Trials). Tier 1 is the normal game.
+ *  12% health and 10% damage on top, monsters pierce 2% more of the hero's armor per tier (up to 40%), and
+ *  2% more of them (up to 30%) are "★ Tierborn" elites. Tier 1 is the normal game.
  *  Rewards grow each tier: more Paragon XP, more gold, extra drops with better rarity, and
  *  Ascended gear: everything Tier N monsters drop is item level 50 + N - 1 or more (past the normal cap
  *  of 52), still wearable at Level 50, named "Ascended …" with the tier in its tooltip.
@@ -27,7 +28,14 @@
   const GP = ChronoRiftCoOpGame.prototype;
   const M = window.MMO;
   const CAP = (M.WORLD && M.WORLD.levelCap) || 50;
-  const MAX_T = 100, HP_GROW = 1.15, DMG_GROW = 1.07;
+  // per tier: health +12%, damage +10%, and monsters pierce 2% more of the hero's armor (up to 40%),
+  // so high tiers hit much harder instead of only taking longer to kill. More of them are elites too.
+  const MAX_T = 100, HP_GROW = 1.12, DMG_GROW = 1.10, PIERCE = 0.02, PIERCE_MAX = 0.4;
+  const ELITE_PER_T = 0.02, ELITE_MAX = 0.3, EL_HP = 2.5, EL_DMG = 1.4;
+  const pierce = (T) => T >= 2 ? Math.min(PIERCE_MAX, PIERCE * (T - 1)) : 0;
+  // the same monster is a Tierborn elite on every client (decided from its id)
+  const idHash = (id) => { let h = 2166136261; const t = String(id); for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return ((h >>> 0) % 10000) / 10000; };
+  const tierborn = (m, T) => T >= 2 && !m.isBoss && !(m.wtBase && m.wtBase.elite0) && !/^add~/.test(String(m.id)) && idHash(m.id) < Math.min(ELITE_MAX, ELITE_PER_T * (T - 1));
   const R = (t) => String(t);
   const isHost = (g) => !!(g.isRoomHost || !g.remotePeers || g.remotePeers.size === 0);
   const hpF = (T, lv) => T >= 2 ? (lv < CAP ? M.mobHp(CAP) / M.mobHp(lv) : 1) * Math.pow(HP_GROW, T - 1) : 1;
@@ -49,7 +57,7 @@
     gainXP: GP.gainXP, updateMMOWorld: GP.updateMMOWorld, updateStoryTrackerUI: GP.updateStoryTrackerUI,
     buildPlayerStatePayload: GP.buildPlayerStatePayload, handleRemotePlayerState: GP.handleRemotePlayerState,
     zoneLvRange: GP.zoneLvRange, zoneTierTag: GP.zoneTierTag, shownLv: GP.shownLv,
-    generateItem: GP.generateItem, itemTooltipHtml: GP.itemTooltipHtml
+    generateItem: GP.generateItem, itemTooltipHtml: GP.itemTooltipHtml, mitigation: GP.mitigation
   };
 
   Object.assign(GP, {
@@ -81,7 +89,8 @@
     wtSet(m, T) {
       const b = m && m.wtBase; if (!b || m.dead) return;
       if (b.T === T) return;
-      const nh = hpF(T, b.lv), nd = dmgF(T, b.lv);
+      const tb = tierborn(m, T);
+      const nh = hpF(T, b.lv) * (tb ? EL_HP : 1), nd = dmgF(T, b.lv) * (tb ? EL_DMG : 1);
       const frac = m.maxHp > 0 ? m.hp / m.maxHp : 1;
       const prev = m.maxHp;
       m.maxHp = Math.max(1, Math.round(m.maxHp * nh / b.hpF));
@@ -90,6 +99,19 @@
       if (!m.ascended) m.level = T >= 2 ? Math.max(b.lv, CAP) : b.lv;
       if (m.giant && m.giant.parts) m.giant.parts.forEach((q) => { const f = q.max > 0 ? q.hp / q.max : 1; q.max = Math.max(1, Math.round(q.max * (m.maxHp / Math.max(1, prev)))); q.hp = Math.round(q.max * f); });
       b.hpF = nh; b.dmgF = nd; b.T = T;
+      if (tb !== !!b.tb) {
+        b.tb = tb;
+        m.isElite = tb || !!b.elite0;
+        if (tb && !/^★ /.test(m.name)) m.name = '★ Tierborn ' + m.name;
+        else if (!tb) m.name = String(m.name).replace(/^★ Tierborn /, '');
+        try {
+          if (this.createMobNameplate && m.meshRoot && m.nameplateSprite) {
+            m.meshRoot.remove(m.nameplateSprite);
+            if (m.nameplateSprite.material) { if (m.nameplateSprite.material.map) m.nameplateSprite.material.map.dispose(); m.nameplateSprite.material.dispose(); }
+            m.nameplateSprite = this.createMobNameplate(m); m.meshRoot.add(m.nameplateSprite);
+          }
+        } catch (e) { /* cosmetic */ }
+      }
       m.wt = T >= 2 ? T : 0;
       if (m.nameplateSprite && m.nameplateSprite.userData) m.nameplateSprite.userData.lastKey = '';
       m._plateDirty = true;
@@ -99,12 +121,19 @@
       const m = orig.createWorldMob.apply(this, arguments);
       try {
         if (m && (camp || /^add~/.test(String(id))) && !this._op) {
-          m.wtBase = { lv: m.level || 1, hpF: 1, dmgF: 1, T: 1 };
+          m.wtBase = { lv: m.level || 1, hpF: 1, dmgF: 1, T: 1, elite0: !!m.isElite, tb: false };
           const T = this._wtCur || 1;
           if (T >= 2) this.wtSet(m, T);
         }
       } catch (e) { console.warn('[wtier]', e); }
       return m;
+    },
+
+    // tier monsters pierce part of the hero's armor (only Level 50+ sources while a tier is on)
+    mitigation(srcLevel) {
+      const v = orig.mitigation.apply(this, arguments);
+      const T = this._wtCur || 1;
+      return T >= 2 && (srcLevel || 0) >= CAP ? v * (1 - pierce(T)) : v;
     },
 
     wtRescaleAll(T) {
@@ -237,7 +266,7 @@
           `<div class="s">${!host ? "The host's World Tier applies here." :
             paused ? 'Paused at Tier 1 while a hero below Level 50 is in your world.' :
             S.sel < 2 ? (S.max >= 2 ? `Press + for World Tier 2: monsters rise to Level 50, better loot.` : '') :
-            `Monsters Lv 50, +${Math.round((Math.pow(HP_GROW, S.sel - 1) - 1) * 100)}% health. Drops: Ascended gear, item level ${CAP + S.sel - 1}+. ${S.sel < S.max ? `Tier ${R(S.max)} unlocked: press + to raise it.` : S.max < MAX_T ? `Defeat any boss to unlock Tier ${R(S.max + 1)}.` : ''}`}</div>`;
+            `Monsters Lv 50: +${Math.round((Math.pow(HP_GROW, S.sel - 1) - 1) * 100)}% health, +${Math.round((Math.pow(DMG_GROW, S.sel - 1) - 1) * 100)}% damage, pierce ${Math.round(pierce(S.sel) * 100)}% armor. Drops: Ascended gear, item level ${CAP + S.sel - 1}+. ${S.sel < S.max ? `Tier ${R(S.max)} unlocked: press + to raise it.` : S.max < MAX_T ? `Defeat any boss to unlock Tier ${R(S.max + 1)}.` : ''}`}</div>`;
         div.querySelectorAll('button').forEach((b) => b.addEventListener('click', (ev) => {
           ev.stopPropagation(); this._wtNew = false;
           this.wtPick((this.wtState().sel || 1) + (+b.dataset.d));
@@ -295,7 +324,7 @@
             this._wtCur = T;
             this.wtRescaleAll(T);
             this.wtRefreshZoneLabel();
-            if (this.showLootToast && (prev >= 2 || T >= 2)) this.showLootToast(T >= 2 ? `🌍 World Tier ${R(T)}: monsters are Level 50, +${Math.round((Math.pow(HP_GROW, T - 1) - 1) * 100)}% health. Better loot!` : '🌍 World Tier 1: the normal world.');
+            if (this.showLootToast && (prev >= 2 || T >= 2)) this.showLootToast(T >= 2 ? `🌍 World Tier ${R(T)}: monsters are Level 50, +${Math.round((Math.pow(HP_GROW, T - 1) - 1) * 100)}% health, +${Math.round((Math.pow(DMG_GROW, T - 1) - 1) * 100)}% damage. Better loot!` : '🌍 World Tier 1: the normal world.');
             if (isHost(this) && this.broadcastPlayerState) this.broadcastPlayerState(false);
             if (this.updateStoryTrackerUI) this.updateStoryTrackerUI();
           }
