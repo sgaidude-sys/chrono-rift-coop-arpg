@@ -1,0 +1,225 @@
+/* =============================================================================
+ * Chrono-Rift — safe typed chat (all builds; turns chat on in the CrazyGames / portal build)
+ *
+ *  • SAFE TEXT: chat lines are built with textContent, never innerHTML, so a message or a
+ *    hero name can't inject HTML or scripts into other players' games. The line's style is
+ *    picked from a fixed list (a remote message can't set its own class).
+ *  • WORD FILTER: bad words are masked (****) in everything shown: the chat log, the speech
+ *    bubbles and sender names. Your own message is cleaned before it is sent, and incoming
+ *    ones are cleaned again (players on older builds).
+ *  • SPAM LIMIT: you can send one message per 1.2 s and 5 per 10 s; another player's lines
+ *    beyond 6 per 10 s are dropped. Messages are cut to 160 characters.
+ *  • CRAZYGAMES: respects the platform's "disable chat" setting (SDK game.settings.disableChat,
+ *    and its change listener): the chat box is hidden and other players' messages and speech
+ *    bubbles are not shown. Emotes still work.
+ *  • WHO IS HERE: "X joined your world" in the chat with an Invite-to-party card (12 s) and a pulse
+ *    on the Party button; "X left your world" when they go. ?joincard=0 = no card or notices.
+ *  • ENTER opens chat on desktop again (the input row could not take focus while hidden).
+ *  Off switch: ?chatsafe=0 (the old chat, still hidden in portal builds).
+ * ============================================================================= */
+(function () {
+  'use strict';
+  if (/[?&]chatsafe=0\b/.test(location.search)) return;
+  const GP = typeof ChronoRiftCoOpGame !== 'undefined' && ChronoRiftCoOpGame.prototype;
+  if (!GP) return;
+
+  // ---------------------------------------------------------------------------------------------
+  // Word filter: whole words, with common letter swaps (a→@/4, e→3, i→1/!, o→0, s→$/5) and
+  // stretched letters ("fuuuck"). Words are listed as their root; common endings are covered.
+  // ---------------------------------------------------------------------------------------------
+  const ROOTS = ['fuck', 'fuk', 'fck', 'fucker', 'motherfucker', 'shit', 'bullshit', 'bitch', 'cunt', 'dick', 'cock',
+    'pussy', 'asshole', 'arsehole', 'bastard', 'slut', 'whore', 'wanker', 'twat', 'prick', 'dildo', 'porn', 'porno',
+    'nigger', 'nigga', 'faggot', 'fag', 'retard', 'retarded', 'spastic', 'tranny', 'chink', 'gook', 'kike', 'spic',
+    'wetback', 'coon', 'paki', 'dyke', 'rape', 'rapist', 'pedo', 'pedophile', 'nazi', 'hitler', 'kys', 'killyourself',
+    'stfu', 'wtf', 'milf', 'cum', 'jizz', 'penis', 'vagina', 'boobs', 'tits', 'horny', 'sex', 'sexy', 'nude', 'nudes',
+    'puta', 'mierda', 'pendejo', 'cabron', 'scheisse', 'merde', 'putain', 'connard', 'cazzo', 'vaffanculo', 'kontol',
+    'anjing', 'puki', 'lanjiao', 'cibai', 'pukimak'];
+  const SWAP = { a: '[a@4]', e: '[e3]', i: '[i1!l|]', o: '[o0]', s: '[s$5z]', t: '[t7+]', u: '[uv]', g: '[g9]', b: '[b8]' };
+  const ENDINGS = '(?:s|es|ed|er|ers|ing|in|y|ies|z)?';
+  const rootRe = (w) => w.split('').map((c) => (SWAP[c] || c.replace(/[^a-z0-9]/g, '\\$&')) + '+').join('[\\W_]*');
+  const EXACT = new Set(['spic', 'fag', 'coon', 'paki', 'cum', 'kys', 'gook', 'coon']);   // whole word only (spicy, cumin…)
+  const BAD = new RegExp('(^|[^a-z0-9])(?:(?:' + ROOTS.filter((w) => !EXACT.has(w)).map(rootRe).join('|') + ')' + ENDINGS
+    + '|(?:' + [...EXACT].map(rootRe).join('|') + '))(?=$|[^a-z0-9])', 'gi');
+  function clean(text) {
+    return String(text == null ? '' : text).replace(/[\u0000-\u001f\u007f​-‏‪-‮⁦-⁩]/g, '')
+      .replace(BAD, (m, pre) => pre + '*'.repeat(Math.max(3, m.length - pre.length)));
+  }
+  window.CR_CHAT_CLEAN = clean;
+
+  // ---------------------------------------------------------------------------------------------
+  // CrazyGames "disable chat" setting
+  // ---------------------------------------------------------------------------------------------
+  const CG = window.CrazyGames && window.CrazyGames.SDK;
+  let off = false;
+  function applyOff() { document.body && document.body.classList.toggle('cr-chat-off', off); }
+  function readSetting(st) { off = !!(st && st.disableChat); applyOff(); }
+  if (CG && window.CR_BOOT && window.CR_BOOT.then) {
+    window.CR_BOOT.then(() => {
+      if (!window.CR_CG || !window.CR_CG.ready) return;
+      try { readSetting(CG.game.settings); } catch (e) { /* older SDK */ }
+      try { CG.game.addSettingsChangeListener(readSetting); } catch (e) { /* older SDK */ }
+    }).catch(() => {});
+  }
+
+  const css = `
+  html.cr-offline body:not(.cr-chat-off) #chat-panel { display: block !important; }
+  body.cr-chat-off #chat-panel { display: none !important; }
+  /* Enter couldn't open chat on desktop: the input row was display:none until it had focus, and a hidden
+     input can't take focus. Keep it laid out but invisible (mmo_ui.js fades it in on focus / hover). */
+  html body:not(.touch-ui) #chat-panel:not(:focus-within):not(:hover) .chat-input-row { display: flex; }
+  @media (max-width: 900px), (pointer: coarse) { html.cr-offline body:not(.chat-open) #chat-panel { display: none !important; } }`;
+  const s = document.createElement('style'); s.id = 'cr-chat-css'; s.textContent = css;
+  (document.head || document.documentElement).appendChild(s);
+
+  // ---------------------------------------------------------------------------------------------
+  // Showing lines and bubbles
+  // ---------------------------------------------------------------------------------------------
+  const CLASSES = new Set(['', 'sys-loot', 'sys-boss', 'sys-synergy', 'chat-party']);
+  const MAX = 160;
+  const recv = new Map();   // sender name -> recent arrival times
+  const isRemote = (g, name) => {
+    if (!g || !g.remotePeers || !name) return false;
+    const n = String(name).replace(/^\[Party\]\s*/, '');
+    for (const p of g.remotePeers.values()) if (p && p.name === n) return true;
+    return false;
+  };
+
+  GP.addChatMessage = function (sender, message, cssClass = '') {
+    if (window.CR_OFFLINE && sender === 'Realm' && /realm link/i.test(String(message))) return;   // no links in portal builds
+    if (off && isRemote(this, sender)) return;
+    if (isRemote(this, sender)) {
+      const now = Date.now(); const k = String(sender);
+      const list = (recv.get(k) || []).filter((t) => now - t < 10000);
+      if (list.length >= 6) return;
+      list.push(now); recv.set(k, list);
+    }
+    const log = document.getElementById('chat-log');
+    if (!log) return;
+    const div = document.createElement('div');
+    div.className = 'chat-msg' + (CLASSES.has(cssClass) && cssClass ? ' ' + cssClass : '');
+    const who = document.createElement('span');
+    who.className = 'sender';
+    who.textContent = '[' + clean(sender).slice(0, 40) + ']:';
+    div.appendChild(who);
+    div.appendChild(document.createTextNode(' ' + clean(message).slice(0, 400)));
+    log.appendChild(div);
+    while (log.childNodes.length > 80) log.removeChild(log.firstChild);
+    log.scrollTop = log.scrollHeight;
+  };
+
+  const origBubble = GP.showPlayerChatBubble;
+  GP.showPlayerChatBubble = function (entity, message, durationMs) {
+    if (off && entity && entity !== this.player) return;
+    return origBubble.call(this, entity, clean(message).slice(0, MAX), durationMs);
+  };
+
+  // ---------------------------------------------------------------------------------------------
+  // Sending: clean, cut and rate-limit your own message before it goes out
+  // ---------------------------------------------------------------------------------------------
+  const sent = [];
+  const origSend = GP.sendChat;
+  GP.sendChat = function (e) {
+    const input = document.getElementById('chat-input');
+    if (!input) return origSend.apply(this, arguments);
+    const raw = input.value.trim();
+    if (!raw) return origSend.apply(this, arguments);
+    if (off) {
+      if (e && e.preventDefault) e.preventDefault();
+      input.value = ''; input.blur();
+      return;
+    }
+    const now = Date.now();
+    while (sent.length && now - sent[0] > 10000) sent.shift();
+    if ((sent.length && now - sent[sent.length - 1] < 1200) || sent.length >= 5) {
+      if (e && e.preventDefault) e.preventDefault();
+      this.addChatMessage('System', 'Slow down a little: wait a moment before sending another message.', 'sys-boss');
+      return;
+    }
+    sent.push(now);
+    input.value = clean(raw).slice(0, MAX);
+    return origSend.apply(this, arguments);
+  };
+
+  // ---------------------------------------------------------------------------------------------
+  // Knowing who is here: "X joined your world" with an Invite button, "X left", a pulse on the
+  // Party button, and the Party button itself in portal builds (mmo_offline.js used to hide it).
+  // Portal builds hide the party window's realm-code / invite-link section: those links point at
+  // the Vercel site, not the portal page.
+  // ---------------------------------------------------------------------------------------------
+  const CLASS_NAME = { vanguard: 'Vanguard', ranger: 'Ranger', arcanist: 'Arcanist', berserker: 'Berserker' };
+  const css2 = `
+  #ui-quick [data-a="party"].cr-pty-pulse { animation: crPtyPulse 1.1s ease-in-out 6; }
+  @keyframes crPtyPulse { 0%,100% { box-shadow: 0 0 0 0 rgba(232,196,118,0); } 50% { box-shadow: 0 0 0 6px rgba(232,196,118,.55); } }
+  #cr-join-card { position: fixed; left: 50%; top: 86px; transform: translate(-50%, -10px); z-index: 46; opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s;
+    display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 12px; background: rgba(12,15,24,.92); border: 1px solid rgba(232,196,118,.55);
+    font: 600 13px 'Plus Jakarta Sans', sans-serif; color: #F5F2EB; box-shadow: 0 8px 24px rgba(0,0,0,.45); max-width: min(92vw, 460px); }
+  #cr-join-card.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+  #cr-join-card b { color: #F3D98A; }
+  #cr-join-card button { all: unset; cursor: pointer; padding: 6px 12px; border-radius: 8px; font: 800 12px 'Plus Jakarta Sans', sans-serif; letter-spacing: .04em; white-space: nowrap; }
+  #cr-join-card .yes { background: linear-gradient(180deg, #f3d98a, #c9a452); color: #1a1408; }
+  #cr-join-card .no { color: rgba(245,242,235,.6); }
+  body.cr-title-on #cr-join-card, body.hs-open #cr-join-card, body.epic-cine #cr-join-card, body.cr-op-clean #cr-join-card { display: none; }
+  html.cr-offline #party-modal .pt-realm, html.cr-offline #party-modal .pt-note, html.cr-offline #party-modal h3.pt-inv { display: none !important; }`;
+  const s2 = document.createElement('style'); s2.id = 'cr-chat-css2'; s2.textContent = css2;
+  (document.head || document.documentElement).appendChild(s2);
+
+  if (window.CR_OFFLINE && GP.refreshPartyWindow) {
+    const origRefresh = GP.refreshPartyWindow;
+    GP.refreshPartyWindow = function () {
+      const r = origRefresh.apply(this, arguments);
+      const P = this._pty; const body = P && P.modal && P.modal.querySelector('.pt-body');
+      if (body) body.querySelectorAll('h3').forEach((h) => { if (/INVITE FRIENDS/.test(h.textContent)) h.classList.add('pt-inv'); });
+      if (body) body.querySelectorAll('.pt-empty').forEach((d) => { if (/Send a friend the invite link/.test(d.textContent)) d.textContent = 'Nobody else is in your world right now. When another player arrives, you can invite them here.'; });
+      return r;
+    };
+  }
+
+  let card = null, cardT = 0;
+  function showJoinCard(game, id, pe) {
+    if (!card) {
+      card = document.createElement('div'); card.id = 'cr-join-card';
+      card.addEventListener('click', (e) => {
+        const b = e.target.closest('button'); if (!b) return;
+        const g = window.game; const pid = card.dataset.id;
+        if (b.classList.contains('yes') && g && g.partyInvite) g.partyInvite(pid);
+        card.classList.remove('on');
+      });
+      document.body.appendChild(card);
+    }
+    card.dataset.id = id;
+    card.innerHTML = '<span></span><button class="yes">Invite to party</button><button class="no">Later</button>';
+    card.firstChild.innerHTML = '';
+    const who = document.createElement('b'); who.textContent = clean(pe.name).slice(0, 24);
+    card.firstChild.appendChild(who);
+    card.firstChild.appendChild(document.createTextNode(' (Lv ' + (pe.level || 1) + ' ' + (CLASS_NAME[pe.classId] || 'hero') + ') joined your world'));
+    card.classList.add('on');
+    clearTimeout(cardT); cardT = setTimeout(() => card && card.classList.remove('on'), 12000);
+  }
+
+  const greeted = new Map();   // peer id -> name
+  const origUpd = GP.updateMMOWorld;
+  if (origUpd) GP.updateMMOWorld = function (dt) {
+    const r = origUpd.apply(this, arguments);
+    if (!this.isInWorld || !this.remotePeers || /[?&]joincard=0\b/.test(location.search)) return r;
+    this._crJoinT = (this._crJoinT || 0) - dt;
+    if (this._crJoinT > 0) return r;
+    this._crJoinT = 1;
+    const party = this._pty && this._pty.party;
+    this.remotePeers.forEach((pe, id) => {
+      if (greeted.has(id) || !pe || !pe.name || pe.name === 'Co-Op Ally') return;
+      greeted.set(id, pe.name);
+      const inParty = party && party.members.some((m) => m.id === id);
+      this.addChatMessage('World', clean(pe.name).slice(0, 24) + ' joined your world.' + (inParty ? '' : ' Press P or the party button to invite them. Press Enter to chat.'), 'sys-synergy');
+      if (!inParty && !(party && party.leader !== this.playerToken)) showJoinCard(this, id, pe);
+      const pb = document.querySelector('#ui-quick [data-a="party"]');
+      if (pb) { pb.classList.remove('cr-pty-pulse'); void pb.offsetWidth; pb.classList.add('cr-pty-pulse'); }
+    });
+    greeted.forEach((name, id) => {
+      if (this.remotePeers.has(id)) return;
+      greeted.delete(id);
+      this.addChatMessage('World', clean(name).slice(0, 24) + ' left your world.', 'sys-synergy');
+      if (card && card.dataset.id === id) card.classList.remove('on');
+    });
+    return r;
+  };
+})();

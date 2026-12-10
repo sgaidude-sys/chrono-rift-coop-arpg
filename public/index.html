@@ -11025,13 +11025,14 @@
           roster.innerHTML = `<div style="font-size:11px; color:var(--text-muted); padding:3px 4px;">Waiting for allies in <b style="color:var(--cyan);">[${this.roomCode}]</b> — share Invite Link!</div>`;
           return;
         }
+        const escR = (v) => String(v == null ? '' : v).replace(/[&<>"'\\]/g, (c) => '&#' + c.charCodeAt(0) + ';');
         roster.innerHTML = allies.map((a) => {
           const pct = Math.max(0, Math.min(100, Math.round((a.hp / a.maxHp) * 100)));
           const coords = `(${Math.round(a.pos.x)}, ${Math.round(a.pos.z)})`;
           const clsTitle = HERO_CLASSES[a.classId]?.badge || '?';
           return `
-            <div class="ally-row ${a.isAI ? 'ai-ally' : ''}" style="cursor:pointer;" title="Click to warp to ${a.name}" onclick="window.game.warpToPeer('${a.id}')">
-              <span>${a.isAI ? '🤖' : '🟢'} <b style="color:${a.isAI ? '#fff' : 'var(--gold-bright)'};">[${clsTitle}] ${a.name}</b> <small style="color:var(--text-muted); font-family:'JetBrains Mono',monospace;">${coords}</small></span>
+            <div class="ally-row ${a.isAI ? 'ai-ally' : ''}" style="cursor:pointer;" title="Click to warp to ${escR(a.name)}" onclick="window.game.warpToPeer('${String(a.id).replace(/[^\w.-]/g, '')}')">
+              <span>${a.isAI ? '🤖' : '🟢'} <b style="color:${a.isAI ? '#fff' : 'var(--gold-bright)'};">[${escR(clsTitle)}] ${escR(a.name)}</b> <small style="color:var(--text-muted); font-family:'JetBrains Mono',monospace;">${coords}</small></span>
               <div class="ally-mini-hp"><div style="width:${pct}%"></div></div>
             </div>
           `;
@@ -11227,7 +11228,7 @@
   <script src="assets/js/mmo_account.js?v=23"></script>
   <script src="assets/js/mmo_heroselect.js?v=15"></script>
   <script src="assets/js/mmo_frontend.js?v=8"></script>
-  <script src="assets/js/mmo_offline.js?v=2"></script>
+  <script src="assets/js/mmo_offline.js?v=3"></script>
   <script src="assets/js/mmo_daily.js?v=5"></script>
   <script src="assets/js/mmo_prologue.js?v=40"></script>
   <script src="assets/js/mmo_friends.js?v=15"></script>
@@ -11257,5 +11258,6 @@
   <script src="assets/js/mmo_calm.js?v=1"></script>
   <script src="assets/js/mmo_track.js?v=14"></script>
   <script src="assets/js/mmo_crazy.js?v=7"></script>
+  <script src="assets/js/mmo_chat.js?v=1"></script>
 </body>
 </html>
