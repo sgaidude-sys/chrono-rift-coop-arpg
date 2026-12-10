@@ -15,6 +15,7 @@
   if (window.CR_ICONS) return;
 
   const ICON_BASE = (typeof ASSET_ROOT !== 'undefined' ? ASSET_ROOT : 'assets/') + 'icons/';
+  const iconUrl = (file) => ICON_BASE + file + (file === 'gear_legs' ? '.webp?v=2' : '.webp');
 
   // Painted WebP icon files in assets/icons/<file>.webp
   const IMG_FILES = {
@@ -139,7 +140,7 @@
     '⏳': 'hourglass', '⌛': 'hourglass',
     '❄': 'snow', '🌨': 'snow', '🔗': 'link', '🎲': 'dice', '💚': 'heart', '🩸': 'drop', '🤖': 'helmet',
     '🟢': 'dot_green', '🟣': 'dot_purple', '🟠': 'dot_orange', '⚪': 'dot_white',
-    '🧤': 'gloves', '👖': 'legs', '🥾': 'boot', '🦵': 'boot',
+    '🧤': 'gloves', '👖': 'legs', '🥾': 'boot', '🦵': 'legs',
     '🌸': 'flower', '🌺': 'flower', '🌈': 'rainbow', '🦇': 'bat', '👁': 'eye', '💬': 'chat',
     '🔱': 'trident', '🔒': 'lock', '😊': 'sparkle', '🪑': 'rune'
   };
@@ -181,7 +182,7 @@
       sp.className = 'cri cri-' + nm;
       sp.setAttribute('aria-hidden', 'true');
       const im = document.createElement('img');
-      im.src = ICON_BASE + file + '.webp';
+      im.src = iconUrl(file);
       im.alt = '';
       im.decoding = 'async';
       const d = document.createElement('span');
@@ -266,7 +267,7 @@
     const file = IMG_FILES[name];
     if (file) {
       im._isWebp = true;
-      im.src = ICON_BASE + file + '.webp';
+      im.src = iconUrl(file);
     } else {
       im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="${SVGNS}" viewBox="-1 -1 26 26" width="64" height="64">${ICONS[name] || ICONS.rune}</svg>`);
     }
@@ -322,12 +323,12 @@
     MAP,
     strip,
     hasPict,
-    url: (file) => ICON_BASE + file + '.webp',
-    imgHtml: (file, cls, alt) => `<img${cls ? ` class="${esc(cls)}"` : ''} src="${ICON_BASE}${esc(file)}.webp" alt="${esc(alt || '')}" decoding="async"/>`,
+    url: (file) => iconUrl(file),
+    imgHtml: (file, cls, alt) => `<img${cls ? ` class="${esc(cls)}"` : ''} src="${iconUrl(esc(file))}" alt="${esc(alt || '')}" decoding="async"/>`,
     html: (e) => {
       const nm = nameOf(e);
       const file = IMG_FILES[nm];
-      if (file) return `<span class="cri cri-${nm}" aria-hidden="true"><img src="${ICON_BASE}${file}.webp" alt="" decoding="async"/><span class="cri-d">${esc(e)}</span></span>`;
+      if (file) return `<span class="cri cri-${nm}" aria-hidden="true"><img src="${iconUrl(file)}" alt="" decoding="async"/><span class="cri-d">${esc(e)}</span></span>`;
       return `<svg class="cri cri-${nm}" viewBox="0 0 24 24" aria-hidden="true"><desc>${esc(e)}</desc><use href="#cri-${nm}"></use></svg>`;
     }
   };

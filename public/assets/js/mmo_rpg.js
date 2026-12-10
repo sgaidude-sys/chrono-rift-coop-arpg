@@ -27,12 +27,12 @@
   const ALLY_DMG = 0.45, REVIVE_CD = 180000, REVIVE_HP = 0.4;
   const ICON_BASE = (typeof ASSET_ROOT !== 'undefined' ? ASSET_ROOT : 'assets/') + 'icons/';
   const BASE_ICON_FILE = {
-    sword: 'gear_sword', claymore: 'gear_sword',
-    bow: 'gear_bow', darkbow: 'gear_bow',
+    sword: 'gear_sword', claymore: 'gear_claymore',
+    bow: 'gear_bow', darkbow: 'gear_darkbow',
     dagger: 'gear_dagger', scythe: 'gear_scythe',
     spear: 'gear_spear', axe: 'gear_axe',
-    maul: 'gear_hammer', hammer: 'gear_hammer',
-    tome: 'gear_tome', shield: 'gear_shield', buckler: 'gear_shield'
+    maul: 'gear_hammer', hammer: 'gear_hammer', offhammer: 'gear_offhammer',
+    tome: 'gear_tome', shield: 'gear_shield', heater: 'gear_heater', buckler: 'gear_heater'
   };
   const SLOT_ICON_FILE = {
     weapon: 'gear_sword', offhand: 'gear_shield', head: 'gear_head', chest: 'gear_chest',
@@ -43,6 +43,7 @@
     if (it.base && BASE_ICON_FILE[it.base]) return BASE_ICON_FILE[it.base];
     return SLOT_ICON_FILE[it.slot] || 'gear_chest_loot';
   };
+  const iconSrc = (file) => ICON_BASE + file + (file === 'gear_legs' ? '.webp?v=2' : '.webp');
   // backpack category tabs
   const INV_CATS = [
     { id: 'all', name: 'All', icon: '🎒', test: () => true },
@@ -416,7 +417,7 @@
         it.base = b.id; it.model = b.model; it.baseName = pick(b.names); it.clsList = b.cls;
         if (b.dmg) { it.dmg = Math.round(M.weaponDmg(ilvl) * b.dmg * R.mult); it.crit = b.crit || 0.1; }
         if (b.armor) it.armor = Math.round(M.armorBudget(ilvl) * 0.16 * b.armor * R.mult);
-        it.icon = slot === 'offhand' ? (b.armor ? '🛡️' : (b.id === 'tome' ? '📕' : '🗡️')) : ({ bow: '🏹', darkbow: '🏹', scythe: '🌙', spear: '🔱', axe: '🪓', maul: '🔨' }[b.id] || '⚔️');
+        it.icon = slot === 'offhand' ? (b.armor ? '🛡️' : (b.id === 'tome' ? '📕' : (b.id === 'offhammer' ? '🔨' : '🗡️'))) : ({ bow: '🏹', darkbow: '🏹', scythe: '🌙', spear: '🔱', axe: '🪓', maul: '🔨' }[b.id] || '⚔️');
       } else {
         const base = M.ARMOR_BASES.find(a => a.slot === slot);
         const type = (slot === 'neck' || slot === 'ring') ? 'any' : (M.CLASS_ARMOR[cls] || 'leather');
@@ -1329,12 +1330,12 @@
       slotsEl.innerHTML = `<div class="mmo-equip-grid">${M.EQUIP_SLOTS.map((s) => {
         const it = st.equip[s.id];
         const ph = SLOT_ICON_FILE[s.id] || 'gear_sword';
-        if (!it) return `<div class="mmo-eq empty"><div class="mmo-eq-row"><div class="mmo-item-ic empty"><img src="${ICON_BASE}${ph}.webp" alt="" decoding="async"/></div><div class="mmo-eq-meta"><div class="mmo-eq-slot">${s.name}</div><div class="mmo-eq-name" style="color:var(--text-muted);">Empty</div></div></div></div>`;
+        if (!it) return `<div class="mmo-eq empty"><div class="mmo-eq-row"><div class="mmo-item-ic empty"><img src="${iconSrc(ph)}" alt="" decoding="async"/></div><div class="mmo-eq-meta"><div class="mmo-eq-slot">${s.name}</div><div class="mmo-eq-name" style="color:var(--text-muted);">Empty</div></div></div></div>`;
         const R = RAR[it.rarity];
         const icFile = itemIconFile(it);
         return `<div class="mmo-eq" style="border-color:${R.color}66;" onmouseenter="window.game.showItemTip('${it.uid}', event)" onmouseleave="window.game.hideItemTip()" ${s.id !== 'weapon' ? `ondblclick="window.game.unequipItem('${s.id}')"` : ''}>
           <div class="mmo-eq-row">
-            <div class="mmo-item-ic" style="border-color:${R.color};box-shadow:0 0 10px ${R.color}33;"><img src="${ICON_BASE}${icFile}.webp" alt="" decoding="async"/></div>
+            <div class="mmo-item-ic" style="border-color:${R.color};box-shadow:0 0 10px ${R.color}33;"><img src="${iconSrc(icFile)}" alt="" decoding="async"/></div>
             <div class="mmo-eq-meta">
               <div class="mmo-eq-slot">${s.name}</div>
               <div class="mmo-eq-name" style="color:${R.color};">${esc(it.name)}${it.temper ? ` +${it.temper}` : ''}</div>
@@ -1374,7 +1375,7 @@
         const usable = this.canEquip(it);
         return `<div class="mmo-bag-item ${usable ? '' : 'unusable'}" style="border-color:${R.color}88;" onmouseenter="window.game.showItemTip('${it.uid}', event)" onmouseleave="window.game.hideItemTip()">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:4px;">
-            <div class="mmo-item-ic lg" style="border-color:${R.color};box-shadow:0 0 12px ${R.color}38;"><img src="${ICON_BASE}${itemIconFile(it)}.webp" alt="" decoding="async"/></div>
+            <div class="mmo-item-ic lg" style="border-color:${R.color};box-shadow:0 0 12px ${R.color}38;"><img src="${iconSrc(itemIconFile(it))}" alt="" decoding="async"/></div>
             ${up ? '<span class="mmo-up">▲</span>' : ''}
           </div>
           <div style="font-size:11.5px;font-weight:700;color:${R.color};line-height:1.2;min-height:28px;">${esc(it.name)}</div>

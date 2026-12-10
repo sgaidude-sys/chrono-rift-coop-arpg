@@ -734,7 +734,7 @@
         h += `<div class="set ${lock ? 'lock' : ''} ${worn ? 'worn' : ''}" style="color:${set.hex};--sc:${set.hex}"><div class="row"><div class="n">${esc(set.name)}</div>
           <button type="button" class="wear ${worn ? 'on' : ''}" data-wear="${worn ? '' : set.id}" ${worn || !got.length ? 'disabled' : ''}><span>${worn ? '✓ WORN' : 'WEAR'}</span></button></div>
           <div class="z">${esc(zn(set.zone))} · Lv ${set.lv[0]}–${set.lv[1]} · ${got.length}/5 collected${got.length < 5 && got.length ? ` · guaranteed piece ${Math.round(100 * Math.min(1, ((S.setPity || {})[set.id] || 0) / SET_PITY))}%` : ''}</div>
-          <div class="pcs">${SLOTS.map((sl) => `<span class="pc ${got.includes(sl) ? 'got' : ''} ${worn && got.includes(sl) ? 'eq' : ''}" title="${sl}"><img src="${ICON_BASE}${SLOT_FILE[sl]}.webp" alt="${sl}" decoding="async"></span>`).join('')}</div>
+          <div class="pcs">${SLOTS.map((sl) => `<span class="pc ${got.includes(sl) ? 'got' : ''} ${worn && got.includes(sl) ? 'eq' : ''}" title="${sl}"><img src="${ICON_BASE}${SLOT_FILE[sl]}${SLOT_FILE[sl] === 'gear_legs' ? '.webp?v=2' : '.webp'}" alt="${sl}" decoding="async"></span>`).join('')}</div>
           <div class="bn">${this.setBonusLines(set, have)}</div>
           ${C ? `<div class="cl">${C.icon} Guards against <b>${C.name}</b> in ${esc(zn(cz))}: ${prot}</div>` : ''}</div>`;
       });
