@@ -5,7 +5,8 @@
  *  (camps, elites, zone bosses, world bosses and their adds) rises to Level 50, and each tier adds
  *  15% health and 7% damage on top (the same curve as Rift Trials). Tier 1 is the normal game.
  *  Rewards grow each tier: more Paragon XP, more gold, extra drops with better rarity, and
- *  item level 51 (52 from Tier 4).
+ *  Ascended gear: everything Tier N monsters drop is item level 50 + N - 1 or more (past the normal cap
+ *  of 52), still wearable at Level 50, named "Ascended …" with the tier in its tooltip.
  *  CLIMB: defeat any boss (zone boss or world boss) on your highest tier to unlock the next one.
  *  Up to Tier 100. A hero who has cleared Rift Trials starts at half their best Trial tier + 1.
  *  Change tier from the quest tracker (out of combat). Zone headers, banners and the map show "Level 50 · World Tier N".
@@ -47,7 +48,8 @@
     createWorldMob: GP.createWorldMob, rollMobLoot: GP.rollMobLoot, grantKillRewards: GP.grantKillRewards,
     gainXP: GP.gainXP, updateMMOWorld: GP.updateMMOWorld, updateStoryTrackerUI: GP.updateStoryTrackerUI,
     buildPlayerStatePayload: GP.buildPlayerStatePayload, handleRemotePlayerState: GP.handleRemotePlayerState,
-    zoneLvRange: GP.zoneLvRange, zoneTierTag: GP.zoneTierTag, shownLv: GP.shownLv
+    zoneLvRange: GP.zoneLvRange, zoneTierTag: GP.zoneTierTag, shownLv: GP.shownLv,
+    generateItem: GP.generateItem, itemTooltipHtml: GP.itemTooltipHtml
   };
 
   Object.assign(GP, {
@@ -115,6 +117,8 @@
       const low = mob && mob.wt && (p.level || 1) < CAP;
       const keep = mob && mob.level;
       if (low) mob.level = Math.min(mob.level, (p.level || 1) + 2);   // low-level heroes get loot they can wear
+      const lootT = mob && mob.wt >= 2 && !low ? mob.wt : 0;
+      this._wtLootT = lootT;                                            // every item this kill makes is Ascended gear
       let r;
       try { r = orig.rollMobLoot.apply(this, arguments); } finally { if (low) mob.level = keep; }
       try {
@@ -132,7 +136,33 @@
           }
         }
       } catch (e) { console.warn('[wtier loot]', e); }
+      finally { this._wtLootT = 0; }
       return r;
+    },
+
+    // ASCENDED GEAR: items from Tier N monsters are item level (50 or more) + N - 1, past the usual cap of 52,
+    // still wearable at Level 50. Weapon damage and Vitality grow ~8% per item level, slower than tier
+    // monster health (15% per tier), so each new tier still asks for better gear or more Paragon.
+    generateItem(o) {
+      const T = this._wtLootT;
+      if (!(T >= 2) || !o) return orig.generateItem.apply(this, arguments);
+      const target = Math.max(o.ilvl || 1, CAP) + (T - 1);
+      const Wd = M.WORLD, keep = Wd.levelCap;
+      let it;
+      try { Wd.levelCap = Math.max(keep, target); it = orig.generateItem.call(this, Object.assign({}, o, { ilvl: target })); } finally { Wd.levelCap = keep; }
+      if (it) {
+        it.req = Math.min(it.req || 1, CAP);
+        it.asc = T;
+        if (it.name && !/^Ascended /.test(it.name)) it.name = 'Ascended ' + it.name;
+      }
+      return it;
+    },
+
+    itemTooltipHtml(it) {
+      const html = orig.itemTooltipHtml.apply(this, arguments);
+      if (!it || !it.asc) return html;
+      const k = `Item Level ${it.ilvl}</div>`;
+      return html.includes(k) ? html.replace(k, `Item Level ${it.ilvl} <span style="color:#9fe2ff;">· Ascended (World Tier ${it.asc})</span></div>`) : html;
     },
 
     grantKillRewards(mob, fromNetwork) {
@@ -207,7 +237,7 @@
           `<div class="s">${!host ? "The host's World Tier applies here." :
             paused ? 'Paused at Tier 1 while a hero below Level 50 is in your world.' :
             S.sel < 2 ? (S.max >= 2 ? `Press + for World Tier 2: monsters rise to Level 50, better loot.` : '') :
-            `Monsters Lv 50, +${Math.round((Math.pow(HP_GROW, S.sel - 1) - 1) * 100)}% health. ${S.sel < S.max ? `Tier ${R(S.max)} unlocked: press + to raise it.` : S.max < MAX_T ? `Defeat any boss to unlock Tier ${R(S.max + 1)}.` : ''}`}</div>`;
+            `Monsters Lv 50, +${Math.round((Math.pow(HP_GROW, S.sel - 1) - 1) * 100)}% health. Drops: Ascended gear, item level ${CAP + S.sel - 1}+. ${S.sel < S.max ? `Tier ${R(S.max)} unlocked: press + to raise it.` : S.max < MAX_T ? `Defeat any boss to unlock Tier ${R(S.max + 1)}.` : ''}`}</div>`;
         div.querySelectorAll('button').forEach((b) => b.addEventListener('click', (ev) => {
           ev.stopPropagation(); this._wtNew = false;
           this.wtPick((this.wtState().sel || 1) + (+b.dataset.d));

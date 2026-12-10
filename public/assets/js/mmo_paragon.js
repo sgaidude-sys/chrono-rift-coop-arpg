@@ -27,6 +27,16 @@
   const fmtN = (n) => (n >= 10000 ? Math.round(n / 1000) + 'k' : String(Math.round(n)));
 
   const CSS = `
+  /* Paragon shown on the hero's own HUD: a badge under the name, and the portrait's level chip turns violet */
+  #cr-parb { pointer-events: auto; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; padding: 2px 9px 2px 7px; border-radius: 10px;
+    font: 800 11px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .12em; color: #f1e4ff; text-shadow: 0 0 8px rgba(180,140,255,.9);
+    background: linear-gradient(90deg, rgba(120,70,220,.55), rgba(60,30,120,.35)); border: 1px solid rgba(200,170,255,.7); box-shadow: 0 0 12px rgba(160,110,255,.45); }
+  #cr-parb .pts { padding: 0 6px; border-radius: 8px; background: #5be39b; color: #062214; text-shadow: none; letter-spacing: 0; animation: crParPulse 1.4s ease-in-out infinite; }
+  @keyframes crParPulse { 50% { box-shadow: 0 0 10px #5be39b; } }
+  #cr-parb2 { display: table !important; white-space: nowrap; margin-top: 3px; font-size: 10.5px; line-height: 15px; padding: 0 7px; border-radius: 9px; font-weight: 800; color: #f1e4ff; background: linear-gradient(90deg, rgba(120,70,220,.75), rgba(60,30,120,.55)); border: 1px solid rgba(200,170,255,.7); box-shadow: 0 0 8px rgba(160,110,255,.5); cursor: pointer; pointer-events: auto; }
+  #cr-parb2 .pts { margin-left: 4px; padding: 0 5px; border-radius: 7px; background: #5be39b; color: #062214; }
+  #ui-avatar.cr-par .lvl { background: linear-gradient(180deg, #a77bff, #5a2fb8) !important; color: #fff !important; border-color: #e3d2ff !important; box-shadow: 0 0 10px rgba(170,120,255,.9); }
+  #ui-avatar.cr-par .ring { box-shadow: 0 0 14px rgba(170,120,255,.75); border-radius: 50%; }
   #cr-rest-fill { position: absolute; top: 0; bottom: 0; left: 0; width: 0; background: rgba(110,190,255,.45); pointer-events: none; }
   #cr-journey .pg-top { display: flex; align-items: center; gap: 12px; margin: 4px 0 10px; }
   #cr-journey .pg-lv { font: 600 28px 'Cinzel', serif; color: #ebd396; min-width: 70px; text-align: center; }
@@ -183,9 +193,40 @@
       if (p.level >= CAP) {
         const P = this.paragonState(), un = this.paragonUnspent();
         if (xf) xf.style.width = pct + '%';
+        if (P.lv > 0 || un > 0) this.paragonBadge(P.lv, un);
         if (xt) xt.textContent = `Paragon ${P.lv} • ${fmtN(P.xp)} / ${fmtN(need)} XP${un > 0 ? `  ·  ✨ ${un} point${un === 1 ? '' : 's'} to spend` : ''}${S.rested > 0 ? '  ·  🌙 Rested ×2' : ''}`;
       } else if (xt && S.rested > 0 && xt.textContent.indexOf('Rested') < 0) xt.textContent += '  ·  🌙 Rested ×2';
       return r;
+    },
+
+    // "✦ PARAGON 20" under the hero's name (tap: the Paragon tab), plus a violet level chip on the portrait
+    paragonBadge(lv, un) {
+      const key = lv + ':' + un;
+      if (this._parBadgeKey === key && document.getElementById('cr-parb')) return;
+      // the classic HUD card (phones): a violet chip under "Lv. 50"
+      const lvEl = document.getElementById('hud-hero-lvl');
+      if (lvEl && lvEl.parentNode) {
+        let c = document.getElementById('cr-parb2');
+        if (!c) {
+          c = document.createElement('div'); c.id = 'cr-parb2';
+          c.addEventListener('click', (e) => { e.stopPropagation(); if (this.openJourney) this.openJourney('paragon'); });
+          const line = lvEl.parentNode;                                    // its own line under "Lv. 50"
+          line.parentNode.insertBefore(c, line.nextSibling);
+        }
+        c.innerHTML = `✦ Paragon ${lv}${un > 0 ? `<span class="pts">+${un}</span>` : ''}`;
+      }
+      this._parBadgeKey = key;
+      const id = document.getElementById('ui-ident'); if (!id) return;
+      let b = document.getElementById('cr-parb');
+      if (!b) {
+        b = document.createElement('div'); b.id = 'cr-parb'; b.title = 'Paragon: open the Journey to spend points';
+        b.addEventListener('click', (e) => { e.stopPropagation(); if (this.openJourney) this.openJourney('paragon'); });
+        const sub = id.querySelector('.sub');
+        if (sub && sub.nextSibling) id.insertBefore(b, sub.nextSibling); else id.appendChild(b);
+      }
+      this._parBadgeKey = key;
+      b.innerHTML = `✦ PARAGON ${lv}${un > 0 ? ` <span class="pts">+${un}</span>` : ''}`;
+      const av = document.getElementById('ui-avatar'); if (av) av.classList.add('cr-par');
     },
 
     // ---------------------------------------------------------------------------------------------
