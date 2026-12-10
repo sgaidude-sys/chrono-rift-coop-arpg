@@ -149,6 +149,7 @@
   const CLS_NAME = { vanguard: 'Vanguard', ranger: 'Ranger', arcanist: 'Arcanist', berserker: 'Berserker' };
   // this tab's presence id and the room code it opens when someone knocks (kept across the hero-creation reload)
   let hereId = ss.get('cr_here_id'); if (!/^[a-z0-9]{8,32}$/.test(hereId || '')) { hereId = (Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)).replace(/[^a-z0-9]/g, '').slice(0, 20); ss.set('cr_here_id', hereId); }
+  window.CR_HERE_ID = hereId;   // world chat posts with the same id (mmo_chat.js)
   let openCode = ss.get('cr_open_code'); if (!/^[A-Z0-9]{5}$/.test(openCode || '')) { openCode = newCode(); ss.set('cr_open_code', openCode); }
 
   Object.assign(GP, {
@@ -163,8 +164,11 @@
         const p = this.player, open = this.mpOpenPref() && !this._mp && this.mpReady() && this.mpOpeningDone();
         let zone = '';
         try { const wg = this.worldGen; if (wg && wg.zoneAt && p.pos) { const z = wg.zones[wg.zoneAt(p.pos.x, p.pos.z).i]; zone = z && z.name ? ' - ' + z.name : ''; } } catch (e) { /* no zone */ }
-        const j = await post('/here', { id: hereId, open: open ? 1 : 0, code: openCode + SFX(), title: `Lv ${p.level || 1} ${CLS_NAME[p.classId] || 'Hero'}${zone}` });
+        const body = { id: hereId, open: open ? 1 : 0, code: openCode + SFX(), title: `Lv ${p.level || 1} ${CLS_NAME[p.classId] || 'Hero'}${zone}` };
+        if (this.onWorldChat) body.w = this._worldSeq || 0;   // world chat (mmo_chat.js): new lines ride back on this ping
+        const j = await post('/here', body);
         if (j && j.off) { this._hereOff = true; this._mpOnline = 0; return; }
+        if (j && j.world && this.onWorldChat) this.onWorldChat(j.world, j.wseq);
         this._mpOnline = Math.max(0, ((j && j.online) || 1) - 1);
         if (j && j.knock && !this._mp && this.mpReady()) {
           toast('👋 A hero is on the way to join you!', 5);

@@ -1,4 +1,5 @@
 import { track, dashboard } from './stats.js';
+import { worldLoad, worldSince, worldPost } from './world.js';
 import { famePost, fameGet } from './fame.js';
 
 /* =============================================================================
@@ -18,6 +19,9 @@ import { famePost, fameGet } from './fame.js';
  *  Rooms report their player count to one Lobby object whenever someone joins or leaves; empty,
  *  full and stale rooms drop off the list.
  *  Presence (solo heroes, no room needed):
+ *  POST /world { id, n, l, c, m }  world chat (src/world.js): limits, word filter, last 30 lines kept;
+ *                            the address is kept only as a one-way hash, for 5 minutes.
+ *                            New lines come back on /here when the ping carries w (last line seen).
  *  POST /here  { id, open, code, title }  every 20 s while a hero is in the world (in memory only,
  *                            nothing stored). -> { online, knock }: heroes in the world right now
  *                            (seen in the last 50 s), and whether someone asked to join this
@@ -104,6 +108,15 @@ export default {
       const t = await req.text();
       if (t.length > 400) return json({ ok: false }, 413);
       return lobby().fetch('https://lobby' + url.pathname, { method: 'POST', body: t });
+    }
+    if (url.pathname === '/world') {
+      if (!enabled(env) || String(env.WORLD_CHAT ?? 'true').toLowerCase() === 'false') return json({ ok: false, off: true });
+      if (req.method !== 'POST') return json({ error: 'POST expected' }, 405);
+      const t = await req.text();
+      if (t.length > 600) return json({ ok: false }, 413);
+      let b; try { b = JSON.parse(t); } catch (e) { return json({ ok: false }, 400); }
+      b.ip = req.headers.get('CF-Connecting-IP') || '';
+      return lobby().fetch('https://lobby/world', { method: 'POST', body: JSON.stringify(b) });
     }
     if (url.pathname === '/rooms' || url.pathname === '/quick') {
       if (!enabled(env)) return json(url.pathname === '/rooms' ? { rooms: [], off: true } : { code: null, off: true });
@@ -370,7 +383,14 @@ export class Lobby {
       if (!old && this.here.size >= HERE_CAP) return json({ online: this.here.size, knock: false });
       const knock = !!(old && old.knock && old.code === code && Date.now() - old.knock < 60000);
       this.here.set(b.id, { at: Date.now(), open: !!(b.open && code), code, title: cleanTitle(b.title), knock: 0 });
-      return json({ online: this.here.size, knock });
+      if (b.w == null || String(this.env.WORLD_CHAT ?? 'true').toLowerCase() === 'false') return json({ online: this.here.size, knock });
+      await worldLoad(this);
+      return json({ online: this.here.size, knock, world: worldSince(this, b.w), wseq: this.wseq });
+    }
+    if (path === '/world' && req.method === 'POST') {
+      let b; try { b = await req.json(); } catch (e) { return json({ ok: false }, 400); }
+      await worldLoad(this);
+      return json(await worldPost(this, b));
     }
     if (path === '/knock' && req.method === 'POST') {
       let b; try { b = await req.json(); } catch (e) { return json({ ok: false }, 400); }

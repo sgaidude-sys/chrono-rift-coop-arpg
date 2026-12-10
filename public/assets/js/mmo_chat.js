@@ -17,6 +17,9 @@
  *  • VISIBLE: a "Press Enter to chat" bar stays on screen (desktop); another player's message lights it up
  *    and puts a red dot on the phone Chat / Menu button until chat is opened.
  *  • ENTER opens chat on desktop again (the input row could not take focus while hidden).
+ *  • WORLD CHAT: a Here / 🌍 World switch next to the input (or "/w message") posts to everyone online,
+ *    2 messages per hero every 5 minutes, Level 5+; lines arrive with the 20 s presence ping.
+ *    ?worldchat=0 hides it; WORLD_CHAT=false on the server turns it off for everyone.
  *  Off switch: ?chatsafe=0 (the old chat, still hidden in portal builds).
  * ============================================================================= */
 (function () {
@@ -75,13 +78,19 @@
   html body:not(.touch-ui) #chat-panel:not(:focus-within) #chat-input { background: rgba(12,15,24,.62) !important; border: 1px solid rgba(232,196,118,.38) !important;
     border-radius: 8px !important; padding: 6px 10px !important; color: #F5F2EB !important; cursor: text; }
   html body:not(.touch-ui) #chat-panel:not(:focus-within) #chat-input::placeholder { color: rgba(243,217,138,.85); }
-  html body:not(.touch-ui) #chat-panel #chat-log { max-height: 96px !important; }
   #chat-panel.cr-chat-new #chat-input { border-color: #f3d98a !important; box-shadow: 0 0 0 2px rgba(243,217,138,.35), 0 0 14px rgba(243,217,138,.35); }
   #chat-log .chat-msg.cr-player { color: #fff; }
   #chat-log .chat-msg.cr-player .sender { color: #8fe3ff; }
   #mmo-quick [data-a="chat"].cr-unread, #mmo-quick [data-a="menu"].cr-unread { position: relative; }
   #mmo-quick [data-a="chat"].cr-unread::after, #mmo-quick [data-a="menu"].cr-unread::after { content: ''; position: absolute; top: 3px; right: 3px; width: 9px; height: 9px;
     border-radius: 50%; background: #ff4d5e; box-shadow: 0 0 0 2px #0c0f18; }
+  #chat-log .chat-msg.chat-world { color: #ffe2a0; }
+  #chat-log .chat-msg.chat-world .sender { color: #ffb347; }
+  #cr-wchip { all: unset; box-sizing: border-box; cursor: pointer; flex: none; align-self: center; padding: 5px 9px; border-radius: 8px; white-space: nowrap;
+    font: 800 11px 'Plus Jakarta Sans', sans-serif; letter-spacing: .03em; color: rgba(245,242,235,.8); background: rgba(12,15,24,.62); border: 1px solid rgba(245,242,235,.22); }
+  #cr-wchip:hover { border-color: rgba(243,217,138,.7); color: #F3D98A; }
+  #cr-wchip.on { color: #1a1408; background: linear-gradient(180deg, #ffd27a, #e09a2c); border-color: #ffd27a; }
+  #chat-panel.cr-world-mode #chat-input { border-color: rgba(255,179,71,.75) !important; }
   @media (max-width: 900px), (pointer: coarse) { html.cr-offline body:not(.chat-open) #chat-panel { display: none !important; } }`;
   const s = document.createElement('style'); s.id = 'cr-chat-css'; s.textContent = css;
   (document.head || document.documentElement).appendChild(s);
@@ -89,7 +98,7 @@
   // ---------------------------------------------------------------------------------------------
   // Showing lines and bubbles
   // ---------------------------------------------------------------------------------------------
-  const CLASSES = new Set(['', 'sys-loot', 'sys-boss', 'sys-synergy', 'chat-party']);
+  const CLASSES = new Set(['', 'sys-loot', 'sys-boss', 'sys-synergy', 'chat-party', 'chat-world']);
   const MAX = 160;
   const recv = new Map();   // sender name -> recent arrival times
   const isRemote = (g, name) => {
@@ -119,8 +128,8 @@
     div.appendChild(document.createTextNode(' ' + clean(message).slice(0, 400)));
     log.appendChild(div);
     while (log.childNodes.length > 80) log.removeChild(log.firstChild);
-    if (isRemote(this, sender)) {
-      div.classList.add('cr-player');
+    if (isRemote(this, sender) || cssClass === 'chat-world') {
+      if (cssClass !== 'chat-world') div.classList.add('cr-player');
       const panel = document.getElementById('chat-panel');
       const typing = document.activeElement && document.activeElement.id === 'chat-input';
       if (panel && !typing) {
@@ -176,8 +185,79 @@
       return;
     }
     sent.push(now);
+    // world chat: the 🌍 World switch, or "/w message" ("/p message" stays party chat)
+    const wTxt = /^\/w\s+/i.test(raw) ? raw.replace(/^\/w\s+/i, '') : (worldMode && !/^\/p\s+/i.test(raw) ? raw : null);
+    if (wTxt !== null) {
+      if (e && e.preventDefault) e.preventDefault();
+      input.value = ''; input.blur();
+      this.worldSend(clean(wTxt).slice(0, WLEN));
+      return;
+    }
     input.value = clean(raw).slice(0, MAX);
     return origSend.apply(this, arguments);
+  };
+
+  // ---------------------------------------------------------------------------------------------
+  // World chat: announcements every hero online can read, across all rooms (cloud/signal src/world.js).
+  // The server limits it to 2 messages per hero every 5 minutes (and filters words again); lines
+  // arrive with the presence ping every 20 s (mmo_friends.js mpHere -> onWorldChat).
+  // ---------------------------------------------------------------------------------------------
+  const WLEN = 120, WLVL = 5;
+  let worldMode = false;
+  const mine = new Set();
+  const worldOk = () => !!(window.CR_NET && CR_NET.SIGNAL_URL && window.CR_HERE_ID) && !/[?&](here|worldchat)=0\b/.test(location.search) && !(window.game && window.game._hereOff);
+  const fmtWait = (s) => (s >= 60 ? Math.floor(s / 60) + 'm ' + (s % 60) + 's' : s + 's');
+  function setWorldMode(on) {
+    worldMode = !!on;
+    const chip = document.getElementById('cr-wchip'), inp = document.getElementById('chat-input'), panel = document.getElementById('chat-panel');
+    if (chip) { chip.classList.toggle('on', worldMode); chip.textContent = worldMode ? '🌍 World' : 'Here'; chip.title = worldMode ? 'Talking to everyone online (2 messages every 5 min). Click for players here.' : 'Talking to players in your world. Click to talk to everyone online.'; }
+    if (panel) panel.classList.toggle('cr-world-mode', worldMode);
+    if (inp) inp.placeholder = worldMode ? '🌍 Message everyone online (2 per 5 min)' : (document.body.classList.contains('touch-ui') ? '💬 Chat with players here…' : '💬 Press Enter to chat with players here');
+  }
+  function addChip() {
+    const row = document.querySelector('#chat-panel .chat-input-row'), inp = document.getElementById('chat-input');
+    if (!row || !inp || document.getElementById('cr-wchip') || /[?&]worldchat=0\b/.test(location.search)) return !!row;
+    const chip = document.createElement('button'); chip.type = 'button'; chip.id = 'cr-wchip';
+    chip.addEventListener('mousedown', (e) => e.preventDefault());   // keep the input's focus
+    chip.addEventListener('click', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const g = window.game;
+      if (!worldMode && !worldOk()) { if (g) g.addChatMessage('System', "World chat isn't available right now.", 'sys-boss'); return; }
+      setWorldMode(!worldMode); inp.focus();
+    });
+    row.insertBefore(chip, inp);
+    setWorldMode(false);
+    return true;
+  }
+  if (!addChip()) document.addEventListener('DOMContentLoaded', addChip);
+
+  GP.worldSend = async function (text) {
+    if (!text || text.replace(/[*\s]/g, '').length < 2) return;
+    if (!worldOk()) { this.addChatMessage('System', "World chat isn't available right now.", 'sys-boss'); return; }
+    const p = this.player || {};
+    if ((p.level || 1) < WLVL) { this.addChatMessage('System', 'World chat unlocks at Level ' + WLVL + '. Chat with players here until then.', 'sys-boss'); return; }
+    try {
+      const r = await fetch(CR_NET.SIGNAL_URL.replace(/\/$/, '') + '/world', { method: 'POST', cache: 'no-store',
+        body: JSON.stringify({ id: window.CR_HERE_ID, n: p.name, l: p.level || 1, c: p.classId, m: text }) }).then((x) => x.json());
+      if (r && r.ok) { mine.add(r.id); this.addChatMessage('🌍 ' + (p.name || 'You'), r.m || text, 'chat-world'); return; }
+      const why = r && r.why;
+      this.addChatMessage('System', why === 'wait' ? 'World chat: you can post again in ' + fmtWait(r.wait || 60) + ' (2 messages every 5 minutes).'
+        : why === 'repeat' ? 'World chat: that message was just sent.' : why === 'level' ? 'World chat unlocks at Level ' + (r.lvl || WLVL) + '.'
+        : r && r.off ? 'World chat is switched off right now.' : "World chat couldn't send that.", 'sys-boss');
+    } catch (err) { this.addChatMessage('System', "World chat couldn't reach the server. Try again in a moment.", 'sys-boss'); }
+  };
+
+  GP.onWorldChat = function (list, wseq) {
+    let seq = this._worldSeq || 0;
+    if (typeof wseq === 'number' && wseq < seq) seq = 0;   // the server was reset
+    (list || []).forEach((x) => {
+      if (!x || typeof x.id !== 'number' || x.id <= seq && seq) return;
+      seq = Math.max(seq, x.id);
+      if (off || mine.has(x.id)) return;
+      const cls = { vanguard: 'Vanguard', ranger: 'Ranger', arcanist: 'Arcanist', berserker: 'Berserker' }[x.c] || '';
+      this.addChatMessage('🌍 ' + String(x.n || 'Hero').slice(0, 24) + ' · Lv ' + (x.l || 1) + (cls ? ' ' + cls : ''), String(x.m || '').slice(0, WLEN), 'chat-world');
+    });
+    this._worldSeq = Math.max(seq, typeof wseq === 'number' ? wseq : 0);
   };
 
   // ---------------------------------------------------------------------------------------------
