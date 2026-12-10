@@ -116,7 +116,8 @@
   // ---------------------------------------------------------------------------------------------
   window.CR_BOOT = (async () => {
     try {
-      await Promise.race([CG.init(), new Promise((_, rej) => setTimeout(() => rej(new Error('init timeout')), 12000))]);
+      await Promise.race([window.CR_CG_INIT || CG.init(),   // started in the page head when the SDK loaded (build_offline.js)
+        new Promise((_, rej) => setTimeout(() => rej(new Error('init timeout')), 12000))]);
       S.env = CG.environment;
     } catch (e) { console.warn('[CrazyGames] SDK init failed, playing without it', e); S.env = 'disabled'; }
     if (!on()) return;

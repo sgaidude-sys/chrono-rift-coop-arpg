@@ -56,7 +56,12 @@
     var P = window.CR_PREFETCH = {};
     function pre(u) { try { var abs = new URL(A + u, location.href).href; if (P[abs]) return;
       P[abs] = fetch(abs, { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw r.status; return r.arrayBuffer(); }).catch(function () { return null; }); } catch (e) { /* old browser */ } }
-    list.forEach(pre);
+    // the game's code comes first: trees, rocks and the meadow's third monster wait for it (on a slow line they
+    // shared the bandwidth with the 0.7 MB game bundle and held the start back by ~8 s). ?scenerynow=1 = as before
+    var later = mob ? [chick] : ['models/env/oak.glb', 'models/env/pines.glb', 'models/env/rocks.glb', 'models/env/bush.glb', chick];
+    if (/[?&]scenerynow=1\b/.test(location.search)) later = [];
+    list.filter(function (u) { return later.indexOf(u) < 0; }).forEach(pre);
+    if (later.length) document.addEventListener('DOMContentLoaded', function () { later.forEach(pre); });
     window.CR_PREFETCH_HERO = function (cls) { if (/^(vanguard|ranger|arcanist|berserker)$/.test(cls)) pre('models/heroes/hero_' + cls + '.glb'); };
   })();</script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
@@ -11257,7 +11262,8 @@
   <script src="assets/js/mmo_return.js?v=2"></script>
   <script src="assets/js/mmo_calm.js?v=1"></script>
   <script src="assets/js/mmo_track.js?v=14"></script>
-  <script src="assets/js/mmo_crazy.js?v=7"></script>
+  <script src="assets/js/mmo_crazy.js?v=8"></script>
   <script src="assets/js/mmo_chat.js?v=3"></script>
+  <script src="assets/js/mmo_wbhunt.js?v=1"></script>
 </body>
 </html>

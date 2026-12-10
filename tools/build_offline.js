@@ -257,7 +257,7 @@ async function cached(url, name, binary) {
   html = html.replace(/<link rel="preconnect" href="https:\/\/fonts\.(googleapis|gstatic)\.com"[^>]*>\s*/g, '');
   // any Google Fonts stylesheet link -> the vendored copy (the page's font list can change without the build knowing)
   html = html.replace(/href="https:\/\/fonts\.googleapis\.com\/css2\?[^"]*"/g, 'href="vendor/fonts.css"');
-  html = html.replace('<head>', '<head>\n  <script>window.CR_OFFLINE = true; window.CR_VENDOR_FONTS = true;' + (BUILD ? ` window.CR_BUILD = '${BUILD}';` : '') + '</script>' + (CRAZY ? `\n  <script src="${CG_SDK}"></script>` : ''));
+  html = html.replace('<head>', '<head>\n  <script>window.CR_OFFLINE = true; window.CR_VENDOR_FONTS = true;' + (BUILD ? ` window.CR_BUILD = '${BUILD}';` : '') + '</script>' + (CRAZY ? `\n  <script src="${CG_SDK}"></script>\n  <script>/* SDK init at page open, so it runs while the game downloads (mmo_crazy.js awaits it) */ try { window.CR_CG_INIT = window.CrazyGames && CrazyGames.SDK && !/[?&]cginit=late\\b/.test(location.search) ? CrazyGames.SDK.init() : null; if (window.CR_CG_INIT) window.CR_CG_INIT.catch(function () {}); } catch (e) { window.CR_CG_INIT = null; }</script>` : ''));
   // the offline edition never talks to Supabase: don't ship the project address or key
   html = html.replace(/const SUPABASE_URL = "[^"]*";/, 'const SUPABASE_URL = "";').replace(/const SUPABASE_KEY = "[^"]*";/, 'const SUPABASE_KEY = "";');
 
