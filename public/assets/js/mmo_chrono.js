@@ -188,7 +188,7 @@
         const card = document.createElement('div');
         card.className = 'weapon-card cr-chw';
         card.innerHTML = `<div class="t">⌛ Chrono Workshop <span>${sh} Chrono Shards</span></div>
-          <div class="d">Chrono is the tier above Mythic. Earn shards from Rift Incursions and Rift Trials at Tier 15+. Infuse a Mythic to make it Chrono, then attune it up to +5 (+5% stats each).</div>
+          <div class="d">Chrono is the tier above Mythic. Earn shards from Rift Incursions and Rift Trials at Tier 15+. Infuse a Mythic to make it Chrono, then attune it up to +5 (+5% stats each). At Level 50 your Chrono gear ascends with your highest World Tier, so it never falls behind.</div>
           <div style="font:800 10px 'Plus Jakarta Sans',sans-serif;letter-spacing:1.4px;color:#ff8aa0;margin-top:4px;">CHRONO INFUSION</div>
           ${infRows || '<div class="none">No Mythic gear yet. World bosses, Incursions and Trials drop them.</div>'}
           <div style="font:800 10px 'Plus Jakarta Sans',sans-serif;letter-spacing:1.4px;color:${COL};margin-top:8px;">ATTUNEMENT</div>
