@@ -106,7 +106,7 @@
       }
       if (document.visibilityState !== 'visible') return;
       this._byeIdle = (this._byeIdle || 0) + dt;
-      if ((this._ah && this._ah.on) || this._autoRun) this._byeIdle = 0;                 // Auto-Hunt / auto-run: not idle
+      if ((this._ah && this._ah.on) || this._autoRun || this._dp) this._byeIdle = 0;                 // Auto-Hunt / auto-run: not idle
       if (this._byeIdle > 40 && this.byeOk()) { this._byeIdle = 0; this.showBye('idle'); }
     }
   });
