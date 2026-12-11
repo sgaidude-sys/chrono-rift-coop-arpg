@@ -518,7 +518,7 @@
         }
         if (m) this.opFace(m, p.pos.x, p.pos.z, dt, 4);
         if (this.storySetDome && !B.climaxFired) this.storySetDome(true, Math.min(0.75, 0.28 + B.st * 0.08));
-        if (!B.climaxFired && B.st > (document.body.classList.contains('touch-ui') ? 5.0 : 8.0) && B._fireFinisher) B._fireFinisher();
+        if (!B.climaxFired && B.st > (document.body.classList.contains('touch-ui') || (window.CR_WEAK && CR_WEAK.on) ? 5.0 : 8.0) && B._fireFinisher) B._fireFinisher();
         return;
       }
       if (B.state === 'seal') {
@@ -573,7 +573,7 @@
       const S = m.giant;
       if (S && S.parts.some((q) => q.effect === 'wing' && q.broken)) { this.opSetState('broken'); return; }
       // phones: new players left ~80 s in, before the payoff, so the stand ends at 20 s there (desktop keeps 50 s)
-      const touch = document.body.classList.contains('touch-ui');
+      const touch = document.body.classList.contains('touch-ui') || !!(window.CR_WEAK && CR_WEAK.on);   // Lite devices get the short stand too
       const slow = window.CR_FPS && CR_FPS.now && CR_FPS.now < 15 && B.t > (touch ? 12 : 15);
       if (B.t > (touch ? 20 : 50) || slow) { lyra("I can't hold it any longer. Take my light!", 3.5); this.opSetState('climax'); return; }
       // the ultimate is the opening's best moment, and almost nobody found it (4 of 26 new players who quit during the

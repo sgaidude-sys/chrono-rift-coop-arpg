@@ -4,6 +4,60 @@
   <meta charset="UTF-8" />
   <script>(function () { try { var q = new URLSearchParams(location.search); if (q.get('portal') === '1' || q.get('offline') === '1') window.CR_OFFLINE = true; if (q.get('fresh') === '1') { ['cr_char', 'cr_goto', 'cr_after_lyra'].forEach(function (k) { sessionStorage.removeItem(k); }); ['cr_guest_chars', 'arpg_player_token', 'cr_hud_mode', 'cr_tips_seen'].forEach(function (k) { localStorage.removeItem(k); }); q.delete('fresh'); var qs = q.toString(); history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash); } } catch (e) {} })();</script>
   <!-- start-up timing: window.CR_PERF.marks (ms since page start) and main-thread stalls over 50 ms -->
+  <!-- Lite start for weak devices (a half-and-half test), decided first, before anything downloads or draws.
+       Play data: ~4 in 10 new players ran the opening under 20 fps; slow computers kept ~1 in 4 past 2 minutes.
+       weak = software rendering, Intel / basic AMD integrated graphics on a computer, an older phone GPU, or <= 4 cores.
+       Each weak device is put in one half once (localStorage cr_lite_v1): w1 Lite = no anti-aliasing, fewer pixels,
+       no shadows, Low + Ultra Low from the first frame and the short Ignaroth stand; w0 = as before; s = not weak.
+       mmo_track.js reports lt (0 w0, 1 w1, 2 s) and gpu. ?lite=1 / ?lite=0 force a half; ?lite=off = no test. -->
+  <script>(function () {
+  'use strict';
+  const q = new URLSearchParams(location.search);
+  const KEY = 'cr_lite_v1';
+  let gpu = '';
+  try {
+    const c = document.createElement('canvas');
+    const gl = c.getContext('webgl') || c.getContext('experimental-webgl');
+    if (gl) {
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      gpu = String((ext && gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) || gl.getParameter(gl.RENDERER) || '');
+      const lose = gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext();
+    }
+  } catch (e) { /* no WebGL here: the game will say so */ }
+  // "ANGLE (Intel, Intel(R) UHD Graphics 620 Direct3D11 vs_5_0 ps_5_0, D3D11)" -> "Intel(R) UHD Graphics 620"
+  const short = gpu.replace(/^ANGLE \([^,]*,\s*/, '').replace(/^ANGLE Metal Renderer:\s*/i, '').replace(/,[^,]*\)$/, '').replace(/\s+(Direct3D|OpenGL).*$/i, '').replace(/\s*\(0x[0-9a-f]+\).*$/i, '');
+  const touch = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  const cores = navigator.hardwareConcurrency || 8;
+  function weak() {
+    const g = gpu.toLowerCase();
+    if (/swiftshader|llvmpipe|softpipe|basic render|software|mesa offscreen/.test(g)) return true;
+    if (!touch) {
+      if (/intel/.test(g) && !/\barc\b/.test(g)) return true;                                  // Intel integrated (HD / UHD / Iris)
+      if (/radeon\(tm\) graphics|radeon graphics|radeon vega|vega \d\b|radeon r[2-7]\b/.test(g)) return true;   // AMD integrated
+      if (/mali|adreno|powervr|videocore/.test(g)) return true;                               // Chromebooks / ARM laptops
+      return cores <= 4;
+    }
+    if (/mali-(4|t|g3|g5|g6)|adreno \(tm\) [3-5]\d\d|adreno \(tm\) 6[01]\d|powervr|videocore/.test(g)) return true;
+    const ios = /iP(hone|ad|od)/.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    return !!((navigator.deviceMemory && navigator.deviceMemory <= 4) || (!ios && cores <= 4));
+  }
+  let arm = 's';
+  if (q.get('lite') === 'off') arm = '';
+  else if (q.get('lite') === '1') arm = 'w1';
+  else if (q.get('lite') === '0') arm = 'w0';
+  else {
+    let saved = null; try { saved = localStorage.getItem(KEY); } catch (e) { /* storage blocked */ }
+    if (saved === 'w0' || saved === 'w1' || saved === 's') arm = saved;
+    else {
+      if (weak()) {
+        let r = Math.random(); try { const a = new Uint8Array(1); crypto.getRandomValues(a); r = a[0] / 256; } catch (e) { /* Math.random */ }
+        arm = r < 0.5 ? 'w1' : 'w0';
+      }
+      try { localStorage.setItem(KEY, arm); } catch (e) { /* storage blocked: decided again next visit */ }
+    }
+  }
+  window.CR_WEAK = { on: arm === 'w1', arm, lt: arm === 'w1' ? 1 : arm === 'w0' ? 0 : arm === 's' ? 2 : undefined, gpu: short.replace(/[^\w ().+-]/g, '').trim().slice(0, 40) };
+})();</script>
   <script>(function () { var P = window.CR_PERF = { marks: {}, lt: [] }; window.crMark = function (n) { if (!(n in P.marks)) P.marks[n] = Math.round(performance.now()); };
     try { new PerformanceObserver(function (l) { l.getEntries().forEach(function (e) { P.lt.push([Math.round(e.startTime), Math.round(e.duration)]); }); }).observe({ type: 'longtask', buffered: true }); } catch (e) {} })();</script>
   <!-- Start-up head start, before the ~60 game scripts download:
@@ -2793,13 +2847,14 @@
 
         this.camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.5, 320);
 
+        const LITE = !!(window.CR_WEAK && CR_WEAK.on);   // weak device, Lite half (head script)
         this.renderer = new THREE.WebGLRenderer({
           canvas: this.canvas,
-          antialias: true,
+          antialias: !LITE,
           powerPreference: 'high-performance'
         });
         this.renderer.setSize(window.innerWidth, window.innerHeight);
-        this.renderer.setPixelRatio(1);
+        this.renderer.setPixelRatio(LITE ? 0.7 : 1);
         this.renderer.shadowMap.enabled = true;
         this.renderer.shadowMap.autoUpdate = true;
         this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -2812,7 +2867,7 @@
 
         this.sunLight = new THREE.DirectionalLight(0xffe1b5, 1.92);
         this.sunLight.position.set(24, 42, 22);
-        this.sunLight.castShadow = true;
+        this.sunLight.castShadow = !LITE;
         this.sunLight.shadow.mapSize.width = 1024;
         this.sunLight.shadow.mapSize.height = 1024;
         this.sunLight.shadow.camera.near = 4;
@@ -11193,7 +11248,7 @@
   <script src="assets/js/mmo_combatfx.js?v=7"></script>
   <script src="assets/js/mmo_grounding.js?v=6"></script>
   <script src="assets/js/mmo_anime.js?v=8"></script>
-  <script src="assets/js/mmo_polish.js?v=16"></script>
+  <script src="assets/js/mmo_polish.js?v=18"></script>
   <script src="assets/js/mmo_realism.js?v=1"></script>
   <script src="assets/js/mmo_hud.js?v=6"></script>
   <script src="assets/js/mmo_combat.js?v=12"></script>
@@ -11246,7 +11301,7 @@
   <script src="assets/js/mmo_bossfx.js?v=15"></script>
   <script src="assets/js/mmo_giants.js?v=20"></script>
   <script src="assets/js/mmo_mobfx.js?v=4"></script>
-  <script src="assets/js/mmo_bossopen.js?v=27"></script>
+  <script src="assets/js/mmo_bossopen.js?v=28"></script>
   <script src="assets/js/mmo_storylive.js?v=14"></script>
   <script src="assets/js/mmo_lyrasig.js?v=9"></script>
   <script src="assets/js/mmo_perf.js?v=6"></script>
@@ -11261,7 +11316,7 @@
   <script src="assets/js/mmo_craft.js?v=2"></script>
   <script src="assets/js/mmo_return.js?v=2"></script>
   <script src="assets/js/mmo_calm.js?v=1"></script>
-  <script src="assets/js/mmo_track.js?v=14"></script>
+  <script src="assets/js/mmo_track.js?v=15"></script>
   <script src="assets/js/mmo_crazy.js?v=8"></script>
   <script src="assets/js/mmo_chat.js?v=3"></script>
   <script src="assets/js/mmo_wbhunt.js?v=1"></script>

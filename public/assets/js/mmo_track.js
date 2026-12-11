@@ -21,6 +21,7 @@
  *   ult   R ultimates cast this session · fin: monsters finished off by an ultimate (mmo_finishers.js)
  *   par   Paragon level · trb: best Rift Trial tier ever · trn/trc: Rift Trials run / cleared this session
  *         · inc: Rift Incursion chests won this session (the endgame after Level 50)
+ *   lt    Lite test (index.html head): 0 weak device as before, 1 weak device on Lite, 2 not weak · gpu: graphics chip name
  *  No names, no personal data. A beacon on every new stage, every 45 s while playing, and when the
  *  page is hidden or closed. Nothing is sent when MP_ENABLED-style switches are irrelevant: this is
  *  stats only, and failures are silent.
@@ -49,7 +50,7 @@
   const S = { stage: +(ss.get('cr_sid_stage') || 0), play: +(ss.get('cr_sid_play') || 0), mp: 0, lvl: 0, pk: +(ss.get('cr_sid_pk') || 0), fl: +(ss.get('cr_sid_fl') || 0), fps: 0, aq: 0, gs: 0, hk: +(ss.get('cr_sid_hk') || -1), en: +(ss.get('cr_sid_en') || 0), ob: +(ss.get('cr_sid_ob') || 0), obe: +(ss.get('cr_sid_obe') || 0), ult: +(ss.get('cr_sid_ult') || 0), fin: +(ss.get('cr_sid_fin') || 0), par: 0, trb: 0, trn: +(ss.get('cr_sid_trn') || 0), trc: +(ss.get('cr_sid_trc') || 0), inc: +(ss.get('cr_sid_inc') || 0), cl: '', T: (() => { try { return JSON.parse(ss.get('cr_sid_t') || '{}') || {}; } catch (e) { return {}; } })(), sentT: '', sentStage: -1, sentPk: -1, lastSend: 0 };
 
   function payload() { return JSON.stringify({ sid, pid, dev, ret: ret === '1' ? 1 : 0, host, stage: S.stage, play: Math.round(S.play), mp: S.mp, lvl: S.lvl, pk: S.pk, fl: S.fl, fps: S.fps, aq: S.aq, gs: S.gs, hk: S.hk >= 0 ? S.hk : undefined, en: S.en, op: (window.CR_ACCOUNT && CR_ACCOUNT.playing && CR_ACCOUNT.playing.op2) ? (window.CR_OPB ? 3 : 2) : undefined,
-    tp: window.CR_PICK_MS ? Math.round(window.CR_PICK_MS / 1000) : undefined, tk: S.T.tk, tl: S.T.tl, tv: S.T.tv, ta: S.T.ta, cl: S.cl || undefined, ob: S.ob || undefined, obe: S.obe || undefined, ult: S.ult, fin: S.fin, par: S.par || undefined, trb: S.trb || undefined, trn: S.trn || undefined, trc: S.trc || undefined, inc: S.inc || undefined, ver: 'cg-' + (window.CR_NET && CR_NET.VERSION || 0) + 'L' + (window.CR_BUILD ? '-' + window.CR_BUILD : '') }); }
+    tp: window.CR_PICK_MS ? Math.round(window.CR_PICK_MS / 1000) : undefined, tk: S.T.tk, tl: S.T.tl, tv: S.T.tv, ta: S.T.ta, cl: S.cl || undefined, ob: S.ob || undefined, obe: S.obe || undefined, ult: S.ult, fin: S.fin, par: S.par || undefined, trb: S.trb || undefined, trn: S.trn || undefined, trc: S.trc || undefined, inc: S.inc || undefined, lt: window.CR_WEAK ? CR_WEAK.lt : undefined, gpu: (window.CR_WEAK && CR_WEAK.gpu) || undefined, ver: 'cg-' + (window.CR_NET && CR_NET.VERSION || 0) + 'L' + (window.CR_BUILD ? '-' + window.CR_BUILD : '') }); }
   // changes worth a beacon right away: the next opening beat, its ending, the first ultimate / finisher, the class
   function obKey() { return S.ob + '/' + S.obe + '/' + (S.ult > 0 ? 1 : 0) + (S.fin > 0 ? 1 : 0) + S.cl; }
   function send(final) {

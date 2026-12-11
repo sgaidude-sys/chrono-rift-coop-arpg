@@ -136,6 +136,7 @@
   function defaultQuality() {
     try { const s = localStorage.getItem('cr_gfx_quality_v2'); if (QUALITY[s]) return s; } catch (e) { /* storage blocked */ }
     if (new URLSearchParams(location.search).get('fx') === 'low') return 'low';
+    if (window.CR_WEAK && CR_WEAK.on) return 'low';                        // weak device, Lite half (index.html head)
     // a device that was too slow last time starts where the automatic downgrade left it
     try { const a = localStorage.getItem('cr_gfx_auto_v1'); if (a === 'ultra') return 'low'; if (QUALITY[a]) return a; } catch (e) { /* storage blocked */ }
     // phones start on Low and step up once they show steady frames (watchFrameRate): a smooth first
@@ -268,6 +269,9 @@
       this.setGraphicsQuality(defaultQuality(), true);
       try { if (!localStorage.getItem('cr_gfx_quality_v2') && localStorage.getItem('cr_gfx_auto_v1') === 'ultra') this.applyUltraLow(true); } catch (e) { /* storage blocked */ }
       if (fresh && weakPhone() && !this._ultraLow) this.applyUltraLow(true);
+      // weak device, Lite half: the lightest settings from the first frame, unless the player picked a quality
+      let manualQ = null; try { manualQ = localStorage.getItem('cr_gfx_quality_v2'); } catch (e) { /* storage blocked */ }
+      if (window.CR_WEAK && CR_WEAK.on && !QUALITY[manualQ] && !this._ultraLow) this.applyUltraLow(true);
       this.buildQualityButton();
       this.colorizeAllWeapons();
     },
@@ -503,7 +507,7 @@
     applyUltraLow(boot) {
       this._ultraLow = true;
       if (this.sunLight) this.sunLight.castShadow = false;                  // no shadow pass at all
-      if (this.grassMesh && this.grassCount) this.grassMesh.geometry.instanceCount = Math.max(300, Math.round(this.grassCount * (PHONE ? 0.1 : 0.18)));
+      if (this.grassMesh && this.grassCount) this.grassMesh.geometry.instanceCount = Math.max(300, Math.round(this.grassCount * (window.CR_WEAK && CR_WEAK.on ? 0.08 : PHONE ? 0.1 : 0.18)));   // Lite: sparser still
       if (this.moteMesh) this.moteMesh.geometry.setDrawRange(0, 0);
       this._propNear = 2;                                                   // trees and rocks: 2 chunks around the hero instead of 3
       if (this.updatePropStreaming && this.player) { try { this.updatePropStreaming(true); } catch (e) { /* world not ready */ } }
@@ -527,7 +531,7 @@
       b.className = 'mini-btn';
       b.title = 'Graphics quality: Low / Medium / High';
       b.onclick = () => this.cycleGraphicsQuality();
-      b.textContent = `✦ Graphics: ${(QUALITY[this.gfxQuality] || QUALITY.high).label}`;
+      b.textContent = this._ultraLow ? '✦ Graphics: Ultra Low' : `✦ Graphics: ${(QUALITY[this.gfxQuality] || QUALITY.high).label}`;
       if (audioBtn && audioBtn.parentNode) audioBtn.parentNode.insertBefore(b, audioBtn.nextSibling);
       else document.body.appendChild(b);
       this._gfxBtn = b;
