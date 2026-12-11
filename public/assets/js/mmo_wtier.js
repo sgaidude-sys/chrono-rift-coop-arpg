@@ -8,8 +8,12 @@
  *  Rewards grow each tier: more Paragon XP, more gold, extra drops with better rarity, and
  *  Ascended gear: everything Tier N monsters drop is item level 50 + N - 1 or more (past the normal cap
  *  of 52), still wearable at Level 50, named "Ascended …" with the tier in its tooltip.
- *  CLIMB: defeat any boss (zone boss or world boss) on your highest tier to unlock the next one.
- *  Up to Tier 100. A hero who has cleared Rift Trials starts at half their best Trial tier + 1.
+ *  CLIMB: defeat any boss (zone boss or world boss) on your highest tier to unlock the next one
+ *  (2 bosses per tier above Tier 20, 3 above Tier 50). Up to Tier 100.
+ *  CHRONO GATES (Dec 2026: the top hero climbed 2 → 23 in two days): entering a new band of ten
+ *  (Tier 11, 21, 31 … 91) needs a CHRONO RATING of 1, 3, 5 … 17: 1 per Chrono piece worn plus 1 per
+ *  attunement level on it. Tiers already unlocked are kept. The tracker, the tier picker and the Forge's
+ *  Chrono Workshop show the next goal. A hero who has cleared Rift Trials starts at half their best Trial tier + 1.
  *  Change tier from the quest tracker (out of combat). Zone headers, banners and the map show "Level 50 · World Tier N".
  *  Co-op: the host's tier is the world's tier, and only while every hero in the world is Level 50
  *  (a lower-level friend joining pauses it to Tier 1 so they are not one-shot). The host sends its
@@ -50,6 +54,9 @@
     { from: 2, name: 'Astral Tide', ui: '#7fd8ff', hex: 0x7fd8ff, sky: { horizon: 0x2a6f8a, zenith: 0x0d2a44, fog: 0x3a6d80 }, k: 0.24 }
   ];
   const band = (T) => BANDS.find((b) => T >= b.from) || BANDS[BANDS.length - 1];
+  // the climb's gates: Chrono Rating to enter a new band of ten, and bosses per tier
+  const gateNeed = (next) => (next > 10 && (next - 1) % 10 === 0 ? 2 * ((next - 1) / 10) - 1 : 0);
+  const bossNeed = (next) => (next > 50 ? 3 : next > 20 ? 2 : 1);
   const xpBonus = (T) => Math.round(Math.min(3, 0.2 * (T - 1)) * 100);
   const eliteShare = (T) => Math.round(Math.min(ELITE_MAX, ELITE_PER_T * (T - 1)) * 100);
 
@@ -126,11 +133,40 @@
       if ((this.player && this.player.level || 1) >= CAP) {
         if (S.max < 2) S.max = 2;
         const tb = (st.trials && st.trials.best) || 0;               // a proven hero starts higher: half their best Rift Trial
-        if (tb >= 4 && S.max < Math.floor(tb / 2) + 1) S.max = Math.floor(tb / 2) + 1;
+        if (tb >= 4 && S.max < Math.floor(tb / 2) + 1) {
+          let t = S.max; const want = Math.min(MAX_T, Math.floor(tb / 2) + 1), cr = this.wtChronoRating();
+          while (t < want && cr >= gateNeed(t + 1)) t++;
+          S.max = t;
+        }
       }
       S.max = Math.max(1, Math.min(MAX_T, S.max | 0));
       S.sel = Math.max(1, Math.min(S.max, S.sel | 0));
       return S;
+    },
+
+    // the next band gate above the hero's highest tier: { t, need }
+    wtNextGate() {
+      const S = this.wtState(); if (!S || S.max >= MAX_T) return null;
+      for (let t = S.max + 1; t <= MAX_T; t++) { const n = gateNeed(t); if (n) return { t, need: n }; }
+      return null;
+    },
+    // Chrono Rating: 1 per Chrono piece worn + 1 per attunement level on it
+    wtChronoRating() {
+      const eq = (this.mmoState && this.mmoState.equip) || {};
+      let r = 0;
+      Object.keys(eq).forEach((k) => { const it = eq[k]; if (it && it.rarity === 'chrono') r += 1 + (it.attune || 0); });
+      return r;
+    },
+    // what stands between the hero and the next tier: { next, rating, need, kills, killsNeed }
+    wtGoal() {
+      const S = this.wtState(); if (!S || S.max >= MAX_T || S.max < 2) return null;
+      const next = S.max + 1;
+      return { next, rating: this.wtChronoRating(), need: gateNeed(next), kills: Math.min(S.bk || 0, bossNeed(next)), killsNeed: bossNeed(next) };
+    },
+    wtGoalText(g) {
+      g = g || this.wtGoal(); if (!g) return '';
+      if (g.need && g.rating < g.need) return `🔒 Tier ${g.next} needs Chrono Rating ${g.need} (you have ${g.rating}): wear Chrono gear and attune it at the Forge.`;
+      return `Defeat ${g.killsNeed > 1 ? g.killsNeed + ' bosses' : 'any boss'} here to unlock Tier ${g.next}${g.killsNeed > 1 ? ` (${g.kills}/${g.killsNeed})` : ''}.`;
     },
 
     // the tier the world runs at right now (same on every client in a room)
@@ -266,6 +302,21 @@
         const S = this.wtState();
         if (S && mob && mob.isBoss && mob.wt && mob.wt >= S.max && S.max < MAX_T && (p.level || 1) >= CAP &&
             Math.hypot(p.pos.x - mob.pos.x, p.pos.z - mob.pos.z) <= 110) {
+          const next = S.max + 1, need = gateNeed(next), cr = this.wtChronoRating();
+          if (need && cr < need) {
+            if (this.showLootToast) this.showLootToast(`🔒 World Tier ${next} needs Chrono Rating ${need} (you have ${cr}). Wear Chrono gear and attune it at the Forge.`);
+            this.addChatMessage('World Tier', `🔒 Tier ${next} is sealed: Chrono Rating ${cr}/${need}. Each Chrono piece you wear counts 1, each attunement +1 more.`, 'sys-boss');
+            if (this.updateStoryTrackerUI) this.updateStoryTrackerUI();
+            throw 0;                                                         // nothing unlocked
+          }
+          S.bk = (S.bk || 0) + 1;
+          if (S.bk < bossNeed(next)) {
+            if (this.showLootToast) this.showLootToast(`🌍 Tier ${next}: boss ${S.bk}/${bossNeed(next)} defeated`);
+            if (this.saveMMOState) this.saveMMOState();
+            if (this.updateStoryTrackerUI) this.updateStoryTrackerUI();
+            throw 0;
+          }
+          S.bk = 0;
           S.max = mob.wt + 1;
           const msg = `Defeating ${String(mob.name || 'a boss').slice(0, 30)} opened World Tier ${R(S.max)}. Tougher monsters, better loot.`;
           if (this.fameBanner) this.fameBanner('WORLD TIER UNLOCKED', `🌍 World Tier ${R(S.max)}`, msg);
@@ -276,7 +327,7 @@
           if (isHost(this) && S.sel === mob.wt) setTimeout(() => this.wtOfferNext(S.max), 2500);
           if (this.famePost) this.famePost().then(() => { this._fameAt = 0; }).catch(() => {});   // the World Tier board
         }
-      } catch (e) { console.warn('[wtier climb]', e); }
+      } catch (e) { if (e !== 0) console.warn('[wtier climb]', e); }
       return r;
     },
 
@@ -314,14 +365,16 @@
         c.style.setProperty('--wc', sel >= 2 ? B.ui : '#c8ccd6');
         const meds = [];
         for (let t = 1; t <= S.max; t++) meds.push(`<button type="button" class="md${t === sel ? ' sel' : ''}${t === cur ? ' cur' : ''}" data-t="${t}" style="--mc:${t >= 2 ? band(t).ui : '#c8ccd6'}">${t}</button>`);
-        if (S.max < MAX_T) meds.push(`<div class="md lock" style="--mc:${band(S.max + 1).ui}" title="Defeat a boss on Tier ${S.max} to unlock">🔒</div>`);
+        if (S.max < MAX_T) meds.push(`<div class="md lock" style="--mc:${band(S.max + 1).ui}" title="${esc(this.wtGoalText())}">🔒</div>`);
         const det = sel < 2
           ? `<div><span>🌿</span><span><b>The normal world.</b> Monsters keep their zone levels and normal loot.</span></div>`
           : [
             ['⚔️', `Monsters <b>Level 50</b>: <b>+${Math.round((Math.pow(HP_GROW, sel - 1) - 1) * 100)}%</b> health, <b>+${Math.round((Math.pow(DMG_GROW, sel - 1) - 1) * 100)}%</b> damage`],
             ['🗡️', `They pierce <b>${Math.round(pierce(sel) * 100)}%</b> of your armor · <b>${eliteShare(sel)}%</b> are ★ Tierborn elites`],
             ['🎁', `<b>Ascended gear</b>, item level <b>${CAP + sel - 1}–${CAP + sel + 1}</b> · more gold and drops`],
-            ['✨', `<b>+${xpBonus(sel)}%</b> Paragon XP${sel === S.max && S.max < MAX_T ? ` · defeat a boss here to unlock <b>Tier ${S.max + 1}</b>` : ''}`]
+            ['✨', `<b>+${xpBonus(sel)}%</b> Paragon XP`],
+            ...(sel === S.max && S.max < MAX_T ? [[(this.wtGoal() || {}).need > this.wtChronoRating() ? '🔒' : '⏫', esc(this.wtGoalText())]] : []),
+            ...(this.wtGoal() ? [['⌛', `Chrono Rating <b>${this.wtChronoRating()}</b>${this.wtNextGate() ? ` · Tier ${this.wtNextGate().t} needs <b>${this.wtNextGate().need}</b>` : ''}`]] : [])
           ].map(([i, t]) => `<div><span>${i}</span><span>${t}</span></div>`).join('');
         const go = sel === cur ? 'You are here' : sel < 2 ? 'Return to the normal world' : `Enter World Tier ${sel}`;
         c.innerHTML = `<div class="box">
@@ -508,7 +561,8 @@
           `<div class="s">${!host ? "The host's World Tier applies here." :
             paused ? 'Paused at Tier 1 while a hero below Level 50 is in your world.' :
             S.sel < 2 ? (S.max >= 2 ? `Tap to enter a World Tier: monsters rise to Level 50, better loot.` : '') :
-            `Monsters Lv 50: +${Math.round((Math.pow(HP_GROW, S.sel - 1) - 1) * 100)}% health, +${Math.round((Math.pow(DMG_GROW, S.sel - 1) - 1) * 100)}% damage, pierce ${Math.round(pierce(S.sel) * 100)}% armor. Drops: Ascended gear, item level ${CAP + S.sel - 1}+. ${S.sel < S.max ? `Tier ${R(S.max)} unlocked: tap to enter it.` : S.max < MAX_T ? `Defeat any boss to unlock Tier ${R(S.max + 1)}.` : ''}`}</div>`;
+            `Monsters Lv 50: +${Math.round((Math.pow(HP_GROW, S.sel - 1) - 1) * 100)}% health, +${Math.round((Math.pow(DMG_GROW, S.sel - 1) - 1) * 100)}% damage, pierce ${Math.round(pierce(S.sel) * 100)}% armor. Drops: Ascended gear, item level ${CAP + S.sel - 1}+. ${S.sel < S.max ? `Tier ${R(S.max)} unlocked: tap to enter it.` : S.max < MAX_T ? this.wtGoalText() : ''}`}</div>` +
+          (host && S.max >= 2 && this.wtNextGate() ? `<div class="s" style="color:#ffe29a;">⌛ Chrono Rating ${this.wtChronoRating()} · Tier ${this.wtNextGate().t} needs ${this.wtNextGate().need}</div>` : '');
         if (host) div.addEventListener('click', (ev) => { ev.stopPropagation(); this._wtNew = false; this.wtOpenPicker(); });
         body.appendChild(div);
       } catch (e) { /* cosmetic */ }

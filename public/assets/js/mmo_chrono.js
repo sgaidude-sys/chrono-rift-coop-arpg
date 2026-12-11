@@ -185,10 +185,29 @@
           const c = ATTUNE[a];
           return row(o, `<button class="mini-btn" ${sh >= c ? '' : 'disabled'} onclick="window.game.chronoAttune('${o.it.uid}')">Attune +${a + 1} — ${c} ⌛</button>`);
         }).join('');
+        // the goal: World Tier gates need a Chrono Rating (mmo_wtier.js); show where the hero stands
+        let goal = '';
+        if (this.wtChronoRating && this.wtNextGate && (p.level || 1) >= ((M.WORLD && M.WORLD.levelCap) || 50)) {
+          const cr = this.wtChronoRating(), G = this.wtNextGate();
+          const worn = Object.values((this.mmoState && this.mmoState.equip) || {}).filter((it) => it && it.rarity === 'chrono');
+          const att = worn.reduce((n, it) => n + (it.attune || 0), 0);
+          const bagged = chr.filter((o) => !worn.includes(o.it)).length;
+          const cheap = chr.filter((o) => (o.it.attune || 0) < ATT_MAX).map((o) => ATTUNE[o.it.attune || 0]).sort((x, y) => x - y)[0];
+          const tips = [];
+          if (bagged) tips.push(`wear the ${bagged} Chrono piece${bagged > 1 ? 's' : ''} in your bag (+${bagged})`);
+          if (cheap != null) tips.push(`next attunement: ${cheap} ⌛ (+1)`);
+          if (myth.length) tips.push(`infuse a Mythic: ${INFUSE} ⌛ (+1)`);
+          const pct = G ? Math.min(100, Math.round(cr / G.need * 100)) : 100;
+          goal = `<div class="cr-chg" style="margin:8px 0 4px;padding:8px 10px;border:1px solid rgba(255,226,154,.35);border-radius:4px;background:rgba(255,226,154,.06);">
+            <div style="display:flex;justify-content:space-between;gap:8px;font:800 11px 'Plus Jakarta Sans',sans-serif;letter-spacing:1px;color:#ffe29a;"><span>⌛ CHRONO RATING ${cr}</span><span>${G ? `WORLD TIER ${G.t} NEEDS ${G.need}` : 'EVERY TIER OPEN'}</span></div>
+            <div style="height:6px;margin:6px 0;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden;"><div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#c98a2a,#ffe29a);"></div></div>
+            <div style="font:500 11px/1.45 'Plus Jakarta Sans',sans-serif;color:rgba(235,230,220,.8);">Worn: ${worn.length} Chrono piece${worn.length === 1 ? '' : 's'} · ${att} attunement${att === 1 ? '' : 's'}. 1 per piece worn, +1 per attunement.${tips.length ? '<br>Next: ' + tips.join(' · ') : ''}</div></div>`;
+        }
         const card = document.createElement('div');
         card.className = 'weapon-card cr-chw';
         card.innerHTML = `<div class="t">⌛ Chrono Workshop <span>${sh} Chrono Shards</span></div>
           <div class="d">Chrono is the tier above Mythic. Earn shards from Rift Incursions and Rift Trials at Tier 15+. Infuse a Mythic to make it Chrono, then attune it up to +5 (+5% stats each). At Level 50 your Chrono gear ascends with your highest World Tier, so it never falls behind.</div>
+          ${goal}
           <div style="font:800 10px 'Plus Jakarta Sans',sans-serif;letter-spacing:1.4px;color:#ff8aa0;margin-top:4px;">CHRONO INFUSION</div>
           ${infRows || '<div class="none">No Mythic gear yet. World bosses, Incursions and Trials drop them.</div>'}
           <div style="font:800 10px 'Plus Jakarta Sans',sans-serif;letter-spacing:1.4px;color:${COL};margin-top:8px;">ATTUNEMENT</div>
