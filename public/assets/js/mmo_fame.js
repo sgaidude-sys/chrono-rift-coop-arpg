@@ -201,6 +201,15 @@
       const body = { id: F.id, name: await this.fameName(), cls: this.player.classId, lvl: this.player.level || 1, par: P.lv || 0, play: Math.round(F.play), host: location.hostname };
       const T = this.trials ? this.trials() : null;
       if (T && T.best > 0) Object.assign(body, { tr: T.best, trt: T.bestLeft || 0, trw: T.wbest || 0, trwk: T.wk });
+      // World Tiers (highest unlocked) and Chrono gear (pieces owned, attunement added up)
+      try {
+        const W = this.mmoState.wtier;
+        if ((this.player.level || 1) >= CAP && W && W.max >= 2) body.wt = W.max;
+        let ch = 0, cha = 0;
+        const S = this.mmoState, add = (it) => { if (it && it.rarity === 'chrono') { ch++; cha += it.attune || 0; } };
+        Object.keys(S.equip || {}).forEach((k) => add(S.equip[k])); (S.bag || []).forEach(add);
+        if (ch) Object.assign(body, { ch, cha });
+      } catch (e) { /* older saves */ }
       try { await fetch(BASE() + '/fame', { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'text/plain' }, mode: 'cors', keepalive: true }); } catch (e) { /* offline */ }
     },
 
@@ -302,7 +311,7 @@
       const D = this._fame, tab = this._fameBoard || 'top';
       if (D.err) { body.innerHTML = '<div class="hf-empty">The Hall of Fame can\'t be reached right now. Try again in a moment.</div>'; return; }
       const TR = window.CR_TRIALS && !CR_TRIALS.off ? CR_TRIALS : null;
-      const sub = [['top', 'Champions'], ...(TR ? [['trial', 'Rift Trials'], ['league', 'League']] : []), ['fast', 'First to 50'], ['week', 'This Week']].map(([k, l]) => `<button data-hf="${k}" class="${k === tab ? 'on' : ''}">${l}</button>`).join('');
+      const sub = [['top', 'Champions'], ...(TR ? [['trial', 'Rift Trials'], ['league', 'League']] : []), ['wtier', 'World Tiers'], ['chrono', 'Chrono'], ['fast', 'First to 50'], ['week', 'This Week']].map(([k, l]) => `<button data-hf="${k}" class="${k === tab ? 'on' : ''}">${l}</button>`).join('');
       const me = D.me;
       const myCls = CLS[this.player && this.player.classId] ? this.player.classId : 'vanguard';
       const chase = me ? (me.rank === 1 ? `<img src="${ICON_BASE}ui_crown.webp" alt=""/>You hold the Crown. Every level defends #1.` : me.next ? `Next rival: <b>${esc(me.next.name)}</b>, ${me.next.gap > 0 ? `${me.next.gap} level${me.next.gap === 1 ? '' : 's'} ahead` : 'one level away to overtake'}` : '') : '';
@@ -347,11 +356,25 @@
         } else txt = `Clear any Rift Trial this week to join the ${lgBadge('bronze')} league${ml && ml.n ? ` (${ml.n} heroes this week)` : ''}.`;
         const pay = TR.LEAGUES.map((l) => `<div class="hf-lgr">${lgBadge(l.id)}<span>${l.id === 'bronze' ? 'any clear' : l.id === 'chrono' ? 'top 1% or #1' : l.id === 'diamond' ? 'top 5% or top 3' : `top ${Math.round(l.share * 100)}%`}</span><span>${l.rar} · ${l.sig} sigils · ${l.shards} 💠</span></div>`).join('');
         meLine = `<div class="hf-me">${av}<div class="hf-me-txt">${txt}</div></div><div class="hf-lgt">${pay}</div>`;
+      } else if (tab === 'wtier') {
+        const WB = [[50, '#ffd36b'], [25, '#ff5a6e'], [10, '#b98cff'], [2, '#7fd8ff']];
+        const wcol = (t) => (WB.find((x) => t >= x[0]) || WB[3])[1];
+        const tv = (r) => `<span style="color:${wcol(r.wt)};text-shadow:0 0 8px ${wcol(r.wt)}">🌍 Tier ${r.wt}</span>`;
+        list = D.wtier && D.wtier.length ? podium(D.wtier, tv) + rows(D.wtier, tv, 3) : `<div class="hf-empty">No World Tier has been opened yet.<br>Reach Level ${CAP}, then beat a boss on your highest tier to open the next.</div>`;
+        const W = this.mmoState && this.mmoState.wtier, mw = me && me.wt;
+        meLine = `<div class="hf-me">${av}<div class="hf-me-txt">${W && W.max >= 2 && (this.player.level || 1) >= CAP ? `Highest: <b>World Tier ${W.max}</b>${mw ? ` · <b>#${mw.rank}</b>` : ''}<div class="hf-chase">Beat a boss on Tier ${W.max} to open Tier ${W.max + 1}</div>` : `World Tiers open at Level ${CAP}.`}</div></div>`;
+      } else if (tab === 'chrono') {
+        const cv = (r) => `<span style="color:#4ff3e6;text-shadow:0 0 8px rgba(79,243,230,.6)">⌛ ${r.ch} piece${r.ch === 1 ? '' : 's'}${r.cha ? ` · attuned ${r.cha}` : ''}</span>`;
+        list = D.chrono && D.chrono.length ? podium(D.chrono, cv) + rows(D.chrono, cv, 3) : '<div class="hf-empty">No hero owns Chrono gear yet.<br>Rift Incursion chests, Rift Trials at Tier 20+ and Chrono Infusion at the Forge make it.</div>';
+        const mc = me && me.ch;
+        meLine = `<div class="hf-me">${av}<div class="hf-me-txt">${mc ? `Your Chrono gear: <b>${mc.n} piece${mc.n === 1 ? '' : 's'}</b>${mc.att ? `, attuned ${mc.att}` : ''} · <b>#${mc.rank}</b>` : 'Own a Chrono piece to carve your name here.'}<div class="hf-chase">Chrono is the tier above Mythic. It rises with your World Tier.</div></div></div>`;
       } else if (tab === 'top') list = D.top && D.top.length ? podium(D.top, lv) + rows(D.top, lv, 3) : '<div class="hf-empty">No names are carved here yet.<br>The first hero to rise takes the crown.</div>';
       else if (tab === 'fast') list = D.fast && D.fast.length ? podium(D.fast, (r) => hms(r.t50)) + rows(D.fast, (r) => hms(r.t50), 3) : `<div class="hf-empty">No hero has reached Level ${CAP} yet.<br>The first to get there are carved here for good, fastest first.</div>`;
       else list = rows(D.week, (r) => `+${r.gain} level${r.gain === 1 ? '' : 's'}`) || '<div class="hf-empty">No levels gained yet this week.<br>The board resets every Monday.</div>';
       const note = tab === 'fast' ? 'Ranked by time played, not days. Heroes stay here for good.' : tab === 'week' ? 'Levels and Paragon levels gained since Monday. Resets weekly.'
         : tab === 'trial' ? 'Highest Rift Trial tier ever cleared, then time to spare. Milestones at tiers 5, 10, 15, 20, 30, 40, 50, 75 and 100.'
+        : tab === 'wtier' ? 'Highest World Tier unlocked. Ties go to whoever got there first.'
+        : tab === 'chrono' ? 'Most Chrono pieces owned, then attunement. Ties go to whoever made Chrono first.'
         : tab === 'league' ? 'Best Trial tier this week. Your league pays out after the Monday reset, then everyone starts again.' : 'Level, then Paragon level.';
       const clsBar = tab === 'top' && D.cls ? `<div class="hf-sub hf-cls">${[['', 'All'], ...Object.keys(CLS).map((k) => [k, CLS[k]])].map(([k, l]) => `<button data-hfc="${k}" class="${k === fcls ? 'on' : ''}">${l}</button>`).join('')}</div>` : '';
       const head = `<div class="hf-head"><img class="hf-trophy" src="${ICON_BASE}ui_trophy.webp" alt=""/><div class="ttl">${LAUREL}<h4>Hall of Fame</h4><span style="display:contents">${LAUREL.replace('class="lau"', 'class="lau r"')}</span></div><div class="sub">The greatest heroes of Ashenvale</div></div><div class="hf-rule"></div>`;

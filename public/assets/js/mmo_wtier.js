@@ -89,6 +89,8 @@
     background: radial-gradient(ellipse at center, transparent 55%, color-mix(in srgb, var(--wc) 22%, transparent) 88%, color-mix(in srgb, var(--wc) 34%, transparent) 100%); animation: crWtAura 4.5s ease-in-out infinite; }
   #cr-wt-aura.on { opacity: 1; }
   @keyframes crWtAura { 50% { filter: brightness(1.35); } }
+  .zone-pill.cr-wt-pill { cursor: pointer; pointer-events: auto; border-color: var(--wc) !important; box-shadow: 0 0 0 1px rgba(4,5,9,.8), 0 0 14px color-mix(in srgb, var(--wc) 55%, transparent) !important; animation: crWtBadge 2.4s ease-in-out infinite; }
+  .zone-pill.cr-wt-pill #hud-zone-level { color: var(--wc) !important; text-shadow: 0 0 8px color-mix(in srgb, var(--wc) 70%, transparent); }
   #cr-wt-badge { display: flex; width: max-content; max-width: 92vw; align-items: center; gap: 5px; margin: 5px auto 0; padding: 2px 9px; border-radius: 10px; cursor: pointer; pointer-events: auto;
     font: 800 9.5px 'Plus Jakarta Sans', sans-serif; letter-spacing: .14em; color: #fff; background: color-mix(in srgb, var(--wc) 26%, rgba(8,10,16,.8)); border: 1px solid var(--wc); box-shadow: 0 0 10px color-mix(in srgb, var(--wc) 60%, transparent); text-shadow: 0 0 6px var(--wc); animation: crWtBadge 2.4s ease-in-out infinite; }
   @keyframes crWtBadge { 50% { box-shadow: 0 0 18px var(--wc); } }
@@ -272,6 +274,7 @@
           if (this.saveMMOState) this.saveMMOState();
           if (this.updateStoryTrackerUI) this.updateStoryTrackerUI();
           if (isHost(this) && S.sel === mob.wt) setTimeout(() => this.wtOfferNext(S.max), 2500);
+          if (this.famePost) this.famePost().then(() => { this._fameAt = 0; }).catch(() => {});   // the World Tier board
         }
       } catch (e) { console.warn('[wtier climb]', e); }
       return r;
@@ -450,19 +453,15 @@
       let a = document.getElementById('cr-wt-aura');
       if (on && !a) { ensureCss(); a = document.createElement('div'); a.id = 'cr-wt-aura'; document.body.appendChild(a); }
       if (a) { if (on) a.style.setProperty('--wc', band(T).ui); a.classList.toggle('on', on); }
-      // the badge under the zone name
+      // the zone name pill glows in the tier colour (no extra badge: the climate meter docks under it)
+      document.querySelectorAll('#cr-wt-badge').forEach((x) => x.remove());
       const lv = document.getElementById('hud-zone-level');
-      let bd = document.getElementById('cr-wt-badge');
-      const pill = lv && (lv.closest('.zone-pill') || lv);
-      if (on && pill && pill.parentNode) {
-        if (!bd) {
-          ensureCss(); bd = document.createElement('div'); bd.id = 'cr-wt-badge';
-          bd.addEventListener('click', (e) => { e.stopPropagation(); this.wtOpenPicker(); });
-        }
-        if (bd.previousSibling !== pill) pill.parentNode.insertBefore(bd, pill.nextSibling);
-        const key = T + ':' + band(T).name;
-        if (bd.dataset.k !== key) { bd.dataset.k = key; bd.style.setProperty('--wc', band(T).ui); bd.textContent = `🌍 WORLD TIER ${T} · ${band(T).name.toUpperCase()}`; }
-      } else if (bd) bd.remove();
+      const pill = lv && lv.closest('.zone-pill');
+      if (pill) {
+        pill.classList.toggle('cr-wt-pill', on);
+        if (on) pill.style.setProperty('--wc', band(T).ui); else pill.style.removeProperty('--wc');
+        if (on && !pill.dataset.wtc) { pill.dataset.wtc = 1; pill.addEventListener('click', (e) => { if (pill.classList.contains('cr-wt-pill')) { e.stopPropagation(); this.wtOpenPicker(); } }); }
+      }
       if (!on) return;
       const p = this.player; if (!p || !p.pos) return;
       // drifting rift embers around the hero
@@ -522,7 +521,7 @@
     },
     zoneTierTag(short) {
       const T = this._wtCur || 1;
-      return T >= 2 ? (short ? 'Tier ' : 'World Tier ') + R(T) : orig.zoneTierTag.call(this, short);
+      return T >= 2 ? 'Tier ' + R(T) : orig.zoneTierTag.call(this, short);
     },
     shownLv(lv) { return (this._wtCur || 1) >= 2 ? Math.max(CAP, lv) : orig.shownLv.call(this, lv); },
     wtRefreshZoneLabel() {
