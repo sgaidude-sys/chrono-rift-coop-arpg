@@ -1,11 +1,16 @@
 /* =============================================================================
  * Chrono-Rift — Rift Depths: an endless dungeon for Level 50 heroes
  *
- *  From the quest tracker (Level 50): the hero is pulled into a rift arena and fights floor after
- *  floor with no timer, until they fall or leave. Every floor is a pack of monsters from the zone
- *  the floor sits in; every 5th floor is led by a ☠ Depth Warden. Clearing a floor opens a portal in
- *  the middle: step in to go down. Every 10 floors the Depths move to the next late-game zone
- *  (Badlands → Frostpeak → Breach → Infernal → Citadel → again).
+ *  A sealed dungeon chamber of its own (a walled stone hall hidden in the far north of the Chrono
+ *  Citadel, no camps or props inside, dark sky, darkness beyond the walls while inside). The way in is
+ *  the Depths Gate east of the Bastion's walls (walk into it at Level 50), the quest-tracker button or
+ *  the Level 50 invitation; the way out is the Exit arch on the chamber's north wall (back to the gate),
+ *  the tracker's Leave button, or falling. Floor after floor with no timer: every floor is a pack of
+ *  monsters from a late-game zone (a new one every 10 floors: Badlands → Frostpeak → Breach → Infernal →
+ *  Citadel → again, the braziers take its colour); every 5th floor is led by a ☠ Depth Warden.
+ *  Clearing a floor opens a portal in the middle: step in to go down.
+ *  Level 50s are told: an invitation card on reaching 50 (and once a day until their first run), a
+ *  light beam over the gate, a minimap marker, and a NEW tag on the tracker button.
  *  • SCALING: monsters are Level 50, +12% health and +9% damage per floor (on top of the zone pack).
  *    Depths monsters ignore the World Tier, so every hero climbs the same ladder.
  *  • MODIFIERS: every 3rd floor (not boss floors) rolls one: Swift, Ironclad, Frenzied, Swarm, Elite
@@ -33,7 +38,13 @@
   const GP = ChronoRiftCoOpGame.prototype;
   const M = window.MMO;
   const CAP = (M.WORLD && M.WORLD.levelCap) || 50;
-  const HP_GROW = 1.12, DMG_GROW = 1.09, ARENA = 11, LEAVE_R = 70;
+  const HP_GROW = 1.12, DMG_GROW = 1.09, ARENA = 15, WALL_R = 24;
+  // the chamber (props cleared in world_core LANDMARK_CLEARS, camps switched off around it) and the gate
+  const CH = { x: -980, z: 2180 }, ENTRY = { x: -980, z: 2189 }, EXIT = { x: -980, z: 2159 };
+  const GATE = { x: 35, z: 10 }, GATE_OUT = { x: 31, z: 10 };
+  const BAND_COL = [0xff9a3d, 0x8fe3ff, 0xb48cff, 0xff5a3a, 0x4ff3e6];
+  const DSKY = { horizon: 0x151022, zenith: 0x05040b, nebula: 0x2a1f40, fog: 0x0b0912, density: 0.0105 };
+  const inCh = (x, z, pad) => Math.hypot(x - CH.x, z - CH.z) < WALL_R + (pad || 0);
   const ZONES = ['badlands', 'frostpeak', 'breach', 'infernal', 'citadel'];
   const BANDS = ['The Scorched Depths', 'The Frozen Depths', 'The Shattered Depths', 'The Burning Depths', 'The Fallen Depths'];
   const MODS = [
@@ -73,11 +84,44 @@
   #cr-dp-card .acts { display: flex; gap: 8px; justify-content: center; margin-top: 12px; flex-wrap: wrap; }
   #cr-dp-card button { all: unset; cursor: pointer; padding: 9px 18px; border-radius: 2px; border: 1px solid rgba(138,255,193,.6); background: linear-gradient(180deg,#1e4636,#0c1e18); color: #dfffee; font: 600 11.5px 'Cinzel', serif; letter-spacing: .14em; }
   #cr-dp-card button.alt { border-color: rgba(255,255,255,.2); background: rgba(255,255,255,.04); color: #c9d6cf; }
+  .cr-dp-inv { position: fixed; left: 50%; top: 50%; transform: translate(-50%,-46%) scale(.96); opacity: 0; transition: opacity .3s, transform .3s; z-index: 4100; width: min(92vw, 400px); padding: 18px 20px 16px; border-radius: 3px; text-align: center;
+    background: radial-gradient(ellipse at 50% 0%, rgba(138,255,193,.2), transparent 62%), linear-gradient(170deg, rgba(10,22,18,.98), rgba(6,9,10,.99));
+    border: 1px solid rgba(138,255,193,.4); border-top: 2px solid #8affc1; box-shadow: 0 24px 60px rgba(0,0,0,.8), 0 0 40px rgba(138,255,193,.12); color: #e2efe8; font: 500 12.5px/1.5 'Plus Jakarta Sans', Inter, sans-serif; }
+  .cr-dp-inv.on { opacity: 1; transform: translate(-50%,-50%) scale(1); }
+  .cr-dp-inv .k { font: 700 10px 'Plus Jakarta Sans', sans-serif; letter-spacing: .3em; color: #8affc1; }
+  .cr-dp-inv .big { font-size: 38px; line-height: 1; margin: 8px 0 2px; filter: drop-shadow(0 0 12px rgba(138,255,193,.6)); }
+  .cr-dp-inv .h { font: 600 26px/1.15 'Cinzel', serif; color: #effff6; margin: 4px 0 8px; }
+  .cr-dp-inv .s { color: rgba(226,239,232,.85); }
+  .cr-dp-inv b { color: #f3d478; }
+  .cr-dp-inv ul { list-style: none; margin: 10px auto 6px; padding: 0; text-align: left; display: inline-block; font-size: 12px; color: #cfe6da; }
+  .cr-dp-inv li { margin: 3px 0; }
+  .cr-dp-inv .acts { display: flex; gap: 8px; justify-content: center; margin-top: 12px; flex-wrap: wrap; }
+  .cr-dp-inv button { all: unset; cursor: pointer; padding: 9px 16px; border-radius: 2px; border: 1px solid rgba(138,255,193,.6); background: linear-gradient(180deg,#1e4636,#0c1e18); color: #dfffee; font: 600 11.5px 'Cinzel', serif; letter-spacing: .12em; }
+  .cr-dp-inv button.alt { border-color: rgba(255,255,255,.2); background: rgba(255,255,255,.04); color: #c9d6cf; }
+  body.touch-ui .cr-dp-inv { padding: 14px 14px 12px; font-size: 11.5px; }
+  body.touch-ui .cr-dp-inv .h { font-size: 21px; }
+  body.touch-ui .cr-dp-inv ul { font-size: 11px; }
+  .cr-dp .go.new { box-shadow: 0 0 0 1px rgba(138,255,193,.6), 0 0 14px rgba(138,255,193,.45); animation: crDpPulse 1.6s ease-in-out infinite; }
+  .cr-dp .go .nw { margin-left: 6px; padding: 1px 5px; border-radius: 2px; background: #8affc1; color: #06140e; font-size: 9px; letter-spacing: .1em; }
+  body.cr-in-depths #cr-climate { display: none !important; }
+  @keyframes crDpPulse { 50% { box-shadow: 0 0 0 1px rgba(138,255,193,.9), 0 0 22px rgba(138,255,193,.7); } }
   `;
   function ensureCss() { if (document.getElementById('cr-dp-css')) return; const s = document.createElement('style'); s.id = 'cr-dp-css'; s.textContent = CSS; document.head.appendChild(s); }
 
+  // camps never wake around the chamber (its props are cleared in world_core's LANDMARK_CLEARS)
+  if (window.ChronoWorld && ChronoWorld.WorldGen && !ChronoWorld.WorldGen.prototype._dpCamps) {
+    const cn = ChronoWorld.WorldGen.prototype.campsNear;
+    ChronoWorld.WorldGen.prototype.campsNear = function (x, z, r) {
+      const out = cn.apply(this, arguments);
+      if (r < 20 || Math.hypot(x - CH.x, z - CH.z) > r + 70) return out;
+      if (Math.hypot(x - CH.x, z - CH.z) < WALL_R + 8) return [];             // from inside the chamber: no camps wake at all
+      return out.filter((c) => Math.hypot(c.x - CH.x, c.z - CH.z) > 64);
+    };
+    ChronoWorld.WorldGen.prototype._dpCamps = true;
+  }
+
   const orig = {};
-  ['getMobById', 'updateStoryTrackerUI', 'updateMMOWorld', 'respawnAtGraveyard', 'updateAutoHunt'].forEach((k) => { orig[k] = GP[k]; });
+  ['getMobById', 'updateStoryTrackerUI', 'updateMMOWorld', 'respawnAtGraveyard', 'updateAutoHunt', 'currentMMOZone', 'resolveObstacleCollisions', 'updateFoliage', 'drawMinimap', 'onZoneEntered', 'climateTick'].forEach((k) => { orig[k] = GP[k]; });
 
   Object.assign(GP, {
     dpState() {
@@ -93,11 +137,7 @@
       if (!pool.length) return wg.zones[wg.zones.length - 1];
       return pool[Math.floor((F - 1) / 10) % pool.length];
     },
-    dpSite(z) {
-      if (this.incSite) { try { const s = this.incSite(z, 3); if (s) return { x: s.x, z: s.z }; } catch (e) { /* fall back */ } }
-      const S = (M.WORLD && M.WORLD.scale) || 1;
-      return { x: Math.round(z.center[0] + 70 * S), z: Math.round(z.center[1] - 40 * S) };
-    },
+    dpSite() { return { x: CH.x, z: CH.z }; },
 
     // ---- starting and ending a run ----
     dpRequest(from) {
@@ -113,22 +153,27 @@
       const F = Math.max(1, test || from || 1);
       D.runs = (D.runs || 0) + 1;
       this._dp = { floor: F, start: F, phase: 'enter', ids: [], t: 0, kills: 0, loot: 0 };
+      document.querySelectorAll('#cr-dp-card, #cr-dp-inv').forEach((x) => x.remove());
       if (this.closeModals) this.closeModals(true);
+      if (this._ah && this._ah.on && this.ahRelease) this.ahRelease(true);
+      this.dpChamber(true);
       this.dpGoFloor(true);
       if (this.addChatMessage) this.addChatMessage('Rift Depths', `🕳 ${esc(p.name || 'A hero')} descends into the Rift Depths from Floor ${F}.`, 'sys-boss');
       if (this.saveMMOState) this.saveMMOState();
     },
 
-    // move to the floor's arena (a new zone every 10 floors) and spawn it
+    // the next floor of the chamber: monsters from a new late-game zone every 10 floors
     dpGoFloor(first) {
       const R = this._dp; if (!R) return;
       const F = R.floor, z = this.dpZone(F);
-      const site = z ? this.dpSite(z) : { x: this.player.pos.x, z: this.player.pos.z };
-      const moved = first || !R.site || R.zone !== (z && z.id);
-      R.zone = z && z.id; R.site = site; R.phase = 'wait'; R.t = 0; R.ids = [];
+      const site = this.dpSite();
+      const bi = Math.floor((F - 1) / 10) % BANDS.length;
+      const moved = first || R.band !== bi;
+      R.zone = z && z.id; R.band = bi; R.site = site; R.phase = 'wait'; R.t = 0; R.ids = [];
       this.dpPortal(false);
-      if (moved) this.dpTeleport(site.x, site.z + ARENA * 0.4);
-      const band = BANDS[Math.floor((F - 1) / 10) % BANDS.length];
+      if (first) this.dpTeleport(ENTRY.x, ENTRY.z);
+      this.dpTint(BAND_COL[bi]);
+      const band = BANDS[bi];
       const mi = modOf(F), mod = mi ? MODS[mi - 1] : null;
       if (this.epicCallout) this.epicCallout(isBossFloor(F) ? `FLOOR ${F} · DEPTH WARDEN` : `FLOOR ${F}`, '#8affc1');
       if (moved && this.showLootToast) this.showLootToast(`🕳 ${band}`);
@@ -161,7 +206,7 @@
       if (mod === 'elite') elites = n;
       const ids = [];
       const mk = (e) => {
-        const a = Math.random() * Math.PI * 2, r = ARENA * (0.45 + Math.random() * 0.55);
+        const a = Math.random() * Math.PI * 2, r = 6 + Math.random() * (ARENA - 6);
         const x = Math.round(R.site.x + Math.cos(a) * r), zz = Math.round(R.site.z + Math.sin(a) * r);
         this._addSerial = (this._addSerial || 0) + 1;
         ids.push(`dep~${rnd()}~${CAP}~${F}~${e}~${this._addSerial}~${x}~${zz}~${mi}`);
@@ -286,6 +331,7 @@
       }
       const ban = document.getElementById('cr-dp-ban'); if (ban) ban.remove();
       const D = this.dpState(), cleared = R.phase === 'portal' ? R.floor : R.floor - 1;
+      if (why === 'exit' && this.player && !this.player.dead) { this.dpTeleport(GATE_OUT.x, GATE_OUT.z); this.dpSkirt(false); }
       if (this.saveMMOState) this.saveMMOState();
       this.dpSummary(why, R, cleared, D);
       if (this.updateStoryTrackerUI) this.updateStoryTrackerUI();
@@ -337,7 +383,8 @@
     dpTick(dt) {
       const R = this._dp, p = this.player; if (!R || !p) return;
       if (p.dead) { this.dpEnd('fell'); return; }
-      if (R.site && Math.hypot(p.pos.x - R.site.x, p.pos.z - R.site.z) > LEAVE_R) { this.dpEnd('left'); return; }
+      if (!inCh(p.pos.x, p.pos.z, 8)) { this.dpEnd('left'); return; }
+      if (R.phase !== 'enter' && Math.hypot(p.pos.x - EXIT.x, p.pos.z - EXIT.z) < 2.2) { this.dpEnd('exit'); return; }
       R.clrT = (R.clrT || 0) - dt;
       if (R.clrT <= 0) { R.clrT = 1.5; this.dpClearArena(); }
       if (R.phase === 'wait' && performance.now() >= (R.spawnAt || 0)) this.dpSpawnFloor();
@@ -362,6 +409,385 @@
       b.innerHTML = `🕳 <span class="lg">RIFT DEPTHS · </span>FLOOR ${R.floor}${mod ? ` · ${mod.icon} ${mod.name.toUpperCase()}` : ''}<small>${line}</small>`;
     },
 
+    // ---- the place: the sealed chamber and the gate in the Bastion -------------------------------------
+    // a small canvas texture (cached)
+    dpTex(key, w, h, draw, rep) {
+      const C = this._dpTexC || (this._dpTexC = {});
+      if (C[key]) return C[key];
+      const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+      draw(cv.getContext('2d'), w, h);
+      const t = new THREE.CanvasTexture(cv);
+      if (rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep[0], rep[1]); }
+      t.anisotropy = 4;
+      return (C[key] = t);
+    },
+    dpGlowTex() {
+      return this.dpTex('glow', 128, 128, (g, w) => {
+        const r = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+        r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.25, 'rgba(255,255,255,.75)'); r.addColorStop(0.6, 'rgba(255,255,255,.18)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = r; g.fillRect(0, 0, w, w);
+      });
+    },
+    dpSwirlTex(key, c1, c2) {
+      return this.dpTex(key, 256, 256, (g, w) => {
+        const r = g.createRadialGradient(w / 2, w / 2, 4, w / 2, w / 2, w / 2);
+        r.addColorStop(0, '#ffffff'); r.addColorStop(0.18, c1); r.addColorStop(0.7, c2); r.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = r; g.fillRect(0, 0, w, w);
+        g.globalCompositeOperation = 'lighter'; g.lineCap = 'round';
+        for (let k = 0; k < 7; k++) {
+          g.strokeStyle = k % 2 ? 'rgba(255,255,255,.35)' : c1; g.lineWidth = 3 + (k % 3) * 2;
+          g.beginPath();
+          for (let t = 0; t <= 1.001; t += 0.02) {
+            const a = k / 7 * Math.PI * 2 + t * 4.2, rr = 8 + t * (w / 2 - 14);
+            const x = w / 2 + Math.cos(a) * rr, y = w / 2 + Math.sin(a) * rr;
+            if (t === 0) g.moveTo(x, y); else g.lineTo(x, y);
+          }
+          g.stroke();
+        }
+      });
+    },
+    dpLabelTex(key, big, small, col) {
+      return this.dpTex(key, 512, 128, (g, w) => {
+        g.textAlign = 'center'; g.shadowColor = 'rgba(0,0,0,.95)'; g.shadowBlur = 10;
+        g.font = '700 54px Cinzel, Georgia, serif'; g.fillStyle = col; g.fillText(big, w / 2, 62);
+        g.font = '600 26px "Plus Jakarta Sans", Arial, sans-serif'; g.fillStyle = '#e8f3ee'; g.fillText(small, w / 2, 104);
+      });
+    },
+    dpStoneMat(key, base, rep) {
+      const tex = this.dpTex('st_' + key, 256, 256, (g, w, h) => {
+        g.fillStyle = base; g.fillRect(0, 0, w, h);
+        const rows = 6, bh = h / rows;
+        for (let r = 0; r < rows; r++) {
+          const off = (r % 2) * 32;
+          for (let x = -64; x < w; x += 64) {
+            const v = 18 + ((x * 7 + r * 13 + 640) % 17);
+            g.fillStyle = `rgba(255,255,255,${v / 900})`; g.fillRect(x + off + 2, r * bh + 2, 60, bh - 4);
+            g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(x + off + 2, r * bh + bh - 6, 60, 4);
+          }
+          g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, r * bh, w, 2);
+          for (let x = -64; x < w; x += 64) g.fillRect(x + off, r * bh, 2, bh);
+        }
+      }, rep);
+      return new THREE.MeshStandardMaterial({ color: 0xffffff, map: tex, roughness: 0.92, metalness: 0.02 });
+    },
+
+    // the chamber: built when a hero comes near it (or enters), dropped when far away
+    dpChamber(show) {
+      if (!window.THREE || !this.scene) return null;
+      if (!show) {
+        if (this._dpCh) { this.scene.remove(this._dpCh); this._dpCh.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); this._dpCh = null; }
+        return null;
+      }
+      if (this._dpCh) return this._dpCh;
+      const G = new THREE.Group(); G.position.set(CH.x, 0, CH.z); G.name = 'rift-depths';
+      const CW = window.ChronoWorld;
+      const rnd = CW && CW.mulberry32 ? CW.mulberry32(9071) : Math.random;
+      const flats = [];
+      // floor: concentric flagstones, cracked, the old seal around the dais
+      const floorTex = this.dpTex('floor', 1024, 1024, (g, w) => {
+        const c = w / 2, R = w / 2;
+        g.fillStyle = '#17141f'; g.fillRect(0, 0, w, w);
+        const rr = CW && CW.mulberry32 ? CW.mulberry32(4411) : Math.random;
+        const rings = [0, 0.17, 0.3, 0.43, 0.56, 0.7, 0.84, 1.0];
+        for (let k = 0; k < rings.length - 1; k++) {
+          const r0 = rings[k] * R, r1 = rings[k + 1] * R, n = Math.max(6, Math.round(6 + k * 7));
+          for (let i = 0; i < n; i++) {
+            const a0 = i / n * Math.PI * 2 + k * 0.21, a1 = (i + 1) / n * Math.PI * 2 + k * 0.21;
+            const l = 30 + Math.floor(rr() * 20);
+            g.fillStyle = `rgb(${l + 6},${l},${l + 14})`;
+            g.beginPath(); g.arc(c, c, r1 - 3, a0 + 0.012, a1 - 0.012); g.arc(c, c, r0 + 3, a1 - 0.012, a0 + 0.012, true); g.closePath(); g.fill();
+            g.fillStyle = 'rgba(255,255,255,.04)';
+            g.beginPath(); g.arc(c, c, r1 - 3, a0 + 0.012, a1 - 0.012); g.arc(c, c, r1 - 9, a1 - 0.012, a0 + 0.012, true); g.closePath(); g.fill();
+          }
+        }
+        g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 1.5;
+        for (let i = 0; i < 26; i++) {
+          let x = c + (rr() - 0.5) * w * 0.9, y = c + (rr() - 0.5) * w * 0.9;
+          g.beginPath(); g.moveTo(x, y);
+          for (let j = 0; j < 5; j++) { x += (rr() - 0.5) * 50; y += (rr() - 0.5) * 50; g.lineTo(x, y); }
+          g.stroke();
+        }
+        g.strokeStyle = 'rgba(138,255,193,.16)'; g.lineWidth = 3;
+        for (let i = 0; i < 12; i++) {
+          const a = i / 12 * Math.PI * 2;
+          g.beginPath(); g.moveTo(c + Math.cos(a) * R * 0.2, c + Math.sin(a) * R * 0.2); g.lineTo(c + Math.cos(a) * R * 0.66, c + Math.sin(a) * R * 0.66); g.stroke();
+        }
+      });
+      const floor = new THREE.Mesh(new THREE.RingGeometry(0.4, WALL_R + 0.8, 72, 22), new THREE.MeshStandardMaterial({ map: floorTex, color: 0x5e5870, roughness: 0.95, metalness: 0.02 }));
+      floor.rotation.x = -Math.PI / 2; floor.position.y = 0.14; floor.receiveShadow = true; G.add(floor);
+      const dais = new THREE.Mesh(new THREE.CylinderGeometry(4.3, 4.7, 0.22, 48, 1), this.dpStoneMat('dais', '#2c2737', [6, 1]));
+      dais.position.y = 0.12; dais.receiveShadow = true; G.add(dais);
+      // glowing rune rings (they take the band's colour)
+      const runeMat = new THREE.MeshBasicMaterial({ color: 0x8affc1, transparent: true, opacity: 0.55, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+      [5.2, 12.4, 19.6].forEach((r, i) => {
+        const ring = new THREE.Mesh(new THREE.RingGeometry(r - (i ? 0.1 : 0.16), r + (i ? 0.1 : 0.16), 120, 1), runeMat);
+        ring.rotation.x = -Math.PI / 2; ring.position.y = 0.26 + i * 0.01; G.add(ring); flats.push(ring);
+      });
+      // walls: dark masonry with a coping, buttresses with crystals and braziers
+      const wallMat = this.dpStoneMat('wall', '#2e2a39', [2, 2]);
+      const copeMat = new THREE.MeshStandardMaterial({ color: 0x1d1a25, roughness: 0.9 });
+      // stones between the camera and the hero fade out (the camera sits outside the walls)
+      const wallFade = wallMat.clone(); wallFade.transparent = true; wallFade.opacity = 0.14; wallFade.depthWrite = false;
+      const copeFade = copeMat.clone(); copeFade.transparent = true; copeFade.opacity = 0.14; copeFade.depthWrite = false;
+      const cut = [];
+      const N = 36, seg = (2 * Math.PI * (WALL_R + 0.8)) / N;
+      for (let i = 0; i < N; i++) {
+        const a = (i + 0.5) / N * Math.PI * 2, H = 7 + rnd() * 1.4;
+        const w = new THREE.Mesh(new THREE.BoxGeometry(seg * 1.05, H, 1.6), wallMat);
+        w.position.set(Math.cos(a) * (WALL_R + 0.8), H / 2, Math.sin(a) * (WALL_R + 0.8)); w.rotation.y = -a - Math.PI / 2;
+        w.receiveShadow = true; G.add(w);
+        const cp = new THREE.Mesh(new THREE.BoxGeometry(seg * 1.08, 0.45, 2.1), copeMat);
+        cp.position.set(w.position.x, H + 0.2, w.position.z); cp.rotation.y = w.rotation.y; G.add(cp);
+        cut.push({ dx: Math.cos(a), dz: Math.sin(a), solid: [[w, wallMat, wallFade], [cp, copeMat, copeFade]], hide: [] });
+      }
+      const glow = this.dpGlowTex();
+      const crystMat = new THREE.MeshStandardMaterial({ color: 0x8affc1, emissive: 0x2ad18a, emissiveIntensity: 1.4, roughness: 0.3 });
+      const flameMat = new THREE.SpriteMaterial({ map: glow, color: 0x8affc1, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+      const flames = [], crystals = [];
+      for (let i = 0; i < 9; i++) {
+        const a = i / 9 * Math.PI * 2 + Math.PI / 2 + Math.PI / 9;   // none in front of the exit arch
+        const b = new THREE.Mesh(new THREE.BoxGeometry(2.6, 10.5, 2.6), wallMat);
+        b.position.set(Math.cos(a) * (WALL_R + 1.1), 5.25, Math.sin(a) * (WALL_R + 1.1)); b.rotation.y = -a; G.add(b);
+        const c = new THREE.Mesh(new THREE.OctahedronGeometry(0.8, 0), crystMat);
+        c.position.set(b.position.x, 11.6, b.position.z); G.add(c); crystals.push(c);
+        const bx = Math.cos(a) * (WALL_R - 0.9), bz = Math.sin(a) * (WALL_R - 0.9);
+        const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.28, 0.5, 12), copeMat); bowl.position.set(bx, 2.3, bz); G.add(bowl);
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 2.1, 8), copeMat); post.position.set(bx, 1.05, bz); G.add(post);
+        const fl = new THREE.Sprite(flameMat); fl.position.set(bx, 3.0, bz); fl.scale.set(2.2, 2.8, 1); G.add(fl); flames.push(fl);
+        cut.push({ dx: Math.cos(a), dz: Math.sin(a), solid: [[b, wallMat, wallFade]], hide: [c] });
+      }
+      // the exit arch on the north wall
+      const ex = EXIT.x - CH.x, ez = EXIT.z - CH.z;
+      [-2.5, 2.5].forEach((dx) => { const pl = new THREE.Mesh(new THREE.BoxGeometry(1.2, 6.4, 1.2), wallMat); pl.position.set(ex + dx, 3.2, ez - 1.2); G.add(pl); });
+      const lin = new THREE.Mesh(new THREE.BoxGeometry(6.6, 1.1, 1.5), copeMat); lin.position.set(ex, 6.9, ez - 1.2); G.add(lin);
+      const exitPortal = new THREE.Mesh(new THREE.PlaneGeometry(3.9, 5.6), new THREE.MeshBasicMaterial({ map: this.dpSwirlTex('swirlGold', '#ffd27a', 'rgba(120,70,200,.75)'), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      exitPortal.position.set(ex, 3.0, ez - 1.0); G.add(exitPortal);
+      const exitPad = new THREE.Mesh(new THREE.RingGeometry(1.1, 2.1, 40, 1), new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.55, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
+      exitPad.rotation.x = -Math.PI / 2; exitPad.position.set(ex, 0.28, ez); G.add(exitPad);
+      const exitLbl = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.dpLabelTex('lblExit', 'EXIT', 'back to the Bastion', '#ffd27a'), transparent: true, depthWrite: false, depthTest: false }));
+      exitLbl.position.set(ex, 8.6, ez - 1.0); exitLbl.scale.set(6, 1.5, 1); exitLbl.renderOrder = 5; G.add(exitLbl);
+      // darkness on the ground beyond the walls (only while the local hero is inside); at ground level so
+      // it never comes between the camera and the hero, even when the camera swings outside the walls
+      const skirt = new THREE.Mesh(new THREE.RingGeometry(WALL_R + 1.2, WALL_R + 150, 96, 30), new THREE.MeshBasicMaterial({ color: 0x06050b, side: THREE.DoubleSide }));
+      skirt.rotation.x = -Math.PI / 2; skirt.position.y = 0.7; skirt.visible = false; G.add(skirt);
+      G.userData = { flats, runeMat, flameMat, flames, crystals, exitPortal, exitPad, skirt, cut };
+      this.scene.add(G);
+      this._dpCh = G;
+      if (this._dp) this.dpTint(BAND_COL[this._dp.band || 0]);
+      return G;
+    },
+    dpCutaway(on) {
+      const G = this._dpCh, cam = this.camera; if (!G) return;
+      let cx = 0, cz = 0;
+      if (on && cam) { cx = cam.position.x - CH.x; cz = cam.position.z - CH.z; const d = Math.hypot(cx, cz); if (d < WALL_R - 2) on = false; else { cx /= d; cz /= d; } }
+      G.userData.cut.forEach((c) => {
+        const fade = on && c.dx * cx + c.dz * cz > 0.42;
+        if (c.fade === fade) return; c.fade = fade;
+        c.solid.forEach(([m, a, b]) => { m.material = fade ? b : a; });
+        c.hide.forEach((m) => { m.visible = !fade; });
+      });
+    },
+    dpTint(col) {
+      const G = this._dpCh; if (!G) return;
+      G.userData.runeMat.color.setHex(col); G.userData.flameMat.color.setHex(col);
+    },
+    dpSkirt(on) { const G = this._dpCh; if (G && G.userData.skirt.visible !== on) G.userData.skirt.visible = on; },
+
+    // the Depths Gate east of the Bastion's walls
+    dpGateBuild() {
+      if (this._dpGate || !window.THREE || !this.scene) return;
+      const G = new THREE.Group(); G.position.set(GATE.x, 0, GATE.z); G.name = 'rift-depths-gate';
+      const stone = this.dpStoneMat('gate', '#3a3546', [1, 2]);
+      const dark = new THREE.MeshStandardMaterial({ color: 0x1d1a25, roughness: 0.9 });
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(3.7, 4.1, 0.3, 40), stone); base.position.y = 0.15; base.receiveShadow = true; G.add(base);
+      const steps = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 5.0, 0.14, 40), dark); steps.position.y = 0.07; G.add(steps);
+      [-2.5, 2.5].forEach((dz) => {
+        const pl = new THREE.Mesh(new THREE.BoxGeometry(1.15, 6.6, 1.15), stone); pl.position.set(0, 3.4, dz); pl.castShadow = true; G.add(pl);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.4, 1.5), dark); cap.position.set(0, 6.85, dz); G.add(cap);
+      });
+      const lin = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.1, 6.6), dark); lin.position.set(0, 7.4, 0); lin.castShadow = true; G.add(lin);
+      const key = new THREE.Mesh(new THREE.OctahedronGeometry(0.75, 0), new THREE.MeshStandardMaterial({ color: 0x8affc1, emissive: 0x2ad18a, emissiveIntensity: 1.5, roughness: 0.3 }));
+      key.position.set(0, 8.6, 0); G.add(key);
+      const swirl = this.dpSwirlTex('swirlTeal', '#8affc1', 'rgba(20,90,80,.8)');
+      swirl.center.set(0.5, 0.5);
+      const portal = new THREE.Mesh(new THREE.PlaneGeometry(3.9, 6.0), new THREE.MeshBasicMaterial({ map: swirl, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      portal.position.set(0, 3.35, 0); portal.rotation.y = Math.PI / 2; G.add(portal);
+      const pad = new THREE.Mesh(new THREE.RingGeometry(1.3, 2.6, 44, 1), new THREE.MeshBasicMaterial({ color: 0x8affc1, transparent: true, opacity: 0.5, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
+      pad.rotation.x = -Math.PI / 2; pad.position.y = 0.33; G.add(pad);
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 1.9, 70, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0x8affc1, transparent: true, opacity: 0.13, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
+      beam.position.y = 35; G.add(beam);
+      const lbl = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.dpLabelTex('lblGate', 'RIFT DEPTHS', 'Endless dungeon · Level 50', '#8affc1'), transparent: true, depthWrite: false, depthTest: false }));
+      lbl.position.set(0, 10.6, 0); lbl.scale.set(7.6, 1.9, 1); lbl.renderOrder = 5; G.add(lbl);
+      G.userData = { portal, pad, beam, key, lbl };
+      this.scene.add(G);
+      this._dpGate = G;
+    },
+
+    // walking into the gate: the entry card (Level 50) or a word about the seal
+    dpGateTick() {
+      const p = this.player, G = this._dpGate; if (!p || !G) return;
+      const u = G.userData, t = performance.now() / 1000, L50 = this.dpUnlocked();
+      u.portal.material.map.rotation = -t * 0.9;
+      u.portal.material.opacity = L50 ? 0.78 + 0.12 * Math.sin(t * 2.2) : 0.32;
+      u.pad.rotation.z = t * 0.6; u.key.rotation.y = t * 1.2; u.key.position.y = 8.6 + Math.sin(t * 1.6) * 0.2;
+      u.beam.visible = L50; u.beam.material.opacity = 0.1 + 0.05 * Math.sin(t * 1.3);
+      const d = Math.hypot(p.pos.x - GATE.x, p.pos.z - GATE.z);
+      if (d > 4.2) { this._dpGateArm = true; return; }
+      if (d > 2.0 || !this._dpGateArm || this._dp || p.dead) return;
+      this._dpGateArm = false;
+      if (!L50) { if (this.showLootToast) this.showLootToast(`🕳 The Rift Depths are sealed until Level ${CAP} (you are ${p.level || 1}).`); return; }
+      if (this._ah && this._ah.on) return;                                    // Auto-Hunt walking past
+      this.dpEntryCard('gate');
+    },
+    // where to start; also the Level 50 invitation
+    dpEntryCard(why) {
+      ensureCss();
+      document.querySelectorAll('#cr-dp-card, #cr-dp-inv').forEach((x) => x.remove());
+      const D = this.dpState() || {}, cp = this.dpCheckpoint();
+      const inv = why === 'invite' || why === 'unlock';
+      const c = document.createElement('div'); c.id = 'cr-dp-inv'; c.className = 'cr-dp-inv';
+      c.innerHTML = `<div class="k">${inv ? 'END-GAME UNLOCKED' : 'RIFT DEPTHS'}</div><div class="big">🕳</div><div class="h">${inv ? 'The Rift Depths' : 'Descend?'}</div>
+        <div class="s">${inv ? 'An endless dungeon sealed beyond the Bastion. Fight floor after floor, each deeper and deadlier, with no timer.' : 'Floor after floor, each deeper and deadlier. No timer: leave by the Exit arch whenever you like.'}</div>
+        <ul><li>💰 Every floor: gold and an item</li><li>☠ Every 5th floor: a Depth Warden, a chest and a checkpoint</li><li>⌛ From Floor 10: Chrono Shards · from Floor 20: Chrono pieces</li><li>🏆 Your deepest floor goes on the Hall of Fame</li></ul>
+        ${D.best ? `<div class="s">Deepest so far: <b>Floor ${D.best}</b></div>` : ''}
+        <div class="acts"><button type="button" data-a="go">${cp > 1 ? `Descend · Floor ${cp}` : 'Enter the Depths'}</button>${cp > 1 ? '<button type="button" class="alt" data-a="f1">Floor 1</button>' : ''}${inv && !this.dpNearGate() ? '<button type="button" class="alt" data-a="gate">Show me the gate</button>' : ''}<button type="button" class="alt" data-a="close">${inv ? 'Later' : 'Not now'}</button></div>`;
+      ['pointerdown', 'touchstart', 'mousedown'].forEach((ev) => c.addEventListener(ev, (e) => e.stopPropagation()));
+      c.addEventListener('click', (e) => {
+        const b = e.target.closest('button'); if (!b) return;
+        e.stopPropagation(); c.remove();
+        const a = b.dataset.a;
+        if (a === 'go') this.dpRequest(cp); else if (a === 'f1') this.dpRequest(1);
+        else if (a === 'gate') this.dpToGate();
+      });
+      document.body.appendChild(c);
+      requestAnimationFrame(() => c.classList.add('on'));
+      if (this.audio && this.audio.playUI) { try { this.audio.playUI('open'); } catch (e) { /* audio */ } }
+    },
+    dpNearGate() { const p = this.player; return !!p && Math.hypot(p.pos.x - GATE.x, p.pos.z - GATE.z) < 30; },
+    dpToGate() {
+      const p = this.player; if (!p || p.dead || this._dp) return;
+      if (performance.now() - (this._lastCombatTime || -1e9) < 4000) { if (this.showLootToast) this.showLootToast('🕳 Leave combat first.'); return; }
+      this.dpTeleport(GATE_OUT.x - 3, GATE_OUT.z);
+      if (this.showLootToast) this.showLootToast('🕳 The Depths Gate: walk into it to descend.');
+    },
+    // the Level 50 invitation: on reaching 50, and once a day until the first run
+    dpInvite(why) {
+      if (!this.dpUnlocked() || this._dp) return false;
+      try { localStorage.setItem('cr_dp_inv', new Date().toDateString()); } catch (e) { /* storage blocked */ }
+      this._dpInvDone = true;
+      this.dpEntryCard(why === 'unlock' ? 'unlock' : 'invite');
+      if (this.addChatMessage) this.addChatMessage('Lyra', '🕳 Something stirs beneath Ashenvale: the Rift Depths are open to you. Their gate stands just east of the Bastion walls.', 'sys-boss');
+      if (this.spawnVFXFlipbook && this.player) this.spawnVFXFlipbook('eldenring', this.player.pos, 4.5, 0.7, 0x8affc1);
+      return true;
+    },
+    dpInviteTick(dt) {
+      const D = this.dpState(), p = this.player; if (!D || !p || this._dpInvDone || !this.dpUnlocked() || (D.runs || 0) > 0) return;
+      this._dpInvT = (this._dpInvT || 0) + dt;
+      if (this._dpInvT < 25) return;
+      let day = null; try { day = localStorage.getItem('cr_dp_inv'); } catch (e) { day = 'x'; }
+      if (day === new Date().toDateString()) { this._dpInvDone = true; return; }
+      if (this.cutsceneActive || this.isAnyModalOpen || this._op || p.dead) return;
+      if (document.querySelector('.cr-eng-card, #cr-daily.on, #cr-lvl-card, #cr-wb-card, #cr-asc, #cr-wtp.on, #cr-unlock.on, #cr-away.on, #cr-ahoffer.on, #cr-bye, #cr-dp-card, #cr-dp-inv')) return;
+      if (performance.now() - (this._lastCombatTime || -1e9) < 6000) return;
+      this.dpInvite('invite');
+    },
+
+    // every frame: build what's near, animate it, keep the chamber sealed
+    dpWorldTick(dt) {
+      const p = this.player; if (!p) return;
+      if (Math.hypot(p.pos.x, p.pos.z) < 160) { this.dpGateBuild(); this.dpGateTick(); }
+      const dCh = Math.hypot(p.pos.x - CH.x, p.pos.z - CH.z);
+      if (dCh < 170 || this._dp) this.dpChamber(true); else if (dCh > 240 && this._dpCh) this.dpChamber(false);
+      const G = this._dpCh;
+      if (G) {
+        const u = G.userData, t = performance.now() / 1000;
+        u.runeMat.opacity = 0.4 + 0.18 * Math.sin(t * 1.4);
+        u.flames.forEach((f, i) => { const k = 1 + 0.14 * Math.sin(t * 9 + i * 1.7) + 0.06 * Math.sin(t * 23 + i); f.scale.set(2.2 * k, 2.8 * k, 1); });
+        u.crystals.forEach((c, i) => { c.rotation.y = t * 0.8 + i; });
+        u.exitPortal.material.opacity = 0.7 + 0.15 * Math.sin(t * 2.0); u.exitPad.rotation.z = -t * 0.5;
+        this.dpSkirt(dCh < WALL_R + 1.5);
+        this.dpCutaway(dCh < WALL_R + 6);
+      }
+      // nobody stays in the chamber without a run (a saved position, a stray teleport): out to the gate
+      if (!this._dp && dCh < WALL_R + 0.5 && !p.dead && !this.cutsceneActive) {
+        this._dpOutT = (this._dpOutT || 0) + dt;
+        if (this._dpOutT > 0.8) { this._dpOutT = 0; this.dpTeleport(GATE_OUT.x, GATE_OUT.z); if (this.showLootToast) this.showLootToast('🕳 The Depths seal behind you.'); }
+      } else this._dpOutT = 0;
+    },
+
+    // inside the chamber: its own name and a dark sky
+    currentMMOZone() {
+      const z = orig.currentMMOZone.apply(this, arguments);
+      const p = this.player;
+      if (!z || !p || !inCh(p.pos.x, p.pos.z, 4)) return z;
+      if (!this._dpZone || this._dpZone._base !== z) this._dpZone = Object.assign(Object.create(z), { name: 'The Rift Depths', icon: '🕳', sky: DSKY, _base: z });
+      return this._dpZone;
+    },
+    // entering the chamber is not entering the Citadel: no region banner, story beats or climate
+    onZoneEntered(zone, inTown) {
+      const p = this.player;
+      if (!inTown && p && inCh(p.pos.x, p.pos.z, 4)) {
+        const t = document.getElementById('hud-zone-title'); if (t) t.textContent = '🕳 THE RIFT DEPTHS';
+        const l = document.getElementById('hud-zone-level'); if (l) l.textContent = 'Endless dungeon';
+        return undefined;
+      }
+      return orig.onZoneEntered ? orig.onZoneEntered.apply(this, arguments) : undefined;
+    },
+    climateTick(dt) {
+      const p = this.player, inside = !!(p && inCh(p.pos.x, p.pos.z, 4));
+      document.body.classList.toggle('cr-in-depths', inside);
+      if (inside) { ensureCss(); this._climateSlow = 0; this._climateWeak = 0; this._climateVuln = 0; if (this._climate) this._climate.zone = null; return undefined; }
+      return orig.climateTick ? orig.climateTick.apply(this, arguments) : undefined;
+    },
+    // the chamber's walls and the gate's pillars are solid
+    resolveObstacleCollisions(pos, entityRadius) {
+      const r = orig.resolveObstacleCollisions.apply(this, arguments);
+      const er = entityRadius == null ? 0.55 : entityRadius;
+      const dx = pos.x - CH.x, dz = pos.z - CH.z, d = Math.hypot(dx, dz);
+      if (d > WALL_R - 3 && d < WALL_R + 5) {
+        const inner = WALL_R - 0.5 - er, outer = WALL_R + 2.4 + er, mid = WALL_R + 0.9;
+        let to = 0;
+        if (d > inner && d <= mid) to = inner; else if (d > mid && d < outer) to = outer;
+        if (to) { const k = to / (d || 1); pos.x = CH.x + dx * k; pos.z = CH.z + dz * k; }
+      }
+      if (Math.abs(pos.x - GATE.x) < 4 && Math.abs(pos.z - GATE.z) < 5) {
+        [-2.5, 2.5].forEach((oz) => {
+          const oz2 = GATE.z + oz, ddx = pos.x - GATE.x, ddz = pos.z - oz2, dd = Math.hypot(ddx, ddz), m = 0.85 + er;
+          if (dd < m) { const k = m / (dd || 0.001); pos.x = GATE.x + ddx * k; pos.z = oz2 + ddz * k; }
+        });
+      }
+      return r;
+    },
+    // no grass through the chamber's floor
+    updateFoliage(dt) {
+      const r = orig.updateFoliage ? orig.updateFoliage.apply(this, arguments) : undefined;
+      const p = this.player, U = this.grassU;
+      if (p && U && U.uClearSite && Math.hypot(p.pos.x - CH.x, p.pos.z - CH.z) < 140) U.uClearSite.value.set(CH.x, CH.z, WALL_R + 2.5, WALL_R + 5);
+      return r;
+    },
+    // the gate on the minimap (pinned to the edge for Level 50s near the Bastion while it's out of view)
+    drawMinimap(ctx) {
+      const r = orig.drawMinimap.apply(this, arguments);
+      try {
+        const p = this.player; if (!p || !ctx) return r;
+        const sc = 70 / 110;
+        const mark = (wx, wz, pin, col) => {
+          let dx = (wx - p.pos.x) * sc, dz = (wz - p.pos.z) * sc;
+          const d = Math.hypot(dx, dz);
+          if (d > 60) { if (!pin) return; dx *= 60 / d; dz *= 60 / d; }
+          const x = 70 + dx, y = 70 + dz;
+          ctx.save();
+          ctx.beginPath(); ctx.arc(x, y, 6.2, 0, Math.PI * 2); ctx.fillStyle = 'rgba(6,20,16,.92)'; ctx.fill();
+          ctx.lineWidth = 1.8; ctx.strokeStyle = col; ctx.stroke();
+          ctx.beginPath(); ctx.arc(x, y, 2.6, 0, Math.PI * 2); ctx.fillStyle = col; ctx.fill();
+          ctx.restore();
+        };
+        mark(GATE.x, GATE.z, this.dpUnlocked() && !this._dp && Math.hypot(p.pos.x, p.pos.z) < 700, '#8affc1');
+        if (this._dp) mark(EXIT.x, EXIT.z, false, '#ffd27a');
+      } catch (e) { /* cosmetic */ }
+      return r;
+    },
+
     // the quest tracker: under the Rift Trial button
     updateStoryTrackerUI() {
       const r = orig.updateStoryTrackerUI.apply(this, arguments);
@@ -377,13 +803,14 @@
           wrap.innerHTML = `<div class="cr-dp"><button class="go" data-dp="leave">🕳 Leave the Depths (Floor ${this._dp.floor})</button></div>`;
         } else {
           const cp = this.dpCheckpoint();
-          wrap.innerHTML = `<div class="cr-dp"><button class="go" data-dp="${cp}">🕳 Rift Depths — Floor ${cp}</button>${cp > 1 ? '<button class="go alt" data-dp="1" title="Start from Floor 1">F1</button>' : ''}</div>` +
-            `<div class="cr-dp-sub">${D.best ? `Deepest <b>Floor ${D.best}</b> · ` : ''}endless floors · checkpoint every 5</div>`;
+          const nw = !(D.runs > 0);
+          wrap.innerHTML = `<div class="cr-dp"><button class="go${nw ? ' new' : ''}" data-dp="${cp}">🕳 ${nw ? 'Enter the Rift Depths' : `Rift Depths — Floor ${cp}`}${nw ? '<span class="nw">NEW</span>' : ''}</button>${cp > 1 ? '<button class="go alt" data-dp="1" title="Start from Floor 1">F1</button>' : ''}</div>` +
+            `<div class="cr-dp-sub">${D.best ? `Deepest <b>Floor ${D.best}</b> · ` : ''}${nw ? 'endless dungeon · gate east of the Bastion' : 'endless floors · checkpoint every 5'}</div>`;
         }
         wrap.addEventListener('click', (e) => {
           const b = e.target.closest('[data-dp]'); if (!b) return;
           e.stopPropagation();
-          if (b.dataset.dp === 'leave') this.dpEnd('left'); else this.dpRequest(+b.dataset.dp);
+          if (b.dataset.dp === 'leave') this.dpEnd('exit'); else this.dpRequest(+b.dataset.dp);
         });
         box.appendChild(wrap);
       } catch (e) { /* cosmetic */ }
@@ -410,8 +837,11 @@
 
     updateMMOWorld(dt) {
       const r = orig.updateMMOWorld.apply(this, arguments);
-      if (!this.isInWorld || !this._dp) return r;
-      try { this.dpTick(dt || 0.016); } catch (e) { if (!this._dpErr) { this._dpErr = true; console.warn('[depths]', e); } }
+      if (!this.isInWorld) return r;
+      try {
+        this.dpWorldTick(dt || 0.016);
+        if (this._dp) this.dpTick(dt || 0.016); else this.dpInviteTick(dt || 0.016);
+      } catch (e) { if (!this._dpErr) { this._dpErr = true; console.warn('[depths]', e); } }
       return r;
     }
   });

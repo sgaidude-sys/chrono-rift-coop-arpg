@@ -40,7 +40,7 @@
     { lv: 18, icon: '🌀', name: 'Rift Incursions', short: 'Incursions', how: () => 'Event world bosses every 3 hours. Every hero who fights one opens a legendary chest.' },
     { lv: 28, icon: '🔥', name: 'the Ignaroth hunt', short: 'Ignaroth', how: () => 'Ignaroth waits in the Scorched Badlands. Finish what you started.' },
     { lv: 30, icon: '⚔', name: 'Rift Trials', short: 'Rift Trials', how: () => 'Timed wave runs with their own Hall of Fame.' },
-    { lv: 50, icon: '✦', name: 'Paragon & World Tiers', short: 'Paragon', how: () => 'Endless Paragon levels and harder World Tiers with Ascended loot.' }
+    { lv: 50, icon: '🕳', name: 'the Rift Depths, Paragon & World Tiers', short: 'Rift Depths', how: () => 'An endless dungeon (its gate stands east of the Bastion walls), endless Paragon levels and harder World Tiers.' }
   ];
 
   let css = false;
@@ -91,7 +91,7 @@
     return !op || !op.stage || op.stage >= 7;
   }
   function busy(g) {
-    return g.cutsceneActive || g.isAnyModalOpen || !!document.querySelector('.cr-eng-card, #cr-daily.on, #cr-lvl-card, #cr-wb-card, #cr-asc, #cr-wtp.on, #cr-unlock.on, #cr-away.on, #cr-ahoffer.on, #cr-bye');
+    return g.cutsceneActive || g.isAnyModalOpen || !!document.querySelector('.cr-eng-card, #cr-daily.on, #cr-lvl-card, #cr-wb-card, #cr-asc, #cr-wtp.on, #cr-unlock.on, #cr-away.on, #cr-ahoffer.on, #cr-bye, #cr-dp-inv, #cr-dp-card');
   }
 
   Object.assign(GP, {
@@ -153,6 +153,7 @@
       if (busy(this)) return;                                                 // try again in a moment
       H.nu = L; if (this.saveMMOState) this.saveMMOState();
       const u = got[got.length - 1];
+      if (u.lv >= 50 && this.dpInvite && this.dpInvite('unlock')) return;    // Level 50: the Rift Depths invitation instead
       ensureCss();
       let c = document.getElementById('cr-unlock');
       if (!c) { c = document.createElement('div'); c.id = 'cr-unlock'; document.body.appendChild(c); }

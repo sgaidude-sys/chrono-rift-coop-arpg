@@ -394,6 +394,7 @@
 
   // Handcrafted landmark prop-clear footprints [cx, cz, clearR] so procedural rocks/crystals/pillars never clip inside setpieces
   const LANDMARK_CLEARS = [
+    [-980.0, 2180.0, 48.0],    // Rift Depths sealed chamber (mmo_depths.js)
     [-24.0, 66.0, 8.8],       // Meadows Old Windmill
     [26.0, 71.0, 8.2],        // Meadows Fairy Ring
     [16.5, 126.0, 10.0],      // Meadows Wayside Stone Arch
