@@ -283,6 +283,40 @@
       return true;
     },
 
+    // at a quest giver: hand in what's done there and take what it offers next (what a player
+    // would do in the giver's window). Returns how many quests changed.
+    ahAtGiver() {
+      const wg = this.worldGen, p = this.player && this.player.pos;
+      if (!wg || !wg.zoneById || !p || !this.questDefs || !this.questStatus) return 0;
+      let zid = null, bd = 9;
+      Object.keys(wg.zoneById).forEach((id) => {
+        const z = wg.zoneById[id];
+        const g = id === 'meadows' ? [4.5, 15.5] : (z && z.outpost ? [z.outpost[0] - 3, z.outpost[1] + 2] : null);
+        if (!g) return;
+        const d = Math.hypot(p.x - g[0], p.z - g[1]);
+        if (d < bd) { bd = d; zid = id; }
+      });
+      if (!zid) return 0;
+      this._qgZone = zid;
+      let n = 0;
+      // travel quests that point here finish on arrival (as when talking to this giver)
+      this.questDefs.forEach((q) => {
+        if (q.kind !== 'travel' || q.target !== zid) return;
+        const st = this.questState && this.questState(q.id);
+        if (st && st.s === 'active') { st.n = 1; st.s = 'ready'; }
+      });
+      this.questDefs.forEach((q) => {
+        if (this.questStatus(q) !== 'ready') return;
+        if (q.kind === 'travel' ? q.target !== zid : q.zone !== zid) return;
+        try { this.turnInMMOQuest(q.id); n++; } catch (e) { /* keep going */ }
+      });
+      this.questDefs.forEach((q) => {
+        if (q.zone !== zid || this.questStatus(q) !== 'available' || (this.player.level || 1) < q.minLevel) return;
+        try { this.acceptMMOQuest(q.id); n++; } catch (e) { /* keep going */ }
+      });
+      return n;
+    },
+
     updateAutoHunt(dt) {
       const avail = this.autoHuntAvailable();
       document.body.classList.toggle('cr-ah-ok', avail);
@@ -342,10 +376,18 @@
       let tgt = null; try { tgt = this.getMobileObjectiveTarget ? this.getMobileObjectiveTarget() : null; } catch (e) { tgt = null; }
       // the objective just proved unreachable: hunt nearby packs for a while instead of retrying it
       if (tgt && this._autoRunFailAt && now - this._autoRunFailAt < 20000) tgt = null;
+      // a giver it already visited with nothing left to do there: don't walk back for a while
+      if (tgt && H.npcSkip && H.npcSkip.label === tgt.label && now < H.npcSkip.until) tgt = null;
       if (tgt) {
         const d = Math.hypot(tgt.x - p.pos.x, tgt.z - p.pos.z);
         if (tgt.action === 'npc' && d < 6) {
-          if (H.npcSaid !== tgt.label && this.hudToast) { H.npcSaid = tgt.label; this.hudToast(`Auto-Hunt: talk to ${tgt.label.replace(/^Quest:\s*/, '')} to continue`, 3200); }
+          // hand in / pick up quests here, then carry on to the next objective
+          const done = this.ahAtGiver();
+          if (done) { H.seekT = 0.8; if (this.hudToast) this.hudToast(`Auto-Hunt: quests updated at ${tgt.label.replace(/^(Quest|Return):\s*/, '')}`, 2200); return; }
+          // nothing it can do here (a talk only the player can have, or a level gate): stop
+          // coming back to this giver, or it walks out to a pack and back here forever
+          H.npcSkip = { label: tgt.label, until: now + 90000 };
+          if (H.npcSaid !== tgt.label && this.hudToast) { H.npcSaid = tgt.label; this.hudToast(`Auto-Hunt: talk to ${tgt.label.replace(/^(Quest|Return):\s*/, '')} to continue`, 3200); }
         } else if (d > 5 && this.startAutoRun) { this.startAutoRun(tgt); return; }
       }
       // roam to the nearest pack within 90 m
