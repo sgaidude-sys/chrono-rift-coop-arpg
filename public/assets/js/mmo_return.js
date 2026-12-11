@@ -91,7 +91,7 @@
       const st = this.mmoState && this.mmoState.opening;
       if (!this.isInWorld || this.cutsceneActive || this.isAnyModalOpen || this._op || (st && st.stage < 3)) return false;
       if (this.inCombatForMount && this.inCombatForMount()) return false;
-      if (document.querySelector('.cr-eng-card, #cr-daily.on, #cr-wb-card, #cr-lvl-card, #cr-journey.on')) return false;
+      if (document.querySelector('.cr-eng-card, #cr-daily.on, #cr-wb-card, #cr-lvl-card, #cr-journey.on, #cr-ahoffer.on, #cr-away.on, #cr-unlock.on')) return false;
       return !this._byeAt || performance.now() - this._byeAt > 300000;
     },
 

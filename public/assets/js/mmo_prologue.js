@@ -877,9 +877,13 @@
       this.placeMissionBeacon();
       this.updateMissionBanner(true);
       const lyra = this.aiAllies && this.aiAllies[0];
-      const msg = "Ignaroth fled north—but its vanguard is still scattering across the Meadows. Push forward! Ashenvale Bastion's Forge & Shrine sit just south whenever you need them.";
-      if (this.storySpeak) this.storySpeak(lyra || this.player, msg, { who: 'Lyra', dur: 6.0 });
-      else voiced(this, 'town_lyra_0', LYRA[0], LYRA[1], msg, 6.0);
+      // phones: a short line (less to read right when the hunt starts)
+      const msg = isTouch() ? 'Ignaroth fled! Its vanguard is still here. Clear them!'
+        : "Ignaroth fled north—but its vanguard is still scattering across the Meadows. Push forward! Ashenvale Bastion's Forge & Shrine sit just south whenever you need them.";
+      if (this.storySpeak) this.storySpeak(lyra || this.player, msg, { who: 'Lyra', dur: isTouch() ? 3.5 : 6.0 });
+      else voiced(this, 'town_lyra_0', LYRA[0], LYRA[1], msg, isTouch() ? 3.5 : 6.0);
+      // then offer Auto-Hunt in one big button (mmo_hook.js)
+      if (this.hookAutoOffer) setTimeout(() => { try { this.hookAutoOffer(); } catch (e) { /* cosmetic */ } }, 2800);
       if (this.storyObjective) this.storyObjective('CLEAR THE MEADOWS VANGUARD');
       tip(isTouch() ? 'Follow the gold beacon into the Meadows vanguard' : 'Follow the gold beacon ahead  ·  keep moving to sprint', 6);
       // the rest of the world streams in now, staggered (the first fight is over)
@@ -891,7 +895,29 @@
       O.done = true; hideSkip();
       if (this._opLyra) { this.lyraTurn(); return; }
       if (!O.loot) this.opFirstLoot();
-      banner('IGNAROTH REPELLED', 'The Wyrm flees north · Meadows vanguard ahead', 1, 'gold done pop');
+      // the payoff as Ignaroth flees (play data: phone players watched the whole boss fight, then quit in the
+      // quiet hunt after it): it sheds a fang, an Epic weapon equipped on the spot, with a power jump to feel
+      let fang = 0;
+      try {
+        const p = this.player;
+        // the best of a few rolls, so it always beats the Rare found earlier in the fight
+        const cur = this.mmoState.equip && this.mmoState.equip.weapon, sc = (x) => (this.itemScore ? this.itemScore(x) : 0);
+        let it = null;
+        for (let i = 0; i < 6; i++) {
+          const c = this.generateItem({ ilvl: Math.max(4, (p.level || 1) + 2), rarity: 'epic', slot: 'weapon', cls: p.classId });
+          if (!it || sc(c) > sc(it)) it = c;
+          if (cur && sc(it) > sc(cur) * 1.15) break;
+        }
+        it.req = 1; it.name = 'Wyrmfang ' + (it.baseName || 'Blade');
+        if (this.vfxPillar) this.vfxPillar(p.pos.clone(), 14, 1.6, 0xc07bff, 0xffffff, 0);
+        if (this.spawnVFXFlipbook) this.spawnVFXFlipbook('eldenring', p.pos, 5, 0.8, 0xc07bff);
+        if (this.audio && this.audio.playUI) this.audio.playUI('loot');
+        if (this.shakeCamera) this.shakeCamera(0.35, 0.3);
+        this.pickupItem(it);
+        fang = this.opAutoEquip(it);
+        if (fang && this.spawnFloatingText) setTimeout(() => this.spawnFloatingText(p.pos, `POWER +${fang} ▲`, '#c07bff', 26), 700);
+      } catch (e) { /* bag full */ }
+      banner(fang ? 'IGNAROTH SHED A WYRMFANG' : 'IGNAROTH REPELLED', fang ? `Epic weapon equipped · Power +${fang} ▲` : 'The Wyrm flees north · Meadows vanguard ahead', 1, 'gold done pop');
       clearHint('move'); clearHint('attack');
       O.mobs.forEach(m => { if (!m.dead) { const i = this.monsters.indexOf(m); if (i >= 0) this.removeMob(m, i); } });
       const st = this.openingState();
@@ -1122,9 +1148,9 @@
       st.stage = 7; st.met = true; st.field = true; this.saveMMOState && this.saveMMOState();
       this.clearOpBeacon();
       if (this._autoRun && this.stopAutoRun) this.stopAutoRun();
-      voiced(this, 'town_lyra_2', LYRA[0], LYRA[1], st.lyraMet
+      voiced(this, 'town_lyra_2', LYRA[0], LYRA[1], isTouch() ? "You're the one the rift was waiting for. Warden Elric's orders are yours now." : st.lyraMet
         ? "First a wyrm, now an Alpha. You're the one the rift was waiting for. Warden Elric needs the Meadows cleared. His orders are with you now."
-        : "An Alpha, felled on your own? I'm Lyra, keeper of the Rift Gate. Warden Elric needs the Meadows cleared. His orders are with you now.", 7);
+        : "An Alpha, felled on your own? I'm Lyra, keeper of the Rift Gate. Warden Elric needs the Meadows cleared. His orders are with you now.", isTouch() ? 4.5 : 7);
       this.fieldAcceptNext();
       banner('NEW QUESTS FROM WARDEN ELRIC', 'Slay Meadow Slimes and Field Rats · right here in the Meadows', 1, 'gold done pop');
       tip('Quests out here complete on the spot · Ashenvale Bastion south holds Kaelen\'s Forge & Seraphina\'s Shrine', 8);

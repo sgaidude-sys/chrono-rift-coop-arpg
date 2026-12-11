@@ -1,6 +1,6 @@
 import { track, dashboard } from './stats.js';
 import { worldLoad, worldSince, worldPost } from './world.js';
-import { famePost, fameGet } from './fame.js';
+import { famePost, fameGet, pulseGet } from './fame.js';
 
 /* =============================================================================
  * Chrono-Rift matchmaking / signaling (Cloudflare Worker + Durable Object, free tier)
@@ -83,6 +83,7 @@ export default {
     }
     const lobby = () => env.LOBBY.get(env.LOBBY.idFromName('lobby'));
     if (url.pathname === '/t' && req.method === 'POST') return track(req, env, cors);
+    if (url.pathname === '/pulse') return pulseGet(req, env, cors, ctx);
     if (url.pathname === '/fame') return req.method === 'POST' ? famePost(req, env, cors) : fameGet(req, env, cors, ctx);
     if (url.pathname === '/dash') {
       const L = env.LOBBY.get(env.LOBBY.idFromName('lobby'));

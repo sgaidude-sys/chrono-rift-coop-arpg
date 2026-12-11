@@ -33,6 +33,10 @@
  *    tentacle bursts up there and whoever it catches is dragged toward its maw. DODGE while dragged
  *    to break free, or be crushed. First kill: the title "Tidebreaker".
  *
+ *  • WHO IS INVITED: only heroes within 10 levels of the boss (Level 15 at least). A new hero used to
+ *    get the card and TRAVEL too, landed beside a Lv 28-53 boss and died at once; lower heroes now see
+ *    "Reach Level N to join" instead (chat once, and the tracker from Level 10), with no TRAVEL or map pin.
+ *
  *  Save: mmoState.incursion = { kills, claimed: [slots] }
  *  Off switch: ?incursion=0 (or localStorage cr_incursion_off = 1). Testing: ?incursion=now (an
  *  Incursion that opened 5 s ago), ?incursion=soon (opens in 4m50s), ?inczone=<zone id>.
@@ -1051,9 +1055,14 @@
     },
 
     // one tap: land at the edge of the arena
+    // the lowest hero level invited to this Incursion (10 below the boss, never under 15)
+    incMinLv(e) { return Math.min(CAP, Math.max(15, ((e && e.lv) || 30) - 10)); },
+    incReady(e) { return ((this.player && this.player.level) || 1) >= this.incMinLv(e); },
+
     incTravel() {
       const e = this.incAt(clock()), p = this.player;
       if (!e || !e.phase || !p || p.dead || this.cutsceneActive || this._op) return;
+      if (!this.incReady(e)) { if (this.showLootToast) this.showLootToast(`${e.B.icon} Reach Level ${this.incMinLv(e)} to join this Incursion`); return; }
       if (this.closeModals) this.closeModals(true);
       const a = Math.atan2(e.zone.center[0] - e.site.x, e.zone.center[1] - e.site.z);   // come in from the zone's side
       const x = e.site.x + Math.sin(a) * 38, z = e.site.z + Math.cos(a) * 38;
@@ -1141,7 +1150,8 @@
           const opening = op && op.stage > 0 && op.stage < 7;
           if (!opening && !this.cutsceneActive && !this.isAnyModalOpen && !document.querySelector('.cr-eng-card, #cr-daily.on, #cr-lvl-card, #cr-wb-card, #cr-asc')) {
             this._incSaid[tag] = true;
-            this.incAnnounce(e);
+            if (this.incReady(e)) this.incAnnounce(e);
+            else if (e.phase === 'open' && this.addChatMessage && (p.level || 1) >= 10) this.addChatMessage('Rift Incursion', `${e.B.icon} ${e.B.name} (Lv ${e.lv}) has torn into ${e.zone.name}. Reach Level ${this.incMinLv(e)} to join the Incursions and win their chests.`, 'sys-boss');
           }
         }
       }
@@ -1192,6 +1202,16 @@
         const body = document.getElementById('story-tracker-body');
         if (!body || !this.isInWorld || this._op) return r;
         const t = clock(), e = this.incAt(t); if (!e) return r;
+        // below the invite level: a goal to grow into (from Level 10), never a TRAVEL into a boss that one-shots
+        if (!this.incReady(e)) {
+          if ((this.player.level || 1) < 10) return r;
+          ensureCss();
+          const lk = document.createElement('div');
+          lk.className = 'cr-inc' + e.B.cls;
+          lk.innerHTML = `<div class="h"><span>RIFT INCURSIONS</span><span>Level ${this.incMinLv(e)}</span></div><b>${e.B.icon} ${e.B.name}</b> · Lv ${e.lv} · reach Level ${this.incMinLv(e)} to join`;
+          body.appendChild(lk);
+          return r;
+        }
         ensureCss();
         const open = e.phase === 'open', dead = open && this.incCleared(e.slot);
         const div = document.createElement('div');
@@ -1214,7 +1234,7 @@
       const out = orig.getWorldMapQuestMarkers ? orig.getWorldMapQuestMarkers.apply(this, arguments) : [];
       try {
         const e = this.incAt(clock());
-        if (e && e.phase && !(e.phase === 'open' && this.incCleared(e.slot))) {
+        if (e && e.phase && this.incReady(e) && !(e.phase === 'open' && this.incCleared(e.slot))) {
           out.push({
             id: 'cr_incursion', kind: 'objective', status: 'active', glyph: '✺', color: e.v === 'colossus' ? '#7ff8ee' : e.v === 'serpent' ? '#ffc978' : e.v === 'abyss' ? '#6ff5c4' : '#c79bff',
             x: e.site.x, z: e.site.z, areaRadius: 0, zoneId: e.zone.id, zoneName: e.zone.name,

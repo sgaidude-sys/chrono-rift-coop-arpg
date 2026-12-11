@@ -233,3 +233,34 @@ export async function fameGet(req, env, cors, ctx) {
     return new Response(JSON.stringify({ ...boards, me }), { headers: hdr });
   } catch (e) { return new Response(EMPTY, { headers: hdr }); }
 }
+
+// GET /pulse?site=cg|web — "the world is alive", from real data only (the game never makes a number up):
+//   d1   heroes who played at least a minute in the last 24 h (sessions)
+//   now  heroes seen in the last 2 minutes (sessions)
+//   feed up to 8 heroes active in the last 24 h (Hall of Fame rows, anti-cheat hidden ones left out):
+//        name, class, level, Paragon, World Tier, best Rift Trial and when they were last active (ms ago)
+// Cached for 2 minutes per site.
+export async function pulseGet(req, env, cors, ctx) {
+  const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60', ...cors };
+  const url = new URL(req.url), q = url.searchParams.get('site');
+  const from = req.headers.get('Origin') || req.headers.get('Referer') || '';
+  const site = q === 'cg' || q === 'web' ? q : (/crazygames/i.test(from) ? 'cg' : 'web'), S = SITE_SQL[site];
+  const key = new Request(`https://fame.cache/pulse1?site=${site}`), cache = caches.default;
+  const hit = await cache.match(key); if (hit) return new Response(hit.body, { headers });
+  let out = { d1: 0, now: 0, feed: [], t: Date.now() };
+  if (env.STATS) {
+    try {
+      const now = Date.now(), db = env.STATS;
+      const [a, b, c] = await db.batch([
+        db.prepare('SELECT COUNT(DISTINCT pid) AS n FROM sessions WHERE last > ?1 AND play >= 60' + S).bind(now - 86400000),
+        db.prepare('SELECT COUNT(DISTINCT pid) AS n FROM sessions WHERE last > ?1' + S).bind(now - 120000),
+        db.prepare('SELECT name, cls, lvl, par, wt, tr, upd FROM fame WHERE hidden = 0 AND upd > ?1' + S + ' ORDER BY upd DESC LIMIT 8').bind(now - 86400000)
+      ]);
+      out.d1 = (a.results[0] || {}).n || 0; out.now = (b.results[0] || {}).n || 0;
+      out.feed = (c.results || []).map((r) => ({ name: r.name, cls: r.cls, lvl: r.lvl, par: r.par || 0, wt: r.wt || 0, tr: r.tr || 0, ago: Math.max(0, now - (r.upd || now)) }));
+    } catch (e) { /* stats are best effort */ }
+  }
+  const body = JSON.stringify(out);
+  ctx.waitUntil(cache.put(key, new Response(body, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=120' } })));
+  return new Response(body, { headers });
+}
