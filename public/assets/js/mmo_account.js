@@ -222,7 +222,7 @@
       const tick = () => {
         if (document.body.classList.contains('cr-booted')) return;
         const n = performance.now(), dt = n - last; last = n;
-        good = (dt < 150 && this.isInWorld) ? good + 1 : 0;           // slow-but-steady phones (10–15 fps) count as smooth
+        good = (dt < 60 && this.isInWorld) ? good + 1 : 0;            // desktop-only: smooth means over ~17 fps (was 150 ms for phones)
         if ((n - t0 > 600 && good >= 10) || n - t0 > cap) { window.CR_VEIL_MS = Math.round(n - t0); done(); return; }
         requestAnimationFrame(tick);
       };
