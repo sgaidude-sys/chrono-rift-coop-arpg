@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+  <script>/* the world's edge for movement; none while the hero is on a map of its own outside it (the prologue cove, mmo_cove.js) */ window.crWLim = function () { return window.CR_IN_COVE ? 1e6 : window.MMO.WORLD.half - 10; };</script>
   <meta charset="UTF-8" />
   <script>(function () { try { var q = new URLSearchParams(location.search); if (q.get('portal') === '1' || q.get('offline') === '1') window.CR_OFFLINE = true; if (q.get('fresh') === '1') { ['cr_char', 'cr_goto', 'cr_after_lyra'].forEach(function (k) { sessionStorage.removeItem(k); }); ['cr_guest_chars', 'arpg_player_token', 'cr_hud_mode', 'cr_tips_seen'].forEach(function (k) { localStorage.removeItem(k); }); q.delete('fresh'); var qs = q.toString(); history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash); } } catch (e) {} })();</script>
   <!-- start-up timing: window.CR_PERF.marks (ms since page start) and main-thread stalls over 50 ms -->
@@ -5982,14 +5983,14 @@
           if (len > 0.25) {
             const clamped = Math.min(len, maxRange);
             const target = ent.pos.clone().add(delta.normalize().multiplyScalar(clamped));
-            target.x = Math.max(-(window.MMO.WORLD.half - 10), Math.min((window.MMO.WORLD.half - 10), target.x));
-            target.z = Math.max(-(window.MMO.WORLD.half - 10), Math.min((window.MMO.WORLD.half - 10), target.z));
+            target.x = Math.max(-(crWLim()), Math.min((crWLim()), target.x));
+            target.z = Math.max(-(crWLim()), Math.min((crWLim()), target.z));
             return target;
           }
         }
         const fallback = ent.pos.clone().add(forward.multiplyScalar(defaultDist));
-        fallback.x = Math.max(-(window.MMO.WORLD.half - 10), Math.min((window.MMO.WORLD.half - 10), fallback.x));
-        fallback.z = Math.max(-(window.MMO.WORLD.half - 10), Math.min((window.MMO.WORLD.half - 10), fallback.z));
+        fallback.x = Math.max(-(crWLim()), Math.min((crWLim()), fallback.x));
+        fallback.z = Math.max(-(crWLim()), Math.min((crWLim()), fallback.z));
         return fallback;
       }
 
@@ -6296,8 +6297,8 @@
             ent.buffTimer = Math.max(ent.buffTimer || 0, 2.4);
             const startPos = ent.pos.clone();
             const dashEnd = startPos.clone().add(forward.clone().multiplyScalar(5.0));
-            dashEnd.x = Math.max(-(window.MMO.WORLD.half - 10), Math.min((window.MMO.WORLD.half - 10), dashEnd.x));
-            dashEnd.z = Math.max(-(window.MMO.WORLD.half - 10), Math.min((window.MMO.WORLD.half - 10), dashEnd.z));
+            dashEnd.x = Math.max(-(crWLim()), Math.min((crWLim()), dashEnd.x));
+            dashEnd.z = Math.max(-(crWLim()), Math.min((crWLim()), dashEnd.z));
             // 3 fading golden hero afterimage ghosts along dash path
             [0.0, 0.35, 0.70].forEach((frac, idx) => {
               const ghostPos = startPos.clone().lerp(dashEnd, frac);
@@ -9985,8 +9986,8 @@
 
           p.vel.set(mx * spd, p.vy || 0, mz * spd);
           const _prevX = p.pos.x, _prevZ = p.pos.z;
-          p.pos.x = Math.max(-(window.MMO.WORLD.half - 10), Math.min((window.MMO.WORLD.half - 10), p.pos.x + p.vel.x * dt));
-          p.pos.z = Math.max(-(window.MMO.WORLD.half - 10), Math.min((window.MMO.WORLD.half - 10), p.pos.z + p.vel.z * dt));
+          p.pos.x = Math.max(-(crWLim()), Math.min((crWLim()), p.pos.x + p.vel.x * dt));
+          p.pos.z = Math.max(-(crWLim()), Math.min((crWLim()), p.pos.z + p.vel.z * dt));
           if (this.worldClampMove) this.worldClampMove(p.pos, _prevX, _prevZ);
           this.resolveObstacleCollisions(p.pos, 0.55);
           p.yaw = Math.atan2(mx, mz);
@@ -11295,7 +11296,7 @@
   <script src="assets/js/mmo_polish.js?v=18"></script>
   <script src="assets/js/mmo_realism.js?v=1"></script>
   <script src="assets/js/mmo_hud.js?v=6"></script>
-  <script src="assets/js/mmo_combat.js?v=15"></script>
+  <script src="assets/js/mmo_combat.js?v=16"></script>
   <script src="assets/js/mmo_skillvfx.js?v=9"></script>
   <script src="assets/js/mmo_talents.js?v=8"></script>
   <script src="assets/js/mmo_ui.js?v=17"></script>
@@ -11312,7 +11313,7 @@
   <script src="assets/js/mmo_cc.js?v=3"></script>
   <script src="assets/js/mmo_style.js?v=3"></script>
   <script src="assets/js/mmo_flow.js?v=1"></script>
-  <script src="assets/js/mmo_moves.js?v=7"></script>
+  <script src="assets/js/mmo_moves.js?v=8"></script>
   <script src="assets/js/mmo_kits.js?v=2"></script>
   <script src="assets/js/mmo_overdrive.js?v=7"></script>
   <script src="assets/js/mmo_superspells.js?v=7"></script>
@@ -11334,7 +11335,7 @@
   <script src="assets/js/mmo_frontend.js?v=9"></script>
   <script src="assets/js/mmo_offline.js?v=3"></script>
   <script src="assets/js/mmo_daily.js?v=5"></script>
-  <script src="assets/js/mmo_prologue.js?v=43"></script>
+  <script src="assets/js/mmo_prologue.js?v=44"></script>
   <script src="assets/js/mmo_friends.js?v=16"></script>
   <script src="assets/js/mmo_engage.js?v=15"></script>
   <script src="assets/js/mmo_sets.js?v=16"></script>
@@ -11370,7 +11371,7 @@
   <script src="assets/js/mmo_hudfit.js?v=1"></script>
   <script src="assets/js/mmo_frameprofile.js?v=1"></script>
   <script src="assets/js/mmo_quiet.js?v=1"></script>
-  <script src="assets/js/mmo_loadveil.js?v=4"></script>
-  <script src="assets/js/mmo_cove.js?v=5"></script>
+  <script src="assets/js/mmo_loadveil.js?v=7"></script>
+  <script src="assets/js/mmo_cove.js?v=13"></script>
 </body>
 </html>

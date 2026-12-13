@@ -339,8 +339,8 @@
       const k = 1 - Math.pow(1 - Math.min(1, r.t / r.dur), 2.2);       // ease-out: fast launch, soft landing
       const step = (k - prevK) * r.dist;
       const px = p.pos.x, pz = p.pos.z;
-      p.pos.x = Math.max(-(window.MMO.WORLD.half - 10), Math.min(window.MMO.WORLD.half - 10, p.pos.x + r.dx * step));
-      p.pos.z = Math.max(-(window.MMO.WORLD.half - 10), Math.min(window.MMO.WORLD.half - 10, p.pos.z + r.dz * step));
+      p.pos.x = Math.max(-(crWLim()), Math.min(crWLim(), p.pos.x + r.dx * step));
+      p.pos.z = Math.max(-(crWLim()), Math.min(crWLim(), p.pos.z + r.dz * step));
       if (this.worldClampMove) this.worldClampMove(p.pos, px, pz);
       this.resolveObstacleCollisions(p.pos, 0.55);
       p.yaw = Math.atan2(r.dx, r.dz);

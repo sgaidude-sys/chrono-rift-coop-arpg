@@ -36,13 +36,17 @@
   #cr-lveil .bar i { display: block; height: 100%; width: 40%; background: linear-gradient(90deg, transparent, #D4AF37, #fff3c4, #D4AF37, transparent);
     animation: crLveil 1.4s ease-in-out infinite; }
   @keyframes crLveil { 0% { transform: translateX(-110%); } 100% { transform: translateX(260%); } }
+  #cr-lveil .bar.det i { width: 0; animation: none; transform: none; background: linear-gradient(90deg, #8a6a1e, #D4AF37, #fff3c4); box-shadow: 0 0 10px rgba(243,200,107,.6); transition: none; }
+  #cr-lveil .bar.det { height: 3px; }
+  #cr-lveil .pc { margin-top: 12px; font: 700 13px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .12em; color: #f5e3a8; font-variant-numeric: tabular-nums; }
+  #cr-lveil .st { margin-top: 4px; min-height: 14px; font: 500 11px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .06em; color: rgba(245,242,235,.55); }
   `;
   function el() {
     let v = document.getElementById('cr-lveil');
     if (v) return v;
     const s = document.createElement('style'); s.id = 'cr-lveil-css'; s.textContent = CSS; document.head.appendChild(s);
     v = document.createElement('div'); v.id = 'cr-lveil';
-    v.innerHTML = '<div class="w"><div class="t"></div><div class="s"></div><div class="bar"><i></i></div></div>';
+    v.innerHTML = '<div class="w"><div class="t"></div><div class="s"></div><div class="bar det"><i></i></div><div class="pc">0%</div><div class="st"></div></div>';
     ['pointerdown', 'mousedown', 'touchstart', 'click', 'wheel'].forEach((ev) => v.addEventListener(ev, (e) => e.stopPropagation()));
     document.body.appendChild(v);
     return v;
@@ -50,19 +54,40 @@
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   // a hidden tab gets no animation frames: never wait on them for long
   const frames = (n) => new Promise((r) => { let k = 0; const to = setTimeout(r, 120 * n + 200); const f = () => { if (++k >= n) { clearTimeout(to); r(); } else requestAnimationFrame(f); }; requestAnimationFrame(f); });
-  const smooth = (minMs, capMs, okFn) => new Promise((resolve) => {
+  const smooth = (minMs, capMs, okFn, stopFn) => new Promise((resolve) => {
     const t0 = performance.now(); let last = t0, good = 0, done = false;
     const end = () => { if (!done) { done = true; resolve(Math.round(performance.now() - t0)); } };
     const tick = () => {
       if (done) return;
       const n = performance.now(), dt = n - last; last = n;
       good = (dt < 40 && (!okFn || okFn())) ? good + 1 : 0;
-      if ((n - t0 >= minMs && good >= 8) || n - t0 >= capMs) { end(); return; }
+      if ((n - t0 >= minMs && good >= 8) || n - t0 >= capMs || (stopFn && stopFn())) { end(); return; }
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
     setTimeout(end, capMs + 600);
   });
+
+  // ---- the percentage: each phase owns a slice of the bar; real progress (bytes, models) fills it, and
+  // between real updates the bar still creeps toward the end of the slice so it never looks frozen
+  const P = { cur: 0, lo: 0, hi: 0, real: null, label: '', timer: 0 };
+  function pShow() {
+    const v = document.getElementById('cr-lveil'); if (!v) return;
+    const i = v.querySelector('.bar i'), pc = v.querySelector('.pc'), st = v.querySelector('.st');
+    if (i) i.style.width = P.cur.toFixed(1) + '%';
+    if (pc) pc.textContent = Math.floor(P.cur) + '%';
+    if (st) st.textContent = P.label;
+  }
+  function pTick() {
+    const goal = P.real != null ? P.lo + (P.hi - P.lo) * P.real : P.hi - 0.5;
+    const target = P.real != null ? goal : P.cur + (goal - P.cur) * 0.035;    // slow creep with no real data
+    if (target > P.cur) P.cur = Math.min(99, P.real != null ? P.cur + Math.max(0.4, (target - P.cur) * 0.35) : target);
+    if (P.cur > target && P.real != null) P.cur = Math.max(P.cur, P.lo);
+    pShow();
+  }
+  function pPhase(lo, hi, label, force) { if (P.lock && !force) return; P.lo = Math.max(lo, P.cur); P.hi = Math.max(hi, P.lo); P.real = null; if (label != null) P.label = label; if (!P.timer) P.timer = setInterval(pTick, 80); }
+  function pReset() { P.lock = false; P.cur = 0; P.lo = 0; P.hi = 0; P.real = null; P.label = ''; pShow(); }
+  function pEnd() { P.cur = 100; P.label = 'Ready'; pShow(); clearInterval(P.timer); P.timer = 0; }
 
   const TEX_KEYS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap', 'lightMap', 'bumpMap', 'specularMap', 'displacementMap'];
 
@@ -99,7 +124,8 @@
       if (!Z || !this.ensureMobModel) return Promise.resolve(0);
       const keys = [...new Set((Z.mobs || []).map((m) => T[m.type] && T[m.type].model).filter(Boolean))].filter((k) => !this.modelCache[k]);
       if (!keys.length) return Promise.resolve(0);
-      const all = Promise.all(keys.map((k) => new Promise((res) => { try { this.ensureMobModel(k, () => res()); } catch (e) { res(); } })));
+      let got = 0;
+      const all = Promise.all(keys.map((k) => new Promise((res) => { const ok = () => { got++; P.real = got / keys.length; res(); }; try { this.ensureMobModel(k, ok); } catch (e) { ok(); } })));
       return Promise.race([all, wait(capMs || 2500)]).then(() => keys.length);
     },
 
@@ -109,6 +135,9 @@
       return null;
     },
 
+    // a loader behind the veil reports its own progress (0..1) within the current phase, with a status line
+    lvProgress(f, label) { if (!this._lv && !document.querySelector('#cr-lveil.on')) return; P.real = Math.max(P.real || 0, Math.min(1, f)); if (label != null) P.label = label; pTick(); },
+
     // show the veil now, run work() at once, then warm up behind it and fade out when the frames are smooth
     loadVeil(title, sub, work, opts) {
       opts = opts || {};
@@ -117,37 +146,47 @@
         if (work) work();
         if (opts.until) {                                              // and keep the veil up until this is ready too
           (this._lvExtra = this._lvExtra || []).push([opts.until, opts.untilCap || 4000]);
-          if (title) { v.querySelector('.t').textContent = title; v.querySelector('.s').textContent = sub || ''; }
+          if (title) { v.querySelector('.t').textContent = title; v.querySelector('.s').textContent = sub || ''; pReset(); pPhase(0, 82, 'Loading'); P.lock = true; }
         }
         return this._lv;
       }
       v.querySelector('.t').textContent = title || '';
       v.querySelector('.s').textContent = sub || '';
+      if (!v.classList.contains('on')) pReset();
       v.classList.add('on');
       document.body.classList.add('cr-veiled');
+      pPhase(0, 12, 'Preparing');
       const info = this._lvInfo = { title, t0: performance.now() };
       if (work) { try { work(); } catch (e) { console.warn('[veil] work failed', e); } }
       this._lv = (async () => {
         try {
           await frames(2);                                           // the new place is in the scene
           const zone = opts.zone || this.lvZoneAt();
+          pPhase(8, opts.until ? 30 : 55, 'Loading monsters');
           if (zone) info.models = await this.lvPreloadZone(zone, opts.preloadCap || 2500);
-          if (opts.until) await Promise.race([opts.until(), wait(opts.untilCap || 4000)]);
+          if (opts.until) { pPhase(P.cur, 82, 'Loading'); await Promise.race([opts.until(), wait(opts.untilCap || 4000)]); }
+          pPhase(opts.until ? 84 : 60, opts.until ? 90 : 80, 'Compiling shaders');
           await frames(2);                                           // models applied to the monsters
           info.warm1 = this.lvWarm();
           await frames(3);                                           // shadow and post-process passes see it once
           info.warm2 = this.lvWarm();
-          info.smooth = await smooth(opts.min || 350, opts.cap || 4000, opts.ok);
+          pPhase(P.cur, 99, 'Warming up');
+          // (a new place queued behind this screen, like the prologue cove: no point waiting for this one to settle)
+          info.smooth = await smooth(opts.min || 350, opts.cap || 4000, opts.ok, () => !!(this._lvExtra && this._lvExtra.length));
           // waits added while the veil was already up (a new place built behind the entry screen)
           while (this._lvExtra && this._lvExtra.length) {
             const [until, cap] = this._lvExtra.shift();
+            pPhase(2, 82, 'Loading', true);
             await Promise.race([until(), wait(cap)]);
+            P.lock = false; pPhase(84, 99, 'Warming up');
             await frames(2); this.lvWarm(); await frames(3); this.lvWarm();
             info.smooth2 = await smooth(opts.min || 350, opts.cap || 4000, opts.ok);
           }
         } catch (e) { console.warn('[veil]', e); }
         info.ms = Math.round(performance.now() - info.t0);
         window.CR_LVEIL = info;
+        pEnd();
+        await wait(180);
         v.classList.remove('on');
         document.body.classList.remove('cr-veiled');
         this._lv = null;
@@ -190,6 +229,7 @@
       const v = el();
       v.querySelector('.t').textContent = 'Ashenvale';
       v.querySelector('.s').textContent = 'Entering the world';
+      pReset(); pPhase(0, 20, 'Preparing');
       v.classList.add('on');
       this._lvEntering = true;
       const args = arguments;

@@ -292,7 +292,8 @@
   function hideTalk() { clearInterval(typeTimer); clearTimeout(talkTimer); const el = document.getElementById('cr-op-talk'); if (el) el.classList.remove('on'); }
   const LYRA = ['Rift Gatekeeper Lyra', '🌀'];
   // shared with the boss opening (mmo_bossopen.js) so it speaks in the same voice and style
-  window.CR_OP_UI = { talk: (...a) => talk(...a), caption: (...a) => caption(...a), hideTalk: () => hideTalk(), LYRA };
+  window.CR_OP_UI = { talk: (...a) => talk(...a), caption: (...a) => caption(...a), hideTalk: () => hideTalk(), LYRA,
+    banner: (...a) => banner(...a), hideBanner: () => hideBanner(), hints: (l) => hints(l), clearHint: (k) => clearHint(k), touch: () => isTouch() };
   // a large centred caption ("PROLOGUE · You are Lyra…") that fades in and out
   function caption(small, big, secs, sub) {
     let el = document.getElementById('cr-op-cap');

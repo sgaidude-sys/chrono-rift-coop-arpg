@@ -306,7 +306,7 @@
         const k = 1 - Math.pow(1 - Math.min(1, D.t / D.dur), 2);
         const step = (k - D.done) * D.dist; D.done = k;
         const px = e.pos.x, pz = e.pos.z;
-        const lim = window.MMO.WORLD.half - 10;
+        const lim = crWLim();
         e.pos.x = Math.max(-lim, Math.min(lim, e.pos.x + D.dx * step));
         e.pos.z = Math.max(-lim, Math.min(lim, e.pos.z + D.dz * step));
         if (this.worldClampMove) this.worldClampMove(e.pos, px, pz);
