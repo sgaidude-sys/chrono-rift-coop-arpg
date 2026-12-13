@@ -3829,7 +3829,7 @@
               });
               this.modelCache['hero_' + cls.id] = gltf.scene;
               if (this.player.classId === cls.id) this.rebuildHeroMesh();
-              this.aiAllies.forEach(a => { if (a.classId === cls.id) this.upgradeEntityToGLB(a, 'hero_' + cls.id); });
+              this.aiAllies.forEach(a => { if ((a.modelKey || ('hero_' + a.classId)) === 'hero_' + cls.id) this.upgradeEntityToGLB(a, 'hero_' + cls.id); });
               this.townNPCs.forEach(n => { if (n.modelKey === 'hero_' + cls.id) this.upgradeEntityToGLB(n, n.modelKey, 1.05); });
               this.remotePeers.forEach(p => { if (p.classId === cls.id) this.upgradeEntityToGLB(p, 'hero_' + cls.id); });
             },
@@ -3854,6 +3854,12 @@
               this.townNPCs.forEach(n => {
                 if (n.modelKey === nKey) this.upgradeEntityToGLB(n, nKey, 1.05);
               });
+              this.aiAllies.forEach(a => {
+                if (a.modelKey === nKey) this.upgradeEntityToGLB(a, nKey, 1.02);
+              });
+              if (nKey === 'npc_ranger' && window.CR_ACCOUNT && CR_ACCOUNT.playing && CR_ACCOUNT.playing.prologue) {
+                this.rebuildHeroMesh();
+              }
             },
             undefined,
             (err) => console.warn('[GLTFLoader] Failed to load NPC GLB:', nUrl, err)
@@ -4215,7 +4221,8 @@
           this.scene.add(this.player.meshRoot);
         }
         const cls = HERO_CLASSES[this.player.classId];
-        const modelKey = 'hero_' + cls.id;
+        const asLyra = !!(window.CR_ACCOUNT && CR_ACCOUNT.playing && CR_ACCOUNT.playing.prologue);
+        const modelKey = asLyra ? 'npc_ranger' : ('hero_' + cls.id);
         if (this.modelCache[modelKey]) {
           this.upgradeEntityToGLB(this.player, modelKey, 1.05);
         } else {
@@ -4684,7 +4691,7 @@
         document.getElementById('hud-ai-count').textContent = count;
 
         const companionSpecs = [
-          { name: 'Lyra [AI Ranger]', classId: 'ranger', weaponId: 'Bow_Golden', offhandId: 'Dagger_2', offset: new THREE.Vector3(-3.2, 0, 2.2) },
+          { name: 'Lyra [AI Ranger]', classId: 'ranger', modelKey: 'npc_ranger', weaponId: 'Bow_Golden', offhandId: 'Dagger_2', offset: new THREE.Vector3(-3.2, 0, 2.2) },
           { name: 'Vespera [AI Arcanist]', classId: 'arcanist', weaponId: 'Staff_Arcane', offhandId: '', offset: new THREE.Vector3(3.2, 0, 2.2) },
           { name: 'Thane [AI Berserker]', classId: 'berserker', weaponId: 'Axe_Double', offhandId: 'Hammer_Double', offset: new THREE.Vector3(0, 0, 3.6) }
         ];
@@ -4699,6 +4706,7 @@
             id: 'ai_ally_' + i,
             name: spec.name,
             classId: spec.classId,
+            modelKey: spec.modelKey || ('hero_' + spec.classId),
             weaponId: spec.weaponId,
             offhandId: spec.offhandId,
             isAlly: true,
@@ -4712,7 +4720,7 @@
             attackCd: 0.8 + i * 0.4
           };
 
-          const mKey = 'hero_' + spec.classId;
+          const mKey = ally.modelKey;
           if (this.modelCache[mKey]) {
             this.upgradeEntityToGLB(ally, mKey, 1.02);
           } else {
@@ -11337,7 +11345,7 @@
   <script src="assets/js/mmo_daily.js?v=5"></script>
   <script src="assets/js/mmo_prologue.js?v=45"></script>
   <script src="assets/js/mmo_friends.js?v=16"></script>
-  <script src="assets/js/mmo_engage.js?v=15"></script>
+  <script src="assets/js/mmo_engage.js?v=16"></script>
   <script src="assets/js/mmo_sets.js?v=16"></script>
   <script src="assets/js/mmo_paragon.js?v=7"></script>
   <script src="assets/js/mmo_wander.js?v=2"></script>

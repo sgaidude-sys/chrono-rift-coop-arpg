@@ -489,7 +489,7 @@
         this._squadWait = (this._squadWait || 0) + dt;
         const want = S.squad | 0;
         if (!want) { this._engSquadReady = true; return; }
-        if ((this.modelCache && this.modelCache.hero_ranger) || this._squadWait > 25) {
+        if ((this.modelCache && (this.modelCache.npc_ranger || this.modelCache.hero_ranger)) || this._squadWait > 25) {
           if (!this.aiAllies || this.aiAllies.length < want) orig.spawnAICompanions.call(this, Math.min(3, want));
           this._engSquadReady = true;
         }
