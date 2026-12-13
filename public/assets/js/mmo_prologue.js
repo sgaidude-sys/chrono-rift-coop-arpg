@@ -685,8 +685,10 @@
       window.crMark && crMark('prologue');
       const p = this.player;
       // a clear spot just outside the town wall, on the road toward the Meadows
-      const toward = V(40, 0, 330).normalize();
-      const P = toward.clone().multiplyScalar(64);
+      // (or on the beach of the prologue cove, facing the sea: mmo_cove.js)
+      const cs = this.coveFightSpot ? this.coveFightSpot() : null;
+      const toward = cs ? V(cs.dx, 0, cs.dz).normalize() : V(40, 0, 330).normalize();
+      const P = cs ? V(cs.x, 0, cs.z) : toward.clone().multiplyScalar(64);
       const C = P.clone().addScaledVector(toward, 7);                        // the breach, ahead of the hero
       p.pos.set(P.x, 0, P.z); p.vy = 0; p.yaw = Math.atan2(C.x - P.x, C.z - P.z);
       this.cameraYaw = Math.atan2(-toward.x, -toward.z);

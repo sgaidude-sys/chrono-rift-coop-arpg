@@ -23,7 +23,13 @@
     uTerrMap: { value: null },
     uTerrOn: { value: 0 },
     uTerrHalf: { value: W.half },
-    uTerrN: { value: 768 }
+    uTerrN: { value: 768 },
+    // a second height grid for a map of its own outside the world (the prologue cove, mmo_cove.js):
+    // rect = (min x, min z, cell size, cells per side x) and its own N
+    uTerrAltMap: { value: null },
+    uTerrAlt: { value: new THREE.Vector4(0, 0, 1, 1) },
+    uTerrAltN: { value: new THREE.Vector2(1, 1) },
+    uTerrAltOn: { value: 0 }
   };
   const TERRAIN_GLSL = `
     uniform sampler2D uTerrMap;
@@ -42,7 +48,22 @@
       vec4 e = texture2D(uTerrMap, c + vec2(inv, inv));
       return mix(mix(a, b, f.x), mix(d, e, f.x), f.y);
     }
-    float terrainHeightAt(vec2 xz) { return uTerrOn > 0.5 ? terrSample(xz).r : 0.0; }
+    uniform sampler2D uTerrAltMap;
+    uniform vec4 uTerrAlt;
+    uniform vec2 uTerrAltN;
+    uniform float uTerrAltOn;
+    float terrainHeightAt(vec2 xz) {
+      if (uTerrAltOn > 0.5) {
+        vec2 g = (xz - uTerrAlt.xy) / uTerrAlt.z;
+        if (g.x >= 0.0 && g.y >= 0.0 && g.x <= uTerrAltN.x - 1.0 && g.y <= uTerrAltN.y - 1.0) {
+          vec2 i0 = min(floor(g), uTerrAltN - 2.0), f = g - i0, inv = 1.0 / uTerrAltN, c = (i0 + 0.5) * inv;
+          float a = texture2D(uTerrAltMap, c).r, b = texture2D(uTerrAltMap, c + vec2(inv.x, 0.0)).r;
+          float d = texture2D(uTerrAltMap, c + vec2(0.0, inv.y)).r, e = texture2D(uTerrAltMap, c + inv).r;
+          return mix(mix(a, b, f.x), mix(d, e, f.x), f.y);
+        }
+      }
+      return uTerrOn > 0.5 ? terrSample(xz).r : 0.0;
+    }
   `;
 
   const SC = THREE.ShaderChunk;

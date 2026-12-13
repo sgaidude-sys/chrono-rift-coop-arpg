@@ -113,7 +113,14 @@
     loadVeil(title, sub, work, opts) {
       opts = opts || {};
       const v = el();
-      if (this._lv) { if (work) work(); return this._lv; }           // already covered: just do the move
+      if (this._lv) {                                                  // already covered: just do the move
+        if (work) work();
+        if (opts.until) {                                              // and keep the veil up until this is ready too
+          (this._lvExtra = this._lvExtra || []).push([opts.until, opts.untilCap || 4000]);
+          if (title) { v.querySelector('.t').textContent = title; v.querySelector('.s').textContent = sub || ''; }
+        }
+        return this._lv;
+      }
       v.querySelector('.t').textContent = title || '';
       v.querySelector('.s').textContent = sub || '';
       v.classList.add('on');
@@ -131,6 +138,13 @@
           await frames(3);                                           // shadow and post-process passes see it once
           info.warm2 = this.lvWarm();
           info.smooth = await smooth(opts.min || 350, opts.cap || 4000, opts.ok);
+          // waits added while the veil was already up (a new place built behind the entry screen)
+          while (this._lvExtra && this._lvExtra.length) {
+            const [until, cap] = this._lvExtra.shift();
+            await Promise.race([until(), wait(cap)]);
+            await frames(2); this.lvWarm(); await frames(3); this.lvWarm();
+            info.smooth2 = await smooth(opts.min || 350, opts.cap || 4000, opts.ok);
+          }
         } catch (e) { console.warn('[veil]', e); }
         info.ms = Math.round(performance.now() - info.t0);
         window.CR_LVEIL = info;

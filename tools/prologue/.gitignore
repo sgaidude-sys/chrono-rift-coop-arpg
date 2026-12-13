@@ -1,0 +1,5 @@
+# BlenderKit assets may only ship packed (see cove_pack.py): never commit the raw exports or the scene
+out/
+*.blend
+*.blend1
+cove_preview.png
