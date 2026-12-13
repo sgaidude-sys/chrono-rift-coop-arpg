@@ -389,8 +389,9 @@
     { id: 'axe', slot: 'weapon', model: 'Axe_Double', names: ['Battleaxe', 'Twin Axe', 'Cleaver'], dmg: 1.12, crit: 0.16, cls: ['berserker'] },
     { id: 'bow', slot: 'weapon', model: 'Bow_Golden', names: ['Longbow', 'Recurve Bow', 'Warbow'], dmg: 1.05, crit: 0.2, cls: ['ranger'] },
     { id: 'darkbow', slot: 'weapon', model: 'Bow_Evil', names: ['Shadowbow', 'Dread Bow', 'Thornbow'], dmg: 1.1, crit: 0.22, cls: ['ranger'] },
-    { id: 'scythe', slot: 'weapon', model: 'Scythe', names: ['Scythe', 'Reaper', 'Harvester'], dmg: 1.12, crit: 0.18, cls: ['arcanist'] },
-    { id: 'spear', slot: 'weapon', model: 'Spear', names: ['Spear', 'Glaive', 'Lance'], dmg: 1.06, crit: 0.17, cls: ['arcanist', 'vanguard'] },
+    { id: 'staff', slot: 'weapon', model: 'Staff_Arcane', names: ['Astral Staff', 'Chronostaff', 'Rift Scepter'], dmg: 1.12, crit: 0.18, cls: ['arcanist'] },
+    { id: 'scythe', slot: 'weapon', model: 'Scythe', names: ['Scythe', 'Reaper', 'Harvester'], dmg: 1.12, crit: 0.18, cls: [] },
+    { id: 'spear', slot: 'weapon', model: 'Spear', names: ['Spear', 'Glaive', 'Lance'], dmg: 1.06, crit: 0.17, cls: ['vanguard'] },
     { id: 'shield', slot: 'offhand', model: 'Shield_Celtic_Golden', names: ['Kite Shield', 'Aegis', 'Bulwark'], armor: 1.6, cls: ['vanguard'] },
     { id: 'heater', slot: 'offhand', model: 'Shield_Heater_2', names: ['Heater Shield', 'Tower Shield', 'Ward'], armor: 1.8, cls: ['vanguard'] },
     { id: 'dagger', slot: 'offhand', model: 'Dagger_2', names: ['Kris', 'Dirk', 'Stiletto'], dmg: 0.35, crit: 0.08, cls: ['ranger'] },
@@ -436,13 +437,13 @@
   // ---------------------------------------------------------------------------
   const QUEST_GIVERS = {
     meadows: { name: 'Warden Elric', model: 'npc_blacksmith' },
-    whisperwood: { name: 'Ranger Sylwen', model: 'hero_ranger' },
+    whisperwood: { name: 'Ranger Sylwen', model: 'npc_ranger' },
     catacombs: { name: 'Gravekeeper Moss', model: 'npc_scholar' },
     badlands: { name: 'Caravan Master Rhaz', model: 'npc_blacksmith' },
     frostpeak: { name: 'Seer Ylva', model: 'npc_cleric' },
     breach: { name: 'Riftwatcher Ozen', model: 'npc_scholar' },
     infernal: { name: 'Flamewarden Ashka', model: 'npc_cleric' },
-    citadel: { name: 'Lyra, Rift Gatekeeper', model: 'hero_ranger' }
+    citadel: { name: 'Lyra, Rift Gatekeeper', model: 'npc_ranger' }
   };
   const COLLECT_ITEMS = {
     meadows: ['Cluckbeast Plume', 'Luminescent Sporecap', 'Gooey Rift Jelly'],

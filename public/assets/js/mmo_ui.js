@@ -574,7 +574,7 @@
       const cls = ['vanguard', 'ranger', 'arcanist', 'berserker'].includes(classId) ? classId : 'vanguard';
       const setImg = (el, file) => {
         if (!el) return;
-        el.innerHTML = `<img class="ui-sk-img" src="${ICON_BASE}${file}.webp" alt="" decoding="async"/>`;
+        el.innerHTML = `<img class="ui-sk-img" src="${ICON_BASE}${file}.webp${file === 'skill_arcanist_1' ? '?v=2' : ''}" alt="" decoding="async"/>`;
         el.classList.remove('has-svg');
         el.classList.add('has-img');
       };
@@ -1033,7 +1033,7 @@
       if (U.avCls !== clsId) {
         U.avCls = clsId;
         const ring = U.av.querySelector('.ring');
-        if (ring) ring.innerHTML = `<img src="${ICON_BASE}portrait_${clsId}.webp?v=2" alt="${clsId}" decoding="async"/>`;
+        if (ring) ring.innerHTML = `<img src="${ICON_BASE}portrait_${clsId}.webp?v=3" alt="${clsId}" decoding="async"/>`;
       }
       set(U.av.querySelector('.lvl'), 'avL', String(p.level));
       U.av.querySelector('.fg').style.strokeDashoffset = String(2 * Math.PI * 30 * (1 - hpF));

@@ -15,7 +15,8 @@
   if (window.CR_ICONS) return;
 
   const ICON_BASE = (typeof ASSET_ROOT !== 'undefined' ? ASSET_ROOT : 'assets/') + 'icons/';
-  const iconUrl = (file) => ICON_BASE + file + (file === 'gear_legs' ? '.webp?v=2' : '.webp');
+  const VER = { gear_legs: 2, crest_arcanist: 2, skill_arcanist_1: 2 };
+  const iconUrl = (file) => ICON_BASE + file + (VER[file] ? '.webp?v=' + VER[file] : '.webp');
 
   // Painted WebP icon files in assets/icons/<file>.webp
   const IMG_FILES = {
@@ -36,6 +37,7 @@
     fire: 'skill_berserker_2',
     sun: 'skill_vanguard_4',
     moon: 'gear_scythe',
+    staff: 'gear_staff',
     backpack: 'gear_pack',
     box: 'gear_chest_loot',
     trophy: 'ui_trophy',
@@ -112,7 +114,7 @@
     shard: C(12, 12, 8, '#5fd3ff'), swords: C(12, 12, 8, SILVER), scroll: C(12, 12, 8, PARCH), forge: C(12, 12, 8, ORANGE),
     hammer: C(12, 12, 8, SILVER), sparkle: C(12, 12, 8, GOLD), book: C(12, 12, 8, '#8f5fd6'), castle: C(12, 12, 8, GOLD),
     shield: C(12, 12, 8, GOLD), skull: C(12, 12, 8, '#eee6d6'), fire: C(12, 12, 8, ORANGE), sun: C(12, 12, 8, GOLD),
-    moon: C(12, 12, 8, '#b266ff'), backpack: C(12, 12, 8, BROWN), box: C(12, 12, 8, GOLD), trophy: C(12, 12, 8, GOLD),
+    moon: C(12, 12, 8, '#b266ff'), staff: C(12, 12, 8, '#b266ff'), backpack: C(12, 12, 8, BROWN), box: C(12, 12, 8, GOLD), trophy: C(12, 12, 8, GOLD),
     medal: C(12, 12, 8, GOLD), bolt: C(12, 12, 8, '#7fe3ff'), dagger: C(12, 12, 8, GREEN), gift: C(12, 12, 8, GOLD),
     wind: C(12, 12, 8, '#7fe3ff'), bow: C(12, 12, 8, GOLD), people: C(12, 12, 8, BLUE), wing: C(12, 12, 8, GOLD),
     stars: C(12, 12, 8, '#7fe3ff'), axe: C(12, 12, 8, RED), ring: C(12, 12, 8, GOLD), crown: C(12, 12, 8, GOLD),
@@ -129,7 +131,7 @@
     '⚔': 'swords', '📜': 'scroll', '⚒': 'forge', '🔨': 'hammer', '✨': 'sparkle', '🌟': 'sparkle', '💫': 'sparkle', '🎉': 'sparkle',
     '🌠': 'comet', '☄': 'comet', '📖': 'book', '📕': 'book', '🎓': 'book', '🏰': 'castle', '🛡': 'shield', '⛑': 'helmet',
     '☠': 'skull', '💀': 'skull', '🦎': 'skull',
-    '🔥': 'fire', '☀': 'sun', '🌅': 'sun', '🏜': 'sun', '🌙': 'moon',
+    '🔥': 'fire', '☀': 'sun', '🌅': 'sun', '🏜': 'sun', '🌙': 'moon', '🪄': 'staff',
     '🎒': 'backpack', '📦': 'box', '🏆': 'trophy', '🏅': 'medal', '🧪': 'potion',
     '✅': 'check', '❌': 'cross', '⚡': 'bolt', '🗡': 'dagger', '🦷': 'dagger', '🎁': 'gift',
     '💨': 'wind', '🌪': 'wind', '🏹': 'bow', '👥': 'people', '🤝': 'people', '👋': 'people',

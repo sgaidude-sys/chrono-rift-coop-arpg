@@ -139,15 +139,18 @@
   }
 
   // a short reward / unlock card (closes itself)
-  function card(g, html, ms) {
-    document.querySelectorAll('.cr-eng-card').forEach((x) => x.remove());
+  function card(g, html, ms, prio) {
     const c = document.createElement('div'); c.className = 'cr-eng-card';
     c.innerHTML = html + '<div><button type="button">CONTINUE</button></div>';
     stop(c); c.addEventListener('click', (e) => { if (e.target.closest('button')) c.remove(); });
-    document.body.appendChild(c);
-    if (g.audio && g.audio.playUI) { try { g.audio.playUI('open'); } catch (e) { /* audio not ready */ } }
-    if (g.haptic) g.haptic([18, 30, 26]);
-    setTimeout(() => { if (c.isConnected) c.remove(); }, ms || 6000);
+    const show = () => {
+      document.querySelectorAll('.cr-eng-card').forEach((x) => { if (x !== c) x.remove(); });
+      document.body.appendChild(c);
+      if (g.audio && g.audio.playUI) { try { g.audio.playUI('open'); } catch (e) { /* audio not ready */ } }
+      if (g.haptic) g.haptic([18, 30, 26]);
+      setTimeout(() => { if (c.isConnected) c.remove(); }, ms || 6000);
+    };
+    if (window.crCardQ) window.crCardQ(show, { prio: prio || 2 }); else show();   // one card at a time (mmo_quiet.js)
     return c;
   }
 

@@ -26,7 +26,7 @@
     infernal: '',
     citadel: "...I can see you again. I remember. I remember everything."
   };
-  const ICON = (typeof ASSET_ROOT !== 'undefined' ? ASSET_ROOT : 'assets/') + 'icons/portrait_ranger.webp';
+  const ICON = (typeof ASSET_ROOT !== 'undefined' ? ASSET_ROOT : 'assets/') + 'icons/portrait_lyra.webp';
 
   const CSS = `
   #cr-lyra-sig { position: fixed; left: calc(14px + env(safe-area-inset-left)); top: calc(var(--lsig-top, 232px) + env(safe-area-inset-top)); z-index: 13; display: none;

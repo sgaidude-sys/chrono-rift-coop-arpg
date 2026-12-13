@@ -77,11 +77,11 @@
       { id: 'wk_slam', name: 'Iron Resolve', icon: 'gear_shield.webp', desc: () => `Seismic Slam <b>heals you 6% max HP</b> for each enemy it hits (up to 5).` }
     ]),
     // ---- Arcanist ---------------------------------------------------------------------------
-    branch('arts', 'Elemental Arts', 'Bend the elements. Every skill a storm.', '#7fe3ff', 'rgba(127,227,255,0.55)', 'crest_arcanist.webp', [
+    branch('arts', 'Elemental Arts', 'Bend the elements. Every skill a storm.', '#7fe3ff', 'rgba(127,227,255,0.55)', 'crest_arcanist.webp?v=2', [
       { id: 'e_focus', name: 'Sharpened Focus', icon: 'gear_tome.webp', max: 5, mods: { critRate: 0.02 }, desc: (r) => `Crit rate <b>+${pct(0.02 * r)}</b>.` },
       { id: 'e_edge', name: 'Ruinous Edge', icon: 'skill_berserker_1.webp', max: 4, mods: { critDmg: 0.1 }, desc: (r) => `Crit damage <b>+${pct(0.1 * r)}</b> (base 165%).` },
       { id: 'e_attune', name: 'Attunement', icon: 'ui_sigil.webp', max: 4, mods: { skillDmg: 0.06 }, desc: (r) => `Skill damage <b>+${pct(0.06 * r)}</b>.` },
-      { id: 'e_mastery', name: 'Weapon Mastery', icon: 'skill_arcanist_1.webp', max: 4, mods: { basicDmg: 0.04 }, desc: (r) => `Basic attack damage <b>+${pct(0.04 * r)}</b>.` },
+      { id: 'e_mastery', name: 'Weapon Mastery', icon: 'skill_arcanist_1.webp?v=2', max: 4, mods: { basicDmg: 0.04 }, desc: (r) => `Basic attack damage <b>+${pct(0.04 * r)}</b>.` },
       { id: 'e_swift', name: 'Swift Incantation', icon: 'skill_arcanist_2.webp', max: 4, mods: { cdr: 0.04 }, desc: (r) => `Skill cooldowns <b>−${pct(0.04 * r)}</b>.` },
       { id: 'ek_chain', name: 'Chain Arcana', icon: 'skill_arcanist_3.webp', desc: () => `Critical skill hits <b>arc lightning</b> to 2 nearby enemies for 35% of the damage.` },
       { id: 'ek_reso', name: 'Elemental Resonance', icon: 'skill_ult.webp', desc: () => `Every <b>3rd skill</b> cast releases an elemental nova (6 m, 120% weapon damage).` }
@@ -91,7 +91,7 @@
       { id: 'c_mend', name: 'Mending Hours', icon: 'ui_shard.webp', max: 4, mods: { healPower: 0.1 }, desc: (r) => `Your Time Sanctuary and Lifebloom heal <b>${pct(0.1 * r)}</b> more.` },
       { id: 'c_blink', name: 'Riftstep', icon: 'skill_arcanist_3.webp', max: 4, mods: { slot3Dmg: 0.08 }, desc: (r) => `Chrono Blink damage <b>+${pct(0.08 * r)}</b>.` },
       { id: 'c_freeze', name: 'Stopped Clock', icon: 'skill_arcanist_4.webp', max: 4, mods: { ultCdr: 0.06 }, desc: (r) => `Time Freeze cooldown <b>−${pct(0.06 * r)}</b>.` },
-      { id: 'c_shatter', name: 'Shatterpoint', icon: 'gear_scythe.webp', max: 4, mods: { vsCC: 0.06 }, desc: (r) => `Damage to stunned, slowed or frozen enemies <b>+${pct(0.06 * r)}</b>.` },
+      { id: 'c_shatter', name: 'Shatterpoint', icon: 'gear_staff.webp', max: 4, mods: { vsCC: 0.06 }, desc: (r) => `Damage to stunned, slowed or frozen enemies <b>+${pct(0.06 * r)}</b>.` },
       { id: 'ck_rewind', name: 'Rewind', icon: 'ui_portal.webp', desc: () => `When a hit drops you below 25% HP, time rewinds: <b>heal 35% max HP</b>. Once every 60 s.` },
       { id: 'ck_haste', name: 'Haste Field', icon: 'skill_ult.webp', desc: () => `Casting Time Freeze <b>resets Anima Vortex and Chrono Blink</b>.` }
     ]),

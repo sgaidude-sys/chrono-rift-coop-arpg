@@ -181,6 +181,7 @@
         let seen = null; try { seen = localStorage.getItem('cr_weekly_seen'); } catch (e) { seen = wk; }
         const tag = wk + ':' + info.mod.id;
         if (seen === tag) return r;
+        if (!this.player || (this.player.level || 1) < 8) return r;     // new heroes have enough to take in (mmo_quiet.js)
         try { localStorage.setItem('cr_weekly_seen', tag); } catch (e) { /* storage blocked */ }
         ensureCss();
         const m = info.mod;
@@ -189,9 +190,12 @@
           <div class="nx">A new rule every Monday · ${left()} left</div><div><button type="button">CONTINUE</button></div>`;
         ['pointerdown', 'touchstart', 'mousedown', 'click'].forEach((ev) => c.addEventListener(ev, (e) => e.stopPropagation()));
         c.addEventListener('click', (e) => { if (e.target.closest('button')) c.remove(); });
-        document.body.appendChild(c);
-        setTimeout(() => { if (c.isConnected) c.remove(); }, 8000);
-        if (this.audio && this.audio.playUI) { try { this.audio.playUI('open'); } catch (e) { /* audio not ready */ } }
+        const show = () => {
+          document.body.appendChild(c);
+          setTimeout(() => { if (c.isConnected) c.remove(); }, 8000);
+          if (this.audio && this.audio.playUI) { try { this.audio.playUI('open'); } catch (e) { /* audio not ready */ } }
+        };
+        if (window.crCardQ) window.crCardQ(show, { prio: 1, key: 'weekly' }); else show();
         this._rwTrk = 0.05;                                               // refresh the tracker so the line appears
       } catch (e) { /* cosmetic */ }
       return r;

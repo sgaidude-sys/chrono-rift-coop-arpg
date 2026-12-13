@@ -871,11 +871,16 @@
         // Vanguard Sunsteel combo
         const spot = _v.set(ent.pos.x + fwd.x * 1.8, (ent.pos.y || 0) + 0.95, ent.pos.z + fwd.z * 1.8);
         if (isFinisher) {
-          this.vfxFlash(spot.clone(), 3.4, 0xffd56b, 0xffffff, 0.24);
-          this.vfxShock(_v.set(spot.x, 0, spot.z), 4.6, 1.0, 0xffe066, 0xffffff, { dur: 0.34 });
-          this.vfxSparks(spot.clone(), 26, { dir: fwd.clone(), cone: -0.1, cols: [0xffd56b, 0xfff8dc, 0xffffff], speed: [7, 16], life: [0.2, 0.48], grav: 10, width: 0.055 });
-          this.vfxLight(spot, 9, 0xffd56b, 1.25, 0.32);
-          if (local) this.cameraKick(spot, 0.8);
+          const finSpot = spot.clone();
+          const finFwd = fwd.clone();
+          this.vfxLater(0.14, () => {
+            if (ent.dead) return;
+            this.vfxFlash(finSpot.clone(), 3.4, 0xffd56b, 0xffffff, 0.24);
+            this.vfxShock(_v.set(finSpot.x, 0, finSpot.z), 4.6, 1.0, 0xffe066, 0xffffff, { dur: 0.34 });
+            this.vfxSparks(finSpot.clone(), 26, { dir: finFwd.clone(), cone: -0.1, cols: [0xffd56b, 0xfff8dc, 0xffffff], speed: [7, 16], life: [0.2, 0.48], grav: 10, width: 0.055 });
+            this.vfxLight(finSpot, 9, 0xffd56b, 1.25, 0.32);
+            if (local) this.cameraKick(finSpot, 0.8);
+          });
         } else {
           this.vfxSparks(spot.clone(), 6, { dir: fwd.clone(), cone: 0.25, cols: [0xffe699, 0xffffff], speed: [5, 11], life: [0.16, 0.32], grav: 8, width: 0.04 });
         }
@@ -895,8 +900,14 @@
       }
       if (cls === 'vanguard') {
         if (slot === 2) {
-          this.fxGroundSlam(ent.pos.clone().addScaledVector(fwd, 2.1), C, 1.1, local, { fov: 5 });
-          this.vfxArc(_v.set(ent.pos.x, 1.0, ent.pos.z), ent.yaw, 3.4, C.main, C.core, { pitch: 1.15, tilt: 0.12, arc: 2.2 });
+          const slamPos = ent.pos.clone().addScaledVector(fwd, 2.1);
+          const slamFrom = ent.pos.clone();
+          const slamYaw = ent.yaw;
+          this.vfxLater(0.22, () => {
+            if (ent.dead) return;
+            this.fxGroundSlam(slamPos, C, 1.1, local, { fov: 5 });
+            this.vfxArc(_v.set(slamFrom.x, 1.0, slamFrom.z), slamYaw, 3.4, C.main, C.core, { pitch: 1.15, tilt: 0.12, arc: 2.2 });
+          });
         } else if (slot === 3) {
           this.fxDashSlash(ent, from, ent.pos.clone(), C, local);
           this.vfxShock(_v.set(ent.pos.x, 1.0, ent.pos.z), 2.8, 0.9, C.main, C.core, { axis: fwd.clone(), dur: 0.34, r0: 0.4 });

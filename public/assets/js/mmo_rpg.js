@@ -29,7 +29,7 @@
   const BASE_ICON_FILE = {
     sword: 'gear_sword', claymore: 'gear_claymore',
     bow: 'gear_bow', darkbow: 'gear_darkbow',
-    dagger: 'gear_dagger', scythe: 'gear_scythe',
+    dagger: 'gear_dagger', staff: 'gear_staff', scythe: 'gear_scythe',
     spear: 'gear_spear', axe: 'gear_axe',
     maul: 'gear_hammer', hammer: 'gear_hammer', offhammer: 'gear_offhammer',
     tome: 'gear_tome', shield: 'gear_shield', heater: 'gear_heater', buckler: 'gear_heater'
@@ -172,13 +172,30 @@
       p.level = st.level; p.xp = st.xp; p.gold = st.gold; p.shards = st.shards; p.potions = st.potions;
       const pc = document.getElementById('potion-count');
       if (pc) pc.textContent = p.potions;
+      // Ensure Arcanist never keeps legacy Spear/Scythe drops or saves
+      if (classId === 'arcanist') {
+        const convertToStaff = (it) => {
+          if (!it || it.slot !== 'weapon') return;
+          if (it.base === 'spear' || it.base === 'scythe' || it.model === 'Spear' || it.model === 'Scythe') {
+            it.base = 'staff';
+            it.model = 'Staff_Arcane';
+            it.baseName = 'Astral Staff';
+            it.icon = '🪄';
+            it.clsList = ['arcanist'];
+            if (it.name) it.name = it.name.replace(/\b(Spear|Glaive|Lance|Scythe|Reaper|Harvester)\b/gi, 'Chronostaff');
+          }
+        };
+        convertToStaff(st.equip.weapon);
+        if (Array.isArray(st.bag)) st.bag.forEach(convertToStaff);
+        if (Array.isArray(st.inventory)) st.inventory.forEach(convertToStaff);
+      }
       if (!st.equip.weapon) {
-        const starter = this.generateItem({ ilvl: 1, rarity: 'common', slot: 'weapon', cls: classId });
+        const cls = HERO_CLASSES[classId];
+        const starter = this.generateItem({ ilvl: 1, rarity: 'common', slot: 'weapon', cls: classId, model: cls && cls.defaultWeapon });
         starter.name = 'Recruit\'s ' + starter.baseName;
         st.equip.weapon = starter;
-        const cls = HERO_CLASSES[classId];
         if (cls && cls.defaultOffhand) {
-          const off = this.generateItem({ ilvl: 1, rarity: 'common', slot: 'offhand', cls: classId });
+          const off = this.generateItem({ ilvl: 1, rarity: 'common', slot: 'offhand', cls: classId, model: cls.defaultOffhand });
           off.name = 'Recruit\'s ' + off.baseName;
           st.equip.offhand = off;
         }
@@ -399,7 +416,7 @@
       return 'common';
     },
 
-    generateItem({ ilvl, rarity, slot, cls, minRarity }) {
+    generateItem({ ilvl, rarity, slot, cls, minRarity, model }) {
       ilvl = Math.max(1, Math.min(W.levelCap + 2, ilvl));
       rarity = rarity || this.rollRarity();
       if (minRarity && RAR[rarity].idx < RAR[minRarity].idx) rarity = minRarity;
@@ -413,11 +430,11 @@
       const it = { uid: uid(), slot, rarity, ilvl, req: Math.max(1, ilvl - 1), affixes: {}, cls };
       if (slot === 'weapon' || slot === 'offhand') {
         const bases = M.WEAPON_BASES.filter(b => b.slot === slot && b.cls.includes(cls));
-        const b = bases.length ? pick(bases) : M.WEAPON_BASES.find(x => x.slot === slot);
+        const b = (model && bases.find(x => x.model === model)) || (bases.length ? pick(bases) : M.WEAPON_BASES.find(x => x.slot === slot));
         it.base = b.id; it.model = b.model; it.baseName = pick(b.names); it.clsList = b.cls;
         if (b.dmg) { it.dmg = Math.round(M.weaponDmg(ilvl) * b.dmg * R.mult); it.crit = b.crit || 0.1; }
         if (b.armor) it.armor = Math.round(M.armorBudget(ilvl) * 0.16 * b.armor * R.mult);
-        it.icon = slot === 'offhand' ? (b.armor ? '🛡️' : (b.id === 'tome' ? '📕' : (b.id === 'offhammer' ? '🔨' : '🗡️'))) : ({ bow: '🏹', darkbow: '🏹', scythe: '🌙', spear: '🔱', axe: '🪓', maul: '🔨' }[b.id] || '⚔️');
+        it.icon = slot === 'offhand' ? (b.armor ? '🛡️' : (b.id === 'tome' ? '📕' : (b.id === 'offhammer' ? '🔨' : '🗡️'))) : ({ bow: '🏹', darkbow: '🏹', staff: '🪄', scythe: '🌙', spear: '🔱', axe: '🪓', maul: '🔨' }[b.id] || '⚔️');
       } else {
         const base = M.ARMOR_BASES.find(a => a.slot === slot);
         const type = (slot === 'neck' || slot === 'ring') ? 'any' : (M.CLASS_ARMOR[cls] || 'leather');
@@ -554,6 +571,7 @@
       if (eq.weapon) p.weaponId = eq.weapon.model;
       p.offhandId = eq.offhand ? (eq.offhand.model || '') : '';
       if (p.unlockedWeapons) { if (p.weaponId) p.unlockedWeapons.add(p.weaponId); if (p.offhandId) p.unlockedWeapons.add(p.offhandId); }
+      p._trailHolder = null; p._trailHolderAt = 0; p._prevTipPos = null;
       if (p.meshRoot && this.attachWeaponsToEntity) this.attachWeaponsToEntity(p);
     },
 

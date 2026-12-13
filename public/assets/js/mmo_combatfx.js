@@ -538,7 +538,10 @@
         let el = tbl[slot] || null;
         if (slot === 1 && ent === this.player && this.player._infusion && this.player._infusion.until > performance.now()) el = this.player._infusion.el;
         ent._elemCast = { el, t: performance.now() };
-        if (ent.classId !== 'ranger') ent._swingUntil = performance.now() + (slot === 1 ? 340 : (slot === 5 ? 900 : 700));
+        const isVanguardShieldMove = ent.classId === 'vanguard' && ((slot === 3 && ent.offhandId && /shield/i.test(ent.offhandId)) || slot === 4);
+        if (ent.classId !== 'ranger' && !isVanguardShieldMove) {
+          ent._swingUntil = performance.now() + (slot === 1 ? 380 : (slot === 5 ? 900 : 620));
+        }
       }
       return orig.useSkill.apply(this, arguments);
     },

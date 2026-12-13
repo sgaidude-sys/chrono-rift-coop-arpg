@@ -214,15 +214,18 @@
   }
 
   function card(g, html, ms) {
-    document.querySelectorAll('.cr-eng-card').forEach((x) => x.remove());
     const c = document.createElement('div'); c.className = 'cr-eng-card';
     c.innerHTML = html + '<div><button type="button" data-a="ok">CONTINUE</button><button type="button" data-a="j" style="background:linear-gradient(180deg,rgba(28,33,46,.92),rgba(13,16,24,.96));border:1px solid rgba(154,164,184,.28);box-shadow:0 2px 8px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.1);color:#e6e1d6;font-family:\'Plus Jakarta Sans\',Inter,sans-serif;font-weight:600;letter-spacing:.08em;text-transform:none;margin-left:8px">Journey</button></div>';
     ['pointerdown', 'touchstart', 'mousedown'].forEach((ev) => c.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }));
     c.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; c.remove(); if (b.dataset.a === 'j') g.openJourney(g._cardTab || 'sets'); });
-    document.body.appendChild(c);
-    if (g.haptic) g.haptic([18, 30, 26]);
-    try { if (g.audio && g.audio.playUI) g.audio.playUI('open'); } catch (e) { /* audio */ }
-    setTimeout(() => { if (c.isConnected) c.remove(); }, ms || 6500);
+    const show = () => {
+      document.querySelectorAll('.cr-eng-card').forEach((x) => { if (x !== c) x.remove(); });
+      document.body.appendChild(c);
+      if (g.haptic) g.haptic([18, 30, 26]);
+      try { if (g.audio && g.audio.playUI) g.audio.playUI('open'); } catch (e) { /* audio */ }
+      setTimeout(() => { if (c.isConnected) c.remove(); }, ms || 6500);
+    };
+    if (window.crCardQ) window.crCardQ(show, { prio: 2 }); else show();   // one card at a time (mmo_quiet.js)
   }
 
   const _c = (typeof THREE !== 'undefined') ? new THREE.Color() : null;
@@ -363,6 +366,8 @@
       const worn = this.mmoState && this.mmoState.setActive === set.id;
       this._cardTab = 'sets';
       const done = log.length >= 5;
+      // fewer pop-ups: a single piece is a toast; only the full set gets a card
+      if (!done && this.showLootToast) { this.showLootToast(`${SLOT_ICON[slot] || '🛡️'} Set piece: ${title} · ${set.name} ${log.length}/5${log.length === 2 || log.length === 4 ? ' · bonus unlocked!' : ''}`); return; }
       card(this, `<div class="k">${done ? 'SET COMPLETE!' : 'SET PIECE COLLECTED'}</div><div class="big">${SLOT_ICON[slot] || '🛡️'}</div>
         <div class="h" style="color:${set.hex}">${esc(title)}</div><div class="s">${esc(set.name)} collection: <b>${log.length}/5</b>${worn ? '' : ' · wear it in the Journey'}${guard}</div>
         <div class="nx">${done ? 'Full set: +10% power and max HP and an aura while worn.' : log.length < 2 ? '2 pieces: ' + Object.entries(set.b2()).map(([k, v]) => affixLabel(k, v)).join(', ') : log.length < 4 ? `4 pieces: ${set.burst} (blast every 8th hit)` : '5 pieces: +10% power and max HP'}</div>`, 7000);

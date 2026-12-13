@@ -34,6 +34,67 @@
   const STAGGER = 3.0;
   const GLINT_LEAD = 0.25;
   const isTouch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  const hasShield = (e) => !!(e && e.offhandId && /shield/i.test(e.offhandId));
+  const guardStyleOf = (e) => {
+    if (!e) return 'sword';
+    if (hasShield(e)) return 'shield';
+    if (e.classId === 'ranger') return 'ranger_dagger';
+    if (e.classId === 'arcanist') return 'arcanist_staff';
+    if (e.classId === 'berserker') return 'berserker_dual';
+    return 'sword';
+  };
+  const GUARD_STYLE_CFG = {
+    shield:         { wardCol: 0x9fe0ff, parryCol: 0xffd56b, wardScale: 1.00, parryClip: 'Shield_Dash',        parryRate: 1.35, parryMs: 420, label: 'PERFECT PARRY!', textCol: '#ffe07a' },
+    ranger_dagger:  { wardCol: 0x2ee68a, parryCol: 0x38e8ff, wardScale: 0.78, parryClip: 'Sword_Regular_A',    parryRate: 1.65, parryMs: 320, label: 'DAGGER PARRY!',  textCol: '#55ffb8' },
+    arcanist_staff: { wardCol: 0xb266ff, parryCol: 0x38e8ff, wardScale: 0.95, parryClip: 'Spell_Simple_Enter', parryRate: 1.45, parryMs: 360, label: 'ARCANE PARRY!',  textCol: '#d29eff' },
+    berserker_dual: { wardCol: 0xff6a3d, parryCol: 0xffaa22, wardScale: 0.90, parryClip: 'Sword_Regular_B',    parryRate: 1.55, parryMs: 360, label: 'AXE PARRY!',     textCol: '#ff9a5c' },
+    sword:          { wardCol: 0x9fe0ff, parryCol: 0xffd56b, wardScale: 0.85, parryClip: 'Sword_Regular_A',    parryRate: 1.55, parryMs: 340, label: 'PERFECT PARRY!', textCol: '#ffe07a' }
+  };
+  // Blender-verified upper-body guard poses (local Euler XYZ relative to UE bind rest pose):
+  // - ranger_dagger: left bow hand tucked down/back by left hip; right dagger raised diagonally across chest
+  // - arcanist_staff: right hand braces Staff diagonally across front; left hand projects arcane ward
+  // - berserker_dual: BOTH arms crossed symmetrically in a crisp 45° X-guard high across chest
+  // - sword: diagonal right-hand blade guard (fallback when no shield)
+  const GUARD_POSE_DEF = {
+    ranger_dagger: {
+      spine_02: [0.04, -0.22, 0.0], spine_03: [0.04, -0.18, 0.0],
+      upperarm_l: [-0.28, -0.35, -1.18], lowerarm_l: [0.45, 0.0, 0.15], hand_l: [0.0, 0.0, 0.0],
+      upperarm_r: [0.92, -0.42, 0.92],   lowerarm_r: [1.22, -0.20, -0.35], hand_r: [-0.65, 0.35, -0.15]
+    },
+    arcanist_staff: {
+      spine_02: [0.04, 0.10, 0.0], spine_03: [0.03, 0.08, 0.0],
+      upperarm_l: [1.12, 0.22, -0.95], lowerarm_l: [0.62, 0.15, 0.18], hand_l: [-0.45, 0.0, 0.0],
+      upperarm_r: [0.76, -0.26, 0.96], lowerarm_r: [1.05, -0.18, -0.22], hand_r: [-0.82, 0.15, 0.20]
+    },
+    berserker_dual: {
+      spine_01: [0.06, 0.0, 0.0], spine_02: [0.05, 0.0, 0.0], spine_03: [0.03, 0.0, 0.0],
+      upperarm_l: [1.06,  0.42, -0.96], lowerarm_l: [1.38,  0.22,  0.46], hand_l: [-0.62, -0.32,  0.22],
+      upperarm_r: [1.06, -0.42,  0.96], lowerarm_r: [1.38, -0.22, -0.46], hand_r: [-0.62,  0.32, -0.22]
+    },
+    sword: {
+      spine_02: [0.06, -0.18, 0.0], spine_03: [0.04, -0.14, 0.0],
+      upperarm_l: [0.20, 0.10, -1.15], lowerarm_l: [0.55, 0.10, 0.20],
+      upperarm_r: [0.94, -0.42, 0.90], lowerarm_r: [1.22, -0.20, -0.34], hand_r: [-0.65, 0.35, -0.15]
+    }
+  };
+  let GUARD_POSE_QUATS = null;
+  function getGuardPoseQuats(style) {
+    if (!GUARD_POSE_QUATS) {
+      GUARD_POSE_QUATS = {};
+      const e = new THREE.Euler();
+      Object.keys(GUARD_POSE_DEF).forEach((st) => {
+        const m = {};
+        Object.keys(GUARD_POSE_DEF[st]).forEach((bn) => {
+          const a = GUARD_POSE_DEF[st][bn];
+          e.set(a[0], a[1], a[2]);
+          m[bn] = new THREE.Quaternion().setFromEuler(e);
+        });
+        GUARD_POSE_QUATS[st] = m;
+      });
+    }
+    return GUARD_POSE_QUATS[style] || null;
+  }
+  const _guardQ = new THREE.Quaternion();
 
   const postureMax = (m) => m.isBoss ? 260 : (m.isElite ? 120 : 70);
 
@@ -346,6 +407,39 @@
       }
     },
 
+    guardRestPose(ent) {
+      const key = ent && ent.modelKey; if (!key || !this.modelCache || !this.modelCache[key]) return null;
+      this._guardRestPoses = this._guardRestPoses || {};
+      if (this._guardRestPoses[key]) return this._guardRestPoses[key];
+      const r = {};
+      this.modelCache[key].traverse((o) => { if (o.isBone) r[o.name] = o.quaternion.clone(); });
+      this._guardRestPoses[key] = r;
+      return r;
+    },
+
+    guardBones(ent) {
+      if (!ent._guardBones || ent._guardBonesRoot !== ent.glbNode) {
+        ent._guardBones = {}; ent._guardBonesRoot = ent.glbNode;
+        if (ent.glbNode) ent.glbNode.traverse((o) => { if (o.isBone) ent._guardBones[o.name] = o; });
+      }
+      return ent._guardBones;
+    },
+
+    applyGuardPose(ent, style, k) {
+      if (!(k > 0.005) || !ent || !ent.glbNode) return;
+      const quats = getGuardPoseQuats(style); if (!quats) return;
+      const rest = this.guardRestPose(ent); if (!rest) return;
+      const B = this.guardBones(ent);
+      const keys = Object.keys(quats);
+      for (let i = 0; i < keys.length; i++) {
+        const bn = keys[i];
+        if (B[bn] && rest[bn]) {
+          _guardQ.copy(rest[bn]).multiply(quats[bn]);
+          B[bn].quaternion.slerp(_guardQ, k);
+        }
+      }
+    },
+
     playEntityAnim(entity, name, force) {
       if (entity === this.player) {
         // finish the roll (its recovery frames may be cancelled by an attack)
@@ -353,9 +447,18 @@
           const loco = name === this.getEntityIdleAnim(entity) || /Idle|Jog|Walk|Sprint/.test(name);
           if (loco || this._roll.t < this._roll.dur * 0.8) return;
         }
-        // guard up: idle / locomotion clips (incl. class idles like Sword_Idle) become the block pose
-        if (this._blocking && entity.actions && entity.actions.Sword_Block &&
-            (name === this.getEntityIdleAnim(entity) || /Idle|Jog|Walk|Sprint/.test(name))) name = 'Sword_Block';
+        // let active class parry animation finish cleanly before returning to idle/run
+        if (this._parryAnimUntil && performance.now() < this._parryAnimUntil &&
+            name !== this._parryClipName && name !== 'Shield_Dash' && name !== 'Shield_OneShot' && name !== 'Death01') {
+          const loco = name === this.getEntityIdleAnim(entity) || /Idle|Jog|Walk|Sprint/.test(name);
+          if (loco) return;
+        }
+        // guard up: shield bearers raise their shield (Idle_Shield_Loop); non-shield classes hold upright Idle_Loop + upper-body weapon guard pose
+        if (this._blocking && entity.actions &&
+            (name === this.getEntityIdleAnim(entity) || /Idle|Jog|Walk|Sprint/.test(name))) {
+          const style = guardStyleOf(entity);
+          name = (style === 'shield' && entity.actions.Idle_Shield_Loop) ? 'Idle_Shield_Loop' : 'Idle_Loop';
+        }
       }
       return orig.playEntityAnim.call(this, entity, name, force);
     },
@@ -378,7 +481,9 @@
         this._parryPressAt = now;                     // opens the 0.18 s Perfect Parry window
         this._parryLockUntil = now + PARRY_LOCKOUT;
       }
-      orig.playEntityAnim.call(this, p, p.actions && p.actions.Sword_Block ? 'Sword_Block' : 'Idle_Shield_Loop', true);
+      const style = guardStyleOf(p);
+      const guardClip = (style === 'shield' && p.actions && p.actions.Idle_Shield_Loop) ? 'Idle_Shield_Loop' : 'Idle_Loop';
+      orig.playEntityAnim.call(this, p, guardClip, true);
       document.getElementById('slot-parry') && document.getElementById('slot-parry').classList.add('blocking');
     },
 
@@ -455,11 +560,12 @@
       if (r === 'parry') {
         // deflect it straight back at the shooter
         if (shooter && !shooter.dead) {
+          const cfg = GUARD_STYLE_CFG[guardStyleOf(this.player)] || GUARD_STYLE_CFG.sword;
           const dir = _v.copy(shooter.pos).sub(this.player.pos).setY(0);
           if (dir.lengthSq() > 0.01) {
             dir.normalize();
             this.spawnProjectile(this.player.pos.clone().add(new THREE.Vector3(0, 1.15, 0)).addScaledVector(dir, 0.8), dir.clone(), 26,
-              Math.round(pr.dmg * 1.6), 0xffd56b, true, false, { pierce: false, actor: this.player, trailColor: 0xffd56b });
+              Math.round(pr.dmg * 1.6), cfg.parryCol, true, false, { pierce: false, actor: this.player, trailColor: cfg.parryCol });
           }
         }
         return;
@@ -481,23 +587,45 @@
 
     perfectParry(attacker) {
       const p = this.player;
+      const style = guardStyleOf(p);
+      const cfg = GUARD_STYLE_CFG[style] || GUARD_STYLE_CFG.sword;
       this._parryLockUntil = 0;              // a clean parry may be chained straight into the next one
+      this._guardPoseK = 0;                  // release static block pose so the counter clip plays cleanly
       // (the window stays open, so simultaneous strikes from a pack are all deflected)
       const at = _v2.set(p.pos.x, 1.25, p.pos.z);
       const dir = attacker ? _v.copy(attacker.pos).sub(p.pos).setY(0).normalize() : _v.set(Math.sin(p.yaw), 0, Math.cos(p.yaw));
       const hitPos = at.clone().addScaledVector(dir, 0.7);
+      const yaw = Math.atan2(dir.x, dir.z);
       if (this._guardShield) {
-        this._guardShield.material.uniforms.uColor.value.setHex(0xffd56b);
+        this._guardShield.material.uniforms.uColor.value.setHex(cfg.parryCol);
         this._guardShieldImpact = 1.0;
       }
-      if (this.vfxFlash) this.vfxFlash(hitPos, 4.0, 0xffd56b, 0xffffff, 0.24);
-      if (this.vfxShock) this.vfxShock(hitPos, 3.6, 0.9, 0xffd56b, 0xffffff, { axis: dir.clone(), dur: 0.30, r0: 0.3 });
-      if (this.vfxArc) this.vfxArc(hitPos, Math.atan2(dir.x, dir.z), 2.8, 0xffd56b, 0xffffff, { tilt: 0.85, arc: 2.2, dur: 0.26, r0: 0.45 });
-      if (this.vfxLight) this.vfxLight(hitPos, 10, 0xffd56b, 1.6, 0.35);
-      this.spawnHitSparks(hitPos, dir.clone(), 0xffd56b, 32);
-      this.spawnHitSparks(hitPos, dir.clone().negate(), 0xfff2c4, 14);
-      this.spawnShockwaveRing(new THREE.Vector3(hitPos.x, 0.05, hitPos.z), 3.6, 0xffe08a, 0.3);
-      this.spawnFloatingText(p.pos, 'PERFECT PARRY!', '#ffe07a', 24);
+      if (this.vfxFlash) this.vfxFlash(hitPos, 4.0, cfg.parryCol, 0xffffff, 0.24);
+      if (this.vfxShock) this.vfxShock(hitPos, 3.6, 0.9, cfg.parryCol, 0xffffff, { axis: dir.clone(), dur: 0.30, r0: 0.3 });
+      if (style === 'berserker_dual') {
+        if (this.vfxArc) {
+          this.vfxArc(hitPos, yaw, 3.0, 0xff3b5c, 0xffffff, { tilt: 0.62, arc: 2.3, dur: 0.26, r0: 0.45 });
+          this.vfxArc(hitPos, yaw, 3.0, 0xffaa22, 0xffffff, { tilt: -0.62, arc: 2.3, dur: 0.26, dir: -1, r0: 0.45 });
+        }
+        this.spawnHitSparks(hitPos, dir.clone(), 0xff7722, 32);
+        this.spawnHitSparks(hitPos, dir.clone().negate(), 0xffd56b, 14);
+      } else if (style === 'arcanist_staff') {
+        if (this.vfxRune) this.vfxRune(p.pos, 3.6, 0xb266ff, 0x38e8ff, 0.55);
+        if (this.vfxArc) this.vfxArc(hitPos, yaw, 2.8, 0xb266ff, 0x38e8ff, { tilt: 0.22, arc: 2.4, dur: 0.26, r0: 0.45 });
+        this.spawnHitSparks(hitPos, dir.clone(), 0xc070ff, 30);
+        this.spawnHitSparks(hitPos, dir.clone().negate(), 0x38e8ff, 14);
+      } else if (style === 'ranger_dagger') {
+        if (this.vfxArc) this.vfxArc(hitPos, yaw, 2.5, 0x2ee68a, 0xffffff, { tilt: 0.48, arc: 1.9, dur: 0.22, r0: 0.55 });
+        this.spawnHitSparks(hitPos, dir.clone(), 0x2ee68a, 28);
+        this.spawnHitSparks(hitPos, dir.clone().negate(), 0x38e8ff, 14);
+      } else {
+        if (this.vfxArc) this.vfxArc(hitPos, yaw, 2.8, 0xffd56b, 0xffffff, { tilt: 0.85, arc: 2.2, dur: 0.26, r0: 0.45 });
+        this.spawnHitSparks(hitPos, dir.clone(), 0xffd56b, 32);
+        this.spawnHitSparks(hitPos, dir.clone().negate(), 0xfff2c4, 14);
+      }
+      if (this.vfxLight) this.vfxLight(hitPos, 10, cfg.parryCol, 1.6, 0.35);
+      this.spawnShockwaveRing(new THREE.Vector3(hitPos.x, 0.05, hitPos.z), 3.6, cfg.parryCol, 0.3);
+      this.spawnFloatingText(p.pos, cfg.label, cfg.textCol, 24);
       if (this.triggerCombatFlash) this.triggerCombatFlash('parry');
       // 60 ms freeze frame + a sharp shake
       this.hitStopTimer = Math.max(this.hitStopTimer || 0, 0.06);
@@ -508,7 +636,13 @@
         if (this.audio.playSample && !this.audio.playSample('fs_impact_mid', 1.2, 0.42)) this.audio.playSample('mecha_impact', 1.65, 0.75);
       }
       if (this.stamina !== undefined) this.stamina = Math.min(100, this.stamina + 12);
-      orig.playEntityAnim.call(this, p, p.actions && p.actions.Sword_Block ? 'Sword_Block' : 'Idle_Shield_Loop', true);
+      const pClip = (p.actions && p.actions[cfg.parryClip])
+        ? cfg.parryClip
+        : (p.actions && p.actions.Shield_OneShot ? 'Shield_OneShot' : 'Idle_Loop');
+      this._parryClipName = pClip;
+      orig.playEntityAnim.call(this, p, pClip, true);
+      if (p.actions && p.actions[pClip]) p.actions[pClip].setEffectiveTimeScale(cfg.parryRate);
+      this._parryAnimUntil = performance.now() + cfg.parryMs;
       if (attacker && !attacker.dead) {
         this.addPosture(attacker, (attacker.isBoss ? 45 : (attacker.isElite ? 48 : 52)) * (1 + this.tv('postureDmg')));
         // the attacker recoils (local visual; the host also applies it through posture)
@@ -841,7 +975,17 @@
       this.consumeBuffer();
       this.updatePosture(dt);
       this.updateWindups(dt);
+      if (this.player && !this.player._mount && !this.player.dead) {
+        const style = guardStyleOf(this.player);
+        const wantGuardPose = this._blocking && style !== 'shield' && !(this._guardBrokenT > 0) && !(this._parryAnimUntil && performance.now() < this._parryAnimUntil) && !this._roll;
+        this._guardPoseK = wantGuardPose ? Math.min(1, (this._guardPoseK || 0) + dt * 11) : Math.max(0, (this._guardPoseK || 0) - dt * 9);
+        if (this._guardPoseK > 0.005) {
+          const sk = this._guardPoseK * this._guardPoseK * (3 - 2 * this._guardPoseK);
+          this.applyGuardPose(this.player, style, sk);
+        }
+      }
       if (this._guardShield && this.player) {
+        const cfg = GUARD_STYLE_CFG[guardStyleOf(this.player)] || GUARD_STYLE_CFG.sword;
         if (this._guardShieldImpact > 0) this._guardShieldImpact = Math.max(0, this._guardShieldImpact - dt * 4.0);
         const activeBlock = this._blocking && !(this._guardBrokenT > 0) && !this.player.dead;
         const show = activeBlock || this._guardShieldImpact > 0.02;
@@ -849,7 +993,8 @@
         if (show) {
           const p = this.player;
           const u = this._guardShield.material.uniforms;
-          if (activeBlock && this._guardShieldImpact <= 0.02) u.uColor.value.setHex(0x9fe0ff);
+          if (activeBlock && this._guardShieldImpact <= 0.02) u.uColor.value.setHex(cfg.wardCol);
+          this._guardShield.scale.setScalar(cfg.wardScale);
           this._guardShield.position.set(p.pos.x, (p.pos.y || 0) + 1.05, p.pos.z);
           this._guardShield.rotation.y = p.yaw;
           u.uTime.value = this._cTime;

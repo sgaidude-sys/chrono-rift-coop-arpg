@@ -1309,10 +1309,32 @@
   }
 
   // ---- sculpted cape collar, shoulder brooches & chest chain (tailored fit) -------------------
-  function buildCapeHardware(styleId) {
+  function buildCapeHardware(styleId, isAnimeHero) {
     const cfg = CAPE_STYLES[styleId] || CAPE_STYLES.cp_commander;
     const g = new THREE.Group();
     const metalMat = animeMat(cfg.hardware, { metal: true });
+
+    if (isAnimeHero) {
+      // Omit rear collar hoop so long anime hair flows unobstructed over the shoulders;
+      // tuck clasps and chest chain snugly forward onto the clavicles.
+      [-1, 1].forEach((side) => {
+        const clasp = new THREE.Mesh(new THREE.OctahedronGeometry(0.034, 0), metalMat);
+        clasp.scale.set(0.85, 1.05, 0.40);
+        clasp.position.set(side * 0.145, -0.015, 0.065);
+        g.add(clasp);
+      });
+
+      const chainCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.142, -0.015, 0.065),
+        new THREE.Vector3(-0.06, -0.055, 0.145),
+        new THREE.Vector3(0.06, -0.055, 0.145),
+        new THREE.Vector3(0.142, -0.015, 0.065)
+      ]);
+      const chain = new THREE.Mesh(new THREE.TubeGeometry(chainCurve, 10, 0.007, 5, false), metalMat);
+      g.add(chain);
+      return g;
+    }
+
     const collarMat = animeMat(cfg.collar, { roughness: 0.85, metalness: 0.05, side: THREE.DoubleSide });
     const trimMat = animeMat(cfg.hardware, { metal: true });
 
@@ -1356,7 +1378,7 @@
     vanguard: { up: 0.205, fwd: 0.015 },
     ranger: { up: 0.195, fwd: 0.015 },
     berserker: { up: 0.205, fwd: 0.015 },
-    arcanist: { up: 0.225, fwd: 0.015 }
+    arcanist: { up: 0.200, fwd: 0.015 }
   };
 
   const SLOT_BONES = [['Head'], ['spine_03', 'clavicle_l', 'clavicle_r'], ['hand_l', 'hand_r'], ['thigh_l', 'thigh_r'], ['foot_l', 'foot_r']];
@@ -1642,7 +1664,7 @@
       const wp = this.wingPref(ent), crp = this.crownPref(ent), cpp = this.capePref(ent);
       const key = `${F.a.join(',')}|${glb ? glb.uuid : ''}|${wp}|${crp}|${cpp}|${FXL}`;
       if (A.key === key && A.parts.every(pt => pt.mesh.parent)) return A;
-      A.key = key; A.parts = []; A.bones = {}; A.builtinBack = []; A.builtinHead = []; A.builtinHalo = []; A.capeFit = undefined;
+      A.key = key; A.parts = []; A.bones = {}; A.builtinBack = []; A.builtinHead = []; A.builtinHalo = []; A.capeFit = undefined; A.isAnimeHero = false;
       if (!ent.meshRoot) return A;
 
       let hasCloak = false;
@@ -1652,7 +1674,8 @@
         let q = o.parent, inWeapon = false;
         while (q && q !== ent.meshRoot) { if (q.userData && q.userData.isAttachedWeapon) { inWeapon = true; break; } q = q.parent; }
         if (inWeapon || o.userData.flairFx) return;
-        if (/Cloak/i.test(o.name)) hasCloak = true;
+        if (/^Anime_Hero_Body/i.test(o.name)) A.isAnimeHero = true;
+        if (/Cloak/i.test(o.name) || (A.isAnimeHero && ent.classId === 'vanguard')) hasCloak = true;
         if (/^(Vanguard_Paladin_Cloak|Vanguard_Cloak_Clasp|Ranger_Quiver|Ranger_Quiver_Rim|Ranger_QuiverArrow_|Ranger_ArrowFletch_)/i.test(o.name)) {
           A.builtinBack.push(o);
         } else if (/^(Arcanist_Halo|Arcanist_InnerHalo)$/i.test(o.name)) {
@@ -1704,7 +1727,7 @@
       A.builtinHead.forEach((o) => { o.visible = !isBrowCrown; });
       A.builtinHalo.forEach((o) => { o.visible = !(isBackHalo || wantW); });
 
-      if (A.capeKey !== wantCape) {
+      if (A.capeKey !== wantCape || (wantCape && A.capeIsAnime !== !!A.isAnimeHero)) {
         if (A.cape) {
           this.scene.remove(A.cape);
           A.cape.traverse((o) => { if (o.isMesh) { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); } });
@@ -1727,8 +1750,9 @@
         cape.castShadow = true;
         cape.frustumCulled = false;
         cape.userData.base = Float32Array.from(g.attributes.position.array);
-        cape.add(buildCapeHardware(wantCape));
+        cape.add(buildCapeHardware(wantCape, A.isAnimeHero));
         A.cape = cape;
+        A.capeIsAnime = !!A.isAnimeHero;
         this.scene.add(cape);
       }
 
@@ -1900,12 +1924,18 @@
     },
 
     bodyYaw(A, ent) {
-      const cl = A.bones.clavicle_l, cr = A.bones.clavicle_r;
-      if (!cl || !cr) return ent.yaw || 0;
+      const baseYaw = ent.yaw || 0;
+      const B = A.bones || {};
+      const cl = B.upperarm_l || B.clavicle_l, cr = B.upperarm_r || B.clavicle_r;
+      if (!cl || !cr) return baseYaw;
       const L = cl.getWorldPosition(_v2), Rr = cr.getWorldPosition(_u);
       const rx = Rr.x - L.x, rz = Rr.z - L.z;
-      if (rx * rx + rz * rz < 1e-6) return ent.yaw || 0;
-      return Math.atan2(rz, -rx);
+      if (rx * rx + rz * rz < 1e-4) return baseYaw;
+      const rawYaw = Math.atan2(rz, -rx);
+      let dYaw = rawYaw - baseYaw;
+      while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+      while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+      return baseYaw + Math.max(-0.24, Math.min(0.24, dYaw));
     },
 
     capeDepth(ent, A, mid, fwd, up) {
@@ -1926,9 +1956,9 @@
           else if (d > waist) waist = d;
         }
       });
-      const top = Math.min(0.28, back + 0.03);
+      const top = Math.max(0.11, Math.min(0.24, back + 0.03));
       const need = waist + 0.04 - top;
-      return { top, tilt: need > 0 ? Math.min(0.5, Math.atan2(need, 0.6)) : 0 };
+      return { top, tilt: need > 0 ? Math.min(0.28, Math.atan2(need, 0.6)) : 0 };
     },
 
     armorTick(ent, F, dt, t) {
@@ -1956,16 +1986,29 @@
           }
         }
       }
-      // Cape cloth physics (velocity billow + angular turn whip)
+      // Cape cloth physics (velocity billow + angular turn whip, squarely centered behind shoulders)
       if (A.cape && A.bones.spine_03) {
-        const B = A.bones, cl = B.clavicle_l, cr = B.clavicle_r, nk = B.neck_01 || B.Head, pv = B.pelvis;
-        if (cl && cr) { cl.getWorldPosition(_v); cr.getWorldPosition(_v2); _v.add(_v2).multiplyScalar(0.5); } else B.spine_03.getWorldPosition(_v);
+        const B = A.bones, ul = B.upperarm_l || B.clavicle_l, ur = B.upperarm_r || B.clavicle_r, nk = B.neck_01 || B.Head, pv = B.pelvis;
+        if (ul && ur) {
+          ul.getWorldPosition(_v); ur.getWorldPosition(_v2); _v.add(_v2).multiplyScalar(0.5);
+          B.spine_03.getWorldPosition(_v2);
+          _v.x = _v2.x; _v.z = _v2.z;
+        } else B.spine_03.getWorldPosition(_v);
         if (nk && pv) { nk.getWorldPosition(_u); pv.getWorldPosition(_v2); _u.sub(_v2); if (_u.lengthSq() < 1e-4) _u.set(0, 1, 0); _u.normalize(); } else _u.set(0, 1, 0);
-        if (cl && cr) { cr.getWorldPosition(_v2); cl.getWorldPosition(_f); _v2.sub(_f); _f.crossVectors(_u, _v2); }
-        else _f.set(Math.sin(ent.yaw || 0), 0, Math.cos(ent.yaw || 0));
-        _f.y = 0;
-        if (_f.lengthSq() < 1e-6) _f.set(Math.sin(ent.yaw || 0), 0, Math.cos(ent.yaw || 0));
-        _f.normalize();
+        const baseYaw = ent.yaw || 0;
+        let capeYaw = baseYaw;
+        if (ul && ur) {
+          ur.getWorldPosition(_v2); ul.getWorldPosition(_f); _v2.sub(_f); _f.crossVectors(_u, _v2);
+          _f.y = 0;
+          if (_f.lengthSq() >= 1e-4) {
+            const rawYaw = Math.atan2(_f.x, _f.z);
+            let dYaw0 = rawYaw - baseYaw;
+            while (dYaw0 > Math.PI) dYaw0 -= Math.PI * 2;
+            while (dYaw0 < -Math.PI) dYaw0 += Math.PI * 2;
+            capeYaw = baseYaw + Math.max(-0.24, Math.min(0.24, dYaw0)) * 0.25;
+          }
+        }
+        _f.set(Math.sin(capeYaw), 0, Math.cos(capeYaw)).normalize();
         const yawNow = Math.atan2(_f.x, _f.z);
         if (A._prevYaw === undefined) A._prevYaw = yawNow;
         let dYaw = yawNow - A._prevYaw;
@@ -1979,22 +2022,35 @@
         _f2.crossVectors(_r, _u).normalize();
         _m4.makeBasis(_r, _u, _f2);
         A.cape.quaternion.setFromRotationMatrix(_m4);
-        if (A.capeFit === undefined) A.capeFit = this.capeDepth(ent, A, _v, _f2, _u);
-        const topPull = A.wings ? Math.max(0.06, A.capeFit.top - 0.02) : A.capeFit.top;
-        A.cape.position.copy(_v).addScaledVector(_f2, -topPull).addScaledVector(_u, 0.03);
-        if (A.capeFit.tilt) A.cape.rotateX(A.capeFit.tilt);
+        if (A.isAnimeHero) {
+          // Layer cape snugly against upper back armor (0.105m) at shoulder-blade height (-0.04m)
+          // so voluminous long anime hair (0.25-0.33m) flows cleanly OVER the cape, then drape smoothly
+          // behind skirt/legs below the hair tips (d > 0.26).
+          const topPull = A.wings ? 0.08 : 0.105;
+          A.cape.position.copy(_v).addScaledVector(_f2, -topPull).addScaledVector(_u, -0.04);
+        } else {
+          if (A.capeFit === undefined) A.capeFit = this.capeDepth(ent, A, _v, _f2, _u);
+          const topPull = A.wings ? Math.max(0.06, A.capeFit.top - 0.02) : A.capeFit.top;
+          A.cape.position.copy(_v).addScaledVector(_f2, -topPull).addScaledVector(_u, 0.03);
+          if (A.capeFit.tilt) A.cape.rotateX(A.capeFit.tilt);
+        }
         A.cape.visible = !!(ent.meshRoot && ent.meshRoot.visible) && !ent.dead && !ent._mount;
 
         const moving = !!(ent.isMovingNow || ent.isMoving || (ent === this.player && this.keys && (this.keys.w || this.keys.a || this.keys.s || this.keys.d)));
-        const lift = moving ? 0.62 : 0.16;
+        const lift = moving ? 0.62 : (A.isAnimeHero ? 0.13 : 0.16);
         A._lift = (A._lift || 0) + (lift - (A._lift || 0)) * Math.min(1, dt * 4.5);
         const pos = A.cape.geometry.attributes.position, base = A.cape.userData.base;
         for (let i = 0; i < pos.count; i++) {
           const bx = base[i * 3], by = base[i * 3 + 1], d = -by / 0.96;
           const wave = Math.sin(t * (moving ? 9.5 : 2.8) + d * 4.5 + bx * 3.8) * (moving ? 0.06 : 0.028) * d;
           const edgeCurl = Math.cos(t * 4.0 + d * 3.0) * 0.02 * Math.abs(bx) * d;
+          let zDrape = 0;
+          if (A.isAnimeHero) {
+            const s = Math.max(0, Math.min(1, (d - 0.26) / 0.40));
+            zDrape = (s * s * (3 - 2 * s)) * 0.22;
+          }
           pos.setX(i, bx + (-A._turn * 0.07 * d * d));
-          pos.setZ(i, -(A._lift * d * d * 0.88) + wave + edgeCurl);
+          pos.setZ(i, -(zDrape + A._lift * d * d * 0.88) + wave + edgeCurl);
           pos.setY(i, by * (1 - A._lift * 0.22 * d));
         }
         pos.needsUpdate = true;

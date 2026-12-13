@@ -26,7 +26,7 @@
       role: 'Tank · Melee', diff: 1, accent: '#e9bc5c' },
     { id: 'ranger', name: 'Ranger', epithet: 'The Emerald Shadow', calling: 'Swift Marksman', weapon: 'Warbow & Daggers', line: 'Find the breach’s heart before it finds you.',
       role: 'Damage · Ranged', diff: 2, accent: '#36d69c' },
-    { id: 'arcanist', name: 'Arcanist', epithet: 'The Reaper of Hours', calling: 'Rift Sorcery', weapon: 'Astral Scythe', line: 'Turn the rift’s power against itself.',
+    { id: 'arcanist', name: 'Arcanist', epithet: 'The Weaver of Hours', calling: 'Rift Sorcery', weapon: 'Astral Staff', line: 'Turn the rift’s power against itself.',
       role: 'Support · Caster', diff: 3, accent: '#ad7bff' },
     { id: 'berserker', name: 'Berserker', epithet: 'The Crimson Warlord', calling: 'Relentless Fury', weapon: 'Twin Battleaxes', line: 'Make every step toward the rift count.',
       role: 'Bruiser · Melee', diff: 2, accent: '#ff7d45' }
@@ -217,7 +217,7 @@
         <div class="hs-cards">${CLASSES.map((c, i) => `
           <div class="hs-cw" style="--i:${i}">
             <button type="button" class="class-card${i === 0 ? ' selected' : ''}" data-class="${c.id}" style="--c:${c.accent};--frame:${frameSVG(c.accent)}" aria-label="${c.name}: ${c.calling}, ${c.weapon}">
-              <span class="hs-por"><img src="${ICON_BASE}portrait_${c.id}.webp?v=2" alt="" decoding="async"/><span class="hs-badge"><img src="${ICON_BASE}crest_${c.id}.webp" alt="" decoding="async"/></span></span>
+              <span class="hs-por"><img src="${ICON_BASE}portrait_${c.id}.webp?v=3" alt="" decoding="async"/><span class="hs-badge"><img src="${ICON_BASE}crest_${c.id}.webp?v=2" alt="" decoding="async"/></span></span>
               <span class="hs-call">${c.calling}</span>
               <span class="hs-cn">${c.name}</span>
               <span class="hs-wp">${c.weapon}</span>

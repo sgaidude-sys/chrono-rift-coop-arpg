@@ -262,7 +262,7 @@
       classBoss: {
         vanguard: 'One statue raised my exact shield stance... We stood right here before.',
         ranger: 'My arrows curve the exact way the frozen Ranger\'s did in the glacier.',
-        arcanist: 'The ice didn\'t freeze them—time stopped inside their scythe swing.',
+        arcanist: 'The ice didn\'t freeze them—time stopped inside their staff cast.',
         berserker: 'Those frozen fools hesitated at the final blow. I won\'t!'
       },
       quests: [
@@ -1071,7 +1071,7 @@
       const NAMES = {
         vanguard: ["Lyra's Blade", 'Sword_Golden'],
         ranger: ["Lyra's Starbow", 'Bow_Golden'],
-        arcanist: ["Lyra's Chronoscythe", 'Scythe'],
+        arcanist: ["Lyra's Chronostaff", 'Staff_Arcane'],
         berserker: ["Lyra's Dawnaxes", 'Axe_Double']
       };
       const pick = NAMES[cls] || NAMES.vanguard;

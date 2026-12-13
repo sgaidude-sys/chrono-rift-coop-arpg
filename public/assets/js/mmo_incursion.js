@@ -1050,8 +1050,8 @@
         if (b.classList.contains('go')) this.incTravel();
         c.remove();
       });
-      document.body.appendChild(c);
-      setTimeout(() => { if (c.isConnected) c.remove(); }, ms);
+      const show = () => { document.body.appendChild(c); setTimeout(() => { if (c.isConnected) c.remove(); }, ms); };
+      if (window.crCardQ) window.crCardQ(show, { prio: 3 }); else show();   // one card at a time (mmo_quiet.js)
     },
 
     // one tap: land at the edge of the arena

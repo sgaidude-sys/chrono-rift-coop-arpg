@@ -30,11 +30,11 @@
   const PHONE = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || new URLSearchParams(location.search).get('fx') === 'low';
   const LITE = PHONE ? '_lite' : '';
   const MOUNTS = {
-    // armoured grey steed (Tripo, animated in Blender): ~1 unit long, 0.83 tall; saddle seat at 0.64, just behind the middle
-    land: { id: 'land', key: 'B', name: 'Ashen Steed', model: 'mount/ashen_steed', file: 'models/mounts/ashen_steed' + LITE + '.glb?v=1', clips: { idle: 'Idle_Loop', move: 'Gallop' }, unlock: 5, speed: 1.9, height: 2.2, seat: 0.8, seatZ: -0.08, tint: 0xffffff },
-    // ember drake (Tripo, laid flat and animated in Blender): wingspan ~1, belly at y = 0, head toward +z; back at (0, 0.165, 0.05)
+    // armoured grey steed (Tripo, animated in Blender): ~1 unit long, 0.83 tall; saddle seat at 0.78
+    land: { id: 'land', key: 'B', name: 'Ashen Steed', model: 'mount/ashen_steed', file: 'models/mounts/ashen_steed' + LITE + '.glb?v=1', clips: { idle: 'Idle_Loop', move: 'Gallop' }, unlock: 5, speed: 1.9, height: 2.2, seat: 0.78, seatZ: -0.06, tint: 0xffffff },
+    // ember drake (Tripo, laid flat and animated in Blender): wingspan ~1, belly at y = 0, head toward +z
     fly: { id: 'fly', key: 'N', name: 'Ember Drake', model: 'mount/drake', file: 'models/mounts/drake' + LITE + '.glb?v=1', clips: { idle: 'Idle_Loop', move: 'Fly' },
-      unlock: 15, speed: 2.7, scale: 8, offset: [0, 0, 0], seat: 8 * 0.165 - 0.9, seatZ: 8 * 0.05, alt: 11, idleRate: 1, tint: 0xffffff,
+      unlock: 15, speed: 2.7, scale: 8, offset: [0, 0, 0], seat: 0.38, seatZ: 0.24, alt: 11, idleRate: 1, tint: 0xffffff,
       // the model is built rolled 6.3 degrees (left wing high, in the rest pose and every clip): level it, pivoting on the saddle
       roll: 6.34 * Math.PI / 180, rollY: 8 * 0.165 }
   };
@@ -65,7 +65,79 @@
     handleRemotePlayerState: GP.handleRemotePlayerState, gainXP: GP.gainXP, attachWeaponsToEntity: GP.attachWeaponsToEntity
   };
   const _v = new THREE.Vector3();
+  const _r0 = new THREE.Vector3(), _r1 = new THREE.Vector3(), _rSide = new THREE.Vector3(), _rPt = new THREE.Vector3();
   const depthAt = (g, x, z) => WL - (g.terrainVisualHeight ? g.terrainVisualHeight(x, z) : 0);
+
+  // ---- Dynamic 3D Leather Reins connecting rider's hands to mount bridle/harness ----
+  const REIN_SEGS = 8;
+  function makeReinStrapMat(isFly) {
+    const mat = new THREE.MeshStandardMaterial({
+      color: isFly ? 0x5c2b1a : 0x3b2416,
+      roughness: 0.62,
+      metalness: 0.16,
+      side: THREE.DoubleSide
+    });
+    if (window.makeAnimeMaterial) window.makeAnimeMaterial(mat, { preserveMetal: true });
+    return mat;
+  }
+  function buildMountReins(isFly) {
+    const grp = new THREE.Group();
+    grp.visible = false;
+    grp.frustumCulled = false;
+    const mat = makeReinStrapMat(isFly);
+    const sides = [0, 1].map(() => {
+      const geo = new THREE.PlaneGeometry(1, 1, 1, REIN_SEGS);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.frustumCulled = false;
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      mesh.userData.isReins = true;
+      grp.add(mesh);
+      return mesh;
+    });
+    return { grp, sides, mat, isFly };
+  }
+  function updateMountReins(game, mt, ent, bob) {
+    const R = mt.reins;
+    if (!R || !mt.ready || !ent.meshRoot || !ent.meshRoot.visible) {
+      if (R) R.grp.visible = false;
+      return;
+    }
+    const B = game.travelBones(ent);
+    const hl = B.index_01_l || B.hand_l || ent.handLeftBone;
+    const hr = B.index_01_r || B.hand_r || ent.handRightBone;
+    if (!hl || !hr) { R.grp.visible = false; return; }
+    ent.meshRoot.updateMatrixWorld(true);
+    mt.root.updateMatrixWorld(true);
+    const yaw = mt.root.rotation.y || 0;
+    const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    _rSide.set(rx * 0.011, 0.008, rz * 0.011);
+    const anchY = (R.isFly ? 1.44 : 1.88) + bob * 0.4;
+    const anchZ = R.isFly ? 0.96 : 0.86;
+    const anchX = R.isFly ? 0.22 : 0.14;
+    const hands = [
+      { bone: hl, sx: anchX },
+      { bone: hr, sx: -anchX }
+    ];
+    for (let s = 0; s < 2; s++) {
+      hands[s].bone.getWorldPosition(_r0);
+      _r1.set(hands[s].sx, anchY, anchZ).applyMatrix4(mt.root.matrixWorld);
+      const mesh = R.sides[s];
+      const attr = mesh.geometry.attributes.position;
+      const arr = attr.array;
+      for (let i = 0; i <= REIN_SEGS; i++) {
+        const t = i / REIN_SEGS;
+        _rPt.lerpVectors(_r0, _r1, t);
+        _rPt.y -= 0.075 * 4.0 * t * (1.0 - t);
+        const idx0 = i * 2 * 3, idx1 = (i * 2 + 1) * 3;
+        arr[idx0]     = _rPt.x - _rSide.x; arr[idx0 + 1] = _rPt.y - _rSide.y; arr[idx0 + 2] = _rPt.z - _rSide.z;
+        arr[idx1]     = _rPt.x + _rSide.x; arr[idx1 + 1] = _rPt.y + _rSide.y; arr[idx1 + 2] = _rPt.z + _rSide.z;
+      }
+      attr.needsUpdate = true;
+      mesh.geometry.computeVertexNormals();
+    }
+    R.grp.visible = true;
+  }
 
   // ---- Phase 7: Cel-Shaded Mount Palette, Ground Hoof-Sigil & Elemental Trail Ring-Buffer ----
   function mountPaletteFor(game, ent, id) {
@@ -288,7 +360,9 @@
     // ======================================================================
     // Mounts
     // ======================================================================
-    mountUnlocked(id) { const d = MOUNTS[id]; return !!d && (this.player.level || 1) >= d.unlock; },
+    mountUnlocked(id) {
+      const d = MOUNTS[id]; return !!d && (this.player.level || 1) >= d.unlock;
+    },
 
     inCombatForMount() {
       const p = this.player;
@@ -339,6 +413,8 @@
       }
       mt.trail = buildMountTrailSystem(pal, id === 'fly');
       this.scene.add(mt.trail.pts);
+      mt.reins = buildMountReins(id === 'fly');
+      this.scene.add(mt.reins.grp);
       this.loadMountModel(d, (ok) => {
         if (!ok || ent._mount !== mt) return;
         const tpl = this.modelCache[d.model];
@@ -394,6 +470,12 @@
         if (mt.trail.geo) mt.trail.geo.dispose();
         if (mt.trail.mat) mt.trail.mat.dispose();
         mt.trail = null;
+      }
+      if (mt.reins) {
+        if (mt.reins.grp && mt.reins.grp.parent) mt.reins.grp.parent.remove(mt.reins.grp);
+        mt.reins.sides.forEach((m) => { if (m.geometry) m.geometry.dispose(); });
+        if (mt.reins.mat) mt.reins.mat.dispose();
+        mt.reins = null;
       }
       if (mt.halo) {
         if (mt.halo.geometry) mt.halo.geometry.dispose();
@@ -613,6 +695,7 @@
         ent.meshRoot.position.y = mt.alt + (d.seat + bob) * mt.k;
         if (node) { node.rotation.x = d.alt && animMoving ? 0.1 : 0; node.position.z = d.seatZ; }
         this.ridePose(ent);
+        updateMountReins(this, mt, ent, bob);
         this.stowWeapons(ent, true);
         // Phase 7: Update cel-shaded rim dye harmony, hoof-sigil halo, and continuous GPU elemental trail
         const pal = mountPaletteFor(this, ent, mt.id);
@@ -730,27 +813,41 @@
       return Math.max(-0.4, Math.min(0.4, h - mt.bobAvg));
     },
 
-    // Seated riding pose, set ABSOLUTELY from the rig's rest pose (solved against the hero
-    // skeleton): hips and spine neutral, knees forward and apart around the mount's flanks,
-    // feet hanging, hands forward on the reins. Independent of each class's idle stance.
+    // Seated riding pose, set ABSOLUTELY from the rig's rest pose:
+    // upright torso, eyes forward, legs straddling the mount with shins vertical in stirrups,
+    // both hands poised cleanly forward holding the reins.
     ridePose(ent) {
       const B = this.travelBones(ent); if (!B.thigh_l || !B.calf_l || !B.pelvis) return;
       const rest = this.travelRestPose(ent); if (!rest) return;
-      // per mount: a jockey lean (three spine bones) with both hands resting on the mount's neck,
-      // solved against the hero rig and each mount's measured neck position
       const SETS = this._ridePoseSets || (this._ridePoseSets = (() => {
-        const LEGS = { thigh_l: [-1.6, -0.4, -0.6], calf_l: [1.6, 0.2, -0.6], thigh_r: [-1.6, 0.4, 0.6], calf_r: [1.6, -0.2, 0.6] };
-        const LEAN = { spine_01: [0.8, 0, 0], spine_02: [0.4, 0, 0], spine_03: [0.1, 0, 0] };
+        const LEGS_LAND = {
+          thigh_l: [-0.85, -0.10, -0.82], calf_l: [0.95, 0.0, 0.90], foot_l: [-0.15, 0.0, 0.0],
+          thigh_r: [-0.85,  0.10,  0.82], calf_r: [0.95, 0.0,-0.90], foot_r: [-0.15, 0.0, 0.0]
+        };
+        const LEGS_FLY = {
+          thigh_l: [-0.95, -0.12, -0.85], calf_l: [1.02, 0.0, 0.92], foot_l: [-0.20, 0.0, 0.0],
+          thigh_r: [-0.95,  0.12,  0.85], calf_r: [1.02, 0.0,-0.92], foot_r: [-0.20, 0.0, 0.0]
+        };
+        const SPINE_LAND = { spine_01: [0.10, 0, 0], spine_02: [0.05, 0, 0], spine_03: [0.02, 0, 0], neck_01: [-0.06, 0, 0], Head: [-0.06, 0, 0] };
+        const SPINE_FLY  = { spine_01: [0.20, 0, 0], spine_02: [0.10, 0, 0], spine_03: [0.04, 0, 0], neck_01: [-0.12, 0, 0], Head: [-0.14, 0, 0] };
+        const ARMS_LAND = {
+          upperarm_l: [0.42,  0.22, -1.10], lowerarm_l: [1.05,  0.18,  0.24],
+          upperarm_r: [0.42, -0.22,  1.10], lowerarm_r: [1.05, -0.18, -0.24]
+        };
+        const ARMS_FLY = {
+          upperarm_l: [0.62,  0.22, -1.00], lowerarm_l: [0.78,  0.14,  0.22],
+          upperarm_r: [0.62, -0.22,  1.00], lowerarm_r: [0.78, -0.14, -0.22]
+        };
         const P = {
-          land: Object.assign({}, LEGS, LEAN, { upperarm_l: [-0.25, 1.0, 1.75], lowerarm_l: [-0.25, -0.75, 0.5], upperarm_r: [-0.25, -1.0, -1.75], lowerarm_r: [-0.25, 0.75, -0.5] }),
-          fly: Object.assign({}, LEGS, LEAN, { upperarm_l: [-0.25, 1.25, 1.75], lowerarm_l: [-1.25, 0.75, 0.75], upperarm_r: [-0.25, -1.25, -1.75], lowerarm_r: [-1.25, -0.75, -0.75] })
+          land: Object.assign({}, LEGS_LAND, SPINE_LAND, ARMS_LAND),
+          fly:  Object.assign({}, LEGS_FLY,  SPINE_FLY,  ARMS_FLY)
         };
         const out = {}, e = new THREE.Euler();
         Object.keys(P).forEach((m) => { out[m] = {}; Object.keys(P[m]).forEach((k) => { e.set(P[m][k][0], P[m][k][1], P[m][k][2]); out[m][k] = new THREE.Quaternion().setFromEuler(e); }); });
         return out;
       })());
       const RIDE = SETS[(ent._mount && ent._mount.id) || 'land'] || SETS.land;
-      ['pelvis'].forEach((k) => { if (B[k] && rest[k]) B[k].quaternion.copy(rest[k].q); });
+      ['pelvis', 'clavicle_l', 'clavicle_r'].forEach((k) => { if (B[k] && rest[k]) B[k].quaternion.copy(rest[k].q); });
       if (rest.pelvis) B.pelvis.position.copy(rest.pelvis.p);
       Object.keys(RIDE).forEach((k) => { if (B[k] && rest[k]) B[k].quaternion.copy(rest[k].q).multiply(RIDE[k]); });
     },
