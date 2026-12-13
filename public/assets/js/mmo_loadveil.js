@@ -97,7 +97,9 @@
       const r = this.renderer, s = this.scene, c = this.camera;
       if (!r || !s || !c) return 0;
       const t0 = performance.now();
-      try { r.compile(s, c); } catch (e) { /* best effort */ }
+      const tm0 = r.toneMapping;
+      r.toneMapping = (this.composer && this.fxOn) ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+      try { r.compile(s, c); } catch (e) { /* best effort */ } finally { r.toneMapping = tm0; }
       try {
         const seen = new Set();
         s.traverseVisible((o) => {

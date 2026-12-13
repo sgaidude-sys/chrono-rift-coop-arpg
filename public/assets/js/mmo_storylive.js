@@ -1696,4 +1696,47 @@
       return origUpdate2.apply(this, arguments);
     };
   }
+  GP.storyPrewarm = function () {
+    const r = this.renderer, sc = this.scene, cam = this.camera;
+    if (this._slWarmed || !r || !r.compile || !sc || !cam) return;
+    this._slWarmed = true;
+    try {
+      const lowFx = document.body.classList.contains('touch-ui') || this.gfxQuality === 'low';
+      const defs = { FBM_N: lowFx ? 2 : 3 };
+      const geo = new THREE.PlaneGeometry(1, 1);
+      const specs = [
+        [DOME_V, DOME_F, { uTime: { value: 0 }, uAlpha: { value: 0 }, uCrack: { value: 0 }, uImpact: { value: 0 }, uImpactDir: { value: new THREE.Vector3(0, 0.25, 1) } }, THREE.AdditiveBlending],
+        [BREATH_V, BREATH_BODY_F, { uTime: { value: 0 }, uLen: { value: 10 }, uScale: { value: 1.0 }, uFlare: { value: 1.05 }, uAlpha: { value: 0 } }, THREE.NormalBlending],
+        [BREATH_V, BREATH_CORE_F, { uTime: { value: 0 }, uLen: { value: 10 }, uScale: { value: 0.48 }, uFlare: { value: 0.65 }, uAlpha: { value: 0 } }, THREE.AdditiveBlending],
+        [MUZZLE_V, MUZZLE_F, { uTime: { value: 0 }, uAlpha: { value: 0 } }, THREE.NormalBlending],
+        [DEFLECT_V, DEFLECT_F, { uTime: { value: 0 }, uAlpha: { value: 0 } }, THREE.NormalBlending],
+      ];
+      if (!lowFx) {
+        specs.push([BREATH_V, BREATH_WISP_F, { uTime: { value: 0 }, uLen: { value: 10 }, uScale: { value: 1.3 }, uFlare: { value: 1.35 }, uAlpha: { value: 0 } }, THREE.NormalBlending]);
+      }
+      const keepers = this._slKeepers = [geo];
+      const tmp = new THREE.Scene();
+      tmp.fog = sc.fog; tmp.environment = sc.environment || null;
+      sc.traverseVisible((o) => {
+        if (!o.isLight || o.parent === tmp) return;
+        const L = o.isDirectionalLight ? new THREE.DirectionalLight() : o.isPointLight ? new THREE.PointLight() : o.isSpotLight ? new THREE.SpotLight()
+          : o.isHemisphereLight ? new THREE.HemisphereLight() : o.isAmbientLight ? new THREE.AmbientLight() : o.isLightProbe ? new THREE.LightProbe() : null;
+        if (L) { L.castShadow = !!o.castShadow; L.layers.mask = o.layers.mask; tmp.add(L); }
+      });
+      specs.forEach(([vs, fs, uni, blending]) => {
+        const m = new THREE.ShaderMaterial({
+          defines: defs, uniforms: uni, vertexShader: vs, fragmentShader: fs,
+          transparent: true, depthWrite: false, side: THREE.DoubleSide, blending,
+        });
+        m.userData.noTerrain = true;
+        const mesh = new THREE.Mesh(geo, m);
+        mesh.frustumCulled = false;
+        tmp.add(mesh);
+        keepers.push(m);
+      });
+      const tm0 = r.toneMapping;
+      r.toneMapping = (this.composer && this.fxOn) ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+      try { r.compile(tmp, cam); } finally { r.toneMapping = tm0; }
+    } catch (e) { /* compiles on climax if skipped */ }
+  };
 })();

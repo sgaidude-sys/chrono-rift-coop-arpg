@@ -27,6 +27,22 @@
     return _sparkTex;
   }
 
+  let _sharedGeos = null, _sharedGeoSet = null;
+  function getSharedGeos() {
+    if (_sharedGeos) return _sharedGeos;
+    _sharedGeos = {
+      plane1: new THREE.PlaneGeometry(1, 1),
+      circle1: new THREE.CircleGeometry(1, 44),
+      ring1: new THREE.RingGeometry(0.65, 1.0, 40),
+      cylBeam: new THREE.CylinderGeometry(0.28, 1.05, 18, 20, 1, true),
+      cylCore: new THREE.CylinderGeometry(0.12, 0.38, 18, 14, 1, true),
+      cylPillar: new THREE.CylinderGeometry(0.85, 1.9, 22, 24, 1, true),
+      octa: new THREE.OctahedronGeometry(0.28, 0),
+    };
+    _sharedGeoSet = new Set(Object.values(_sharedGeos));
+    return _sharedGeos;
+  }
+
   // ---- Custom GLSL Shaders ---------------------------------------------------
   const NOISE_GLSL = `
     float hash21(vec2 p) {
@@ -388,7 +404,7 @@
   // ---- Safe cleanup of cloned / procedural trees -----------------------------
   function disposeNode(root, templateGeoms) {
     root.traverse((ch) => {
-      if (ch.geometry && (!templateGeoms || !templateGeoms.has(ch.geometry))) {
+      if (ch.geometry && (!templateGeoms || !templateGeoms.has(ch.geometry)) && (!_sharedGeoSet || !_sharedGeoSet.has(ch.geometry))) {
         ch.geometry.dispose();
       }
       if (ch.material) {
@@ -505,9 +521,11 @@
       g.position.set(gx, gy, gz);
       this.scene.add(g);
 
+      const SG = getSharedGeos();
       // 1) Cracked-lava ground decal with pulsing magma-void veins
       const gMat = makeCrackGroundMat(A.crackAlb, A.crackEmis, colMain, colHot);
-      const groundMesh = new THREE.Mesh(new THREE.PlaneGeometry(5.2 * scale, 5.2 * scale), gMat);
+      const groundMesh = new THREE.Mesh(SG.plane1, gMat);
+      groundMesh.scale.set(5.2 * scale, 5.2 * scale, 1);
       groundMesh.rotation.x = -Math.PI / 2;
       groundMesh.position.y = 0.06;
       g.add(groundMesh);
@@ -518,11 +536,13 @@
       g.add(tearPivot);
       const voidMat = makeTearVoidMat();
       voidMat.uniforms.uRimCol.value.setHex(colMain);
-      const voidPlane = new THREE.Mesh(new THREE.PlaneGeometry(2.5 * scale, 3.6 * scale), voidMat);
+      const voidPlane = new THREE.Mesh(SG.plane1, voidMat);
+      voidPlane.scale.set(2.5 * scale, 3.6 * scale, 1);
       tearPivot.add(voidPlane);
 
       const plasmaMat = makeTearPlasmaMat(colHot, colMain);
-      const plasmaPlane = new THREE.Mesh(new THREE.PlaneGeometry(3.2 * scale, 4.1 * scale), plasmaMat);
+      const plasmaPlane = new THREE.Mesh(SG.plane1, plasmaMat);
+      plasmaPlane.scale.set(3.2 * scale, 4.1 * scale, 1);
       plasmaPlane.position.z = 0.03;
       tearPivot.add(plasmaPlane);
 
@@ -536,10 +556,10 @@
         let sm = cloneTemplate(tpl, colMain, elite ? 0.52 : 0.42);
         if (!sm) {
           sm = new THREE.Mesh(
-            new THREE.OctahedronGeometry(0.28 * scale, 0),
+            SG.octa,
             new THREE.MeshStandardMaterial({ color: 0x1e102e, emissive: colMain, emissiveIntensity: 1.4, roughness: 0.25 })
           );
-          sm.scale.set(0.6, 1.9, 0.6);
+          sm.scale.set(0.6 * scale, 1.9 * scale, 0.6 * scale);
         } else {
           const s = (0.95 + Math.random() * 0.55) * scale;
           sm.scale.multiplyScalar(s);
@@ -555,7 +575,7 @@
         color: colHot, transparent: true, opacity: 0.9,
         blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
       });
-      const shockRing = new THREE.Mesh(new THREE.RingGeometry(0.65, 1.0, 36), shockMat);
+      const shockRing = new THREE.Mesh(SG.ring1, shockMat);
       shockRing.rotation.x = -Math.PI / 2;
       shockRing.position.y = 0.09;
       g.add(shockRing);
@@ -652,9 +672,11 @@
       g.position.set(gx, gy, gz);
       this.scene.add(g);
 
+      const SG = getSharedGeos();
       // Arcane rune disc on ground
       const discMat = makeGlowDiscMat(0xffd56b);
-      const disc = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 4.2), discMat);
+      const disc = new THREE.Mesh(SG.plane1, discMat);
+      disc.scale.set(4.2, 4.2, 1);
       disc.rotation.x = -Math.PI / 2;
       disc.position.y = 0.07;
       g.add(disc);
@@ -679,7 +701,7 @@
         color: 0xffd56b, transparent: true, opacity: 0.22,
         blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
       });
-      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 1.05, 18, 20, 1, true), beamMat);
+      const beam = new THREE.Mesh(SG.cylBeam, beamMat);
       beam.position.y = 9;
       g.add(beam);
 
@@ -687,7 +709,7 @@
         color: 0xb68aff, transparent: true, opacity: 0.35,
         blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
       });
-      const coreBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.38, 18, 14, 1, true), coreMat);
+      const coreBeam = new THREE.Mesh(SG.cylCore, coreMat);
       coreBeam.position.y = 9;
       g.add(coreBeam);
 
@@ -696,7 +718,7 @@
       for (let i = 0; i < 3; i++) {
         const tpl = i % 2 === 0 ? A.shardA : A.shardB;
         const sm = cloneTemplate(tpl, 0x9b6dff, 0.45) || new THREE.Mesh(
-          new THREE.OctahedronGeometry(0.25, 0),
+          SG.octa,
           new THREE.MeshBasicMaterial({ color: 0xffe08a })
         );
         sm.scale.multiplyScalar(0.85);
@@ -738,13 +760,16 @@
       g.position.set(gx, gy, gz);
       this.scene.add(g);
 
+      const SG = getSharedGeos();
       const vortexMat = makeWarpVortexMat(0x6128d6, 0x7ce6ff, 0xffd56b);
-      const vortex = new THREE.Mesh(new THREE.CircleGeometry(2.15, 40), vortexMat);
+      const vortex = new THREE.Mesh(SG.circle1, vortexMat);
+      vortex.scale.setScalar(2.15);
       vortex.position.y = 2.05;
       g.add(vortex);
 
       const gMat = makeCrackGroundMat(A.crackAlb, A.crackEmis, 0x8d5eff, 0xffe07d);
-      const gMesh = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 5.8), gMat);
+      const gMesh = new THREE.Mesh(SG.plane1, gMat);
+      gMesh.scale.set(5.8, 5.8, 1);
       gMesh.rotation.x = -Math.PI / 2;
       gMesh.position.y = 0.08;
       g.add(gMesh);
@@ -759,7 +784,7 @@
         color: 0xffe28a, transparent: true, opacity: 0.95,
         blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
       });
-      const shock = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.15, 40), shockMat);
+      const shock = new THREE.Mesh(SG.ring1, shockMat);
       shock.rotation.x = -Math.PI / 2;
       shock.position.y = 0.11;
       g.add(shock);
@@ -835,9 +860,11 @@
         shrine.add(arch);
       }
 
+      const SG = getSharedGeos();
       // 2) Glowing cracked-lava ground seal underneath stairs
       const gMat = makeCrackGroundMat(A.crackAlb, A.crackEmis, 0x8956ff, 0xffd56b);
-      const sealGround = new THREE.Mesh(new THREE.PlaneGeometry(11.5, 11.5), gMat);
+      const sealGround = new THREE.Mesh(SG.plane1, gMat);
+      sealGround.scale.set(11.5, 11.5, 1);
       sealGround.rotation.x = -Math.PI / 2;
       sealGround.position.y = 0.08;
       root.add(sealGround);
@@ -846,12 +873,14 @@
       // Arch center height in Blender was Z ~ 3.38m -> scaled by 0.72 - 0.28 = 2.15m
       const coreH = 3.38 * archScale - 0.28;
       const vortexMatA = makeWarpVortexMat(0x3a148c, 0x5be3ff, 0xffd970);
-      const vortexA = new THREE.Mesh(new THREE.CircleGeometry(1.55, 48), vortexMatA);
+      const vortexA = new THREE.Mesh(SG.circle1, vortexMatA);
+      vortexA.scale.setScalar(1.55);
       vortexA.position.y = coreH;
       shrine.add(vortexA);
 
       const vortexMatB = makeWarpVortexMat(0x6e24c9, 0xba80ff, 0xffd970);
-      const vortexB = new THREE.Mesh(new THREE.CircleGeometry(1.45, 48), vortexMatB);
+      const vortexB = new THREE.Mesh(SG.circle1, vortexMatB);
+      vortexB.scale.setScalar(1.45);
       vortexB.position.y = coreH;
       vortexB.rotation.y = Math.PI / 2;
       shrine.add(vortexB);
@@ -877,7 +906,7 @@
         color: 0x9d75ff, transparent: true, opacity: 0.24,
         blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
       });
-      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.9, 22, 24, 1, true), pillarMat);
+      const pillar = new THREE.Mesh(SG.cylPillar, pillarMat);
       pillar.position.y = 11;
       root.add(pillar);
 
@@ -885,7 +914,8 @@
         color: 0xffd56b, transparent: true, opacity: 0.95,
         blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
       });
-      const shock = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.6, 48), shockMat);
+      const shock = new THREE.Mesh(SG.ring1, shockMat);
+      shock.scale.setScalar(1.4);
       shock.rotation.x = -Math.PI / 2;
       shock.position.y = 0.14;
       root.add(shock);
@@ -929,6 +959,79 @@
         },
       };
       return root;
+    },
+
+    riftVfxPrewarm() {
+      const r = this.renderer, sc = this.scene, cam = this.camera;
+      if (this._riftPrewarmed || !r || !r.compile || !sc || !cam) return;
+      this._riftPrewarmed = true;
+      try {
+        const A = this._riftAssets || {};
+        const SG = getSharedGeos();
+        const stex = getSparkTex();
+        const TEX_FIELDS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap'];
+        const initTex = (t) => {
+          if (!t || !t.isTexture || !r.initTexture) return;
+          const img = t.image;
+          if (img && (img.width || img.videoWidth || img.data)) r.initTexture(t);
+        };
+        initTex(stex);
+        initTex(A.crackAlb);
+        initTex(A.crackEmis);
+
+        const keepers = this._riftKeepers = [];
+        const tmp = new THREE.Scene();
+        tmp.fog = sc.fog; tmp.environment = sc.environment || null;
+        sc.traverseVisible((o) => {
+          if (!o.isLight || o.parent === tmp) return;
+          const L = o.isDirectionalLight ? new THREE.DirectionalLight() : o.isPointLight ? new THREE.PointLight() : o.isSpotLight ? new THREE.SpotLight()
+            : o.isHemisphereLight ? new THREE.HemisphereLight() : o.isAmbientLight ? new THREE.AmbientLight() : o.isLightProbe ? new THREE.LightProbe() : null;
+          if (L) { L.castShadow = !!o.castShadow; L.layers.mask = o.layers.mask; tmp.add(L); }
+        });
+
+        const addKeeperMesh = (geom, mat) => {
+          const m = new THREE.Mesh(geom, mat);
+          m.frustumCulled = false;
+          tmp.add(m);
+          keepers.push(mat);
+        };
+        addKeeperMesh(SG.plane1, makeTearVoidMat());
+        addKeeperMesh(SG.plane1, makeTearPlasmaMat());
+        addKeeperMesh(SG.plane1, makeCrackGroundMat(A.crackAlb, A.crackEmis));
+        addKeeperMesh(SG.circle1, makeWarpVortexMat());
+        addKeeperMesh(SG.plane1, makeGlowDiscMat());
+        addKeeperMesh(SG.ring1, new THREE.MeshBasicMaterial({ color: 0xffd56b, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+
+        const spGeo = new THREE.BufferGeometry();
+        spGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3));
+        spGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array([1, 1, 1]), 3));
+        const spMat = new THREE.PointsMaterial({ size: 0.25, map: stex, vertexColors: true, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+        const spPts = new THREE.Points(spGeo, spMat); spPts.frustumCulled = false;
+        tmp.add(spPts);
+        keepers.push(spGeo, spMat);
+
+        const lnGeo = new THREE.BufferGeometry();
+        lnGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+        const lnMat = new THREE.LineBasicMaterial({ color: 0xd79eff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+        const lnObj = new THREE.Line(lnGeo, lnMat); lnObj.frustumCulled = false;
+        tmp.add(lnObj);
+        keepers.push(lnGeo, lnMat);
+
+        [[A.arch, undefined, undefined], [A.shardA, 0xa64dff, 0.45], [A.ring, 0xffd86b, 1.3]].forEach(([tpl, hex, ei]) => {
+          const c = cloneTemplate(tpl, hex, ei);
+          if (!c) return;
+          c.traverse((ch) => {
+            if (!ch.isMesh || !ch.material) return;
+            const mats = Array.isArray(ch.material) ? ch.material : [ch.material];
+            mats.forEach((mt) => { TEX_FIELDS.forEach((k) => initTex(mt[k])); keepers.push(mt); });
+          });
+          tmp.add(c);
+        });
+
+        const tm0 = r.toneMapping;
+        r.toneMapping = (this.composer && this.fxOn) ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+        try { r.compile(tmp, cam); } finally { r.toneMapping = tm0; }
+      } catch (e) { /* compiles lazily if skipped */ }
     },
 
     riftVfxTick(dt) {

@@ -320,11 +320,14 @@ void main() {
         P.updateMatrixWorld(true);
         P.traverse((o) => {
           if (!o.isMesh) return;
-          o.castShadow = true; o.receiveShadow = true;
+          o.receiveShadow = true;
           const ms = Array.isArray(o.material) ? o.material : [o.material];
           ms.forEach((m) => { m.userData.noTerrain = true; if (m.map) m.map.anisotropy = 8; m.envMapIntensity = 0.9; if (m.alphaTest === 0 && m.transparent && /rigging|grass|Alpha/i.test(m.name + (m.map && m.map.name))) { m.alphaTest = 0.4; m.transparent = false; } });
           // solid footprint for the bigger pieces: circles along the long side of each box
           const bb = new THREE.Box3().setFromObject(o), sz = bb.getSize(V(0, 0, 0));
+          const tri = o.geometry ? (o.geometry.index ? o.geometry.index.count / 3 : o.geometry.attributes.position.count / 3) : 99999;
+          // Cast dynamic shadows only from compact foreground beach props (avoid re-rendering massive cliffs every frame)
+          o.castShadow = tri <= 1500 && sz.y <= 4.5 && sz.x <= 12 && sz.z <= 12;
           const top = bb.max.y - T.at(...g2b((bb.min.x + bb.max.x) / 2, (bb.min.z + bb.max.z) / 2));
           if (top < 1.2 || Math.max(sz.x, sz.z) < 1.6) return;
           const long = sz.x > sz.z ? 'x' : 'z', r = Math.max(0.6, Math.min(sz.x, sz.z) * 0.42);
@@ -389,8 +392,59 @@ void main() {
         if (TU && TU.uTerrAltOn) { TU.uTerrAltMap.value = C.altTex; TU.uTerrAlt.value.copy(C.altRect); TU.uTerrAltN.value.set(C.T.nx, C.T.ny); TU.uTerrAltOn.value = 1; }
       }
       this._coveMusicMode = 'silent';
+      this._cvTickT = performance.now();
       if (this.audio && this.audio.requestMusic) this.audio.requestMusic(null);
+      if (this.coveWarmDynamic) this.coveWarmDynamic();
       return true;
+    },
+    coveWarmDynamic() {
+      const r = this.renderer, sc = this.scene, cam = this.camera;
+      if (this._cvWarmedDyn || !r || !sc || !cam || !r.compile) return;
+      this._cvWarmedDyn = true;
+      const tm0 = r.toneMapping;
+      r.toneMapping = (this.composer && this.fxOn) ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+      try {
+        if (this.riftVfxPrewarm) this.riftVfxPrewarm();
+        if (this.storyPrewarm) this.storyPrewarm();
+
+        // Pre-compile all cached monster/boss/hero/ally models under Cove fog + IBL + lights behind the veil
+        const tmp = new THREE.Scene();
+        tmp.fog = sc.fog; tmp.environment = sc.environment || null;
+        sc.traverseVisible((o) => {
+          if (!o.isLight || o.parent === tmp) return;
+          const L = o.isDirectionalLight ? new THREE.DirectionalLight() : o.isPointLight ? new THREE.PointLight() : o.isSpotLight ? new THREE.SpotLight()
+            : o.isHemisphereLight ? new THREE.HemisphereLight() : o.isAmbientLight ? new THREE.AmbientLight() : o.isLightProbe ? new THREE.LightProbe() : null;
+          if (L) { L.castShadow = !!o.castShadow; L.layers.mask = o.layers.mask; tmp.add(L); }
+        });
+        const TEX_KEYS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap'];
+        const initTex = (t) => {
+          if (!t || !t.isTexture || t.isCubeTexture || t.isRenderTargetTexture || !r.initTexture) return;
+          const img = t.image;
+          if (img && (img.width || img.videoWidth || img.data)) r.initTexture(t);
+        };
+        const holders = [];
+        const addRoot = (root) => {
+          if (!root || !root.traverse) return;
+          root.traverse((ch) => {
+            if (!ch.material) return;
+            const p = Object.create(ch); p.parent = tmp; p.children = [];
+            tmp.children.push(p); holders.push(p);
+            const ms = Array.isArray(ch.material) ? ch.material : [ch.material];
+            ms.forEach((mt) => { if (mt) TEX_KEYS.forEach((k) => initTex(mt[k])); });
+          });
+        };
+        Object.values(this.modelCache || {}).forEach(addRoot);
+        if (this.player && this.player.meshRoot) addRoot(this.player.meshRoot);
+        if (this.aiAllies) this.aiAllies.forEach((a) => addRoot(a && (a.meshRoot || a.mesh)));
+        r.compile(tmp, cam);
+
+        // Drain super-spell shader warm queue behind the veil with matching tone mapping
+        if (this.superPrewarm && !this._superWarm) this.superPrewarm();
+        let guard = 0;
+        while (this._superWarmQ && this.superWarmStep && guard++ < 80) this.superWarmStep();
+      } catch (e) { /* compiles lazily if skipped */ } finally {
+        r.toneMapping = tm0;
+      }
     },
     coveLeave() {
       const C = this._cove; if (!C || !C.on) return;
@@ -411,7 +465,7 @@ void main() {
   // the cove's rules while the hero is in it
   // ---------------------------------------------------------------------------------------------
   const orig = {};
-  ['terrainVisualHeight', 'resolveObstacleCollisions', 'currentMMOZone', 'onZoneEntered', 'climateTick', 'updateFoliage', 'animate', 'finishPrologue', 'opHuntHere', 'startPrologue', 'getTrackedObjective', 'getQuestObjective', 'dirMovePlay', 'usePotion', 'getMobileObjectiveTarget', 'prologueWave'].forEach((k) => { orig[k] = GP[k]; });
+  ['terrainVisualHeight', 'resolveObstacleCollisions', 'updatePropStreaming', 'currentMMOZone', 'onZoneEntered', 'climateTick', 'updateFoliage', 'animate', 'finishPrologue', 'opHuntHere', 'startPrologue', 'getTrackedObjective', 'getQuestObjective', 'dirMovePlay', 'usePotion', 'getMobileObjectiveTarget', 'prologueWave'].forEach((k) => { orig[k] = GP[k]; });
   let game = null;                                   // the one game (the world-gen hooks need it)
   const coveOn = () => !!(game && game._cove && game._cove.on);
   const hAt = (x, z) => game._cove.T.at(...g2b(x, z));
@@ -499,6 +553,10 @@ void main() {
       if (this.inCove()) return undefined;                          // no meadow grass on the beach
       return orig.updateFoliage ? orig.updateFoliage.apply(this, arguments) : undefined;
     },
+    updatePropStreaming(force) {
+      if (this.inCove()) return undefined;                          // no hidden meadow chunks streamed while on the beach
+      return orig.updatePropStreaming ? orig.updatePropStreaming.apply(this, arguments) : undefined;
+    },
     animate() {
       game = this;
       const C = this._cove;
@@ -506,13 +564,16 @@ void main() {
       const pl = this.player;
       if (pl && pl.pos.x > COVE_X - 400 && !(C && C.on) && !this._cvStarted) { pl.pos.set(0, 0, 6.5); pl.vy = 0; }
       if (C && C.on) {
-        C.sea.material.uniforms.uTime.value = performance.now() / 1000;
+        const nowT = performance.now();
+        const rdt = this._cvTickT ? Math.min(0.05, (nowT - this._cvTickT) / 1000) : 0.016;
+        this._cvTickT = nowT;
+        C.sea.material.uniforms.uTime.value = nowT / 1000;
         if (this.camera) C.skyMesh.position.copy(this.camera.position);
         // keep the world hidden (systems that re-show their meshes) and the cove's lighting in place
         for (let i = 0; i < C.hidden.length; i++) if (C.hidden[i].visible) C.hidden[i].visible = false;
         if (this.scene.background) this.scene.background = null;
         if (C.env && this.scene.environment !== C.env) this.scene.environment = C.env;
-        if (this.riftVfxTick) this.riftVfxTick(this._lastDt || 0.016);
+        if (this.riftVfxTick) this.riftVfxTick(rdt);
         this.cvStory();
       }
       return orig.animate.apply(this, arguments);
@@ -532,9 +593,11 @@ void main() {
       let built = null;
       const models = () => {
         const T = (window.MMO && MMO.MOB_TYPES) || {};
-        const keys = ['inferno_imp', 'lava_whelp', 'ember_drake'].map((t) => T[t] && T[t].model).filter((k) => k && !(this.modelCache && this.modelCache[k]));
+        const Z = (window.MMO && MMO.ZONES || []).find((z) => z.worldBoss && z.worldBoss.type === 'ember_wyrm');
+        const extra = Z && Z.worldBoss && Z.worldBoss.model ? [Z.worldBoss.model] : [];
+        const keys = [...new Set([...['inferno_imp', 'lava_whelp', 'ember_drake'].map((t) => T[t] && T[t].model), ...extra].filter((k) => k && !(this.modelCache && this.modelCache[k])))];
         if (!this.ensureMobModel || !keys.length) return Promise.resolve();
-        return Promise.race([Promise.all(keys.map((k) => new Promise((res) => { try { this.ensureMobModel(k, res); } catch (e) { res(); } }))), new Promise((r) => setTimeout(r, 6000))]);
+        return Promise.race([Promise.all(keys.map((k) => new Promise((res) => { try { this.ensureMobModel(k, res); } catch (e) { res(); } }))), new Promise((r) => setTimeout(r, 8000))]);
       };
       // the hero is placed behind the loading screen; the story starts once the player can see the beach
       const ready = () => Promise.all([this.coveBuild(), models()]).then(([C]) => C).then((C) => { built = C; if (C) this.coveEnter(WAKE_B[0], WAKE_B[1]); });
