@@ -53,6 +53,9 @@ def xorshift_stream(seed, nwords):
 def main():
     files = {}
     files['props.glb'] = (open(os.path.join(OUT, 'props.glb'), 'rb').read(), 'model/gltf-binary')
+    rift_glb = os.path.join(OUT, 'rift_vfx.glb')
+    if os.path.exists(rift_glb):
+        files['rift_vfx.glb'] = (open(rift_glb, 'rb').read(), 'model/gltf-binary')
     files['terrain.bin'] = (open(os.path.join(OUT, 'terrain.bin'), 'rb').read(), 'application/octet-stream')
     files['meta.json'] = (open(os.path.join(OUT, 'meta.json'), 'rb').read(), 'application/json')
     files['sky.webp'] = (webp(os.path.join(OUT, 'sky.png'), 84, (2048, 1024)), 'image/webp')
@@ -60,7 +63,8 @@ def main():
     for fn in sorted(os.listdir(os.path.join(OUT, 'tex'))):
         key = os.path.splitext(fn)[0]
         q = 88 if 'normal' in key else 80
-        files['tex/%s.webp' % key] = (webp(os.path.join(OUT, 'tex', fn), q, (1024, 1024)), 'image/webp')
+        sz = None if key.startswith('rift_crack_') else (1024, 1024)
+        files['tex/%s.webp' % key] = (webp(os.path.join(OUT, 'tex', fn), q, sz), 'image/webp')
     index, blobs, off = {}, [], 0
     for name, (data, mime) in files.items():
         index[name] = [off, len(data), mime]; blobs.append(data); off += len(data)

@@ -28,8 +28,19 @@
   window.CR_OPB = new URLSearchParams(location.search).get('bossopen') !== '0';
 
   const WB = () => { const z = (M.ZONES || []).find((q) => q.worldBoss && q.worldBoss.type === 'ember_wyrm'); return z && z.worldBoss; };
-  const UI = () => window.CR_OP_UI || { talk() {}, caption() {}, hideTalk() {}, LYRA: ['Lyra', '🌀'] };
+  const UI = () => window.CR_OP_UI || { talk() {}, voiced() {}, heroTalk() {}, caption() {}, hideTalk() {}, LYRA: ['Lyra', 'assets/icons/portrait_lyra.webp'] };
   const lyra = (text, secs) => { const u = UI(); u.talk(u.LYRA[0], u.LYRA[1], text, secs || 5); };
+  const lyraV = (g, id, text, secs) => {
+    const u = UI();
+    if (u.voiced && g) u.voiced(g, id, u.LYRA[0], u.LYRA[1], text, secs || 5);
+    else lyra(text, secs);
+  };
+  const HERO_REPLIES_1 = {
+    vanguard: "Stand behind my shield, Lyra—we're pushing that dragon back together!",
+    ranger: "A giant wyrm? Good—bigger target for my arrows! Let's clip its wings!",
+    arcanist: "Lend me your astral light, Lyra—together we'll seal the sky!",
+    berserker: "Now that's a real fight! Let's bring this dragon crashing down!",
+  };
   const sm = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   const EMBERS = { meadow_slime: ['lava_whelp', 'Ember Whelp'], field_rat: ['inferno_imp', 'Ember Imp'], cluckbeast: ['lava_whelp', 'Ember Whelp'] };
@@ -110,7 +121,9 @@
           this.storyObjective('DEFEND THE GATEWAY');
           const ly = this.aiAllies && this.aiAllies[0];
           setTimeout(() => {
-            if (this._op === O && this.storySpeak) this.storySpeak(ly || this.player, 'My shield will hold! Push forward!', { who: 'Lyra', dur: 4.0 });
+            if (this._op !== O) return;
+            lyraV(this, 'bo_lyra_shield', 'My shield will hold! Push forward!', 4.0);
+            if (this.storySpeak) this.storySpeak(ly || this.player, 'My shield will hold! Push forward!', { who: 'Lyra', dur: 4.0 });
           }, 500);
         }
         // start the dragon model now: it is needed in ~15 s
@@ -129,6 +142,7 @@
       O.mobs.slice(before).forEach((m) => {
         const e = Object.values(EMBERS).find((x) => x[0] === m.typeKey);
         if (e) { m.name = e[1]; m.ranged = false; if (this.drawMobNameplate) try { this.drawMobNameplate(m); } catch (err) { /* plate redraws later */ } }
+        if (this.spawnRiftCrack && m.pos) this.spawnRiftCrack(m.pos, { scale: 0.9, dur: 4.6 });
       });
       return r;
     },
@@ -422,15 +436,14 @@
           if (this.setSkyRiftState) this.setSkyRiftState({ scale: 1.65 });
           if (this.triggerSkyRiftStrike) this.triggerSkyRiftStrike(1.1);
           if (this.storyObjective) this.storyObjective('SEAL THE EMBER WYRM');
-          if (this.storySpeak) {
-            this.storySpeak(null, 'Anchor-Seven... Seraph... do not seal the gate—', { who: 'The Signal', boss: true, dur: 2.3 });
-            setTimeout(() => {
-              const l = this.aiAllies && this.aiAllies[0];
-              if (this._op === O && this.storySpeak) this.storySpeak(l || this.player, 'Who is Seraph?! Wait—something colossal is coming through!', { who: 'Lyra', dur: 3.8 });
-            }, 2400);
-          } else {
-            lyra('The sky is tearing open! Get back, something is coming through!', 4);
-          }
+          if (UI().voiced) UI().voiced(this, 'bo_signal_0', 'The Signal', 'assets/icons/ui_sigil.webp', 'Anchor-Seven… Seraph… do not seal the gate…', 2.4);
+          if (this.storySpeak) this.storySpeak(null, 'Anchor-Seven... Seraph... do not seal the gate—', { who: 'The Signal', boss: true, dur: 2.3 });
+          setTimeout(() => {
+            if (this._op !== O) return;
+            const l = this.aiAllies && this.aiAllies[0];
+            lyraV(this, 'bo_lyra_who', 'Who is Seraph?! Wait—the sky is splitting! Something colossal is coming through!', 3.8);
+            if (this.storySpeak) this.storySpeak(l || this.player, 'Who is Seraph?! Wait—something colossal is coming through!', { who: 'Lyra', dur: 3.8 });
+          }, 2400);
           this.screenShake = Math.max(this.screenShake || 0, 0.6);
           if (this.audio && this.audio.playSpell) this.audio.playSpell('warp');
           B.m = this.opSpawnWyrm();
@@ -445,6 +458,10 @@
       if (B.state === 'arrive') {
         const T = 5.2, k = Math.min(1, B.st / T);
         if (!B.a0) {
+          // Hand off beach music -> epic dragon boss score as Ignaroth sweeps through the rift
+          this._coveMusicMode = null;
+          this._lastBossAt = performance.now();
+          if (this.audio && this.audio.requestMusic) this.audio.requestMusic('boss_epic');
           // glide out of the rift, sweep low over the hero, land at the breach
           B.a0 = V(B.riftPos.x, B.riftPos.y - 4, B.riftPos.z);
           B.a1 = V(p.pos.x - B.toward.x * 8, 11, p.pos.z - B.toward.z * 8);
@@ -474,7 +491,15 @@
           if (this.vfxSparks) this.vfxSparks(at.clone().setY(0.5), lite ? 20 : 50, { cols: [0xffb05a, 0xff6a2a, 0x8a5a3a], speed: [5, 14], life: [0.5, 1.1], width: 0.08 });
           m.bossState.engaged = true;
           if (this.onBossEngaged) this.onBossEngaged(m);                // title card, arena
-          setTimeout(() => lyra("Ignaroth, the Ember Wyrm. We can't kill it, not yet... but we can drive it back! Watch for the red line!", 6), 2200);
+          setTimeout(() => {
+            if (this._op !== O) return;
+            lyraV(this, 'bo_lyra_wyrm', "Ignaroth, the Ember Wyrm! We can't kill it yet—but we can drive it back! Watch for the red line!", 5.2);
+            setTimeout(() => {
+              if (this._op !== O || !UI().heroTalk) return;
+              const cls = (p && (p.classId || p.classType)) || this.selectedClass || 'vanguard';
+              UI().heroTalk(this, 'cove_hero_' + cls + '_1', HERO_REPLIES_1[cls] || HERO_REPLIES_1.vanguard, 4.0);
+            }, 2200);
+          }, 1600);
           this.opSetState('stand'); B.step = 'roar';
         }
         return;
@@ -500,6 +525,7 @@
             if (this.storyStartWyrmBreath) this.storyStartWyrmBreath(m, ly);
           }
           if (this.storySetDome) this.storySetDome(true, 0.58);
+          lyraV(this, 'bo_lyra_climax', "Take my light… Let's finish this!", 4.5);
           if (this.storySpeak) this.storySpeak(ly, 'Take my light... Let\'s finish this!', { who: 'Lyra', dur: 6.0 });
           const triggerFinisher = () => {
             if (B.climaxFired || B.state !== 'climax') return;
@@ -553,6 +579,7 @@
           if (this.setSkyRiftState) this.setSkyRiftState({ scale: null });
           if (this.storyClearArenaProps) this.storyClearArenaProps();
           const ly = this.aiAllies && this.aiAllies[0];
+          lyraV(this, 'bo_lyra_after', "I've never cast that seal in my life… Why did my hands already know it?", 4.8);
           if (this.storySpeak) this.storySpeak(ly || this.player, 'I\'ve never cast that seal in my life... Why did my hands already know it?', { who: 'Lyra', dur: 4.8 });
           UI().caption('IGNAROTH WILL RETURN', 'Grow strong. Hunt it in the Scorched Badlands (Lv 28)', 5, 'World Boss · Mystery Deepens');
           if (window.CR_HAPPY) window.CR_HAPPY();
@@ -575,7 +602,7 @@
       // phones: new players left ~80 s in, before the payoff, so the stand ends at 20 s there (desktop keeps 50 s)
       const touch = document.body.classList.contains('touch-ui') || !!(window.CR_WEAK && CR_WEAK.on);   // Lite devices get the short stand too
       const slow = window.CR_FPS && CR_FPS.now && CR_FPS.now < 15 && B.t > (touch ? 12 : 15);
-      if (B.t > (touch ? 20 : 50) || slow) { lyra("I can't hold it any longer. Take my light!", 3.5); this.opSetState('climax'); return; }
+      if (B.t > (touch ? 20 : 50) || slow) { lyraV(this, 'bo_lyra_climax', "I can't hold it any longer. Take my light!", 3.5); this.opSetState('climax'); return; }
       // the ultimate is the opening's best moment, and almost nobody found it (4 of 26 new players who quit during the
       // stand had cast one): fill it once the roar is over and point at the button until it is used
       B.standT = (B.standT || 0) + dt;
@@ -583,9 +610,9 @@
         const awake = (p._overdriveT || 0) > 0;
         if (!B.ultGiven && B.standT > 2.2) {
           B.ultGiven = true;
-          if (!awake) { p.synergy = 100; lyra('Your power is surging! Unleash your ultimate on it!', 3.5); }
+          if (!awake) { p.synergy = 100; lyraV(this, 'bo_lyra_ult', 'Your power is surging! Unleash your ultimate on it!', 3.5); }
         }
-        if (B.ultGiven && !B.ultUsed && awake) { B.ultUsed = true; lyra('Yes! Now break its wing!', 3); }
+        if (B.ultGiven && !B.ultUsed && awake) { B.ultUsed = true; lyraV(this, 'bo_lyra_ultyes', 'Yes! Now break its wing!', 3); }
         this.opUltCall(B.ultGiven && !B.ultUsed && !awake && (p.synergy || 0) >= 100);
       }
       if (!B.step) { B.step = 'roar'; B.st = 0; }
@@ -621,7 +648,7 @@
             if (along >= u0 - 0.03 && along <= u1 + 0.03 && across <= width / 2) { B.hitThis = true; this.bossHit(m, 2.2, 'Dive Burn'); }
           } });
           if (this.showBossCast) this.showBossCast(m, 'Dive Burn', 'Get off the red line!', warn);
-          if (!B.said.line) { B.said.line = true; lyra('The red line! Get out of its path!', 3); }
+          if (!B.said.line) { B.said.line = true; lyraV(this, 'bo_lyra_line', 'The red line! Get out of its path!', 3); }
           go('aim'); this.opAnim(m, 'Fly'); B.once = true;
         }
       } else if (step === 'aim') {
@@ -652,7 +679,7 @@
       } else if (step === 'exposed') {
         this.opCamFace(m, dt);
         if (first) {
-          if (!B.said.wing) { B.said.wing = true; lyra('It landed side-on! Its wing, strike its wing!', 3.5); }
+          if (!B.said.wing) { B.said.wing = true; lyraV(this, 'bo_lyra_wing', 'It landed side-on! Its wing—strike its wing!', 3.5); }
           // after two passes, the wing gives way easily: nobody gets stuck here
           if (B.cycles >= 2 && S) S.parts.forEach((q) => { if (q.effect === 'wing' && !q.broken) q.hp = Math.min(q.hp, Math.max(1, q.max * 0.15)); });
           B.hp0 = m.hp;
@@ -671,7 +698,7 @@
         // speed, so a melee hero running in still gets the window. Never longer than 12 s in all.
         const near = Math.hypot(p.pos.x - m.pos.x, p.pos.z - m.pos.z) <= 13 || ['ranger', 'arcanist'].includes(p.classId || '');
         B.exT = (first ? 0 : (B.exT || 0)) + dt * (near ? 1 : 0.25);
-        if (!near && !B.said.run) { B.said.run = true; lyra('Get in close! Hit the wing before it lifts off!', 3); }
+        if (!near && !B.said.run) { B.said.run = true; lyraV(this, 'bo_lyra_close', 'Get in close! Hit the wing before it lifts off!', 3); }
         if (S) { const w = S.parts.filter((q) => q.effect === 'wing'); const best = Math.max(...w.map((q) => 1 - q.hp / q.max)); banner('STRIKE THE EXPOSED WING', `Wing ${Math.round(best * 100)}% · ${near ? `lifts off in ${Math.max(0, Math.ceil(5 - B.exT))}s` : 'run in close!'}`, best, 'gold'); }
         if (B.exT > 5 || B.st > 12) go('stomp');
       } else if (step === 'stomp') {

@@ -1,0 +1,176 @@
+{
+  "bo_lyra_after": {
+    "file": "assets/audio/voice/bo_lyra_after.mp3",
+    "dur": 3.0,
+    "speaker": "Rift Gatekeeper Lyra",
+    "text": "I've never cast that seal in my life… Why did my hands already know it?"
+  },
+  "bo_lyra_climax": {
+    "file": "assets/audio/voice/bo_lyra_climax.mp3",
+    "dur": 3.0,
+    "speaker": "Rift Gatekeeper Lyra",
+    "text": "Take my light… Let's finish this!"
+  },
+  "bo_lyra_close": {
+    "file": "assets/audio/voice/bo_lyra_close.mp3",
+    "dur": 3.0,
+    "speaker": "Rift Gatekeeper Lyra",
+    "text": "Get in close! Hit the wing before it lifts off!"
+  },
+  "bo_lyra_line": {
+    "file": "assets/audio/voice/bo_lyra_line.mp3",
+    "dur": 3.0,
+    "speaker": "Rift Gatekeeper Lyra",
+    "text": "The red line! Get out of its path!"
+  },
+  "bo_lyra_shield": {
+    "file": "assets/audio/voice/bo_lyra_shield.mp3",
+    "dur": 3.0,
+    "speaker": "Rift Gatekeeper Lyra",
+    "text": "My shield will hold! Push forward!"
+  },
+  "bo_lyra_ult": {
+    "file": "assets/audio/voice/bo_lyra_ult.mp3",
+    "dur": 3.0,
+    "speaker": "Rift Gatekeeper Lyra",
+    "text": "Your power is surging! Unleash your ultimate on it!"
+  },
+  "bo_lyra_ultyes": {
+    "file": "assets/audio/voice/bo_lyra_ultyes.mp3",
+    "dur": 3.0,
+    "speaker": "Rift Gatekeeper Lyra",
+    "text": "Yes! Now break its wing!"
+  },
+  "bo_lyra_who": {
+    "file": "assets/audio/voice/bo_lyra_who.mp3",
+    "dur": 3.0,
+    "speaker": "Rift Gatekeeper Lyra",
+    "text": "Who is Seraph?! Wait—the sky is splitting! Something colossal is coming through!"
+  },
+  "bo_lyra_wing": {
+    "file": "assets/audio/voice/bo_lyra_wing.mp3",
+    "dur": 3.0,
+    "speaker": "Rift Gatekeeper Lyra",
+    "text": "It landed side-on! Its wing—strike its wing!"
+  },
+  "bo_lyra_wyrm": {
+    "file": "assets/audio/voice/bo_lyra_wyrm.mp3",
+    "dur": 3.0,
+    "speaker": "Rift Gatekeeper Lyra",
+    "text": "Ignaroth, the Ember Wyrm! We can't kill it yet—but we can drive it back! Watch for the red line!"
+  },
+  "bo_signal_0": {
+    "file": "assets/audio/voice/bo_signal_0.mp3",
+    "dur": 3.0,
+    "speaker": "The Signal",
+    "text": "Anchor-Seven… Seraph… do not seal the gate…"
+  },
+  "cove_hero_arcanist_0": {
+    "file": "assets/audio/voice/cove_hero_arcanist_0.mp3",
+    "dur": 3.0,
+    "speaker": "Astral Arcanist",
+    "text": "These rift tears… I can feel the timelines trembling. Guide me, I'm coming!"
+  },
+  "cove_hero_arcanist_1": {
+    "file": "assets/audio/voice/cove_hero_arcanist_1.mp3",
+    "dur": 3.0,
+    "speaker": "Astral Arcanist",
+    "text": "Lend me your astral light, Lyra—together we'll seal the sky!"
+  },
+  "cove_hero_berserker_0": {
+    "file": "assets/audio/voice/cove_hero_berserker_0.mp3",
+    "dur": 3.0,
+    "speaker": "Berserker Warlord",
+    "text": "Ha! Little fire imps? Keep that light shining—I'm smashing straight through!"
+  },
+  "cove_hero_berserker_1": {
+    "file": "assets/audio/voice/cove_hero_berserker_1.mp3",
+    "dur": 3.0,
+    "speaker": "Berserker Warlord",
+    "text": "Now that's a real fight! Let's bring this dragon crashing down!"
+  },
+  "cove_hero_ranger_0": {
+    "file": "assets/audio/voice/cove_hero_ranger_0.mp3",
+    "dur": 3.0,
+    "speaker": "Shadow Ranger",
+    "text": "Hehe, still got my aim! Hang tight—I'll clear these embers and reach your light!"
+  },
+  "cove_hero_ranger_1": {
+    "file": "assets/audio/voice/cove_hero_ranger_1.mp3",
+    "dur": 3.0,
+    "speaker": "Shadow Ranger",
+    "text": "A giant wyrm? Good—bigger target for my arrows! Let's clip its wings!"
+  },
+  "cove_hero_vanguard_0": {
+    "file": "assets/audio/voice/cove_hero_vanguard_0.mp3",
+    "dur": 3.0,
+    "speaker": "Vanguard Knight",
+    "text": "My sword still answers my hand… Whoever you are, I'm on my way!"
+  },
+  "cove_hero_vanguard_1": {
+    "file": "assets/audio/voice/cove_hero_vanguard_1.mp3",
+    "dur": 3.0,
+    "speaker": "Vanguard Knight",
+    "text": "Stand behind my shield, Lyra—we're pushing that dragon back together!"
+  },
+  "cove_lyra_combo": {
+    "file": "assets/audio/voice/cove_lyra_combo.mp3",
+    "dur": 3.0,
+    "speaker": "Rift Gatekeeper Lyra",
+    "text": "Imps keep their distance! Lunge in, launch them skyward, then slam them down!"
+  },
+  "cove_lyra_heal": {
+    "file": "assets/audio/voice/cove_lyra_heal.mp3",
+    "dur": 3.0,
+    "speaker": "Rift Gatekeeper Lyra",
+    "text": "You took a nasty burn. Drink an elixir, quick!"
+  },
+  "cove_lyra_hurry": {
+    "file": "assets/audio/voice/cove_lyra_hurry.mp3",
+    "dur": 3.0,
+    "speaker": "Rift Gatekeeper Lyra",
+    "text": "Where the brood goes, Ignaroth follows. It's close! Hurry to my light!"
+  },
+  "cove_lyra_imp": {
+    "file": "assets/audio/voice/cove_lyra_imp.mp3",
+    "dur": 3.0,
+    "speaker": "Rift Gatekeeper Lyra",
+    "text": "A rift crack! Ignaroth's ember imps are pouring through! Strike it before it burns you!"
+  },
+  "cove_lyra_meet": {
+    "file": "assets/audio/voice/cove_lyra_meet.mp3",
+    "dur": 3.0,
+    "speaker": "Rift Gatekeeper Lyra",
+    "text": "I'm Lyra, keeper of the Rift Gate. That storm wasn't natural… look at the sky over the cliffs! Stay close to me!"
+  },
+  "cove_lyra_mother": {
+    "file": "assets/audio/voice/cove_lyra_mother.mp3",
+    "dur": 3.0,
+    "speaker": "Rift Gatekeeper Lyra",
+    "text": "Watch out—a massive breach! The brood mother! Roll from her jaws, or parry right as she glints gold!"
+  },
+  "cove_lyra_portal": {
+    "file": "assets/audio/voice/cove_lyra_portal.mp3",
+    "dur": 3.0,
+    "speaker": "Rift Gatekeeper Lyra",
+    "text": "It's gone… for now. Hold on—I'm opening a Rift Gate straight to Ashenvale. Step into the light!"
+  },
+  "cove_lyra_sprint": {
+    "file": "assets/audio/voice/cove_lyra_sprint.mp3",
+    "dur": 3.0,
+    "speaker": "Rift Gatekeeper Lyra",
+    "text": "Faster! Something's tearing through the air over the surf!"
+  },
+  "cove_lyra_wake": {
+    "file": "assets/audio/voice/cove_lyra_wake.mp3",
+    "dur": 3.0,
+    "speaker": "Rift Gatekeeper Lyra",
+    "text": "Hey! You there, on the sand! You survived the dragon's storm? Get up, follow my light!"
+  },
+  "cove_lyra_whelps": {
+    "file": "assets/audio/voice/cove_lyra_whelps.mp3",
+    "dur": 3.0,
+    "speaker": "Rift Gatekeeper Lyra",
+    "text": "Another tear! Whelps—the wyrm's own brood! They're tougher—hit them with a skill!"
+  }
+}

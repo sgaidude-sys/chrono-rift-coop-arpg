@@ -61,19 +61,19 @@
  },
  "pro_open": {
   "file": "assets/audio/voice/pro_open.mp3",
-  "dur": 5.352,
+  "dur": 9.384,
   "speaker": "Lorekeeper Aldous",
   "text": "Ashenvale. The night the sky tore open... and the Rift Gatekeeper stood alone."
  },
  "pro_lyra_0": {
   "file": "assets/audio/voice/pro_lyra_0.mp3",
-  "dur": 5.688,
+  "dur": 5.832,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "I'm Lyra, keeper of the Rift Gate. The breach is right outside the walls. I have to hold it!"
  },
  "pro_lyra_1": {
   "file": "assets/audio/voice/pro_lyra_1.mp3",
-  "dur": 2.496,
+  "dur": 2.232,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "More of them! They're pouring through!"
  },
@@ -91,7 +91,7 @@
  },
  "call_1": {
   "file": "assets/audio/voice/call_1.mp3",
-  "dur": 3.168,
+  "dur": 5.136,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "Across every timeline... hear me. Answer my call!"
  },
@@ -217,7 +217,7 @@
  },
  "malakor_engage": {
   "file": "assets/audio/voice/malakor_engage.mp3",
-  "dur": 4.488,
+  "dur": 10.296,
   "speaker": "Archon Malakor",
   "text": "So, the insects crawl to my throne. Your timelines end here!"
  },
@@ -277,7 +277,7 @@
  },
  "hero_vanguard_ult": {
   "file": "assets/audio/voice/hero_vanguard_ult.mp3",
-  "dur": 2.304,
+  "dur": 3.6,
   "speaker": "Vanguard Knight",
   "text": "By the Sunsteel oath... converge!"
  },
@@ -415,7 +415,7 @@
  },
  "hero_ranger_ult": {
   "file": "assets/audio/voice/hero_ranger_ult.mp3",
-  "dur": 1.752,
+  "dur": 2.88,
   "speaker": "Shadow Ranger",
   "text": "Stars above... fall with me!"
  },
@@ -542,139 +542,139 @@
  "hero_arcanist_spawn": {
   "file": "assets/audio/voice/hero_arcanist_spawn.mp3",
   "dur": 1.728,
-  "speaker": "Reaper Arcanist",
-  "text": "The Reaper walks. Shall we?"
+  "speaker": "Astral Arcanist",
+  "text": "The stars align. Shall we?"
  },
  "hero_arcanist_spawn_1": {
   "file": "assets/audio/voice/hero_arcanist_spawn_1.mp3",
   "dur": 2.304,
-  "speaker": "Reaper Arcanist",
+  "speaker": "Astral Arcanist",
   "text": "Time is short. Let us not waste it."
  },
  "hero_arcanist_ult": {
   "file": "assets/audio/voice/hero_arcanist_ult.mp3",
-  "dur": 2.568,
-  "speaker": "Reaper Arcanist",
+  "dur": 3.672,
+  "speaker": "Astral Arcanist",
   "text": "Time itself bends to us. Converge!"
  },
  "hero_arcanist_ult_1": {
   "file": "assets/audio/voice/hero_arcanist_ult_1.mp3",
   "dur": 2.016,
-  "speaker": "Reaper Arcanist",
+  "speaker": "Astral Arcanist",
   "text": "Every clock stops... for you."
  },
  "hero_arcanist_sig_0": {
   "file": "assets/audio/voice/hero_arcanist_sig_0.mp3",
   "dur": 1.56,
-  "speaker": "Reaper Arcanist",
+  "speaker": "Astral Arcanist",
   "text": "Time... stand still."
  },
  "hero_arcanist_sig_1": {
   "file": "assets/audio/voice/hero_arcanist_sig_1.mp3",
   "dur": 1.512,
-  "speaker": "Reaper Arcanist",
+  "speaker": "Astral Arcanist",
   "text": "Freeze, and wither."
  },
  "hero_arcanist_sig_2": {
   "file": "assets/audio/voice/hero_arcanist_sig_2.mp3",
   "dur": 1.44,
-  "speaker": "Reaper Arcanist",
+  "speaker": "Astral Arcanist",
   "text": "Your hour has come."
  },
  "hero_arcanist_sig_3": {
   "file": "assets/audio/voice/hero_arcanist_sig_3.mp3",
   "dur": 1.56,
-  "speaker": "Reaper Arcanist",
+  "speaker": "Astral Arcanist",
   "text": "Fade into the rift."
  },
  "hero_arcanist_levelup": {
   "file": "assets/audio/voice/hero_arcanist_levelup.mp3",
   "dur": 2.16,
-  "speaker": "Reaper Arcanist",
+  "speaker": "Astral Arcanist",
   "text": "The rift whispers new secrets."
  },
  "hero_arcanist_levelup_1": {
   "file": "assets/audio/voice/hero_arcanist_levelup_1.mp3",
   "dur": 1.632,
-  "speaker": "Reaper Arcanist",
+  "speaker": "Astral Arcanist",
   "text": "Ah... power, at last."
  },
  "hero_arcanist_lowhp": {
   "file": "assets/audio/voice/hero_arcanist_lowhp.mp3",
   "dur": 1.656,
-  "speaker": "Reaper Arcanist",
+  "speaker": "Astral Arcanist",
   "text": "My aether is fading..."
  },
  "hero_arcanist_lowhp_1": {
   "file": "assets/audio/voice/hero_arcanist_lowhp_1.mp3",
   "dur": 1.968,
-  "speaker": "Reaper Arcanist",
+  "speaker": "Astral Arcanist",
   "text": "Careful... the veil grows thin."
  },
  "hero_arcanist_revived": {
   "file": "assets/audio/voice/hero_arcanist_revived.mp3",
   "dur": 1.704,
-  "speaker": "Reaper Arcanist",
+  "speaker": "Astral Arcanist",
   "text": "Death is merely a pause."
  },
  "hero_arcanist_revived_1": {
   "file": "assets/audio/voice/hero_arcanist_revived_1.mp3",
   "dur": 2.52,
-  "speaker": "Reaper Arcanist",
+  "speaker": "Astral Arcanist",
   "text": "I have seen my end. This was not it."
  },
  "hero_arcanist_kill_0": {
   "file": "assets/audio/voice/hero_arcanist_kill_0.mp3",
   "dur": 1.176,
-  "speaker": "Reaper Arcanist",
+  "speaker": "Astral Arcanist",
   "text": "Reaped."
  },
  "hero_arcanist_kill_1": {
   "file": "assets/audio/voice/hero_arcanist_kill_1.mp3",
   "dur": 1.44,
-  "speaker": "Reaper Arcanist",
+  "speaker": "Astral Arcanist",
   "text": "Your time is up."
  },
  "hero_arcanist_kill_2": {
   "file": "assets/audio/voice/hero_arcanist_kill_2.mp3",
   "dur": 1.536,
-  "speaker": "Reaper Arcanist",
+  "speaker": "Astral Arcanist",
   "text": "Into the dark with you."
  },
  "hero_arcanist_boss_0": {
   "file": "assets/audio/voice/hero_arcanist_boss_0.mp3",
   "dur": 2.472,
-  "speaker": "Reaper Arcanist",
+  "speaker": "Astral Arcanist",
   "text": "Such ancient power... I will take it."
  },
  "hero_arcanist_boss_1": {
   "file": "assets/audio/voice/hero_arcanist_boss_1.mp3",
   "dur": 1.968,
-  "speaker": "Reaper Arcanist",
+  "speaker": "Astral Arcanist",
   "text": "Let us see how long you last."
  },
  "hero_arcanist_zone_0": {
   "file": "assets/audio/voice/hero_arcanist_zone_0.mp3",
   "dur": 2.352,
-  "speaker": "Reaper Arcanist",
+  "speaker": "Astral Arcanist",
   "text": "This place remembers things it shouldn't."
  },
  "hero_arcanist_zone_1": {
   "file": "assets/audio/voice/hero_arcanist_zone_1.mp3",
   "dur": 1.824,
-  "speaker": "Reaper Arcanist",
+  "speaker": "Astral Arcanist",
   "text": "The rift runs deep here."
  },
  "hero_arcanist_quest_0": {
   "file": "assets/audio/voice/hero_arcanist_quest_0.mp3",
   "dur": 1.32,
-  "speaker": "Reaper Arcanist",
+  "speaker": "Astral Arcanist",
   "text": "As foretold."
  },
  "hero_arcanist_quest_1": {
   "file": "assets/audio/voice/hero_arcanist_quest_1.mp3",
   "dur": 1.944,
-  "speaker": "Reaper Arcanist",
+  "speaker": "Astral Arcanist",
   "text": "Another thread, neatly cut."
  },
  "hero_berserker_spawn": {
@@ -691,7 +691,7 @@
  },
  "hero_berserker_ult": {
   "file": "assets/audio/voice/hero_berserker_ult.mp3",
-  "dur": 1.32,
+  "dur": 1.944,
   "speaker": "Berserker Warlord",
   "text": "Burn it all! Together!"
  },

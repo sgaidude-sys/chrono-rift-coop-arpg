@@ -1,0 +1,981 @@
+/* ============================================================================
+ * Chrono-Rift — High-VFX Dimensional Rift, Signal Spire & Town Portal System
+ * Powered by BlenderKit assets packed in cove.crpk (rift_vfx.glb + lava crack textures)
+ * ============================================================================ */
+(function () {
+  'use strict';
+  if (typeof ChronoRiftCoOpGame === 'undefined' || typeof THREE === 'undefined') return;
+
+  const GP = ChronoRiftCoOpGame.prototype;
+
+  // Shared lightweight 64x64 radial glow sprite texture (created lazily once)
+  let _sparkTex = null;
+  function getSparkTex() {
+    if (_sparkTex) return _sparkTex;
+    const c = document.createElement('canvas');
+    c.width = 64; c.height = 64;
+    const ctx = c.getContext('2d');
+    const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0.0, 'rgba(255,255,255,1.0)');
+    g.addColorStop(0.28, 'rgba(255,235,200,0.85)');
+    g.addColorStop(0.65, 'rgba(180,120,255,0.28)');
+    g.addColorStop(1.0, 'rgba(0,0,0,0.0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 64);
+    _sparkTex = new THREE.CanvasTexture(c);
+    _sparkTex.needsUpdate = true;
+    return _sparkTex;
+  }
+
+  // ---- Custom GLSL Shaders ---------------------------------------------------
+  const NOISE_GLSL = `
+    float hash21(vec2 p) {
+      p = fract(p * vec2(123.34, 456.21));
+      p += dot(p, p + 45.32);
+      return fract(p.x * p.y);
+    }
+    float vnoise(vec2 p) {
+      vec2 i = floor(p);
+      vec2 f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      float a = hash21(i);
+      float b = hash21(i + vec2(1.0, 0.0));
+      float c = hash21(i + vec2(0.0, 1.0));
+      float d = hash21(i + vec2(1.0, 1.0));
+      return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+    }
+    float fbm(vec2 p) {
+      float v = 0.0;
+      float a = 0.5;
+      for (int i = 0; i < 4; i++) {
+        v += a * vnoise(p);
+        p *= 2.07;
+        a *= 0.5;
+      }
+      return v;
+    }
+  `;
+
+  function makeTearVoidMat() {
+    return new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uOpen: { value: 1 },
+        uRimCol: { value: new THREE.Color(0xb44cff) },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uOpen;
+        uniform vec3 uRimCol;
+        varying vec2 vUv;
+        ${NOISE_GLSL}
+        void main() {
+          vec2 p = vUv * 2.0 - 1.0;
+          float jag = (fbm(vec2(p.y * 4.2 - uTime * 1.4, p.y * 2.1)) - 0.5) * 0.28;
+          p.x += jag;
+          float pinch = max(0.08, 1.0 - pow(abs(p.y), 1.55));
+          float rx = p.x / (0.36 * pinch * max(0.05, uOpen));
+          float dist = length(vec2(rx, p.y));
+          float mask = smoothstep(0.95, 0.52, dist);
+          if (mask < 0.02) discard;
+          float core = smoothstep(0.75, 0.15, dist);
+          float rim = smoothstep(0.96, 0.62, dist) * (1.0 - smoothstep(0.68, 0.35, dist));
+          vec3 col = mix(uRimCol * 1.4, vec3(0.02, 0.01, 0.04), core);
+          col += uRimCol * rim * 2.2;
+          gl_FragColor = vec4(col, mask * 0.96);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+  }
+
+  function makeTearPlasmaMat(c1, c2) {
+    return new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uOpen: { value: 1 },
+        uAlpha: { value: 1 },
+        uColA: { value: new THREE.Color(c1 || 0xff4422) },
+        uColB: { value: new THREE.Color(c2 || 0xa64dff) },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uOpen;
+        uniform float uAlpha;
+        uniform vec3 uColA;
+        uniform vec3 uColB;
+        varying vec2 vUv;
+        ${NOISE_GLSL}
+        void main() {
+          vec2 p = vUv * 2.0 - 1.0;
+          float n1 = fbm(vec2(p.x * 3.0, p.y * 5.0 - uTime * 2.2));
+          float n2 = fbm(vec2(p.x * 5.0 + uTime * 0.9, p.y * 4.0 + uTime * 1.7));
+          float jag = (n1 - 0.5) * 0.34;
+          p.x += jag;
+          float pinch = max(0.12, 1.0 - pow(abs(p.y), 1.4));
+          float rx = p.x / (0.62 * pinch * max(0.05, uOpen));
+          float d = length(vec2(rx, p.y * 0.95));
+          float aura = smoothstep(1.05, 0.25, d);
+          float streak = pow(max(0.0, 1.0 - abs(rx) * 1.35), 2.2) * (0.45 + 0.95 * n2);
+          float edge = smoothstep(0.88, 0.45, d) * smoothstep(0.18, 0.58, d);
+          vec3 col = mix(uColB, uColA, clamp(n1 * 1.35, 0.0, 1.0));
+          col += vec3(1.0, 0.88, 0.65) * edge * n2 * 1.6;
+          float a = clamp((aura * 0.65 + streak * 0.85 + edge * 0.9) * uAlpha * smoothstep(1.0, 0.72, abs(p.y)), 0.0, 1.0);
+          if (a < 0.01) discard;
+          gl_FragColor = vec4(col * 1.65, a);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    });
+  }
+
+  function makeCrackGroundMat(albedoTex, emissiveTex, tintHex, tintHotHex) {
+    return new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uAlpha: { value: 1 },
+        uHasAlb: { value: albedoTex ? 1.0 : 0.0 },
+        uHasEmis: { value: emissiveTex ? 1.0 : 0.0 },
+        uAlb: { value: albedoTex || null },
+        uEmis: { value: emissiveTex || null },
+        uTint: { value: new THREE.Color(tintHex || 0xa64dff) },
+        uHot: { value: new THREE.Color(tintHotHex || 0xffb347) },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uAlpha;
+        uniform float uHasAlb;
+        uniform float uHasEmis;
+        uniform sampler2D uAlb;
+        uniform sampler2D uEmis;
+        uniform vec3 uTint;
+        uniform vec3 uHot;
+        varying vec2 vUv;
+        ${NOISE_GLSL}
+        void main() {
+          vec2 c = vUv - 0.5;
+          float r = length(c) * 2.0;
+          float radial = smoothstep(1.0, 0.42, r);
+          if (radial < 0.01) discard;
+          vec2 tuv = vUv * 1.65;
+          vec3 alb = uHasAlb > 0.5 ? texture2D(uAlb, tuv).rgb : vec3(0.08, 0.06, 0.07);
+          float rawCrack = uHasEmis > 0.5 ? texture2D(uEmis, tuv).r : pow(max(0.0, 1.0 - abs(fbm(tuv * 7.0) - 0.5) * 4.5), 2.0);
+          float crack = pow(clamp(rawCrack, 0.0, 1.0), 0.85);
+          float pulse = 0.78 + 0.35 * sin(uTime * 3.8 - r * 5.0);
+          float inner = smoothstep(0.68, 0.08, r);
+          vec3 glow = mix(uTint, uHot, clamp(crack * 1.35 + inner * 0.45, 0.0, 1.0)) * crack * pulse * 3.2;
+          vec3 col = mix(alb * 0.24, vec3(0.04, 0.02, 0.06), inner * 0.55) + glow;
+          float a = clamp(radial * (0.64 + crack * 0.65) * uAlpha, 0.0, 0.98);
+          gl_FragColor = vec4(col, a);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+    });
+  }
+
+  function makeWarpVortexMat(cA, cB, cGold) {
+    return new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uAlpha: { value: 1 },
+        uColA: { value: new THREE.Color(cA || 0x4b1fa8) },
+        uColB: { value: new THREE.Color(cB || 0x38d8ff) },
+        uColG: { value: new THREE.Color(cGold || 0xffd269) },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uAlpha;
+        uniform vec3 uColA;
+        uniform vec3 uColB;
+        uniform vec3 uColG;
+        varying vec2 vUv;
+        ${NOISE_GLSL}
+        void main() {
+          vec2 p = vUv * 2.0 - 1.0;
+          float r = length(p);
+          if (r > 1.0) discard;
+          float ang = atan(p.y, p.x);
+          float swirl = ang + (1.0 - r) * 5.5 - uTime * 2.4;
+          float spiral = 0.5 + 0.5 * sin(swirl * 3.0 + fbm(vec2(r * 5.0 - uTime * 1.3, ang * 2.0)) * 4.5);
+          float neb = fbm(vec2(cos(swirl) * 2.5 + uTime * 0.35, sin(swirl) * 2.5 - uTime * 0.35) + r * 2.2);
+          vec2 suv = (vUv + vec2(uTime * 0.018, -uTime * 0.012)) * 28.0;
+          vec2 sid = floor(suv);
+          vec2 sgv = fract(suv) - 0.5;
+          float sr = hash21(sid);
+          float starDot = smoothstep(0.16, 0.02, length(sgv)) * step(0.86, sr) * (0.6 + 0.4 * sin(uTime * 4.5 + sr * 40.0));
+          float edge = smoothstep(1.0, 0.72, r);
+          float rim = smoothstep(0.96, 0.74, r) * smoothstep(0.55, 0.88, r);
+          vec3 col = mix(uColA * 0.45, uColB, spiral * 0.75 + neb * 0.4);
+          col = mix(col, uColG, rim * 0.8 + pow(spiral, 4.0) * 0.45);
+          col += vec3(1.0, 0.96, 0.88) * starDot * 2.4 * (1.0 - r * 0.35);
+          col *= 1.35;
+          float core = smoothstep(0.26, 0.0, r);
+          col = mix(col, vec3(0.95, 0.92, 1.0), core * 0.6);
+          gl_FragColor = vec4(col, edge * uAlpha * 0.94);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+  }
+
+  function makeGlowDiscMat(colHex) {
+    return new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uAlpha: { value: 1 },
+        uCol: { value: new THREE.Color(colHex || 0xffd56b) },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uAlpha;
+        uniform vec3 uCol;
+        varying vec2 vUv;
+        void main() {
+          vec2 p = vUv * 2.0 - 1.0;
+          float r = length(p);
+          if (r > 1.0) discard;
+          float a = atan(p.y, p.x);
+          float r1 = smoothstep(0.06, 0.0, abs(r - 0.78));
+          float r2 = smoothstep(0.045, 0.0, abs(r - 0.52));
+          float ticks = step(0.45, fract(a * 1.90986 + uTime * 0.25)) * smoothstep(0.08, 0.0, abs(r - 0.65));
+          float glow = pow(max(0.0, 1.0 - r), 1.8) * 0.55;
+          float alpha = clamp((r1 + r2 + ticks * 0.9 + glow) * uAlpha, 0.0, 1.0);
+          gl_FragColor = vec4(uCol * 1.8, alpha);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    });
+  }
+
+  // ---- Spark cloud helper ----------------------------------------------------
+  function makeSparkCloud(count, radius, height, colA, colB, size) {
+    const pos = new Float32Array(count * 3);
+    const col = new Float32Array(count * 3);
+    const vel = new Float32Array(count * 3);
+    const c1 = new THREE.Color(colA), c2 = new THREE.Color(colB), tmp = new THREE.Color();
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = (0.15 + Math.random() * 0.85) * radius;
+      pos[i * 3] = Math.cos(a) * r;
+      pos[i * 3 + 1] = Math.random() * height;
+      pos[i * 3 + 2] = Math.sin(a) * r;
+      vel[i * 3] = (Math.random() - 0.5) * 0.5;
+      vel[i * 3 + 1] = 0.8 + Math.random() * 1.9;
+      vel[i * 3 + 2] = (Math.random() - 0.5) * 0.5;
+      tmp.copy(c1).lerp(c2, Math.random());
+      col[i * 3] = tmp.r; col[i * 3 + 1] = tmp.g; col[i * 3 + 2] = tmp.b;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const m = new THREE.PointsMaterial({
+      size: size || 0.24,
+      map: getSparkTex(),
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.9,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const pts = new THREE.Points(g, m);
+    pts.userData = { vel, radius, height };
+    return pts;
+  }
+
+  function updateSparkCloud(pts, dt, swirlSpeed) {
+    const attr = pts.geometry.attributes.position;
+    const arr = attr.array;
+    const { vel, radius, height } = pts.userData;
+    const n = arr.length / 3;
+    for (let i = 0; i < n; i++) {
+      const ix = i * 3;
+      let x = arr[ix], y = arr[ix + 1], z = arr[ix + 2];
+      if (swirlSpeed) {
+        const ang = swirlSpeed * dt;
+        const ca = Math.cos(ang), sa = Math.sin(ang);
+        const nx = x * ca - z * sa, nz = x * sa + z * ca;
+        x = nx; z = nz;
+      }
+      x += vel[ix] * dt;
+      y += vel[ix + 1] * dt;
+      z += vel[ix + 2] * dt;
+      if (y > height) {
+        const a = Math.random() * Math.PI * 2;
+        const r = (0.12 + Math.random() * 0.82) * radius;
+        x = Math.cos(a) * r; y = 0.05; z = Math.sin(a) * r;
+      }
+      arr[ix] = x; arr[ix + 1] = y; arr[ix + 2] = z;
+    }
+    attr.needsUpdate = true;
+  }
+
+  function makeBoltLine(colHex) {
+    const pts = new Float32Array(7 * 3);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pts, 3));
+    const m = new THREE.LineBasicMaterial({
+      color: colHex || 0xd99cff,
+      transparent: true,
+      opacity: 0.9,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    return new THREE.Line(g, m);
+  }
+
+  function reseedBolt(line, p0, p1, jag) {
+    const attr = line.geometry.attributes.position;
+    const a = attr.array;
+    const segs = a.length / 3 - 1;
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs;
+      const env = Math.sin(t * Math.PI) * (jag || 0.32);
+      a[i * 3] = p0.x + (p1.x - p0.x) * t + (Math.random() - 0.5) * env;
+      a[i * 3 + 1] = p0.y + (p1.y - p0.y) * t + (Math.random() - 0.5) * env;
+      a[i * 3 + 2] = p0.z + (p1.z - p0.z) * t + (Math.random() - 0.5) * env;
+    }
+    attr.needsUpdate = true;
+  }
+
+  // ---- Safe cleanup of cloned / procedural trees -----------------------------
+  function disposeNode(root, templateGeoms) {
+    root.traverse((ch) => {
+      if (ch.geometry && (!templateGeoms || !templateGeoms.has(ch.geometry))) {
+        ch.geometry.dispose();
+      }
+      if (ch.material) {
+        const mats = Array.isArray(ch.material) ? ch.material : [ch.material];
+        mats.forEach((m) => { if (m && m.dispose) m.dispose(); });
+      }
+    });
+  }
+
+  function cloneTemplate(tpl, emissiveHex, emissiveInt, metalness) {
+    if (!tpl) return null;
+    const isShard = /Shard/i.test(tpl.name || '');
+    const c = tpl.clone(true);
+    c.traverse((ch) => {
+      if (!ch.isMesh) return;
+      if (emissiveHex !== undefined) {
+        const srcMat = Array.isArray(ch.material) ? ch.material[0] : ch.material;
+        const m = srcMat ? srcMat.clone() : new THREE.MeshStandardMaterial({ color: 0x1b102d });
+        if (isShard) {
+          if (m.color) m.color.setHex(0x1b102d);
+          if (m.roughness !== undefined) m.roughness = 0.22;
+          if (m.metalness !== undefined) m.metalness = 0.35;
+          m.flatShading = true;
+          m.needsUpdate = true;
+        }
+        if (m.emissive) {
+          m.emissive.setHex(emissiveHex);
+          m.emissiveIntensity = emissiveInt !== undefined ? emissiveInt : (isShard ? 0.45 : 1.1);
+        }
+        if (metalness !== undefined && m.metalness !== undefined) m.metalness = metalness;
+        ch.material = m;
+      } else if (ch.material) {
+        ch.material = Array.isArray(ch.material) ? ch.material.map((m) => m.clone()) : ch.material.clone();
+      }
+      ch.castShadow = false;
+      ch.receiveShadow = false;
+    });
+    return c;
+  }
+
+  Object.assign(GP, {
+    riftVfxSetAssets(glbScene, crackAlbTex, crackEmisTex) {
+      const store = this._riftAssets = {
+        arch: null, shardA: null, shardB: null, ring: null,
+        crackAlb: crackAlbTex || null, crackEmis: crackEmisTex || null,
+        templateGeoms: new Set(),
+      };
+      if (crackAlbTex) { crackAlbTex.wrapS = crackAlbTex.wrapT = THREE.RepeatWrapping; crackAlbTex.needsUpdate = true; }
+      if (crackEmisTex) { crackEmisTex.wrapS = crackEmisTex.wrapT = THREE.RepeatWrapping; crackEmisTex.needsUpdate = true; }
+      if (!glbScene) return;
+      glbScene.traverse((o) => {
+        if (o.isMesh && o.geometry) store.templateGeoms.add(o.geometry);
+        const n = (o.name || '');
+        if (/Town_Portal_Arch/i.test(n)) store.arch = o;
+        else if (/Rift_Shard_A/i.test(n)) store.shardA = o;
+        else if (/Rift_Shard_B/i.test(n)) store.shardB = o;
+        else if (/Rift_RuneRing/i.test(n)) store.ring = o;
+      });
+    },
+
+    _riftGroundY(x, z, fallbackY) {
+      if (this.inCove && this.inCove() && this.groundY) {
+        const y = this.groundY(x, z);
+        if (isFinite(y)) return y;
+      }
+      if (this.getGroundHeight) {
+        const y = this.getGroundHeight(x, z);
+        if (isFinite(y)) return y;
+      }
+      return fallbackY || 0;
+    },
+
+    riftVfxClear() {
+      const S = this._riftState;
+      if (!S) return;
+      const geoms = this._riftAssets && this._riftAssets.templateGeoms;
+      (S.items || []).forEach((it) => {
+        if (it.group.parent) it.group.parent.remove(it.group);
+        disposeNode(it.group, geoms);
+      });
+      S.items = [];
+      if (S.beacon) {
+        if (S.beacon.group.parent) S.beacon.group.parent.remove(S.beacon.group);
+        disposeNode(S.beacon.group, geoms);
+        S.beacon = null;
+      }
+      if (S.portal) {
+        if (S.portal.group.parent) S.portal.group.parent.remove(S.portal.group);
+        disposeNode(S.portal.group, geoms);
+        S.portal = null;
+      }
+    },
+
+    _ensureRiftState() {
+      if (!this._riftState) this._riftState = { items: [], beacon: null, portal: null, time: 0 };
+      return this._riftState;
+    },
+
+    // ---- 1. Monster Rift Crack ----------------------------------------------
+    spawnRiftCrack(pos, opts) {
+      if (!this.scene || !pos) return null;
+      const S = this._ensureRiftState();
+      const A = this._riftAssets || {};
+      const o = opts || {};
+      const scale = o.scale || 1.0;
+      const elite = !!o.elite;
+      const dur = o.dur || (elite ? 7.5 : 5.2);
+      const colMain = elite ? 0xff4d1f : 0xa64dff;
+      const colHot = elite ? 0xffd25a : 0xff4fd8;
+
+      const gx = pos.x, gz = pos.z;
+      const gy = this._riftGroundY(gx, gz, pos.y);
+      const g = new THREE.Group();
+      g.position.set(gx, gy, gz);
+      this.scene.add(g);
+
+      // 1) Cracked-lava ground decal with pulsing magma-void veins
+      const gMat = makeCrackGroundMat(A.crackAlb, A.crackEmis, colMain, colHot);
+      const groundMesh = new THREE.Mesh(new THREE.PlaneGeometry(5.2 * scale, 5.2 * scale), gMat);
+      groundMesh.rotation.x = -Math.PI / 2;
+      groundMesh.position.y = 0.06;
+      g.add(groundMesh);
+
+      // 2) Vertical dimensional tear (void core + additive plasma aura)
+      const tearPivot = new THREE.Group();
+      tearPivot.position.y = 1.65 * scale;
+      g.add(tearPivot);
+      const voidMat = makeTearVoidMat();
+      voidMat.uniforms.uRimCol.value.setHex(colMain);
+      const voidPlane = new THREE.Mesh(new THREE.PlaneGeometry(2.5 * scale, 3.6 * scale), voidMat);
+      tearPivot.add(voidPlane);
+
+      const plasmaMat = makeTearPlasmaMat(colHot, colMain);
+      const plasmaPlane = new THREE.Mesh(new THREE.PlaneGeometry(3.2 * scale, 4.1 * scale), plasmaMat);
+      plasmaPlane.position.z = 0.03;
+      tearPivot.add(plasmaPlane);
+
+      // 3) BlenderKit quartz shards erupting around the fracture
+      const shards = [];
+      const shardCount = elite ? 8 : 5;
+      for (let i = 0; i < shardCount; i++) {
+        const ang = (i / shardCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
+        const dist = (0.95 + Math.random() * 0.65) * scale;
+        const tpl = (i % 2 === 0 ? A.shardA : A.shardB) || null;
+        let sm = cloneTemplate(tpl, colMain, elite ? 0.52 : 0.42);
+        if (!sm) {
+          sm = new THREE.Mesh(
+            new THREE.OctahedronGeometry(0.28 * scale, 0),
+            new THREE.MeshStandardMaterial({ color: 0x1e102e, emissive: colMain, emissiveIntensity: 1.4, roughness: 0.25 })
+          );
+          sm.scale.set(0.6, 1.9, 0.6);
+        } else {
+          const s = (0.95 + Math.random() * 0.55) * scale;
+          sm.scale.multiplyScalar(s);
+        }
+        sm.position.set(Math.cos(ang) * dist, 0.28 * scale, Math.sin(ang) * dist);
+        sm.rotation.set((Math.random() - 0.5) * 0.5, ang, (Math.random() - 0.5) * 0.5 - 0.28);
+        g.add(sm);
+        shards.push({ mesh: sm, baseY: sm.position.y, phase: i * 1.1, rise: 0.4 + Math.random() * 0.55 });
+      }
+
+      // 4) Expanding shockwave ring
+      const shockMat = new THREE.MeshBasicMaterial({
+        color: colHot, transparent: true, opacity: 0.9,
+        blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+      });
+      const shockRing = new THREE.Mesh(new THREE.RingGeometry(0.65, 1.0, 36), shockMat);
+      shockRing.rotation.x = -Math.PI / 2;
+      shockRing.position.y = 0.09;
+      g.add(shockRing);
+
+      // 5) Jagged lightning arcs + rising embers
+      const bolts = [];
+      for (let i = 0; i < (elite ? 4 : 2); i++) {
+        const b = makeBoltLine(elite ? 0xffcf70 : 0xd79eff);
+        tearPivot.add(b);
+        bolts.push(b);
+      }
+      const sparks = makeSparkCloud(elite ? 46 : 28, 1.45 * scale, 3.6 * scale, colHot, colMain, 0.28 * scale);
+      g.add(sparks);
+
+      const inst = {
+        kind: 'crack',
+        group: g,
+        age: 0,
+        dur,
+        boltTick: 0,
+        update: (dt) => {
+          inst.age += dt;
+          const k = inst.age / inst.dur;
+          const open = k < 0.14 ? (k / 0.14) : (k > 0.72 ? Math.max(0, 1 - (k - 0.72) / 0.28) : 1);
+          const fade = k > 0.75 ? Math.max(0, 1 - (k - 0.75) / 0.25) : 1;
+
+          // Billboard vertical tear toward camera yaw
+          if (this.camera) {
+            const dx = this.camera.position.x - gx, dz = this.camera.position.z - gz;
+            tearPivot.rotation.y = Math.atan2(dx, dz);
+          }
+
+          gMat.uniforms.uTime.value = S.time;
+          gMat.uniforms.uAlpha.value = fade;
+          voidMat.uniforms.uTime.value = S.time;
+          voidMat.uniforms.uOpen.value = open;
+          plasmaMat.uniforms.uTime.value = S.time;
+          plasmaMat.uniforms.uOpen.value = open;
+          plasmaMat.uniforms.uAlpha.value = fade;
+
+          // Shockwave expansion in first 0.7s
+          const sk = Math.min(1, inst.age / 0.75);
+          const sc = (0.3 + sk * 3.4) * scale;
+          shockRing.scale.setScalar(sc);
+          shockMat.opacity = (1 - sk) * 0.85;
+          shockRing.visible = sk < 0.99;
+
+          // Levitate quartz shards smoothly
+          for (let i = 0; i < shards.length; i++) {
+            const sh = shards[i];
+            sh.mesh.position.y = sh.baseY + open * sh.rise * scale + Math.sin(S.time * 2.6 + sh.phase) * 0.12 * scale;
+            sh.mesh.rotation.y += dt * 0.45;
+          }
+
+          inst.boltTick -= dt;
+          if (inst.boltTick <= 0) {
+            inst.boltTick = 0.085;
+            for (let i = 0; i < bolts.length; i++) {
+              bolts[i].material.opacity = 0.75 * fade;
+              const a = Math.random() * Math.PI * 2;
+              reseedBolt(
+                bolts[i],
+                { x: 0, y: (Math.random() - 0.5) * 1.8 * scale, z: 0 },
+                { x: Math.cos(a) * 1.15 * scale, y: (Math.random() - 0.4) * 1.4 * scale, z: Math.sin(a) * 0.45 * scale },
+                0.3 * scale
+              );
+            }
+          }
+
+          sparks.material.opacity = 0.88 * fade;
+          updateSparkCloud(sparks, dt, 1.4);
+          return inst.age >= inst.dur;
+        },
+      };
+      S.items.push(inst);
+      return g;
+    },
+
+    // ---- 2. Lyra's Dimensional Signal Spire (Beacon at MEET) ---------------
+    createLyraBeacon(pos) {
+      if (!this.scene || !pos) return null;
+      const S = this._ensureRiftState();
+      const A = this._riftAssets || {};
+      const gx = pos.x, gz = pos.z;
+      const gy = this._riftGroundY(gx, gz, pos.y);
+
+      if (S.beacon) {
+        if (S.beacon.group.parent) S.beacon.group.parent.remove(S.beacon.group);
+        disposeNode(S.beacon.group, A.templateGeoms);
+        S.beacon = null;
+      }
+
+      const g = new THREE.Group();
+      g.position.set(gx, gy, gz);
+      this.scene.add(g);
+
+      // Arcane rune disc on ground
+      const discMat = makeGlowDiscMat(0xffd56b);
+      const disc = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 4.2), discMat);
+      disc.rotation.x = -Math.PI / 2;
+      disc.position.y = 0.07;
+      g.add(disc);
+
+      // BlenderKit RuneRings (ground halo + floating tilted gyro ring)
+      const ringA = cloneTemplate(A.ring, 0xffc84a, 1.25, 0.9);
+      if (ringA) {
+        ringA.scale.setScalar(0.66);
+        ringA.position.y = 0.14;
+        g.add(ringA);
+      }
+      const ringB = cloneTemplate(A.ring, 0x9c6bff, 1.15, 0.85);
+      if (ringB) {
+        ringB.scale.setScalar(0.42);
+        ringB.position.y = 2.35;
+        ringB.rotation.set(Math.PI / 2.6, 0.3, 0);
+        g.add(ringB);
+      }
+
+      // Tall golden-violet sky beacon spire
+      const beamMat = new THREE.MeshBasicMaterial({
+        color: 0xffd56b, transparent: true, opacity: 0.22,
+        blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+      });
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 1.05, 18, 20, 1, true), beamMat);
+      beam.position.y = 9;
+      g.add(beam);
+
+      const coreMat = new THREE.MeshBasicMaterial({
+        color: 0xb68aff, transparent: true, opacity: 0.35,
+        blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+      });
+      const coreBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.38, 18, 14, 1, true), coreMat);
+      coreBeam.position.y = 9;
+      g.add(coreBeam);
+
+      // Orbiting Quartz Shards
+      const orbiters = [];
+      for (let i = 0; i < 3; i++) {
+        const tpl = i % 2 === 0 ? A.shardA : A.shardB;
+        const sm = cloneTemplate(tpl, 0x9b6dff, 0.45) || new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.25, 0),
+          new THREE.MeshBasicMaterial({ color: 0xffe08a })
+        );
+        sm.scale.multiplyScalar(0.85);
+        g.add(sm);
+        orbiters.push({ mesh: sm, phase: (i / 3) * Math.PI * 2 });
+      }
+
+      const sparks = makeSparkCloud(34, 1.4, 7.0, 0xffe488, 0xb17eff, 0.26);
+      g.add(sparks);
+
+      S.beacon = {
+        group: g,
+        update: (dt) => {
+          discMat.uniforms.uTime.value = S.time;
+          if (ringA) ringA.rotation.y += dt * 0.55;
+          if (ringB) { ringB.rotation.z += dt * 0.9; ringB.rotation.y -= dt * 0.45; }
+          beamMat.opacity = 0.18 + 0.06 * Math.sin(S.time * 2.4);
+          for (let i = 0; i < orbiters.length; i++) {
+            const o = orbiters[i];
+            const a = S.time * 1.15 + o.phase;
+            o.mesh.position.set(Math.cos(a) * 1.5, 1.45 + Math.sin(S.time * 2.0 + o.phase) * 0.32, Math.sin(a) * 1.5);
+            o.mesh.rotation.y = -a;
+          }
+          updateSparkCloud(sparks, dt, 0.9);
+        },
+      };
+      return g;
+    },
+
+    // ---- 3. Lyra Arrival Rift Burst (at MEET) -------------------------------
+    playLyraArrivalRift(pos) {
+      if (!this.scene || !pos) return null;
+      const S = this._ensureRiftState();
+      const A = this._riftAssets || {};
+      const gx = pos.x, gz = pos.z;
+      const gy = this._riftGroundY(gx, gz, pos.y);
+
+      const g = new THREE.Group();
+      g.position.set(gx, gy, gz);
+      this.scene.add(g);
+
+      const vortexMat = makeWarpVortexMat(0x6128d6, 0x7ce6ff, 0xffd56b);
+      const vortex = new THREE.Mesh(new THREE.CircleGeometry(2.15, 40), vortexMat);
+      vortex.position.y = 2.05;
+      g.add(vortex);
+
+      const gMat = makeCrackGroundMat(A.crackAlb, A.crackEmis, 0x8d5eff, 0xffe07d);
+      const gMesh = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 5.8), gMat);
+      gMesh.rotation.x = -Math.PI / 2;
+      gMesh.position.y = 0.08;
+      g.add(gMesh);
+
+      const ring1 = cloneTemplate(A.ring, 0xffd56b, 1.45, 0.95);
+      if (ring1) { ring1.scale.setScalar(0.85); ring1.position.y = 2.05; ring1.rotation.x = Math.PI / 2; g.add(ring1); }
+
+      const ring2 = cloneTemplate(A.ring, 0x8f6bff, 1.35, 0.9);
+      if (ring2) { ring2.scale.setScalar(1.0); ring2.position.y = 0.16; g.add(ring2); }
+
+      const shockMat = new THREE.MeshBasicMaterial({
+        color: 0xffe28a, transparent: true, opacity: 0.95,
+        blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+      });
+      const shock = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.15, 40), shockMat);
+      shock.rotation.x = -Math.PI / 2;
+      shock.position.y = 0.11;
+      g.add(shock);
+
+      const sparks = makeSparkCloud(64, 2.4, 5.2, 0xffdf7a, 0x9e7bff, 0.34);
+      g.add(sparks);
+
+      const inst = {
+        kind: 'arrival',
+        group: g,
+        age: 0,
+        dur: 4.5,
+        update: (dt) => {
+          inst.age += dt;
+          const k = inst.age / inst.dur;
+          const fade = k < 0.15 ? k / 0.15 : (k > 0.68 ? Math.max(0, 1 - (k - 0.68) / 0.32) : 1);
+          if (this.camera) {
+            vortex.lookAt(this.camera.position);
+            if (ring1) { ring1.lookAt(this.camera.position); ring1.rotateX(Math.PI / 2); ring1.rotateY(S.time * 1.4); }
+          } else if (ring1) {
+            ring1.rotation.z += dt * 1.4;
+          }
+          if (ring2) ring2.rotation.y -= dt * 1.1;
+          vortexMat.uniforms.uTime.value = S.time;
+          vortexMat.uniforms.uAlpha.value = fade;
+          gMat.uniforms.uTime.value = S.time;
+          gMat.uniforms.uAlpha.value = fade;
+
+          const sk = Math.min(1, inst.age / 1.1);
+          shock.scale.setScalar(0.5 + sk * 6.0);
+          shockMat.opacity = (1 - sk) * 0.9;
+          shock.visible = sk < 0.99;
+
+          sparks.material.opacity = fade;
+          updateSparkCloud(sparks, dt, 2.2);
+          return inst.age >= inst.dur;
+        },
+      };
+      S.items.push(inst);
+      return g;
+    },
+
+    // ---- 4. Monumental Ancient Stone Town Warp Portal (to Ashenvale) --------
+    spawnTownWarpPortal(pos, yaw) {
+      if (!this.scene || !pos) return null;
+      const S = this._ensureRiftState();
+      const A = this._riftAssets || {};
+      const gx = pos.x, gz = pos.z;
+      const gy = this._riftGroundY(gx, gz, pos.y);
+
+      if (S.portal) {
+        if (S.portal.group.parent) S.portal.group.parent.remove(S.portal.group);
+        disposeNode(S.portal.group, A.templateGeoms);
+        S.portal = null;
+      }
+
+      const root = new THREE.Group();
+      root.position.set(gx, gy, gz);
+      if (isFinite(yaw)) root.rotation.y = yaw;
+      this.scene.add(root);
+
+      const archScale = 0.72;
+      const shrine = new THREE.Group();
+      shrine.position.y = -4.2; // animates smoothly up out of sand
+      root.add(shrine);
+
+      // 1) BlenderKit Ancient Stone Portal + gilded Chrono-Rune Arch Trim
+      const arch = cloneTemplate(A.arch);
+      if (arch) {
+        arch.scale.setScalar(archScale);
+        // Sink pedestal slightly (-0.28m) so cross-stair footpads embed cleanly in sloped sand
+        arch.position.y = -0.28;
+        shrine.add(arch);
+      }
+
+      // 2) Glowing cracked-lava ground seal underneath stairs
+      const gMat = makeCrackGroundMat(A.crackAlb, A.crackEmis, 0x8956ff, 0xffd56b);
+      const sealGround = new THREE.Mesh(new THREE.PlaneGeometry(11.5, 11.5), gMat);
+      sealGround.rotation.x = -Math.PI / 2;
+      sealGround.position.y = 0.08;
+      root.add(sealGround);
+
+      // 3) Celestial Swirling Warp Core inside the 4 stone sanctum rings
+      // Arch center height in Blender was Z ~ 3.38m -> scaled by 0.72 - 0.28 = 2.15m
+      const coreH = 3.38 * archScale - 0.28;
+      const vortexMatA = makeWarpVortexMat(0x3a148c, 0x5be3ff, 0xffd970);
+      const vortexA = new THREE.Mesh(new THREE.CircleGeometry(1.55, 48), vortexMatA);
+      vortexA.position.y = coreH;
+      shrine.add(vortexA);
+
+      const vortexMatB = makeWarpVortexMat(0x6e24c9, 0xba80ff, 0xffd970);
+      const vortexB = new THREE.Mesh(new THREE.CircleGeometry(1.45, 48), vortexMatB);
+      vortexB.position.y = coreH;
+      vortexB.rotation.y = Math.PI / 2;
+      shrine.add(vortexB);
+
+      // 4) Counter-rotating Chrono Rune Rings + Orbiting Quartz Shards + Sky Pillar
+      const halo1 = cloneTemplate(A.ring, 0xffd86b, 1.5, 0.95);
+      if (halo1) { halo1.scale.setScalar(0.54); halo1.position.y = coreH; halo1.rotation.x = Math.PI / 2; shrine.add(halo1); }
+      const halo2 = cloneTemplate(A.ring, 0x8d63ff, 1.35, 0.9);
+      if (halo2) { halo2.scale.setScalar(0.45); halo2.position.y = coreH; halo2.rotation.z = Math.PI / 2; shrine.add(halo2); }
+
+      const shards = [];
+      for (let i = 0; i < 6; i++) {
+        const tpl = i % 2 === 0 ? A.shardA : A.shardB;
+        const sm = cloneTemplate(tpl, i % 2 === 0 ? 0x7b4dff : 0xd49b35, 0.48);
+        if (sm) {
+          sm.scale.multiplyScalar(1.1);
+          shrine.add(sm);
+          shards.push({ mesh: sm, phase: (i / 6) * Math.PI * 2 });
+        }
+      }
+
+      const pillarMat = new THREE.MeshBasicMaterial({
+        color: 0x9d75ff, transparent: true, opacity: 0.24,
+        blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+      });
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.9, 22, 24, 1, true), pillarMat);
+      pillar.position.y = 11;
+      root.add(pillar);
+
+      const shockMat = new THREE.MeshBasicMaterial({
+        color: 0xffd56b, transparent: true, opacity: 0.95,
+        blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+      });
+      const shock = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.6, 48), shockMat);
+      shock.rotation.x = -Math.PI / 2;
+      shock.position.y = 0.14;
+      root.add(shock);
+
+      const sparks = makeSparkCloud(85, 3.6, 7.5, 0xffdf7a, 0x8f66ff, 0.34);
+      root.add(sparks);
+
+      let age = 0;
+      S.portal = {
+        group: root,
+        update: (dt) => {
+          age += dt;
+          const riseK = Math.min(1, age / 0.85);
+          const ease = 1 - Math.pow(1 - riseK, 3);
+          shrine.position.y = -4.2 * (1 - ease);
+
+          gMat.uniforms.uTime.value = S.time;
+          gMat.uniforms.uAlpha.value = Math.min(1, age / 0.35);
+          vortexMatA.uniforms.uTime.value = S.time;
+          vortexMatA.uniforms.uAlpha.value = riseK;
+          vortexMatB.uniforms.uTime.value = S.time * 1.15;
+          vortexMatB.uniforms.uAlpha.value = riseK * 0.85;
+
+          if (halo1) halo1.rotation.z += dt * 0.85;
+          if (halo2) { halo2.rotation.x += dt * 1.05; halo2.rotation.y += dt * 0.65; }
+
+          for (let i = 0; i < shards.length; i++) {
+            const sh = shards[i];
+            const a = S.time * 0.75 + sh.phase;
+            sh.mesh.position.set(Math.cos(a) * 3.1, coreH + 0.5 + Math.sin(S.time * 2.1 + sh.phase) * 0.42, Math.sin(a) * 3.1);
+            sh.mesh.rotation.y = -a;
+          }
+
+          const sk = Math.min(1, age / 1.25);
+          shock.scale.setScalar(0.7 + sk * 8.5);
+          shockMat.opacity = (1 - sk) * 0.9;
+          shock.visible = sk < 0.99;
+
+          pillarMat.opacity = 0.2 + 0.06 * Math.sin(S.time * 2.5);
+          updateSparkCloud(sparks, dt, 1.6);
+        },
+      };
+      return root;
+    },
+
+    riftVfxTick(dt) {
+      const S = this._riftState;
+      if (!S) return;
+      const step = Math.min(0.1, dt || 0.016);
+      S.time += step;
+      const geoms = this._riftAssets && this._riftAssets.templateGeoms;
+      for (let i = S.items.length - 1; i >= 0; i--) {
+        const it = S.items[i];
+        if (it.update(step)) {
+          if (it.group.parent) it.group.parent.remove(it.group);
+          disposeNode(it.group, geoms);
+          S.items.splice(i, 1);
+        }
+      }
+      if (S.beacon) {
+        if (!S.beacon.group.parent) { disposeNode(S.beacon.group, geoms); S.beacon = null; }
+        else S.beacon.update(step);
+      }
+      if (S.portal) {
+        if (!S.portal.group.parent) { disposeNode(S.portal.group, geoms); S.portal = null; }
+        else S.portal.update(step);
+      }
+    },
+  });
+
+  // QA helper for deterministic live browser visual verification
+  window.crVfxPreview = function (which, opts) {
+    const g = window.game;
+    if (!g || !g.player) return { ok: false, reason: 'no game' };
+    const p = g.player;
+    const dist = which === 'portal' ? 9.5 : 5.2;
+    const fwdX = Math.sin(p.yaw || 0), fwdZ = Math.cos(p.yaw || 0);
+    const x = p.pos.x + fwdX * dist, z = p.pos.z + fwdZ * dist;
+    const y = g._riftGroundY(x, z, p.pos.y);
+    const pos = new THREE.Vector3(x, y, z);
+    if (which === 'clear') { g.riftVfxClear(); return { ok: true, cleared: true }; }
+    if (which === 'crack') { g.spawnRiftCrack(pos, Object.assign({ scale: 1.25, elite: true, dur: 25 }, opts)); return { ok: true, which, x, y, z }; }
+    if (which === 'beacon') { g.createLyraBeacon(pos); return { ok: true, which, x, y, z }; }
+    if (which === 'arrival') { g.playLyraArrivalRift(pos); return { ok: true, which, x, y, z }; }
+    if (which === 'portal') {
+      const grp = g.spawnTownWarpPortal(pos, p.yaw);
+      // Fast-forward portal emergence for crisp QA capture
+      for (let i = 0; i < 60; i++) g.riftVfxTick(0.02);
+      return { ok: true, which, x, y, z, children: grp ? grp.children.length : 0 };
+    }
+    return { ok: false, reason: 'unknown mode' };
+  };
+})();

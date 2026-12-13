@@ -205,7 +205,7 @@
     background: rgba(11,14,22,.94); border: 1px solid rgba(154,164,184,.24); border-left: 2px solid #c9a452; box-shadow: 0 0 0 1px rgba(4,5,9,.85), 0 12px 30px rgba(0,0,0,.6); }
   #cr-op-talk.on { display: flex; animation: crTalkIn .3s ease; }
   @keyframes crTalkIn { from { opacity: 0; transform: translateX(-12px); } }
-  #cr-op-talk .pf { flex: none; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; font-size: 22px;
+  #cr-op-talk .pf { flex: none; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; font-size: 22px; overflow: hidden;
     background: radial-gradient(circle at 40% 35%, #2b3248, #0e121e); border: 2px solid #D4AF37; }
   #cr-op-talk .nm { font: 800 11px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .14em; color: #ffd56b; text-transform: uppercase; }
   #cr-op-talk .tx { font: 600 14px/1.45 'Plus Jakarta Sans', Inter, sans-serif; color: #F5F2EB; margin-top: 3px; min-height: 20px; }
@@ -282,7 +282,13 @@
   function talk(who, icon, text, secs) {
     ensureUi();
     const el = document.getElementById('cr-op-talk');
-    el.querySelector('.pf').textContent = icon; el.querySelector('.nm').textContent = who;
+    const pf = el.querySelector('.pf');
+    if (/^(assets\/|https?:)/.test(String(icon || ''))) {
+      pf.innerHTML = '<img src="' + icon + '" alt="" style="width:100%;height:100%;object-fit:cover;object-position:50% 18%;display:block;border-radius:50%;">';
+    } else {
+      pf.textContent = icon || '';
+    }
+    el.querySelector('.nm').textContent = who;
     const tx = el.querySelector('.tx'); tx.textContent = '';
     el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
     clearInterval(typeTimer); clearTimeout(talkTimer);
@@ -290,9 +296,17 @@
     talkTimer = setTimeout(() => el.classList.remove('on'), (secs || 5) * 1000);
   }
   function hideTalk() { clearInterval(typeTimer); clearTimeout(talkTimer); const el = document.getElementById('cr-op-talk'); if (el) el.classList.remove('on'); }
-  const LYRA = ['Rift Gatekeeper Lyra', '🌀'];
+  const LYRA = ['Rift Gatekeeper Lyra', 'assets/icons/portrait_lyra.webp'];
   // shared with the boss opening (mmo_bossopen.js) so it speaks in the same voice and style
-  window.CR_OP_UI = { talk: (...a) => talk(...a), caption: (...a) => caption(...a), hideTalk: () => hideTalk(), LYRA,
+  const HERO_LABELS = { vanguard: 'Vanguard Knight', ranger: 'Shadow Ranger', arcanist: 'Astral Arcanist', berserker: 'Berserker Warlord' };
+  function heroTalk(game, id, text, secs) {
+    const cls = (game && game.player && (game.player.classId || game.player.classType)) || (game && game.selectedClass) || 'vanguard';
+    const who = HERO_LABELS[cls] || 'Champion';
+    const portrait = 'assets/icons/portrait_' + cls + '.webp?v=3';
+    voiced(game, id, who, portrait, text, secs);
+  }
+  window.CR_OP_UI = { talk: (...a) => talk(...a), voiced: (...a) => voiced(...a), heroTalk: (...a) => heroTalk(...a),
+    caption: (...a) => caption(...a), hideTalk: () => hideTalk(), LYRA,
     banner: (...a) => banner(...a), hideBanner: () => hideBanner(), hints: (l) => hints(l), clearHint: (k) => clearHint(k), touch: () => isTouch() };
   // a large centred caption ("PROLOGUE · You are Lyra…") that fades in and out
   function caption(small, big, secs, sub) {
@@ -309,11 +323,20 @@
   // voice line + matching typed text; browsers keep audio locked until the first click/key, so a line
   // asked for before that waits for the player's first input (instead of playing silently)
   function voiced(game, id, who, icon, text, secs) {
-    const A = game.audio;
-    const play = () => { talk(who, icon, text, secs || Math.max(4, (A && A.voiceDuration ? A.voiceDuration(id) : 0) + 1.5)); if (A && A.playVoice) A.playVoice(id, 3); };
-    if (A && A.ctx && A.ctx.state === 'running') { play(); return; }
-    const once = () => { window.removeEventListener('pointerdown', once, true); window.removeEventListener('keydown', once, true); setTimeout(play, 120); };
-    window.addEventListener('pointerdown', once, true); window.addEventListener('keydown', once, true);
+    const A = game && game.audio;
+    const dur = secs || Math.max(4, (A && A.voiceDuration ? A.voiceDuration(id) : 0) + 1.5);
+    talk(who, icon, text, dur);
+    if (!A || !A.playVoice) return;
+    if (A.hasVoice && !A.hasVoice(id)) return;
+    if (A.ctx && A.ctx.state === 'running') { A.playVoice(id, 3); return; }
+    const expires = Date.now() + dur * 1000;
+    const once = () => {
+      window.removeEventListener('pointerdown', once, true);
+      window.removeEventListener('keydown', once, true);
+      if (Date.now() < expires) setTimeout(() => A.playVoice(id, 3), 120);
+    };
+    window.addEventListener('pointerdown', once, true);
+    window.addEventListener('keydown', once, true);
   }
   // dissolve the game into the storybook's paper before an ink scene starts
   function paperFade(then) {

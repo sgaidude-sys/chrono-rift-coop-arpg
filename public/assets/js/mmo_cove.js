@@ -22,7 +22,7 @@
   const GP = ChronoRiftCoOpGame.prototype;
   const Q = new URLSearchParams(location.search);
   window.CR_COVE = Q.get('cove') !== '0';
-  const PACK_URL = 'assets/world/cove.crpk?v=1';
+  const PACK_URL = 'assets/world/cove.crpk?v=2';
   const COVE_X = 9000, COVE_Z = 0;                       // game position of the Blender origin
   // Blender (x, y, z) -> game (COVE_X + x, z, COVE_Z - y)
   const g2b = (gx, gz) => [gx - COVE_X, COVE_Z - gz];
@@ -31,8 +31,15 @@
   // the hero, inland: the fight needs open sand between it and the cliffs)
   const WAKE = b2g(-30, 10), MEET = b2g(4, 5);
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
-  const UI = () => window.CR_OP_UI || { talk() {}, caption() {}, hideTalk() {}, LYRA: ['Lyra', '🌀'] };
+  const UI = () => window.CR_OP_UI || { talk() {}, voiced() {}, heroTalk() {}, caption() {}, hideTalk() {}, LYRA: ['Lyra', 'assets/icons/portrait_lyra.webp'] };
   const lyra = (t, s) => { const u = UI(); u.talk(u.LYRA[0], u.LYRA[1], t, s || 5); };
+  const lyraV = (id, t, s) => { const u = UI(); if (u.voiced && game) u.voiced(game, id, u.LYRA[0], u.LYRA[1], t, s); else lyra(t, s); };
+  const HERO_REPLIES_0 = {
+    vanguard: "My sword still answers my hand… Whoever you are, I'm on my way!",
+    ranger: "Hehe, still got my aim! Hang tight—I'll clear these embers and reach your light!",
+    arcanist: "These rift tears… I can feel the timelines trembling. Guide me, I'm coming!",
+    berserker: "Ha! Little fire imps? Keep that light shining—I'm smashing straight through!",
+  };
 
   // ---------------------------------------------------------------------------------------------
   // the pack: 'CRPK' | ver | seed | len | body ^ xorshift32(seed)
@@ -292,7 +299,14 @@ void main() {
           texFrom(pack, 'sky.webp', true, false).then((t) => { tx.sky = t; }),
           texFrom(pack, 'water_n.webp', false, true).then((t) => { tx.water = t; }),
           new Promise((res, rej) => new THREE.GLTFLoader().parse(pack.buffer('props.glb'), '', res, rej)).then((gl) => { tx.props = gl.scene; }),
-        ]).then(() => { if (this.lvProgress) this.lvProgress(0.88, 'Raising the cliffs'); return { pack, tx }; });
+          pack.index['rift_vfx.glb']
+            ? new Promise((res, rej) => new THREE.GLTFLoader().parse(pack.buffer('rift_vfx.glb'), '', res, rej)).then((gl) => { tx.riftVfx = gl.scene; }).catch(() => {})
+            : Promise.resolve(),
+        ]).then(() => {
+          if (this.riftVfxSetAssets) this.riftVfxSetAssets(tx.riftVfx || null, tx.rift_crack_albedo_color || null, tx.rift_crack_emissive || null);
+          if (this.lvProgress) this.lvProgress(0.88, 'Raising the cliffs');
+          return { pack, tx };
+        });
       }).then(({ pack, tx }) => {
         const T = parseTerrain(pack.buffer('terrain.bin'));
         const G = new THREE.Group(); G.name = 'cove'; G.visible = false;
@@ -374,6 +388,8 @@ void main() {
         const TU = window.TERRAIN_UNIFORMS;
         if (TU && TU.uTerrAltOn) { TU.uTerrAltMap.value = C.altTex; TU.uTerrAlt.value.copy(C.altRect); TU.uTerrAltN.value.set(C.T.nx, C.T.ny); TU.uTerrAltOn.value = 1; }
       }
+      this._coveMusicMode = 'silent';
+      if (this.audio && this.audio.requestMusic) this.audio.requestMusic(null);
       return true;
     },
     coveLeave() {
@@ -384,6 +400,8 @@ void main() {
       S.background = C.saved.bg; S.fog = C.saved.fog; S.environment = C.saved.env;
       document.body.classList.remove('cr-in-cove');
       window.CR_IN_COVE = false;
+      this._coveMusicMode = null;
+      if (this.riftVfxClear) this.riftVfxClear();
       const TU = window.TERRAIN_UNIFORMS; if (TU && TU.uTerrAltOn) TU.uTerrAltOn.value = 0;
     },
     inCove() { return !!(this._cove && this._cove.on); },
@@ -494,6 +512,7 @@ void main() {
         for (let i = 0; i < C.hidden.length; i++) if (C.hidden[i].visible) C.hidden[i].visible = false;
         if (this.scene.background) this.scene.background = null;
         if (C.env && this.scene.environment !== C.env) this.scene.environment = C.env;
+        if (this.riftVfxTick) this.riftVfxTick(this._lastDt || 0.016);
         this.cvStory();
       }
       return orig.animate.apply(this, arguments);
@@ -535,20 +554,38 @@ void main() {
       this._cvS = { step: 'wake', t: 0 };
       const u = UI();
       setTimeout(() => u.caption && u.caption('PROLOGUE', 'Washed Ashore', 3.4, 'A dragon\'s storm, a wreck, and no memory of either…'), 900);
-      // the marker where Lyra waits (shown once the beach is safe)
-      const g = new THREE.Group();
-      const ring = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.4, 40), new THREE.MeshBasicMaterial({ color: 0xffd56b, transparent: true, opacity: 0.85, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
-      ring.rotation.x = -Math.PI / 2; g.add(ring);
-      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.9, 14, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd56b, transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-      beam.position.y = 7; g.add(beam);
-      g.position.set(mx, this._cove.T.at(...g2b(mx, mz)) + 0.05, mz); g.visible = false;
-      this._cove.G.add(g); this._cvS.mark = g;
-      // the tutorial: one beat after another along the sand toward Lyra's light, each a little harder,
-      // every control of the game taught by doing it (the town tutorial pill is not needed after this)
+      // the marker where Lyra waits (Dimensional Signal Spire powered by BlenderKit runes & shards)
+      const my = this._cove.T.at(...g2b(mx, mz));
+      let g = this.createLyraBeacon ? this.createLyraBeacon(V(mx, my, mz)) : null;
+      if (!g) {
+        g = new THREE.Group();
+        const ring = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.4, 40), new THREE.MeshBasicMaterial({ color: 0xffd56b, transparent: true, opacity: 0.85, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
+        ring.rotation.x = -Math.PI / 2; g.add(ring);
+        const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.9, 14, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd56b, transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+        beam.position.y = 7; g.add(beam);
+        g.position.set(mx, my + 0.05, mz);
+        this._cove.G.add(g);
+      } else {
+        g.userData.isRiftBeacon = true;
+      }
+      this._cvS.mark = g;
       const S = this._cvS;
       g.visible = true;
+      const vfxShot = Q.get('vfxshot');
+      if (vfxShot && window.crVfxPreview) {
+        setTimeout(() => { if (this._cvS === S && this.inCove()) window.crVfxPreview(vfxShot); }, 700);
+      }
       if (this.saveTut) this.saveTut({ state: 'done', step: 5 });
-      setTimeout(() => { if (this._cvS !== S) return; lyra("Hey! You there, on the sand! You survived the dragon's storm? Get up, follow my light!", 5); this.cvBeat(1); }, 4200);
+      setTimeout(() => {
+        if (this._cvS !== S) return;
+        lyraV('cove_lyra_wake', "Hey! You there, on the sand! You survived the dragon's storm? Get up, follow my light!", 5);
+        this.cvBeat(1);
+        setTimeout(() => {
+          if (this._cvS !== S || !this.inCove()) return;
+          this._coveMusicMode = 'prologue_intro';
+          if (this.audio && this.audio.requestMusic) this.audio.requestMusic('prologue_intro');
+        }, 1800);
+      }, 4200);
     },
 
     // ---- the tutorial beats -------------------------------------------------------------------
@@ -572,7 +609,9 @@ void main() {
         m.dmg = Math.max(1, Math.round(m.dmg * dmgMul));
         m.aggroTimer = 40; m.isAdd = true; m._prologue = true;
         B.mobs.push(m);
-        if (this.spawnVFXFlipbook) this.spawnVFXFlipbook('vortex', V(x, this._cove.T.at(bx, by), z), 2.0, 0.6, 0x7fd0ff);
+        const my = this._cove.T.at(bx, by);
+        if (this.spawnRiftCrack) this.spawnRiftCrack(V(x, my, z), { scale: elite ? 1.55 : 1.0, elite: !!elite, dur: elite ? 7.5 : 5.2 });
+        else if (this.spawnVFXFlipbook) this.spawnVFXFlipbook('vortex', V(x, my, z), 2.0, 0.6, 0x7fd0ff);
       };
       const H = (list) => { if (!touch && u.hints) u.hints(list); };
       B.title = ['', 'FIND YOUR FOOTING', 'BREAK INTO A RUN', 'STRIKE BACK', 'USE YOUR SKILLS', 'COMBO MOVES', 'DODGE & PARRY', 'DRINK AN ELIXIR'][n];
@@ -582,28 +621,28 @@ void main() {
         H([{ k: 'b', html: kb('W') + kb('A') + kb('S') + kb('D') + ' Move · ' + kb('RMB') + ' drag to look' }]);
       } else if (n === 2) {
         B.goal = 1; B.sub = touch ? 'Keep moving to sprint' : 'Keep moving to break into a sprint';
-        lyra("Faster! Something's stirring in the surf!", 3.5);
+        lyraV('cove_lyra_sprint', "Faster! Something's tearing through the air over the surf!", 3.5);
         H([{ k: 'b', html: 'Hold ' + kb('W') + ' to sprint · the gold arc is your stamina' }]);
       } else if (n === 3) {
         spawn('inferno_imp', 'Ember Imp', 1.0, 0.4, 7, 0);
         if (B.mobs[0]) B.mobs[0].ranged = false;                          // the first one simply comes at you
-        lyra("An ember imp! Ignaroth's creatures fell with the storm. Hit it before it burns you!", 4.5);
+        lyraV('cove_lyra_imp', "A rift crack! Ignaroth's ember imps are pouring through! Strike it before it burns you!", 4.5);
         H([{ k: 'b', html: kb('Click') + ' / ' + kb('1') + ' Attack · aim with the mouse' }]);
       } else if (n === 4) {
         spawn('lava_whelp', 'Ember Whelp', 1.4, 0.45, 7, -2.5);
         spawn('lava_whelp', 'Ember Whelp', 1.4, 0.45, 7, 2.5);
-        lyra("Whelps... the wyrm's own brood! They're tougher. Use a skill!", 4);
+        lyraV('cove_lyra_whelps', "Another tear! Whelps—the wyrm's own brood! They're tougher—hit them with a skill!", 4);
         B.want = ['skill'];
         H([{ k: 'b', html: kb('2') + ' Skill · skills hit harder and break a foe\'s guard' }]);
       } else if (n === 5) {
         spawn('inferno_imp', 'Ember Imp', 2.6, 0.45, 8, -3);
         spawn('inferno_imp', 'Ember Imp', 2.6, 0.45, 8, 3);
-        lyra('Imps keep their distance! Lunge in, launch them, then slam them down!', 4.5);
+        lyraV('cove_lyra_combo', 'Imps keep their distance! Lunge in, launch them skyward, then slam them down!', 4.5);
         B.want = ['mv_lunge', 'mv_rise', 'mv_break'];
         H([{ k: 'b', html: kb('W') + '+' + kb('Click') + ' Lunge · ' + kb('S') + '+' + kb('Click') + ' Launch · ' + kb('F') + ' Slam' }]);
       } else if (n === 6) {
         spawn('lava_whelp', '★ Brood Mother', 4.5, 0.8, 8, 0, true);
-        lyra("The brood mother! Roll away from her bites, or block right as she glints gold!", 5.5);
+        lyraV('cove_lyra_mother', "Watch out—a massive breach! The brood mother! Roll from her jaws, or parry right as she glints gold!", 5.5);
         B.want = ['dodge', 'parry']; B.parries0 = this._parries || 0;
         if (this.screenShake !== undefined) this.screenShake = Math.max(this.screenShake || 0, 0.35);
         H([{ k: 'b', html: kb('Space') + ' Dodge roll · ' + kb('RMB') + ' as it glints gold = Perfect Parry' }]);
@@ -611,7 +650,7 @@ void main() {
         if (p.hp >= p.maxHp * 0.9) p.hp = Math.round(p.maxHp * 0.6);  // her last bite still burns
         if ((p.potions || 0) < 1) p.potions = 1;
         B.sub = touch ? 'Tap the red flask' : 'Drink before the next fight';
-        lyra("You're hurt. Drink an elixir, quick!", 3.5);
+        lyraV('cove_lyra_heal', "You took a nasty burn. Drink an elixir, quick!", 3.5);
         H([{ k: 'b', html: kb('C') + ' Drink an elixir · heals half your health' }]);
       }
       this.cvBannerUpdate(true);
@@ -635,7 +674,7 @@ void main() {
       const S = this._cvS; if (!S) return;
       const p = this.player; if (!p) return;
       const u = UI();
-      if (S.mark) S.mark.children[0].rotation.z += 0.02;
+      if (S.mark && !S.mark.userData.isRiftBeacon) S.mark.children[0].rotation.z += 0.02;
       const B = S.beat;
       if (S.step === 'tut' && B && !B.done) {
         const now = performance.now(), dt = Math.min(0.25, (now - (B.lt || now)) / 1000); B.lt = now;
@@ -667,14 +706,18 @@ void main() {
           if (u.banner) u.banner('PROLOGUE ' + B.n + '/7 · ' + B.title, 'Done!', 1, 'gold pop');
           if (this.audio && this.audio.playSample) this.audio.playSample('chime', 1.25, 0.45);
           if (this._cvMv) this._cvMv = {};
+          if (B.n === 3 && u.heroTalk) {
+            const cls = (p && (p.classId || p.classType)) || this.selectedClass || 'vanguard';
+            u.heroTalk(this, 'cove_hero_' + cls + '_0', HERO_REPLIES_0[cls] || HERO_REPLIES_0.vanguard, 3.8);
+          }
           setTimeout(() => {
             if (this._cvS !== S) return;
             if (B.n < 7) { this.cvBeat(B.n + 1); return; }
             S.step = 'walk'; S.beat = null;
             if (u.hints) u.hints([]);
             u.banner && u.banner('FIND LYRA', 'Walk to the light', 0, 'pop');
-            lyra("Where the brood goes, Ignaroth follows. It's close! Come to my light, hurry!", 5);
-          }, B.n <= 2 ? 500 : 1300);
+            lyraV('cove_lyra_hurry', "Where the brood goes, Ignaroth follows. It's close! Hurry to my light!", 5);
+          }, B.n === 3 ? 2800 : (B.n <= 2 ? 500 : 1300));
         }
         return;
       }
@@ -683,8 +726,9 @@ void main() {
         if (d < 2.4) {
           S.step = 'fight';
           S.mark.parent.remove(S.mark); S.mark = null;
+          if (this.playLyraArrivalRift) this.playLyraArrivalRift(V(MEET[0], this._cove.T.at(...g2b(MEET[0], MEET[1])), MEET[1]));
           u.hideBanner && u.hideBanner();
-          lyra("I'm Lyra, keeper of the Rift Gate. That storm wasn't natural… look, the sky over the cliffs! Stay close!", 5);
+          lyraV('cove_lyra_meet', "I'm Lyra, keeper of the Rift Gate. That storm wasn't natural… look at the sky over the cliffs! Stay close to me!", 5);
           setTimeout(() => { orig.startPrologue.call(this); if (u.clearHint) setTimeout(() => { u.clearHint('move'); u.clearHint('attack'); }, 50); }, 1400);
         }
       }
@@ -714,10 +758,13 @@ void main() {
     opHuntHere() {
       if (!this.inCove()) return orig.opHuntHere.apply(this, arguments);
       const p = this.player;
-      lyra("It's gone… for now. Hold on, I'll open a way to Ashenvale. My Rift Gate will catch us!", 4.5);
-      const P = p.pos.clone().add(V(Math.sin(p.yaw) * 3, 0, Math.cos(p.yaw) * 3));
-      if (this.spawnVFXFlipbook) setTimeout(() => this.spawnVFXFlipbook('vortex', P, 4, 2.6, 0x9a6bff), 1200);
-      if (this.audio && this.audio.playSpell) setTimeout(() => this.audio.playSpell('warp'), 1200);
+      lyraV('cove_lyra_portal', "It's gone… for now. Hold on—I'm opening a Rift Gate straight to Ashenvale. Step into the light!", 4.5);
+      const P = p.pos.clone().add(V(Math.sin(p.yaw) * 4.5, 0, Math.cos(p.yaw) * 4.5));
+      setTimeout(() => {
+        if (this.spawnTownWarpPortal) this.spawnTownWarpPortal(P, p.yaw + Math.PI);
+        else if (this.spawnVFXFlipbook) this.spawnVFXFlipbook('vortex', P, 4, 2.6, 0x9a6bff);
+        if (this.audio && this.audio.playSpell) this.audio.playSpell('warp');
+      }, 900);
       setTimeout(() => {
         const go = () => {
           this.coveLeave();
@@ -728,7 +775,7 @@ void main() {
         };
         if (this.loadVeil) this.loadVeil('Ashenvale', 'Through Lyra\'s rift', go, { cap: 6000, min: 600 }).then(() => orig.opHuntHere.call(this));
         else { go(); orig.opHuntHere.call(this); }
-      }, 4200);
+      }, 4800);
       return undefined;
     },
   });

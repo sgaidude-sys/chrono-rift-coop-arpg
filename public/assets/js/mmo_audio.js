@@ -94,9 +94,14 @@
   // the hero's own call-outs (kills, skills, low HP, zones, level-ups…) and the narrator
   // ("ann_*") are muted too: they fired randomly and read as a commentator. NPCs,
   // quest-givers and cutscenes still speak.
-  const SILENT = /^(boss_|wb_|ann_|hero_|gronk_|xeno_)/;
+  const SILENT = /^(boss_|wb_|ann_|gronk_|xeno_)/;
   AP.playVoice = function (id, priority, vol) {
     if (SILENT.test(id)) return false;
+    if (/^hero_/.test(id) && (!priority || priority <= 1)) {
+      const now = performance.now();
+      if (now - (this._heroBarkAt || 0) < 7000) return false;
+      this._heroBarkAt = now;
+    }
     return origPlayVoice.call(this, this.pickTake(id), priority, vol);
   };
 

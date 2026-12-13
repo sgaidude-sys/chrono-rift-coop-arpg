@@ -36,11 +36,12 @@
     explore_day:   { vol: 0.95, resume: true },
     explore_night: { vol: 1.0,  resume: true },
     combat:        { vol: 0.9,  resume: false },
-    boss_epic:     { vol: 1.0,  resume: false }
+    boss_epic:     { vol: 1.0,  resume: false },
+    prologue_intro:{ vol: 0.96, resume: false }
   };
   // seconds; urgent scenes cut in faster
-  const FADE_OUT = { default: 2.4, combat: 1.0, boss_epic: 0.7 };
-  const FADE_IN = { default: 3.0, combat: 1.2, boss_epic: 0.9 };
+  const FADE_OUT = { default: 2.4, combat: 1.0, boss_epic: 0.7, prologue_intro: 1.4 };
+  const FADE_IN = { default: 3.0, combat: 1.2, boss_epic: 0.9, prologue_intro: 2.2 };
   const RESUME_WINDOW = 45; // s: re-entering a fight soon continues the combat song
 
   const AP = ChronoAudioEngine.prototype;
@@ -53,13 +54,16 @@
       origInit.call(this);
       if (first && this.ctx) {
         this.musicGain.gain.value = this._musicLevel();
-        this.requestMusic(this._musicWant || 'town_day');
+        const cm = window.game && window.game._coveMusicMode;
+        if (cm === 'silent') this.requestMusic(null);
+        else if (cm === 'prologue_intro') this.requestMusic('prologue_intro');
+        else this.requestMusic(this._musicWant || 'town_day');
       }
     },
 
     // ---- director-facing API -------------------------------------------------
     requestMusic(name) {
-      if (!TRACKS[name]) return;
+      if (name !== null && !TRACKS[name]) return;
       this._musicWant = name;
       this._musicPump();
     },
@@ -150,6 +154,22 @@
           clearTimeout(this._musicTimer);
           this._musicState = 'in';
           this._musicRamp(cur, TRACKS[curName].vol, (FADE_IN[curName] || FADE_IN.default) * 0.6);
+        }
+        return;
+      }
+      if (!want) {
+        if (cur && this._musicState !== 'out') {
+          this._musicState = 'out';
+          this._musicRamp(cur, 0, 1.0);
+          clearTimeout(this._musicTimer);
+          this._musicTimer = setTimeout(() => {
+            cur.pos = cur.el.currentTime || 0;
+            cur.lastStop = this.ctx.currentTime;
+            cur.el.pause();
+            this._musicCur = null;
+            this._musicState = 'idle';
+            if (this._musicWant) this._musicPump();
+          }, 1080);
         }
         return;
       }
@@ -253,7 +273,7 @@
       if (this._musicTick < 0.25) return;
       this._musicTick = 0;
       const now = performance.now();
-      if (a.bossActive) this._lastBossAt = now;
+      if (a.bossActive) { this._lastBossAt = now; this._coveMusicMode = null; }
       // monsters actively hunting the hero count as combat even before the first hit
       const p = this.player.pos;
       const ms = this.monsters || [];
@@ -266,6 +286,8 @@
       let want;
       if (this.player.dead) want = a._musicWant || 'explore_day';
       else if (now - (this._lastBossAt || -1e9) < 5000) want = 'boss_epic';
+      else if (this._coveMusicMode === 'prologue_intro') want = 'prologue_intro';
+      else if (this._coveMusicMode === 'silent') want = null;
       else if (now - (this._lastCombatAt || -1e9) < 7000) want = 'combat';
       else if (this.currentZone === 'ashenvale_bastion') want = 'town_day';
       else {

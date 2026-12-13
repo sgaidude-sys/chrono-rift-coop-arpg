@@ -28,3 +28,6 @@ dist/
 tools/vendor_cache/
 .wrangler/
 .dev.vars
+
+.vercel
+.env*
