@@ -1534,5 +1534,65 @@
   "dur": 1.32,
   "speaker": "drake",
   "text": "Rraaawr."
+ },
+ "cove_lyra_wake": {
+  "file": "assets/audio/voice/cove_lyra_wake.mp3",
+  "dur": 5.712,
+  "speaker": "Rift Gatekeeper Lyra",
+  "text": "Hey! You there, on the sand! You survived the dragon's storm? Get up, follow my light!"
+ },
+ "cove_lyra_sprint": {
+  "file": "assets/audio/voice/cove_lyra_sprint.mp3",
+  "dur": 3.384,
+  "speaker": "Rift Gatekeeper Lyra",
+  "text": "Faster! Something's tearing through the air over the surf!"
+ },
+ "cove_lyra_imp": {
+  "file": "assets/audio/voice/cove_lyra_imp.mp3",
+  "dur": 5.544,
+  "speaker": "Rift Gatekeeper Lyra",
+  "text": "A rift crack! Ignaroth's ember imps are pouring through! Strike it before it burns you!"
+ },
+ "cove_lyra_whelps": {
+  "file": "assets/audio/voice/cove_lyra_whelps.mp3",
+  "dur": 5.904,
+  "speaker": "Rift Gatekeeper Lyra",
+  "text": "Another tear! Whelps—the wyrm's own brood! They're tougher—hit them with a skill!"
+ },
+ "cove_lyra_combo": {
+  "file": "assets/audio/voice/cove_lyra_combo.mp3",
+  "dur": 4.968,
+  "speaker": "Rift Gatekeeper Lyra",
+  "text": "Imps keep their distance! Lunge in, launch them skyward, then slam them down!"
+ },
+ "cove_lyra_mother": {
+  "file": "assets/audio/voice/cove_lyra_mother.mp3",
+  "dur": 5.976,
+  "speaker": "Rift Gatekeeper Lyra",
+  "text": "Watch out—a massive breach! The brood mother! Roll from her jaws, or parry right as she glints gold!"
+ },
+ "cove_lyra_heal": {
+  "file": "assets/audio/voice/cove_lyra_heal.mp3",
+  "dur": 3.024,
+  "speaker": "Rift Gatekeeper Lyra",
+  "text": "You took a nasty burn. Drink an elixir, quick!"
+ },
+ "cove_lyra_hurry": {
+  "file": "assets/audio/voice/cove_lyra_hurry.mp3",
+  "dur": 4.512,
+  "speaker": "Rift Gatekeeper Lyra",
+  "text": "Where the brood goes, Ignaroth follows. It's close! Hurry to my light!"
+ },
+ "cove_lyra_meet": {
+  "file": "assets/audio/voice/cove_lyra_meet.mp3",
+  "dur": 6.96,
+  "speaker": "Rift Gatekeeper Lyra",
+  "text": "I'm Lyra, keeper of the Rift Gate. That storm wasn't natural… look at the sky over the cliffs! Stay close to me!"
+ },
+ "cove_lyra_portal": {
+  "file": "assets/audio/voice/cove_lyra_portal.mp3",
+  "dur": 6.936,
+  "speaker": "Rift Gatekeeper Lyra",
+  "text": "It's gone… for now. Hold on—I'm opening a Rift Gate straight to Ashenvale. Step into the light!"
  }
 }

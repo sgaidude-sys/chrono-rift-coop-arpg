@@ -273,7 +273,7 @@
       if (this._musicTick < 0.25) return;
       this._musicTick = 0;
       const now = performance.now();
-      if (a.bossActive) { this._lastBossAt = now; this._coveMusicMode = null; }
+      if (a.bossActive) this._lastBossAt = now;
       // monsters actively hunting the hero count as combat even before the first hit
       const p = this.player.pos;
       const ms = this.monsters || [];
@@ -285,9 +285,9 @@
       }
       let want;
       if (this.player.dead) want = a._musicWant || 'explore_day';
-      else if (now - (this._lastBossAt || -1e9) < 5000) want = 'boss_epic';
       else if (this._coveMusicMode === 'prologue_intro') want = 'prologue_intro';
       else if (this._coveMusicMode === 'silent') want = null;
+      else if (now - (this._lastBossAt || -1e9) < 5000) want = 'boss_epic';
       else if (now - (this._lastCombatAt || -1e9) < 7000) want = 'combat';
       else if (this.currentZone === 'ashenvale_bastion') want = 'town_day';
       else {

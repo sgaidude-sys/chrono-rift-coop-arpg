@@ -458,10 +458,12 @@
       if (B.state === 'arrive') {
         const T = 5.2, k = Math.min(1, B.st / T);
         if (!B.a0) {
-          // Hand off beach music -> epic dragon boss score as Ignaroth sweeps through the rift
-          this._coveMusicMode = null;
-          this._lastBossAt = performance.now();
-          if (this.audio && this.audio.requestMusic) this.audio.requestMusic('boss_epic');
+          // Keep the dragon/prologue score playing in Shipwreck Cove; only hand off to boss_epic outside cove
+          if (!(this.inCove && this.inCove())) {
+            this._coveMusicMode = null;
+            this._lastBossAt = performance.now();
+            if (this.audio && this.audio.requestMusic) this.audio.requestMusic('boss_epic');
+          }
           // glide out of the rift, sweep low over the hero, land at the breach
           B.a0 = V(B.riftPos.x, B.riftPos.y - 4, B.riftPos.z);
           B.a1 = V(p.pos.x - B.toward.x * 8, 11, p.pos.z - B.toward.z * 8);

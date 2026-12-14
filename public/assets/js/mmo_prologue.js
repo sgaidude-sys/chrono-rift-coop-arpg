@@ -302,7 +302,7 @@
   function heroTalk(game, id, text, secs) {
     const cls = (game && game.player && (game.player.classId || game.player.classType)) || (game && game.selectedClass) || 'vanguard';
     const who = HERO_LABELS[cls] || 'Champion';
-    const portrait = 'assets/icons/portrait_' + cls + '.webp?v=3';
+    const portrait = 'assets/icons/portrait_' + cls + '.webp?v=4';
     voiced(game, id, who, portrait, text, secs);
   }
   window.CR_OP_UI = { talk: (...a) => talk(...a), voiced: (...a) => voiced(...a), heroTalk: (...a) => heroTalk(...a),

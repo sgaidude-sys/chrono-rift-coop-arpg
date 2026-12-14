@@ -2191,7 +2191,7 @@
         this._barkCooldownUntil = 0;
         this._lastStepIdx = {};
         this.voiceManifest = {};
-        this.voiceVer = 'v=7';   // bump when voice clips are regenerated (busts browser caches)
+        this.voiceVer = 'v=8';   // bump when voice clips are regenerated (busts browser caches)
         this.manifestReady = fetch(this.base + 'voice/manifest.json?' + this.voiceVer)
           .then(r => r.ok ? r.json() : {})
           .then(m => { this.voiceManifest = m || {}; })
@@ -8544,7 +8544,7 @@
 
         const badgeEl = document.getElementById('hud-class-badge');
         if (badgeEl) {
-          badgeEl.innerHTML = `<img src="assets/icons/portrait_${cls.id}.webp?v=3" alt="${cls.name}" style="width:100%;height:100%;object-fit:cover;object-position:center 15%;border-radius:50%;display:block;" onerror="this.remove();this.parentNode.textContent='${cls.badge}'">`;
+          badgeEl.innerHTML = `<img src="assets/icons/portrait_${cls.id}.webp?v=4" alt="${cls.name}" style="width:100%;height:100%;object-fit:cover;object-position:center 15%;border-radius:50%;display:block;" onerror="this.remove();this.parentNode.textContent='${cls.badge}'">`;
         }
         cls.skills.forEach((sk, idx) => {
           document.getElementById(`icon-${idx + 1}`).textContent = sk.icon;
@@ -11297,7 +11297,7 @@
   <script src="assets/js/mmo_rocks.js?v=5"></script>
   <script src="assets/js/mmo_props.js?v=6"></script>
   <script src="assets/js/mmo_water.js?v=9"></script>
-  <script src="assets/js/mmo_music.js?v=2"></script>
+  <script src="assets/js/mmo_music.js?v=3"></script>
   <script src="assets/js/mmo_combatfx.js?v=8"></script>
   <script src="assets/js/mmo_grounding.js?v=6"></script>
   <script src="assets/js/mmo_anime.js?v=8"></script>
@@ -11307,12 +11307,12 @@
   <script src="assets/js/mmo_combat.js?v=16"></script>
   <script src="assets/js/mmo_skillvfx.js?v=9"></script>
   <script src="assets/js/mmo_talents.js?v=8"></script>
-  <script src="assets/js/mmo_ui.js?v=17"></script>
+  <script src="assets/js/mmo_ui.js?v=18"></script>
   <script src="assets/js/mmo_tutorial.js?v=9"></script>
   <script src="assets/js/mmo_social.js?v=14"></script>
   <script src="assets/js/mmo_epic.js?v=4"></script>
   <script src="assets/js/mmo_travel.js?v=13"></script>
-  <script src="assets/js/mmo_party.js?v=7"></script>
+  <script src="assets/js/mmo_party.js?v=8"></script>
   <script src="assets/js/mmo_envmodels.js?v=11"></script>
   <script src="assets/js/mmo_bossmodels.js?v=3"></script>
   <script src="assets/js/mmo_sfx.js?v=4"></script>
@@ -11338,23 +11338,23 @@
   <script src="assets/js/mmo_flair.js?v=21"></script>
   <script src="assets/js/mmo_gacha.js?v=13"></script>
   <script src="assets/js/mmo_inkcine.js?v=10"></script>
-  <script src="assets/js/mmo_account.js?v=25"></script>
-  <script src="assets/js/mmo_heroselect.js?v=16"></script>
-  <script src="assets/js/mmo_frontend.js?v=9"></script>
+  <script src="assets/js/mmo_account.js?v=26"></script>
+  <script src="assets/js/mmo_heroselect.js?v=17"></script>
+  <script src="assets/js/mmo_frontend.js?v=10"></script>
   <script src="assets/js/mmo_offline.js?v=3"></script>
   <script src="assets/js/mmo_daily.js?v=5"></script>
-  <script src="assets/js/mmo_prologue.js?v=45"></script>
+  <script src="assets/js/mmo_prologue.js?v=46"></script>
   <script src="assets/js/mmo_friends.js?v=16"></script>
   <script src="assets/js/mmo_engage.js?v=16"></script>
   <script src="assets/js/mmo_sets.js?v=16"></script>
   <script src="assets/js/mmo_paragon.js?v=7"></script>
   <script src="assets/js/mmo_wander.js?v=2"></script>
-  <script src="assets/js/mmo_fame.js?v=18"></script>
+  <script src="assets/js/mmo_fame.js?v=19"></script>
   <script src="assets/js/mmo_ascend.js?v=4"></script>
   <script src="assets/js/mmo_bossfx.js?v=15"></script>
   <script src="assets/js/mmo_giants.js?v=20"></script>
   <script src="assets/js/mmo_mobfx.js?v=4"></script>
-  <script src="assets/js/mmo_bossopen.js?v=29"></script>
+  <script src="assets/js/mmo_bossopen.js?v=30"></script>
   <script src="assets/js/mmo_storylive.js?v=16"></script>
   <script src="assets/js/mmo_lyrasig.js?v=10"></script>
   <script src="assets/js/mmo_perf.js?v=6"></script>

@@ -43,7 +43,7 @@ CAST_PROFILES = {
     "hero_vanguard": {
         "voice": "Autonoe",
         "note": "Cute Noble Anime Paladin (Bright & Earnest)",
-        "portrait": "assets/icons/portrait_vanguard.webp?v=3",
+        "portrait": "assets/icons/portrait_vanguard.webp?v=4",
         "direction": (
             "Speak as a cute, bright, youthful anime paladin girl (Genshin Impact English dub style) — "
             "sweet clear high-pitched youthful tone, earnest heroic sparkle, lively spirited anime delivery."
@@ -53,7 +53,7 @@ CAST_PROFILES = {
     "hero_ranger": {
         "voice": "Laomedeia",
         "note": "Cute Spirited Woodland Archer (Upbeat & Lively)",
-        "portrait": "assets/icons/portrait_ranger.webp?v=3",
+        "portrait": "assets/icons/portrait_ranger.webp?v=4",
         "direction": (
             "Speak as a cute, upbeat, energetic young anime archer girl (Genshin Impact English dub style) — "
             "bright cheerful youthful tone, playful nimble spark, crisp anime battle-skill delivery."
@@ -63,7 +63,7 @@ CAST_PROFILES = {
     "hero_arcanist": {
         "voice": "Achernar",
         "note": "Cute Celestial Sorceress (Soft & Airy)",
-        "portrait": "assets/icons/portrait_arcanist.webp?v=3",
+        "portrait": "assets/icons/portrait_arcanist.webp?v=4",
         "direction": (
             "Speak as a cute, soft-spoken, sweet young anime celestial mage girl (Genshin Impact English dub style) — "
             "delicate airy youthful voice, enchanting gentle smile, mystical yet adorable anime cadence."
@@ -73,7 +73,7 @@ CAST_PROFILES = {
     "hero_berserker": {
         "voice": "Zephyr",
         "note": "Cute Fiery Anime Warlord (Spunky & Energetic)",
-        "portrait": "assets/icons/portrait_berserker.webp?v=3",
+        "portrait": "assets/icons/portrait_berserker.webp?v=4",
         "direction": (
             "Speak as a cute, spunky, high-energy young anime warrior girl grinning into battle (Genshin Impact English dub style) — "
             "bright peppy youthful voice with fiery playful ferocity and punchy anime warcry energy."
@@ -157,7 +157,7 @@ def profile_for_key(key: str, entry: dict) -> dict:
             return {
                 "voice": v,
                 "note": f"Grunt ({cls})",
-                "portrait": f"assets/icons/portrait_{cls}.webp?v=3",
+                "portrait": f"assets/icons/portrait_{cls}.webp?v=4",
                 "direction": d,
                 "fx": None,
                 "is_grunt": True,
