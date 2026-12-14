@@ -13,9 +13,11 @@ Licence: Creative Commons Attribution 4.0 (CC BY 4.0) — https://creativecommon
 
 Desktop "real" overhaul set (BlenderKit, reduced and atlased in Blender; phones keep the stylised set):
 real_maple.glb — "European Maple Acer Campreste" by Digi Motion Studio by Viet Luan Tran (BlenderKit, Royalty Free licence)
+  (rebuilt: trunk and main limbs kept, the 28,910 leaves replaced by leaf-cluster cards rendered from the model itself)
 real_pine.glb — "Pine" by Alexander Novgorodtsev (BlenderKit, Royalty Free licence)
 real_rocks.glb — "Rock Moss Set 02" by Poly Haven (CC0)
 real_flowers.glb — "Celandine 01" and "Dandelion 01" by Poly Haven (CC0), grouped into clumps
 real_mushrooms.glb — "Mushroom II (Amanita muscaria)" by Joachim Bornemann (CC0) and "Mushroom" by PBRPX (CC0)
 textures/real/*.jpg — Poly Haven CC0 materials via BlenderKit: Cobblestone Floor 06, Cobblestone 03, Castle Wall Slates,
-  Castle Wall Variation, Plastered Wall 02, Weathered Plank Siding, Clay Roof Tiles 02, Grey Roof Tiles, Rock Face 03 (cliffs and mountains)
+  Castle Wall Variation, Plastered Wall 02, Weathered Plank Siding, Clay Roof Tiles 02, Grey Roof Tiles, Rock Face 03 (cliffs and mountains),
+  Forest Ground 01, Leafy Grass, Dry Ground Rocks, Dense Sand, Gravel Ground 01 (ground everywhere, direct from Poly Haven)

@@ -43,6 +43,9 @@
   // start every download now
   Object.values(MAP).forEach((m) => { tex(m.k + '_diff', true); if (!LOW) { tex(m.k + '_nor'); tex(m.k + '_rough'); } });
   const pave = tex('cobble_plaza_diff', false), road = tex('road_diff', false), rock = tex('rock_face_diff', false);   // Rock Face 03 (Poly Haven) on cliffs and mountains
+  // desktop: scanned ground for the whole world (Poly Haven CC0: Forest Ground 01, Leafy Grass, Dry Ground Rocks,
+  // Dense Sand, Gravel Ground 01); the ground shader multiplies each zone's own colour by the scan's detail
+  const GROUND = LOW ? null : { uRealGrass: tex('ground_grass_diff'), uRealMeadow: tex('ground_meadow_diff'), uRealDirt: tex('ground_dirt_diff'), uRealSand: tex('ground_sand_diff'), uRealGravel: tex('ground_gravel_diff') };
 
   function upgradeArchMats(mats) {
     if (!mats || mats.__real) return;
@@ -110,7 +113,9 @@
     },
     buildTerrainGround() {
       const U = this.groundUniforms;
-      if (U) { U.uRealPave = { value: pave }; U.uRealRoad = { value: road }; U.uRealRock = { value: rock }; U.uRealOn = { value: 1 }; }
+      if (U) { U.uRealPave = { value: pave }; U.uRealRoad = { value: road }; U.uRealRock = { value: rock }; U.uRealOn = { value: 1 };
+        if (GROUND) { Object.keys(GROUND).forEach((k) => { U[k] = { value: GROUND[k] }; }); U.uRealGround = { value: 1 }; }
+      }
       return orig.buildTerrainGround ? orig.buildTerrainGround.apply(this, arguments) : undefined;
     },
   });

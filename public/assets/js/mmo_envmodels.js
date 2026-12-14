@@ -35,7 +35,7 @@
   // one atlas each, see models/env/CREDITS.txt); phones keep the light stylised set. ?real=0 for the old look
   const REAL = !LOW && new URLSearchParams(location.search).get('real') !== '0';
   if (REAL) {
-    Object.assign(SET.oak, { file: 'real_maple.glb?v=4', nodes: null, simplify: 0, tint: 0.18, sizeMul: 1.18, sway: 0.0028, glow: 0.2 });
+    Object.assign(SET.oak, { file: 'real_maple.glb?v=7', nodes: null, simplify: 0, tint: 0.18, sizeMul: 1.18, sway: 0.0028, glow: 0.2 });
     Object.assign(SET.pine, { file: 'real_pine.glb?v=2', nodes: null, tint: 0.15, sizeMul: 1.15, sway: 0.0026, glow: 0.16 });
     Object.assign(SET.rock, { file: 'real_rocks.glb?v=1', nodes: ['R_rock07', 'R_rock08', 'R_rock09', 'R_rock10'], tint: 0.2, real: true, sink: 0.22 });
     Object.assign(SET.boulder, { file: 'real_rocks.glb?v=1', nodes: ['R_rock11', 'R_rock12', 'R_rock13'], tint: 0.2, real: true, sink: 0.25 });
@@ -100,7 +100,7 @@
   U.uSlashCfg = U.uSlashCfg || { value: new THREE.Vector4(0, 0, 0, 0) };
   U.uWindT = U.uWindT || { value: 0 };
 
-  function makeMaterial(src, cfg, key) {
+  function makeMaterial(src, cfg, key, hasCard) {
     const mat = new THREE.MeshStandardMaterial({
       map: src.map || null, color: src.color ? src.color.clone() : new THREE.Color(0xffffff),
       roughness: 0.88, metalness: 0, side: src.side || THREE.FrontSide,
@@ -116,7 +116,7 @@
       shader.uniforms.uWindT = U.uWindT; shader.uniforms.uTintMix = tintMix; shader.uniforms.uSway = sway;
       shader.uniforms.uVortexPos = U.uVortexPos; shader.uniforms.uVortexCfg = U.uVortexCfg;
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform float uWindT; uniform float uTintMix; uniform float uSway; uniform vec4 uVortexPos; uniform vec4 uVortexCfg;')
+        .replace('#include <common>', '#include <common>\nuniform float uWindT; uniform float uTintMix; uniform float uSway; uniform vec4 uVortexPos; uniform vec4 uVortexCfg;' + (hasCard ? '\nattribute vec3 cardN; varying float vCardF;' : ''))
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           #ifdef USE_INSTANCING
             float envPh = instanceMatrix[3][0] * 0.21 + instanceMatrix[3][2] * 0.17;
@@ -157,10 +157,36 @@
             }
           }
           #endif`)
+        .replace('#include <project_vertex>', hasCard ? `#include <project_vertex>
+          // leaf-cluster cards (real_maple): how squarely this card faces the camera, so cards seen edge-on fade out
+          // instead of smearing into streaks; the crossed partner card covers that view
+          #ifdef USE_INSTANCING
+            mat4 cardM = modelMatrix * instanceMatrix;
+          #else
+            mat4 cardM = modelMatrix;
+          #endif
+          vec3 cardWp = (cardM * vec4(transformed, 1.0)).xyz;
+          vCardF = dot(cardN, cardN) > 0.25 ? abs(dot(normalize(mat3(cardM) * cardN), normalize(cameraPosition - cardWp))) : 1.0;` : '#include <project_vertex>')
         .replace('#include <color_vertex>', `#include <color_vertex>
           #ifdef USE_INSTANCING_COLOR
             vColor.xyz = mix(vec3(1.0), vColor.xyz, uTintMix);
           #endif`);
+      // alpha-tested leaves thin out with distance because mip levels average their alpha away (crowns turn into
+      // bare twigs far off): raise alpha with the mip level so foliage keeps its coverage at every distance
+      if (mat.alphaTest > 0) {
+        shader.fragmentShader = shader.fragmentShader.replace('#include <alphatest_fragment>', `
+          #if defined(USE_MAP) && __VERSION__ >= 300
+          {
+            vec2 envTs = vec2(textureSize(map, 0));
+            vec2 envDx = dFdx(vUv * envTs), envDy = dFdy(vUv * envTs);
+            float envMip = max(0.0, 0.5 * log2(max(dot(envDx, envDx), dot(envDy, envDy))));
+            diffuseColor.a *= 1.0 + envMip * 0.3;
+          }
+          #endif
+          ${hasCard ? 'diffuseColor.a *= smoothstep(0.12, 0.42, vCardF);' : ''}
+          #include <alphatest_fragment>`);
+        if (hasCard) shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vCardF;');
+      }
     };
     mat.customProgramCacheKey = () => 'envmodel-' + key;
     return mat;
@@ -244,7 +270,13 @@
         geo.computeBoundingSphere();
         if (!geo.attributes.normal) geo.computeVertexNormals();
         const key = 'env_' + t + vi;
-        const mat = makeMaterial(m.material, cfg, key);
+        const hasCard = !!geo.attributes._cardn;
+        if (hasCard) {   // card facing, exported raw in Blender's Z-up axes: turn it into the game's Y-up
+          const cn = geo.attributes._cardn, arr = cn.array;
+          for (let i = 0; i < arr.length; i += 3) { const y = arr[i + 1]; arr[i + 1] = arr[i + 2]; arr[i + 2] = -y; }
+          geo.setAttribute('cardN', cn); geo.deleteAttribute('_cardn');
+        }
+        const mat = makeMaterial(m.material, cfg, key, hasCard);
         const inst = new THREE.InstancedMesh(geo, mat, cfg.cap);
         inst.setColorAt(0, new THREE.Color(1, 1, 1));
         inst.count = 0;

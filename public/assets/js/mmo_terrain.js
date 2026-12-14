@@ -149,6 +149,12 @@ gl_Position = projectionMatrix * mvPosition;`;
     uniform sampler2D uRealRock;
     uniform sampler2D uRealRoad;
     uniform float uRealOn;
+    uniform sampler2D uRealGrass;
+    uniform sampler2D uRealMeadow;
+    uniform sampler2D uRealDirt;
+    uniform sampler2D uRealSand;
+    uniform sampler2D uRealGravel;
+    uniform float uRealGround;
     varying vec3 vTerrW;
     varying vec3 vTerrN;
     float gHash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
@@ -177,18 +183,49 @@ gl_Position = projectionMatrix * mvPosition;`;
     vec3 stoneC = mix(vec3(0.34, 0.36, 0.36), vec3(0.46, 0.46, 0.43), n2);
     vec3 scifiC = mix(vec3(0.30, 0.36, 0.52), vec3(0.42, 0.50, 0.66), n2);
     vec3 sandC  = mix(vec3(0.86, 0.71, 0.48), vec3(0.95, 0.82, 0.58), n1);
+    vec3 sandDet = vec3(1.0), dirtDet = vec3(1.0), trailDet = vec3(1.0);
+    if (uRealGround > 0.5) {                                      // mmo_realenv.js (desktop): photo-scanned ground everywhere
+      // each scan is divided by its own average colour, so it adds real detail while every zone keeps its colour
+      mat2 gRot = mat2(0.8, -0.6, 0.6, 0.8);
+      vec3 gA = pow(texture2D(uRealGrass, gUv * 0.42).rgb, vec3(2.2)) / vec3(0.2963, 0.2528, 0.1181);
+      vec3 gA2 = pow(texture2D(uRealGrass, gRot * gUv * 0.113 + 0.31).rgb, vec3(2.2)) / vec3(0.2963, 0.2528, 0.1181);
+      vec3 gB = pow(texture2D(uRealMeadow, gRot * gUv * 0.37 + 0.57).rgb, vec3(2.2)) / vec3(0.3250, 0.2396, 0.1054);
+      float gPatch = smoothstep(0.38, 0.78, n1 * 0.7 + n2 * 0.3);
+      // fine turf up close; past ~10 m the same scans at a larger scale, so the meadow keeps clumps and patches
+      // instead of averaging into a flat lawn; a very large layer adds the slow colour drift of a real field
+      float gFar = smoothstep(7.0, 38.0, length(vTerrW - cameraPosition));
+      vec3 gMid = pow(texture2D(uRealMeadow, gUv * 0.085 + 0.2).rgb, vec3(2.2)) / vec3(0.3250, 0.2396, 0.1054);
+      vec3 gMac = pow(texture2D(uRealMeadow, gRot * gUv * 0.019 + 0.7).rgb, vec3(2.2)) / vec3(0.3250, 0.2396, 0.1054);
+      vec3 gDet = mix(mix(gA, gA2, 0.4), gMid * vec3(1.05, 1.0, 0.92), gFar * 0.7);
+      gDet = mix(gDet, gB * vec3(1.08, 0.94, 0.85), gPatch * 0.6 * (1.0 - gFar * 0.5));
+      gDet *= mix(vec3(1.0), clamp(gMac, 0.4, 1.8), 0.55);
+      grassC = mix(vec3(0.085, 0.20, 0.055), vec3(0.15, 0.25, 0.075), clover) * clamp(pow(gDet, vec3(1.4)), 0.0, 2.8);
+      // the odd worn patch of bare earth
+      float worn = smoothstep(0.74, 0.9, gNoise(gUv * 0.055 + 11.3) * 0.72 + n3 * 0.28);
+      vec3 wornC = vec3(0.17, 0.115, 0.06) * clamp(pow(texture2D(uRealDirt, gUv * 0.33 + 0.1).rgb, vec3(2.2)) / vec3(0.3178, 0.1853, 0.0832), 0.0, 2.6);
+      grassC = mix(grassC, wornC, worn * 0.65);
+      vec3 gv = pow(texture2D(uRealGravel, gUv * 0.3).rgb, vec3(2.2)) / vec3(0.3046, 0.2403, 0.1502);
+      stoneC *= clamp(gv, 0.0, 2.6);
+      scifiC *= mix(vec3(1.0), clamp(gv, 0.0, 2.6), 0.75);   // crystal / frost zones: stony grit under the tint
+      sandDet = clamp(pow(texture2D(uRealSand, gUv * 0.35).rgb, vec3(2.2)) / vec3(0.2969, 0.2219, 0.1296), 0.0, 2.6);
+      sandC *= sandDet;
+      dirtDet = clamp(pow(texture2D(uRealDirt, gRot * gUv * 0.3).rgb, vec3(2.2)) / vec3(0.3178, 0.1853, 0.0832), 0.0, 2.6);
+      trailDet = clamp(pow(texture2D(uRealDirt, gUv * 0.36 + 0.43).rgb, vec3(2.2)) / vec3(0.3178, 0.1853, 0.0832), 0.0, 2.6);
+    }
     float wsum = cb.r + cb.g + cb.b + cb.a + 0.0001;
     vec3 flatC = (grassC * cb.r + stoneC * cb.g + scifiC * cb.b + sandC * cb.a) / wsum;
     flatC *= mix(vec3(1.0), zoneTint, 0.85);
 
     // Stylized packed-earth highway + cart-wheel ruts + weathered cobblestones
     vec3 dirtC = mix(vec3(0.46, 0.30, 0.16), vec3(0.58, 0.41, 0.23), n2) * (0.9 + n3 * 0.16);
+    dirtC *= dirtDet * (uRealGround > 0.5 ? 0.78 : 1.0);
     float low = smoothstep(-1.2, -4.8, terrH + (n2 - 0.5) * 1.2);
     float roadMask = ca.a;
     float roadShoulder = smoothstep(0.22, 0.56, roadMask + (n2 - 0.5) * 0.16);
     float road = roadShoulder; // preserved for mmo_realism.js ground micro-detail pass
     float roadCore = smoothstep(0.44, 0.76, roadMask + (n3 - 0.5) * 0.13);
     vec3 trailC = mix(vec3(0.62, 0.48, 0.29), vec3(0.79, 0.65, 0.42), clamp(n2 * 0.62 + n3 * 0.38, 0.0, 1.0));
+    trailC *= trailDet * (uRealGround > 0.5 ? 0.72 : 1.0);
     float wheelRut = exp(-pow((roadMask - 0.72) * 8.0, 2.0)) * roadCore;
     trailC *= 1.0 - wheelRut * 0.16;
     float edgeBevel = clamp(roadShoulder - roadCore, 0.0, 1.0);
@@ -233,7 +270,7 @@ gl_Position = projectionMatrix * mvPosition;`;
     // pale sand beach at the waterline, darker wet sand + lake bed below it
     float wl = ${(W.waterLevel !== undefined ? W.waterLevel : -2.0).toFixed(2)};
     float beach = smoothstep(wl + 0.95, wl + 0.2, terrH + (n2 - 0.5) * 0.5) * (1.0 - rockW);
-    col = mix(col, mix(vec3(0.80, 0.70, 0.50), vec3(0.90, 0.80, 0.60), n1), beach * 0.85);
+    col = mix(col, mix(vec3(0.80, 0.70, 0.50), vec3(0.90, 0.80, 0.60), n1) * sandDet * (uRealGround > 0.5 ? 0.8 : 1.0), beach * 0.85);
     col *= 1.0 - smoothstep(wl + 0.15, wl - 0.35, terrH) * 0.38;
     float snow = smoothstep(40.0, 48.0, terrH + n1 * 4.0) * (1.0 - rockW * 0.4);   // only the tallest peaks
     col = mix(col, vec3(0.93, 0.95, 1.0), snow);
