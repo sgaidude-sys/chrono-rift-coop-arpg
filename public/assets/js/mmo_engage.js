@@ -208,6 +208,7 @@
         return;
       }
       const tier = s.got; s.got++; saveChest(s); this._chestBuzz = false; this._chestUi = 0;
+      if (this.audio && this.audio.playChestOpen) { try { this.audio.playChestOpen(); } catch (e) { /* audio */ } }
       mark(tier < 3 ? 1 << tier : 1024);
       const p = this.player, L = p.level || 1;
       let what = '';

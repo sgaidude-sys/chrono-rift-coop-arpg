@@ -21,13 +21,20 @@
   const GP = ChronoRiftCoOpGame.prototype;
   const FAMS = ['critter', 'slime', 'beast', 'insect', 'undead', 'brute', 'demon', 'alien', 'drake'];
   const SFX = ['hit_1', 'swing_0', 'swing_1', 'swing_2', 'swing_heavy',
-    'body_fall_0', 'body_fall_1', 'parry_0', 'parry_1', 'impact_low', 'impact_mid', 'impact_big'];
+    'body_fall_0', 'body_fall_1', 'parry_0', 'parry_1', 'impact_low', 'impact_mid', 'impact_big',
+    'gold_0', 'gold_1', 'gold_2', 'loot_grab', 'loot_item',
+    'drop_rare', 'drop_epic', 'drop_legendary', 'drop_mythic',
+    'potion_drink', 'forge_anvil_0', 'forge_anvil_1',
+    'equip_weapon', 'equip_armor', 'salvage', 'chest_open',
+    'quest_accept', 'quest_complete', 'level_up', 'shrine_heal', 'jump_whoosh'];
   const VOICES = [];
   FAMS.forEach((f) => { VOICES.push(`cr_${f}_hurt_0`, `cr_${f}_death_0`); });
   const rnd = (a, b) => a + Math.random() * (b - a);
 
   const orig = {
-    preloadSamples: AP.preloadSamples, playHit: AP.playHit, playSwing: AP.playSwing, playMonsterDeath: AP.playMonsterDeath
+    preloadSamples: AP.preloadSamples, playHit: AP.playHit, playSwing: AP.playSwing,
+    playMonsterDeath: AP.playMonsterDeath, playPickup: AP.playPickup,
+    playLootChime: AP.playLootChime, playJump: AP.playJump
   };
   const gorig = { perfectParry: GP.perfectParry, blockFx: GP.blockFx };
 
@@ -45,7 +52,7 @@
   AP.preloadSamples = function () {
     orig.preloadSamples.call(this);
     const b = this.base + 'sfx/fs/';
-    const v = '?v=2';                // bump when a file is replaced under the same name
+    const v = '?v=3';                // bump when a file is replaced under the same name
     SFX.forEach(k => this.loadSfxOverride('fs_' + k, b + k + '.mp3' + v));
     VOICES.forEach(k => this.loadSfxOverride('vo_' + k, b + k + '.mp3' + v));
   };
@@ -113,6 +120,121 @@
     const a = this.audio;
     if (a && a.ctx && !a.muted && a.fsKey('parry_1')) a.playSample('fs_parry_1', rnd(1.05, 1.18), 0.32);
     return r;
+  };
+
+  // Floor pickups: crisp CC0 coin clinks + rarity-tiered gear grabs (replaces WebAudio sine/triangle beeps)
+  AP.playPickup = function (kind = 'gold', rarityIdx = 0) {
+    if (!this.ctx || this.muted) return;
+    if (kind === 'gold') {
+      const k = this.fsKey('gold', 3);
+      if (!k) return orig.playPickup && orig.playPickup.call(this, kind, rarityIdx);
+      const now = this.ctx.currentTime;
+      if (now - (this._pkLast || 0) < 0.055) return;
+      this._pkStreak = now - (this._pkLast || 0) < 0.7 ? Math.min(5, (this._pkStreak || 0) + 1) : 0;
+      this._pkLast = now;
+      const up = Math.pow(2, (this._pkStreak * 0.5) / 12);
+      this.playSample(k, rnd(0.95, 1.05) * up, 0.40);
+      return;
+    }
+    const hasGrab = !!this.buffers.fs_loot_grab;
+    const hasItem = !!this.buffers.fs_loot_item;
+    if (!hasGrab && !hasItem) return orig.playPickup && orig.playPickup.call(this, kind, rarityIdx);
+    const now = this.ctx.currentTime;
+    if (now - (this._pkLast || 0) < 0.055) return;
+    this._pkStreak = now - (this._pkLast || 0) < 0.7 ? Math.min(5, (this._pkStreak || 0) + 1) : 0;
+    this._pkLast = now;
+    if (hasGrab) this.playSample('fs_loot_grab', rnd(0.94, 1.06), 0.36);
+    if (rarityIdx >= 5 && this.buffers.fs_drop_mythic) this.playSample('fs_drop_mythic', 1.0, 0.42, 0.02);
+    else if (rarityIdx >= 4 && this.buffers.fs_drop_legendary) this.playSample('fs_drop_legendary', 1.0, 0.42, 0.02);
+    else if (rarityIdx === 3 && this.buffers.fs_drop_epic) this.playSample('fs_drop_epic', 1.0, 0.36, 0.02);
+    else if (rarityIdx === 2 && hasItem) this.playSample('fs_loot_item', 1.06, 0.36, 0.02);
+    else if (rarityIdx === 1 && hasItem) this.playSample('fs_loot_item', 0.98, 0.24, 0.02);
+  };
+
+  AP.playLootChime = function () {
+    if (!this.ctx || this.muted) return;
+    if (this.buffers.fs_loot_item) {
+      this.playSample('fs_loot_item', rnd(0.97, 1.05), 0.38);
+      return;
+    }
+    if (orig.playLootChime) return orig.playLootChime.call(this);
+  };
+
+  AP.playJump = function () {
+    if (!this.ctx || this.muted) return;
+    if (this.buffers.fs_jump_whoosh) {
+      this.playSample('fs_jump_whoosh', rnd(0.94, 1.10), 0.26);
+      return;
+    }
+    if (orig.playJump) return orig.playJump.call(this);
+  };
+
+  AP.playDropChime = function (rarityIdx = 0) {
+    if (!this.ctx || this.muted) return false;
+    const key = rarityIdx >= 5 ? 'fs_drop_mythic'
+      : (rarityIdx >= 4 ? 'fs_drop_legendary'
+      : (rarityIdx === 3 ? 'fs_drop_epic'
+      : (rarityIdx >= 2 ? 'fs_drop_rare' : null)));
+    if (!key || !this.buffers[key]) return false;
+    const vol = rarityIdx >= 5 ? 0.52 : (rarityIdx >= 4 ? 0.50 : (rarityIdx === 3 ? 0.42 : 0.34));
+    this.playSample(key, 1.0, vol);
+    return true;
+  };
+
+  AP.playPotion = function () {
+    if (!this.ctx || this.muted) return;
+    if (this.buffers.fs_potion_drink) this.playSample('fs_potion_drink', rnd(0.96, 1.04), 0.48);
+    else this.playLootChime();
+  };
+
+  AP.playEquip = function (slot = 'weapon') {
+    if (!this.ctx || this.muted) return;
+    const isWep = slot === 'weapon' || slot === 'offhand' || slot === 'mainhand';
+    const key = isWep ? 'fs_equip_weapon' : 'fs_equip_armor';
+    if (this.buffers[key]) this.playSample(key, rnd(0.96, 1.05), isWep ? 0.44 : 0.46);
+    else this.playLootChime();
+  };
+
+  AP.playForge = function (kind = 'temper') {
+    if (!this.ctx || this.muted) return;
+    const k = this.fsKey('forge_anvil', 2);
+    if (k) {
+      this.playSample(k, rnd(0.94, 1.06), 0.48);
+      if (kind === 'reforge' && this.buffers.fs_drop_epic) this.playSample('fs_drop_epic', 1.12, 0.28, 0.08);
+    } else {
+      this.playLootChime();
+    }
+  };
+
+  AP.playSalvage = function () {
+    if (!this.ctx || this.muted) return;
+    if (this.buffers.fs_salvage) this.playSample('fs_salvage', rnd(0.94, 1.06), 0.44);
+    else this.playLootChime();
+  };
+
+  AP.playChestOpen = function () {
+    if (!this.ctx || this.muted) return;
+    if (this.buffers.fs_chest_open) this.playSample('fs_chest_open', rnd(0.97, 1.03), 0.50);
+    else this.playLootChime();
+  };
+
+  AP.playLevelUp = function () {
+    if (!this.ctx || this.muted) return;
+    if (this.buffers.fs_level_up) this.playSample('fs_level_up', 1.0, 0.54);
+    else this.playLootChime();
+  };
+
+  AP.playQuest = function (kind = 'complete') {
+    if (!this.ctx || this.muted) return;
+    const key = kind === 'accept' ? 'fs_quest_accept' : 'fs_quest_complete';
+    if (this.buffers[key]) this.playSample(key, 1.0, 0.48);
+    else this.playLootChime();
+  };
+
+  AP.playShrineHeal = function () {
+    if (!this.ctx || this.muted) return;
+    if (this.buffers.fs_shrine_heal) this.playSample('fs_shrine_heal', 1.0, 0.46);
+    else this.playLootChime();
   };
 
   window.CR_SFX = { SFX, VOICES };

@@ -37,3 +37,23 @@ cr_alien_hurt_0      "Slime Attack 1" by qubodup — https://freesound.org/peopl
 cr_alien_death_0     "creature" by Leszek_Szary — https://freesound.org/people/Leszek_Szary/sounds/146732/
 cr_drake_hurt_0      "Dragon Hurt" by qubodup — https://freesound.org/people/qubodup/sounds/442966/
 cr_drake_death_0     "DRAGON_ROAR.wav" by JoelAudio — https://freesound.org/people/JoelAudio/sounds/85568/
+
+# Extended Gameplay & Loot SFX (CC0 1.0)
+gold_0                               "Coin_Drop_26" by Freesound #699521 — https://freesound.org/s/699521/
+gold_1                               "Coin Dropped" by Freesound #368203 — https://freesound.org/s/368203/
+gold_2                               "coins-falling-013.wav" by Freesound #558992 — https://freesound.org/s/558992/
+loot_grab                            "coinBag.wav" by Freesound #121990 — https://freesound.org/s/121990/
+loot_item                            "Item Get" by Freesound #878616 — https://freesound.org/s/878616/
+drop_rare / epic / legendary / mythic "Bell ding" (#830476), "Celesta Chime Descending" (#879801), "Healing Spell Chime" (#876169) — layered CC0 1.0 chimes & gong
+potion_drink                         "Bottle Slosh" (#667272) + "Gulp drink" (#880847) — layered CC0 1.0
+forge_anvil_0                        "Anvil Hit 1" by Freesound #270589 — https://freesound.org/s/270589/
+forge_anvil_1                        "Anvil Hit 2" by Freesound #270588 — https://freesound.org/s/270588/
+equip_weapon                         "Sword Drawing 2.wav" by Freesound #577620 — https://freesound.org/s/577620/
+equip_armor                          "equip.mp3" (#407481) + "ClothingEquip.mp3" (#396429) — layered CC0 1.0
+salvage                              "Dropping a Metal Spoon" (#608680) + rock crumble — layered CC0 1.0
+chest_open                           "Treasure Chest Open" by Freesound #771164 — https://freesound.org/s/771164/
+quest_accept                         "Celesta Chime Descending" (#879801) — ascending chime CC0 1.0
+quest_complete                       "Quest Complete" by Freesound #878605 — https://freesound.org/s/878605/
+level_up                             "Healing Spell Chime" (#876169) + "Bell ding" (#830476) + impact — layered CC0 1.0
+shrine_heal                          "Healing Spell Chime (Fantasy RPG)" by Freesound #876169 — https://freesound.org/s/876169/
+jump_whoosh                          "snd_swing_whoosh.wav" by Freesound #562191 — https://freesound.org/s/562191/

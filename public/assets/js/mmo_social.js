@@ -282,6 +282,7 @@
         const R = RAR[rid];
         const idx = R ? R.idx : 0;
         if (idx < 2) return; // Rare+ gets distinct drop audio!
+        if (A && A.playDropChime && A.playDropChime(idx)) return;
         const now = ctx.currentTime;
         const notes = idx >= 5 ? [523.25, 659.25, 783.99, 1046.5, 1567.98]   // Mythic/Chrono celestial chord
           : (idx === 4 ? [392.0, 587.33, 783.99, 1174.66]                    // Legendary iconic Diablo bell gong!
@@ -800,6 +801,7 @@
       if (this.vfxFlash) this.vfxFlash(new THREE.Vector3(d.x, th + by + 1.1, d.z), 4.5, 0xffd56b, 0xffffff, 0.35);
       if (this.vfxSparks) this.vfxSparks(new THREE.Vector3(d.x, th + by + 1.0, d.z), IS_LOW_FX ? 12 : 28,
         { cols: [0xffd56b, 0xff9a2e, 0xffffff], speed: [3.0, 7.5], life: [0.35, 0.75], grav: 9.0, width: 0.045 });
+      if (this.audio && this.audio.playChestOpen) this.audio.playChestOpen();
       this.playDiabloDropChime(d.minRar === 'legendary' ? 'legendary' : 'epic');
       if (this.spawnFloatingText) this.spawnFloatingText(origin, '✦ TREASURE CHEST OPENED! ✦', '#ffd56b', 22);
 
@@ -912,14 +914,19 @@
     collectLootOrb(o) {
       const p = this.player;
       const rate = CHIME[o.rid] || 1.2;
-      if (this.audio) {
-        if (this.audio.playSample) this.audio.playSample('chime', rate, o.item ? 0.55 : 0.32);
-        if (o.item && RAR[o.rid] && RAR[o.rid].idx >= 3 && this.audio.playLootChime) this.audio.playLootChime();
-      }
       if (this.vfxSparks) this.vfxSparks(new THREE.Vector3(p.pos.x, 1.1, p.pos.z), o.item ? 14 : 5, { cols: [o.color.getHex(), 0xffffff], speed: [2, 5], life: [0.2, 0.4], grav: -2, width: 0.03 });
       if (o.item && this.mmoState && this.mmoState.bag && this.mmoState.bag.length >= (window.MMO.BAG_SIZE || 80)) {
         if (this.pickupItem) this.pickupItem(o.item);       // shows the 'bag full' notice, returns false
         return false;
+      }
+      if (this.audio) {
+        const ri = RAR[o.rid] ? RAR[o.rid].idx : 0;
+        if (this.audio.playPickup) {
+          this.audio.playPickup(o.item || o.trophy ? 'item' : 'gold', o.trophy && !o.item ? 1 : ri);
+        } else {
+          if (this.audio.playSample) this.audio.playSample('chime', rate, o.item ? 0.55 : 0.32);
+          if (o.item && ri >= 3 && this.audio.playLootChime) this.audio.playLootChime();
+        }
       }
       if (o.gold) {
         p.gold += o.gold;

@@ -393,7 +393,8 @@
       if (p.level >= W.levelCap) p.xp = 0;
       if (leveled) {
         this.recalcPlayerStats(true);
-        this.audio.playLootChime();
+        if (this.audio.playLevelUp) this.audio.playLevelUp();
+        else this.audio.playLootChime();
         this.spawnVFXFlipbook('eldenring', p.pos, 4.5, 0.7, 0xf3c86b);
         this.spawnFloatingText(p.pos, `LEVEL UP! Lv.${p.level}`, '#ffe599', 24);
         this.audio.playVoice(`hero_${p.classId}_levelup`, 1);
@@ -519,7 +520,8 @@
       st.equip[it.slot] = it;
       this.applyEquipmentVisuals();
       this.recalcPlayerStats(false);
-      this.audio.playLootChime();
+      if (this.audio.playEquip) this.audio.playEquip(it.slot);
+      else this.audio.playLootChime();
       this.renderInventoryModal();
       this.broadcastPlayerState(true);
       this.saveMMOState();
@@ -710,7 +712,8 @@
       if (note) this.showLootToast(note);
       if (s.n >= q.count) {
         s.s = 'ready';
-        this.audio.playLootChime();
+        if (this.audio.playQuest) this.audio.playQuest('complete');
+        else this.audio.playLootChime();
         this.showLootToast(`✅ Quest complete: ${q.title} — return to ${q.kind === 'travel' ? M.QUEST_GIVERS[q.target].name : q.giver}`);
         this.addChatMessage('Quest', `✅ ${q.title} complete! Turn in to ${q.kind === 'travel' ? M.QUEST_GIVERS[q.target].name : q.giver}.`, 'sys-loot');
       }
@@ -1509,7 +1512,8 @@
       w.temper = t + 1;
       this.recalcPlayerStats(false);
       if (this.player._flair) this.player._flair.key = '';
-      this.audio.playLootChime();
+      if (this.audio.playForge) this.audio.playForge('temper');
+      else this.audio.playLootChime();
       this.audio.playVoice('kaelen_temper', 2);
       const tierCfg = window.CR_TEMPER_TIER_FOR ? window.CR_TEMPER_TIER_FOR(w.temper) : null;
       const fxCol = (tierCfg && tierCfg.tier >= 1) ? tierCfg.colA : 0xf3c86b;

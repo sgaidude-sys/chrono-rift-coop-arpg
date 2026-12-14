@@ -139,7 +139,8 @@
       const p = this.player; if (!p) return;
       if (this.vfxSparks) this.vfxSparks(new THREE.Vector3(p.pos.x, 1.2, p.pos.z), 22, { cols: [0xffd56b, 0xff9a2e, 0xffffff], speed: [2.5, 6], life: [0.35, 0.8], grav: 5, width: 0.045, upBias: 0.7 });
       if (this.spawnFloatingText) this.spawnFloatingText(p.pos.clone().add(new THREE.Vector3(0, 2.7, 0)), text, col || '#ffd56b', 16);
-      if (this.audio && this.audio.playLootChime) this.audio.playLootChime();
+      if (this.audio && this.audio.playForge) this.audio.playForge('temper');
+      else if (this.audio && this.audio.playLootChime) this.audio.playLootChime();
     },
 
     // ---- salvage ----

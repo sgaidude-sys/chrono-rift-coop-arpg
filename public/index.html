@@ -2191,7 +2191,7 @@
         this._barkCooldownUntil = 0;
         this._lastStepIdx = {};
         this.voiceManifest = {};
-        this.voiceVer = 'v=8';   // bump when voice clips are regenerated (busts browser caches)
+        this.voiceVer = 'v=9';   // bump when voice clips are regenerated (busts browser caches)
         this.manifestReady = fetch(this.base + 'voice/manifest.json?' + this.voiceVer)
           .then(r => r.ok ? r.json() : {})
           .then(m => { this.voiceManifest = m || {}; })
@@ -6460,7 +6460,8 @@
         const heal = Math.round(this.player.maxHp * 0.48);
         this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal);
         this.player.mp = this.player.maxMp;
-        this.audio.playLootChime();
+        if (this.audio.playPotion) this.audio.playPotion();
+        else this.audio.playLootChime();
         this.spawnVFXFlipbook('anima', this.player.pos, 3.0, 0.45, 0x2ee68a);
         this.spawnFloatingText(this.player.pos, `+${heal} HP`, '#2ee68a', 18);
         document.getElementById('potion-count').textContent = this.player.potions;
@@ -7113,7 +7114,8 @@
         this.player.potions = 3;
         document.getElementById('potion-count').textContent = 3;
         this.aiAllies.forEach(a => { a.hp = a.maxHp; });
-        this.audio.playLootChime();
+        if (this.audio.playShrineHeal) this.audio.playShrineHeal();
+        else this.audio.playLootChime();
         if (!silent) this.audio.playVoice('seraphina_sanctuary', 2);
         this.spawnVFXFlipbook('eldenring', this.player.pos, 5.0, 0.7, 0x2ee68a);
         this.spawnFloatingText(this.player.pos, 'SANCTUARY BLESSING RESTORED!', '#2ee68a', 19);
@@ -8562,7 +8564,8 @@
           this.renderInventoryModal();
         }
         if (!silent) {
-          this.audio.playLootChime();
+          if (this.audio.playEquip) this.audio.playEquip('weapon');
+          else this.audio.playLootChime();
           this.broadcastPlayerState(true);
           if (this.isInWorld) this.saveHeroToSupabase();
         }
@@ -8738,7 +8741,8 @@
         const salvShards = w.rarity === 'Mythic' ? 4 : (w.rarity === 'Epic' ? 2 : 1);
         p.gold += salvGold;
         p.shards += salvShards;
-        this.audio.playLootChime();
+        if (this.audio.playSalvage) this.audio.playSalvage();
+        else this.audio.playLootChime();
         this.showLootToast(`⚒️ Salvaged ${w.name}: +${salvGold} 🪙, +${salvShards} 💠`);
         this.renderInventoryModal();
         this.renderForgeModal();
@@ -8752,7 +8756,8 @@
         const heal = Math.round(p.maxHp * 0.48);
         p.hp = Math.min(p.maxHp, p.hp + heal);
         p.mp = p.maxMp;
-        this.audio.playLootChime();
+        if (this.audio.playPotion) this.audio.playPotion();
+        else this.audio.playLootChime();
         this.spawnVFXFlipbook('anima', p.pos, 3.0, 0.45, 0x2ee68a);
         this.spawnFloatingText(p.pos, `+${heal} HP (ELIXIR)`, '#2ee68a', 18);
         this.renderInventoryModal();
@@ -8765,7 +8770,8 @@
         p.bagItems[itemId]--;
         p.gold += item.sellGold;
         p.shards += item.sellShards;
-        this.audio.playLootChime();
+        if (this.audio.playSalvage) this.audio.playSalvage();
+        else this.audio.playLootChime();
         this.showLootToast(`✨ Salvaged ${item.name}: +${item.sellGold} 🪙, +${item.sellShards} 💠`);
         this.renderInventoryModal();
         this.saveHeroToSupabase();
@@ -8908,7 +8914,8 @@
         if (!q) return;
         q.state = 'active';
         q.kills = 0;
-        this.audio.playLootChime();
+        if (this.audio.playQuest) this.audio.playQuest('accept');
+        else this.audio.playLootChime();
         this.showLootToast(questKey === 'catacombBounty' ? `⚔️ Accepted: Slay 5 monsters of level ${this.bountyMinLevel()}+` : '☠️ Accepted: Vanquish Archon Malakor');
         if (this.saveMMOState) this.saveMMOState();
         if (this.updateStoryTrackerUI) this.updateStoryTrackerUI();
@@ -8939,7 +8946,8 @@
         this.player.gold += goldR;
         this.player.shards += shardR;
         q.state = 'completed';
-        this.audio.playLootChime();
+        if (this.audio.playQuest) this.audio.playQuest('complete');
+        else this.audio.playLootChime();
         this.spawnVFXFlipbook('eldenring', this.player.pos, 4.5, 0.65, 0xf3c86b, true);
         this.showLootToast(`🏆 Quest Complete! +${goldR} 🪙, +${shardR} 💠`);
         if (this.saveMMOState) this.saveMMOState();
@@ -8957,7 +8965,8 @@
       clericRefillElixirs() {
         this.player.potions = 3;
         document.getElementById('potion-count').textContent = '3';
-        this.audio.playLootChime();
+        if (this.audio.playShrineHeal) this.audio.playShrineHeal();
+        else this.audio.playLootChime();
         this.showLootToast('🧪 Refilled 3 Ashenvale Elixirs!');
         this.audio.playVoice('seraphina_elixirs', 2);
         this.renderNPCModal('cleric');
@@ -9008,7 +9017,8 @@
         else this.player.weaponId = w.id;
         this.player.unlockedWeapons.add(w.id);
         this.attachWeaponsToEntity(this.player);
-        this.audio.playLootChime();
+        if (this.audio.playEquip) this.audio.playEquip(w.slot || 'weapon');
+        else this.audio.playLootChime();
         this.renderForgeModal();
         if (document.getElementById('inventory-modal')?.classList.contains('active')) {
           this.renderInventoryModal();
@@ -9042,7 +9052,8 @@
         this.player.gold -= 80;
         this.player.shards -= 3;
         this.player.weaponLevel++;
-        this.audio.playLootChime();
+        if (this.audio.playForge) this.audio.playForge('temper');
+        else this.audio.playLootChime();
         this.spawnVFXFlipbook('bighit', this.player.pos, 3.5, 0.45, 0xf3c86b);
         this.spawnFloatingText(this.player.pos, `WEAPON TEMPERED TO +${this.player.weaponLevel}!`, '#ffe599', 19);
         this.audio.playVoice('kaelen_temper', 2);
@@ -9054,7 +9065,8 @@
         this.player.gold -= 40;
         const elems = ['Flame', 'Frost', 'Void', 'Astral'];
         this.player.element = elems[(elems.indexOf(this.player.element) + 1) % elems.length];
-        this.audio.playLootChime();
+        if (this.audio.playForge) this.audio.playForge('reforge');
+        else this.audio.playLootChime();
         this.spawnFloatingText(this.player.pos, `BRAND: ${this.player.element.toUpperCase()}!`, '#38e8ff', 17);
       }
 
@@ -11287,7 +11299,7 @@
   <script src="assets/js/world_core.js?v=25"></script>
   <script src="assets/js/mmo_architecture.js?v=13"></script>
   <script src="assets/js/mmo_world.js?v=58"></script>
-  <script src="assets/js/mmo_rpg.js?v=28"></script>
+  <script src="assets/js/mmo_rpg.js?v=29"></script>
   <script src="assets/js/mmo_audio.js?v=15"></script>
   <script src="assets/js/mmo_vfx.js?v=18"></script>
   <script src="assets/js/mmo_mobile.js?v=25"></script>
@@ -11309,13 +11321,13 @@
   <script src="assets/js/mmo_talents.js?v=8"></script>
   <script src="assets/js/mmo_ui.js?v=18"></script>
   <script src="assets/js/mmo_tutorial.js?v=9"></script>
-  <script src="assets/js/mmo_social.js?v=14"></script>
+  <script src="assets/js/mmo_social.js?v=15"></script>
   <script src="assets/js/mmo_epic.js?v=4"></script>
   <script src="assets/js/mmo_travel.js?v=13"></script>
   <script src="assets/js/mmo_party.js?v=8"></script>
   <script src="assets/js/mmo_envmodels.js?v=19"></script>
   <script src="assets/js/mmo_bossmodels.js?v=3"></script>
-  <script src="assets/js/mmo_sfx.js?v=4"></script>
+  <script src="assets/js/mmo_sfx.js?v=5"></script>
   <script src="assets/js/mmo_roles.js?v=2"></script>
   <script src="assets/js/mmo_hunt.js?v=3"></script>
   <script src="assets/js/mmo_cc.js?v=3"></script>
@@ -11345,7 +11357,7 @@
   <script src="assets/js/mmo_daily.js?v=5"></script>
   <script src="assets/js/mmo_prologue.js?v=47"></script>
   <script src="assets/js/mmo_friends.js?v=16"></script>
-  <script src="assets/js/mmo_engage.js?v=16"></script>
+  <script src="assets/js/mmo_engage.js?v=17"></script>
   <script src="assets/js/mmo_sets.js?v=16"></script>
   <script src="assets/js/mmo_paragon.js?v=7"></script>
   <script src="assets/js/mmo_wander.js?v=2"></script>
@@ -11366,7 +11378,7 @@
   <script src="assets/js/mmo_trials.js?v=1"></script>
   <script src="assets/js/mmo_incursion.js?v=7"></script>
   <script src="assets/js/mmo_chrono.js?v=3"></script>
-  <script src="assets/js/mmo_craft.js?v=2"></script>
+  <script src="assets/js/mmo_craft.js?v=3"></script>
   <script src="assets/js/mmo_return.js?v=4"></script>
   <script src="assets/js/mmo_hook.js?v=3"></script>
   <script src="assets/js/mmo_calm.js?v=1"></script>

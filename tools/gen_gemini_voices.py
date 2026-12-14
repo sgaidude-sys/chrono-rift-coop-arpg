@@ -177,6 +177,94 @@ def profile_for_key(key: str, entry: dict) -> dict:
         return CAST_PROFILES["signal"]
     if key.startswith("malakor_"):
         return CAST_PROFILES["malakor"]
+    if key.startswith("kaelen_") or key == "cs_ch2_1" or "Kaelen" in speaker:
+        return {
+            "voice": "Fenrir",
+            "note": "Blacksmith Kaelen (Gruff Warm Master Forge)",
+            "portrait": "assets/icons/ui_sigil.webp",
+            "direction": "Speak as a gruff, warm-hearted, seasoned master blacksmith and forge veteran. Rich, steady, encouraging fantasy RPG voice.",
+            "fx": None,
+        }
+    if key.startswith("seraphina_") or key == "cs_ch4_1" or "Seraphina" in speaker:
+        return {
+            "voice": "Vindemiatrix",
+            "note": "High Cleric Seraphina (Serene Compassionate Healer)",
+            "portrait": "assets/icons/ui_sigil.webp",
+            "direction": "Speak as a serene, graceful, compassionate high cleric radiating divine sanctuary warmth and quiet resolve.",
+            "fx": None,
+        }
+    if key.startswith("qg_elric_") or "Elric" in speaker:
+        return {
+            "voice": "Orus",
+            "note": "Warden Elric (Firm Stalwart Captain)",
+            "portrait": "assets/icons/ui_sigil.webp",
+            "direction": "Speak as a firm, honorable, battle-tested bastion warden captain briefing adventurers.",
+            "fx": None,
+        }
+    if key.startswith("qg_sylwen_") or "Sylwen" in speaker:
+        return {
+            "voice": "Aoede",
+            "note": "Ranger Sylwen (Agile Woodland Scout)",
+            "portrait": "assets/icons/ui_sigil.webp",
+            "direction": "Speak as a sharp, observant young woodland ranger scout whispering urgent field reports.",
+            "fx": None,
+        }
+    if key.startswith("qg_moss_") or "Moss" in speaker:
+        return {
+            "voice": "Enceladus",
+            "note": "Gravekeeper Moss (Weathered Crypt Keeper)",
+            "portrait": "assets/icons/ui_sigil.webp",
+            "direction": "Speak as an eerie, weathered, hushed old crypt gravekeeper guarding ancient tombs.",
+            "fx": None,
+        }
+    if key.startswith("qg_rhaz_") or "Rhaz" in speaker:
+        return {
+            "voice": "Puck",
+            "note": "Caravan Master Rhaz (Spirited Desert Merchant)",
+            "portrait": "assets/icons/ui_sigil.webp",
+            "direction": "Speak as a brisk, spirited, street-smart desert caravan master who knows every badlands trail.",
+            "fx": None,
+        }
+    if key.startswith("qg_ylva_") or "Ylva" in speaker:
+        return {
+            "voice": "Kore",
+            "note": "Seer Ylva (Mystical Frost Seer)",
+            "portrait": "assets/icons/ui_sigil.webp",
+            "direction": "Speak as a mystical, calm, prophetic mountain frost seer reading omens in the snow.",
+            "fx": None,
+        }
+    if key.startswith("qg_ozen_") or "Ozen" in speaker:
+        return {
+            "voice": "Charon",
+            "note": "Riftwatcher Ozen (Solemn Arcane Watcher)",
+            "portrait": "assets/icons/ui_sigil.webp",
+            "direction": "Speak as a solemn, vigilant arcane riftwatcher studying astral anomalies on the frontier.",
+            "fx": None,
+        }
+    if key.startswith("qg_ashka_") or "Ashka" in speaker:
+        return {
+            "voice": "Despina",
+            "note": "Flamewarden Ashka (Fierce Infernal Warden)",
+            "portrait": "assets/icons/ui_sigil.webp",
+            "direction": "Speak as a fierce, passionate, resolute flamewarden holding back volcanic infernal hordes.",
+            "fx": None,
+        }
+    if key == "cs_ch2_0" or "Gronk" in speaker:
+        return {
+            "voice": "Algenib",
+            "note": "Gronk, Puglin Warlord (Brutish Roaring Warlord + FX)",
+            "portrait": "assets/icons/ui_skull.webp",
+            "direction": "Speak as a massive, brutish, snarl-voiced underground warlord roaring a challenge to intruders.",
+            "fx": "aecho=0.8:0.7:45|90:0.22|0.12,bass=g=3.5:f=110",
+        }
+    if key == "cs_ch3_0" or "Xeno" in speaker:
+        return {
+            "voice": "Charon",
+            "note": "Xeno-Harbinger (Alien Rift Resonance + FX)",
+            "portrait": "assets/icons/ui_sigil.webp",
+            "direction": "Speak as an otherworldly, cold, synthetic-telepathic cosmic harbinger announcing timeline convergence.",
+            "fx": "highpass=f=240,lowpass=f=3200,aecho=0.8:0.75:65|140:0.35|0.22",
+        }
     if "Lyra" in speaker:
         return CAST_PROFILES["lyra"]
     if "Malakor" in speaker:
