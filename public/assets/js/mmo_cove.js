@@ -465,7 +465,7 @@ void main() {
   // the cove's rules while the hero is in it
   // ---------------------------------------------------------------------------------------------
   const orig = {};
-  ['terrainVisualHeight', 'resolveObstacleCollisions', 'updatePropStreaming', 'currentMMOZone', 'onZoneEntered', 'climateTick', 'updateFoliage', 'animate', 'finishPrologue', 'opHuntHere', 'startPrologue', 'getTrackedObjective', 'getQuestObjective', 'dirMovePlay', 'usePotion', 'getMobileObjectiveTarget', 'prologueWave', '_startDeferredEnvModels', 'releaseHeroLoads', 'releaseDeferredLoads'].forEach((k) => { orig[k] = GP[k]; });
+  ['terrainVisualHeight', 'resolveObstacleCollisions', 'updatePropStreaming', 'currentMMOZone', 'onZoneEntered', 'climateTick', 'updateFoliage', 'animate', 'finishPrologue', 'opHuntHere', 'startPrologue', 'getTrackedObjective', 'getQuestObjective', 'dirMovePlay', 'usePotion', 'getMobileObjectiveTarget', 'prologueWave', 'releaseDeferredLoads'].forEach((k) => { orig[k] = GP[k]; });
   let game = null;                                   // the one game (the world-gen hooks need it)
   const coveOn = () => !!(game && game._cove && game._cove.on);
   const hAt = (x, z) => game._cove.T.at(...g2b(x, z));
@@ -523,16 +523,19 @@ void main() {
       if (this.inCove()) return null;
       return orig.getTrackedObjective ? orig.getTrackedObjective.apply(this, arguments) : null;
     },
-    // the world's scenery and hero models stream in during the opening fight; in the cove the world is hidden,
-    // so those loads only cost frames: held until Lyra's portal, then run behind its loading screen
-    _startDeferredEnvModels() { if (this.inCove()) { this._cvHeld = this._cvHeld || {}; this._cvHeld.env = [arguments]; return undefined; } return orig._startDeferredEnvModels ? orig._startDeferredEnvModels.apply(this, arguments) : undefined; },
-    releaseHeroLoads() { if (this.inCove()) { this._cvHeld = this._cvHeld || {}; this._cvHeld.hero = [arguments]; return undefined; } return orig.releaseHeroLoads ? orig.releaseHeroLoads.apply(this, arguments) : undefined; },
-    releaseDeferredLoads() { if (this.inCove()) { this._cvHeld = this._cvHeld || {}; this._cvHeld.world = [arguments]; return undefined; } return orig.releaseDeferredLoads ? orig.releaseDeferredLoads.apply(this, arguments) : undefined; },
-    cvFlushHeld() {
-      const H = this._cvHeld; this._cvHeld = null; if (!H) return;
-      try { if (H.env && orig._startDeferredEnvModels) orig._startDeferredEnvModels.apply(this, H.env[0]); } catch (e) { /* streams later */ }
-      try { if (H.hero && orig.releaseHeroLoads) orig.releaseHeroLoads.apply(this, H.hero[0]); } catch (e) { /* streams later */ }
-      try { if (H.world && orig.releaseDeferredLoads) orig.releaseDeferredLoads.apply(this, H.world[0]); } catch (e) { /* streams later */ }
+    // the models held back at start-up: on the beach only what is seen there loads now (heroes for party
+    // members, Lyra's ranger, weapons); the town's NPCs and monsters stay queued and the game's own safety net
+    // releases them as soon as the hero is off the beach, whichever way (they hitched the fights 0.3-0.9 s)
+    releaseDeferredLoads(immediate) {
+      const q = this._deferredLoads;
+      if (!this.inCove() || !q || !orig.releaseDeferredLoads) return orig.releaseDeferredLoads ? orig.releaseDeferredLoads.apply(this, arguments) : undefined;
+      const need = /heroes\/|weapons\/|npcs\/npc_ranger/;
+      const now = q.filter((a) => need.test(String(a[0]))), later = q.filter((a) => !need.test(String(a[0])));
+      if (!now.length) return undefined;
+      this._deferredLoads = now;
+      const r = orig.releaseDeferredLoads.call(this, immediate);
+      this._deferredLoads = later.length ? later : null;
+      return r;
     },
 
     // three.js destroys a compiled shader once nothing uses it, so every hit effect that is made and thrown
@@ -563,6 +566,7 @@ void main() {
       const p = this.player, cam = this.camera; if (!p || !cam) return Promise.resolve();
       const A = this.audio, muted0 = A ? A.muted : false; if (A) A.muted = true;
       const T0 = performance.now(), made = [], drops0 = (this.lootDrops || []).length;
+      const orbs0 = new Set((this._soc && this._soc.orbs) || []);          // ground loot already there (none, normally)
       const st0 = { hp: p.hp, syn: p.synergy, yaw: p.yaw, x: p.pos.x, z: p.pos.z, cds: Object.assign({}, p.cooldowns || {}), pot: p.potions, shards: p.shards, gold: p.gold, xp: p.xp };
       const fwd = V(-Math.sin(this.cameraYaw || 0), 0, -Math.cos(this.cameraYaw || 0));      // the camera looks along -yaw
       const at = (d, side) => V(p.pos.x + fwd.x * d - fwd.z * side, 0, p.pos.z + fwd.z * d + fwd.x * side);
@@ -597,8 +601,6 @@ void main() {
         safe(() => this.spawnVFXFlipbook && this.spawnVFXFlipbook('eldenring', P, 4.5, 0.7, 0xf3c86b));
         safe(() => this.vfxPillar && this.vfxPillar(P.clone(), 10, 1.2, 0x4aa8ff, 0xffffff, 0));
         safe(() => this.spawnFloatingText && this.spawnFloatingText(P.clone().add(V(0, 1, 0)), 'LEVEL UP!', '#ffe599', 24));
-        safe(() => this.spawnLootDrop && this.spawnLootDrop(P.clone(), true, false));
-        safe(() => this.spawnLootDrop && this.spawnLootDrop(P.clone(), false, true));
         safe(() => this.triggerSkyRiftStrike && this.triggerSkyRiftStrike(1.0));
         // the small hit effects and the Brood Mother's / Ignaroth's ground warnings
         const Q = at(4, 0).setY(0.6);
@@ -611,12 +613,10 @@ void main() {
         safe(() => this.vfxLight && this.vfxLight(Q.clone(), 6, 0xff6a2a, 2));
         ['circle', 'donut', 'cone', 'line', 'rays'].forEach((sh) => { const T = at(6, 0); safe(() => this.spawnBossTelegraph && this.spawnBossTelegraph(sh, { x: T.x, z: T.z, radius: 3, inner: 1, arc: 1.2, width: 2, length: 5, yaw: 0 }, 0.6, 0xff3b5c)); });
         // real loot drops (gold, and one of each rarity: the gem, the relic and their light pillars)
-        const orbs = [];
         [null, 'uncommon', 'rare', 'epic', 'legendary'].forEach((rar, i) => safe(() => {
           if (!this.spawnItemDrop) return;
           const it = rar ? this.generateItem({ ilvl: 1, rarity: rar, slot: 'weapon', cls: p.classId }) : null;
-          const o = this.spawnItemDrop(at(5, (i - 2) * 1.5), it, rar ? 0 : 5, null, { out: 0, up: 0, noAutoMagnet: true });
-          if (o) orbs.push(o);
+          this.spawnItemDrop(at(5, (i - 2) * 1.5), it, rar ? 0 : 5, null, { out: 0, up: 0, noAutoMagnet: true });
         }));
         // arrows and fire bolts in flight (visual only)
         safe(() => this.spawnProjectile && this.spawnProjectile(at(1, 0).setY(1.2), fwd.clone(), 18, 0, 0xffd56b, true, true));
@@ -642,7 +642,9 @@ void main() {
         safe(() => this.storyStopWyrmBreath && this.storyStopWyrmBreath());
         safe(() => this.storySetDome && this.storySetDome(false, 0));
         safe(() => wy && this.epicBarrier && this.epicBarrier(wy, false));
-        orbs.forEach((o) => safe(() => { const S = this._soc, i = S ? S.orbs.indexOf(o) : -1; if (i >= 0) S.orbs.splice(i, 1); if (this.disposeLootOrb) this.disposeLootOrb(o); }));
+        // every drop the rehearsal made goes, whichever way it was made (the drop functions are wrapped by
+        // several modules and not all of them return the orb: they were left on the sand to be picked up)
+        safe(() => { const S = this._soc; if (!S) return; S.orbs.filter((o) => !orbs0.has(o)).forEach((o) => { S.orbs.splice(S.orbs.indexOf(o), 1); safe(() => this.disposeLootOrb(o)); }); });
         made.forEach((m) => safe(() => { const i = this.monsters.indexOf(m); if (i >= 0) this.removeMob(m, i); }));
         safe(() => {
           const L = this.lootDrops || [];
@@ -968,7 +970,6 @@ void main() {
         const go = () => {
           this.coveLeave();
           this._cvS = null;
-          this.cvFlushHeld();
           this.cvUnpinPrograms();
           p.pos.set(0, 0, 6.5); p.vy = 0; p.yaw = Math.PI;               // the Rift Gate in town
           if (this.aiAllies) this.aiAllies.forEach((a) => a.pos.copy(p.pos).add(a.offset || V(1.5, 0, 1.5)));
