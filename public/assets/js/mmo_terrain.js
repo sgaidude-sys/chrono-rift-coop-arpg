@@ -145,6 +145,10 @@ gl_Position = projectionMatrix * mvPosition;`;
     uniform vec3 uRimColor;
     uniform float uRimStrength;
     uniform float uAlbedoScale;
+    uniform sampler2D uRealPave;
+    uniform sampler2D uRealRock;
+    uniform sampler2D uRealRoad;
+    uniform float uRealOn;
     varying vec3 vTerrW;
     varying vec3 vTerrN;
     float gHash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
@@ -169,6 +173,7 @@ gl_Position = projectionMatrix * mvPosition;`;
     float clover = smoothstep(0.28, 0.78, n1 * 0.65 + n2 * 0.35);
     vec3 grassC = mix(vec3(0.15, 0.49, 0.19), vec3(0.39, 0.73, 0.24), clover);
     grassC = mix(grassC, vec3(0.48, 0.76, 0.27), smoothstep(0.62, 0.88, n2) * 0.28);
+    if (uRealOn > 0.5) grassC = mix(vec3(0.07, 0.19, 0.05), vec3(0.17, 0.27, 0.08), clover) * (0.85 + 0.3 * n3);
     vec3 stoneC = mix(vec3(0.34, 0.36, 0.36), vec3(0.46, 0.46, 0.43), n2);
     vec3 scifiC = mix(vec3(0.30, 0.36, 0.52), vec3(0.42, 0.50, 0.66), n2);
     vec3 sandC  = mix(vec3(0.86, 0.71, 0.48), vec3(0.95, 0.82, 0.58), n1);
@@ -200,6 +205,11 @@ gl_Position = projectionMatrix * mvPosition;`;
     float cobPatch = smoothstep(0.40, 0.72, n1 * 0.62 + n2 * 0.38 + kingHwy * 0.26);
     float cobPresent = cobStone * cobPatch * smoothstep(0.54, 0.84, roadMask) * step(0.18, cobVar);
     roadCol = mix(roadCol, cobCol, clamp(cobPresent * (0.48 + kingHwy * 0.36), 0.0, 0.82));
+    if (uRealOn > 0.5) {                                          // mmo_realenv.js: photo-scanned cobbles
+      vec3 rTex = pow(texture2D(uRealRoad, gUv * 0.2).rgb, vec3(2.2)) * 1.15;
+      float rW = roadCore * clamp(0.35 + kingHwy * 0.6 + cobPatch * 0.25, 0.0, 0.95);
+      roadCol = mix(roadCol, rTex, rW);
+    }
     float pebble = smoothstep(0.84, 0.94, n3) * edgeBevel;
     roadCol = mix(roadCol, vec3(0.72, 0.67, 0.58), pebble * 0.55);
 
@@ -209,6 +219,13 @@ gl_Position = projectionMatrix * mvPosition;`;
     rockW = max(rockW, smoothstep(17.0, 28.0, terrH + (n1 - 0.5) * 6.0) * 0.85); // border mountains read as cliffs
     vec3 rockC = mix(vec3(0.27, 0.23, 0.20), vec3(0.40, 0.35, 0.29), n2);
     rockC *= 0.84 + 0.16 * sin(terrH * 1.6 + n1 * 4.0);   // strata bands
+    if (uRealOn > 0.5) {                                          // mmo_realenv.js: scanned cliff rock, side-projected
+      vec3 an = abs(vTerrN) + 0.001;
+      vec3 rx = texture2D(uRealRock, vTerrW.zy * 0.075).rgb, rz = texture2D(uRealRock, vTerrW.xy * 0.075 + 0.37).rgb;
+      vec3 rTop = texture2D(uRealRock, vTerrW.xz * 0.06 + 0.61).rgb;
+      vec3 rr = (rx * an.x + rz * an.z + rTop * an.y * 0.6) / (an.x + an.z + an.y * 0.6);
+      rockC = pow(rr, vec3(2.2)) * (0.92 + 0.16 * n2) * mix(vec3(1.0), vec3(0.95, 0.97, 1.02), n1);
+    }
 
     vec3 col = mix(flatC, dirtC, low * 0.85);
     col = mix(col, roadCol, roadShoulder * 0.96);
@@ -235,7 +252,8 @@ gl_Position = projectionMatrix * mvPosition;`;
     float grout = smoothstep(0.0, 0.07, min(min(ff.x, 1.0 - ff.x), min(ff.y, 1.0 - ff.y)));
     vec3 flag = mix(vec3(0.60, 0.56, 0.50), vec3(0.74, 0.69, 0.60), gHash(fid)) * mix(0.72, 1.0, grout);
     float bastionCurb = smoothstep(0.55, 0.08, abs(dPlazaCenter - 12.6)) * 0.65 + smoothstep(0.36, 0.05, abs(dPlazaCenter - 7.4)) * 0.55 + smoothstep(0.5, 0.08, abs(dPlaza - 20.2)) * 0.55;
-    vec3 townFlag = mix(flag, vec3(0.70, 0.66, 0.58), clamp(bastionCurb, 0.0, 0.78));
+    if (uRealOn > 0.5) flag = pow(texture2D(uRealPave, gUv * 0.3).rgb, vec3(2.2)) * 1.05;   // mmo_realenv.js
+    vec3 townFlag = mix(flag, vec3(0.70, 0.66, 0.58), clamp(bastionCurb, 0.0, 0.78) * (uRealOn > 0.5 ? 0.45 : 1.0));
     float townW = smoothstep(70.0, 48.0, length(gUv));
     col = mix(col, townFlag, smoothstep(0.26, 0.76, townPave) * townW);
 

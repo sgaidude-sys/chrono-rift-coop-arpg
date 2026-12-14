@@ -343,6 +343,23 @@
         vec3 shade = mix(vec3(0.82, 0.88, 1.0), uZenithColor, 0.22) * mix(0.35, 1.0, uDay * (1.0 - uRiftFront * 0.45));
         vec3 cloud = mix(lit, shade, thick * 0.5);
         cloud += vec3(1.0, 0.78, 0.5) * pow(sd, 8.0) * (0.5 - thick * 0.3) * sunVis;
+        #ifdef SKY_REAL
+        {
+          // realistic cumulus (desktop, mmo_realenv overhaul): crisper billow edges, self-shadowing from a
+          // second density tap toward the sun, grey-blue bases, warm sunlit tops and a silver lining
+          vec2 sOff = normalize(uSunDir.xz + vec2(1e-4)) * 0.2;
+          vec2 uvS = uv + sOff;
+          float dS = fbm(uvS * 0.9 + drift) * 0.62 + fbm(uvS * 2.6 - drift * 1.7 + 5.3) * 0.28 + wisps * 0.25;
+          float body = smoothstep(0.66 - stormField * 0.24, 0.98, d);
+          float shadowAmt = clamp((dS - d) * 2.6 + body * 0.75, 0.0, 1.0);
+          vec3 sunTop = mix(vec3(1.0, 0.965, 0.92), uNebulaColor, 0.12) * 1.1;
+          vec3 baseC = mix(vec3(0.50, 0.55, 0.64), uHorizonColor * 0.55 + uZenithColor * 0.25, 0.35);
+          vec3 rc = mix(sunTop, baseC, shadowAmt);
+          rc += vec3(1.0, 0.93, 0.82) * pow(sd, 5.0) * (1.0 - body) * 0.85 * sunVis;
+          cloud = mix(cloud, rc, uDay * (1.0 - uRiftFront * 0.6));
+          cover = mix(cover, smoothstep(0.62 - stormField * 0.24, 0.76, d) * smoothstep(0.02, 0.2, elev), uDay * 0.85);
+        }
+        #endif
         // Darken storm clouds gathering around the tear into sunlit silver-slate thunderheads during daytime
         vec3 stormCloudCol = mix(vec3(0.042, 0.046, 0.082), mix(uHorizonColor, uZenithColor, 0.55) * 0.42 + vec3(0.06, 0.08, 0.14), dayAtmo * 0.78);
         cloud = mix(cloud, stormCloudCol, stormField * mix(0.68, 0.54, dayAtmo) * (1.0 - min(uRiftMode, 1.0) * 0.65));
@@ -436,7 +453,7 @@
       U.uRiftMode = { value: 0.0 };
       U.uRiftFront = { value: 0.0 };
       this._skyRift = { next: 1.6 + Math.random() * 2.0, bolt: 0, flick: 0, queue: 0, flashV: 0, scale: 1.38, mode: 0, targetScale: null, targetMode: null };
-      const skyFrag = (isTouch || FX_LOW ? '#define SKY_LOW 1\n' : '') + SKY_FRAG;
+      const skyFrag = (isTouch || FX_LOW ? '#define SKY_LOW 1\n' : (new URLSearchParams(location.search).get('real') !== '0' ? '#define SKY_REAL 1\n' : '')) + SKY_FRAG;
       const mat = new THREE.ShaderMaterial({
         uniforms: U,
         vertexShader: SKY_VERT,

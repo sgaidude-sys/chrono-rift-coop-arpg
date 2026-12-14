@@ -17,6 +17,8 @@
   const isTouch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
   const params = new URLSearchParams(location.search);
   const FX_LOW = params.get('fx') === 'low';
+  // overhaul phase 1 (desktop): natural meadow greens and fewer wildflowers, to sit with the photo-real trees
+  const REALG = !isTouch && !FX_LOW && params.get('real') !== '0';
   const WEAK = isTouch && ((navigator.deviceMemory && navigator.deviceMemory <= 4) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4));
   const VORTEX = window.CR_ENV_VORTEX = window.CR_ENV_VORTEX || {
     uVortexPos: { value: new THREE.Vector4(0, 0, 0, 1) },
@@ -322,17 +324,17 @@
     const rng = CW.mulberry32(77031);
     const pos = [], hgt = [], part = [];
     const idx = [];
-    const BLADES = 6;
+    const BLADES = REALG ? 10 : 6;   // desktop overhaul: more, thinner, more varied blades read as real turf up close
     let tip0 = null;
     for (let b = 0; b < BLADES; b++) {
       const a = (b / BLADES) * Math.PI * 2 + (rng() - 0.5) * 0.7;
-      const r0 = b === 0 ? 0.02 : 0.05 + rng() * 0.08;
+      const r0 = b === 0 ? 0.02 : (REALG ? 0.04 + rng() * 0.14 : 0.05 + rng() * 0.08);
       const ox = Math.cos(a) * r0, oz = Math.sin(a) * r0;
       const lx = Math.cos(a), lz = Math.sin(a);
       const px = Math.cos(a + 1.57 + (rng() - 0.5) * 0.6), pz = Math.sin(a + 1.57 + (rng() - 0.5) * 0.6);
-      const h = b === 0 ? 1.04 : 0.64 + rng() * 0.40;
-      const w = 0.068 + rng() * 0.036;
-      const curve = 0.18 + rng() * 0.24;
+      const h = b === 0 ? 1.04 : (REALG ? 0.5 + rng() * 0.55 : 0.64 + rng() * 0.40);
+      const w = REALG ? 0.026 + rng() * 0.02 : 0.068 + rng() * 0.036;
+      const curve = REALG ? 0.2 + rng() * 0.4 : 0.18 + rng() * 0.24;
       const base = pos.length / 3;
       const rows = [[0, 1], [0.34, 0.82], [0.68, 0.52]];
       rows.forEach(([t, ws]) => {
@@ -474,7 +476,7 @@
         return;
       }
       float flowerClump = gn(w * 0.11 + 3.1);
-      float fThresh = mix(0.84, 0.87, altBiome);
+      float fThresh = mix(${REALG ? '2.0' : '0.84'}, 0.87, altBiome);
       float flowerOn = step(fThresh, gh(w * 3.7 + 1.3) + (flowerClump - 0.5) * 0.14) * mix(step(0.28, lush), 1.0, altBiome);
       if (aPart > 0.5 && flowerOn < 0.5) {
         collapse();
@@ -551,14 +553,15 @@
       #endif
       // colour: rich emerald grass in Meadows/Whisperwood; biome-native scrub/frost/reeds/crystals in all other zones
       float n2 = gn(w * 0.37 + 7.1);
-      vec3 emerald = vec3(0.12, 0.44, 0.17), rich = vec3(0.21, 0.58, 0.21);
-      vec3 lime = vec3(0.60, 0.85, 0.27), dry = vec3(0.58, 0.55, 0.25);
+      vec3 emerald = ${REALG ? 'vec3(0.05, 0.17, 0.04)' : 'vec3(0.12, 0.44, 0.17)'}, rich = ${REALG ? 'vec3(0.10, 0.24, 0.05)' : 'vec3(0.21, 0.58, 0.21)'};
+      vec3 lime = ${REALG ? 'vec3(0.30, 0.42, 0.11)' : 'vec3(0.60, 0.85, 0.27)'}, dry = ${REALG ? 'vec3(0.46, 0.40, 0.20)' : 'vec3(0.58, 0.55, 0.25)'};
       float dryK = smoothstep(0.58, 0.8, gn(w * 0.017 + 9.0)) * 0.75;
       vec3 baseC = mix(emerald, rich, clamp(lush * 0.6 + n2 * 0.35, 0.0, 1.0));
       baseC = mix(baseC, dry * 0.85, dryK * 0.6);
       baseC *= mix(vec3(1.0), ca.rgb * 1.6, 0.85);
       vec3 tipC = mix(lime, dry * 1.15, dryK) * mix(vec3(1.0), ca.rgb * 1.6, 0.6);
-      vec3 grassAlbedo = mix(baseC * 0.78, tipC, smoothstep(0.12, 1.0, aH)) * uAlbedoScale * 1.1;
+      vec3 grassAlbedo = mix(baseC * ${REALG ? 0.5 : 0.78}, tipC, smoothstep(0.12, 1.0, aH)) * uAlbedoScale * 1.1;
+      ${REALG ? 'grassAlbedo *= 0.8 + 0.4 * gh(w * 1.7 + 4.2); grassAlbedo.r *= 0.9 + 0.25 * n2; grassAlbedo = mix(vec3(dot(grassAlbedo, vec3(0.3, 0.59, 0.11))), grassAlbedo, 0.78);' : ''}
       grassAlbedo += vec3(0.05, 0.06, 0.02) * gust * aH;
       vec3 altBaseC = uBiomeBase * (0.80 + 0.38 * n2);
       vec3 altTipC = uBiomeTip * (0.86 + 0.28 * lush);

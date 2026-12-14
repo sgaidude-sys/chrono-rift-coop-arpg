@@ -1,0 +1,119 @@
+/* =====================================================================================================
+ *  mmo_realenv.js — realistic surfaces for Ashenvale and the roads out of it (overhaul phase 1)
+ *
+ *  Photo-scanned PBR materials (Poly Haven, CC0, fetched through BlenderKit and baked down to web
+ *  size in Blender: public/assets/textures/real/) replace the hand-painted canvas textures:
+ *    • every settlement building material (mmo_architecture's shared set): stone and dark stone walls,
+ *      plaster, timber, clay and slate roofs — colour, normal and roughness maps;
+ *    • the ground shader (mmo_terrain): the town's paving and the cobbled roads.
+ *  The textures start loading as soon as this script runs (behind the title screen), so they are on the
+ *  GPU before the town is first drawn; nothing is swapped while the hero is looking at it.
+ *  Phones get the colour maps only (no normal / roughness maps: GPU memory and shader cost).
+ *  ?real=0 turns it all off, for comparisons.
+ * ===================================================================================================== */
+(function () {
+  'use strict';
+  if (typeof THREE === 'undefined' || typeof ChronoRiftCoOpGame === 'undefined') return;
+  const Q = new URLSearchParams(location.search);
+  if (Q.get('real') === '0') return;
+  const GP = ChronoRiftCoOpGame.prototype;
+  const LOW = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || Q.get('fx') === 'low';
+  const BASE = 'assets/textures/real/';
+  const VER = '?v=2';
+  const loader = new THREE.TextureLoader();
+  const cache = {};
+  const tex = (name, srgb) => {
+    if (cache[name]) return cache[name];
+    const t = loader.load(BASE + name + '.jpg' + VER);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = LOW ? 2 : 8;
+    if (srgb) t.encoding = THREE.sRGBEncoding;
+    return (cache[name] = t);
+  };
+  // which real material each architecture material becomes; `lift` brightens the photo colour so the
+  // buildings keep their overall value next to the stylised heroes and the toon-lit ground
+  const MAP = {
+    stone: { k: 'wall', lift: 1.25, rough: 0.92 },
+    stoneDark: { k: 'wall_dark', lift: 1.1, rough: 0.94 },
+    plaster: { k: 'plaster', lift: 1.05, rough: 0.9 },
+    timber: { k: 'timber', lift: 1.1, rough: 0.88 },
+    shingleWarm: { k: 'roof', lift: 1.15, rough: 0.85 },
+    slate: { k: 'slate', lift: 1.1, rough: 0.8 },
+  };
+  // start every download now
+  Object.values(MAP).forEach((m) => { tex(m.k + '_diff', true); if (!LOW) { tex(m.k + '_nor'); tex(m.k + '_rough'); } });
+  const pave = tex('cobble_plaza_diff', false), road = tex('road_diff', false), rock = tex('rock_face_diff', false);   // Rock Face 03 (Poly Haven) on cliffs and mountains
+
+  function upgradeArchMats(mats) {
+    if (!mats || mats.__real) return;
+    mats.__real = true;
+    Object.keys(MAP).forEach((key) => {
+      const m = mats[key], R = MAP[key]; if (!m) return;
+      m.map = tex(R.k + '_diff', true);
+      if (!LOW) {
+        m.normalMap = tex(R.k + '_nor');
+        m.normalScale = new THREE.Vector2(1, 1);
+        m.roughnessMap = tex(R.k + '_rough');
+      }
+      m.roughness = R.rough;
+      m.color = new THREE.Color(R.lift, R.lift, R.lift);
+      m.needsUpdate = true;
+    });
+  }
+
+  // the mountain-border cliff pillars ("ridge" props): scanned rock projected from three sides in world space
+  // (their own UVs are a striped toon ramp), keeping the toon lighting and outline so they still sit in the world
+  function upgradeRidge(game) {
+    const inst = game.propInst && game.propInst.ridge;
+    if (!inst || LOW || inst.material.__real) return;
+    const mat = inst.material; mat.__real = true;
+    const prev = mat.onBeforeCompile;
+    mat.onBeforeCompile = (shader, r) => {
+      if (prev) prev.call(mat, shader, r);
+      shader.uniforms.uRealRock = { value: rock };
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vRealW; varying vec3 vRealN;')
+        .replace('#include <project_vertex>', `#include <project_vertex>
+          vec4 rwp = vec4(transformed, 1.0); vec3 rwn = objectNormal;
+          #ifdef USE_INSTANCING
+            rwp = instanceMatrix * rwp; rwn = mat3(instanceMatrix) * rwn;
+          #endif
+          vRealW = (modelMatrix * rwp).xyz; vRealN = normalize(mat3(modelMatrix) * rwn);`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform sampler2D uRealRock; varying vec3 vRealW; varying vec3 vRealN;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          {
+            vec3 an = pow(abs(vRealN), vec3(3.0)) + 0.001;
+            vec3 rx = texture2D(uRealRock, vRealW.zy * 0.06).rgb;
+            vec3 ry = texture2D(uRealRock, vRealW.xz * 0.06 + 0.4).rgb;
+            vec3 rz = texture2D(uRealRock, vRealW.xy * 0.06 + 0.7).rgb;
+            vec3 rr = pow((rx * an.x + ry * an.y + rz * an.z) / (an.x + an.y + an.z), vec3(2.2));
+            float tl = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+            diffuseColor.rgb = rr * mix(vec3(1.0), diffuseColor.rgb / max(tl, 0.05), 0.25) * 1.35;
+          }`);
+    };
+    if (mat.map) mat.map = null;
+    mat.needsUpdate = true;
+  }
+
+  const orig = { buildAshenvaleBastion: GP.buildAshenvaleBastion, buildTerrainGround: GP.buildTerrainGround, initMMOWorld: GP.initMMOWorld };
+  Object.assign(GP, {
+    buildAshenvaleBastion() {
+      const r = orig.buildAshenvaleBastion ? orig.buildAshenvaleBastion.apply(this, arguments) : undefined;
+      upgradeArchMats(this._archMats);
+      return r;
+    },
+    initMMOWorld() {
+      const r = orig.initMMOWorld ? orig.initMMOWorld.apply(this, arguments) : undefined;
+      try { upgradeRidge(this); } catch (e) { console.warn('[RealEnv] ridge', e); }
+      return r;
+    },
+    buildTerrainGround() {
+      const U = this.groundUniforms;
+      if (U) { U.uRealPave = { value: pave }; U.uRealRoad = { value: road }; U.uRealRock = { value: rock }; U.uRealOn = { value: 1 }; }
+      return orig.buildTerrainGround ? orig.buildTerrainGround.apply(this, arguments) : undefined;
+    },
+  });
+  // materials made before this script ran (a hot reload) or by builders other than the bastion
+  setTimeout(() => { const g = window.game; if (g && g._archMats) upgradeArchMats(g._archMats); }, 0);
+})();
