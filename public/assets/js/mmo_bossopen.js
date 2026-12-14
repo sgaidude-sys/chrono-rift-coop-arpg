@@ -123,7 +123,6 @@
           setTimeout(() => {
             if (this._op !== O) return;
             lyraV(this, 'bo_lyra_shield', 'My shield will hold! Push forward!', 4.0);
-            if (this.storySpeak) this.storySpeak(ly || this.player, 'My shield will hold! Push forward!', { who: 'Lyra', dur: 4.0 });
           }, 500);
         }
         // start the dragon model now: it is needed in ~15 s
@@ -442,7 +441,6 @@
             if (this._op !== O) return;
             const l = this.aiAllies && this.aiAllies[0];
             lyraV(this, 'bo_lyra_who', 'Who is Seraph?! Wait—the sky is splitting! Something colossal is coming through!', 3.8);
-            if (this.storySpeak) this.storySpeak(l || this.player, 'Who is Seraph?! Wait—something colossal is coming through!', { who: 'Lyra', dur: 3.8 });
           }, 2400);
           this.screenShake = Math.max(this.screenShake || 0, 0.6);
           if (this.audio && this.audio.playSpell) this.audio.playSpell('warp');
@@ -528,7 +526,6 @@
           }
           if (this.storySetDome) this.storySetDome(true, 0.58);
           lyraV(this, 'bo_lyra_climax', "Take my light… Let's finish this!", 4.5);
-          if (this.storySpeak) this.storySpeak(ly, 'Take my light... Let\'s finish this!', { who: 'Lyra', dur: 6.0 });
           const triggerFinisher = () => {
             if (B.climaxFired || B.state !== 'climax') return;
             B.climaxFired = true;
@@ -582,7 +579,6 @@
           if (this.storyClearArenaProps) this.storyClearArenaProps();
           const ly = this.aiAllies && this.aiAllies[0];
           lyraV(this, 'bo_lyra_after', "I've never cast that seal in my life… Why did my hands already know it?", 4.8);
-          if (this.storySpeak) this.storySpeak(ly || this.player, 'I\'ve never cast that seal in my life... Why did my hands already know it?', { who: 'Lyra', dur: 4.8 });
           UI().caption('IGNAROTH WILL RETURN', 'Grow strong. Hunt it in the Scorched Badlands (Lv 28)', 5, 'World Boss · Mystery Deepens');
           if (window.CR_HAPPY) window.CR_HAPPY();
           const st = this.openingState && this.openingState(); if (st) { st.lyraMet = true; st.met = true; if (this.saveMMOState) this.saveMMOState(); }

@@ -29,7 +29,11 @@
   const b2g = (bx, by) => [COVE_X + bx, COVE_Z - by];
   // the hero wakes by the wrecked rowboat; Lyra waits near the waterline (the game camera sits ~20 m behind
   // the hero, inland: the fight needs open sand between it and the cliffs)
-  const WAKE = b2g(-30, 10), MEET = b2g(4, 5);
+  // the tutorial runs the length of the beach, west to east: wake at the far end, every beat in a place of its
+  // own along the sand (a marker to walk to, the rowboat to run to, then each fight a little further on), and
+  // Lyra's light at the end of it, where Ignaroth comes. ~85 m, all of it on open sand between surf and cliffs
+  const WAKE = b2g(-60, 11), MEET = b2g(24, 6);
+  const STATION = { 1: b2g(-46, 10), 2: b2g(-26, 11), 3: b2g(-17, 9), 4: b2g(-5, 10), 5: b2g(4, 10), 6: b2g(13, 7) };
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   const UI = () => window.CR_OP_UI || { talk() {}, voiced() {}, heroTalk() {}, caption() {}, hideTalk() {}, LYRA: ['Lyra', 'assets/icons/portrait_lyra.webp'] };
   const lyra = (t, s) => { const u = UI(); u.talk(u.LYRA[0], u.LYRA[1], t, s || 5); };
@@ -340,6 +344,24 @@ void main() {
           }
         });
         G.add(P);
+        // the tops of the cliffs, rocks and wreck on a 1 m grid (the camera keeps out of them)
+        const cell = 1, gx = Math.ceil((T.nx - 1) * T.step / cell) + 1, gy = Math.ceil((T.ny - 1) * T.step / cell) + 1;
+        const top = new Float32Array(gx * gy).fill(-99), vv = V(0, 0, 0);
+        P.traverse((o) => {
+          if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return;
+          const pa = o.geometry.attributes.position, n = pa.count, stp = n > 60000 ? 2 : 1;
+          for (let i = 0; i < n; i += stp) {
+            vv.fromBufferAttribute(pa, i).applyMatrix4(o.matrixWorld);
+            const cx = Math.floor((vv.x - COVE_X - T.x0) / cell), cy = Math.floor((COVE_Z - vv.z - T.y0) / cell);
+            if (cx < 0 || cy < 0 || cx >= gx || cy >= gy) continue;
+            const k = cy * gx + cx; if (vv.y > top[k]) top[k] = vv.y;
+          }
+        });
+        const topAt = (x, z) => {
+          const cx = Math.floor((x - COVE_X - T.x0) / cell), cy = Math.floor((COVE_Z - z - T.y0) / cell);
+          if (cx < 0 || cy < 0 || cx >= gx || cy >= gy) return -99;
+          return top[cy * gx + cx];
+        };
         const far = (this.camera && this.camera.far) || 1000;
         const skyMesh = buildSky(tx.sky, Math.min(1400, far * 0.85)); G.add(skyMesh);
         this.scene.add(G);
@@ -352,7 +374,7 @@ void main() {
         const altTex = new THREE.DataTexture(alt, nx, ny, THREE.RGBAFormat, THREE.FloatType);
         altTex.minFilter = altTex.magFilter = THREE.NearestFilter; altTex.generateMipmaps = false; altTex.needsUpdate = true;
         const altRect = new THREE.Vector4(COVE_X + T.x0, COVE_Z - (T.y0 + T.step * (ny - 1)), T.step, 0);
-        this._cove = { G, T, sea, skyMesh, env, sun, blockers, altTex, altRect, on: false, ms: Math.round(performance.now() - t0) };
+        this._cove = { G, T, sea, skyMesh, env, sun, blockers, altTex, altRect, top: topAt, on: false, ms: Math.round(performance.now() - t0) };
         return this._cove;
       }).catch((e) => { console.warn('[cove]', e); this._coveP = null; return null; });
       return this._coveP;
@@ -465,7 +487,7 @@ void main() {
   // the cove's rules while the hero is in it
   // ---------------------------------------------------------------------------------------------
   const orig = {};
-  ['terrainVisualHeight', 'resolveObstacleCollisions', 'updatePropStreaming', 'currentMMOZone', 'onZoneEntered', 'climateTick', 'updateFoliage', 'animate', 'finishPrologue', 'opHuntHere', 'startPrologue', 'getTrackedObjective', 'getQuestObjective', 'dirMovePlay', 'usePotion', 'getMobileObjectiveTarget', 'prologueWave', 'releaseDeferredLoads'].forEach((k) => { orig[k] = GP[k]; });
+  ['terrainVisualHeight', 'resolveObstacleCollisions', 'updatePropStreaming', 'currentMMOZone', 'onZoneEntered', 'climateTick', 'updateFoliage', 'animate', 'finishPrologue', 'opHuntHere', 'startPrologue', 'getTrackedObjective', 'getQuestObjective', 'dirMovePlay', 'usePotion', 'getMobileObjectiveTarget', 'prologueWave', 'releaseDeferredLoads', 'cameraCollisionT', 'timeOfDay', 'trackReward'].forEach((k) => { orig[k] = GP[k]; });
   let game = null;                                   // the one game (the world-gen hooks need it)
   const coveOn = () => !!(game && game._cove && game._cove.on);
   const hAt = (x, z) => game._cove.T.at(...g2b(x, z));
@@ -675,12 +697,30 @@ void main() {
       const S = this._cvS, B = S && S.beat;
       const m = B && B.mobs && B.mobs.find((x) => !x.dead && x.hp > 0);
       if (m) return { x: m.pos.x, z: m.pos.z, label: m.name || 'Enemy', action: 'combat' };
-      if (S && (S.step === 'walk' || S.step === 'tut')) return { x: MEET[0], z: MEET[1], label: "Lyra's light", action: 'npc' };
+      if (S && S.step === 'tut' && B && B.goalPt && !B.done) return { x: B.goalPt[0], z: B.goalPt[1], label: B.n === 2 ? 'The rowboat' : 'The marker', action: 'npc' };
+      if (S && S.step === 'walk') return { x: MEET[0], z: MEET[1], label: "Lyra's light", action: 'npc' };
       return null;
     },
     getQuestObjective() {
       if (this.inCove()) return null;
       return orig.getQuestObjective ? orig.getQuestObjective.apply(this, arguments) : null;
+    },
+    // level rewards earned on the beach (the brood and Ignaroth level a new hero twice) wait for Ashenvale: their
+    // cards opened over the dragon fight and the Super Spell prompt
+    trackReward(L) {
+      if (this.inCove()) { (this._cvRewards = this._cvRewards || []).push(L); return undefined; }
+      return orig.trackReward ? orig.trackReward.apply(this, arguments) : undefined;
+    },
+    cvFlushRewards() {
+      const q = this._cvRewards; this._cvRewards = null; if (!q || !orig.trackReward) return;
+      q.forEach((L, i) => setTimeout(() => { try { orig.trackReward.call(this, L); } catch (e) { /* bag full */ } }, i * 2600));
+    },
+
+    // the beach is always its golden-hour morning (its sky is a photo of one): the world's clock otherwise
+    // dimmed it to dusk or night depending on when the player started
+    timeOfDay() {
+      if (this.inCove()) return 0.33;
+      return orig.timeOfDay ? orig.timeOfDay.apply(this, arguments) : 0.33;
     },
     climateTick(dt) {
       if (this.inCove()) { this._climateSlow = 0; this._climateWeak = 0; this._climateVuln = 0; if (this._climate) this._climate.zone = null; return undefined; }
@@ -749,8 +789,8 @@ void main() {
     cvWake() {
       const p = this.player; if (!p) return;
       const [mx, mz] = MEET;
-      p.yaw = Math.atan2(mx - p.pos.x, mz - p.pos.z);
-      this.cameraYaw = p.yaw + Math.PI; this.cameraPitch = 0.6454;     // looking along the beach toward Lyra's light (W walks there)
+      p.yaw = Math.atan2(STATION[1][0] - p.pos.x, STATION[1][1] - p.pos.z);   // down the beach, toward the first marker
+      this.cameraYaw = p.yaw + Math.PI; this.cameraPitch = 0.5;        // a little low: the beach ahead and Lyra's light at its end in view (W walks there)
       this._cvS = { step: 'wake', t: 0 };
       const u = UI();
       setTimeout(() => u.caption && u.caption('PROLOGUE', 'Washed Ashore', 3.4, 'A dragon\'s storm, a wreck, and no memory of either…'), 900);
@@ -795,12 +835,11 @@ void main() {
       const B = S.beat = { n, t: 0, mobs: [], done: false, prog: 0, last: p.pos.clone(), checks: {} };
       S.step = 'tut';
       const kb = (k) => '<kbd>' + k + '</kbd>';
-      const spawn = (type, name, hpMul, dmgMul, ahead, side, elite) => {
-        // ahead of the hero on the way to Lyra, out of the surf, then up onto dry sand
-        const dx = MEET[0] - p.pos.x, dz = MEET[1] - p.pos.z, L = Math.max(1, Math.hypot(dx, dz));
-        const f = Math.min(ahead, Math.max(3, L - 3));
-        let [bx, by] = g2b(p.pos.x + dx / L * f + (-dz / L) * side, p.pos.z + dz / L * f + (dx / L) * side);
-        by -= 2;
+      const spawn = (type, name, hpMul, dmgMul, side, elite) => {
+        // at this beat's own place along the beach (side = across the sand), up onto dry sand if need be
+        const st = STATION[n] || [p.pos.x + 8, p.pos.z];
+        let [bx, by] = g2b(st[0], st[1]);
+        by += side;
         for (let i = 0; i < 30 && this._cove.T.at(bx, by) < 0.25; i++) by += 1;
         const [x, z] = b2g(bx, by);
         const m = this.createWorldMob('cv_' + n + '_' + B.mobs.length + '_' + Date.now().toString(36), { type, name, level: 1, elite: !!elite }, x, z, null);
@@ -816,32 +855,36 @@ void main() {
       const H = (list) => { if (!touch && u.hints) u.hints(list); };
       B.title = ['', 'FIND YOUR FOOTING', 'BREAK INTO A RUN', 'STRIKE BACK', 'USE YOUR SKILLS', 'COMBO MOVES', 'DODGE & PARRY', 'DRINK AN ELIXIR'][n];
       B.lore = ['', '', '', 'Ignaroth\'s imps fell with the storm', 'The wyrm\'s own brood', 'Imps keep their distance', 'The brood mother', 'Heal up: the dragon is near'][n];
+      if (n === 1 || n === 2) {
+        B.goalPt = STATION[n]; B.d0 = Math.max(3, Math.hypot(p.pos.x - B.goalPt[0], p.pos.z - B.goalPt[1]));
+        this.cvWaypoint(B.goalPt);
+      }
       if (n === 1) {
-        B.goal = 8; B.sub = touch ? 'Drag the joystick to walk toward the light' : 'Walk toward the light';
+        B.sub = touch ? 'Drag the joystick to walk to the glowing marker' : 'Walk to the glowing marker';
         H([{ k: 'b', html: kb('W') + kb('A') + kb('S') + kb('D') + ' Move · ' + kb('RMB') + ' drag to look' }]);
       } else if (n === 2) {
-        B.goal = 1; B.sub = touch ? 'Keep moving to sprint' : 'Keep moving to break into a sprint';
+        B.want = ['sprint']; B.sub = touch ? 'Push the joystick all the way to run to the rowboat' : 'Run to the wrecked rowboat';
         lyraV('cove_lyra_sprint', "Faster! Something's tearing through the air over the surf!", 3.5);
         H([{ k: 'b', html: 'Hold ' + kb('W') + ' to sprint · the gold arc is your stamina' }]);
       } else if (n === 3) {
-        spawn('inferno_imp', 'Ember Imp', 1.0, 0.4, 7, 0);
+        spawn('inferno_imp', 'Ember Imp', 1.0, 0.4, 0);
         if (B.mobs[0]) B.mobs[0].ranged = false;                          // the first one simply comes at you
         lyraV('cove_lyra_imp', "A rift crack! Ignaroth's ember imps are pouring through! Strike it before it burns you!", 4.5);
         H([{ k: 'b', html: kb('Click') + ' / ' + kb('1') + ' Attack · aim with the mouse' }]);
       } else if (n === 4) {
-        spawn('lava_whelp', 'Ember Whelp', 1.4, 0.45, 7, -2.5);
-        spawn('lava_whelp', 'Ember Whelp', 1.4, 0.45, 7, 2.5);
+        spawn('lava_whelp', 'Ember Whelp', 1.4, 0.45, -2.5);
+        spawn('lava_whelp', 'Ember Whelp', 1.4, 0.45, 2.5);
         lyraV('cove_lyra_whelps', "Another tear! Whelps—the wyrm's own brood! They're tougher—hit them with a skill!", 4);
         B.want = ['skill'];
         H([{ k: 'b', html: kb('2') + ' Skill · skills hit harder and break a foe\'s guard' }]);
       } else if (n === 5) {
-        spawn('inferno_imp', 'Ember Imp', 2.6, 0.45, 8, -3);
-        spawn('inferno_imp', 'Ember Imp', 2.6, 0.45, 8, 3);
+        spawn('inferno_imp', 'Ember Imp', 2.6, 0.45, -3);
+        spawn('inferno_imp', 'Ember Imp', 2.6, 0.45, 3);
         lyraV('cove_lyra_combo', 'Imps keep their distance! Lunge in, launch them skyward, then slam them down!', 4.5);
         B.want = ['mv_lunge', 'mv_rise', 'mv_break'];
         H([{ k: 'b', html: kb('W') + '+' + kb('Click') + ' Lunge · ' + kb('S') + '+' + kb('Click') + ' Launch · ' + kb('F') + ' Slam' }]);
       } else if (n === 6) {
-        spawn('lava_whelp', '★ Brood Mother', 4.5, 0.8, 8, 0, true);
+        spawn('lava_whelp', '★ Brood Mother', 4.5, 0.8, 0, true);
         lyraV('cove_lyra_mother', "Watch out—a massive breach! The brood mother! Roll from her jaws, or parry right as she glints gold!", 5.5);
         B.want = ['dodge', 'parry']; B.parries0 = this._parries || 0;
         if (this.screenShake !== undefined) this.screenShake = Math.max(this.screenShake || 0, 0.35);
@@ -856,17 +899,57 @@ void main() {
       this.cvBannerUpdate(true);
     },
 
+    // the glowing marker on the sand for the walking beats (one, moved from place to place)
+    cvWaypoint(pt) {
+      const S = this._cvS; if (!S) return;
+      let g = S.wp;
+      if (!pt) { if (g) g.visible = false; return; }
+      if (!g) {
+        g = S.wp = new THREE.Group();
+        // solid colour, not additive: on bright sand an additive glow all but vanished
+        const mk = (geo, col, op) => new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, side: THREE.DoubleSide, depthWrite: false, fog: false }));
+        const ring = mk(new THREE.RingGeometry(1.45, 1.95, 48), 0x1aa9ff, 0.95); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.08; g.add(ring);
+        const disc = mk(new THREE.CircleGeometry(1.45, 48), 0x1aa9ff, 0.22); disc.rotation.x = -Math.PI / 2; disc.position.y = 0.06; g.add(disc);
+        const beam = mk(new THREE.CylinderGeometry(0.35, 1.2, 9, 24, 1, true), 0x38b8ff, 0.32); beam.position.y = 4.5; g.add(beam);
+        g.userData.spin = ring;
+        this._cove.G.add(g);
+      }
+      g.position.set(pt[0], this._cove.T.at(...g2b(pt[0], pt[1])), pt[1]);
+      g.visible = true;
+    },
+
+    // the camera never looks through the cliffs: they are meshes, not part of the height map, so the camera's
+    // terrain test also checks a grid of their tops (built once from their vertices with the cove)
+    cameraCollisionT(desired) {
+      const t0 = orig.cameraCollisionT ? orig.cameraCollisionT.apply(this, arguments) : 1;
+      const C = this._cove; if (!C || !C.on || !C.top) return t0;
+      const p = this.player.pos, py = (p.y || 0) + 1.5 + (this._camTerrY || 0);
+      const dx = desired.x - p.x, dy = desired.y - py, dz = desired.z - p.z;
+      const N = 24;
+      for (let i = 2; i <= N; i++) {
+        const t = i / N; if (t >= t0) break;
+        const top = C.top(p.x + dx * t, p.z + dz * t);
+        if (py + dy * t < top + 0.7) return Math.max(0.08, (i - 1.5) / N);
+      }
+      return t0;
+    },
+
     cvBannerUpdate(pop) {
       const S = this._cvS, B = S && S.beat; if (!B) return;
       const u = UI(); if (!u.banner) return;
-      const names = { skill: 'Skill', mv_lunge: 'Lunge', mv_rise: 'Launch', mv_break: 'Slam', dodge: 'Dodge', parry: 'Parry' };
+      const names = { sprint: 'Sprint', skill: 'Skill', mv_lunge: 'Lunge', mv_rise: 'Launch', mv_break: 'Slam', dodge: 'Dodge', parry: 'Parry' };
       let line, frac;
       if (B.mobs.length) {
         const dead = B.mobs.filter((m) => m.dead || m.hp <= 0).length;
         line = (B.lore ? B.lore + ' · ' : '') + dead + ' / ' + B.mobs.length + ' defeated';
         if (B.want) line += '   ' + B.want.map((w) => (B.checks[w] ? '✓ ' : '○ ') + names[w]).join('  ');
         frac = dead / B.mobs.length;
-      } else { line = B.sub || ''; frac = B.goal ? B.prog / B.goal : 0; }
+      } else {
+        line = B.sub || '';
+        if (B.goalPt) line += ' · ' + Math.max(0, Math.round(B.dist || 0)) + ' m';
+        if (B.want) line += '   ' + B.want.map((w) => (B.checks[w] ? '✓ ' : '○ ') + names[w]).join('  ');
+        frac = B.goalPt ? B.prog : 0;
+      }
       u.banner('PROLOGUE ' + B.n + '/7 · ' + B.title, line, frac, pop ? 'pop' : '');
     },
 
@@ -876,6 +959,7 @@ void main() {
       const p = this.player; if (!p) return;
       const u = UI();
       if (S.mark && !S.mark.userData.isRiftBeacon) S.mark.children[0].rotation.z += 0.02;
+      if (S.wp && S.wp.visible) { const k = 1 + Math.sin(performance.now() / 260) * 0.06; S.wp.userData.spin.scale.set(k, k, 1); }
       const B = S.beat;
       if (S.step === 'tut' && B && !B.done) {
         const now = performance.now(), dt = Math.min(0.25, (now - (B.lt || now)) / 1000); B.lt = now;
@@ -887,13 +971,13 @@ void main() {
         if (B.n === 5) ['mv_lunge', 'mv_rise', 'mv_break'].forEach((k) => { if (this._cvMv && this._cvMv[k]) tick(k); });
         if (B.n === 6) { if (this._roll) tick('dodge'); if ((this._parries || 0) > B.parries0) tick('parry'); }
         let finished = false;
-        if (B.n === 1) {
-          const d = Math.hypot(p.pos.x - B.last.x, p.pos.z - B.last.z);
-          if (d < 6) { B.prog += d; changed = true; } B.last.copy(p.pos);          // (a slow frame can cover a couple of metres)
-          finished = B.prog >= B.goal;
-        } else if (B.n === 2) {
-          if (this._sprinting) { B.prog += dt; changed = true; }
-          finished = B.prog >= B.goal || B.t > 9;                        // never nag: it comes with time anyway
+        if (B.n === 1 || B.n === 2) {
+          if (B.n === 2 && this._sprinting) tick('sprint');
+          const d = Math.hypot(p.pos.x - B.goalPt[0], p.pos.z - B.goalPt[1]);
+          if (Math.round(d) !== Math.round(B.dist || -1)) changed = true;
+          B.dist = d; B.prog = Math.max(0, Math.min(1, 1 - d / B.d0));
+          finished = d < 2.6;                                            // on the marker: done, nothing else asked
+          if (finished) this.cvWaypoint(null);
         } else if (B.n === 7) {
           finished = B.potion || B.t > 12;
         } else {
@@ -975,8 +1059,9 @@ void main() {
           if (this.aiAllies) this.aiAllies.forEach((a) => a.pos.copy(p.pos).add(a.offset || V(1.5, 0, 1.5)));
           if (this.updatePropStreaming) this.updatePropStreaming(true);
         };
-        if (this.loadVeil) this.loadVeil('Ashenvale', 'Through Lyra\'s rift', go, { cap: 6000, min: 600 }).then(() => orig.opHuntHere.call(this));
-        else { go(); orig.opHuntHere.call(this); }
+        const after = () => { orig.opHuntHere.call(this); setTimeout(() => this.cvFlushRewards(), 6000); };
+        if (this.loadVeil) this.loadVeil('Ashenvale', 'Through Lyra\'s rift', go, { cap: 6000, min: 600 }).then(after);
+        else { go(); after(); }
       }, 4800);
       return undefined;
     },

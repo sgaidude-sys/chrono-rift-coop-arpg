@@ -1299,7 +1299,8 @@
       if (O && mob && mob._prologue && !O.done) {
         O.kills++;
         if (O.kills === 1) mark('tk');
-        if (O.kills >= KILLS) { banner('HOLD THE RIFT BREACH', `${Math.min(O.kills, KILLS)} / ${KILLS} defeated`, 1, 'gold pop'); this.finishPrologue(); }
+        if (O.kills > KILLS) { /* the dragon fight's own adds: the breach is long held, no banner, no second finish */ }
+        else if (O.kills >= KILLS) { banner('HOLD THE RIFT BREACH', `${Math.min(O.kills, KILLS)} / ${KILLS} defeated`, 1, 'gold pop'); this.finishPrologue(); }
         else if (O.wave === 1 && O.kills >= 2) {                            // no lull: wave 2 comes while wave 1 is still up
           O.wave = 2;
           banner('MORE ARE COMING THROUGH!', `${Math.min(O.kills, KILLS)} / ${KILLS} defeated`, O.kills / KILLS, 'pop');
@@ -1447,7 +1448,7 @@
         this._wbWait = calm ? this._wbWait + dt : 0;
         if (this._wbWait > 2.5) { this._wbWait = null; this.welcomeBack(); }
       }
-      if (this._lvlCardPending && !this._op && !this.isAnyModalOpen && !this.cutsceneActive) {
+      if (this._lvlCardPending && !this._op && !this.isAnyModalOpen && !this.cutsceneActive && !(this.inCove && this.inCove())) {
         let fighting = performance.now() - (this._lastCombatAt || -1e9) < 5000 || performance.now() - (this._lastCombatTime || -1e9) < 5000;
         try { if (!fighting && this.inCombatForMount) fighting = this.inCombatForMount(); } catch (e) { /* travel not ready */ }
         if (!fighting) { this._lvlCardPending = false; this.firstLevelMoment(); }
