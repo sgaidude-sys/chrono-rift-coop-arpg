@@ -465,7 +465,7 @@ void main() {
   // the cove's rules while the hero is in it
   // ---------------------------------------------------------------------------------------------
   const orig = {};
-  ['terrainVisualHeight', 'resolveObstacleCollisions', 'updatePropStreaming', 'currentMMOZone', 'onZoneEntered', 'climateTick', 'updateFoliage', 'animate', 'finishPrologue', 'opHuntHere', 'startPrologue', 'getTrackedObjective', 'getQuestObjective', 'dirMovePlay', 'usePotion', 'getMobileObjectiveTarget', 'prologueWave'].forEach((k) => { orig[k] = GP[k]; });
+  ['terrainVisualHeight', 'resolveObstacleCollisions', 'updatePropStreaming', 'currentMMOZone', 'onZoneEntered', 'climateTick', 'updateFoliage', 'animate', 'finishPrologue', 'opHuntHere', 'startPrologue', 'getTrackedObjective', 'getQuestObjective', 'dirMovePlay', 'usePotion', 'getMobileObjectiveTarget', 'prologueWave', '_startDeferredEnvModels', 'releaseHeroLoads', 'releaseDeferredLoads'].forEach((k) => { orig[k] = GP[k]; });
   let game = null;                                   // the one game (the world-gen hooks need it)
   const coveOn = () => !!(game && game._cove && game._cove.on);
   const hAt = (x, z) => game._cove.T.at(...g2b(x, z));
@@ -523,6 +523,141 @@ void main() {
       if (this.inCove()) return null;
       return orig.getTrackedObjective ? orig.getTrackedObjective.apply(this, arguments) : null;
     },
+    // the world's scenery and hero models stream in during the opening fight; in the cove the world is hidden,
+    // so those loads only cost frames: held until Lyra's portal, then run behind its loading screen
+    _startDeferredEnvModels() { if (this.inCove()) { this._cvHeld = this._cvHeld || {}; this._cvHeld.env = [arguments]; return undefined; } return orig._startDeferredEnvModels ? orig._startDeferredEnvModels.apply(this, arguments) : undefined; },
+    releaseHeroLoads() { if (this.inCove()) { this._cvHeld = this._cvHeld || {}; this._cvHeld.hero = [arguments]; return undefined; } return orig.releaseHeroLoads ? orig.releaseHeroLoads.apply(this, arguments) : undefined; },
+    releaseDeferredLoads() { if (this.inCove()) { this._cvHeld = this._cvHeld || {}; this._cvHeld.world = [arguments]; return undefined; } return orig.releaseDeferredLoads ? orig.releaseDeferredLoads.apply(this, arguments) : undefined; },
+    cvFlushHeld() {
+      const H = this._cvHeld; this._cvHeld = null; if (!H) return;
+      try { if (H.env && orig._startDeferredEnvModels) orig._startDeferredEnvModels.apply(this, H.env[0]); } catch (e) { /* streams later */ }
+      try { if (H.hero && orig.releaseHeroLoads) orig.releaseHeroLoads.apply(this, H.hero[0]); } catch (e) { /* streams later */ }
+      try { if (H.world && orig.releaseDeferredLoads) orig.releaseDeferredLoads.apply(this, H.world[0]); } catch (e) { /* streams later */ }
+    },
+
+    // three.js destroys a compiled shader once nothing uses it, so every hit effect that is made and thrown
+    // away compiled its shader again on the next hit (4-80 ms each, all through the fights). In the cove
+    // each shader gets one extra use while the cove is up, so it is compiled once at most; released on leaving
+    cvPinPrograms() {
+      const r = this.renderer, P = r && r.info && r.info.programs; if (!P) return;
+      const pin = this._cvPin || (this._cvPin = new Set());
+      for (let i = 0; i < P.length; i++) { const g = P[i]; if (g && !pin.has(g)) { pin.add(g); g.usedTimes++; } }
+    },
+    cvUnpinPrograms() {
+      const pin = this._cvPin; this._cvPin = null; if (!pin) return;
+      const r = this.renderer, P = r && r.info && r.info.programs;
+      pin.forEach((g) => {
+        try {
+          if (--g.usedTimes > 0 || !P) return;
+          const i = P.indexOf(g); if (i < 0) return;
+          P[i] = P[P.length - 1]; P.pop(); g.destroy();          // as three's own release does
+        } catch (e) { /* left to three */ }
+      });
+    },
+
+    // ---- the rehearsal: behind the cove's loading screen, everything the prologue will show is put in front
+    // of the camera for a few frames, so every shader is compiled and every texture uploaded before the
+    // player sees a single frame (the cove's sky lighting and fog make its shaders different from the world's,
+    // so nothing warmed earlier carries over). Silent, harmless (huge health, no damage, nothing kept)
+    cvRehearse() {
+      const p = this.player, cam = this.camera; if (!p || !cam) return Promise.resolve();
+      const A = this.audio, muted0 = A ? A.muted : false; if (A) A.muted = true;
+      const T0 = performance.now(), made = [], drops0 = (this.lootDrops || []).length;
+      const st0 = { hp: p.hp, syn: p.synergy, yaw: p.yaw, x: p.pos.x, z: p.pos.z, cds: Object.assign({}, p.cooldowns || {}), pot: p.potions, shards: p.shards, gold: p.gold, xp: p.xp };
+      const fwd = V(-Math.sin(this.cameraYaw || 0), 0, -Math.cos(this.cameraYaw || 0));      // the camera looks along -yaw
+      const at = (d, side) => V(p.pos.x + fwd.x * d - fwd.z * side, 0, p.pos.z + fwd.z * d + fwd.x * side);
+      const safe = (f) => { try { return f(); } catch (e) { return null; } };
+      const raf = () => new Promise((r) => { let done = false; const to = setTimeout(() => { done = true; r(); }, 120); requestAnimationFrame(() => { if (!done) { clearTimeout(to); r(); } }); });
+      const frames = async (n) => { for (let i = 0; i < n; i++) await raf(); };
+      const warm = () => safe(() => this.lvWarm && this.lvWarm());
+      return (async () => {
+        // the monsters: each kind the prologue uses (the Brood Mother is an elite whelp), and Ignaroth
+        const kinds = [['inferno_imp', 'Ember Imp', 0], ['lava_whelp', 'Ember Whelp', 0], ['lava_whelp', '★ Brood Mother', 1], ['ember_drake', 'Ember Drake', 0], ['ember_wyrm', 'Ignaroth', 0]];
+        kinds.forEach(([type, name, elite], i) => {
+          const q = at(7 + (i % 2) * 3, (i - 2) * 3);
+          const m = safe(() => this.createWorldMob('cvwarm_' + i + '_' + Date.now().toString(36), { type, name, level: 1, elite: !!elite }, q.x, q.z, null));
+          if (!m) return;
+          m.maxHp = m.hp = 1e9; m.dmg = 0; m.speed = 0; m.aggroTimer = 0; m.isAdd = true; m._prologue = true; m._scripted = true; m._cvWarm = true;
+          made.push(m);
+        });
+        await frames(3);                                                // models swapped in (they were preloaded)
+        // what happens to them: hits, damage numbers, the hero's own moves and skills
+        const tgt = made[0];
+        if (tgt) {
+          p.yaw = Math.atan2(tgt.pos.x - p.pos.x, tgt.pos.z - p.pos.z);
+          safe(() => this.applyDamageToMonster(tgt, 1, true, p));
+          safe(() => this.applyDamageToMonster(tgt, 1, false, p));
+        }
+        [1, 2].forEach((k) => safe(() => { if (p.cooldowns) p.cooldowns[k] = 0; this.useSkill(k); }));   // (3 and 4 unlock later)
+        ['mv_lunge', 'mv_rise', 'mv_break'].forEach((id) => safe(() => this.dirMovePlay && this.dirMovePlay(id, p, false)));
+        safe(() => this.dodgeRoll && this.dodgeRoll());
+        // the effects of the story: the breach, loot beams, the level-up ring, Ignaroth's sky strike, breath and Lyra's dome
+        const P = at(6, 0);
+        safe(() => this.spawnVFXFlipbook && this.spawnVFXFlipbook('vortex', P, 5, 0.8, 0x9a6bff));
+        safe(() => this.spawnVFXFlipbook && this.spawnVFXFlipbook('eldenring', P, 4.5, 0.7, 0xf3c86b));
+        safe(() => this.vfxPillar && this.vfxPillar(P.clone(), 10, 1.2, 0x4aa8ff, 0xffffff, 0));
+        safe(() => this.spawnFloatingText && this.spawnFloatingText(P.clone().add(V(0, 1, 0)), 'LEVEL UP!', '#ffe599', 24));
+        safe(() => this.spawnLootDrop && this.spawnLootDrop(P.clone(), true, false));
+        safe(() => this.spawnLootDrop && this.spawnLootDrop(P.clone(), false, true));
+        safe(() => this.triggerSkyRiftStrike && this.triggerSkyRiftStrike(1.0));
+        // the small hit effects and the Brood Mother's / Ignaroth's ground warnings
+        const Q = at(4, 0).setY(0.6);
+        safe(() => this.vfxFlash && this.vfxFlash(Q.clone(), 2, 0xffb347, 0xffffff));
+        safe(() => this.vfxArc && this.vfxArc(Q.clone(), p.yaw || 0, 2.5, 0xffb347, 0xffffff));
+        safe(() => this.vfxRune && this.vfxRune(Q.clone(), 2, 0x9a6bff, 0xffffff));
+        safe(() => this.vfxGroundRing && this.vfxGroundRing(Q.clone(), 0.5, 3, 0xff6a2a, 0xffffff));
+        safe(() => this.vfxShock && this.vfxShock(Q.clone(), 4, 2, 0xff6a2a, 0xffffff));
+        safe(() => this.vfxSparks && this.vfxSparks(Q.clone(), 12, { cols: [0xffffff, 0xff6a2a] }));
+        safe(() => this.vfxLight && this.vfxLight(Q.clone(), 6, 0xff6a2a, 2));
+        ['circle', 'donut', 'cone', 'line', 'rays'].forEach((sh) => { const T = at(6, 0); safe(() => this.spawnBossTelegraph && this.spawnBossTelegraph(sh, { x: T.x, z: T.z, radius: 3, inner: 1, arc: 1.2, width: 2, length: 5, yaw: 0 }, 0.6, 0xff3b5c)); });
+        // real loot drops (gold, and one of each rarity: the gem, the relic and their light pillars)
+        const orbs = [];
+        [null, 'uncommon', 'rare', 'epic', 'legendary'].forEach((rar, i) => safe(() => {
+          if (!this.spawnItemDrop) return;
+          const it = rar ? this.generateItem({ ilvl: 1, rarity: rar, slot: 'weapon', cls: p.classId }) : null;
+          const o = this.spawnItemDrop(at(5, (i - 2) * 1.5), it, rar ? 0 : 5, null, { out: 0, up: 0, noAutoMagnet: true });
+          if (o) orbs.push(o);
+        }));
+        // arrows and fire bolts in flight (visual only)
+        safe(() => this.spawnProjectile && this.spawnProjectile(at(1, 0).setY(1.2), fwd.clone(), 18, 0, 0xffd56b, true, true));
+        safe(() => this.spawnProjectile && this.spawnProjectile(at(8, 0).setY(1.2), fwd.clone().negate(), 14, 0, 0xff5522, false, true));
+        const wy = made.find((m) => m.typeKey === 'ember_wyrm' || m.type === 'ember_wyrm') || made[made.length - 1];
+        safe(() => this.storySetDome && this.storySetDome(true, 0.5));
+        safe(() => wy && this.storyStartWyrmBreath && this.storyStartWyrmBreath(wy, p));
+        safe(() => wy && this.epicBarrier && this.epicBarrier(wy, true));          // Ignaroth's arena wall
+        // the Super Spell's shaders, again for the cove's lighting
+        safe(() => { this._superWarm = false; this._superWarmQ = null; if (this.superPrewarm) this.superPrewarm(); });
+        for (let i = 0; i < 40 && this._superWarmQ && this.superWarmStep; i++) safe(() => this.superWarmStep());
+        // render until a frame brings nothing new (or ~1.5 s)
+        const r = this.renderer;
+        let n0 = -1;
+        for (let i = 0; i < 24; i++) {
+          warm(); this.cvPinPrograms(); await frames(2); this.cvPinPrograms();
+          const n = ((r.info.programs || []).length) * 1000 + r.info.memory.textures;
+          if (n === n0 && i >= 4) break;
+          n0 = n;
+          if (performance.now() - T0 > 4000) break;
+        }
+        // clear the stage
+        safe(() => this.storyStopWyrmBreath && this.storyStopWyrmBreath());
+        safe(() => this.storySetDome && this.storySetDome(false, 0));
+        safe(() => wy && this.epicBarrier && this.epicBarrier(wy, false));
+        orbs.forEach((o) => safe(() => { const S = this._soc, i = S ? S.orbs.indexOf(o) : -1; if (i >= 0) S.orbs.splice(i, 1); if (this.disposeLootOrb) this.disposeLootOrb(o); }));
+        made.forEach((m) => safe(() => { const i = this.monsters.indexOf(m); if (i >= 0) this.removeMob(m, i); }));
+        safe(() => {
+          const L = this.lootDrops || [];
+          L.splice(drops0).forEach((d) => { if (d.group) { this.scene.remove(d.group); d.group.traverse((o) => { if (o.userData && o.userData.ownsGPU) { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); } }); } });
+        });
+        Object.assign(p, { hp: st0.hp, synergy: st0.syn, yaw: st0.yaw, potions: st0.pot, shards: st0.shards, gold: st0.gold, xp: st0.xp });
+        p.pos.x = st0.x; p.pos.z = st0.z; p.vel && p.vel.set(0, 0, 0);
+        if (p.cooldowns) Object.keys(p.cooldowns).forEach((k) => { p.cooldowns[k] = st0.cds[k] || 0; });
+        this._roll = null; p.dodgeTimer = 0;
+        await frames(2); warm();
+        if (A) A.muted = muted0;
+        window.CR_COVE_WARM = { ms: Math.round(performance.now() - T0), mobs: made.length, programs: (r.info.programs || []).length };
+      })().catch(() => { if (A) A.muted = muted0; });
+    },
+
     // the rift wave by Lyra in the cove: Ignaroth's brood pouring through (not meadow critters)
     prologueWave(list, hpMul) {
       if (!this.inCove() || !this._op) return orig.prologueWave.apply(this, arguments);
@@ -600,7 +735,7 @@ void main() {
         return Promise.race([Promise.all(keys.map((k) => new Promise((res) => { try { this.ensureMobModel(k, res); } catch (e) { res(); } }))), new Promise((r) => setTimeout(r, 8000))]);
       };
       // the hero is placed behind the loading screen; the story starts once the player can see the beach
-      const ready = () => Promise.all([this.coveBuild(), models()]).then(([C]) => C).then((C) => { built = C; if (C) this.coveEnter(WAKE_B[0], WAKE_B[1]); });
+      const ready = () => Promise.all([this.coveBuild(), models()]).then(([C]) => C).then((C) => { built = C; if (C) { this.coveEnter(WAKE_B[0], WAKE_B[1]); return this.cvRehearse(); } return undefined; });
       const wake = () => { if (built && this.inCove() && !this._cvS) this.cvWake(); };
       if (this.loadVeil) Promise.resolve(this.loadVeil('Shipwreck Cove', 'The tide brought you here…', null, { until: ready, untilCap: 25000, cap: 6000, min: 600 })).then(() => setTimeout(wake, 300));
       else ready().then(wake);
@@ -735,6 +870,7 @@ void main() {
 
     cvStory() {
       const S = this._cvS; if (!S) return;
+      if (this._cvPin && this.renderer.info.programs.length !== this._cvPinN) { this.cvPinPrograms(); this._cvPinN = this.renderer.info.programs.length; }
       const p = this.player; if (!p) return;
       const u = UI();
       if (S.mark && !S.mark.userData.isRiftBeacon) S.mark.children[0].rotation.z += 0.02;
@@ -832,6 +968,8 @@ void main() {
         const go = () => {
           this.coveLeave();
           this._cvS = null;
+          this.cvFlushHeld();
+          this.cvUnpinPrograms();
           p.pos.set(0, 0, 6.5); p.vy = 0; p.yaw = Math.PI;               // the Rift Gate in town
           if (this.aiAllies) this.aiAllies.forEach((a) => a.pos.copy(p.pos).add(a.offset || V(1.5, 0, 1.5)));
           if (this.updatePropStreaming) this.updatePropStreaming(true);
