@@ -42,6 +42,34 @@
   // an animation held still at one moment (LoopOnce, clamped, time scale 0)
   const cvHold = (x, t) => { x.reset(); x.setLoop(THREE.LoopOnce, 1); x.clampWhenFinished = true; x.setEffectiveTimeScale(0); x.setEffectiveWeight(1); x.play(); x.time = t; };
   const talkLeft = () => { const u = UI(); return u.speechLeft ? u.speechLeft() : 0; };
+  // waking on the sand: eyelids over the screen (closed behind the loading screen), they flutter open as Lyra
+  // calls, the haze clears. ?eyes=0 turns it off.
+  const EYES_ON = Q.get('eyes') !== '0';
+  const eyes = (open, ms, haze) => {
+    if (!EYES_ON) return;
+    let el = document.getElementById('cr-eyes');
+    if (!el) {
+      if (open !== 0) return;
+      const st = document.createElement('style'); st.id = 'cr-eyes-css';
+      st.textContent = '#cr-eyes{position:fixed;inset:0;z-index:2147480000;pointer-events:none;overflow:hidden}'
+        + '#cr-eyes .lid{position:absolute;left:-25vw;width:150vw;height:100vh;background:#030305;transition:transform var(--ms,600ms) cubic-bezier(.45,.05,.3,1);'
+        + 'box-shadow:0 0 70px 50px #030305}'
+        + '#cr-eyes .top{top:-50vh;border-radius:0 0 50% 50%/0 0 22% 22%}'
+        + '#cr-eyes .bot{bottom:-50vh;border-radius:50% 50% 0 0/22% 22% 0 0}'
+        + '#cr-eyes .hz{position:absolute;inset:0;backdrop-filter:blur(9px) saturate(.6) brightness(.75);-webkit-backdrop-filter:blur(9px) saturate(.6) brightness(.75);'
+        + 'background:radial-gradient(ellipse at 50% 50%,rgba(255,236,200,.05),rgba(10,8,14,.35));transition:opacity var(--hz,1200ms) ease}';
+      document.head.appendChild(st);
+      el = document.createElement('div'); el.id = 'cr-eyes';
+      el.innerHTML = '<div class="hz"></div><div class="lid top"></div><div class="lid bot"></div>';
+      document.body.appendChild(el);
+    }
+    if (open === null) { el.remove(); return; }
+    el.style.setProperty('--ms', (ms || 600) + 'ms');
+    const y = Math.max(0, Math.min(1, open)) * 62;                     // how far each lid draws back (vh)
+    el.querySelector('.top').style.transform = 'translateY(-' + y + 'vh)';
+    el.querySelector('.bot').style.transform = 'translateY(' + y + 'vh)';
+    if (haze != null) { el.style.setProperty('--hz', Math.max(300, ms || 600) + 'ms'); el.querySelector('.hz').style.opacity = String(haze); }
+  };
   const afterTalk = (fn, minMs, capMs) => {
     const t0 = performance.now();
     const go = () => { const t = performance.now() - t0; if (t >= (minMs || 0) && (talkLeft() < 0.25 || t > (capMs || 12000))) fn(); else setTimeout(go, 100); };
@@ -1052,7 +1080,11 @@ void main() {
         const len = (A && A.voiceDuration && A.voiceDuration('cove_lyra_wake')) || 5;
         W.t0 = performance.now(); W.then = begin; W.riseAt = 1.5 + Math.max(2.5, len - 2.2);
         setTimeout(call, 1500);
-      } else setTimeout(() => { call(); begin(); }, 4200);
+        // the eyes: dark, Lyra's voice, a flicker of light, shut again, then open as she calls "get up"
+        [[1900, 0.16, 380, 1], [2500, 0, 260], [3100, 0.42, 520, 0.8], [3900, 0.3, 360], [4500, 1.05, 1300, 0], [6400, null]]
+          .forEach(([t, o, ms, hz]) => setTimeout(() => eyes(o, ms, hz), t));
+        setTimeout(() => eyes(null), 9000);                             // never left over
+      } else { eyes(null); setTimeout(() => { call(); begin(); }, 4200); }
     },
 
     // washed ashore: posed behind the loading screen, the hero lies sprawled on the sand where the tide left them
@@ -1070,7 +1102,8 @@ void main() {
       const rings = (p.meshRoot ? p.meshRoot.children : []).filter((o) => o.geometry && o.geometry.type === 'RingGeometry' && o.visible);
       rings.forEach((o) => { o.visible = false; });
       this.cutsceneActive = true;
-      this._cvZoom0 = this.cameraZoom; this.cameraZoom = Math.min(this.cameraZoom || 12, 8.5);
+      this._cvZoom0 = this.cameraZoom; this.cameraZoom = Math.min(this.cameraZoom || 12, 7);   // close on the hero; draws back as they rise
+      eyes(0);
       p._cvWake = { a, d, rings, t: 0, t0: 0, up: false, stir: !d, then: null, riseAt: 3.6 };
       return true;
     },
@@ -1086,6 +1119,7 @@ void main() {
       if (!W.t0) return;                                                // still behind the loading screen: held
       W.t = (performance.now() - W.t0) / 1000;                         // the real clock: in step with Lyra's call
       const hurry = W.t > 0.6 && this.isMoveInputHeld && this.isMoveInputHeld();
+      if (hurry && !W.eyesUp) { W.eyesUp = true; eyes(1.05, 450, 0); setTimeout(() => eyes(null), 1200); }   // a player already moving: eyes wide at once
       if (!W.stir && (W.t > W.riseAt - 1.4 || hurry)) {                  // stirs: draws in from the sprawl
         W.stir = true; W.stirT = W.t;
         cvHold(W.a, 0.02);
@@ -1294,7 +1328,7 @@ void main() {
           if (this.playLyraArrivalRift) this.playLyraArrivalRift(V(MEET[0], 0, MEET[1]));
           u.hideBanner && u.hideBanner();
           lyraV('cove_lyra_meet', "I'm Lyra, keeper of the Rift Gate. That storm wasn't natural… look at the sky over the cliffs! Stay close to me!", 5);
-          setTimeout(() => { orig.startPrologue.call(this); if (u.clearHint) setTimeout(() => { u.clearHint('move'); u.clearHint('attack'); }, 50); }, 1400);   // Lyra joins at once (the sky tears only once she has finished speaking)
+          setTimeout(() => { orig.startPrologue.call(this); if (u.clearHint) setTimeout(() => { u.clearHint('move'); u.clearHint('attack'); }, 50); }, 900);   // Lyra joins at once (the sky tears only once she has finished speaking)
         }
       }
     },

@@ -439,7 +439,7 @@
       }
       if (B.state === 'omen') {
         // Give the player a clean 3.8s beat with Mockup 1 gateway defense before the sky tears wide
-        if (B.st > 3.8 || (O.kills >= 3 && B.st > 1.8)) this.opSetState('tear');   // the sky tears soon after she joins (her lines go on over it)
+        if (B.st > 2.4 || (O.kills >= 3 && B.st > 1.4)) this.opSetState('tear');   // the sky tears soon after she joins (her lines go on over it)
         return;
       }
       if (B.state === 'tear') {
@@ -457,7 +457,7 @@
           B.m = this.opSpawnWyrm();
         }
         // the wyrm comes through only as Lyra finishes "something colossal is coming through!"
-        if (B.st > 2.6 && B.m && B.m.glbNode && (talkLeft() < 1.5 || B.st > 4.5)) {   // he comes through as the warning is said, never a long wait
+        if (B.st > 1.8 && B.m && B.m.glbNode && (talkLeft() < 2.5 || B.st > 3)) {   // he comes through as the warning is said, never a long wait
           if (this.storySetDome) this.storySetDome(false, 0);
           this.opSetState('arrive');
         }
@@ -465,7 +465,7 @@
         return;
       }
       if (B.state === 'arrive') {
-        const T = 4.2, k = Math.min(1, B.st / T);
+        const T = 3.6, k = Math.min(1, B.st / T);
         if (!B.a0) {
           // Keep the dragon/prologue score playing in Shipwreck Cove; only hand off to boss_epic outside cove
           if (!(this.inCove && this.inCove())) {
