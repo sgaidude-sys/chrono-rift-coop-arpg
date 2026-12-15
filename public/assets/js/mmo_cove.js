@@ -205,67 +205,214 @@ cvN = (vec3(cvPlanar(tN0, tile.x).x, 0.0, cvPlanar(tN0, tile.x).y) * 2.0 - vec3(
   }
 
   // ---------------------------------------------------------------------------------------------
-  // the sea: depth colour, sky reflection (Fresnel), sun glints, shoreline foam
+  // the sea: rolling swell that grows in the shallows, breaks into whitewater, runs up the sand and slides
+  // back. Every wave is an event (when it breaks, how big) taken from the surf recording that plays on the
+  // beach (SURF below), so each crash you see is the crash you hear. Crest lines follow the depth contours
+  // (a wave's speed is sqrt(g·depth)); depth colour, sky reflection (Fresnel), sun glints and foam on top.
   // ---------------------------------------------------------------------------------------------
-  function buildSea(T, sky, wn, sunDir) {
-    // water depth on the cove grid as a texture (0..12 m -> 0..255)
+  const SEA_EVENTS = 8;
+  const SEA_LOW = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || Q.get('fx') === 'low';
+
+  // the surf on the beach: a 70 s loop of small waves breaking on sand (Freesound 812319, CC0), and the moment
+  // each of its crashes peaks [s into the loop, loudness]. The waves on screen break on this schedule.
+  const SURF = {
+    url: 'assets/audio/ambience/surf.mp3?v=1', len: 70.0, lead: 0.55,     // the sea breaks a beat before the roar peaks
+    crash: [[2.9, 1.94], [8.3, 1.6], [11.9, 1.6], [16.3, 1.89], [21.3, 3.08], [26.9, 1.74], [33.5, 2.22], [44.9, 2.1], [49.4, 2.48], [56.7, 1.38], [59.9, 1.78], [66.0, 2.08]],
+  };
+  // the waves to draw now: seconds since each broke (negative: still coming in), its height and its run-up
+  function surfEvents(t, out) {
+    const list = [];
+    const k0 = Math.floor(t / SURF.len);
+    for (let k = k0 - 1; k <= k0 + 1; k++) for (const [pk, loud] of SURF.crash) {
+      const rel = t - (k * SURF.len + pk - SURF.lead);
+      if (rel < -11 || rel > 15) continue;
+      const H = 0.42 + 0.3 * Math.min(1, (loud - 1.3) / 1.8);
+      list.push([rel, H, 0.1 + 0.32 * H]);
+    }
+    list.sort((a, b) => a[0] - b[0]);
+    for (let i = 0; i < out.length; i++) { const e = list[i]; if (e) out[i].set(e[0], e[1], e[2], 0); else out[i].set(0, 0, 0, 0); }
+  }
+  // the grid: fine over the cove's beach and shallows, a few wide cells out to the horizon
+  function seaGeometry(low) {
+    const xs = [], zs = [];
+    const fx = low ? 2 : 1;
+    [-1200, -700, -400, -250, -160].forEach((v) => xs.push(v));
+    for (let x = -128; x <= 128; x += fx) xs.push(x);
+    [160, 250, 400, 700, 1200].forEach((v) => xs.push(v));
+    [-1200, -600, -300, -160, -60, -32].forEach((v) => zs.push(v));
+    for (let z = -26; z < 40; z += low ? 1 : 0.5) zs.push(z);
+    for (let z = 40; z <= 98; z += low ? 2 : 1) zs.push(z);
+    [130, 250, 500, 1200].forEach((v) => zs.push(v));
+    const nx = xs.length, nz = zs.length, pos = new Float32Array(nx * nz * 3);
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const k = (j * nx + i) * 3; pos[k] = COVE_X + xs[i]; pos[k + 1] = 0; pos[k + 2] = COVE_Z + zs[j]; }
+    const idx = new Uint32Array((nx - 1) * (nz - 1) * 6); let n = 0;
+    for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) {
+      const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1;
+      idx[n++] = a; idx[n++] = c; idx[n++] = b; idx[n++] = b; idx[n++] = c; idx[n++] = d;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.boundingSphere = new THREE.Sphere(V(COVE_X, 0, COVE_Z), 1800);
+    return g;
+  }
+
+  function buildSea(T, sky, wn, sunDir, foam, low) {
+    // water depth (R: 0..12 m) and the height of the sand above the sea (G: 0..2.55 m, for the run-up)
     const { nx, ny, h } = T;
     const d = new Uint8Array(nx * ny * 4);
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-      const k = j * nx + i, v = Math.max(0, Math.min(255, Math.round(-h[k] / 12 * 255)));
-      d[k * 4] = v; d[k * 4 + 1] = v; d[k * 4 + 2] = v; d[k * 4 + 3] = 255;
+      const k = j * nx + i;
+      d[k * 4] = Math.max(0, Math.min(255, Math.round(-h[k] / 12 * 255)));
+      d[k * 4 + 1] = Math.max(0, Math.min(255, Math.round(h[k] * 100)));
+      d[k * 4 + 3] = 255;
     }
     const depth = new THREE.DataTexture(d, nx, ny, THREE.RGBAFormat);
     depth.magFilter = depth.minFilter = THREE.LinearFilter; depth.needsUpdate = true;
+    if (foam) { foam.wrapS = foam.wrapT = THREE.RepeatWrapping; foam.anisotropy = 8; }
+    const ev = []; for (let i = 0; i < SEA_EVENTS; i++) ev.push(new THREE.Vector4(0, 0, 0, 0));
     const mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, fog: false,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,   // the run-up film over the sand
       uniforms: {
-        uTime: { value: 0 }, uSky: { value: sky }, uN: { value: wn }, uDepth: { value: depth },
+        uTime: { value: 0 }, uSky: { value: sky }, uN: { value: wn }, uDepth: { value: depth }, uFoam: { value: foam },
         uSun: { value: sunDir.clone().normalize() },
         uGrid: { value: new THREE.Vector4(T.x0, T.y0, T.step * (nx - 1), T.step * (ny - 1)) },
         uOrigin: { value: new THREE.Vector2(COVE_X, COVE_Z) },
         uSkyRot: { value: 0 },
+        uEv: { value: ev },
       },
       vertexShader: `
-varying vec3 vWP;
-void main() { vec4 w = modelMatrix * vec4(position, 1.0); vWP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+#define NEV ${SEA_EVENTS}
+uniform float uTime; uniform sampler2D uDepth; uniform vec4 uGrid; uniform vec2 uOrigin;
+uniform vec4 uEv[NEV];          // x: seconds since the wave broke, y: height at the break (m), z: run-up (m)
+varying vec3 vWP; varying vec3 vNrm; varying vec4 vF; varying float vDep;
+const float GRAV = 9.81, SLOPE = 0.18;
+// time for a wave to travel from depth d to the waterline (speed sqrt(g·d) over a ~0.18 slope)
+float tau(float d) { return 2.0 * sqrt(max(d, 0.0) / GRAV) / SLOPE; }
+vec2 depthLand(vec2 xz) {
+  vec2 b = vec2(xz.x - uOrigin.x, uOrigin.y - xz.y);
+  vec2 g = (b - uGrid.xy) / uGrid.zw;
+  if (g.x < 0.0 || g.y < 0.0 || g.x > 1.0 || g.y > 1.0) return vec2(12.0, 0.0);
+  vec4 t = texture2D(uDepth, g);
+  return vec2(t.r * 12.0, t.g * 2.55);
+}
+// the surface at one point: x height, y whitewater cover, z crest/break foam, w run-up thickness over the bed
+vec4 surf(vec2 xz, out float wet) {
+  vec2 dl = depthLand(xz);
+  float d = dl.x, hl = dl.y;
+  float eta = 0.0, foam = 0.0, crest = 0.0, L = -1.0;
+  wet = 0.0;
+  float fade = 1.0 - smoothstep(7.5, 11.5, d);
+  float td = tau(d);
+  for (int i = 0; i < NEV; i++) {
+    vec4 ev = uEv[i];
+    if (ev.y <= 0.0) continue;
+    float H = ev.y, db = H / 0.78, tb = tau(db);
+    float e = ev.x + td - tb;                          // > 0: this wave's crest has passed here
+    if (d > db) {
+      float sh = pow(db / d, 0.25);                    // shoaling: taller as the water gets shallower
+      float near = smoothstep(2.4 * db, db, d);        // 0 out at sea, 1 where it breaks
+      float wf = mix(1.5, 0.38, near);                 // the face steepens before it spills
+      float prof = e < 0.0 ? exp(-e * e / (wf * wf)) : exp(-e * e / 5.0);
+      prof -= 0.2 * exp(-(e - 3.2) * (e - 3.2) / 2.6) + 0.16 * exp(-(e + 3.0) * (e + 3.0) / 3.2);
+      eta += H * sh * prof * fade;
+      crest += near * smoothstep(0.25, 1.0, near) * exp(-(e + 0.1) * (e + 0.1) / 0.16);
+      foam += near * near * smoothstep(-0.2, 0.25, e) * exp(-max(e, 0.0) / 1.3) * 0.7;
+    } else {
+      // broken: a bore of whitewater rolls in, then a sheet of foam lingers and drifts apart
+      float hb = min(0.55 * d + 0.03, H * 0.7);
+      float prof = e < 0.0 ? exp(-e * e / 0.06) : 0.28 + 0.72 * exp(-e / 1.0);
+      eta += hb * prof * exp(-max(e, 0.0) / 4.0);
+      foam += smoothstep(-0.3, 0.02, e) * (0.3 + 0.9 * exp(-max(e, 0.0) / 3.0)) * exp(-max(e, 0.0) / 16.0)
+            * mix(0.3, 1.0, smoothstep(0.0, 0.4, d));          // thinner, lacier on the last film over the sand
+      crest += exp(-e * e / 0.08) * 0.9;
+    }
+    // at the waterline: run up the sand, slide back, a little draw-down, settle
+    float s = ev.x - tb, R = ev.z;
+    if (s > 0.0 && s < 10.0) {
+      float lv = s < 1.6 ? R * sin(s / 1.6 * 1.5708) : R * (1.0 - pow(clamp((s - 1.6) / 3.4, 0.0, 1.0), 1.25));
+      lv -= 0.12 * smoothstep(4.2, 5.4, s) * (1.0 - smoothstep(5.8, 9.0, s));
+      L = max(L, lv);
+      wet = max(wet, step(hl, R) * smoothstep(0.3, 1.2, s) * exp(-max(s - 2.0, 0.0) / 9.0));
+    }
+  }
+  float ground = hl - d;
+  float level = mix(eta, max(eta, L), smoothstep(0.7, 0.0, d));
+  float thick = level - ground;
+  float y = d > 0.001 ? level : hl + max(thick, 0.0) * 0.6 + 0.015;
+  return vec4(y, foam, crest, thick);
+}
+void main() {
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  float wet, w1, w2;
+  vec4 s0 = surf(w.xz, wet);
+  float hx = surf(w.xz + vec2(0.35, 0.0), w1).x, hz = surf(w.xz + vec2(0.0, 0.35), w2).x;
+  vNrm = normalize(vec3(-(hx - s0.x) / 0.35, 1.0, -(hz - s0.x) / 0.35));
+  w.y = s0.x;
+  vWP = w.xyz; vF = vec4(s0.y, s0.z, s0.w, wet); vDep = depthLand(w.xz).x;
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`,
       fragmentShader: `
-uniform float uTime, uSkyRot; uniform sampler2D uSky, uN, uDepth; uniform vec3 uSun; uniform vec4 uGrid; uniform vec2 uOrigin;
-varying vec3 vWP;
+uniform float uTime, uSkyRot; uniform sampler2D uSky, uN, uDepth, uFoam; uniform vec3 uSun; uniform vec4 uGrid; uniform vec2 uOrigin;
+varying vec3 vWP; varying vec3 vNrm; varying vec4 vF; varying float vDep;
 vec3 skyAt(vec3 r) {
   float u = atan(r.x, -r.z) / 6.2831853 + 0.5 + uSkyRot;
   float v = acos(clamp(r.y, -1.0, 1.0)) / 3.14159265;
   return texture2D(uSky, vec2(u, 1.0 - v)).rgb;
 }
 void main() {
-  vec2 b = vec2(vWP.x - uOrigin.x, uOrigin.y - vWP.z);                 // Blender coordinates
+  vec2 b = vec2(vWP.x - uOrigin.x, uOrigin.y - vWP.z);
   vec2 g = (b - uGrid.xy) / uGrid.zw;
-  float dep = (g.x < 0.0 || g.y < 0.0 || g.x > 1.0 || g.y > 1.0) ? 12.0 : texture2D(uDepth, g).r * 12.0;
+  bool inG = !(g.x < 0.0 || g.y < 0.0 || g.x > 1.0 || g.y > 1.0);
+  vec4 tx = inG ? texture2D(uDepth, g) : vec4(1.0, 0.0, 0.0, 1.0);
+  float dep = tx.r * 12.0, hl = tx.g * 2.55;
+  float thick = vF.z, wet = vF.w;
+  vec3 vd = normalize(cameraPosition - vWP);
   vec2 p = vWP.xz;
+  if (thick <= 0.004) {
+    // dry or freshly wet sand: no water here, only the dark, glossy sheen the backwash leaves
+    if (wet < 0.02 || dep > 0.0) discard;
+    vec3 rr = reflect(-vd, vec3(0.0, 1.0, 0.0));
+    float fr = 0.02 + 0.98 * pow(1.0 - max(vd.y, 0.0), 5.0);
+    vec3 sheen = sRGBToLinear(vec4(skyAt(rr), 1.0)).rgb * fr * 0.6;
+    gl_FragColor = linearToOutputTexel(vec4(sheen, wet * (0.32 + fr * 0.3)));
+    return;
+  }
   vec3 n1 = texture2D(uN, p / 23.0 + vec2(uTime * 0.011, uTime * 0.017)).xyz * 2.0 - 1.0;
   vec3 n2 = texture2D(uN, p / 9.0 - vec2(uTime * 0.021, -uTime * 0.008)).xyz * 2.0 - 1.0;
   vec3 n3 = texture2D(uN, p / 3.1 + vec2(uTime * 0.04, uTime * 0.03)).xyz * 2.0 - 1.0;
-  float calm = mix(0.35, 1.0, smoothstep(0.0, 3.0, dep));               // flatter in the shallows
-  vec3 nn = normalize(vec3((n1.x + n2.x * 0.6 + n3.x * 0.25) * calm, 2.2, (n1.y + n2.y * 0.6 + n3.y * 0.25) * calm));
-  vec3 vd = normalize(cameraPosition - vWP);
+  float calm = mix(0.3, 1.0, smoothstep(0.0, 3.0, dep));               // flatter in the shallows
+  vec3 n0 = normalize(vNrm);
+  vec3 nn = normalize(n0 * 2.2 + vec3(n1.x + n2.x * 0.6 + n3.x * 0.25, 0.0, n1.y + n2.y * 0.6 + n3.y * 0.25) * calm);
   vec3 r = reflect(-vd, nn); r.y = abs(r.y);
   float fres = 0.02 + 0.98 * pow(1.0 - max(dot(nn, vd), 0.0), 5.0);
   vec3 refl = sRGBToLinear(vec4(skyAt(r), 1.0)).rgb;
   vec3 deep = vec3(0.012, 0.075, 0.105), shallow = vec3(0.10, 0.34, 0.33);
   float k = 1.0 - exp(-dep * 0.32);
   vec3 body = mix(shallow, deep, k);
-  // sunlight scattering through the wave crests
+  // light through the thin top of a wave: the turquoise glow of a face about to break
+  float lift = clamp(vWP.y / 0.5, 0.0, 1.0);
+  body += vec3(0.04, 0.20, 0.17) * lift * (0.5 + 0.5 * max(0.0, dot(normalize(vec3(-vd.x, 0.0, -vd.z)), normalize(vec3(n0.x, 0.0, n0.z)) * -1.0)));
   body += vec3(0.02, 0.09, 0.08) * max(0.0, nn.x * uSun.x + nn.z * uSun.z) * (1.0 - k * 0.5);
   vec3 col = mix(body, refl, fres);
   float spec = pow(max(dot(r, uSun), 0.0), 380.0) * 5.0 + pow(max(dot(r, uSun), 0.0), 40.0) * 0.12;
   col += vec3(1.0, 0.92, 0.8) * spec;
-  // foam: a band that washes up and back along the shore, broken up by the wave texture
-  float wash = 0.5 + 0.5 * sin(uTime * 0.9 - dep * 7.0 + n1.x * 2.5);
-  float foamN = texture2D(uN, p / 2.3 + uTime * 0.02).z;
-  float foam = smoothstep(0.55, 0.0, dep) * smoothstep(0.35, 0.85, wash * foamN + 0.25) + smoothstep(0.12, 0.0, dep) * 0.6;
-  col = mix(col, vec3(0.9, 0.93, 0.95), clamp(foam, 0.0, 1.0) * 0.85);
-  float a = mix(0.18, 0.96, smoothstep(0.0, 2.2, dep));
-  a = max(a, fres * 0.9); a = max(a, clamp(foam, 0.0, 1.0) * 0.9);
+  // foam: the whitewater sheet (thresholded by how much there is), the spilling crest, the lacy edge of the run-up
+  vec2 fd = vec2(uTime * 0.013, -uTime * 0.021);
+  vec3 fA = texture2D(uFoam, p / 7.5 + fd).rgb, fB = texture2D(uFoam, p / 2.6 - fd * 1.7).rgb;
+  float lace = fA.r * 0.6 + fB.r * 0.55;
+  float cover = clamp(vF.x * mix(0.5, 1.3, fA.g), 0.0, 1.3);           // patchy: thick streaks and thin lace
+  float white = smoothstep(1.15 - cover, 1.35 - cover, lace);
+  float crestF = smoothstep(0.15, 0.9, vF.y) * (0.55 + 0.6 * fB.r);
+  float edge = (1.0 - smoothstep(0.0, 0.035, thick)) * step(dep, 0.35) * smoothstep(0.25, 0.7, fA.r + fB.b * 0.5);
+  float fo = clamp(max(max(white, crestF), edge * 0.9), 0.0, 1.0);
+  vec3 foamC = vec3(0.86, 0.89, 0.9) * (0.7 + 0.3 * max(dot(nn, uSun), 0.0)) * (0.82 + 0.18 * fB.r) + refl * 0.06;
+  col = mix(col, foamC, fo * 0.92);
+  float a = mix(0.22, 0.96, smoothstep(0.0, 2.2, dep));
+  a = max(a, fres * 0.9);
+  a *= smoothstep(0.0, 0.03, thick);                                   // a thin film over the sand
+  a = max(a, fo * 0.95 * smoothstep(0.0, 0.01, thick));
   // fade into the haze far out
   float far = smoothstep(380.0, 900.0, length(vWP - cameraPosition));
   vec3 hz = sRGBToLinear(vec4(skyAt(normalize(vec3(-vd.x, 0.02, -vd.z))), 1.0)).rgb;
@@ -273,9 +420,9 @@ void main() {
   gl_FragColor = linearToOutputTexel(vec4(col, a));
 }`,
     });
-    const sea = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400, 1, 1), mat);
-    sea.rotation.x = -Math.PI / 2; sea.position.set(COVE_X, 0.02, COVE_Z);
-    sea.renderOrder = 2; sea.name = 'cove_sea';
+    const sea = new THREE.Mesh(seaGeometry(low), mat);
+    sea.position.y = 0.02;
+    sea.renderOrder = 2; sea.name = 'cove_sea'; sea.frustumCulled = false;
     return sea;
   }
 
@@ -302,6 +449,7 @@ void main() {
           ...names.map((n) => { const k = n.slice(4, -5); return texFrom(pack, n, /_color$/.test(k), true).then((t) => { tx[k] = t; }); }),
           texFrom(pack, 'sky.webp', true, false).then((t) => { tx.sky = t; }),
           texFrom(pack, 'water_n.webp', false, true).then((t) => { tx.water = t; }),
+          new Promise((res) => new THREE.TextureLoader().load('assets/textures/sea_foam.webp?v=1', res, undefined, () => res(null))).then((t) => { tx.foam = t; }),
           new Promise((res, rej) => new THREE.GLTFLoader().parse(pack.buffer('props.glb'), '', res, rej)).then((gl) => { tx.props = gl.scene; }),
           pack.index['rift_vfx.glb']
             ? new Promise((res, rej) => new THREE.GLTFLoader().parse(pack.buffer('rift_vfx.glb'), '', res, rej)).then((gl) => { tx.riftVfx = gl.scene; }).catch(() => {})
@@ -317,7 +465,7 @@ void main() {
         tx.sky.mapping = THREE.EquirectangularReflectionMapping;
         const sun = V(-0.55, 0.5, 0.67).normalize();                   // low morning sun over the sea
         G.add(buildGround(T, tx));
-        const sea = buildSea(T, tx.sky, tx.water, sun); G.add(sea);
+        const sea = buildSea(T, tx.sky, tx.water, sun, tx.foam, SEA_LOW); G.add(sea);
         // props: Blender Z-up was converted to Y-up by the exporter; place the root at the cove
         const P = tx.props; P.position.set(COVE_X, 0, COVE_Z);
         const blockers = [];
@@ -477,10 +625,47 @@ void main() {
       document.body.classList.remove('cr-in-cove');
       window.CR_IN_COVE = false;
       this._coveMusicMode = null;
+      this.coveSurfStop();
       if (this.riftVfxClear) this.riftVfxClear();
       const TU = window.TERRAIN_UNIFORMS; if (TU && TU.uTerrAltOn) TU.uTerrAltOn.value = 0;
     },
     inCove() { return !!(this._cove && this._cove.on); },
+
+    // the surf's clock (s into the loop's timeline): the audio clock once the loop plays, so the waves stay on
+    // its crashes; before that (or with no sound at all) the page clock on the same schedule
+    coveSurfClock(nowT) {
+      const C = this._cove, A = this.audio;
+      if (!C.surfT0) C.surfT0 = nowT;
+      const S = C.surf;
+      if (!S && A && A.ctx && A.ctx.state === 'running' && A.loadBuffer && A.ambGain && !C.surfLoading) {
+        C.surfLoading = true;
+        A.loadBuffer('amb_surf', SURF.url).then((buf) => {
+          if (!buf || !C.on || C.surf) { C.surfLoading = false; return; }
+          const ctx = A.ctx, at = ctx.currentTime + 0.05;
+          const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+          const g = ctx.createGain(); g.gain.value = 0; g.gain.setTargetAtTime(1.15, at, 1.0);
+          src.connect(g); g.connect(A.ambGain);
+          // start where the page clock already is, so the waves don't jump when the sound comes in
+          const off = (((nowT - C.surfT0) / 1000) % SURF.len + SURF.len) % SURF.len;
+          src.start(at, off);
+          C.surf = { src, g, t0: at - off };
+          C.surfLoading = false;
+        });
+      }
+      // the town's murmur doesn't belong on an empty beach
+      if (A && A.amb && A.amb.gain && A.ctx && !A.amb._coveHush) { A.amb.gain.gain.setTargetAtTime(0, A.ctx.currentTime, 0.8); A.amb._coveHush = true; }
+      if (S && A.ctx) return A.ctx.currentTime - S.t0;
+      return (nowT - C.surfT0) / 1000;
+    },
+    coveSurfStop() {
+      const C = this._cove, A = this.audio;
+      if (C && C.surf && A && A.ctx) {
+        const { src, g } = C.surf; g.gain.setTargetAtTime(0, A.ctx.currentTime, 0.6);
+        setTimeout(() => { try { src.stop(); } catch (e) { /* already stopped */ } }, 3000);
+      }
+      if (C) { C.surf = null; C.surfT0 = 0; }
+      if (A && A.amb && A.amb._coveHush && A.amb.gain && A.ctx) { A.amb.gain.gain.setTargetAtTime(1, A.ctx.currentTime, 1.2); A.amb._coveHush = false; }
+    },
   });
 
   // ---------------------------------------------------------------------------------------------
@@ -745,6 +930,7 @@ void main() {
         const rdt = this._cvTickT ? Math.min(0.05, (nowT - this._cvTickT) / 1000) : 0.016;
         this._cvTickT = nowT;
         C.sea.material.uniforms.uTime.value = nowT / 1000;
+        surfEvents(this.coveSurfClock(nowT), C.sea.material.uniforms.uEv.value);
         if (this.camera) C.skyMesh.position.copy(this.camera.position);
         // keep the world hidden (systems that re-show their meshes) and the cove's lighting in place
         for (let i = 0; i < C.hidden.length; i++) if (C.hidden[i].visible) C.hidden[i].visible = false;
@@ -795,15 +981,15 @@ void main() {
       const u = UI();
       setTimeout(() => u.caption && u.caption('PROLOGUE', 'Washed Ashore', 3.4, 'A dragon\'s storm, a wreck, and no memory of either…'), 900);
       // the marker where Lyra waits (Dimensional Signal Spire powered by BlenderKit runes & shards)
-      const my = this._cove.T.at(...g2b(mx, mz));
-      let g = this.createLyraBeacon ? this.createLyraBeacon(V(mx, my, mz)) : null;
+      // logical y 0 like the hero: the shared terrain shader lifts it onto the sand (a real height here lifted it twice)
+      let g = this.createLyraBeacon ? this.createLyraBeacon(V(mx, 0, mz)) : null;
       if (!g) {
         g = new THREE.Group();
         const ring = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.4, 40), new THREE.MeshBasicMaterial({ color: 0xffd56b, transparent: true, opacity: 0.85, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
         ring.rotation.x = -Math.PI / 2; g.add(ring);
         const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.9, 14, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd56b, transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
         beam.position.y = 7; g.add(beam);
-        g.position.set(mx, my + 0.05, mz);
+        g.position.set(mx, 0.05, mz);
         this._cove.G.add(g);
       } else {
         g.userData.isRiftBeacon = true;
@@ -848,9 +1034,8 @@ void main() {
         m.dmg = Math.max(1, Math.round(m.dmg * dmgMul));
         m.aggroTimer = 40; m.isAdd = true; m._prologue = true;
         B.mobs.push(m);
-        const my = this._cove.T.at(bx, by);
-        if (this.spawnRiftCrack) this.spawnRiftCrack(V(x, my, z), { scale: elite ? 1.55 : 1.0, elite: !!elite, dur: elite ? 7.5 : 5.2 });
-        else if (this.spawnVFXFlipbook) this.spawnVFXFlipbook('vortex', V(x, my, z), 2.0, 0.6, 0x7fd0ff);
+        if (this.spawnRiftCrack) this.spawnRiftCrack(V(x, 0, z), { scale: elite ? 1.55 : 1.0, elite: !!elite, dur: elite ? 7.5 : 5.2 });
+        else if (this.spawnVFXFlipbook) this.spawnVFXFlipbook('vortex', V(x, 0, z), 2.0, 0.6, 0x7fd0ff);
       };
       const H = (list) => { if (!touch && u.hints) u.hints(list); };
       B.title = ['', 'FIND YOUR FOOTING', 'BREAK INTO A RUN', 'STRIKE BACK', 'USE YOUR SKILLS', 'COMBO MOVES', 'DODGE & PARRY', 'DRINK AN ELIXIR'][n];
@@ -914,7 +1099,7 @@ void main() {
         g.userData.spin = ring;
         this._cove.G.add(g);
       }
-      g.position.set(pt[0], this._cove.T.at(...g2b(pt[0], pt[1])), pt[1]);
+      g.position.set(pt[0], 0, pt[1]);                                   // lifted onto the sand by the terrain shader
       g.visible = true;
     },
 
@@ -1011,7 +1196,7 @@ void main() {
         if (d < 2.4) {
           S.step = 'fight';
           S.mark.parent.remove(S.mark); S.mark = null;
-          if (this.playLyraArrivalRift) this.playLyraArrivalRift(V(MEET[0], this._cove.T.at(...g2b(MEET[0], MEET[1])), MEET[1]));
+          if (this.playLyraArrivalRift) this.playLyraArrivalRift(V(MEET[0], 0, MEET[1]));
           u.hideBanner && u.hideBanner();
           lyraV('cove_lyra_meet', "I'm Lyra, keeper of the Rift Gate. That storm wasn't natural… look at the sky over the cliffs! Stay close to me!", 5);
           setTimeout(() => { orig.startPrologue.call(this); if (u.clearHint) setTimeout(() => { u.clearHint('move'); u.clearHint('attack'); }, 50); }, 1400);

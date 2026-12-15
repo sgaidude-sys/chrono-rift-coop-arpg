@@ -1,0 +1,5 @@
+surf.mp3   "WATRSurf-Gulf of Mexico_small waves breaking on beach" by treytatum3 — https://freesound.org/s/812319/
+           Creative Commons 0 (public domain). Cut to a 70 s seamless loop (2.5 s crossfade), mono MP3.
+           Used on the prologue beach (mmo_cove.js): the waves on screen break on this recording's crashes.
+
+public/assets/textures/sea_foam.webp: made for this game (procedural noise), no third-party content.

@@ -80,10 +80,15 @@
         uRimCol: { value: new THREE.Color(0xb44cff) },
       },
       vertexShader: `
+        #include <common>
         varying vec2 vUv;
         void main() {
           vUv = uv;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          vec4 crW = modelMatrix * vec4(position, 1.0);
+          #ifdef TERRAIN_DISPLACE
+          crW.y += terrainHeightAt(crW.xz);   // onto the ground like every other mesh (mmo_terrain.js)
+          #endif
+          gl_Position = projectionMatrix * viewMatrix * crW;
         }
       `,
       fragmentShader: `
@@ -124,10 +129,15 @@
         uColB: { value: new THREE.Color(c2 || 0xa64dff) },
       },
       vertexShader: `
+        #include <common>
         varying vec2 vUv;
         void main() {
           vUv = uv;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          vec4 crW = modelMatrix * vec4(position, 1.0);
+          #ifdef TERRAIN_DISPLACE
+          crW.y += terrainHeightAt(crW.xz);   // onto the ground like every other mesh (mmo_terrain.js)
+          #endif
+          gl_Position = projectionMatrix * viewMatrix * crW;
         }
       `,
       fragmentShader: `
@@ -177,10 +187,15 @@
         uHot: { value: new THREE.Color(tintHotHex || 0xffb347) },
       },
       vertexShader: `
+        #include <common>
         varying vec2 vUv;
         void main() {
           vUv = uv;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          vec4 crW = modelMatrix * vec4(position, 1.0);
+          #ifdef TERRAIN_DISPLACE
+          crW.y += terrainHeightAt(crW.xz);   // onto the ground like every other mesh (mmo_terrain.js)
+          #endif
+          gl_Position = projectionMatrix * viewMatrix * crW;
         }
       `,
       fragmentShader: `
@@ -228,10 +243,15 @@
         uColG: { value: new THREE.Color(cGold || 0xffd269) },
       },
       vertexShader: `
+        #include <common>
         varying vec2 vUv;
         void main() {
           vUv = uv;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          vec4 crW = modelMatrix * vec4(position, 1.0);
+          #ifdef TERRAIN_DISPLACE
+          crW.y += terrainHeightAt(crW.xz);   // onto the ground like every other mesh (mmo_terrain.js)
+          #endif
+          gl_Position = projectionMatrix * viewMatrix * crW;
         }
       `,
       fragmentShader: `
@@ -280,10 +300,15 @@
         uCol: { value: new THREE.Color(colHex || 0xffd56b) },
       },
       vertexShader: `
+        #include <common>
         varying vec2 vUv;
         void main() {
           vUv = uv;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          vec4 crW = modelMatrix * vec4(position, 1.0);
+          #ifdef TERRAIN_DISPLACE
+          crW.y += terrainHeightAt(crW.xz);   // onto the ground like every other mesh (mmo_terrain.js)
+          #endif
+          gl_Position = projectionMatrix * viewMatrix * crW;
         }
       `,
       fragmentShader: `
