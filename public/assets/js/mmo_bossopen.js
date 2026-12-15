@@ -495,7 +495,7 @@
           if (!B.said.land && k2 > 0.25) { B.said.land = true; this.opAnim(m, 'Land'); }
         }
         if (k >= 1) {
-          m.hover = 0; B.landed = true;
+          m.hover = 0; B.arrived = true;                                // (B.landed belongs to the stand's dive loop)
           const at = V(m.pos.x, 0, m.pos.z);
           this.screenShake = Math.max(this.screenShake || 0, 0.9);
           if (this.spawnShockwaveRing) this.spawnShockwaveRing(at, 16, 0xff7a3d, 0.8);
@@ -529,8 +529,8 @@
         // Mockup 2: Ignaroth breathes fire onto Lyra's cracking dome -> hero unleashes Super Spell!
         if (!B.climaxInit) {
           B.climaxInit = true;
-          if (m && !B.landed) {                                          // the flight was skipped (model late): he stands on the beach, not in the rift
-            B.landed = true;
+          if (m && !B.arrived) {                                         // the flight was skipped (model late): he stands on the beach, not in the rift
+            B.arrived = true;
             const at = V(O.C.x + B.toward.x * 10, 0, O.C.z + B.toward.z * 10);
             m.pos.x = at.x; m.pos.z = at.z; m.hover = 0;
             this.opFace(m, p.pos.x, p.pos.z, 1, 99);

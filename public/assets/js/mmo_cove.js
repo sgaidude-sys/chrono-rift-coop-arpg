@@ -70,6 +70,32 @@
     el.querySelector('.bot').style.transform = 'translateY(' + y + 'vh)';
     if (haze != null) { el.style.setProperty('--hz', Math.max(300, ms || 600) + 'ms'); el.querySelector('.hz').style.opacity = String(haze); }
   };
+  // the elixir beat can't be missed: a big pulsing key (or 'tap the red flask') mid-screen, a red low-health
+  // vignette, and a ring on the flask button itself
+  const healCue = (on, touch) => {
+    let el = document.getElementById('cr-heal-cue');
+    if (!on) { if (el) { el.classList.add('gone'); setTimeout(() => el.remove(), 450); } return; }
+    if (el) return;
+    if (!document.getElementById('cr-heal-css')) {
+      const st = document.createElement('style'); st.id = 'cr-heal-css';
+      st.textContent = '#cr-heal-cue{position:fixed;inset:0;z-index:47;pointer-events:none;transition:opacity .4s}#cr-heal-cue.gone{opacity:0}'
+        + '#cr-heal-cue .vg{position:absolute;inset:0;box-shadow:inset 0 0 140px 40px rgba(200,20,40,.55);animation:crHealVg 1.2s ease-in-out infinite}'
+        + '@keyframes crHealVg{50%{box-shadow:inset 0 0 90px 20px rgba(200,20,40,.25)}}'
+        + '#cr-heal-cue .bx{position:absolute;left:50%;top:56%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:10px;animation:crHealIn .5s cubic-bezier(.2,.9,.25,1.2)}'
+        + '@keyframes crHealIn{from{opacity:0;transform:translate(-50%,-40%) scale(.8)}}'
+        + '#cr-heal-cue .k{width:72px;height:72px;display:grid;place-items:center;border-radius:12px;font:800 38px "Plus Jakarta Sans",Inter,sans-serif;color:#fff4d2;'
+        + 'background:linear-gradient(180deg,#5a1a22,#2a0a10);border:2px solid #ff6b7d;box-shadow:0 6px 0 #1a0508,0 0 30px rgba(255,80,100,.7),inset 0 1px 0 rgba(255,255,255,.25);animation:crHealK 1s ease-in-out infinite}'
+        + '@keyframes crHealK{50%{transform:translateY(3px) scale(.96);box-shadow:0 3px 0 #1a0508,0 0 46px rgba(255,90,110,.95),inset 0 1px 0 rgba(255,255,255,.25)}}'
+        + '#cr-heal-cue .t{font:600 20px "Cinzel",serif;letter-spacing:.16em;color:#ffd7dc;text-shadow:0 0 18px rgba(255,60,90,.8),0 2px 8px #000;text-align:center}'
+        + '#cr-heal-cue .s{font:600 13px "Plus Jakarta Sans",Inter,sans-serif;color:#f5e2e4;text-shadow:0 2px 6px #000}'
+        + 'body.touch-ui #cr-heal-cue .bx{top:34%}body.touch-ui #cr-heal-cue .t{font-size:16px}';
+      document.head.appendChild(st);
+    }
+    el = document.createElement('div'); el.id = 'cr-heal-cue';
+    el.innerHTML = '<div class="vg"></div><div class="bx">' + (touch ? '<div class="k">\u{1F9EA}</div><div class="t">TAP THE RED FLASK</div><div class="s">bottom right \u2198 \u00B7 heals half your health</div>'
+      : '<div class="k">C</div><div class="t">PRESS C TO DRINK</div><div class="s">your elixir heals half your health</div>') + '</div>';
+    document.body.appendChild(el);
+  };
   const afterTalk = (fn, minMs, capMs) => {
     const t0 = performance.now();
     const go = () => { const t = performance.now() - t0; if (t >= (minMs || 0) && (talkLeft() < 0.25 || t > (capMs || 12000))) fn(); else setTimeout(go, 100); };
@@ -1208,6 +1234,7 @@ void main() {
         if ((p.potions || 0) < 1) p.potions = 1;
         B.sub = touch ? 'Tap the red flask' : 'Drink before the next fight';
         lyraV('cove_lyra_heal', "You took a nasty burn. Drink an elixir, quick!", 3.5);
+        healCue(true, touch); setTimeout(() => { healCue(false); if (u.hideCoach) u.hideCoach('cr-coach-pot'); }, 22000);   // never left over
         H([{ k: 'b', html: kb('C') + ' Drink an elixir · heals half your health' }]);
       }
       this.cvBannerUpdate(true);
@@ -1293,7 +1320,9 @@ void main() {
           finished = d < 2.6;                                            // on the marker: done, nothing else asked
           if (finished) this.cvWaypoint(null);
         } else if (B.n === 7) {
-          finished = B.potion || B.t > 12;
+          finished = B.potion || B.t > 20;                               // (long enough to find it; the cue makes it plain)
+          if (u.coach) { if (finished) u.hideCoach('cr-coach-pot'); else u.coach('cr-coach-pot', document.getElementById('slot-potion'), u.touch && u.touch() ? 'TAP TO HEAL' : 'PRESS C'); }
+          if (finished) healCue(false);
         } else {
           const dead = B.mobs.filter((m) => m.dead || m.hp <= 0).length;
           if (dead !== B.dead) { B.dead = dead; changed = true; }
