@@ -90,9 +90,9 @@
   };
   const origPlayVoice = AP.playVoice;
   // bosses, the world announcer, the narrator ("aldous_*", "pro_open", "call_2", "answer_0", "cs_ch1_0", "cs_ch5_0"),
-  // and random combat barks ("hero_*" except exact "hero_<cls>_ult") are silenced so combat stays clean
-  // and the female Vanguard/Berserker heroines never play un-upgraded male Kokoro barks.
-  const SILENT = /^(boss_|wb_|ann_|gronk_|xeno_|aldous_|pro_open$|call_2$|answer_0$|cs_ch1_0$|cs_ch5_0$)/;
+  // repetitive zone quest-board / turn-in voices ("qg_*"), and random combat barks ("hero_*" except exact
+  // "hero_<cls>_ult") are silenced so combat & questing stay clean and un-upgraded barks never play.
+  const SILENT = /^(boss_|wb_|ann_|gronk_|xeno_|aldous_|qg_|pro_open$|call_2$|answer_0$|cs_ch1_0$|cs_ch5_0$)/;
   const HERO_ULT_ONLY = /^hero_(vanguard|ranger|arcanist|berserker)_ult$/;
   AP.playVoice = function (id, priority, vol) {
     if (!id || SILENT.test(id)) return false;
