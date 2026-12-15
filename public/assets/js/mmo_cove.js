@@ -937,6 +937,8 @@ void main() {
         if (this.scene.background) this.scene.background = null;
         if (C.env && this.scene.environment !== C.env) this.scene.environment = C.env;
         if (this.riftVfxTick) this.riftVfxTick(rdt);
+        if (this._cvHeroHide && pl && pl.meshRoot) pl.meshRoot.visible = false;
+        this.cvWakeTick(rdt);
         this.cvStory();
       }
       return orig.animate.apply(this, arguments);
@@ -962,8 +964,24 @@ void main() {
         if (!this.ensureMobModel || !keys.length) return Promise.resolve();
         return Promise.race([Promise.all(keys.map((k) => new Promise((res) => { try { this.ensureMobModel(k, res); } catch (e) { res(); } }))), new Promise((r) => setTimeout(r, 8000))]);
       };
+      // the hero's own model (and weapons): until it arrives the player is a stand-in, never shown
+      const heroReady = () => new Promise((res) => {
+        const t0 = performance.now(), mc = () => this.modelCache || {};
+        const ok = () => {
+          const p = this.player; if (!p || !p.glbNode || p.modelKey !== 'hero_' + p.classId) return false;
+          return !(p.weaponId && !mc()['weapon_' + p.weaponId]) && !(p.offhandId && !mc()['weapon_' + p.offhandId]);
+        };
+        const tick = () => {
+          if (ok() || performance.now() - t0 > 22000) {
+            if (ok()) { try { this.attachWeaponsToEntity(this.player); } catch (e) { /* weapons stay as they are */ } }
+            this._cvHeroHide = false; if (this.player && this.player.meshRoot) this.player.meshRoot.visible = true;
+            res();
+          } else setTimeout(tick, 120);
+        };
+        this._cvHeroHide = true; tick();
+      });
       // the hero is placed behind the loading screen; the story starts once the player can see the beach
-      const ready = () => Promise.all([this.coveBuild(), models()]).then(([C]) => C).then((C) => { built = C; if (C) { this.coveEnter(WAKE_B[0], WAKE_B[1]); return this.cvRehearse(); } return undefined; });
+      const ready = () => Promise.all([this.coveBuild(), models(), heroReady()]).then(([C]) => C).then((C) => { built = C; if (C) { this.coveEnter(WAKE_B[0], WAKE_B[1]); return this.cvRehearse(); } return undefined; });
       const wake = () => { if (built && this.inCove() && !this._cvS) this.cvWake(); };
       if (this.loadVeil) Promise.resolve(this.loadVeil('Shipwreck Cove', 'The tide brought you here…', null, { until: ready, untilCap: 25000, cap: 6000, min: 600 })).then(() => setTimeout(wake, 300));
       else ready().then(wake);
@@ -1002,16 +1020,58 @@ void main() {
         setTimeout(() => { if (this._cvS === S && this.inCove()) window.crVfxPreview(vfxShot); }, 700);
       }
       if (this.saveTut) this.saveTut({ state: 'done', step: 5 });
-      setTimeout(() => {
+      const begin = () => {
         if (this._cvS !== S) return;
-        lyraV('cove_lyra_wake', "Hey! You there, on the sand! You survived the dragon's storm? Get up, follow my light!", 5);
         this.cvBeat(1);
         setTimeout(() => {
           if (this._cvS !== S || !this.inCove()) return;
           this._coveMusicMode = 'prologue_intro';
           if (this.audio && this.audio.requestMusic) this.audio.requestMusic('prologue_intro');
         }, 1800);
-      }, 4200);
+      };
+      const call = () => { if (this._cvS === S) lyraV('cove_lyra_wake', "Hey! You there, on the sand! You survived the dragon's storm? Get up, follow my light!", 5); };
+      if (this.cvLieDown(begin)) setTimeout(call, 1500);               // face down in the surf: Lyra's call wakes them
+      else setTimeout(() => { call(); begin(); }, 4200);
+    },
+
+    // washed ashore: the hero lies on the sand (the start of the get-up clip, held), then rises when Lyra calls
+    // (or at once, a little quicker, if the player pushes to move). Nothing else moves the hero meanwhile.
+    cvLieDown(then) {
+      const p = this.player, a = p && p.actions && p.actions.LayToIdle;
+      if (!a || !p.mixer || p.dead) return false;
+      this.playEntityAnim(p, 'LayToIdle', true);
+      a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true;
+      a.reset(); a.time = 0.02; a.setEffectiveWeight(1); a.setEffectiveTimeScale(0); a.play();
+      p.mixer.update(0);
+      this.cutsceneActive = true;
+      this._cvZoom0 = this.cameraZoom; this.cameraZoom = Math.min(this.cameraZoom || 12, 8.5);
+      p._cvWake = { a, t: 0, t0: performance.now(), up: false, then };
+      return true;
+    },
+    cvWakeTick(dt) {
+      const p = this.player, W = p && p._cvWake;
+      if (!W) {                                                         // after: the camera finishes drawing back
+        if (this._cvZoom0) {
+          this.cameraZoom += (this._cvZoom0 - this.cameraZoom) * Math.min(1, dt * 1.2);
+          if (Math.abs(this.cameraZoom - this._cvZoom0) < 0.05) { this.cameraZoom = this._cvZoom0; this._cvZoom0 = 0; }
+        }
+        return;
+      }
+      W.t = (performance.now() - W.t0) / 1000;                         // the real clock: in step with Lyra's call
+      const hurry = W.t > 0.6 && this.isMoveInputHeld && this.isMoveInputHeld();
+      if (!W.up && (W.t > 3.6 || hurry)) { W.up = true; W.a.setEffectiveTimeScale(0.8); }
+      if (W.up && hurry) W.a.setEffectiveTimeScale(1.6);
+      if (W.up && this._cvZoom0) this.cameraZoom += (this._cvZoom0 - this.cameraZoom) * Math.min(1, dt * 0.9);   // the camera draws back as they rise
+      const dur = W.a.getClip().duration;
+      if ((W.up && W.a.time >= dur - 0.03) || W.t > 14 || !this.inCove()) this.cvWakeEnd();
+    },
+    cvWakeEnd() {
+      const p = this.player, W = p && p._cvWake; if (!W) return;
+      p._cvWake = null;
+      this.cutsceneActive = false;
+      if (this._cvZoom0 && !this.inCove()) { this.cameraZoom = this._cvZoom0; this._cvZoom0 = 0; }
+      this.playEntityAnim(p, this.getEntityIdleAnim(p), true);
+      if (W.then) W.then();
     },
 
     // ---- the tutorial beats -------------------------------------------------------------------
