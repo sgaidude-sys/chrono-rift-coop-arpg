@@ -1403,11 +1403,14 @@
       root.add(m.nameplateSprite);
       this.monsters.push(m);
       this.ensureMobModel(modelKey, (ok) => {
+        if (!ok) { m._noModel = true; if (m.meshRoot) m.meshRoot.children.forEach((c) => { if (c.userData && c.userData.crFallback) c.visible = true; }); }   // no model: the stand-in, so it can still be seen
         if (!ok || !this.monsters.includes(m)) return;
         this.applyMobModel(m);
       });
       if (!this.modelCache[modelKey]) {
-        root.add(this.createArticulatedFallback(bossDef ? 0xb266ff : 0xff3b5c, Math.min(2.5, m.desiredHeight / 1.8)));
+        const fb = this.createArticulatedFallback(bossDef ? 0xb266ff : 0xff3b5c, Math.min(2.5, m.desiredHeight / 1.8));
+        if (m._noModel) fb.visible = true;
+        root.add(fb);
       }
       return m;
     },

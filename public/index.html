@@ -3834,7 +3834,7 @@
               this.remotePeers.forEach(p => { if (p.classId === cls.id) this.upgradeEntityToGLB(p, 'hero_' + cls.id); });
             },
             undefined,
-            (err) => console.warn('[GLTFLoader] Failed to load hero GLB:', cls.model, err)
+            (err) => { console.warn('[GLTFLoader] Failed to load hero GLB:', cls.model, err); this.revealFallbacks(); }
           );
         });
 
@@ -3862,7 +3862,7 @@
               }
             },
             undefined,
-            (err) => console.warn('[GLTFLoader] Failed to load NPC GLB:', nUrl, err)
+            (err) => { console.warn('[GLTFLoader] Failed to load NPC GLB:', nUrl, err); this.revealFallbacks(); }
           );
         });
 
@@ -3899,7 +3899,7 @@
               });
             },
             undefined,
-            (err) => console.warn('[GLTFLoader] Failed to load monster GLB:', mUrl, err)
+            (err) => { console.warn('[GLTFLoader] Failed to load monster GLB:', mUrl, err); this.revealFallbacks(); }
           );
         });
 
@@ -4211,7 +4211,16 @@
         head.castShadow = true;
         g.add(head);
 
+        // a stand-in while the real model loads: never shown to players (revealed only if a model fails to load)
+        g.visible = !!window.CR_FALLBACK_SHOW;
+        g.userData.crFallback = true;
         return g;
+      }
+
+      // a character model failed to download: show the stand-ins after all, so nothing is left invisible
+      revealFallbacks() {
+        window.CR_FALLBACK_SHOW = true;
+        if (this.scene) this.scene.traverse((o) => { if (o.userData && o.userData.crFallback) o.visible = true; });
       }
 
       rebuildHeroMesh() {
@@ -11298,7 +11307,7 @@
   <script src="assets/js/mmo_data.js?v=25"></script>
   <script src="assets/js/world_core.js?v=25"></script>
   <script src="assets/js/mmo_architecture.js?v=13"></script>
-  <script src="assets/js/mmo_world.js?v=58"></script>
+  <script src="assets/js/mmo_world.js?v=59"></script>
   <script src="assets/js/mmo_rpg.js?v=29"></script>
   <script src="assets/js/mmo_audio.js?v=15"></script>
   <script src="assets/js/mmo_vfx.js?v=18"></script>
