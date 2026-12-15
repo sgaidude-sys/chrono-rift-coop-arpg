@@ -1708,5 +1708,23 @@
   "dur": 8.088,
   "speaker": "Vanguard Knight",
   "text": "My sword still answers my hand… Whoever you are, I'm on my way!"
+ },
+ "mq_elric_0": {
+  "file": "assets/audio/voice/mq_elric_0.mp3",
+  "dur": 5.304,
+  "speaker": "Warden Elric",
+  "text": "Lyra! You opened the gate from the cove? Then that roar was—"
+ },
+ "mq_lyra_arrive": {
+  "file": "assets/audio/voice/mq_lyra_arrive.mp3",
+  "dur": 7.2,
+  "speaker": "Rift Gatekeeper Lyra",
+  "text": "Ignaroth. Awake. And this one stood against it."
+ },
+ "mq_elric_1": {
+  "file": "assets/audio/voice/mq_elric_1.mp3",
+  "dur": 5.52,
+  "speaker": "Warden Elric",
+  "text": "Then the Bastion owes you a blade. Its vanguard is burning the east fields. Go!"
  }
 }

@@ -268,6 +268,7 @@
   #cr-op-talk::after { content: ''; position: absolute; right: 5px; top: 5px; width: 10px; height: 10px; border-top: 1px solid var(--ac); border-right: 1px solid var(--ac); opacity: .7; }
   #cr-op-talk.sp-lyra { --ac: #7fe0d2; --acg: rgba(110,220,205,.42); }
   #cr-op-talk.sp-hero { --ac: #f2c55c; --acg: rgba(242,197,92,.45); }
+  #cr-op-talk.sp-foe { --ac: #ff6a5c; --acg: rgba(255,90,80,.45); }
   #cr-op-talk.sp-sig { --ac: #b88cff; --acg: rgba(170,120,255,.5); background: linear-gradient(100deg, rgba(28,18,46,.97), rgba(12,9,22,.95) 62%, rgba(12,9,22,.88)); }
   #cr-op-talk.sp-sig .tx { font-style: italic; color: #e6dcff; animation: crSigFlick 2.6s steps(1) infinite; }
   @keyframes crSigFlick { 0%, 100% { opacity: 1; } 47% { opacity: .55; text-shadow: 2px 0 rgba(190,120,255,.7), -2px 0 rgba(90,220,255,.5); } 49% { opacity: 1; text-shadow: none; } }
@@ -366,7 +367,7 @@
     }
     el.querySelector('.nm').textContent = who;
     const tx = el.querySelector('.tx'); tx.textContent = ''; tx.classList.add('typing');
-    const sp = /signal/i.test(who) ? 'sp-sig' : (who === LYRA[0] ? 'sp-lyra' : 'sp-hero');
+    const sp = /signal/i.test(who) ? 'sp-sig' : (who === LYRA[0] ? 'sp-lyra' : (/fungaron|mossbelly|ignaroth/i.test(who) ? 'sp-foe' : 'sp-hero'));
     const dur = secs || 5;
     el.style.setProperty('--dur', dur + 's');
     el.className = sp; void el.offsetWidth; el.classList.add('on', 'speaking');
@@ -1023,11 +1024,12 @@
       // phones: a short line (less to read right when the hunt starts)
       const msg = isTouch() ? 'Ignaroth fled! Its vanguard is still here. Clear them!'
         : "Ignaroth fled north—but its vanguard is still scattering across the Meadows. Push forward! Ashenvale Bastion's Forge & Shrine sit just south whenever you need them.";
-      if (this.storySpeak) this.storySpeak(lyra || this.player, msg, { who: 'Lyra', dur: isTouch() ? 3.5 : 6.0 });
+      if (this.mqArrive && this.mqArrive()) { /* mmo_meadows.js: Elric meets you at the gate */ }
+      else if (this.storySpeak) this.storySpeak(lyra || this.player, msg, { who: 'Lyra', dur: isTouch() ? 3.5 : 6.0 });
       else voiced(this, 'town_lyra_0', LYRA[0], LYRA[1], msg, isTouch() ? 3.5 : 6.0);
       // then offer Auto-Hunt in one big button (mmo_hook.js)
       if (this.hookAutoOffer) setTimeout(() => { try { this.hookAutoOffer(); } catch (e) { /* cosmetic */ } }, 2800);
-      if (this.storyObjective) this.storyObjective('CLEAR THE MEADOWS VANGUARD');
+      if (this.storyObjective) this.storyObjective(this.mqOn && this.mqOn() ? 'DRIVE BACK THE VANGUARD' : 'CLEAR THE MEADOWS VANGUARD');
       tip(isTouch() ? 'Follow the gold beacon into the Meadows vanguard' : 'Follow the gold beacon ahead  ·  keep moving to sprint', 6);
       // the rest of the world streams in now, staggered (the first fight is over)
       this.releaseDeferredLoads && this.releaseDeferredLoads(false);
@@ -1233,6 +1235,7 @@
     // 5. The Rift-Touched Alpha: a mini-boss a short run away, about four minutes in
     // ---------------------------------------------------------------------------------------------
     startAlpha() {
+      if (this.mqStartAlpha && this.mqStartAlpha()) return;               // mmo_meadows.js: embers, the windmill, Old Mossbelly
       const st = this.openingState(); st.stage = 5; this.saveMMOState && this.saveMMOState();
       const p = this.player;
       // further out from town than the hero stands, inside the Meadows
@@ -1255,6 +1258,7 @@
 
     updateAlphaBanner(fresh) {
       const m = this._opAlpha, p = this.player; if (!m) return;
+      if (this.mqAlphaBanner && this.mqAlphaBanner(fresh)) return;
       const d = Math.round(Math.hypot(m.pos.x - p.pos.x, m.pos.z - p.pos.z));
       const runHint = isTouch() && d > 14 ? (this._autoRun ? ' · Running… (tap stop)' : ' · Tap to Auto-Run') : '';
       const info = d > 14 ? `A giant came through the breach · ${d} m${runHint}` : `Bring it down! · ${Math.max(0, Math.ceil(100 * m.hp / m.maxHp))}% HP`;
@@ -1291,7 +1295,8 @@
       st.stage = 7; st.met = true; st.field = true; this.saveMMOState && this.saveMMOState();
       this.clearOpBeacon();
       if (this._autoRun && this.stopAutoRun) this.stopAutoRun();
-      voiced(this, 'town_lyra_2', LYRA[0], LYRA[1], isTouch() ? "You're the one the rift was waiting for. Warden Elric's orders are yours now." : st.lyraMet
+      const mq = !!(this.mqHandoff && this.mqHandoff());
+      if (!mq) voiced(this, 'town_lyra_2', LYRA[0], LYRA[1], isTouch() ? "You're the one the rift was waiting for. Warden Elric's orders are yours now." : st.lyraMet
         ? "First a wyrm, now an Alpha. You're the one the rift was waiting for. Warden Elric needs the Meadows cleared. His orders are with you now."
         : "An Alpha, felled on your own? I'm Lyra, keeper of the Rift Gate. Warden Elric needs the Meadows cleared. His orders are with you now.", isTouch() ? 4.5 : 7);
       this.fieldAcceptNext();
@@ -1303,6 +1308,7 @@
       setTimeout(() => {
         if (this.openingState().stage !== 7) return;
         hideBanner();
+        if (mq) { this._opOutro = false; if (this.mqRing) this.mqRing(true); return; }
         caption('THE NEXT THREAT', 'Mycelord Fungaron stirs in the Meadows', 4.5);
         setTimeout(() => {
           banner('TYRANT OF THE MEADOWS', "Clear Elric's quests to grow strong, then take him down", 1, 'danger');

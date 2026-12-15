@@ -544,5 +544,117 @@
     "pacing": "Sober, natural, crisp urgency (~5.5s).",
     "delivery": "Sound genuinely rattled by how close the Alpha got, then rally smoothly into clear battle orders.",
     "transcript": "[worried] An Alpha, this close to the walls... The breach is spreading. [urgent] Find Warden Elric. He'll need every blade. I'll hold the gate."
+  },
+  "mq_elric_0": {
+    "scene": "The Bastion's Rift Gate flares as Lyra and a stranger step through, smoke still on their clothes; the warden runs up from the walls.",
+    "emotion": "Startled relief turning to dread mid-sentence.",
+    "pacing": "Quick, breathless, cut off at the end.",
+    "delivery": "Call her name with relief, rush the question, then break off as the realisation lands.",
+    "transcript": "[breathless] Lyra! You opened the gate from the cove? [short pause] Then that roar was—"
+  },
+  "mq_lyra_arrive": {
+    "scene": "Lyra, exhausted from the battle on the beach, nods toward the newcomer beside her.",
+    "emotion": "Grim, then quietly proud.",
+    "pacing": "Three short beats with weight between them.",
+    "delivery": "Say the dragon's name flatly, let 'Awake' hang, then warm up with real respect on the last sentence.",
+    "transcript": "Ignaroth. [short pause] Awake. [short pause] And this one stood against it."
+  },
+  "mq_elric_1": {
+    "scene": "Smoke rises over the meadows beyond the walls; the warden points the way.",
+    "emotion": "Firm respect, then a captain's urgent order.",
+    "pacing": "Steady, then sharp on 'Go!'.",
+    "delivery": "Grant the honour plainly, report the fires fast, bark the final order.",
+    "transcript": "Then the Bastion owes you a blade. Its vanguard is burning the east fields. [shouting] Go!"
+  },
+  "mq_lyra_embers": {
+    "scene": "A line of burning grass leads across the meadow; glowing slimes are rolling through the flames.",
+    "emotion": "Alarmed and focused.",
+    "pacing": "Fast, rising urgency.",
+    "delivery": "Point it out quickly, then a rallying command.",
+    "transcript": "These embers fell from its wings. The slimes are swallowing them. [urgent] Burst them before the fields catch!"
+  },
+  "mq_lyra_hear": {
+    "scene": "The last flames die; in the sudden quiet a low static hum drifts over the grass.",
+    "emotion": "Uneasy, listening.",
+    "pacing": "Hushed, a pause after 'Wait'.",
+    "delivery": "Drop the volume, sound like you are straining to hear.",
+    "transcript": "[hushed] Wait… [short pause] do you hear that? It's coming from the old windmill."
+  },
+  "bo_signal_1": {
+    "scene": "Static floods the sky over the ruined windmill; the voice bleeds through the rift and over Lyra's own.",
+    "emotion": "Desperate, broken, intimate.",
+    "pacing": "Fragmented, words separated by static gaps.",
+    "delivery": "Whisper urgently, as if through interference.",
+    "transcript": "[whispering] …Seraph… [short pause] the anchor… [short pause] is already here…"
+  },
+  "mq_lyra_voice": {
+    "scene": "Lyra stares at the flickering sky above the windmill, shaken.",
+    "emotion": "Unsettled, then a chill of realisation.",
+    "pacing": "Slow, slightly trembling.",
+    "delivery": "Quiet, almost to herself; the last sentence is a realisation.",
+    "transcript": "That voice again. It knew my gate. [short pause] It knows something about me."
+  },
+  "mq_lyra_roots": {
+    "scene": "Glowing roots crawl out from under the windmill stones and pulse toward a ridge.",
+    "emotion": "Curious, wary.",
+    "pacing": "Measured.",
+    "delivery": "Point it out, intrigued but careful.",
+    "transcript": "Look, the spore roots. They're all pulsing the same way."
+  },
+  "mq_lyra_moss": {
+    "scene": "A bloated spore beast bursts out of the ridge, green clouds puffing from its back.",
+    "emotion": "Combat alertness.",
+    "pacing": "Quick and clipped.",
+    "delivery": "Warn fast, the second sentence a sharp command.",
+    "transcript": "It's guarding something. [urgent] Stay out of the green!"
+  },
+  "mq_lyra_cloud": {
+    "scene": "A choking green spore cloud blooms where the hero stands.",
+    "emotion": "Sharp alarm.",
+    "pacing": "Very fast.",
+    "delivery": "Shout it.",
+    "transcript": "[shouting] Out of the cloud, now!"
+  },
+  "mq_lyra_ring": {
+    "scene": "The spore beast collapses; every root on the ridge points toward a ring of mushrooms in the distance.",
+    "emotion": "Determined, a little afraid.",
+    "pacing": "Steady.",
+    "delivery": "Resolve with an undercurrent of dread on the last sentence.",
+    "transcript": "The roots all run to the Fairy Ring. [short pause] Whatever's calling, it's there."
+  },
+  "mq_fung_rise": {
+    "scene": "The fairy ring heaves; a colossal mushroom tyrant rises out of the earth, spores pouring off it.",
+    "emotion": "Ancient, amused menace.",
+    "pacing": "Slow, drawn-out hissing sibilants.",
+    "delivery": "A deep wet rasp, stretch every 's'.",
+    "transcript": "Sssso… [short pause] the ssssignal found you…"
+  },
+  "mq_lyra_fung": {
+    "scene": "The mushroom tyrant towers over the ring as the hero squares up.",
+    "emotion": "Shock, then urgent realisation.",
+    "pacing": "Fast.",
+    "delivery": "Shout the name, then the revelation tumbling out.",
+    "transcript": "[shouting] Mycelord Fungaron! The spores were never attacking. They were listening!"
+  },
+  "mq_lyra_glow": {
+    "scene": "Mid-fight; the earth around the ring starts to glow.",
+    "emotion": "Combat urgency.",
+    "pacing": "Quick.",
+    "delivery": "A coach's sharp warning.",
+    "transcript": "Watch the ground. [urgent] When it glows, move!"
+  },
+  "mq_fung_wait": {
+    "scene": "The mushroom tyrant is crumbling, spores drifting up; it leans toward the hero.",
+    "emotion": "Eerie, knowing, intimate.",
+    "pacing": "Very slow.",
+    "delivery": "A low rasping whisper, savour 'you'.",
+    "transcript": "[whispering] We have been waiting… [short pause] for you…"
+  },
+  "mq_lyra_after": {
+    "scene": "Silence at the fairy ring; spores drift up into the dusk.",
+    "emotion": "Hushed unease, a mystery deepening.",
+    "pacing": "Slow, uneven.",
+    "delivery": "Quiet, unsettled, the question trailing up.",
+    "transcript": "[hushed] It said 'for you'… [short pause] like it already knew you. Who sent that signal?"
   }
 }

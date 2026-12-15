@@ -172,5 +172,101 @@
     "dur": 3.0,
     "speaker": "Rift Gatekeeper Lyra",
     "text": "Another tear! Whelps—the wyrm's own brood! They're tougher—hit them with a skill!"
+  },
+  "mq_elric_0": {
+    "file": "assets/audio/voice/mq_elric_0.mp3",
+    "dur": 3.0,
+    "speaker": "Warden Elric",
+    "text": "Lyra! You opened the gate from the cove? Then that roar was—"
+  },
+  "mq_lyra_arrive": {
+    "file": "assets/audio/voice/mq_lyra_arrive.mp3",
+    "dur": 3.0,
+    "speaker": "Rift Gatekeeper Lyra",
+    "text": "Ignaroth. Awake. And this one stood against it."
+  },
+  "mq_elric_1": {
+    "file": "assets/audio/voice/mq_elric_1.mp3",
+    "dur": 3.0,
+    "speaker": "Warden Elric",
+    "text": "Then the Bastion owes you a blade. Its vanguard is burning the east fields. Go!"
+  },
+  "mq_lyra_embers": {
+    "file": "assets/audio/voice/mq_lyra_embers.mp3",
+    "dur": 3.0,
+    "speaker": "Rift Gatekeeper Lyra",
+    "text": "These embers fell from its wings. The slimes are swallowing them. Burst them before the fields catch!"
+  },
+  "mq_lyra_hear": {
+    "file": "assets/audio/voice/mq_lyra_hear.mp3",
+    "dur": 3.0,
+    "speaker": "Rift Gatekeeper Lyra",
+    "text": "Wait… do you hear that? It's coming from the old windmill."
+  },
+  "bo_signal_1": {
+    "file": "assets/audio/voice/bo_signal_1.mp3",
+    "dur": 3.0,
+    "speaker": "The Signal",
+    "text": "…Seraph… the anchor… is already here…"
+  },
+  "mq_lyra_voice": {
+    "file": "assets/audio/voice/mq_lyra_voice.mp3",
+    "dur": 3.0,
+    "speaker": "Rift Gatekeeper Lyra",
+    "text": "That voice again. It knew my gate. It knows something about me."
+  },
+  "mq_lyra_roots": {
+    "file": "assets/audio/voice/mq_lyra_roots.mp3",
+    "dur": 3.0,
+    "speaker": "Rift Gatekeeper Lyra",
+    "text": "Look, the spore roots. They're all pulsing the same way."
+  },
+  "mq_lyra_moss": {
+    "file": "assets/audio/voice/mq_lyra_moss.mp3",
+    "dur": 3.0,
+    "speaker": "Rift Gatekeeper Lyra",
+    "text": "It's guarding something. Stay out of the green!"
+  },
+  "mq_lyra_cloud": {
+    "file": "assets/audio/voice/mq_lyra_cloud.mp3",
+    "dur": 3.0,
+    "speaker": "Rift Gatekeeper Lyra",
+    "text": "Out of the cloud, now!"
+  },
+  "mq_lyra_ring": {
+    "file": "assets/audio/voice/mq_lyra_ring.mp3",
+    "dur": 3.0,
+    "speaker": "Rift Gatekeeper Lyra",
+    "text": "The roots all run to the Fairy Ring. Whatever's calling, it's there."
+  },
+  "mq_fung_rise": {
+    "file": "assets/audio/voice/mq_fung_rise.mp3",
+    "dur": 3.0,
+    "speaker": "Mycelord Fungaron",
+    "text": "Sssso… the ssssignal found you…"
+  },
+  "mq_lyra_fung": {
+    "file": "assets/audio/voice/mq_lyra_fung.mp3",
+    "dur": 3.0,
+    "speaker": "Rift Gatekeeper Lyra",
+    "text": "Mycelord Fungaron! The spores were never attacking. They were listening!"
+  },
+  "mq_lyra_glow": {
+    "file": "assets/audio/voice/mq_lyra_glow.mp3",
+    "dur": 3.0,
+    "speaker": "Rift Gatekeeper Lyra",
+    "text": "Watch the ground. When it glows, move!"
+  },
+  "mq_fung_wait": {
+    "file": "assets/audio/voice/mq_fung_wait.mp3",
+    "dur": 3.0,
+    "speaker": "Mycelord Fungaron",
+    "text": "We have been waiting… for you…"
+  },
+  "mq_lyra_after": {
+    "file": "assets/audio/voice/mq_lyra_after.mp3",
+    "dur": 3.0,
+    "speaker": "Rift Gatekeeper Lyra",
+    "text": "It said 'for you'… like it already knew you. Who sent that signal?"
   }
 }
