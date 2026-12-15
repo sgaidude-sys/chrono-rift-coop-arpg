@@ -1356,6 +1356,7 @@ void main() {
           S.mark.parent.remove(S.mark); S.mark = null;
           if (this.playLyraArrivalRift) this.playLyraArrivalRift(V(MEET[0], 0, MEET[1]));
           u.hideBanner && u.hideBanner();
+          if (u.clearSpeech) u.clearSpeech();                             // she speaks as she steps out of the light
           lyraV('cove_lyra_meet', "I'm Lyra, keeper of the Rift Gate. That storm wasn't natural… look at the sky over the cliffs! Stay close to me!", 5);
           setTimeout(() => { orig.startPrologue.call(this); if (u.clearHint) setTimeout(() => { u.clearHint('move'); u.clearHint('attack'); }, 50); }, 900);   // Lyra joins at once (the sky tears only once she has finished speaking)
         }
@@ -1386,18 +1387,19 @@ void main() {
     opHuntHere() {
       if (!this.inCove()) return orig.opHuntHere.apply(this, arguments);
       const p = this.player;
-      afterTalk(() => this.cvPortalHome(), 0, 10000);
+      afterTalk(() => this.cvPortalHome(), 600, 2500);
       return undefined;
     },
     cvPortalHome() {
       const p = this.player;
+      const u0 = UI(); if (u0.clearSpeech) u0.clearSpeech();
       lyraV('cove_lyra_portal', "It's gone… for now. Hold on—I'm opening a Rift Gate straight to Ashenvale. Step into the light!", 4.5);
       const P = p.pos.clone().add(V(Math.sin(p.yaw) * 4.5, 0, Math.cos(p.yaw) * 4.5));
-      setTimeout(() => {
+      setTimeout(() => {                                                 // the gate opens as she says "I'm opening a Rift Gate"
         if (this.spawnTownWarpPortal) this.spawnTownWarpPortal(P, p.yaw + Math.PI);
         else if (this.spawnVFXFlipbook) this.spawnVFXFlipbook('vortex', P, 4, 2.6, 0x9a6bff);
         if (this.audio && this.audio.playSpell) this.audio.playSpell('warp');
-      }, 900);
+      }, 2700);
       setTimeout(() => {
         const go = () => {
           this.coveLeave();

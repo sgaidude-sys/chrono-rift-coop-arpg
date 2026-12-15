@@ -125,7 +125,8 @@
           const ly = this.aiAllies && this.aiAllies[0];
           setTimeout(() => {
             if (this._op !== O) return;
-            lyraV(this, 'bo_lyra_shield', 'My shield will hold! Push forward!', 4.0);
+            // the Signal whispers through the darkening sky (after Lyra's introduction, in its turn)
+            if (UI().voiced) UI().voiced(this, 'bo_signal_0', 'The Signal', 'assets/icons/ui_sigil.webp', 'Anchor-Seven… Seraph… do not seal the gate…', 3.5);
           }, 500);
         }
         // start the dragon model now: it is needed in ~15 s
@@ -239,7 +240,7 @@
     // the breach is only "held" once Ignaroth is gone
     finishPrologue() {
       const O = this._op;
-      if (O && O.boss && O.boss.state !== 'done' && !O.done) { if (O.boss.state === 'omen') this.opSetState('tear'); return; }
+      if (O && O.boss && O.boss.state !== 'done' && !O.done) { if (O.boss.state === 'omen') O.boss.cleared = true; return; }   // the omen moves on in its own time (after the Signal), not the instant the imps fall
       return orig.finishPrologue.apply(this, arguments);
     },
 
@@ -439,25 +440,23 @@
       }
       if (B.state === 'omen') {
         // Give the player a clean 3.8s beat with Mockup 1 gateway defense before the sky tears wide
-        if (B.st > 2.4 || (O.kills >= 3 && B.st > 1.4)) this.opSetState('tear');   // the sky tears soon after she joins (her lines go on over it)
+        if ((B.st > 2.4 || ((O.kills >= 3 || B.cleared) && B.st > 1.4)) && (talkLeft() < 0.6 || B.st > 18)) this.opSetState('tear');   // the sky tears as the Signal falls silent
         return;
       }
       if (B.state === 'tear') {
         if (!B.m && B.st < 0.5) {
           B.riftOpen = 1; banner('RIFT BREACH', 'A colossal threat emerges', 1, 'danger pop');
-          if (UI().clearSpeech) UI().clearSpeech();                     // the Signal cuts in over whatever is being said; her warning follows
+          if (UI().clearSpeech) UI().clearSpeech();                     // her warning now, over anything left
           if (this.setSkyRiftState) this.setSkyRiftState({ scale: 1.65 });
           if (this.triggerSkyRiftStrike) this.triggerSkyRiftStrike(1.1);
           if (this.storyObjective) this.storyObjective('SEAL THE EMBER WYRM');
-          if (UI().voiced) UI().voiced(this, 'bo_signal_0', 'The Signal', 'assets/icons/ui_sigil.webp', 'Anchor-Seven… Seraph… do not seal the gate…', 2.4);
-          if (this.storySpeak) this.storySpeak(null, 'Anchor-Seven... Seraph... do not seal the gate—', { who: 'The Signal', boss: true, dur: 2.3 });
-          lyraV(this, 'bo_lyra_who', 'Who is Seraph?! Wait—the sky is splitting! Something colossal is coming through!', 3.8, 15000);   // right after the Signal
+          lyraV(this, 'bo_lyra_who', 'Who is Seraph?! Wait—the sky is splitting! Something colossal is coming through!', 3.8);
           this.screenShake = Math.max(this.screenShake || 0, 0.6);
           if (this.audio && this.audio.playSpell) this.audio.playSpell('warp');
           B.m = this.opSpawnWyrm();
         }
         // the wyrm comes through only as Lyra finishes "something colossal is coming through!"
-        if (B.st > 1.8 && B.m && B.m.glbNode && (talkLeft() < 2.5 || B.st > 3)) {   // he comes through as the warning is said, never a long wait
+        if (B.st > 1.8 && B.m && B.m.glbNode && (talkLeft() < 2.2 || B.st > 7)) {   // he bursts through on "…coming through!"
           if (this.storySetDome) this.storySetDome(false, 0);
           this.opSetState('arrive');
         }
@@ -504,12 +503,13 @@
           if (this.onBossEngaged) this.onBossEngaged(m);                // title card, arena
           setTimeout(() => {
             if (this._op !== O) return;
+            if (UI().clearSpeech) UI().clearSpeech();                   // his name as he lands, nothing older in front of it
             lyraV(this, 'bo_lyra_wyrm', "Ignaroth, the Ember Wyrm! We can't kill it yet—but we can drive it back! Watch for the red line!", 5.2);
             if (UI().heroTalk) {                                         // the hero answers once she has finished
               const cls = (p && (p.classId || p.classType)) || this.selectedClass || 'vanguard';
               UI().heroTalk(this, 'cove_hero_' + cls + '_1', HERO_REPLIES_1[cls] || HERO_REPLIES_1.vanguard, 4.0, 15000);
             }
-          }, 1600);
+          }, 300);
           this.opSetState('stand'); B.step = 'roar';
         }
         return;
@@ -595,7 +595,6 @@
           if (this.setSkyRiftState) this.setSkyRiftState({ scale: null });
           if (this.storyClearArenaProps) this.storyClearArenaProps();
           const ly = this.aiAllies && this.aiAllies[0];
-          lyraV(this, 'bo_lyra_after', "I've never cast that seal in my life… Why did my hands already know it?", 4.8);
           UI().caption('IGNAROTH WILL RETURN', 'Grow strong. Hunt it in the Scorched Badlands (Lv 28)', 5, 'World Boss · Mystery Deepens');
           if (window.CR_HAPPY) window.CR_HAPPY();
           const st = this.openingState && this.openingState(); if (st) { st.lyraMet = true; st.met = true; if (this.saveMMOState) this.saveMMOState(); }
@@ -614,10 +613,11 @@
       if (!m || m.dead) { this.opSetState('seal'); return; }
       const S = m.giant;
       if (S && S.parts.some((q) => q.effect === 'wing' && q.broken)) { this.opSetState('broken'); return; }
+      // timed from the landing, so the voiced build-up before it never eats the fight
       // phones: new players left ~80 s in, before the payoff, so the stand ends at 20 s there (desktop keeps 50 s)
       const touch = document.body.classList.contains('touch-ui') || !!(window.CR_WEAK && CR_WEAK.on);   // Lite devices get the short stand too
       const slow = window.CR_FPS && CR_FPS.now && CR_FPS.now < 15 && (B.standT || 0) > (touch ? 12 : 15);   // timed from the landing (B.t counts the whole scene: a slow phone lost the stand)
-      if (B.t > (touch ? 20 : 50) || slow) { B.saidClimax = true; lyraV(this, 'bo_lyra_climax', "I can't hold it any longer. Take my light!", 3.5); this.opSetState('climax'); return; }
+      if ((B.standT || 0) > (touch ? 12 : 35) || slow) { B.saidClimax = true; lyraV(this, 'bo_lyra_climax', "I can't hold it any longer. Take my light!", 3.5); this.opSetState('climax'); return; }
       // the ultimate is the opening's best moment, and almost nobody found it (4 of 26 new players who quit during the
       // stand had cast one): fill it once the roar is over and point at the button until it is used
       B.standT = (B.standT || 0) + dt;
