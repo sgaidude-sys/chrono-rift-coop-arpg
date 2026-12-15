@@ -108,6 +108,130 @@
     berserker: "Ha! Little fire imps? Keep that light shining—I'm smashing straight through!",
   };
 
+  // ---- lightweight cinematic helpers (shared with mmo_bossopen.js) ----------------------------
+  window.CR_PRO_LETTERBOX = function (on) {
+    let el = document.getElementById('cr-cine-bars');
+    if (!el) {
+      if (!on) return;
+      if (!document.getElementById('cr-cine-css')) {
+        const st = document.createElement('style'); st.id = 'cr-cine-css';
+        st.textContent = '#cr-cine-bars{position:fixed;inset:0;z-index:25;pointer-events:none;overflow:hidden}'
+          + '#cr-cine-bars .bar{position:absolute;left:0;right:0;height:5.4vh;background:#040509;transition:transform .5s cubic-bezier(.22,.8,.2,1);will-change:transform}'
+          + '#cr-cine-bars .bar.top{top:0;transform:translateY(-102%);box-shadow:0 8px 26px 8px rgba(4,5,9,.72)}'
+          + '#cr-cine-bars .bar.bot{bottom:0;transform:translateY(102%);box-shadow:0 -8px 26px 8px rgba(4,5,9,.72)}'
+          + '#cr-cine-bars.on .bar.top,#cr-cine-bars.on .bar.bot{transform:translateY(0)}';
+        document.head.appendChild(st);
+      }
+      el = document.createElement('div'); el.id = 'cr-cine-bars';
+      el.innerHTML = '<div class="bar top"></div><div class="bar bot"></div>';
+      document.body.appendChild(el);
+      void el.offsetWidth;
+    }
+    el.classList.toggle('on', !!on);
+  };
+
+  window.CR_PRO_FLASH = function (bgCss, durMs) {
+    let el = document.getElementById('cr-pro-flash');
+    if (!el) {
+      el = document.createElement('div'); el.id = 'cr-pro-flash';
+      el.style.cssText = 'position:fixed;inset:0;z-index:47;pointer-events:none;opacity:0;';
+      document.body.appendChild(el);
+    }
+    el.style.transition = 'none';
+    el.style.background = bgCss || 'radial-gradient(circle, rgba(255,235,170,.42), rgba(255,180,60,0) 72%)';
+    el.style.opacity = '1';
+    void el.offsetWidth;
+    el.style.transition = 'opacity ' + Math.max(250, durMs || 650) + 'ms ease-out';
+    el.style.opacity = '0';
+  };
+
+  window.CR_PRO_SFX = function (g, kind) {
+    const A = g && g.audio;
+    const ctx = A && A.ctx;
+    if (!ctx || A.muted || ctx.state !== 'running') return;
+    const out = A.sfxGain || A.masterGain || ctx.destination;
+    const now = ctx.currentTime;
+    const noiseBuf = (sec) => {
+      const len = Math.max(1, Math.floor(ctx.sampleRate * sec));
+      const b = ctx.createBuffer(1, len, ctx.sampleRate);
+      const d = b.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      return b;
+    };
+    try {
+      if (kind === 'flyby') {
+        const osc = ctx.createOscillator(), og = ctx.createGain();
+        osc.type = 'sine'; osc.frequency.setValueAtTime(72, now); osc.frequency.exponentialRampToValueAtTime(34, now + 0.9);
+        og.gain.setValueAtTime(0.001, now); og.gain.linearRampToValueAtTime(0.32, now + 0.18); og.gain.exponentialRampToValueAtTime(0.001, now + 1.1);
+        osc.connect(og); og.connect(out); osc.start(now); osc.stop(now + 1.15);
+        const ns = ctx.createBufferSource(); ns.buffer = noiseBuf(1.5);
+        const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.6;
+        bp.frequency.setValueAtTime(220, now); bp.frequency.exponentialRampToValueAtTime(1100, now + 0.55); bp.frequency.exponentialRampToValueAtTime(180, now + 1.45);
+        const ng = ctx.createGain(); ng.gain.setValueAtTime(0.001, now); ng.gain.linearRampToValueAtTime(0.24, now + 0.45); ng.gain.exponentialRampToValueAtTime(0.001, now + 1.45);
+        ns.connect(bp); bp.connect(ng); ng.connect(out); ns.start(now); ns.stop(now + 1.5);
+      } else if (kind === 'burn') {
+        const osc = ctx.createOscillator(), og = ctx.createGain();
+        osc.type = 'sawtooth'; osc.frequency.setValueAtTime(140, now); osc.frequency.exponentialRampToValueAtTime(38, now + 0.42);
+        og.gain.setValueAtTime(0.26, now); og.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+        osc.connect(og); og.connect(out); osc.start(now); osc.stop(now + 0.48);
+        const ns = ctx.createBufferSource(); ns.buffer = noiseBuf(0.85);
+        const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(2200, now); lp.frequency.exponentialRampToValueAtTime(280, now + 0.8);
+        const ng = ctx.createGain(); ng.gain.setValueAtTime(0.22, now); ng.gain.exponentialRampToValueAtTime(0.001, now + 0.82);
+        ns.connect(lp); lp.connect(ng); ng.connect(out); ns.start(now); ns.stop(now + 0.85);
+      } else if (kind === 'skycrack') {
+        const ns = ctx.createBufferSource(); ns.buffer = noiseBuf(1.7);
+        const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(3600, now); lp.frequency.exponentialRampToValueAtTime(160, now + 1.65);
+        const ng = ctx.createGain(); ng.gain.setValueAtTime(0.32, now); ng.gain.exponentialRampToValueAtTime(0.001, now + 1.7);
+        ns.connect(lp); lp.connect(ng); ng.connect(out); ns.start(now); ns.stop(now + 1.72);
+        const sub = ctx.createOscillator(), sg = ctx.createGain();
+        sub.type = 'triangle'; sub.frequency.setValueAtTime(96, now); sub.frequency.exponentialRampToValueAtTime(32, now + 1.2);
+        sg.gain.setValueAtTime(0.28, now); sg.gain.exponentialRampToValueAtTime(0.001, now + 1.25);
+        sub.connect(sg); sg.connect(out); sub.start(now); sub.stop(now + 1.3);
+      } else if (kind === 'tether') {
+        [523.25, 783.99].forEach((f, idx) => {
+          const osc = ctx.createOscillator(), og = ctx.createGain();
+          osc.type = 'sine'; osc.frequency.setValueAtTime(f * 0.92, now); osc.frequency.exponentialRampToValueAtTime(f, now + 0.35);
+          og.gain.setValueAtTime(0.001, now); og.gain.linearRampToValueAtTime(idx ? 0.08 : 0.11, now + 0.25); og.gain.exponentialRampToValueAtTime(0.001, now + 1.5);
+          osc.connect(og); og.connect(out); osc.start(now); osc.stop(now + 1.55);
+        });
+      } else if (kind === 'sunrise') {
+        [293.66, 440.0, 587.33, 739.99].forEach((f, idx) => {
+          const osc = ctx.createOscillator(), og = ctx.createGain();
+          osc.type = 'sine'; osc.frequency.setValueAtTime(f, now + idx * 0.07);
+          og.gain.setValueAtTime(0.001, now + idx * 0.07); og.gain.linearRampToValueAtTime(0.07, now + idx * 0.07 + 0.45); og.gain.exponentialRampToValueAtTime(0.001, now + 2.2);
+          osc.connect(og); og.connect(out); osc.start(now + idx * 0.07); osc.stop(now + 2.25);
+        });
+      } else if (kind === 'portalstep') {
+        [392.0, 587.33, 783.99, 1046.5].forEach((f, idx) => {
+          const osc = ctx.createOscillator(), og = ctx.createGain();
+          osc.type = 'triangle'; osc.frequency.setValueAtTime(f, now + idx * 0.06);
+          og.gain.setValueAtTime(0.001, now + idx * 0.06); og.gain.linearRampToValueAtTime(0.08, now + idx * 0.06 + 0.08); og.gain.exponentialRampToValueAtTime(0.001, now + 0.95);
+          osc.connect(og); og.connect(out); osc.start(now + idx * 0.06); osc.stop(now + 1.0);
+        });
+      }
+    } catch (e) { /* audio optional */ }
+  };
+
+  const COVE_MOODS = {
+    dawn:    { sky: 0xdfe9f4, fog: 0xc2d0dc, near: 125, far: 760 },
+    storm:   { sky: 0xb5a2c4, fog: 0x8d7f9c, near: 95,  far: 620 },
+    wrath:   { sky: 0xd98a7a, fog: 0x7c4e56, near: 80,  far: 540 },
+    sunrise: { sky: 0xffe8c2, fog: 0xe8ca9c, near: 150, far: 860 },
+  };
+  let _moteTex = null;
+  function makeMoteTex() {
+    if (_moteTex) return _moteTex;
+    const cv = document.createElement('canvas'); cv.width = 64; cv.height = 64;
+    const x = cv.getContext('2d');
+    const rg = x.createRadialGradient(32, 32, 2, 32, 32, 30);
+    rg.addColorStop(0, 'rgba(255,252,225,1)');
+    rg.addColorStop(0.35, 'rgba(255,214,108,0.75)');
+    rg.addColorStop(1, 'rgba(255,180,60,0)');
+    x.fillStyle = rg; x.fillRect(0, 0, 64, 64);
+    _moteTex = new THREE.CanvasTexture(cv);
+    return _moteTex;
+  }
+
   // ---------------------------------------------------------------------------------------------
   // the pack: 'CRPK' | ver | seed | len | body ^ xorshift32(seed)
   // ---------------------------------------------------------------------------------------------
@@ -489,8 +613,210 @@ void main() {
     return sea;
   }
 
+  const COVE_SKY_VERT = `
+    varying vec2 vUv;
+    varying vec3 vDir;
+    void main() {
+      vUv = uv;
+      vDir = normalize(position);
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`;
+  const COVE_SKY_FRAG = `
+    uniform sampler2D uMap;
+    uniform vec3 uTint;
+    uniform float uTime;
+    uniform vec3 uRiftDir;
+    uniform float uRiftScale;
+    uniform float uRiftBolt;
+    uniform float uRiftSeed;
+    varying vec2 vUv;
+    varying vec3 vDir;
+
+    float hash12(vec2 p) {
+      vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+      p3 += dot(p3, p3.yzx + 33.33);
+      return fract((p3.x + p3.y) * p3.z);
+    }
+    float h1(float n) { return fract(sin(n) * 43758.5453); }
+    float vnoise(vec2 p) {
+      vec2 i = floor(p), f = fract(p);
+      vec2 u = f * f * (3.0 - 2.0 * f);
+      return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), u.x),
+                 mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x), u.y);
+    }
+    float rFbm(vec2 p) {
+      float s = 0.0, a = 0.5;
+      mat2 r = mat2(0.8, -0.6, 0.6, 0.8);
+      #ifdef SKY_LOW
+        for (int i = 0; i < 2; i++) { s += a * vnoise(p); p = r * p * 2.07 + 7.3; a *= 0.5; }
+      #else
+        for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = r * p * 2.07 + 7.3; a *= 0.5; }
+      #endif
+      return s;
+    }
+    float ridgeFbm(vec2 p) {
+      float s = 0.0, a = 0.5, w = 1.0;
+      mat2 r = mat2(0.8, -0.6, 0.6, 0.8);
+      #ifdef SKY_LOW
+        for (int i = 0; i < 2; i++) {
+          float n = 1.0 - abs(2.0 * vnoise(p) - 1.0); n = n * n;
+          s += a * n * w; w = clamp(n * 1.6, 0.25, 1.0); p = r * p * 2.13 + vec2(4.7, 9.1); a *= 0.5;
+        }
+      #else
+        for (int i = 0; i < 4; i++) {
+          float n = 1.0 - abs(2.0 * vnoise(p) - 1.0); n = n * n;
+          s += a * n * w; w = clamp(n * 1.6, 0.25, 1.0); p = r * p * 2.13 + vec2(4.7, 9.1); a *= 0.5;
+        }
+      #endif
+      return s;
+    }
+    float rBolt(vec2 p, vec2 a, vec2 b, float seed) {
+      float d = 1e3;
+      vec2 prev = a, dir = b - a;
+      float L = max(length(dir), 0.001);
+      vec2 nrm = vec2(-dir.y, dir.x) / L;
+      for (int i = 1; i <= 6; i++) {
+        float t = float(i) / 6.0;
+        float j = (i == 6) ? 0.0 : (h1(seed + float(i) * 7.13) - 0.5) * L * 0.34;
+        vec2 q = a + dir * t + nrm * j;
+        vec2 pa = p - prev, ba = q - prev;
+        float hh = clamp(dot(pa, ba) / max(dot(ba, ba), 0.0001), 0.0, 1.0);
+        d = min(d, length(pa - ba * hh));
+        prev = q;
+      }
+      return d;
+    }
+
+    void main() {
+      vec3 dir = normalize(vDir);
+      float elev = dir.y;
+      vec3 sky = sRGBToLinear(vec4(texture2D(uMap, vUv).rgb * uTint, 1.0)).rgb;
+      vec3 skyBeforeRift = sky;
+      float rDot = dot(dir, uRiftDir);
+      if (uRiftScale > 0.05 && rDot > -0.15 && elev > -0.05) {
+        vec3 rRef = abs(uRiftDir.y) > 0.92 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+        vec3 rRight = normalize(cross(uRiftDir, rRef));
+        vec3 rUp = cross(rRight, uRiftDir);
+        vec2 rp = vec2(dot(dir, rRight), dot(dir, rUp)) / (0.34 * max(uRiftScale, 0.08));
+        float horizonMask = smoothstep(-0.02, 0.14, elev);
+        float stormField = exp(-length(rp / vec2(2.8, 1.45)) * 1.05) * horizonMask;
+        float riftGoldSide = smoothstep(0.60, -0.75, rp.x);
+        float riftVioletSide = smoothstep(-0.35, 0.85, rp.x);
+        float dayAtmo = 0.22;
+
+        vec3 broodCol = vec3(0.022, 0.014, 0.048);
+        sky = mix(sky, sky * 0.42 + broodCol, stormField * 0.68);
+
+        if (dot(rp, rp) < 16.0) {
+          float t = uTime;
+          float ca = 0.94, sa = -0.34;
+          vec2 q = vec2(ca * rp.x + sa * rp.y, -sa * rp.x + ca * rp.y);
+          q.y -= 0.045 * q.x * q.x;
+
+          vec2 w1 = q + 0.34 * vec2(
+            rFbm(q * 1.15 + vec2(t * 0.035, -t * 0.025)) - 0.5,
+            rFbm(q * 1.35 - vec2(t * 0.025,  t * 0.035) + 3.1) - 0.5
+          );
+          #ifdef SKY_LOW
+            vec2 wq = w1;
+          #else
+            vec2 wq = w1 + 0.14 * vec2(
+              ridgeFbm(w1 * 2.4 + vec2(t * 0.05, 1.7)) - 0.5,
+              ridgeFbm(w1 * 2.7 - vec2(t * 0.04, 5.2)) - 0.5
+            );
+          #endif
+
+          float halfH = mix(0.11, 0.30, smoothstep(-1.45, -0.15, wq.x)) + 0.18 * smoothstep(-0.20, 0.65, wq.x);
+          halfH *= 1.0 - smoothstep(0.65, 1.45, wq.x) * 0.78;
+          halfH *= smoothstep(-1.58, -1.20, wq.x);
+
+          float crag = ridgeFbm(wq * 3.2 + vec2(t * 0.04, -t * 0.03));
+          float distY = abs(wq.y) / max(halfH * (0.58 + crag * 0.78), 0.02);
+          float endEnv = smoothstep(-1.62, -1.25, wq.x) * (1.0 - smoothstep(1.10, 1.48, wq.x));
+
+          float tearMask = smoothstep(1.05, 0.62, distY) * endEnv;
+          float coreMask = smoothstep(0.68, 0.08, distY) * endEnv;
+
+          vec3 voidBase = vec3(0.008, 0.004, 0.018);
+          #ifndef SKY_LOW
+            float starGrid = hash12(floor(wq * 92.0));
+            float starDot = smoothstep(0.9942, 1.0, starGrid) * (0.5 + 0.5 * sin(t * 2.2 + starGrid * 40.0));
+            voidBase += vec3(0.86, 0.90, 1.0) * starDot * 1.15;
+          #endif
+
+          float flow = rFbm(wq * 2.6 + vec2(t * 0.11, -t * 0.08) + crag * 0.85);
+          float corona = pow(ridgeFbm(wq * 3.6 + vec2(-t * 0.14, t * 0.10)), 3.2);
+          vec3 emberRust = vec3(0.52, 0.16, 0.03);
+          vec3 goldPlasma = vec3(1.0, 0.56, 0.14);
+          vec3 whiteHot = vec3(1.0, 0.93, 0.76);
+          vec3 deepViolet = vec3(0.24, 0.055, 0.50);
+
+          float chasmSwirl = smoothstep(0.32, 0.86, flow * 0.72 + crag * 0.35);
+          vec3 voidChasm = mix(voidBase, deepViolet * 1.25, chasmSwirl * (0.45 + 0.55 * riftVioletSide));
+          float voidEye = smoothstep(0.36, 0.08, length((wq - vec2(0.62, 0.14)) / vec2(1.2, 0.85)));
+          voidChasm = mix(voidChasm, vec3(0.006, 0.003, 0.015), voidEye * 0.94);
+
+          float goldHeart = clamp(riftGoldSide * (0.42 + 0.58 * flow) + corona * 0.80, 0.0, 1.0);
+          vec3 furnace = mix(emberRust, goldPlasma * (1.05 + corona * 0.95), smoothstep(0.28, 0.82, goldHeart));
+          vec3 interior = mix(voidChasm, furnace, smoothstep(0.24, 0.76, goldHeart));
+          float filament = pow(corona, 1.45) * (0.45 + 0.55 * riftGoldSide) + coreMask * 0.35 * riftGoldSide * flow;
+          interior = mix(interior, whiteHot * 1.55, clamp(filament * (1.0 - voidEye * 0.9), 0.0, 1.0));
+
+          #ifdef SKY_LOW
+            float cliffN = rFbm(wq * 2.4 + vec2(0.7, -0.4)) * 0.62 + crag * 0.38;
+          #else
+            float cliffN = rFbm(wq * 2.4 + vec2(0.7, -0.4)) * 0.62 + ridgeFbm(wq * 4.8) * 0.38;
+          #endif
+          float wallBias = smoothstep(0.38, 0.96, distY);
+          float cliffVal = cliffN * (0.68 + 0.44 * wallBias);
+          float overhang = smoothstep(0.47, 0.61, cliffVal) * smoothstep(1.38, 0.34, distY) * endEnv;
+          float rimLip = smoothstep(0.41, 0.49, cliffVal) * smoothstep(0.58, 0.49, cliffVal) * smoothstep(1.26, 0.30, distY) * endEnv;
+
+          vec3 rimBacklight = mix(deepViolet * 1.7, whiteHot * 1.5 + goldPlasma * 0.4, riftGoldSide);
+          vec3 compCol = mix(sky, interior * (1.0 + uRiftBolt * 0.45), tearMask * horizonMask);
+          compCol = mix(compCol, vec3(0.020, 0.016, 0.032), overhang * horizonMask * 0.94);
+          compCol += rimBacklight * rimLip * horizonMask * (0.45 + 0.55 * tearMask);
+          compCol = mix(compCol, skyBeforeRift, dayAtmo * 0.18 * (1.0 - coreMask * 0.82));
+          sky = compCol;
+
+          float riftGlowScatter = exp(-max(distY - 0.75, 0.0) * 2.2) * endEnv * horizonMask;
+          sky += (goldPlasma * riftGoldSide * 0.18 + deepViolet * riftVioletSide * 0.24) * riftGlowScatter * (1.0 - tearMask * 0.65);
+
+          if (uRiftBolt > 0.01) {
+            float boltLight = 0.0;
+            for (int k = 0; k < 4; k++) {
+              float fk = float(k);
+              float a0k = h1(uRiftSeed + fk * 3.17) * 6.2832;
+              vec2 st = vec2(cos(a0k) * 1.05, sin(a0k) * 0.22);
+              vec2 en = st + vec2(cos(a0k) * (0.42 + h1(uRiftSeed + fk * 5.71) * 0.68),
+                                  sin(a0k) * 0.30 + (h1(uRiftSeed + fk * 2.3) - 0.5) * 0.55);
+              float bd = rBolt(wq, st, en, uRiftSeed + fk * 11.3);
+              boltLight += smoothstep(0.022, 0.0, bd) + 0.32 * exp(-bd * 22.0);
+            }
+            sky += (whiteHot * 1.75 + deepViolet * 0.95) * boltLight * uRiftBolt * horizonMask;
+          }
+        }
+      }
+      gl_FragColor = linearToOutputTexel(vec4(sky, 1.0));
+    }`;
+
   function buildSky(sky, radius) {
-    const m = new THREE.MeshBasicMaterial({ map: sky, side: THREE.BackSide, depthWrite: false, fog: false });
+    const m = new THREE.ShaderMaterial({
+      defines: SEA_LOW ? { SKY_LOW: 1 } : {},
+      uniforms: {
+        uMap: { value: sky },
+        uTint: { value: new THREE.Color(0xffffff) },
+        uTime: { value: 0 },
+        uRiftDir: { value: new THREE.Vector3(0, 0.42, -0.91).normalize() },
+        uRiftScale: { value: 0.0 },
+        uRiftBolt: { value: 0.0 },
+        uRiftSeed: { value: 1.0 }
+      },
+      vertexShader: COVE_SKY_VERT,
+      fragmentShader: COVE_SKY_FRAG,
+      side: THREE.BackSide, depthWrite: false, fog: false
+    });
+    m.color = m.uniforms.uTint.value;
     m.userData.noTerrain = true;
     const s = new THREE.Mesh(new THREE.SphereGeometry(radius, 48, 24), m);
     s.renderOrder = -10; s.name = 'cove_sky'; s.frustumCulled = false;
@@ -616,6 +942,15 @@ void main() {
           C.hidden.push(o); o.visible = false;
         });
         C.saved = { bg: S.background, fog: S.fog, env: S.environment };
+        if (this.sunLight && this.sunLight.shadow && this.sunLight.shadow.camera) {
+          const sc = this.sunLight.shadow.camera;
+          C.saved.sh = { l: sc.left, r: sc.right, t: sc.top, b: sc.bottom, f: sc.far };
+          const sd = document.body.classList.contains('touch-ui') ? 42 : 68;
+          sc.left = -sd; sc.right = sd; sc.top = sd; sc.bottom = -sd; sc.far = 220;
+          sc.updateProjectionMatrix();
+          this.sunOffset = { x: 26, y: 78, z: 22 };
+          if (this.lastShadowAnchor) this.lastShadowAnchor.set(99999, 0, 99999);
+        }
         S.background = null;
         S.environment = C.env || S.environment;
         S.fog = new THREE.Fog(0xcfd3d6, 160, 900);
@@ -623,6 +958,8 @@ void main() {
         window.CR_IN_COVE = true;                                    // no world-edge clamp on movement (index.html crWLim)
         const TU = window.TERRAIN_UNIFORMS;
         if (TU && TU.uTerrAltOn) { TU.uTerrAltMap.value = C.altTex; TU.uTerrAlt.value.copy(C.altRect); TU.uTerrAltN.value.set(C.T.nx, C.T.ny); TU.uTerrAltOn.value = 1; }
+        this.cvSetMood('dawn');
+        this.cvSetSkyRift(0.0, 0.0);
       }
       this._coveMusicMode = 'silent';
       this._cvTickT = performance.now();
@@ -685,6 +1022,29 @@ void main() {
       C.hidden.forEach((o) => { o.visible = true; }); C.hidden = [];
       const S = this.scene;
       S.background = C.saved.bg; S.fog = C.saved.fog; S.environment = C.saved.env;
+      if (C.skyMesh && C.skyMesh.material) {
+        C.skyMesh.material.color.setHex(0xffffff);
+        if (C.skyMesh.material.uniforms) {
+          C.skyMesh.material.uniforms.uRiftScale.value = 0;
+          C.skyMesh.material.uniforms.uRiftBolt.value = 0;
+        }
+      }
+      this._cvRift = null;
+      if (C.saved && C.saved.sh && this.sunLight && this.sunLight.shadow && this.sunLight.shadow.camera) {
+        const sc = this.sunLight.shadow.camera, o = C.saved.sh;
+        sc.left = o.l; sc.right = o.r; sc.top = o.t; sc.bottom = o.b; sc.far = o.f;
+        sc.updateProjectionMatrix();
+        if (this.lastShadowAnchor) this.lastShadowAnchor.set(99999, 0, 99999);
+      }
+      this._camLookBlend = 0; this._camLookTarget = null;
+      this._cvMood = null; this._cvLightSpike = 0;
+      if (this._cvFlyby) {
+        if (this._cvFlyby.mixer) this._cvFlyby.mixer.stopAllAction();
+        if (this._cvFlyby.grp) C.G.remove(this._cvFlyby.grp);
+        this._cvFlyby = null;
+      }
+      if (this._cvMotes) { this._cvMotes.visible = false; }
+      if (window.CR_PRO_LETTERBOX) window.CR_PRO_LETTERBOX(false);
       document.body.classList.remove('cr-in-cove');
       window.CR_IN_COVE = false;
       this._coveMusicMode = null;
@@ -693,6 +1053,180 @@ void main() {
       const TU = window.TERRAIN_UNIFORMS; if (TU && TU.uTerrAltOn) TU.uTerrAltOn.value = 0;
     },
     inCove() { return !!(this._cove && this._cove.on); },
+
+    // ---- 4-act dynamic cove sky & fog mood, lightning, flyby shadow, and golden motes -------
+    cvSetMood(act) {
+      const target = COVE_MOODS[act]; if (!target) return;
+      if (!this._cvMood) {
+        this._cvMood = {
+          act, curSky: new THREE.Color(target.sky), curFog: new THREE.Color(target.fog),
+          curNear: target.near, curFar: target.far,
+          tgtSky: new THREE.Color(target.sky), tgtFog: new THREE.Color(target.fog),
+          tgtNear: target.near, tgtFar: target.far, emberT: 0
+        };
+      } else {
+        this._cvMood.act = act;
+        this._cvMood.tgtSky.setHex(target.sky); this._cvMood.tgtFog.setHex(target.fog);
+        this._cvMood.tgtNear = target.near; this._cvMood.tgtFar = target.far;
+      }
+    },
+    cvLightningFlash(intensity) {
+      this._cvLightSpike = Math.max(this._cvLightSpike || 0, intensity || 1.0);
+    },
+    cvSetSkyRift(targetScale, strikeStrength) {
+      const R = this._cvRift = this._cvRift || { scale: 0, targetScale: 0, bolt: 0, next: 3.5 };
+      if (targetScale !== undefined && targetScale !== null) R.targetScale = Math.max(0, Math.min(2.65, targetScale));
+      if (strikeStrength > 0) {
+        R.bolt = Math.max(R.bolt || 0, Math.min(1.5, strikeStrength));
+        const C = this._cove, U = C && C.skyMesh && C.skyMesh.material && C.skyMesh.material.uniforms;
+        if (U && U.uRiftSeed) U.uRiftSeed.value = Math.random() * 1000;
+      }
+    },
+    cvSkyRiftTick(dt) {
+      const C = this._cove;
+      const U = C && C.skyMesh && C.skyMesh.material && C.skyMesh.material.uniforms;
+      if (!C || !C.on || !U) return;
+      const R = this._cvRift = this._cvRift || { scale: 0, targetScale: 0, bolt: 0, next: 3.5 };
+      U.uTime.value += dt;
+      R.scale += (R.targetScale - R.scale) * Math.min(1, dt * 2.2);
+      U.uRiftScale.value = R.scale;
+      if (R.bolt > 0.005) { R.bolt = Math.max(0, R.bolt - dt * 2.8); } else R.bolt = 0;
+      U.uRiftBolt.value = R.bolt;
+      if (R.targetScale > 0.9 && R.scale > 0.85) {
+        R.next -= dt;
+        if (R.next <= 0) {
+          R.next = 2.8 + Math.random() * 2.6;
+          this.cvSetSkyRift(null, 0.85);
+        }
+      }
+      const B = this._op && this._op.boss;
+      if (B && B.riftPos && this.camera) {
+        const d = V(B.riftPos.x - this.camera.position.x, B.riftPos.y - this.camera.position.y, B.riftPos.z - this.camera.position.z).normalize();
+        d.y = Math.max(0.26, Math.min(0.56, d.y));
+        d.normalize();
+        U.uRiftDir.value.copy(d);
+      } else {
+        U.uRiftDir.value.set(0, 0.42, -0.91).normalize();
+      }
+    },
+    cvMoodTick(dt) {
+      const C = this._cove, M = this._cvMood; if (!C || !C.on || !M) return;
+      const k = Math.min(1, dt * 0.9);
+      M.curSky.lerp(M.tgtSky, k); M.curFog.lerp(M.tgtFog, k);
+      M.curNear += (M.tgtNear - M.curNear) * k; M.curFar += (M.tgtFar - M.curFar) * k;
+      let sp = this._cvLightSpike || 0;
+      if (sp > 0.005) { sp = Math.max(0, sp - dt * 3.4); this._cvLightSpike = sp; } else this._cvLightSpike = 0;
+      if (C.skyMesh && C.skyMesh.material) {
+        C.skyMesh.material.color.copy(M.curSky);
+        if (sp > 0) C.skyMesh.material.color.lerp(new THREE.Color(0xfff5e8), Math.min(0.85, sp * 0.85));
+      }
+      if (this.scene && this.scene.fog) {
+        this.scene.fog.color.copy(M.curFog);
+        if (sp > 0) this.scene.fog.color.lerp(new THREE.Color(0xf6ecff), Math.min(0.65, sp * 0.65));
+        this.scene.fog.near = M.curNear; this.scene.fog.far = M.curFar;
+      }
+      if (M.act === 'wrath' && this.vfxSparks && this.player && this.player.pos) {
+        M.emberT -= dt;
+        if (M.emberT <= 0) {
+          M.emberT = (this.bfxLite && this.bfxLite()) ? 0.65 : 0.35;
+          const p = this.player.pos;
+          this.vfxSparks(V(p.x + (Math.random() - 0.5) * 24, 5 + Math.random() * 5, p.z + (Math.random() - 0.5) * 24),
+            3, { dir: V(0.3, -0.7, 0.2), cone: 0.7, speed: [1.5, 3.2], life: [1.4, 2.4], cols: [0xffa84c, 0xff5a28], width: 0.05, drag: 0.5, grav: 0.4 });
+        }
+      }
+    },
+    cvSpawnFlyby() {
+      const C = this._cove, p = this.player; if (!C || !C.on || !p || !p.pos) return;
+      const tpl = this.modelCache && this.modelCache['giant/ignaroth'];
+      if (!tpl) return;
+      if (this._cvFlyby) {
+        if (this._cvFlyby.mixer) this._cvFlyby.mixer.stopAllAction();
+        if (this._cvFlyby.grp) C.G.remove(this._cvFlyby.grp);
+      }
+      const wyrm = (typeof cloneSkinnedModel === 'function') ? cloneSkinnedModel(tpl) : tpl.clone(true);
+      wyrm.scale.setScalar(16);
+      wyrm.traverse((o) => {
+        if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; o.frustumCulled = false; }
+      });
+      const grp = new THREE.Group(); grp.name = 'cove_flyby_wyrm';
+      grp.add(wyrm);
+      C.G.add(grp);
+      const mixer = new THREE.AnimationMixer(wyrm);
+      const clips = this.modelAnimClips && this.modelAnimClips['giant/ignaroth'];
+      const clip = clips && (clips.Fly || clips.Glide || clips.idle);
+      if (clip) mixer.clipAction(clip).play();
+      // Sweep the real 3D animated dragon across the surf & beach, then climb all the way out of camera & shadow view
+      const a0 = p.pos.clone().add(V(-8, 13, 35));
+      const a1 = p.pos.clone().add(V(96, 46, -82));
+      this.screenShake = Math.max(this.screenShake || 0, 0.22);
+      this._cvFlyby = { grp, wyrm, mixer, a0, a1, t: 0, dur: 7.2, sparkT: 0 };
+    },
+    cvFlybyTick(dt) {
+      const F = this._cvFlyby, C = this._cove; if (!F || !C || !C.on) return;
+      F.t += dt;
+      const k = Math.min(1, F.t / F.dur);
+      const x = F.a0.x + (F.a1.x - F.a0.x) * k;
+      const z = F.a0.z + (F.a1.z - F.a0.z) * k;
+      const climb = Math.pow(Math.max(0, (k - 0.35) / 0.65), 1.8);
+      const y = F.a0.y + Math.sin(Math.min(1, k / 0.5) * Math.PI) * 2.5 + (F.a1.y - F.a0.y) * climb;
+      const yaw = Math.atan2(F.a1.x - F.a0.x, F.a1.z - F.a0.z);
+      F.wyrm.position.set(x, y, z);
+      F.wyrm.rotation.y = yaw;
+      if (F.mixer) F.mixer.update(dt);
+      F.sparkT -= dt;
+      if (F.sparkT <= 0 && this.vfxSparks && k < 0.55) {
+        F.sparkT = 0.16;
+        const gy = this.terrainVisualHeight ? this.terrainVisualHeight(x, z) : 0;
+        this.vfxSparks(V(x, gy + y, z), 3, { dir: V(0, -1, 0), cone: 0.7, speed: [2, 5], life: [1.1, 1.8], cols: [0xffbe66, 0xff6229], width: 0.09, drag: 0.5, grav: 1.4 });
+      }
+      if (k >= 1) {
+        if (F.mixer) F.mixer.stopAllAction();
+        C.G.remove(F.grp);
+        this._cvFlyby = null;
+      }
+    },
+    cvMotesTick(dt) {
+      const C = this._cove, S = this._cvS, p = this.player;
+      if (!C || !C.on || !S || !p || !p.pos) return;
+      const B = S.beat;
+      const targetPt = (S.step === 'tut' && B && B.goalPt && !B.done) ? B.goalPt : (S.step === 'walk' && S.mark ? MEET : null);
+      if (!targetPt || S.step === 'fight' || S.portalTriggered) {
+        if (this._cvMotes) this._cvMotes.visible = false;
+        return;
+      }
+      if (!this._cvMotes) {
+        const g = new THREE.Group(); g.name = 'cove_motes';
+        const mat = new THREE.SpriteMaterial({ map: makeMoteTex(), color: 0xffdf78, transparent: true, opacity: 0.88, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+        mat.userData.noTerrain = true;
+        for (let i = 0; i < 14; i++) {
+          const sp = new THREE.Sprite(mat);
+          sp.userData.phase = i / 14;
+          sp.renderOrder = 11;
+          g.add(sp);
+        }
+        C.G.add(g);
+        this._cvMotes = g;
+      }
+      const g = this._cvMotes; g.visible = true;
+      const dx = targetPt[0] - p.pos.x, dz = targetPt[1] - p.pos.z;
+      const dist = Math.hypot(dx, dz) || 1;
+      const nx = dx / dist, nz = dz / dist, px = -nz, pz = nx;
+      const span = Math.min(dist - 1.2, 24);
+      const tNow = performance.now() / 1000;
+      g.children.forEach((sp, idx) => {
+        if (span < 1.5) { sp.visible = false; return; }
+        sp.visible = true;
+        const u = ((sp.userData.phase + tNow * 0.22) % 1);
+        const along = 1.6 + u * span;
+        const sway = Math.sin(u * Math.PI * 3 + tNow * 2.4 + idx) * 0.65;
+        const mx = p.pos.x + nx * along + px * sway;
+        const mz = p.pos.z + nz * along + pz * sway;
+        const groundY = this.terrainVisualHeight ? this.terrainVisualHeight(mx, mz) : 0;
+        sp.position.set(mx, groundY + 0.5 + Math.sin(u * Math.PI) * 0.65 + Math.sin(tNow * 3 + idx) * 0.14, mz);
+        const sc = 0.55 * (0.65 + 0.45 * Math.sin(u * Math.PI)) * (0.85 + 0.15 * Math.sin(tNow * 4 + idx));
+        sp.scale.set(sc, sc, 1);
+      });
+    },
 
     // the surf's clock (s into the loop's timeline): the audio clock once the loop plays, so the waves stay on
     // its crashes; before that (or with no sound at all) the page clock on the same schedule
@@ -1001,6 +1535,10 @@ void main() {
         if (C.env && this.scene.environment !== C.env) this.scene.environment = C.env;
         if (this.riftVfxTick) this.riftVfxTick(rdt);
         if (this._cvHeroHide && pl && pl.meshRoot) pl.meshRoot.visible = false;
+        this.cvMoodTick(rdt);
+        this.cvSkyRiftTick(rdt);
+        this.cvFlybyTick(rdt);
+        this.cvMotesTick(rdt);
         this.cvWakeTick(rdt);
         this.cvStory();
       }
@@ -1103,6 +1641,7 @@ void main() {
       // already lying in the surf (posed behind the loading screen): Lyra's call wakes them, they rise on "get up"
       if (p._cvWake || this.cvLieDown()) {
         const W = p._cvWake, A = this.audio;
+        if (window.CR_PRO_LETTERBOX) window.CR_PRO_LETTERBOX(true);
         const len = (A && A.voiceDuration && A.voiceDuration('cove_lyra_wake')) || 5;
         W.t0 = performance.now(); W.then = begin; W.riseAt = 1.5 + Math.max(2.5, len - 2.2);
         setTimeout(call, 1500);
@@ -1162,6 +1701,7 @@ void main() {
       const p = this.player, W = p && p._cvWake; if (!W) return;
       p._cvWake = null;
       this.cutsceneActive = false;
+      if (window.CR_PRO_LETTERBOX) window.CR_PRO_LETTERBOX(false);
       (W.rings || []).forEach((o) => { o.visible = true; });
       if (this._cvZoom0 && !this.inCove()) { this.cameraZoom = this._cvZoom0; this._cvZoom0 = 0; }
       this.playEntityAnim(p, this.getEntityIdleAnim(p), true);
@@ -1204,9 +1744,17 @@ void main() {
         H([{ k: 'b', html: kb('W') + kb('A') + kb('S') + kb('D') + ' Move · ' + kb('RMB') + ' drag to look' }]);
       } else if (n === 2) {
         B.want = ['sprint']; B.sub = touch ? 'Push the joystick all the way to run to the rowboat' : 'Run to the wrecked rowboat';
+        this.cvSpawnFlyby();
+        if (window.CR_PRO_SFX) window.CR_PRO_SFX(this, 'flyby');
+        if (this.audio && this.audio.playDragonSfx) {
+          this.audio.playDragonSfx('dragon_roar_flyby', 0.80, 1.0);
+          setTimeout(() => { if (this.inCove() && this.audio && this.audio.playDragonSfx) this.audio.playDragonSfx('dragon_wings', 0.74, 0.98); }, 180);
+        }
         lyraV('cove_lyra_sprint', "Faster! Something's tearing through the air over the surf!", 3.5);
         H([{ k: 'b', html: 'Hold ' + kb('W') + ' to sprint · the gold arc is your stamina' }]);
       } else if (n === 3) {
+        this.cvSetMood('storm');
+        this.cvSetSkyRift(0.65, 0.6);
         spawn('inferno_imp', 'Ember Imp', 1.0, 0.4, 0);
         if (B.mobs[0]) B.mobs[0].ranged = false;                          // the first one simply comes at you
         lyraV('cove_lyra_imp', "A rift crack! Ignaroth's ember imps are pouring through! Strike it before it burns you!", 4.5);
@@ -1225,6 +1773,8 @@ void main() {
         H([{ k: 'b', html: kb('W') + '+' + kb('Click') + ' Lunge · ' + kb('S') + '+' + kb('Click') + ' Launch · ' + kb('F') + ' Slam' }]);
       } else if (n === 6) {
         spawn('lava_whelp', '★ Brood Mother', 4.5, 0.8, 0, true);
+        this.cvLightningFlash(0.85);
+        this.cvSetSkyRift(1.15, 0.95);
         lyraV('cove_lyra_mother', "Watch out—a massive breach! The brood mother! Roll from her jaws, or parry right as she glints gold!", 5.5);
         B.want = ['dodge', 'parry']; B.parries0 = this._parries || 0;
         if (this.screenShake !== undefined) this.screenShake = Math.max(this.screenShake || 0, 0.35);
@@ -1247,11 +1797,12 @@ void main() {
       if (!pt) { if (g) g.visible = false; return; }
       if (!g) {
         g = S.wp = new THREE.Group();
-        // solid colour, not additive: on bright sand an additive glow all but vanished
-        const mk = (geo, col, op) => new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, side: THREE.DoubleSide, depthWrite: false, fog: false }));
-        const ring = mk(new THREE.RingGeometry(1.45, 1.95, 48), 0x1aa9ff, 0.95); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.08; g.add(ring);
-        const disc = mk(new THREE.CircleGeometry(1.45, 48), 0x1aa9ff, 0.22); disc.rotation.x = -Math.PI / 2; disc.position.y = 0.06; g.add(disc);
-        const beam = mk(new THREE.CylinderGeometry(0.35, 1.2, 9, 24, 1, true), 0x38b8ff, 0.32); beam.position.y = 4.5; g.add(beam);
+        // warm golden-astral marker (solid + soft additive aura so it reads clearly against bright sand)
+        const mk = (geo, col, op, add) => new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, side: THREE.DoubleSide, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending, depthWrite: false, fog: false }));
+        const ring = mk(new THREE.RingGeometry(1.45, 1.98, 48), 0xffd25a, 0.95, false); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.08; g.add(ring);
+        const inner = mk(new THREE.RingGeometry(0.95, 1.18, 36), 0xfff0b2, 0.72, true); inner.rotation.x = -Math.PI / 2; inner.position.y = 0.09; g.add(inner);
+        const disc = mk(new THREE.CircleGeometry(1.45, 48), 0xffb838, 0.22, false); disc.rotation.x = -Math.PI / 2; disc.position.y = 0.06; g.add(disc);
+        const beam = mk(new THREE.CylinderGeometry(0.32, 1.25, 10, 24, 1, true), 0xffe07d, 0.30, true); beam.position.y = 5.0; g.add(beam);
         g.userData.spin = ring;
         this._cove.G.add(g);
       }
@@ -1338,6 +1889,14 @@ void main() {
             const cls = (p && (p.classId || p.classType)) || this.selectedClass || 'vanguard';
             u.heroTalk(this, 'cove_hero_' + cls + '_0', HERO_REPLIES_0[cls] || HERO_REPLIES_0.vanguard, 3.8);
           }
+          if (B.n === 6 && B.mobs[0] && B.mobs[0].pos) {
+            const bp = B.mobs[0].pos.clone();
+            if (this.spawnShockwaveRing) this.spawnShockwaveRing(bp, 11, 0xff5a2a, 0.55);
+            if (this.vfxSparks) this.vfxSparks(bp.clone().setY(0.7), 32, { cols: [0xffcc66, 0xff5522, 0xff2244], speed: [4, 12], life: [0.45, 0.9], width: 0.08 });
+            this.screenShake = Math.max(this.screenShake || 0, 0.45);
+            if (window.CR_PRO_FLASH) window.CR_PRO_FLASH('radial-gradient(circle, rgba(255,90,30,0) 42%, rgba(255,45,35,0.52) 100%)', 700);
+            if (window.CR_PRO_SFX) window.CR_PRO_SFX(this, 'burn');
+          }
           setTimeout(() => {                                             // the next beat straight away: its foes may arrive mid-line (her next line waits its turn)
             if (this._cvS !== S) return;
             if (B.n < 7) { this.cvBeat(B.n + 1); return; }
@@ -1348,6 +1907,10 @@ void main() {
           }, B.n === 3 ? 1600 : (B.n <= 2 ? 400 : 900));
         }
         return;
+      }
+      if (S.portalPos && !S.portalTriggered && performance.now() - (S.portalReadyAt || 0) > 250 && S._enterAshenvale) {
+        const pd = Math.hypot(p.pos.x - S.portalPos.x, p.pos.z - S.portalPos.z);
+        if (pd < 3.0) { S._enterAshenvale(); return; }
       }
       if (S.step === 'walk' && S.mark && S.mark.visible) {
         const d = Math.hypot(p.pos.x - MEET[0], p.pos.z - MEET[1]);
@@ -1391,16 +1954,17 @@ void main() {
       return undefined;
     },
     cvPortalHome() {
-      const p = this.player;
+      const p = this.player, S = this._cvS;
       const u0 = UI(); if (u0.clearSpeech) u0.clearSpeech();
+      this.cvSetMood('sunrise');
       lyraV('cove_lyra_portal', "It's gone… for now. Hold on—I'm opening a Rift Gate straight to Ashenvale. Step into the light!", 4.5);
       const P = p.pos.clone().add(V(Math.sin(p.yaw) * 4.5, 0, Math.cos(p.yaw) * 4.5));
-      setTimeout(() => {                                                 // the gate opens as she says "I'm opening a Rift Gate"
-        if (this.spawnTownWarpPortal) this.spawnTownWarpPortal(P, p.yaw + Math.PI);
-        else if (this.spawnVFXFlipbook) this.spawnVFXFlipbook('vortex', P, 4, 2.6, 0x9a6bff);
-        if (this.audio && this.audio.playSpell) this.audio.playSpell('warp');
-      }, 2700);
-      setTimeout(() => {
+      const enterAshenvale = () => {
+        if (S && S.portalTriggered) return;
+        if (S) { S.portalTriggered = true; S.portalPos = null; }
+        if (u0.hideBanner) u0.hideBanner();
+        if (window.CR_PRO_SFX) window.CR_PRO_SFX(this, 'portalstep');
+        if (window.CR_PRO_FLASH) window.CR_PRO_FLASH('radial-gradient(circle, rgba(255,250,235,0.72), rgba(255,220,140,0) 75%)', 650);
         const go = () => {
           this.coveLeave();
           this._cvS = null;
@@ -1412,7 +1976,19 @@ void main() {
         const after = () => { orig.opHuntHere.call(this); setTimeout(() => this.cvFlushRewards(), 6000); };
         if (this.loadVeil) this.loadVeil('Ashenvale', 'Through Lyra\'s rift', go, { cap: 6000, min: 600 }).then(after);
         else { go(); after(); }
-      }, 4800 + Math.max(0, talkLeft() - 4.2) * 1000);                   // once she has said it all
+      };
+      if (S) S._enterAshenvale = enterAshenvale;
+      setTimeout(() => {                                                 // the gate opens as she says "I'm opening a Rift Gate"
+        if (!this.inCove()) return;
+        if (this.spawnTownWarpPortal) this.spawnTownWarpPortal(P, p.yaw + Math.PI);
+        else if (this.spawnVFXFlipbook) this.spawnVFXFlipbook('vortex', P, 4, 2.6, 0x9a6bff);
+        if (this.audio && this.audio.playSpell) this.audio.playSpell('warp');
+        if (S && !S.portalTriggered) {
+          S.portalPos = P.clone(); S.portalReadyAt = performance.now();
+          if (u0.banner) u0.banner('STEP INTO THE LIGHT', 'Walk through Lyra\'s Rift Gate to Ashenvale', 1, 'gold pop');
+        }
+      }, 2700);
+      setTimeout(() => enterAshenvale(), 10500 + Math.max(0, talkLeft() - 4.0) * 1000);   // fallback if player hasn't walked in
     },
   });
   const WAKE_B = g2b(WAKE[0], WAKE[1]);

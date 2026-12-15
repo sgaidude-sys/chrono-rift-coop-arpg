@@ -113,6 +113,7 @@
         } else {
           B.rift = makeRift(this.scene); B.rift.position.copy(B.riftPos); B.rift.scale.set(22, 38, 1);
         }
+        if (this.cvSetSkyRift) this.cvSetSkyRift(1.35, 0.7);
         B.riftOpen = 0.45;
         // Lyra fights beside the hero
         B.squad = this.mmoState ? this.mmoState.squad : undefined;
@@ -318,15 +319,86 @@
     // the arrival and the retreat happen in the sky: pull the camera back and tilt it up so the flight is
     // seen (on a phone the default view looks down at the ground); give it back before the stand
     opCamera(B, dt) {
-      const sky = B.state === 'tear' || B.state === 'arrive' || B.state === 'retreat' || B.state === 'seal';
-      const fight = B.state === 'stand' || B.state === 'broken' || B.state === 'omen';        // the omen: a gentle tilt shows the tear
-      if ((sky || fight) && B.cam0 == null) B.cam0 = { zoom: this.cameraZoom, pitch: this.cameraPitch == null ? 0.6454 : this.cameraPitch };
+      const ak = B.state === 'arrive' ? Math.min(1, B.st / 3.6) : 0;
+      const rk = B.state === 'retreat' ? Math.min(1, B.st / 3.4) : 0;
+      const tearLook = B.state === 'tear' && B.st > 1.0;
+      const sky = tearLook || (B.state === 'arrive' && ak < 0.55) || (B.state === 'retreat' && rk < 0.58) || B.state === 'seal';
+      const fight = B.state === 'stand' || B.state === 'broken' || B.state === 'omen' || (B.state === 'tear' && !tearLook) || (B.state === 'arrive' && ak >= 0.55) || (B.state === 'retreat' && rk >= 0.58);
+      if ((sky || fight) && B.cam0 == null) B.cam0 = { zoom: this.cameraZoom, pitch: this.cameraPitch == null ? 0.6454 : this.cameraPitch, fov: this._baseFov || (this.camera && this.camera.fov) || 44 };
       if (B.cam0 == null) return;
       const k = Math.min(1, dt * 1.8);
-      const tz = sky ? Math.min(30, B.cam0.zoom + 11) : (B.state === 'omen' ? Math.min(30, B.cam0.zoom + 3) : (fight ? Math.min(30, B.cam0.zoom + 8) : B.cam0.zoom));
-      const tp = sky ? 0.22 : (B.state === 'omen' ? Math.max(0.4, B.cam0.pitch - 0.2) : (fight ? Math.max(0.42, B.cam0.pitch - 0.12) : B.cam0.pitch));
+      const m = B.m;
+      if (B.state === 'tear' && B.riftPos) this.opCamFace({ pos: B.riftPos }, dt);
+      else if (B.state === 'arrive' && m && m.pos) this.opCamFace(m, dt);
+      const tz = tearLook ? Math.min(30, B.cam0.zoom + 12) : (sky ? Math.min(30, B.cam0.zoom + 11) : (B.state === 'omen' ? Math.min(30, B.cam0.zoom + 3) : (fight ? Math.min(30, B.cam0.zoom + 8) : B.cam0.zoom)));
+      const tp = tearLook ? 0.16 : (B.state === 'arrive' && ak < 0.55 ? 0.18 : (sky ? 0.22 : (B.state === 'omen' ? Math.max(0.4, B.cam0.pitch - 0.2) : (fight ? Math.max(0.42, B.cam0.pitch - 0.12) : B.cam0.pitch))));
       this.cameraZoom += (tz - this.cameraZoom) * k;
       this.cameraPitch += (tp - this.cameraPitch) * k;
+      const baseFov = B.cam0.fov || 44;
+      const tgtFov = (tearLook || (B.state === 'arrive' && ak < 0.55)) ? baseFov + 5 : baseFov;
+      if (typeof this._baseFov !== 'number') this._baseFov = baseFov;
+      this._baseFov += (tgtFov - this._baseFov) * Math.min(1, dt * 2.2);
+      // Aim camera genuinely upward into the splitting sky rift & track Ignaroth live during early burst/retreat only
+      if (tearLook && B.riftPos) {
+        this._camLookTarget = (this._camLookTarget || V(0, 0, 0)).copy(B.riftPos);
+        this._camLookBlend = Math.min(0.68, (this._camLookBlend || 0) + dt * 2.2);
+      } else if (B.state === 'arrive' && ak < 0.55 && m && m.pos) {
+        const ty = this.terrainVisualHeight ? this.terrainVisualHeight(m.pos.x, m.pos.z) : 0;
+        this._camLookTarget = (this._camLookTarget || V(0, 0, 0)).set(m.pos.x, (m.hover || 0) + 6 + ty, m.pos.z);
+        this._camLookBlend = Math.min(0.76, (this._camLookBlend || 0) + dt * 2.4);
+      } else if (B.state === 'retreat' && rk < 0.58 && m && m.pos) {
+        const ty = this.terrainVisualHeight ? this.terrainVisualHeight(m.pos.x, m.pos.z) : 0;
+        this._camLookTarget = (this._camLookTarget || V(0, 0, 0)).set(m.pos.x, (m.hover || 0) + 5 + ty, m.pos.z);
+        this._camLookBlend = Math.min(0.62, (this._camLookBlend || 0) + dt * 2.0);
+      } else if (this._camLookBlend) {
+        this._camLookBlend = Math.max(0, this._camLookBlend - dt * 2.2);
+        if (this._camLookBlend < 0.005) { this._camLookBlend = 0; this._camLookTarget = null; }
+      }
+    },
+
+    opClearTether(B) {
+      if (!B || !B.tether) return;
+      if (this.scene) this.scene.remove(B.tether.grp);
+      [B.tether.outer, B.tether.core].forEach((m) => { if (m) { m.geometry && m.geometry.dispose(); m.material && m.material.dispose(); } });
+      B.tether = null;
+    },
+
+    opUpdateTether(B, dt) {
+      const ly = this.aiAllies && this.aiAllies[0], p = this.player;
+      if (!B || B.climaxFired || !ly || !ly.pos || !p || !p.pos || !this.scene) { this.opClearTether(B); return; }
+      const lyY = (this.terrainVisualHeight ? this.terrainVisualHeight(ly.pos.x, ly.pos.z) : 0) + 1.45;
+      const pY = (this.terrainVisualHeight ? this.terrainVisualHeight(p.pos.x, p.pos.z) : 0) + 1.2;
+      const a = V(ly.pos.x, lyY, ly.pos.z), b = V(p.pos.x, pY, p.pos.z);
+      const mid = V((a.x + b.x) * 0.5, Math.max(a.y, b.y) + 1.35 + Math.sin(B.st * 5) * 0.2, (a.z + b.z) * 0.5);
+      const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
+      if (B.tether) {
+        this.scene.remove(B.tether.grp);
+        B.tether.outer.geometry.dispose();
+        B.tether.core.geometry.dispose();
+      } else {
+        const grp = new THREE.Group();
+        const outerMat = new THREE.MeshBasicMaterial({ color: 0xffc84d, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+        outerMat.userData.noTerrain = true;
+        const coreMat = new THREE.MeshBasicMaterial({ color: 0xfff5c8, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+        coreMat.userData.noTerrain = true;
+        B.tether = { grp, outerMat, coreMat, outer: null, core: null, sparkT: 0 };
+      }
+      const pulse = 0.08 + 0.03 * Math.sin(B.st * 14);
+      const outer = new THREE.Mesh(new THREE.TubeGeometry(curve, 14, pulse * 2.2, 6, false), B.tether.outerMat);
+      const core = new THREE.Mesh(new THREE.TubeGeometry(curve, 14, pulse * 0.7, 6, false), B.tether.coreMat);
+      outer.userData.noTerrain = core.userData.noTerrain = true;
+      outer.frustumCulled = core.frustumCulled = false;
+      outer.renderOrder = 16; core.renderOrder = 17;
+      B.tether.outer = outer; B.tether.core = core;
+      B.tether.grp.children.length = 0;
+      B.tether.grp.add(outer, core);
+      this.scene.add(B.tether.grp);
+      B.tether.sparkT -= dt;
+      if (B.tether.sparkT <= 0 && this.vfxSparks) {
+        B.tether.sparkT = 0.14;
+        const pt = curve.getPoint(Math.random());
+        this.vfxSparks(pt, 2, { dir: V(0, 1, 0), cone: 0.8, speed: [1.5, 3.5], life: [0.35, 0.7], cols: [0xfff0a8, 0xffbe42], width: 0.06, drag: 0.4, grav: -0.6 });
+      }
     },
 
     // face a point, turning smoothly
@@ -401,11 +473,14 @@
       const m = B.m;
       B.state = 'done';
       const safe = (f) => { try { f(); } catch (e) { /* keep going */ } };
+      safe(() => this.opClearTether(B));
+      safe(() => { if (window.CR_PRO_LETTERBOX) window.CR_PRO_LETTERBOX(false); });
+      safe(() => { this._baseFov = (B.cam0 && B.cam0.fov) || 44; this._camLookBlend = 0; this._camLookTarget = null; });
       safe(() => { if (this.storyStopWyrmBreath) this.storyStopWyrmBreath(); if (this.storyHideSuperPrompt) this.storyHideSuperPrompt(); if (this.storySetDome) this.storySetDome(false, 0); });
       safe(() => { if (m) { const i = this.monsters.indexOf(m); if (i >= 0) this.removeMob(m, i); } });
       safe(() => { if (B.rift) { this.scene.remove(B.rift); B.rift.geometry.dispose(); B.rift.material.dispose(); B.rift = null; } });
       safe(() => { if (this.setSkyRiftState) this.setSkyRiftState({ scale: null }); if (this.storyClearArenaProps) this.storyClearArenaProps(); });
-      safe(() => { UI().caption('IGNAROTH DRIVEN BACK', 'Lyra seals the rift behind it', 4, 'World Boss · Mystery Deepens'); });
+      safe(() => { UI().caption('IGNAROTH DRIVEN BACK', 'Driven back into the tear — for now', 4, 'World Boss · Mystery Deepens'); });
       safe(() => { const st = this.openingState && this.openingState(); if (st) { st.lyraMet = true; st.met = true; if (this.saveMMOState) this.saveMMOState(); } });
       safe(() => { if (this.spawnAICompanions) this.spawnAICompanions(0); if (this.mmoState) this.mmoState.squad = B.squad; });
       safe(() => { if (B.cam0) { this.cameraZoom = B.cam0.zoom; this.cameraPitch = B.cam0.pitch; B.cam0 = null; } });
@@ -419,6 +494,11 @@
       B.t += dt; B.st += dt;
       const p = this.player, m = B.m, lite = this.bfxLite ? this.bfxLite() : false;
       if (m && m.mixer && B.want && m.animState !== B.want) this.playEntityAnim(m, B.want, true);
+      if (m && m._opHidden && m.meshRoot && m.meshRoot.visible) m.meshRoot.visible = false;
+      if (m && m.glbNode && !m._opShadowFixed) {
+        m._opShadowFixed = true;
+        m.glbNode.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+      }
       this.opCamera(B, dt);
       // the tear: flicker and size follow the story; it faces the camera
       if (B.rift) {
@@ -446,17 +526,23 @@
       if (B.state === 'tear') {
         if (!B.m && B.st < 0.5) {
           B.riftOpen = 1; banner('RIFT BREACH', 'A colossal threat emerges', 1, 'danger pop');
+          if (window.CR_PRO_LETTERBOX) window.CR_PRO_LETTERBOX(true);
+          if (this.cvSetMood) this.cvSetMood('wrath');
+          if (this.cvLightningFlash) this.cvLightningFlash(1.0);
+          if (window.CR_PRO_SFX) window.CR_PRO_SFX(this, 'skycrack');
           if (UI().clearSpeech) UI().clearSpeech();                     // her warning now, over anything left
           if (this.setSkyRiftState) this.setSkyRiftState({ scale: 1.65 });
+          if (this.cvSetSkyRift) this.cvSetSkyRift(2.45, 1.35);
           if (this.triggerSkyRiftStrike) this.triggerSkyRiftStrike(1.1);
           if (this.storyObjective) this.storyObjective('SEAL THE EMBER WYRM');
           lyraV(this, 'bo_lyra_who', 'Who is Seraph?! Wait—the sky is splitting! Something colossal is coming through!', 3.8);
           this.screenShake = Math.max(this.screenShake || 0, 0.6);
           if (this.audio && this.audio.playSpell) this.audio.playSpell('warp');
           B.m = this.opSpawnWyrm();
+          if (B.m) { B.m._opHidden = true; if (B.m.meshRoot) B.m.meshRoot.visible = false; }
         }
-        // the wyrm comes through only as Lyra finishes "something colossal is coming through!"
-        if (B.st > 1.8 && B.m && B.m.glbNode && (talkLeft() < 2.2 || B.st > 7)) {   // he bursts through on "…coming through!"
+        // the wyrm bursts through hidden->visible right as Lyra finishes "something colossal is coming through!"
+        if (B.st > 1.5 && B.m && B.m.glbNode && (talkLeft() < 2.6 || B.st > 5.0)) {   // he bursts through in full motion on "…coming through!"
           if (this.storySetDome) this.storySetDome(false, 0);
           this.opSetState('arrive');
         }
@@ -473,6 +559,17 @@
             if (this.audio && this.audio.requestMusic) this.audio.requestMusic('boss_epic');
           }
           // glide out of the rift, sweep low over the hero, land at the breach
+          if (m) {
+            m._opHidden = false;
+            if (m.meshRoot) m.meshRoot.visible = true;
+            m.pos.x = B.riftPos.x; m.pos.z = B.riftPos.z; m.hover = B.riftPos.y - 4;
+          }
+          if (this.vfxFlash) this.vfxFlash(B.riftPos.clone(), 16, 0xff9a44, 0xfff0c8, 0.45);
+          if (this.vfxSparks) this.vfxSparks(B.riftPos.clone(), lite ? 16 : 36, { cols: [0xffd07a, 0xff6a2a, 0xb48cff], speed: [6, 16], life: [0.5, 1.1], width: 0.1 });
+          if (this.audio && this.audio.playDragonSfx) {
+            this.audio.playDragonSfx('dragon_roar_fierce', 0.86, 1.0);
+            setTimeout(() => { if (this._op === O && this.audio && this.audio.playDragonSfx) this.audio.playDragonSfx('dragon_wings', 0.72, 0.96); }, 350);
+          }
           B.a0 = V(B.riftPos.x, B.riftPos.y - 4, B.riftPos.z);
           B.a1 = V(p.pos.x - B.toward.x * 8, 11, p.pos.z - B.toward.z * 8);
           B.land = V(O.C.x + B.toward.x * 10, 0, O.C.z + B.toward.z * 10);
@@ -485,7 +582,7 @@
           const q = bez(B.a0, V((B.a0.x + B.a1.x) / 2, 18, (B.a0.z + B.a1.z) / 2), B.a1, sm(k / 0.7));
           m.pos.x = q.x; m.pos.z = q.z; m.hover = q.y;
           this.opFace(m, B.a1.x, B.a1.z, dt, 4);
-          if (k > 0.35 && !B.said.flyover) { B.said.flyover = true; this.opAnim(m, 'Fly'); this.screenShake = Math.max(this.screenShake || 0, 0.35); if (this.audio && this.audio.playSpell) this.audio.playSpell('ult'); }
+          if (k > 0.35 && !B.said.flyover) { B.said.flyover = true; this.opAnim(m, 'Fly'); this.screenShake = Math.max(this.screenShake || 0, 0.35); if (this.audio && this.audio.playDragonSfx) this.audio.playDragonSfx('dragon_wings', 0.78, 0.92); if (this.audio && this.audio.playSpell) this.audio.playSpell('ult'); }
         } else {
           const k2 = sm((k - 0.7) / 0.3);
           const q = bez(B.a1, V(B.land.x - B.toward.x * 4, 9, B.land.z - B.toward.z * 4), V(B.land.x, 0, B.land.z), k2);
@@ -511,6 +608,8 @@
             }
           }, 300);
           this.opSetState('stand'); B.step = 'roar';
+          if (this.cvSetSkyRift) this.cvSetSkyRift(2.25, 0.0);
+          if (window.CR_PRO_LETTERBOX) window.CR_PRO_LETTERBOX(false);
         }
         return;
       }
@@ -529,8 +628,11 @@
         // Mockup 2: Ignaroth breathes fire onto Lyra's cracking dome -> hero unleashes Super Spell!
         if (!B.climaxInit) {
           B.climaxInit = true;
+          if (window.CR_PRO_LETTERBOX) window.CR_PRO_LETTERBOX(false);
+          if (window.CR_PRO_SFX) window.CR_PRO_SFX(this, 'tether');
           if (m && !B.arrived) {                                         // the flight was skipped (model late): he stands on the beach, not in the rift
             B.arrived = true;
+            m._opHidden = false; if (m.meshRoot) m.meshRoot.visible = true;
             const at = V(O.C.x + B.toward.x * 10, 0, O.C.z + B.toward.z * 10);
             m.pos.x = at.x; m.pos.z = at.z; m.hover = 0;
             this.opFace(m, p.pos.x, p.pos.z, 1, 99);
@@ -539,6 +641,7 @@
           const ly = (this.aiAllies && this.aiAllies[0]) || p;
           if (m) {
             this.opAnim(m, 'Roar');
+            if (this.audio && this.audio.playDragonSfx) this.audio.playDragonSfx('dragon_roar_fierce', 0.84, 0.90);
             if (this.storyStartWyrmBreath) this.storyStartWyrmBreath(m, ly);
           }
           if (this.storySetDome) this.storySetDome(true, 0.58);
@@ -546,11 +649,16 @@
           const triggerFinisher = () => {
             if (B.climaxFired || B.state !== 'climax') return;
             B.climaxFired = true;
+            this.opClearTether(B);
             if (this.storyStopWyrmBreath) this.storyStopWyrmBreath();
             if (this.storyHideSuperPrompt) this.storyHideSuperPrompt();
             if (m) p.yaw = Math.atan2(m.pos.x - p.pos.x, m.pos.z - p.pos.z);
             if (this.triggerSuperSpell) this.triggerSuperSpell(p, true);
+            if (this.slowMo) this.slowMo(0.22, 0.25);
+            if (window.CR_PRO_FLASH) window.CR_PRO_FLASH('radial-gradient(circle, rgba(255,235,160,0.45) 0%, rgba(255,190,70,0.18) 55%, rgba(255,160,40,0) 100%)', 650);
+            if (this.spawnShockwaveRing && p && p.pos) this.spawnShockwaveRing(p.pos.clone().setY(0), 22, 0xffe082, 0.7);
             this.screenShake = Math.max(this.screenShake || 0, 1.0);
+            if (this.cvSetSkyRift) this.cvSetSkyRift(2.35, 1.15);
             if (this.triggerSkyRiftStrike) this.triggerSkyRiftStrike(1.2);
             setTimeout(() => { if (this._op === O && B.state === 'climax') this.opSetState('seal'); }, 1500);
           };
@@ -559,6 +667,7 @@
           banner('TAKE MY LIGHT!', 'Unleash your Super Spell to shatter Ignaroth!', 1, 'gold pop');
         }
         if (m) this.opFace(m, p.pos.x, p.pos.z, dt, 4);
+        this.opUpdateTether(B, dt);
         if (this.storySetDome && !B.climaxFired) this.storySetDome(true, Math.min(0.75, 0.28 + B.st * 0.08));
         if (!B.climaxFired && B.st > (document.body.classList.contains('touch-ui') || (window.CR_WEAK && CR_WEAK.on) ? 5.0 : 8.0) && B._fireFinisher) B._fireFinisher();
         return;
@@ -566,6 +675,9 @@
       if (B.state === 'seal') {
         if (!B.sealDone) {
           B.sealDone = true;
+          this.opClearTether(B);
+          if (this.cvSetMood) this.cvSetMood('sunrise');
+          if (this.cvSetSkyRift) this.cvSetSkyRift(2.55, 1.25);
           if (this.storyStopWyrmBreath) this.storyStopWyrmBreath();
           if (this.storyHideSuperPrompt) this.storyHideSuperPrompt();
           if (this.storySetDome) this.storySetDome(false, 0);
@@ -573,20 +685,33 @@
           if (this.vfxPillar) this.vfxPillar(V(ly.x, 0, ly.z), 30, 1.4, 0x9a6bff, 0xffffff, 0);
           B.riftOpen = 1.25;
           if (this.triggerSkyRiftStrike) this.triggerSkyRiftStrike(1.15);
-          if (m && !m.dead) { this.opAnim(m, 'TakeOff'); B.r0 = V(m.pos.x, 0, m.pos.z); }
+          if (m && !m.dead) {
+            this.opAnim(m, 'TakeOff');
+            B.r0 = V(m.pos.x, 0, m.pos.z);
+            if (this.audio && this.audio.playDragonSfx) this.audio.playDragonSfx('dragon_wings', 0.74, 0.95);
+          }
         }
         if (B.st > 1.0) { this.opSetState('retreat'); if (m) this.opAnim(m, 'Fly'); }
         return;
       }
       if (B.state === 'retreat') {
         const T = 3.4, k = Math.min(1, B.st / T);
-        if (!B.retreatStarted) { B.retreatStarted = true; banner('IGNAROTH DRIVEN BACK', 'Lyra seals the rift behind it', 1, 'gold done pop'); }
+        if (!B.retreatStarted) {
+          B.retreatStarted = true;
+          if (window.CR_PRO_LETTERBOX) window.CR_PRO_LETTERBOX(false);
+          if (window.CR_PRO_SFX) window.CR_PRO_SFX(this, 'sunrise');
+          if (this.audio && this.audio.playDragonSfx) {
+            this.audio.playDragonSfx('dragon_roar_flyby', 0.72, 0.92);
+            setTimeout(() => { if (this._op === O && this.audio && this.audio.playDragonSfx) this.audio.playDragonSfx('dragon_wings', 0.68, 0.94); }, 250);
+          }
+          banner('IGNAROTH DRIVEN BACK', 'Driven back into the tear — for now', 1, 'gold done pop');
+        }
         if (m && !m.dead && B.r0) {
           const q = bez(B.r0, V(B.r0.x, 14, B.r0.z), V(B.riftPos.x, B.riftPos.y - 2, B.riftPos.z), sm(k));
           m.pos.x = q.x; m.pos.z = q.z; m.hover = q.y;
           this.opFace(m, B.riftPos.x, B.riftPos.z, dt, 4);
         }
-        B.riftOpen = k < 0.65 ? 1.2 : Math.max(0, 1.2 * (1 - (k - 0.65) / 0.35));
+        B.riftOpen = 1.2;
         if (k >= 1) {
           if (m) { const i = this.monsters.indexOf(m); if (i >= 0) this.removeMob(m, i); }
           if (this.vfxFlash) this.vfxFlash(B.riftPos.clone(), 18, 0xb48cff, 0xffffff, 0.5);
@@ -600,7 +725,11 @@
           const st = this.openingState && this.openingState(); if (st) { st.lyraMet = true; st.met = true; if (this.saveMMOState) this.saveMMOState(); }
           try { if (this.spawnAICompanions) this.spawnAICompanions(0); } catch (e) { /* none */ }
           if (this.mmoState) this.mmoState.squad = B.squad;
+          const fov0 = (B.cam0 && B.cam0.fov) || 44;
           if (B.cam0) { this.cameraZoom = B.cam0.zoom; this.cameraPitch = B.cam0.pitch; B.cam0 = null; }
+          this._baseFov = fov0;
+          this._camLookBlend = 0; this._camLookTarget = null;
+          if (window.CR_PRO_LETTERBOX) window.CR_PRO_LETTERBOX(false);
           B.state = 'done'; O.kills = Math.max(O.kills, 4);
           setTimeout(() => this.finishPrologue(), 1200);
         }
@@ -634,7 +763,7 @@
       const step = B.step, go = (s) => { B.step = s; B.st = 0; B.once = false; };
       const first = !B.once; B.once = true;
       if (step === 'roar') {
-        if (first) this.opAnim(m, 'Roar');
+        if (first) { this.opAnim(m, 'Roar'); if (this.audio && this.audio.playDragonSfx) this.audio.playDragonSfx('dragon_roar_fierce', 0.80, 0.94); }
         this.opFace(m, p.pos.x, p.pos.z, dt, 3);
         if (B.st > 0.85 && !B.roared) { B.roared = true; this.screenShake = Math.max(this.screenShake || 0, 0.7); if (this.spawnShockwaveRing) this.spawnShockwaveRing(V(m.pos.x, 0, m.pos.z), 14, 0xff9a4a, 0.6); }
         if (B.st > 1.9) { B.roared = false; go('watch'); }
@@ -646,7 +775,7 @@
         this.opFace(m, p.pos.x, p.pos.z, dt, 3);
         if (B.st > 1.2) go('takeoff');
       } else if (step === 'takeoff') {
-        if (first) this.opAnim(m, 'TakeOff');
+        if (first) { this.opAnim(m, 'TakeOff'); if (this.audio && this.audio.playDragonSfx) this.audio.playDragonSfx('dragon_wings', 0.72, 1.04); }
         this.opFace(m, p.pos.x, p.pos.z, dt, 3);
         m.hover = sm((B.st - 0.45) / 0.7) * 7;
         if (B.st > 1.15) {

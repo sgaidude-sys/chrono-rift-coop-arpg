@@ -626,7 +626,11 @@
         this._dnLightT = 0;
         this._keyWasSun = sunUp;
         this._keyDir = (this._keyDir || new THREE.Vector3()).copy(keyDir);
-        this.sunOffset = { x: keyDir.x * 70, y: Math.max(8, keyDir.y * 70), z: keyDir.z * 70 };
+        if (this.inCove && this.inCove()) {
+          this.sunOffset = { x: keyDir.x * 46, y: 78, z: keyDir.z * 46 };
+        } else {
+          this.sunOffset = { x: keyDir.x * 70, y: Math.max(8, keyDir.y * 70), z: keyDir.z * 70 };
+        }
         const ty = this._camTerrY || 0;
         this.sunLight.position.set(this.player.pos.x + this.sunOffset.x, this.sunOffset.y + ty, this.player.pos.z + this.sunOffset.z);
         this.sunLight.target.position.set(this.player.pos.x, ty, this.player.pos.z);
