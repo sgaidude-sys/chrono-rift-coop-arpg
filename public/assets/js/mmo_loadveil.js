@@ -145,6 +145,7 @@
       opts = opts || {};
       const v = el();
       if (this._lv) {                                                  // already covered: just do the move
+        v.classList.add('on'); document.body.classList.add('cr-veiled');   // (and make sure it still is)
         if (work) work();
         if (opts.until) {                                              // and keep the veil up until this is ready too
           (this._lvExtra = this._lvExtra || []).push([opts.until, opts.untilCap || 4000]);
@@ -244,11 +245,13 @@
         const check = () => {
           const entered = this.isInWorld && !document.querySelector('#hero-modal.active') && !document.body.classList.contains('cr-acct-on');
           if (entered) {
-            v.classList.remove('on');                                // loadVeil puts it straight back with its own timing
+            // loadVeil puts it straight back with its own timing; a place already loading behind it (the prologue
+            // cove) keeps it up: dropping it here showed the hero standing on the beach before the scene began
+            if (!this._lv) v.classList.remove('on');
             this.loadVeil('Ashenvale', 'Entering the world', null, { cap: 6000, min: 500, ok: () => this.isInWorld });
             return;
           }
-          if (performance.now() - t0 > 1500) { v.classList.remove('on'); return; }   // account screen etc.
+          if (performance.now() - t0 > 1500) { if (!this._lv) v.classList.remove('on'); return; }   // account screen etc.
           requestAnimationFrame(check);
         };
         check();

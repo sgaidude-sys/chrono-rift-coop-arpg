@@ -37,7 +37,16 @@
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   const UI = () => window.CR_OP_UI || { talk() {}, voiced() {}, heroTalk() {}, caption() {}, hideTalk() {}, LYRA: ['Lyra', 'assets/icons/portrait_lyra.webp'] };
   const lyra = (t, s) => { const u = UI(); u.talk(u.LYRA[0], u.LYRA[1], t, s || 5); };
-  const lyraV = (id, t, s) => { const u = UI(); if (u.voiced && game) u.voiced(game, id, u.LYRA[0], u.LYRA[1], t, s); else lyra(t, s); };
+  const lyraV = (id, t, s, w) => { const u = UI(); if (u.voiced && game) u.voiced(game, id, u.LYRA[0], u.LYRA[1], t, s, w); else lyra(t, s); };
+  // seconds of speech still to come; afterTalk runs fn once nobody is speaking (after minMs, at most capMs)
+  // an animation held still at one moment (LoopOnce, clamped, time scale 0)
+  const cvHold = (x, t) => { x.reset(); x.setLoop(THREE.LoopOnce, 1); x.clampWhenFinished = true; x.setEffectiveTimeScale(0); x.setEffectiveWeight(1); x.play(); x.time = t; };
+  const talkLeft = () => { const u = UI(); return u.speechLeft ? u.speechLeft() : 0; };
+  const afterTalk = (fn, minMs, capMs) => {
+    const t0 = performance.now();
+    const go = () => { const t = performance.now() - t0; if (t >= (minMs || 0) && (talkLeft() < 0.25 || t > (capMs || 12000))) fn(); else setTimeout(go, 100); };
+    setTimeout(go, Math.min(minMs || 0, 100));
+  };
   const HERO_REPLIES_0 = {
     vanguard: "My sword still answers my hand… Whoever you are, I'm on my way!",
     ranger: "Hehe, still got my aim! Hang tight—I'll clear these embers and reach your light!",
@@ -981,7 +990,7 @@ void main() {
         this._cvHeroHide = true; tick();
       });
       // the hero is placed behind the loading screen; the story starts once the player can see the beach
-      const ready = () => Promise.all([this.coveBuild(), models(), heroReady()]).then(([C]) => C).then((C) => { built = C; if (C) { this.coveEnter(WAKE_B[0], WAKE_B[1]); return this.cvRehearse(); } return undefined; });
+      const ready = () => Promise.all([this.coveBuild(), models(), heroReady()]).then(([C]) => C).then((C) => { built = C; if (C) { this.coveEnter(WAKE_B[0], WAKE_B[1]); return this.cvRehearse().then(() => { this.cvFaceAhead(); this.cvLieDown(); }); } return undefined; });
       const wake = () => { if (built && this.inCove() && !this._cvS) this.cvWake(); };
       if (this.loadVeil) Promise.resolve(this.loadVeil('Shipwreck Cove', 'The tide brought you here…', null, { until: ready, untilCap: 25000, cap: 6000, min: 600 })).then(() => setTimeout(wake, 300));
       else ready().then(wake);
@@ -990,11 +999,17 @@ void main() {
       return undefined;
     },
 
+    // down the beach, toward the first marker; the camera a little low: the beach ahead and Lyra's light at its end in view
+    cvFaceAhead() {
+      const p = this.player; if (!p) return;
+      p.yaw = Math.atan2(STATION[1][0] - p.pos.x, STATION[1][1] - p.pos.z);
+      this.cameraYaw = p.yaw + Math.PI; this.cameraPitch = 0.5;
+    },
+
     cvWake() {
       const p = this.player; if (!p) return;
       const [mx, mz] = MEET;
-      p.yaw = Math.atan2(STATION[1][0] - p.pos.x, STATION[1][1] - p.pos.z);   // down the beach, toward the first marker
-      this.cameraYaw = p.yaw + Math.PI; this.cameraPitch = 0.5;        // a little low: the beach ahead and Lyra's light at its end in view (W walks there)
+      if (!p._cvWake) this.cvFaceAhead();
       this._cvS = { step: 'wake', t: 0 };
       const u = UI();
       setTimeout(() => u.caption && u.caption('PROLOGUE', 'Washed Ashore', 3.4, 'A dragon\'s storm, a wreck, and no memory of either…'), 900);
@@ -1030,22 +1045,32 @@ void main() {
         }, 1800);
       };
       const call = () => { if (this._cvS === S) lyraV('cove_lyra_wake', "Hey! You there, on the sand! You survived the dragon's storm? Get up, follow my light!", 5); };
-      if (this.cvLieDown(begin)) setTimeout(call, 1500);               // face down in the surf: Lyra's call wakes them
-      else setTimeout(() => { call(); begin(); }, 4200);
+      // already lying in the surf (posed behind the loading screen): Lyra's call wakes them, they rise on "get up"
+      if (p._cvWake || this.cvLieDown()) {
+        const W = p._cvWake, A = this.audio;
+        const len = (A && A.voiceDuration && A.voiceDuration('cove_lyra_wake')) || 5;
+        W.t0 = performance.now(); W.then = begin; W.riseAt = 1.5 + Math.max(2.5, len - 2.2);
+        setTimeout(call, 1500);
+      } else setTimeout(() => { call(); begin(); }, 4200);
     },
 
-    // washed ashore: the hero lies on the sand (the start of the get-up clip, held), then rises when Lyra calls
-    // (or at once, a little quicker, if the player pushes to move). Nothing else moves the hero meanwhile.
-    cvLieDown(then) {
-      const p = this.player, a = p && p.actions && p.actions.LayToIdle;
+    // washed ashore: posed behind the loading screen, the hero lies sprawled on the sand where the tide left them
+    // (the last frame of the fall, held: limp arms, the weapon flat in the sand). When Lyra calls they stir, drawing
+    // in to the start of the get-up clip, then rise on "get up" (sooner, if the player pushes to move). Nothing
+    // else moves the hero meanwhile; the gold ring under them waits until they stand.
+    cvLieDown() {
+      const p = this.player, a = p && p.actions && p.actions.LayToIdle, d = p && p.actions && p.actions.Death01;
       if (!a || !p.mixer || p.dead) return false;
-      this.playEntityAnim(p, 'LayToIdle', true);
-      a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true;
-      a.reset(); a.time = 0.02; a.setEffectiveWeight(1); a.setEffectiveTimeScale(0); a.play();
+      p.mixer.stopAllAction();
+      const first = d || a;
+      cvHold(first, d ? d.getClip().duration - 0.01 : 0.02);
+      p.activeAction = first; p.animState = d ? 'Death01' : 'LayToIdle';
       p.mixer.update(0);
+      const rings = (p.meshRoot ? p.meshRoot.children : []).filter((o) => o.geometry && o.geometry.type === 'RingGeometry' && o.visible);
+      rings.forEach((o) => { o.visible = false; });
       this.cutsceneActive = true;
       this._cvZoom0 = this.cameraZoom; this.cameraZoom = Math.min(this.cameraZoom || 12, 8.5);
-      p._cvWake = { a, t: 0, t0: performance.now(), up: false, then };
+      p._cvWake = { a, d, rings, t: 0, t0: 0, up: false, stir: !d, then: null, riseAt: 3.6 };
       return true;
     },
     cvWakeTick(dt) {
@@ -1057,18 +1082,26 @@ void main() {
         }
         return;
       }
+      if (!W.t0) return;                                                // still behind the loading screen: held
       W.t = (performance.now() - W.t0) / 1000;                         // the real clock: in step with Lyra's call
       const hurry = W.t > 0.6 && this.isMoveInputHeld && this.isMoveInputHeld();
-      if (!W.up && (W.t > 3.6 || hurry)) { W.up = true; W.a.setEffectiveTimeScale(0.8); }
+      if (!W.stir && (W.t > W.riseAt - 1.4 || hurry)) {                  // stirs: draws in from the sprawl
+        W.stir = true; W.stirT = W.t;
+        cvHold(W.a, 0.02);
+        W.d.crossFadeTo(W.a, hurry ? 0.5 : 1.3, false);
+        p.activeAction = W.a; p.animState = 'LayToIdle';
+      }
+      if (!W.up && W.stir && (W.t > W.riseAt || (hurry && W.t - (W.stirT || 0) > 0.5))) { W.up = true; W.a.setEffectiveTimeScale(0.8); }
       if (W.up && hurry) W.a.setEffectiveTimeScale(1.6);
       if (W.up && this._cvZoom0) this.cameraZoom += (this._cvZoom0 - this.cameraZoom) * Math.min(1, dt * 0.9);   // the camera draws back as they rise
       const dur = W.a.getClip().duration;
-      if ((W.up && W.a.time >= dur - 0.03) || W.t > 14 || !this.inCove()) this.cvWakeEnd();
+      if ((W.up && W.a.time >= dur - 0.03) || W.t > W.riseAt + 8 || !this.inCove()) this.cvWakeEnd();
     },
     cvWakeEnd() {
       const p = this.player, W = p && p._cvWake; if (!W) return;
       p._cvWake = null;
       this.cutsceneActive = false;
+      (W.rings || []).forEach((o) => { o.visible = true; });
       if (this._cvZoom0 && !this.inCove()) { this.cameraZoom = this._cvZoom0; this._cvZoom0 = 0; }
       this.playEntityAnim(p, this.getEntityIdleAnim(p), true);
       if (W.then) W.then();
@@ -1240,14 +1273,14 @@ void main() {
             const cls = (p && (p.classId || p.classType)) || this.selectedClass || 'vanguard';
             u.heroTalk(this, 'cove_hero_' + cls + '_0', HERO_REPLIES_0[cls] || HERO_REPLIES_0.vanguard, 3.8);
           }
-          setTimeout(() => {
+          afterTalk(() => {                                              // the next beat once the last line has been said
             if (this._cvS !== S) return;
             if (B.n < 7) { this.cvBeat(B.n + 1); return; }
             S.step = 'walk'; S.beat = null;
             if (u.hints) u.hints([]);
             u.banner && u.banner('FIND LYRA', 'Walk to the light', 0, 'pop');
             lyraV('cove_lyra_hurry', "Where the brood goes, Ignaroth follows. It's close! Hurry to my light!", 5);
-          }, B.n === 3 ? 2800 : (B.n <= 2 ? 500 : 1300));
+          }, B.n === 3 ? 2800 : (B.n <= 2 ? 500 : 1300), 14000);
         }
         return;
       }
@@ -1259,7 +1292,7 @@ void main() {
           if (this.playLyraArrivalRift) this.playLyraArrivalRift(V(MEET[0], 0, MEET[1]));
           u.hideBanner && u.hideBanner();
           lyraV('cove_lyra_meet', "I'm Lyra, keeper of the Rift Gate. That storm wasn't natural… look at the sky over the cliffs! Stay close to me!", 5);
-          setTimeout(() => { orig.startPrologue.call(this); if (u.clearHint) setTimeout(() => { u.clearHint('move'); u.clearHint('attack'); }, 50); }, 1400);
+          afterTalk(() => { orig.startPrologue.call(this); if (u.clearHint) setTimeout(() => { u.clearHint('move'); u.clearHint('attack'); }, 50); }, 1400, 14000);   // the fight once she has introduced herself
         }
       }
     },
@@ -1288,6 +1321,11 @@ void main() {
     opHuntHere() {
       if (!this.inCove()) return orig.opHuntHere.apply(this, arguments);
       const p = this.player;
+      afterTalk(() => this.cvPortalHome(), 0, 10000);
+      return undefined;
+    },
+    cvPortalHome() {
+      const p = this.player;
       lyraV('cove_lyra_portal', "It's gone… for now. Hold on—I'm opening a Rift Gate straight to Ashenvale. Step into the light!", 4.5);
       const P = p.pos.clone().add(V(Math.sin(p.yaw) * 4.5, 0, Math.cos(p.yaw) * 4.5));
       setTimeout(() => {
@@ -1307,8 +1345,7 @@ void main() {
         const after = () => { orig.opHuntHere.call(this); setTimeout(() => this.cvFlushRewards(), 6000); };
         if (this.loadVeil) this.loadVeil('Ashenvale', 'Through Lyra\'s rift', go, { cap: 6000, min: 600 }).then(after);
         else { go(); after(); }
-      }, 4800);
-      return undefined;
+      }, 4800 + Math.max(0, talkLeft() - 4.2) * 1000);                   // once she has said it all
     },
   });
   const WAKE_B = g2b(WAKE[0], WAKE[1]);

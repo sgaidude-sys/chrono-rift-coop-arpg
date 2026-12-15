@@ -299,14 +299,14 @@
   const LYRA = ['Rift Gatekeeper Lyra', 'assets/icons/portrait_lyra.webp'];
   // shared with the boss opening (mmo_bossopen.js) so it speaks in the same voice and style
   const HERO_LABELS = { vanguard: 'Vanguard Knight', ranger: 'Shadow Ranger', arcanist: 'Astral Arcanist', berserker: 'Berserker Warlord' };
-  function heroTalk(game, id, text, secs) {
+  function heroTalk(game, id, text, secs, maxWait) {
     const cls = (game && game.player && (game.player.classId || game.player.classType)) || (game && game.selectedClass) || 'vanguard';
     const who = HERO_LABELS[cls] || 'Champion';
     const portrait = 'assets/icons/portrait_' + cls + '.webp?v=4';
-    voiced(game, id, who, portrait, text, secs);
+    voiced(game, id, who, portrait, text, secs, maxWait);
   }
   window.CR_OP_UI = { talk: (...a) => talk(...a), voiced: (...a) => voiced(...a), heroTalk: (...a) => heroTalk(...a),
-    caption: (...a) => caption(...a), hideTalk: () => hideTalk(), LYRA,
+    caption: (...a) => caption(...a), hideTalk: () => hideTalk(), LYRA, speechLeft: () => speechLeft(), clearSpeech: () => clearSpeech(),
     banner: (...a) => banner(...a), hideBanner: () => hideBanner(), hints: (l) => hints(l), clearHint: (k) => clearHint(k), touch: () => isTouch() };
   // a large centred caption ("PROLOGUE · You are Lyra…") that fades in and out
   function caption(small, big, secs, sub) {
@@ -322,9 +322,41 @@
   }
   // voice line + matching typed text; browsers keep audio locked until the first click/key, so a line
   // asked for before that waits for the player's first input (instead of playing silently)
-  function voiced(game, id, who, icon, text, secs) {
+  // one line at a time: a line asked for while another is still being spoken waits its turn. Story lines always
+  // get said; a quick call-out ("the red line!") passes maxWait and is dropped if it would come too late to
+  // matter. Story beats wait on speechLeft() so the events never run ahead of the words.
+  const SAY_GAP = 0.5;
+  let sayEnd = 0, sayT = 0;
+  const sayQ = [];
+  function lineLen(game, id, secs) {
     const A = game && game.audio;
-    const dur = secs || Math.max(4, (A && A.voiceDuration ? A.voiceDuration(id) : 0) + 1.5);
+    const v = A && !A.muted && A.voiceDuration && (!A.hasVoice || A.hasVoice(id)) ? A.voiceDuration(id) : 0;
+    return v > 0 ? v : (secs || 4);
+  }
+  function speechLeft() {
+    let t = Math.max(0, sayEnd - performance.now()) / 1000;
+    sayQ.forEach((q) => { t += lineLen(q[0], q[1], q[5]) + SAY_GAP; });
+    return t;
+  }
+  function pumpSay() {
+    clearTimeout(sayT);
+    const wait = sayEnd - performance.now();
+    if (wait > 0) { sayT = setTimeout(pumpSay, wait + 10); return; }
+    while (sayQ.length) {
+      const q = sayQ.shift();
+      if (!q[7] || performance.now() - q[6] < q[7]) { sayNow(q[0], q[1], q[2], q[3], q[4], q[5]); return; }
+    }
+  }
+  function clearSpeech() { sayQ.length = 0; clearTimeout(sayT); sayEnd = 0; }
+  function voiced(game, id, who, icon, text, secs, maxWait) {
+    if (performance.now() < sayEnd || sayQ.length) { sayQ.push([game, id, who, icon, text, secs, performance.now(), maxWait]); pumpSay(); return; }
+    sayNow(game, id, who, icon, text, secs);
+  }
+  function sayNow(game, id, who, icon, text, secs) {
+    const A = game && game.audio;
+    const len = lineLen(game, id, secs);
+    sayEnd = performance.now() + (len + SAY_GAP) * 1000;
+    const dur = Math.max(secs || 0, len + 0.8);
     talk(who, icon, text, dur);
     if (!A || !A.playVoice) return;
     if (A.hasVoice && !A.hasVoice(id)) return;
