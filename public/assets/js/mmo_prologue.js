@@ -257,7 +257,83 @@
     #cr-call { top: calc(6px + env(safe-area-inset-top)); left: calc(50% - 30px); width: min(36vw, 290px); }
     #cr-call .t { font-size: 13px; letter-spacing: .1em; }
     #cr-call .s { display: none; }
-  }`;
+  }
+  /* ---- polished story dialogue: speaker-coloured frame, glowing portrait, voice bars, line timer ---- */
+  #cr-op-talk { --ac: #e9c46a; --acg: rgba(233,196,106,.45); gap: 13px; min-width: 300px; max-width: min(470px, calc(100vw - 32px));
+    padding: 12px 18px 15px 14px; border-radius: 4px; overflow: hidden;
+    background: linear-gradient(100deg, rgba(22,26,40,.97) 0%, rgba(11,13,21,.95) 62%, rgba(11,13,21,.88) 100%);
+    border: 1px solid rgba(201,164,82,.26); border-left: 0;
+    box-shadow: 0 0 0 1px rgba(4,5,9,.9), 0 18px 44px rgba(0,0,0,.62), 0 0 32px -8px var(--acg), inset 0 1px 0 rgba(255,240,210,.07); }
+  #cr-op-talk::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: linear-gradient(180deg, transparent, var(--ac) 22%, var(--ac) 78%, transparent); box-shadow: 0 0 12px var(--acg); }
+  #cr-op-talk::after { content: ''; position: absolute; right: 5px; top: 5px; width: 10px; height: 10px; border-top: 1px solid var(--ac); border-right: 1px solid var(--ac); opacity: .7; }
+  #cr-op-talk.sp-lyra { --ac: #7fe0d2; --acg: rgba(110,220,205,.42); }
+  #cr-op-talk.sp-hero { --ac: #f2c55c; --acg: rgba(242,197,92,.45); }
+  #cr-op-talk.sp-sig { --ac: #b88cff; --acg: rgba(170,120,255,.5); background: linear-gradient(100deg, rgba(28,18,46,.97), rgba(12,9,22,.95) 62%, rgba(12,9,22,.88)); }
+  #cr-op-talk.sp-sig .tx { font-style: italic; color: #e6dcff; animation: crSigFlick 2.6s steps(1) infinite; }
+  @keyframes crSigFlick { 0%, 100% { opacity: 1; } 47% { opacity: .55; text-shadow: 2px 0 rgba(190,120,255,.7), -2px 0 rgba(90,220,255,.5); } 49% { opacity: 1; text-shadow: none; } }
+  #cr-op-talk.on { animation: crTalkIn2 .42s cubic-bezier(.2,.9,.25,1.15); }
+  #cr-op-talk.on.off { animation: crTalkOut .34s ease forwards; }
+  @keyframes crTalkIn2 { from { opacity: 0; transform: translateX(-22px) scale(.96); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+  @keyframes crTalkOut { to { opacity: 0; transform: translateY(8px) scale(.98); filter: blur(2px); } }
+  #cr-op-talk .pf { position: relative; width: 52px; height: 52px; border: 2px solid var(--ac); overflow: visible;
+    background: radial-gradient(circle at 40% 35%, #2b3248, #0e121e); box-shadow: 0 0 0 3px rgba(4,5,9,.75), 0 0 18px var(--acg); }
+  #cr-op-talk .pf img { border-radius: 50%; }
+  #cr-op-talk.speaking .pf { animation: crPfGlow 1.3s ease-in-out infinite; }
+  @keyframes crPfGlow { 50% { box-shadow: 0 0 0 3px rgba(4,5,9,.75), 0 0 28px var(--ac); } }
+  #cr-op-talk .hd { display: flex; align-items: center; gap: 9px; }
+  #cr-op-talk .nm { font: 600 12.5px 'Cinzel', serif; letter-spacing: .16em; color: var(--ac); text-shadow: 0 0 12px var(--acg); white-space: nowrap; }
+  #cr-op-talk .ln { flex: 1; height: 1px; min-width: 16px; background: linear-gradient(90deg, var(--ac), transparent); opacity: .45; }
+  #cr-op-talk .vo { display: flex; align-items: flex-end; gap: 2px; height: 11px; opacity: 0; transition: opacity .3s; }
+  #cr-op-talk.speaking .vo { opacity: .95; }
+  #cr-op-talk .vo i { width: 2px; height: 100%; border-radius: 1px; background: var(--ac); transform-origin: bottom; animation: crVo .9s ease-in-out infinite; }
+  #cr-op-talk .vo i:nth-child(2) { animation-delay: -.3s; } #cr-op-talk .vo i:nth-child(3) { animation-delay: -.6s; } #cr-op-talk .vo i:nth-child(4) { animation-delay: -.15s; }
+  @keyframes crVo { 0%, 100% { transform: scaleY(.25); } 50% { transform: scaleY(1); } }
+  #cr-op-talk .tx { font: 500 15px/1.5 'Plus Jakarta Sans', Inter, sans-serif; color: #f4efe4; margin-top: 5px; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+  #cr-op-talk .tx.typing::after { content: ''; display: inline-block; width: 7px; height: 2px; margin-left: 3px; vertical-align: middle; background: var(--ac); animation: crCaret .6s steps(1) infinite; }
+  @keyframes crCaret { 50% { opacity: 0; } }
+  #cr-op-talk .tm { position: absolute; left: 3px; right: 0; bottom: 0; height: 2px; background: rgba(255,255,255,.06); }
+  #cr-op-talk .tm i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, var(--ac), transparent); opacity: .8; transform-origin: left; }
+  #cr-op-talk.on .tm i { animation: crTm var(--dur, 5s) linear forwards; }
+  @keyframes crTm { to { transform: scaleX(0); } }
+  body.touch-ui #cr-op-talk { min-width: 0; max-width: min(92vw, 360px); padding: 8px 12px 10px 10px; gap: 9px; border-radius: 3px; animation: none; }
+  body.touch-ui #cr-op-talk.on { animation: crTalkUp .36s cubic-bezier(.2,.9,.25,1.1); }
+  body.touch-ui #cr-op-talk.on.off { animation: crTalkOutT .3s ease forwards; }
+  @keyframes crTalkOutT { to { opacity: 0; transform: translate(-50%, 8px) scale(.98); } }
+  @keyframes crTalkUp { from { opacity: 0; transform: translate(-50%, 14px) scale(.96); } to { opacity: 1; transform: translate(-50%, 0); } }
+  body.touch-ui #cr-op-talk .pf { width: 34px; height: 34px; border-width: 1.5px; box-shadow: 0 0 0 2px rgba(4,5,9,.75), 0 0 12px var(--acg); }
+  body.touch-ui #cr-op-talk .nm { font-size: 10px; letter-spacing: .12em; }
+  body.touch-ui #cr-op-talk .tx { font-size: 12.5px; line-height: 1.38; margin-top: 3px; }
+  body.touch-ui #cr-op-talk::after { display: none; }
+  @media (max-height: 500px) { body.touch-ui #cr-op-talk .pf { width: 26px; height: 26px; } body.touch-ui #cr-op-talk .tx { font-size: 11px; } }
+  /* phones held upright: the camera frames the hero low on the screen, so the dialogue sits up top, under the objective */
+  @media (orientation: portrait) {
+    body.touch-ui #cr-op-talk { top: calc(160px + env(safe-area-inset-top)); bottom: auto; left: calc(8px + env(safe-area-inset-left)); transform: none; max-width: calc(100vw - 64px); }   /* clear of the right-hand buttons */
+    body.touch-ui #cr-op-talk.on { animation: crTalkIn2 .4s cubic-bezier(.2,.9,.25,1.1); }
+    body.touch-ui #cr-op-talk.on.off { animation: crTalkOut .3s ease forwards; }
+    body.touch-ui.cr-boss-hud-on #cr-op-talk { top: calc(172px + env(safe-area-inset-top)); }
+    body.touch-ui #cr-op-cap { top: 34% !important; }
+  }
+  /* objective banner: obsidian plate, gold rule, diamond studs, glowing progress */
+  #cr-op-banner { background: linear-gradient(180deg, rgba(24,27,40,.96), rgba(10,12,19,.95)); border: 1px solid rgba(201,164,82,.3); border-top: 0;
+    box-shadow: 0 0 0 1px rgba(4,5,9,.9), 0 14px 34px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,240,210,.06); overflow: visible; }
+  #cr-op-banner::before { content: ''; position: absolute; left: 10%; right: 10%; top: 0; height: 2px; background: linear-gradient(90deg, transparent, #e9c46a, transparent); box-shadow: 0 0 10px rgba(233,196,106,.6); }
+  #cr-op-banner .t::before, #cr-op-banner .t::after { content: '◆'; font-size: .62em; color: #c9a452; vertical-align: middle; margin: 0 .7em; opacity: .85; }
+  #cr-op-banner .t { text-shadow: 0 0 14px rgba(233,196,106,.35); }
+  body.touch-ui #cr-op-banner .t::before, body.touch-ui #cr-op-banner .t::after { display: none; }
+  #cr-op-banner .bar { background: rgba(255,255,255,.08); box-shadow: inset 0 0 0 1px rgba(0,0,0,.4); }
+  #cr-op-banner .bar i { box-shadow: 0 0 8px rgba(255,220,140,.7); transition: width .4s cubic-bezier(.2,.8,.2,1); }
+  #cr-op-banner.danger::before { background: linear-gradient(90deg, transparent, #ff5a6e, transparent); box-shadow: 0 0 12px rgba(255,80,100,.7); }
+  #cr-op-banner.danger .t::before, #cr-op-banner.danger .t::after { color: #ff6b7d; }
+  #cr-op-banner.danger { animation: crOpIn .35s cubic-bezier(.2,.8,.2,1), crDanger 1.4s ease-in-out .35s infinite; }
+  @keyframes crDanger { 50% { box-shadow: 0 0 0 1px rgba(4,5,9,.9), 0 14px 34px rgba(0,0,0,.6), 0 0 30px rgba(255,60,90,.45); } }
+  #cr-op-banner.gold.done .c { color: #ffe7a3; letter-spacing: .14em; }
+  #cr-op-banner.pop { animation: crOpPop2 .45s cubic-bezier(.2,.9,.25,1.2); }
+  @keyframes crOpPop2 { 0% { transform: translateX(-50%) scale(.92); opacity: .4; } 60% { transform: translateX(-50%) scale(1.05); opacity: 1; } 100% { transform: translateX(-50%) scale(1); } }
+  /* chapter caption: ornamented, letters settle in */
+  #cr-op-cap .rule { width: min(60vw, 300px); height: 1px; margin: 10px auto 0; background: linear-gradient(90deg, transparent, rgba(233,196,106,.8), transparent); position: relative; }
+  #cr-op-cap .rule::after { content: ''; position: absolute; left: 50%; top: -3px; width: 7px; height: 7px; transform: translateX(-50%) rotate(45deg); background: #e9c46a; box-shadow: 0 0 10px rgba(233,196,106,.8); }
+  #cr-op-cap .big { animation: crCapIn 1.1s cubic-bezier(.2,.8,.2,1) both; }
+  @keyframes crCapIn { from { letter-spacing: .4em; opacity: 0; filter: blur(4px); } to { letter-spacing: .1em; opacity: 1; filter: none; } }`;
 
   function ensureUi() {
     if (document.getElementById('cr-op-banner')) return;
@@ -273,12 +349,12 @@
     });
     const h = document.createElement('div'); h.id = 'cr-op-hints';
     const t = document.createElement('div'); t.id = 'cr-op-tip';
-    const k = document.createElement('div'); k.id = 'cr-op-talk'; k.innerHTML = '<div class="pf"></div><div><div class="nm"></div><div class="tx"></div></div>';
+    const k = document.createElement('div'); k.id = 'cr-op-talk'; k.innerHTML = '<div class="pf"></div><div style="flex:1;min-width:0"><div class="hd"><div class="nm"></div><div class="ln"></div><div class="vo"><i></i><i></i><i></i><i></i></div></div><div class="tx"></div></div><div class="tm"><i></i></div>';
     const c = document.createElement('div'); c.id = 'cr-call'; c.innerHTML = '<div class="t">WHO ANSWERS LYRA\'S CALL?</div><div class="s">Choose your champion. You\'ll play as them from now on, while Lyra guards the Rift Gate.</div>';
     document.body.append(b, h, t, k, c);
   }
   // typed dialogue line in the corner; hides itself after `secs`
-  let talkTimer = 0, typeTimer = 0;
+  let talkTimer = 0, typeTimer = 0, talkTimer2 = 0;
   function talk(who, icon, text, secs) {
     ensureUi();
     const el = document.getElementById('cr-op-talk');
@@ -289,13 +365,17 @@
       pf.textContent = icon || '';
     }
     el.querySelector('.nm').textContent = who;
-    const tx = el.querySelector('.tx'); tx.textContent = '';
-    el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
-    clearInterval(typeTimer); clearTimeout(talkTimer);
-    let i = 0; typeTimer = setInterval(() => { i += 2; tx.textContent = text.slice(0, i); if (i >= text.length) clearInterval(typeTimer); }, 28);
-    talkTimer = setTimeout(() => el.classList.remove('on'), (secs || 5) * 1000);
+    const tx = el.querySelector('.tx'); tx.textContent = ''; tx.classList.add('typing');
+    const sp = /signal/i.test(who) ? 'sp-sig' : (who === LYRA[0] ? 'sp-lyra' : 'sp-hero');
+    const dur = secs || 5;
+    el.style.setProperty('--dur', dur + 's');
+    el.className = sp; void el.offsetWidth; el.classList.add('on', 'speaking');
+    clearInterval(typeTimer); clearTimeout(talkTimer); clearTimeout(talkTimer2);
+    let i = 0; typeTimer = setInterval(() => { i += 2; tx.textContent = text.slice(0, i); if (i >= text.length) { clearInterval(typeTimer); tx.classList.remove('typing'); } }, 28);
+    talkTimer2 = setTimeout(() => el.classList.remove('speaking'), Math.max(1, dur - 0.8) * 1000);
+    talkTimer = setTimeout(() => { el.classList.add('off'); talkTimer = setTimeout(() => el.classList.remove('on', 'off', 'speaking'), 340); }, dur * 1000);
   }
-  function hideTalk() { clearInterval(typeTimer); clearTimeout(talkTimer); const el = document.getElementById('cr-op-talk'); if (el) el.classList.remove('on'); }
+  function hideTalk() { clearInterval(typeTimer); clearTimeout(talkTimer); clearTimeout(talkTimer2); const el = document.getElementById('cr-op-talk'); if (el) el.classList.remove('on', 'off', 'speaking'); }
   const LYRA = ['Rift Gatekeeper Lyra', 'assets/icons/portrait_lyra.webp'];
   // shared with the boss opening (mmo_bossopen.js) so it speaks in the same voice and style
   const HERO_LABELS = { vanguard: 'Vanguard Knight', ranger: 'Shadow Ranger', arcanist: 'Astral Arcanist', berserker: 'Berserker Warlord' };
@@ -316,7 +396,7 @@
       el.style.cssText = "position:fixed;left:50%;top:26%;transform:translateX(-50%);z-index:46;pointer-events:none;text-align:center;color:#F5F2EB;text-shadow:0 2px 16px rgba(0,0,0,.9);opacity:0;transition:opacity .8s;width:min(92vw,680px);";
       document.body.appendChild(el);
     }
-    el.innerHTML = `<div style="font:700 12px 'Plus Jakarta Sans',Inter,sans-serif;letter-spacing:.42em;color:#ebd396">${small}</div><div style="font:600 clamp(20px,3vw,34px) 'Cinzel',serif;letter-spacing:.1em;margin-top:8px">${big}</div>` + (sub ? `<div style="font:600 13px 'Plus Jakarta Sans',Inter,sans-serif;color:#d8c2ff;margin-top:8px;letter-spacing:.02em">${sub}</div>` : '');
+    el.innerHTML = `<div style="font:700 12px 'Plus Jakarta Sans',Inter,sans-serif;letter-spacing:.42em;color:#ebd396">${small}</div><div class="big" style="font:600 clamp(20px,3vw,34px) 'Cinzel',serif;letter-spacing:.1em;margin-top:8px;text-shadow:0 0 24px rgba(233,196,106,.35),0 2px 16px rgba(0,0,0,.9)">${big}</div><div class="rule"></div>` + (sub ? `<div style="font:600 13px 'Plus Jakarta Sans',Inter,sans-serif;color:#d8c2ff;margin-top:8px;letter-spacing:.02em">${sub}</div>` : '');
     setTimeout(() => { el.style.opacity = '1'; }, 30);
     setTimeout(() => { el.style.opacity = '0'; }, (secs || 4) * 1000);
   }

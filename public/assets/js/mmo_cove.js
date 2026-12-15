@@ -990,6 +990,7 @@ void main() {
         this._cvHeroHide = true; tick();
       });
       // the hero is placed behind the loading screen; the story starts once the player can see the beach
+      try { if (this.crPreloadWyrm) this.crPreloadWyrm(); } catch (e) { /* fetched at the tear instead */ }   // Ignaroth downloads during the tutorial
       const ready = () => Promise.all([this.coveBuild(), models(), heroReady()]).then(([C]) => C).then((C) => { built = C; if (C) { this.coveEnter(WAKE_B[0], WAKE_B[1]); return this.cvRehearse().then(() => { this.cvFaceAhead(); this.cvLieDown(); }); } return undefined; });
       const wake = () => { if (built && this.inCove() && !this._cvS) this.cvWake(); };
       if (this.loadVeil) Promise.resolve(this.loadVeil('Shipwreck Cove', 'The tide brought you here…', null, { until: ready, untilCap: 25000, cap: 6000, min: 600 })).then(() => setTimeout(wake, 300));
@@ -1274,14 +1275,14 @@ void main() {
             const cls = (p && (p.classId || p.classType)) || this.selectedClass || 'vanguard';
             u.heroTalk(this, 'cove_hero_' + cls + '_0', HERO_REPLIES_0[cls] || HERO_REPLIES_0.vanguard, 3.8);
           }
-          afterTalk(() => {                                              // the next beat once the last line has (nearly) been said
+          setTimeout(() => {                                             // the next beat straight away: its foes may arrive mid-line (her next line waits its turn)
             if (this._cvS !== S) return;
             if (B.n < 7) { this.cvBeat(B.n + 1); return; }
             S.step = 'walk'; S.beat = null;
             if (u.hints) u.hints([]);
             u.banner && u.banner('FIND LYRA', 'Walk to the light', 0, 'pop');
             lyraV('cove_lyra_hurry', "Where the brood goes, Ignaroth follows. It's close! Hurry to my light!", 5);
-          }, B.n === 3 ? 2800 : (B.n <= 2 ? 500 : 1300), B.n === 3 ? 6000 : 3200);   // a short wait for the line, never a long pause
+          }, B.n === 3 ? 1600 : (B.n <= 2 ? 400 : 900));
         }
         return;
       }

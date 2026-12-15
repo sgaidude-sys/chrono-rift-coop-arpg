@@ -104,6 +104,7 @@
       if (O && !this._opLyra && window.CR_OPB) {
         const toward = V(O.C.x - O.P.x, 0, O.C.z - O.P.z).normalize();
         const B = O.boss = { state: 'omen', t: 0, st: 0, toward, said: {}, cycles: 0 };
+        try { this.crPreloadWyrm(); } catch (e) { /* loads on spawn */ }
         // the tear in the sky: drive mmo_sky.js's Sky Dome Rift directly (or fall back to local shader billboard)
         B.riftPos = V(O.C.x + toward.x * 40, 0, O.C.z + toward.z * 40);
         B.riftPos.y = (this.terrainVisualHeight ? this.terrainVisualHeight(B.riftPos.x, B.riftPos.z) : 0) + 20;
@@ -150,7 +151,17 @@
 
     // called while the loading-screen hero pick is up (mmo_account.js): fetch the ember spawn and Ignaroth now,
     // so their download and parse don't stutter the first fight (phones quit there in the first 15-30 s)
+    // Ignaroth's model (1.6-2.5 MB) must be in hand before the sky tears: fetched only at the tear, a phone on a
+    // slow connection got it too late, the flight was skipped and he stayed parked out of sight in the rift
+    crPreloadWyrm() {
+      if (this._opWyrmPre || !this.ensureMobModel) return;
+      this._opWyrmPre = true;
+      const wb = WB();
+      ['giant/ignaroth', wb && wb.model].forEach((k) => { if (k) { try { this.ensureMobModel(k, () => {}); } catch (e) { /* loads on spawn */ } } });
+    },
+
     crPreloadOpening() {
+      try { this.crPreloadWyrm(); } catch (e) { /* loads on spawn */ }
       if (this._opPre || !window.CR_OPB || !this.ensureMobModel) return;
       this._opPre = true;
       const T = M.MOB_TYPES || {}, keys = new Set();
@@ -445,11 +456,11 @@
           B.m = this.opSpawnWyrm();
         }
         // the wyrm comes through only as Lyra finishes "something colossal is coming through!"
-        if (B.st > 2.6 && B.m && B.m.glbNode && (talkLeft() < 1.0 || B.st > 12)) {
+        if (B.st > 2.6 && B.m && B.m.glbNode && (talkLeft() < 1.0 || B.st > 7)) {
           if (this.storySetDome) this.storySetDome(false, 0);
           this.opSetState('arrive');
         }
-        else if (B.st > 22) this.opSetState('climax');                  // finish smoothly even if model is slow
+        else if (B.st > 24) this.opSetState('climax');                  // finish smoothly even if model is slow (he is put down on the beach there)
         return;
       }
       if (B.state === 'arrive') {
@@ -483,7 +494,7 @@
           if (!B.said.land && k2 > 0.25) { B.said.land = true; this.opAnim(m, 'Land'); }
         }
         if (k >= 1) {
-          m.hover = 0;
+          m.hover = 0; B.landed = true;
           const at = V(m.pos.x, 0, m.pos.z);
           this.screenShake = Math.max(this.screenShake || 0, 0.9);
           if (this.spawnShockwaveRing) this.spawnShockwaveRing(at, 16, 0xff7a3d, 0.8);
@@ -517,6 +528,13 @@
         // Mockup 2: Ignaroth breathes fire onto Lyra's cracking dome -> hero unleashes Super Spell!
         if (!B.climaxInit) {
           B.climaxInit = true;
+          if (m && !B.landed) {                                          // the flight was skipped (model late): he stands on the beach, not in the rift
+            B.landed = true;
+            const at = V(O.C.x + B.toward.x * 10, 0, O.C.z + B.toward.z * 10);
+            m.pos.x = at.x; m.pos.z = at.z; m.hover = 0;
+            this.opFace(m, p.pos.x, p.pos.z, 1, 99);
+            if (this.storySetDome) this.storySetDome(false, 0);
+          }
           const ly = (this.aiAllies && this.aiAllies[0]) || p;
           if (m) {
             this.opAnim(m, 'Roar');
@@ -597,7 +615,7 @@
       if (S && S.parts.some((q) => q.effect === 'wing' && q.broken)) { this.opSetState('broken'); return; }
       // phones: new players left ~80 s in, before the payoff, so the stand ends at 20 s there (desktop keeps 50 s)
       const touch = document.body.classList.contains('touch-ui') || !!(window.CR_WEAK && CR_WEAK.on);   // Lite devices get the short stand too
-      const slow = window.CR_FPS && CR_FPS.now && CR_FPS.now < 15 && B.t > (touch ? 12 : 15);
+      const slow = window.CR_FPS && CR_FPS.now && CR_FPS.now < 15 && (B.standT || 0) > (touch ? 12 : 15);   // timed from the landing (B.t counts the whole scene: a slow phone lost the stand)
       if (B.t > (touch ? 20 : 50) || slow) { B.saidClimax = true; lyraV(this, 'bo_lyra_climax', "I can't hold it any longer. Take my light!", 3.5); this.opSetState('climax'); return; }
       // the ultimate is the opening's best moment, and almost nobody found it (4 of 26 new players who quit during the
       // stand had cast one): fill it once the roar is over and point at the button until it is used
