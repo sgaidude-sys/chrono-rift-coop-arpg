@@ -46,6 +46,9 @@ FREESOUND_SOURCES = {
     "771164": ("https://cdn.freesound.org/previews/771/771164_789424-hq.mp3", "Treasure Chest Open", "789424", "https://freesound.org/s/771164/"),
     "878605": ("https://cdn.freesound.org/previews/878/878605_19512113-hq.mp3", "Quest Complete", "19512113", "https://freesound.org/s/878605/"),
     "562191": ("https://cdn.freesound.org/previews/562/562191_12618935-hq.mp3", "snd_swing_whoosh.wav", "12618935", "https://freesound.org/s/562191/"),
+    "188767": ("https://cdn.freesound.org/previews/188/188767_3381483-hq.mp3", "Thunder (Krakow)", "3381483", "https://freesound.org/s/188767/"),
+    "346237": ("https://cdn.freesound.org/previews/346/346237_5150944-hq.mp3", "blowing.wav", "5150944", "https://freesound.org/s/346237/"),
+    "880771": ("https://cdn.freesound.org/previews/880/880771_19512113-hq.mp3", "Sparkle Burst", "19512113", "https://freesound.org/s/880771/"),
 }
 
 
@@ -172,7 +175,7 @@ def export_mp3(y, out_path, extra_af=None, stereo=False):
     out_path.parent.mkdir(parents=True, exist_ok=True)
     peak = float(np.max(np.abs(y))) if len(y) else 0.0
     if peak > 0:
-        y = (y / peak) * 0.85
+        y = (y / peak) * 0.88
     with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tf:
         tmp_wav = tf.name
     try:
@@ -180,7 +183,8 @@ def export_mp3(y, out_path, extra_af=None, stereo=False):
         af = []
         if extra_af:
             af.append(extra_af)
-        af.append("loudnorm=I=-14:TP=-1.2:LRA=11")
+        af.append("acompressor=threshold=-16dB:ratio=3:attack=3:release=65:makeup=2")
+        af.append("loudnorm=I=-12:TP=-1.0:LRA=9")
         af.append("silenceremove=stop_periods=-1:stop_duration=0.18:stop_threshold=-55dB")
         ch = "2" if stereo else "1"
         ff(["-i", tmp_wav, "-af", ",".join(af), "-ac", ch, "-ar", str(SR),
@@ -193,7 +197,7 @@ def export_mp3(y, out_path, extra_af=None, stereo=False):
 def export_stereo_mp3(left, right, out_path, extra_af=None):
     out_path.parent.mkdir(parents=True, exist_ok=True)
     peak = max(float(np.max(np.abs(left))), float(np.max(np.abs(right))), 1e-6)
-    lr = np.stack([left / peak * 0.85, right / peak * 0.85], axis=1)
+    lr = np.stack([left / peak * 0.88, right / peak * 0.88], axis=1)
     with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tf:
         tmp_wav = tf.name
     try:
@@ -201,7 +205,8 @@ def export_stereo_mp3(left, right, out_path, extra_af=None):
         af = []
         if extra_af:
             af.append(extra_af)
-        af.append("loudnorm=I=-14:TP=-1.2:LRA=11")
+        af.append("acompressor=threshold=-16dB:ratio=3:attack=3:release=65:makeup=2")
+        af.append("loudnorm=I=-12:TP=-1.0:LRA=9")
         ff(["-i", tmp_wav, "-af", ",".join(af), "-ac", "2", "-ar", str(SR),
             "-c:a", "libmp3lame", "-b:a", "96k", str(out_path)])
     finally:
@@ -212,19 +217,24 @@ def export_stereo_mp3(left, right, out_path, extra_af=None):
 def main():
     raw = download_raw()
 
-    # 1. Gold coin pickups (3 crisp variants)
-    g0 = apply_fades(load_wav(raw["699521"], trim_thresh_db=-45, max_sec=0.48), fade_in_ms=2, fade_out_ms=55)
-    export_mp3(g0, FS_DIR / "gold_0.mp3", extra_af="highpass=f=220,treble=g=2:f=6000")
+    # 1. Gold coin pickups (3 crisp layered variants with micro-staggered glint)
+    c699 = load_wav(raw["699521"], trim_thresh_db=-45, max_sec=0.38)
+    c368 = load_wav(raw["368203"], trim_thresh_db=-45, max_sec=0.32)
+    c558 = load_wav(raw["558992"], trim_thresh_db=-45, max_sec=0.45)
+    glint = butter_filter(load_wav(raw["880771"], trim_thresh_db=-48, max_sec=0.28), "high", 2600, order=2)
 
-    g1 = apply_fades(load_wav(raw["368203"], trim_thresh_db=-45, max_sec=0.38), fade_in_ms=2, fade_out_ms=45)
-    export_mp3(g1, FS_DIR / "gold_1.mp3", extra_af="highpass=f=240,treble=g=1.5:f=5500")
+    g0 = apply_fades(mix_layers([(c699, 0.0, 0.92), (pitch_shift_resample(c368, 1.18), 0.042, 0.56), (glint, 0.015, 0.28)], total_sec=0.36), fade_in_ms=2, fade_out_ms=45)
+    export_mp3(g0, FS_DIR / "gold_0.mp3", extra_af="highpass=f=220,treble=g=3.5:f=5500,volume=4dB,alimiter=limit=0.92")
 
-    g2 = apply_fades(load_wav(raw["558992"], trim_thresh_db=-45, max_sec=0.58), fade_in_ms=2, fade_out_ms=70)
-    export_mp3(g2, FS_DIR / "gold_2.mp3", extra_af="highpass=f=220,treble=g=1.5:f=5500")
+    g1 = apply_fades(mix_layers([(c368, 0.0, 0.94), (pitch_shift_resample(c699, 1.12), 0.046, 0.52), (glint, 0.02, 0.26)], total_sec=0.34), fade_in_ms=2, fade_out_ms=40)
+    export_mp3(g1, FS_DIR / "gold_1.mp3", extra_af="highpass=f=240,treble=g=3.5:f=5500,volume=4dB,alimiter=limit=0.92")
+
+    g2 = apply_fades(mix_layers([(c558, 0.0, 0.90), (pitch_shift_resample(c368, 1.24), 0.048, 0.56), (glint, 0.01, 0.32)], total_sec=0.35), fade_in_ms=2, fade_out_ms=45)
+    export_mp3(g2, FS_DIR / "gold_2.mp3", extra_af="highpass=f=220,treble=g=3.5:f=5500,volume=5dB,alimiter=limit=0.92")
 
     # 2. Item / pouch pickups
-    grab = apply_fades(load_wav(raw["121990"], trim_thresh_db=-45, max_sec=0.45), fade_in_ms=3, fade_out_ms=55)
-    export_mp3(grab, FS_DIR / "loot_grab.mp3", extra_af="highpass=f=120")
+    grab = apply_fades(load_wav(raw["121990"], trim_thresh_db=-45, max_sec=0.36), fade_in_ms=3, fade_out_ms=45)
+    export_mp3(grab, FS_DIR / "loot_grab.mp3", extra_af="highpass=f=120,volume=4dB,alimiter=limit=0.92")
 
     item_get = apply_fades(load_wav(raw["878616"], trim_thresh_db=-46, max_sec=0.95), fade_in_ms=4, fade_out_ms=110)
     export_mp3(item_get, FS_DIR / "loot_item.mp3", extra_af="highpass=f=110")
@@ -268,68 +278,74 @@ def main():
         (synth_warm_bell_partial(293.66, 1.65, bright=0.85), 0.04, 0.24),
         (synth_warm_bell_partial(392.0, 1.55, bright=0.75), 0.08, 0.22),
     ], total_sec=1.80)
+    spark_burst = load_wav(raw["880771"], trim_thresh_db=-48, max_sec=1.8)
     leg_L = mix_layers([
-        (leg_gong, 0.0, 0.90),
-        (leg_mid, 0.025, 0.52),
-        (leg_oct, 0.08, 0.35),
-        (impact_low, 0.0, 0.28),
-        (leg_warm, 0.01, 0.55),
-    ], total_sec=1.85)
+        (leg_gong, 0.0, 0.95),
+        (leg_mid, 0.022, 0.56),
+        (leg_oct, 0.075, 0.42),
+        (impact_low, 0.0, 0.38),
+        (leg_warm, 0.01, 0.62),
+        (spark_burst[: int(1.2 * SR)], 0.04, 0.30),
+    ], total_sec=1.95)
     leg_R = mix_layers([
-        (leg_gong, 0.008, 0.88),
-        (leg_mid, 0.018, 0.55),
-        (leg_oct, 0.095, 0.38),
-        (impact_low, 0.0, 0.28),
-        (leg_warm, 0.0, 0.58),
-    ], total_sec=1.85)
-    leg_L = apply_fades(add_shimmer_tail(leg_L, delays_ms=(48, 92, 148, 210), decay=0.52)[: int(1.85 * SR)], fade_in_ms=3, fade_out_ms=260)
-    leg_R = apply_fades(add_shimmer_tail(leg_R, delays_ms=(53, 101, 161, 224), decay=0.52)[: int(1.85 * SR)], fade_in_ms=3, fade_out_ms=260)
-    export_stereo_mp3(leg_L, leg_R, FS_DIR / "drop_legendary.mp3")
+        (leg_gong, 0.010, 0.92),
+        (leg_mid, 0.016, 0.58),
+        (leg_oct, 0.092, 0.44),
+        (impact_low, 0.0, 0.38),
+        (leg_warm, 0.0, 0.64),
+        (spark_burst[: int(1.2 * SR)], 0.055, 0.32),
+    ], total_sec=1.95)
+    leg_L = apply_fades(add_shimmer_tail(leg_L, delays_ms=(48, 92, 148, 210), decay=0.54)[: int(1.95 * SR)], fade_in_ms=3, fade_out_ms=270)
+    leg_R = apply_fades(add_shimmer_tail(leg_R, delays_ms=(53, 101, 161, 224), decay=0.54)[: int(1.95 * SR)], fade_in_ms=3, fade_out_ms=270)
+    export_stereo_mp3(leg_L, leg_R, FS_DIR / "drop_legendary.mp3", extra_af="equalizer=f=3200:t=q:w=1.2:g=2")
 
-    # drop_mythic (~2.25s): Legendary bell gong + celestial ascending chime shimmer
+    # drop_mythic (~2.35s): Legendary bell gong + celestial ascending chime shimmer
     myth_L = mix_layers([
-        (leg_L, 0.0, 0.85),
-        (heal_chime, 0.05, 0.65),
-        (pitch_shift_resample(celesta_rev[: int(0.85 * SR)], 1.25), 0.02, 0.36),
-        (synth_warm_bell_partial(587.33, 2.0, bright=0.8), 0.12, 0.20),
-    ], total_sec=2.25)
+        (leg_L, 0.0, 0.88),
+        (heal_chime, 0.05, 0.72),
+        (spark_burst, 0.08, 0.45),
+        (pitch_shift_resample(celesta_rev[: int(0.85 * SR)], 1.25), 0.02, 0.42),
+        (synth_warm_bell_partial(587.33, 2.1, bright=0.85), 0.12, 0.24),
+    ], total_sec=2.35)
     myth_R = mix_layers([
-        (leg_R, 0.0, 0.85),
-        (heal_chime, 0.068, 0.65),
-        (pitch_shift_resample(celesta_rev[: int(0.85 * SR)], 1.25), 0.035, 0.36),
-        (synth_warm_bell_partial(783.99, 2.0, bright=0.85), 0.16, 0.18),
-    ], total_sec=2.25)
-    myth_L = apply_fades(myth_L, fade_in_ms=3, fade_out_ms=300)
-    myth_R = apply_fades(myth_R, fade_in_ms=3, fade_out_ms=300)
-    export_stereo_mp3(myth_L, myth_R, FS_DIR / "drop_mythic.mp3")
+        (leg_R, 0.0, 0.88),
+        (heal_chime, 0.068, 0.72),
+        (spark_burst, 0.10, 0.45),
+        (pitch_shift_resample(celesta_rev[: int(0.85 * SR)], 1.25), 0.035, 0.42),
+        (synth_warm_bell_partial(783.99, 2.1, bright=0.90), 0.16, 0.22),
+    ], total_sec=2.35)
+    myth_L = apply_fades(myth_L, fade_in_ms=3, fade_out_ms=310)
+    myth_R = apply_fades(myth_R, fade_in_ms=3, fade_out_ms=310)
+    export_stereo_mp3(myth_L, myth_R, FS_DIR / "drop_mythic.mp3", extra_af="equalizer=f=3400:t=q:w=1.2:g=2.5")
 
     # 4. Potion drink (~0.92s): slosh -> gulp -> warm subtle heal sparkle
     slosh = apply_fades(load_wav(raw["667272"], trim_thresh_db=-45, max_sec=0.38), fade_in_ms=3, fade_out_ms=65)
     gulp = apply_fades(load_wav(raw["880847"], trim_thresh_db=-45, max_sec=0.68), fade_in_ms=4, fade_out_ms=90)
     pot_spark = butter_filter(heal_chime[: int(0.55 * SR)], "high", 1400, order=2)
     pot_mix = apply_fades(mix_layers([
-        (slosh, 0.0, 0.58),
-        (gulp, 0.11, 0.92),
-        (pot_spark, 0.34, 0.28),
+        (slosh, 0.0, 0.62),
+        (gulp, 0.10, 0.96),
+        (pot_spark, 0.32, 0.36),
     ], total_sec=0.92), fade_in_ms=3, fade_out_ms=110)
-    export_mp3(pot_mix, FS_DIR / "potion_drink.mp3")
+    export_mp3(pot_mix, FS_DIR / "potion_drink.mp3", extra_af="equalizer=f=3200:t=q:w=1.2:g=2.5")
 
-    # 5. Blacksmith forge / anvil (2 variants, ~1.1s each)
-    for idx, sid in enumerate(["270589", "270588"]):
-        anv = apply_fades(load_wav(raw[sid], trim_thresh_db=-46, max_sec=1.12), fade_in_ms=2, fade_out_ms=150)
-        export_mp3(anv, FS_DIR / f"forge_anvil_{idx}.mp3")
+    # 5. Blacksmith forge / anvil (2 variants, crisp ring)
+    anv0 = apply_fades(load_wav(raw["270589"], trim_thresh_db=-46, max_sec=0.52), fade_in_ms=2, fade_out_ms=95)
+    export_mp3(anv0, FS_DIR / "forge_anvil_0.mp3", extra_af="equalizer=f=3200:t=q:w=1.2:g=3,volume=5dB,alimiter=limit=0.92")
+    anv1 = apply_fades(load_wav(raw["270588"], trim_thresh_db=-46, max_sec=0.72), fade_in_ms=2, fade_out_ms=120)
+    export_mp3(anv1, FS_DIR / "forge_anvil_1.mp3", extra_af="equalizer=f=3200:t=q:w=1.2:g=2.5,volume=2dB,alimiter=limit=0.92")
 
-    # 6. Gear equip: weapon (~0.72s) & armor (~0.48s)
+    # 6. Gear equip: weapon (~0.72s) & armor (~0.38s)
     wep = apply_fades(load_wav(raw["577620"], trim_thresh_db=-45, max_sec=0.72), fade_in_ms=3, fade_out_ms=95)
-    export_mp3(wep, FS_DIR / "equip_weapon.mp3", extra_af="highpass=f=150")
+    export_mp3(wep, FS_DIR / "equip_weapon.mp3", extra_af="highpass=f=150,equalizer=f=3200:t=q:w=1.2:g=2.5")
 
-    arm_snap = apply_fades(load_wav(raw["407481"], trim_thresh_db=-45, max_sec=0.25), fade_in_ms=2, fade_out_ms=30)
-    arm_cloth = apply_fades(load_wav(raw["396429"], trim_thresh_db=-45, max_sec=0.45), fade_in_ms=4, fade_out_ms=70)
+    arm_snap = apply_fades(load_wav(raw["407481"], trim_thresh_db=-45, max_sec=0.22), fade_in_ms=2, fade_out_ms=25)
+    arm_cloth = apply_fades(load_wav(raw["396429"], trim_thresh_db=-45, max_sec=0.36), fade_in_ms=4, fade_out_ms=55)
     arm_mix = apply_fades(mix_layers([
-        (arm_snap, 0.0, 0.92),
-        (arm_cloth, 0.02, 0.56),
-    ], total_sec=0.48), fade_in_ms=2, fade_out_ms=75)
-    export_mp3(arm_mix, FS_DIR / "equip_armor.mp3")
+        (arm_snap, 0.0, 0.96),
+        (arm_cloth, 0.02, 0.68),
+    ], total_sec=0.38), fade_in_ms=2, fade_out_ms=60)
+    export_mp3(arm_mix, FS_DIR / "equip_armor.mp3", extra_af="equalizer=f=3200:t=q:w=1.2:g=3,volume=3.5dB,alimiter=limit=0.92")
 
     # 7. Salvage dismantle (~0.66s): metallic shatter + rocky crunch
     spoon = load_wav(raw["608680"], trim_thresh_db=-45, max_sec=0.75)
@@ -337,15 +353,15 @@ def main():
     rock = apply_fades(load_wav(LOCAL_SFX_DIR / "rock_crumble.mp3", trim_thresh_db=-45, max_sec=0.28), fade_in_ms=2, fade_out_ms=55)
     rock_hp = butter_filter(rock, "high", 420, order=2)
     salv_mix = apply_fades(mix_layers([
-        (rock_hp, 0.0, 0.62),
-        (spoon_lo, 0.03, 0.88),
-        (spoon, 0.10, 0.35),
+        (rock_hp, 0.0, 0.68),
+        (spoon_lo, 0.03, 0.90),
+        (spoon, 0.10, 0.38),
     ], total_sec=0.66), fade_in_ms=2, fade_out_ms=110)
-    export_mp3(salv_mix, FS_DIR / "salvage.mp3")
+    export_mp3(salv_mix, FS_DIR / "salvage.mp3", extra_af="equalizer=f=3200:t=q:w=1.2:g=2.5")
 
     # 8. Treasure chest open (~1.25s)
     chest = apply_fades(load_wav(raw["771164"], trim_thresh_db=-45, max_sec=1.25), fade_in_ms=4, fade_out_ms=140)
-    export_mp3(chest, FS_DIR / "chest_open.mp3")
+    export_mp3(chest, FS_DIR / "chest_open.mp3", extra_af="equalizer=f=3200:t=q:w=1.2:g=2.5")
 
     # 9. Quest & progression cues
     # quest_accept (~1.05s): crisp ascending celesta swell + soft warm chime
@@ -382,6 +398,101 @@ def main():
     jmp = apply_fades(load_wav(raw["562191"], trim_thresh_db=-46, max_sec=0.26), fade_in_ms=4, fade_out_ms=55)
     export_mp3(jmp, FS_DIR / "jump_whoosh.mp3", extra_af="highpass=f=280,lowpass=f=4800")
 
+    # 11. 4 Bespoke Stereo Class Ultimate SFX (~2.6s - 3.4s each)
+    impact_big = load_wav(FS_DIR / "impact_big.mp3", trim_thresh_db=-52, max_sec=1.6)
+    parry0 = load_wav(FS_DIR / "parry_0.mp3", trim_thresh_db=-50, max_sec=1.1)
+    fire_burst = load_wav(LOCAL_SFX_DIR / "fire_burst.mp3", trim_thresh_db=-48, max_sec=1.9)
+    fire_whoosh = load_wav(LOCAL_SFX_DIR / "fire_whoosh.mp3", trim_thresh_db=-48, max_sec=1.4)
+    ult_swell = load_wav(LOCAL_SFX_DIR / "ult_swell.mp3", trim_thresh_db=-52, max_sec=2.6)
+    arcane_orb = load_wav(LOCAL_SFX_DIR / "arcane_orb.mp3", trim_thresh_db=-50, max_sec=1.9)
+    thunder = load_wav(raw["188767"], trim_thresh_db=-46, max_sec=3.3)
+    wind_gust = load_wav(raw["346237"], trim_thresh_db=-48, max_sec=2.5)
+
+    # ult_vanguard (~3.0s): radiant sky-seal charge (0..0.48s) -> colossal hammer earth-slam @ 0.48s
+    v_charge = pitch_shift_resample(heal_chime[: int(0.8 * SR)], 1.18)
+    v_gong = pitch_shift_resample(bell_base, 0.48)
+    v_parry = pitch_shift_resample(parry0, 0.72)
+    uv_L = apply_fades(mix_layers([
+        (v_charge, 0.0, 0.60),
+        (ult_swell[: int(0.9 * SR)], 0.02, 0.55),
+        (impact_big, 0.47, 1.0),
+        (impact_low, 0.48, 0.85),
+        (v_parry, 0.48, 0.65),
+        (v_gong, 0.50, 0.88),
+        (thunder[: int(2.2 * SR)], 0.54, 0.48),
+    ], total_sec=3.0), fade_in_ms=4, fade_out_ms=340)
+    uv_R = apply_fades(mix_layers([
+        (v_charge, 0.015, 0.58),
+        (ult_swell[: int(0.9 * SR)], 0.0, 0.55),
+        (impact_big, 0.485, 0.96),
+        (impact_low, 0.48, 0.85),
+        (v_parry, 0.495, 0.62),
+        (v_gong, 0.52, 0.90),
+        (thunder[: int(2.2 * SR)], 0.51, 0.52),
+    ], total_sec=3.0), fade_in_ms=4, fade_out_ms=340)
+    export_stereo_mp3(uv_L, uv_R, FS_DIR / "ult_vanguard.mp3")
+
+    # ult_berserker (~2.6s): quick blade draw -> devastating diagonal magma cleave & quake
+    ub_L = apply_fades(mix_layers([
+        (wep[: int(0.32 * SR)], 0.0, 0.65),
+        (fire_whoosh, 0.06, 0.85),
+        (impact_big, 0.11, 0.98),
+        (fire_burst, 0.12, 0.88),
+        (impact_low, 0.14, 0.90),
+        (thunder[: int(1.9 * SR)], 0.22, 0.50),
+    ], total_sec=2.6), fade_in_ms=3, fade_out_ms=300)
+    ub_R = apply_fades(mix_layers([
+        (wep[: int(0.32 * SR)], 0.01, 0.62),
+        (fire_whoosh, 0.08, 0.82),
+        (impact_big, 0.125, 0.95),
+        (fire_burst, 0.14, 0.85),
+        (impact_low, 0.14, 0.90),
+        (thunder[: int(1.9 * SR)], 0.19, 0.54),
+    ], total_sec=2.6), fade_in_ms=3, fade_out_ms=300)
+    export_stereo_mp3(ub_L, ub_R, FS_DIR / "ult_berserker.mp3")
+
+    # ult_arcanist (~3.1s): gravitational suction warp (0..2.4s) -> supernova collapse blast @ 2.45s
+    bell_rev = bell_base[: int(1.1 * SR)][::-1].copy()
+    ua_L = apply_fades(mix_layers([
+        (ult_swell, 0.0, 0.72),
+        (arcane_orb, 0.10, 0.78),
+        (pitch_shift_resample(bell_rev, 0.85), 1.35, 0.55),
+        (impact_big, 2.42, 0.95),
+        (spark_burst[: int(1.1 * SR)], 2.44, 0.75),
+        (heal_chime[: int(0.9 * SR)], 2.46, 0.50),
+    ], total_sec=3.1), fade_in_ms=6, fade_out_ms=260)
+    ua_R = apply_fades(mix_layers([
+        (ult_swell, 0.02, 0.70),
+        (arcane_orb, 0.13, 0.76),
+        (pitch_shift_resample(bell_rev, 0.85), 1.37, 0.58),
+        (impact_big, 2.44, 0.92),
+        (spark_burst[: int(1.1 * SR)], 2.46, 0.78),
+        (heal_chime[: int(0.9 * SR)], 2.48, 0.52),
+    ], total_sec=3.1), fade_in_ms=6, fade_out_ms=260)
+    export_stereo_mp3(ua_L, ua_R, FS_DIR / "ult_arcanist.mp3")
+
+    # ult_ranger (~3.4s): gale burst + swirling storm funnel wind + twin thunderclap lightning strikes
+    ur_blade = pitch_shift_resample(jmp, 1.15)
+    ur_L = apply_fades(mix_layers([
+        (jmp, 0.0, 0.72),
+        (wind_gust, 0.05, 0.92),
+        (thunder[: int(1.8 * SR)], 0.24, 0.80),
+        (ur_blade, 0.55, 0.55),
+        (thunder[: int(1.8 * SR)], 1.25, 0.65),
+        (wind_gust, 1.35, 0.65),
+        (spark_burst[: int(1.2 * SR)], 0.28, 0.40),
+    ], total_sec=3.4), fade_in_ms=4, fade_out_ms=340)
+    ur_R = apply_fades(mix_layers([
+        (jmp, 0.02, 0.70),
+        (wind_gust, 0.08, 0.90),
+        (thunder[: int(1.8 * SR)], 0.27, 0.78),
+        (ur_blade, 0.62, 0.58),
+        (thunder[: int(1.8 * SR)], 1.22, 0.68),
+        (wind_gust, 1.38, 0.62),
+        (spark_burst[: int(1.2 * SR)], 0.31, 0.42),
+    ], total_sec=3.4), fade_in_ms=4, fade_out_ms=340)
+    export_stereo_mp3(ur_L, ur_R, FS_DIR / "ult_ranger.mp3")
+
     # Update CREDITS.txt idempotently
     new_credits = [
         ('gold_0', '"Coin_Drop_26" by Freesound #699521 — https://freesound.org/s/699521/'),
@@ -389,7 +500,7 @@ def main():
         ('gold_2', '"coins-falling-013.wav" by Freesound #558992 — https://freesound.org/s/558992/'),
         ('loot_grab', '"coinBag.wav" by Freesound #121990 — https://freesound.org/s/121990/'),
         ('loot_item', '"Item Get" by Freesound #878616 — https://freesound.org/s/878616/'),
-        ('drop_rare / epic / legendary / mythic', '"Bell ding" (#830476), "Celesta Chime Descending" (#879801), "Healing Spell Chime" (#876169) — layered CC0 1.0 chimes & gong'),
+        ('drop_rare / epic / legendary / mythic', '"Bell ding" (#830476), "Celesta Chime Descending" (#879801), "Healing Spell Chime" (#876169), "Sparkle Burst" (#880771) — layered CC0 1.0'),
         ('potion_drink', '"Bottle Slosh" (#667272) + "Gulp drink" (#880847) — layered CC0 1.0'),
         ('forge_anvil_0', '"Anvil Hit 1" by Freesound #270589 — https://freesound.org/s/270589/'),
         ('forge_anvil_1', '"Anvil Hit 2" by Freesound #270588 — https://freesound.org/s/270588/'),
@@ -402,6 +513,7 @@ def main():
         ('level_up', '"Healing Spell Chime" (#876169) + "Bell ding" (#830476) + impact — layered CC0 1.0'),
         ('shrine_heal', '"Healing Spell Chime (Fantasy RPG)" by Freesound #876169 — https://freesound.org/s/876169/'),
         ('jump_whoosh', '"snd_swing_whoosh.wav" by Freesound #562191 — https://freesound.org/s/562191/'),
+        ('ult_vanguard / berserker / arcanist / ranger', '"Thunder" (#188767), "blowing.wav" (#346237), "Sparkle Burst" (#880771) + layered CC0 combat/bell/storm SFX'),
     ]
     existing = CREDITS_PATH.read_text(encoding="utf-8") if CREDITS_PATH.exists() else ""
     marker = "# Extended Gameplay & Loot SFX (CC0 1.0)"
@@ -410,7 +522,7 @@ def main():
     for name, desc in new_credits:
         lines.append(f"{name:36s} {desc}")
     CREDITS_PATH.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print("Done generating 21 HQ SFX MP3s and updating CREDITS.txt.")
+    print("Done generating 25 HQ SFX MP3s and updating CREDITS.txt.")
 
 
 if __name__ == "__main__":

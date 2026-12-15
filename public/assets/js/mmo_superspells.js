@@ -450,12 +450,13 @@
     varying vec3 vPosL;
     varying float vRidge;
     void main() {
-      float b1 = abs(sin(position.x * 3.4 + uSeed + uTime * 3.2) * cos(position.y * 3.1 - uTime * 2.5 + uSeed) * sin(position.z * 3.5 + uSeed * 1.4));
-      float b2 = sin(position.x * 6.8 - uTime * 4.5 + uSeed * 2.1) * cos(position.z * 6.5 + uTime * 3.8);
-      float disp = b1 * 0.26 + b2 * 0.08;
-      vRidge = clamp(b1 * 0.85 + b2 * 0.35, 0.0, 1.0);
-      vec3 p = position * (0.94 + disp);
-      vNormalV = normalize(normalMatrix * normalize(p + normal * 0.45));
+      float b1 = abs(sin(position.x * 3.6 + uSeed + uTime * 3.8) * cos(position.y * 3.4 - uTime * 3.0 + uSeed) * sin(position.z * 3.6 + uSeed * 1.4));
+      float b2 = sin(position.x * 8.4 - uTime * 5.6 + uSeed * 2.1) * cos(position.z * 7.8 + uTime * 4.8) * 0.5 + 0.5;
+      float b3 = cos(position.y * 12.0 + position.x * 6.5 - uTime * 6.8 + uSeed);
+      float disp = b1 * 0.36 + b2 * 0.17 + b3 * 0.06;
+      vRidge = clamp(b1 * 0.90 + b2 * 0.45, 0.0, 1.0);
+      vec3 p = position * (0.86 + disp + uAge * 0.12);
+      vNormalV = normalize(normalMatrix * normalize(p + normal * 0.35));
       vPosL = position;
       gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
     }`;
@@ -468,6 +469,7 @@
     uniform vec3 uCoreCol;
     uniform vec3 uMidCol;
     uniform vec3 uDarkCol;
+    uniform vec3 uRimCol;
     varying vec3 vNormalV;
     varying vec3 vPosL;
     varying float vRidge;
@@ -475,20 +477,24 @@
     float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
     void main() {
-      float n = vn(vPosL.xy * 2.8 + vec2(vPosL.z * 1.6, -uTime * 1.3) + uSeed);
-      float cut = smoothstep(0.42, 0.98, uAge) * 1.08;
-      if (n * 0.78 + (1.0 - vPosL.y * 0.22) * 0.22 < cut) discard;
+      float n1 = vn(vPosL.xy * 3.0 + vec2(vPosL.z * 1.8, -uTime * 1.5) + uSeed);
+      float n2 = vn(vPosL.yz * 5.6 + vec2(-uTime * 2.1, vPosL.x * 2.4) - uSeed * 0.7);
+      float n = n1 * 0.68 + n2 * 0.32;
+      float cut = smoothstep(0.38, 0.98, uAge) * 1.08;
+      float mask = n * 0.78 + (1.0 - vPosL.y * 0.20) * 0.22;
+      if (mask < cut) discard;
       float ndl = dot(normalize(vNormalV), normalize(vec3(0.45, 0.72, 0.52))) * 0.5 + 0.5;
-      // Sharp cel volcanic fire ramp: blinding solar cream -> gold-amber -> vermilion -> volcanic charcoal
-      float heat = clamp((1.0 - uAge * 1.15) * 0.85 + ndl * 0.35 + vRidge * 0.28 + (n - 0.5) * 0.25, 0.0, 1.35);
-      vec3 c;
-      if (heat > 0.92) c = uCoreCol;
-      else if (heat > 0.66) c = mix(uMidCol, vec3(1.0, 0.62, 0.08), 0.75);
-      else if (heat > 0.38) c = uMidCol;
-      else c = mix(uDarkCol, vec3(0.14, 0.07, 0.06), smoothstep(0.45, 0.95, uAge));
+      float heat = clamp((1.0 - uAge * 1.10) * 0.58 + ndl * 0.24 + (1.0 - vRidge) * 0.26 + (n - 0.5) * 0.24, 0.0, 1.25);
+      vec3 brightMid = mix(uMidCol, uCoreCol, 0.52);
+      vec3 smokeEnd = mix(uDarkCol, uDarkCol * 0.42, smoothstep(0.42, 0.95, uAge));
+      vec3 c = mix(smokeEnd, uMidCol, smoothstep(0.22, 0.48, heat));
+      c = mix(c, brightMid, smoothstep(0.56, 0.78, heat));
+      c = mix(c, uCoreCol, smoothstep(0.84, 1.02, heat));
       float rim = pow(1.0 - max(0.0, abs(vNormalV.z)), 2.2);
-      c += vec3(1.0, 0.52, 0.12) * rim * (1.0 - uAge) * 0.72;
-      gl_FragColor = vec4(min(c, vec3(2.8)), clamp(uAlpha, 0.0, 1.0));
+      c += uRimCol * rim * (1.0 - uAge * 0.72) * 0.55;
+      float edgeGlow = smoothstep(cut + 0.14, cut + 0.01, mask) * smoothstep(0.38, 0.60, uAge);
+      c += uCoreCol * edgeGlow * 1.15;
+      gl_FragColor = vec4(min(c, vec3(2.4)), clamp(uAlpha, 0.0, 1.0));
     }`;
 
   // Expanding Fresnel Plasma Shockwave Dome (Vanguard Impact & Arcanist Supernova)
@@ -1153,7 +1159,7 @@
       const furrowGeo = buildFurrowGeometry();
       const craterGeo = new THREE.PlaneGeometry(1, 1, 12, 12);
       craterGeo.rotateX(-Math.PI / 2);
-      const puffGeo = new THREE.IcosahedronGeometry(1.0, 1);
+      const puffGeo = new THREE.IcosahedronGeometry(1.0, 3);
       const dustGeo = new THREE.IcosahedronGeometry(1.0, 1);
       const bhSphereGeo = new THREE.SphereGeometry(1.0, lite ? 16 : 24, lite ? 12 : 18);
       const domeGeo = new THREE.SphereGeometry(1.0, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.5);
@@ -1173,9 +1179,11 @@
         streamInst, streamItems: [], maxStreams,
         discGeo, furrowGeo, craterGeo, puffGeo, dustGeo, bhSphereGeo, domeGeo, wellGeo, collarGeo,
         tornadoGeo, crescentGeo, streakGeo,
+        ultMeshes: {}, ultAuraGeo: new THREE.CylinderGeometry(1.8, 5.8, 17.5, 10, 1, true).translate(0, 8.8, 0),
         skyCircles: [], gouges: [], puffs: [], dusts: [], blackHoles: [], tornadoes: [],
-        hammers: [], shockDomes: [], bolts: [], cleaves: [], flashPlanes: [], slicedItems: [], timelines: [], slashTimers: []
+        hammers: [], shockDomes: [], bolts: [], cleaves: [], spikes: [], flashPlanes: [], slicedItems: [], timelines: [], slashTimers: []
       };
+      this.loadUltVfxPack();
       this._superSkyTint = {
         strength: 0, target: 0, timer: 0,
         horizon: new THREE.Color(0x1f1738),
@@ -1191,6 +1199,64 @@
       this._superFovDelta = 0;
       this._superFovTarget = 0;
       this._superFovPunch = 0;
+    },
+
+    loadUltVfxPack() {
+      const S = this._super;
+      if (!S || S.ultMeshesLoading || !window.THREE || !THREE.GLTFLoader) return;
+      S.ultMeshesLoading = true;
+      try {
+        new THREE.GLTFLoader().load('assets/models/vfx/ult_vfx.glb?v=1', (gltf) => {
+          if (!gltf || !gltf.scene) return;
+          const names = [
+            'Ult_Vanguard_Hammer', 'Ult_Berserker_Cleave', 'Ult_Berserker_Spike',
+            'Ult_Arcanist_CageOuter', 'Ult_Arcanist_CageInner', 'Ult_Arcanist_Crystals',
+            'Ult_Ranger_Blades'
+          ];
+          names.forEach((n) => {
+            const obj = gltf.scene.getObjectByName(n);
+            if (!obj) return;
+            obj.traverse((ch) => {
+              if (ch.isMesh) {
+                ch.castShadow = false;
+                ch.receiveShadow = false;
+                ch.frustumCulled = false;
+              }
+            });
+            S.ultMeshes[n] = obj;
+          });
+        }, undefined, () => { /* graceful fallback to procedural Ult geometries */ });
+      } catch (e) { /* GLTFLoader optional */ }
+    },
+
+    cloneUltMesh(name, alphaScale = 1.0) {
+      const S = this._super;
+      const src = S && S.ultMeshes && S.ultMeshes[name];
+      if (!src) return null;
+      const group = src.clone(true);
+      group.position.set(0, 0, 0);
+      group.rotation.set(0, 0, 0);
+      group.scale.set(1, 1, 1);
+      const mats = [];
+      group.traverse((ch) => {
+        if (!ch.isMesh) return;
+        ch.castShadow = false;
+        ch.receiveShadow = false;
+        ch.frustumCulled = false;
+        const list = Array.isArray(ch.material) ? ch.material : [ch.material];
+        const cloned = list.map((m) => {
+          if (!m) return m;
+          const cm = m.clone();
+          cm.userData = Object.assign({}, m.userData, { noTerrain: true });
+          cm.fog = false;
+          cm.transparent = alphaScale < 0.99;
+          cm.opacity = alphaScale;
+          mats.push(cm);
+          return cm;
+        });
+        ch.material = Array.isArray(ch.material) ? cloned : cloned[0];
+      });
+      return { group, mats };
     },
 
     triggerSuperQuake(amp, dur, opts = {}) {
@@ -1547,12 +1613,13 @@
       const coreCol = new THREE.Color(opts.coreCol || 0xfff8c4);
       const midCol = new THREE.Color(opts.midCol || 0xeb3a08);
       const darkCol = new THREE.Color(opts.darkCol || 0x5e1106);
+      const rimCol = new THREE.Color(opts.rimCol || opts.shockCol1 || 0xff9424);
 
       // Structured 3-Part Volcanic Mushroom / Dome Composition:
       // Ring 0: Ground blast collar; Ring 1: Rising core stem (skipped when hollowCenter > 0); Ring 2: Crown
-      const nCollar = lite ? 4 : 6;
+      const nCollar = lite ? 5 : 7;
       const nStem = hollow > 0 ? 0 : (lite ? 2 : 3);
-      const nCrown = lite ? 4 : 6;
+      const nCrown = lite ? 5 : 7;
       const total = nCollar + nStem + nCrown;
 
       for (let i = 0; i < total; i++) {
@@ -1560,7 +1627,7 @@
           uniforms: {
             uTime: { value: 0 }, uAge: { value: 0 }, uAlpha: { value: alphaScale },
             uSeed: { value: Math.random() * 30 },
-            uCoreCol: { value: coreCol }, uMidCol: { value: midCol }, uDarkCol: { value: darkCol }
+            uCoreCol: { value: coreCol }, uMidCol: { value: midCol }, uDarkCol: { value: darkCol }, uRimCol: { value: rimCol }
           },
           vertexShader: CEL_PUFF_VERT, fragmentShader: CEL_PUFF_FRAG,
           transparent: true, depthWrite: true, side: THREE.FrontSide
@@ -1571,15 +1638,15 @@
         let rx, ry, rz, vx, vy, vz, maxS, delay, dur;
         if (i < nCollar) {
           const a = (i / nCollar) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
-          const dist = hollow + radius * (0.28 + Math.random() * 0.30);
+          const dist = hollow + radius * (0.24 + Math.random() * 0.22);
           rx = Math.cos(a) * dist; rz = Math.sin(a) * dist;
-          ry = 0.7 + Math.random() * 1.4;
-          vx = Math.cos(a) * (4.6 + Math.random() * 3.2);
-          vz = Math.sin(a) * (4.6 + Math.random() * 3.2);
-          vy = 1.6 + Math.random() * 2.2;
-          maxS = radius * (0.28 + Math.random() * 0.14) * puffMult;
+          ry = 0.6 + Math.random() * 1.2;
+          vx = Math.cos(a) * (3.0 + Math.random() * 2.2);
+          vz = Math.sin(a) * (3.0 + Math.random() * 2.2);
+          vy = 1.6 + Math.random() * 2.0;
+          maxS = radius * (0.24 + Math.random() * 0.10) * puffMult;
           delay = 0.02 + Math.random() * 0.04;
-          dur = 1.2 + Math.random() * 0.35;
+          dur = 1.25 + Math.random() * 0.32;
         } else if (i < nCollar + nStem) {
           const k = i - nCollar;
           const a = Math.random() * Math.PI * 2;
@@ -1587,41 +1654,52 @@
           ry = 1.6 + k * 2.0;
           vx = Math.cos(a) * 0.8; vz = Math.sin(a) * 0.8;
           vy = 4.6 + Math.random() * 2.2;
-          maxS = radius * (0.32 + k * 0.05) * puffMult;
+          maxS = radius * (0.28 + k * 0.04) * puffMult;
           delay = 0;
-          dur = 1.25;
+          dur = 1.30;
         } else {
           const k = i - nCollar - nStem;
           const a = (k / nCrown) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
-          const dist = hollow * 1.05 + radius * (0.22 + Math.random() * 0.42);
+          const dist = hollow * 0.95 + radius * (0.20 + Math.random() * 0.30);
           rx = Math.cos(a) * dist; rz = Math.sin(a) * dist;
-          ry = 4.2 + Math.random() * 2.4;
-          vx = Math.cos(a) * (2.8 + Math.random() * 2.8);
-          vz = Math.sin(a) * (2.8 + Math.random() * 2.8);
-          vy = 4.2 + Math.random() * 3.4;
-          maxS = radius * (0.28 + Math.random() * 0.14) * puffMult;
+          ry = 3.8 + Math.random() * 2.2;
+          vx = Math.cos(a) * (2.2 + Math.random() * 2.0);
+          vz = Math.sin(a) * (2.2 + Math.random() * 2.0);
+          vy = 4.0 + Math.random() * 3.0;
+          maxS = radius * (0.24 + Math.random() * 0.10) * puffMult;
           delay = 0.04 + (k % 3) * 0.03;
-          dur = 1.35 + Math.random() * 0.4;
+          dur = 1.35 + Math.random() * 0.38;
         }
 
         mesh.position.set(pos.x + rx, gy + ry, pos.z + rz);
         mesh.scale.setScalar(maxS * 0.45);
         mesh.renderOrder = 10;
         this.scene.add(mesh);
-        S.puffs.push({ mesh, mat, vx, vy, vz, maxScale: maxS, age: -delay * 0.5, dur });
+        S.puffs.push({ mesh, mat, vx, vy, vz, maxScale: maxS, age: -delay * 0.5, dur, alphaScale });
       }
 
+      if (this.vfxFlash && opts.withFlash !== false) {
+        this.vfxFlash(_v.set(pos.x, gy + 2.4, pos.z), radius * 1.5, coreCol.getHex(), 0xffffff, 0.34);
+      }
+      if (this.vfxSparks && opts.withSparks !== false) {
+        this.vfxSparks(_v.set(pos.x, gy + 1.8, pos.z), opts.sparkCount || (lite ? 38 : 88), {
+          cols: [coreCol.getHex(), rimCol.getHex(), 0xffffff],
+          speed: [11, 28], life: [0.38, 1.05], grav: 10, width: 0.068
+        });
+      }
       if (this.vfxShock) {
         const s1 = opts.shockCol1 || 0xff6218;
         const s2 = opts.shockCol2 || 0xfff5c0;
-        this.vfxShock(_v.set(pos.x, 0, pos.z), radius * 2.05, 4.5, s1, s2, { r0: 1.2, dur: 0.72 });
-        this.vfxShock(_v.set(pos.x, 4.5, pos.z), radius * 1.45, 3.4, s2, 0xffffff, { r0: 0.8, dur: 0.58 });
+        this.vfxShock(_v.set(pos.x, 0, pos.z), radius * 2.35, 5.0, s1, s2, { r0: 1.2, dur: 0.78 });
+        this.vfxShock(_v.set(pos.x, 4.5, pos.z), radius * 1.65, 3.8, s2, 0xffffff, { r0: 0.9, dur: 0.62 });
+        if (!lite) this.vfxShock(_v.set(pos.x, 1.8, pos.z), radius * 1.95, 2.8, rimCol.getHex(), 0xffffff, { r0: 0.6, dur: 0.54 });
       }
-      if (this.vfxLight) this.vfxLight(pos, 28, opts.lightCol || 0xff6a20, 3.2, 1.05);
-      // Large skyrocketing scorched masonry / basalt blocks flying through the fireball
-      this.spawnDebrisBurst(pos.x, pos.z, opts.debrisCount || (lite ? 24 : 56), opts.debrisSpeed || 17.5, 0x5c3e2e, {
-        spread: radius * 0.55, startY: 1.2, spreadY: 2.2, up: opts.debrisUp || 16.0, scale: 1.45, life: 2.9
-      });
+      if (this.vfxLight) this.vfxLight(pos, 32, opts.lightCol || 0xff6a20, 3.6, 1.15);
+      if (opts.debrisCount !== 0) {
+        this.spawnDebrisBurst(pos.x, pos.z, opts.debrisCount || (lite ? 24 : 56), opts.debrisSpeed || 18.5, 0x5c3e2e, {
+          spread: radius * 0.55, startY: 1.2, spreadY: 2.2, up: opts.debrisUp || 17.0, scale: 1.45, life: 2.9
+        });
+      }
     },
 
     // =========================================================================
@@ -2061,7 +2139,7 @@
       const S = this._super;
       const origin = ent.pos.clone();
       const yaw = ent.yaw || 0;
-      const length = 32.0, halfWidth = 8.5;
+      const length = 38.0, halfWidth = 9.5;
       const slashMid = origin.clone().addScaledVector(fwd, length * 0.5);
       const colMain = new THREE.Color(opts.colMain || 0xff2e1a);
       const colCore = new THREE.Color(opts.colCore || 0xffe4b8);
@@ -2116,8 +2194,17 @@
         streaks.push(sm);
       }
 
+      const bkCleave = this.cloneUltMesh('Ult_Berserker_Cleave', alphaScale);
+      if (bkCleave) {
+        bkCleave.group.rotation.order = 'YXZ';
+        bkCleave.group.rotation.y = yaw;
+        bkCleave.group.rotation.z = 0.42;
+        bkCleave.group.scale.setScalar(1.12);
+        this.scene.add(bkCleave.group);
+      }
+
       S.cleaves.push({
-        inkMesh, inkMat, coreMesh, coreMat, streaks,
+        inkMesh, inkMat, coreMesh, coreMat, streaks, bkCleave, yaw,
         origin: origin.clone(), fwd: fwd.clone(),
         age: -0.05, dur: 0.56, alphaScale
       });
@@ -2149,6 +2236,38 @@
             S.flashPlanes.push({ mesh: flashMesh, geo: flashGeo, mat: flashMat, age: 0, dur: 0.32, baseOp: 0.42 * alphaScale });
 
             const hitCount = this.cleaveAllEnvironmentInCorridor(origin, fwd, length, halfWidth, seamHex);
+            // 2 staggered crisp crimson-magma anime explosion bursts erupting down the cleaved corridor
+            [12.0, 24.0].forEach((dist, idx) => {
+              const ex = origin.x + fwd.x * dist, ez = origin.z + fwd.z * dist;
+              this.spawnCelExplosion(new THREE.Vector3(ex, 0, ez), {
+                radius: 6.4 + idx * 1.0,
+                puffScaleMult: 0.72,
+                coreCol: 0xffe4b8, midCol: 0xff2e14, darkCol: 0x3b080a, rimCol: 0xff6a24,
+                shockCol1: 0xff4e22, shockCol2: 0xffe4b8, lightCol: 0xff5a18,
+                sparkCount: lite ? 24 : 50,
+                debrisCount: idx === 1 ? (lite ? 14 : 28) : 0,
+                alphaScale
+              });
+            });
+            // Erupting Blender-sculpted volcanic obsidian/magma spikes flanking the cleaved trench
+            const sideVec = new THREE.Vector3(-fwd.z, 0, fwd.x);
+            [8.5, 17.5, 27.0].forEach((dist, row) => {
+              [-1, 1].forEach((side) => {
+                const sp = this.cloneUltMesh('Ult_Berserker_Spike', alphaScale);
+                if (!sp) return;
+                const sx = origin.x + fwd.x * dist + sideVec.x * (side * (3.6 + row * 0.45));
+                const sz = origin.z + fwd.z * dist + sideVec.z * (side * (3.6 + row * 0.45));
+                sp.group.rotation.y = yaw + side * 0.45 + row * 0.8;
+                sp.group.position.set(sx, this.superGroundY(sx, sz) - 4.0, sz);
+                const maxSc = 0.95 + row * 0.14;
+                sp.group.scale.setScalar(0.1);
+                this.scene.add(sp.group);
+                S.spikes.push({
+                  group: sp.group, mats: sp.mats, x: sx, z: sz,
+                  maxScale: maxSc, age: -row * 0.055, dur: 6.2, alphaScale
+                });
+              });
+            });
             this.spawnDustBillow(origin.x + fwd.x * 7, origin.z + fwd.z * 7, lite ? 3 : 6, 1.8);
             this.spawnDustBillow(origin.x + fwd.x * 15, origin.z + fwd.z * 15, lite ? 2 : 5, 2.0);
             if (this.vfxShock) this.vfxShock(_v.set(slashMid.x, 0, slashMid.z), 10.5, 3.0, seamHex, 0xffffff, { r0: 1.0, dur: 0.55 });
@@ -2170,6 +2289,9 @@
       const fwd = new THREE.Vector3(Math.sin(ent.yaw || 0), 0, Math.cos(ent.yaw || 0)).normalize();
       const alphaScale = local ? 1.0 : 0.55;
       const lite = this.isSuperLite();
+      if (this.audio && this.audio.playUltSfx && (local || !this.player || ent.pos.distanceToSquared(this.player.pos) < 3600)) {
+        this.audio.playUltSfx(cls);
+      }
 
       if (cls === 'berserker') {
         // ---- BERSERKER: WORLD-SPLITTER CLEAVE (Crimson-Magma & Obsidian Ink) ----
@@ -2188,25 +2310,44 @@
 
         this.spawnSkyMagicCircles(center, {
           colors: [0xffb830, 0xffe066, 0xfff3b0, 0xffd24c],
-          heights: [1.1, 6.4, 12.2, 18.0],
-          radii: [10.0, 8.6, 11.6, 14.2],
+          heights: [1.1, 7.6, 14.5, 21.5],
+          radii: [13.0, 11.5, 15.0, 18.0],
           accent: 0xfff2a8,
           layers: lite ? 3 : 4,
-          radius: 10.0,
-          heightScale: 1.0,
-          dur: 2.8,
-          runeCount: lite ? 24 : 44,
+          radius: 13.0,
+          heightScale: 1.2,
+          dur: 2.9,
+          runeCount: lite ? 28 : 52,
           alphaScale
         });
         if (local) this.setSuperSkyTint(0x6e5420, 0x1e1608, 0x4b3b18, 2.6);
 
-        // Colossal ~19m forged gold & dark-bronze Paladin Great-Warhammer descending head-first
-        const hammer = buildPaladinHammerGroup(alphaScale);
-        hammer.position.set(center.x, gy + 26.0, center.z);
+        // Colossal ~25m BlenderKit Ornate Sovereign Warhammer descending head-first
+        const bkHm = this.cloneUltMesh('Ult_Vanguard_Hammer', alphaScale);
+        let hammer;
+        if (bkHm) {
+          hammer = new THREE.Group();
+          bkHm.group.scale.setScalar(1.22);
+          const auraMat = new THREE.MeshBasicMaterial({
+            color: 0xffb830, transparent: true, opacity: 0.34 * alphaScale,
+            blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false
+          });
+          auraMat.userData.noTerrain = true;
+          const aura = new THREE.Mesh(S.ultAuraGeo, auraMat);
+          aura.scale.setScalar(1.25);
+          hammer.add(bkHm.group, aura);
+          hammer.userData.mats = [...bkHm.mats, auraMat];
+          hammer.userData.geos = [];
+          hammer.userData.auraMat = auraMat;
+        } else {
+          hammer = buildPaladinHammerGroup(alphaScale);
+          hammer.scale.setScalar(1.25);
+        }
+        hammer.position.set(center.x, gy + 29.0, center.z);
         hammer.rotation.y = (ent.yaw || 0) + Math.PI * 0.16;
         this.scene.add(hammer);
         S.hammers.push({
-          group: hammer, x: center.x, z: center.z, startY: 26.0,
+          group: hammer, x: center.x, z: center.z, startY: 29.0,
           age: 0, impactAt: 0.48, holdUntil: 2.55, dur: 3.05, alphaScale, hit: false
         });
 
@@ -2229,35 +2370,35 @@
                 S.slashTimers.push({ age: 0, dur: 0.75, el: glowOv, noScale: true });
                 this.damageEnemiesInRadius && this.damageEnemiesInRadius(center, 13.0, Math.round(this.getWeaponStats().dmg * 0.60), true, ent);
               }
-              this.spawnLightPillar(center, 34.0, 2.4, 1.3, 0.95, 0xffb824, 0xfffce0, alphaScale * 0.52);
-              this.spawnShockDome(center, 15.5, 0.54, 0xffaa20, 0xfffbe0, alphaScale);
+              this.spawnLightPillar(center, 48.0, 3.4, 1.8, 1.15, 0xffb824, 0xfffce0, alphaScale * 0.62);
+              this.spawnShockDome(center, 24.0, 0.64, 0xffaa20, 0xfffbe0, alphaScale);
               this.spawnCelExplosion(center, {
-                radius: 6.4, hollowCenter: 4.2, puffScaleMult: 0.68, alphaScale,
-                coreCol: 0xffe488, midCol: 0xe84808, darkCol: 0x3b0c04,
+                radius: 7.4, hollowCenter: 3.2, puffScaleMult: 0.64, alphaScale,
+                coreCol: 0xfff7cc, midCol: 0xff5a10, darkCol: 0x3b0b04, rimCol: 0xffd24c,
                 shockCol1: 0xffaa22, shockCol2: 0xfff5c0, lightCol: 0xffaa28,
-                debrisCount: lite ? 28 : 65, debrisUp: 18.0, debrisSpeed: 18.5
+                debrisCount: lite ? 32 : 72, debrisUp: 21.0, debrisSpeed: 22.0
               });
               if (this.vfxShock) {
-                this.vfxShock(_v.set(center.x, 0, center.z), 22.0, 5.2, 0xffb824, 0xfff8d0, { r0: 1.6, dur: 0.78 });
-                this.vfxShock(_v.set(center.x, 4.0, center.z), 16.0, 3.8, 0xffe066, 0xffffff, { r0: 1.0, dur: 0.62 });
+                this.vfxShock(_v.set(center.x, 0, center.z), 28.0, 6.2, 0xffb824, 0xfff8d0, { r0: 1.8, dur: 0.85 });
+                this.vfxShock(_v.set(center.x, 4.0, center.z), 21.0, 4.4, 0xffe066, 0xffffff, { r0: 1.2, dur: 0.68 });
               }
               if (this.vfxSparks) {
                 this.vfxSparks(_v.set(center.x, 1.8, center.z), lite ? 34 : 70, {
                   cols: [0xffd24c, 0xff8c14, 0xffffff], speed: [10, 26], life: [0.35, 0.85], grav: 8, width: 0.065
                 });
               }
-              if (this.vfxLight) this.vfxLight(center, 34, 0xffaa28, 3.8, 1.3);
-              this.spawnGroundGouge(center, { radial: true, width: 24, length: 24, color: 0xffb824, dur: 12.0 });
+              if (this.vfxLight) this.vfxLight(center, 40, 0xffaa28, 4.2, 1.35);
+              this.spawnGroundGouge(center, { radial: true, width: 28, length: 28, color: 0xffb824, dur: 12.0 });
               if (window.CR_ENV_VORTEX && window.CR_ENV_VORTEX.uSlashLine) {
                 window.CR_ENV_VORTEX.uSlashLine.value.set(center.x, center.z, 1, 0);
-                window.CR_ENV_VORTEX.uSlashCfg.value.set(12.0, 12.0, 1.0, 1.0);
+                window.CR_ENV_VORTEX.uSlashCfg.value.set(14.0, 14.0, 1.0, 1.0);
               }
-              this.blastEnvironmentInRadius(center, 15.0, 0xffc838);
-              this.spawnDustBillow(center.x, center.z, lite ? 4 : 7, 2.4);
+              this.blastEnvironmentInRadius(center, 18.0, 0xffc838);
+              this.spawnDustBillow(center.x, center.z, lite ? 4 : 7, 2.8);
             }
             if (!aftershockDone && t >= 0.62) {
               aftershockDone = true;
-              if (this.vfxShock) this.vfxShock(_v.set(center.x, 0, center.z), 26.0, 4.5, 0xff9418, 0xfff0b0, { r0: 3.0, dur: 0.85 });
+              if (this.vfxShock) this.vfxShock(_v.set(center.x, 0, center.z), 34.0, 5.2, 0xff9418, 0xfff0b0, { r0: 3.4, dur: 0.92 });
             }
           }
         });
@@ -2269,14 +2410,14 @@
 
         this.spawnSkyMagicCircles(center, {
           colors: [0x9e3cff, 0xff44b8, 0x7fe3ff],
-          heights: [1.5, 8.8, 15.6],
-          radii: [10.0, 11.2, 13.5],
+          heights: [1.5, 10.2, 18.0],
+          radii: [13.5, 14.8, 17.5],
           accent: 0xe688ff,
           layers: lite ? 2 : 3,
-          radius: 10.5,
-          heightScale: 1.0,
+          radius: 13.5,
+          heightScale: 1.18,
           dur: 2.9,
-          runeCount: lite ? 20 : 38,
+          runeCount: lite ? 24 : 44,
           alphaScale
         });
 
@@ -2309,7 +2450,7 @@
         });
         accMat.userData.noTerrain = true;
         const accMesh = new THREE.Mesh(S.discGeo, accMat);
-        accMesh.scale.setScalar(9.2);
+        accMesh.scale.setScalar(11.5);
         accMesh.rotation.set(0.28, 0, -0.22);
         accMesh.renderOrder = 16;
 
@@ -2319,7 +2460,7 @@
         });
         ringMat.userData.noTerrain = true;
         const ringMesh = new THREE.Mesh(S.discGeo, ringMat);
-        ringMesh.scale.setScalar(8.4);
+        ringMesh.scale.setScalar(10.5);
         ringMesh.rotation.set(0.28, 0, -0.22);
         ringMesh.renderOrder = 17;
 
@@ -2330,7 +2471,7 @@
         });
         warpMat.userData.noTerrain = true;
         const warpShellMesh = new THREE.Mesh(S.bhSphereGeo, warpMat);
-        warpShellMesh.scale.setScalar(5.8);
+        warpShellMesh.scale.setScalar(7.4);
         warpShellMesh.renderOrder = 14;
 
         // Twin relativistic polar plasma jets shooting from top & bottom of singularity
@@ -2346,6 +2487,14 @@
         const jetBot = new THREE.Mesh(jetGeo, jetMat);
         jetBot.position.set(0, -6.2, 0);
         jetBot.rotation.set(Math.PI + 0.28, 0, -0.22);
+
+        const cageOuter = this.cloneUltMesh('Ult_Arcanist_CageOuter', alphaScale);
+        const cageInner = this.cloneUltMesh('Ult_Arcanist_CageInner', alphaScale);
+        const crysOrbit = this.cloneUltMesh('Ult_Arcanist_Crystals', alphaScale);
+        const extraMats = [];
+        if (cageOuter) { cageOuter.group.scale.setScalar(1.18); group.add(cageOuter.group); extraMats.push(...cageOuter.mats); }
+        if (cageInner) { cageInner.group.scale.setScalar(1.18); group.add(cageInner.group); extraMats.push(...cageInner.mats); }
+        if (crysOrbit) { crysOrbit.group.scale.setScalar(1.15); group.add(crysOrbit.group); extraMats.push(...crysOrbit.mats); }
 
         group.add(coreMesh, lensMesh, accMesh, ringMesh, warpShellMesh, jetTop, jetBot);
         this.scene.add(group);
@@ -2379,8 +2528,10 @@
         S.blackHoles.push({
           group, coreMat, lensMat, accMat, accMesh, ringMesh, ringMat, warpShellMesh, warpMat,
           jetGeo, jetMat, jetTop, jetBot, wellMesh, wellMat, vortexRef,
-          cx: center.x, cy: 4.4, cz: center.z, center: center.clone(),
-          radius: 28.0, age: 0, dur: 2.75, detonated: false, suckedProps: false,
+          cageOuter: cageOuter && cageOuter.group, cageInner: cageInner && cageInner.group,
+          crysOrbit: crysOrbit && crysOrbit.group, extraMats,
+          cx: center.x, cy: 4.8, cz: center.z, center: center.clone(),
+          radius: 32.0, age: 0, dur: 2.75, detonated: false, suckedProps: false,
           streamAcc: 0, nextPulse: 0.55, ent, local, alphaScale
         });
       } else if (cls === 'ranger') {
@@ -2389,14 +2540,14 @@
         if (local) this.triggerSuperCamera(0.22, 15.2, 4.0);
         this.spawnSkyMagicCircles(center, {
           colors: [0x38f2b8, 0x55e8ff, 0x22c8ff],
-          heights: [1.2, 6.2, 11.6],
-          radii: [9.2, 10.4, 12.6],
+          heights: [1.2, 7.6, 14.5],
+          radii: [12.5, 14.0, 16.5],
           accent: 0x99ffff,
           layers: lite ? 2 : 3,
-          radius: 9.8,
-          heightScale: 1.0,
+          radius: 13.0,
+          heightScale: 1.2,
           dur: 3.2,
-          runeCount: lite ? 20 : 36,
+          runeCount: lite ? 24 : 44,
           alphaScale
         });
         if (local) this.setSuperSkyTint(0x202b3a, 0x0b111b, 0x1a2433, 4.6);
@@ -2408,7 +2559,7 @@
         });
         cloudMat.userData.noTerrain = true;
         const cloudMesh = new THREE.Mesh(S.discGeo, cloudMat);
-        cloudMesh.scale.setScalar(38);
+        cloudMesh.scale.setScalar(48);
         cloudMesh.renderOrder = 15;
         this.scene.add(cloudMesh);
 
@@ -2420,6 +2571,7 @@
         });
         funMat.userData.noTerrain = true;
         const funMesh = new THREE.Mesh(S.tornadoGeo, funMat);
+        funMesh.scale.set(1.28, 1.22, 1.28);
         funMesh.renderOrder = 14;
         this.scene.add(funMesh);
 
@@ -2431,9 +2583,15 @@
         });
         veilMat.userData.noTerrain = true;
         const veilMesh = new THREE.Mesh(S.tornadoGeo, veilMat);
-        veilMesh.scale.set(1.22, 1.0, 1.22);
+        veilMesh.scale.set(1.56, 1.24, 1.56);
         veilMesh.renderOrder = 16;
         this.scene.add(veilMesh);
+
+        const bladesObj = this.cloneUltMesh('Ult_Ranger_Blades', alphaScale);
+        if (bladesObj) {
+          bladesObj.group.scale.setScalar(1.15);
+          this.scene.add(bladesObj.group);
+        }
 
         // Churning ground debris maelstrom collar skirt around tornado base
         const collarMat = new THREE.ShaderMaterial({
@@ -2459,6 +2617,11 @@
 
         const vortexRef = { x: center.x, y: 5.5, z: center.z, mode: 2, active: true };
         const gy0 = this.superGroundY(center.x, center.z);
+        if (this.vfxFlash) this.vfxFlash(_v.set(center.x, gy0 + 2.2, center.z), 14.0, 0x55e8ff, 0xffffff, 0.34);
+        if (this.vfxShock) {
+          this.vfxShock(_v.set(center.x, 0, center.z), 20.0, 3.6, 0x38f2b8, 0xc8ffff, { r0: 1.5, dur: 0.75 });
+          this.vfxShock(_v.set(center.x, 4.0, center.z), 15.0, 2.8, 0x55e8ff, 0xffffff, { r0: 1.0, dur: 0.6 });
+        }
         this.spawnDebrisBurst(center.x, center.z, lite ? 24 : 52, 12.0, 0x3b7d48, {
           spread: 8.5, up: 9.0, scale: 0.65, life: 4.3, vortex: vortexRef
         });
@@ -2470,6 +2633,7 @@
 
         S.tornadoes.push({
           cloudMesh, cloudMat, funMesh, funMat, veilMesh, veilMat, collarMesh, collarMat, subFunnels, vortexRef,
+          bladesGroup: bladesObj && bladesObj.group, bladesMats: (bladesObj && bladesObj.mats) || [],
           x: center.x, z: center.z, vx: fwd.x * 3.4, vz: fwd.z * 3.4,
           age: 0, dur: 4.5, nextTick: 0.55, nextBolt: 0.25, nextScar: 0.35, nextUproot: 0.55,
           uprootCount: 0, streamAcc: 0, debAcc: 0, flash: 0, ent, local, alphaScale
@@ -2611,16 +2775,21 @@
         cl.age += dt;
         if (cl.age < 0) continue;
         const u = Math.min(1, cl.age / cl.dur);
-        const travel = 27.0 * (1 - Math.pow(1 - u, 2.0));
+        const travel = 33.0 * (1 - Math.pow(1 - u, 2.0));
         const px = cl.origin.x + cl.fwd.x * (2.0 + travel);
         const pz = cl.origin.z + cl.fwd.z * (2.0 + travel);
         const py = this.superGroundY(px, pz) + 3.2;
         cl.inkMesh.position.set(px, py, pz);
         cl.coreMesh.position.set(px, py + 0.04, pz);
-        const sc = 0.85 + u * 0.45;
+        const sc = 0.95 + u * 0.55;
         cl.inkMesh.scale.set(sc, sc * (1.0 - u * 0.2), 1);
         cl.coreMesh.scale.copy(cl.inkMesh.scale);
         const a = Math.sin(u * Math.PI) * cl.alphaScale;
+        if (cl.bkCleave) {
+          cl.bkCleave.group.position.set(px, py - 0.6, pz);
+          cl.bkCleave.group.scale.setScalar(1.0 + u * 0.45);
+          cl.bkCleave.mats.forEach(m => { m.transparent = true; m.opacity = Math.min(1, a * 1.15); });
+        }
         cl.inkMat.uniforms.uTime.value = nowT;
         cl.inkMat.uniforms.uAlpha.value = Math.min(1, a * 1.25);
         cl.coreMat.uniforms.uAlpha.value = Math.min(1, a * 1.35);
@@ -2628,9 +2797,31 @@
         if (cl.age >= cl.dur) {
           if (cl.inkMesh.parent) cl.inkMesh.parent.remove(cl.inkMesh);
           if (cl.coreMesh.parent) cl.coreMesh.parent.remove(cl.coreMesh);
+          if (cl.bkCleave) {
+            if (cl.bkCleave.group.parent) cl.bkCleave.group.parent.remove(cl.bkCleave.group);
+            cl.bkCleave.mats.forEach(m => m.dispose());
+          }
           cl.inkMat.dispose(); cl.coreMat.dispose();
           cl.streaks.forEach(sm => sm.dispose());
           S.cleaves.splice(i, 1);
+        }
+      }
+
+      // Erupting Volcanic Obsidian-Magma Spikes along Berserker Cleave corridor
+      for (let i = (S.spikes ? S.spikes.length : 0) - 1; i >= 0; i--) {
+        const sp = S.spikes[i];
+        sp.age += dt;
+        if (sp.age < 0) continue;
+        const gy = this.superGroundY(sp.x, sp.z);
+        const rise = Math.min(1, sp.age / 0.16);
+        const sink = sp.age > sp.dur - 0.8 ? Math.max(0, (sp.dur - sp.age) / 0.8) : 1.0;
+        const sc = sp.maxScale * (0.2 + 0.8 * rise) * (0.3 + 0.7 * sink);
+        sp.group.scale.setScalar(sc);
+        sp.group.position.set(sp.x, gy - (1 - rise * sink) * 2.2, sp.z);
+        if (sp.age >= sp.dur) {
+          if (sp.group.parent) sp.group.parent.remove(sp.group);
+          sp.mats.forEach(m => m.dispose());
+          S.spikes.splice(i, 1);
         }
       }
 
@@ -2686,8 +2877,10 @@
         const pop = Math.min(1, p.age / 0.14);
         const sc = p.maxScale * (0.3 + 0.7 * (1 - Math.pow(1 - pop, 2)) + u * 0.35);
         p.mesh.scale.setScalar(sc);
+        const fadeOut = u > 0.78 ? Math.max(0, 1 - (u - 0.78) / 0.22) : 1.0;
         p.mat.uniforms.uTime.value = nowT;
         p.mat.uniforms.uAge.value = u;
+        p.mat.uniforms.uAlpha.value = fadeOut * (p.alphaScale || 1.0);
         if (p.age >= p.dur) {
           if (p.mesh.parent) p.mesh.parent.remove(p.mesh);
           p.mat.dispose();
@@ -2745,6 +2938,10 @@
         bh.group.scale.setScalar((0.35 + 0.65 * open) * (0.25 + 0.75 * pinch));
         bh.accMesh.rotation.z -= dt * (pinching ? 6.5 : 3.2);
         bh.ringMesh.rotation.z += dt * 2.4;
+        const spinMult = pinching ? 2.4 : 1.0;
+        if (bh.cageOuter) { bh.cageOuter.rotation.y += dt * 1.8 * spinMult; bh.cageOuter.rotation.z += dt * 0.9 * spinMult; }
+        if (bh.cageInner) { bh.cageInner.rotation.y -= dt * 3.1 * spinMult; bh.cageInner.rotation.x += dt * 1.4 * spinMult; }
+        if (bh.crysOrbit) { bh.crysOrbit.rotation.y += dt * 2.4 * spinMult; }
         bh.lensMat.uniforms.uTime.value = nowT;
         bh.lensMat.uniforms.uAlpha.value = env * bh.alphaScale;
         bh.accMat.uniforms.uTime.value = nowT;
@@ -2846,11 +3043,12 @@
             S.slashTimers.push({ age: 0, dur: 0.45, el: fl, noScale: true });
             this.damageEnemiesInRadius && this.damageEnemiesInRadius(bh.center, 12.0, Math.round(this.getWeaponStats().dmg * 0.42), true, bh.ent);
           }
-          this.spawnShockDome(bh.center, 18.0, 0.62, 0xc848ff, 0x88f4ff, bh.alphaScale);
+          this.spawnShockDome(bh.center, 26.0, 0.68, 0xc848ff, 0x88f4ff, bh.alphaScale);
           this.spawnCelExplosion(bh.center, {
-            radius: 9.2, alphaScale: bh.alphaScale, coreCol: 0xfff8ff, midCol: 0xd938ff, darkCol: 0x320856,
+            radius: 8.6, puffScaleMult: 0.68, alphaScale: bh.alphaScale,
+            coreCol: 0xfff8ff, midCol: 0xd938ff, darkCol: 0x24064a, rimCol: 0x62f2ff,
             shockCol1: 0xc848ff, shockCol2: 0x88f4ff, lightCol: 0xc855ff,
-            debrisCount: lite ? 28 : 60, debrisUp: 17.5, debrisSpeed: 18.5
+            debrisCount: lite ? 30 : 68, debrisUp: 19.0, debrisSpeed: 20.5
           });
           this.spawnGroundGouge(bh.center, { radial: true, width: 22, length: 22, color: 0xc855ff, dur: 11.5 });
           if (window.CR_ENV_VORTEX && window.CR_ENV_VORTEX.uSlashLine) {
@@ -2865,6 +3063,7 @@
           if (bh.wellMesh.parent) bh.wellMesh.parent.remove(bh.wellMesh);
           bh.coreMat.dispose(); bh.lensMat.dispose(); bh.accMat.dispose(); bh.ringMat.dispose();
           bh.warpMat.dispose(); bh.jetGeo.dispose(); bh.jetMat.dispose(); bh.wellMat.dispose();
+          if (bh.extraMats) bh.extraMats.forEach(m => m.dispose());
           S.blackHoles.splice(i, 1);
         }
       }
@@ -2902,9 +3101,15 @@
 
         tn.collarMesh.position.set(tn.x, gy + 0.05, tn.z);
         tn.collarMesh.rotation.y += dt * 12.0;
-        tn.collarMesh.scale.setScalar(0.85 + 0.25 * rise);
+        tn.collarMesh.scale.setScalar(1.15 * (0.85 + 0.25 * rise));
         tn.collarMat.uniforms.uTime.value = nowT;
         tn.collarMat.uniforms.uAlpha.value = fade * rise * tn.alphaScale;
+        if (tn.bladesGroup) {
+          tn.bladesGroup.position.set(tn.x, gy + 0.2, tn.z);
+          tn.bladesGroup.rotation.y -= dt * 9.0;
+          tn.bladesGroup.scale.set(1.18, 0.2 + 0.98 * rise, 1.18);
+          tn.bladesMats.forEach(m => { m.transparent = true; m.opacity = fade * rise * tn.alphaScale; });
+        }
 
         for (let k = 0; k < tn.subFunnels.length; k++) {
           const sf = tn.subFunnels[k];
@@ -2926,6 +3131,9 @@
           tn.nextBolt = 0.32 + Math.random() * 0.24;
           tn.flash = 1.0;
           this.spawnStormLightning(tn.x, tn.z, gy + 14.5, gy + 0.4, 0xb4f8ff);
+          if (this.vfxFlash) this.vfxFlash(_v.set(tn.x, gy + 0.8, tn.z), 7.5, 0x99ffff, 0xffffff, 0.24);
+          if (this.vfxShock) this.vfxShock(_v.set(tn.x, 0, tn.z), 10.5, 2.4, 0x55e8ff, 0xffffff, { r0: 0.8, dur: 0.42 });
+          if (this.vfxSparks) this.vfxSparks(_v.set(tn.x, gy + 0.6, tn.z), lite ? 12 : 24, { cols: [0x80f4ff, 0x38f2b8, 0xffffff], speed: [8, 20], life: [0.25, 0.55], grav: 12, width: 0.05 });
           if (tn.local) this.triggerSuperQuake(0.65, 0.18, { freq: 55, roll: 0.03 });
         }
 
@@ -2994,6 +3202,8 @@
           if (tn.collarMesh.parent) tn.collarMesh.parent.remove(tn.collarMesh);
           tn.subFunnels.forEach(sf => { if (sf.mesh.parent) sf.mesh.parent.remove(sf.mesh); });
           tn.cloudMat.dispose(); tn.funMat.dispose(); tn.veilMat.dispose(); tn.collarMat.dispose();
+          if (tn.bladesGroup && tn.bladesGroup.parent) tn.bladesGroup.parent.remove(tn.bladesGroup);
+          if (tn.bladesMats) tn.bladesMats.forEach(m => m.dispose());
           S.tornadoes.splice(i, 1);
         }
       }

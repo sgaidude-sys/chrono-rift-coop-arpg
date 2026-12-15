@@ -2191,7 +2191,7 @@
         this._barkCooldownUntil = 0;
         this._lastStepIdx = {};
         this.voiceManifest = {};
-        this.voiceVer = 'v=9';   // bump when voice clips are regenerated (busts browser caches)
+        this.voiceVer = 'v=11';  // bump when voice clips are regenerated (busts browser caches)
         this.manifestReady = fetch(this.base + 'voice/manifest.json?' + this.voiceVer)
           .then(r => r.ok ? r.json() : {})
           .then(m => { this.voiceManifest = m || {}; })
@@ -6436,7 +6436,7 @@
         else if (slot === 5) {
           if (ent === this.player) this.player.synergy = 0;
           this.playEntityAnim(ent, 'Shield_OneShot', true);
-          this.audio.playSpell('ult');
+          if (!(this.triggerSuperSpell && this.audio.playUltSfx)) this.audio.playSpell('ult');
           if (ent === this.player) this.audio.playVoice(`hero_${ent.classId}_ult`, 2);
           if (!isRemotePeer && this.triggerImpact) this.triggerImpact(0.75, 0.065);
           else this.screenShake = 0.75;
@@ -11309,7 +11309,7 @@
   <script src="assets/js/mmo_architecture.js?v=13"></script>
   <script src="assets/js/mmo_world.js?v=59"></script>
   <script src="assets/js/mmo_rpg.js?v=29"></script>
-  <script src="assets/js/mmo_audio.js?v=15"></script>
+  <script src="assets/js/mmo_audio.js?v=16"></script>
   <script src="assets/js/mmo_vfx.js?v=18"></script>
   <script src="assets/js/mmo_mobile.js?v=25"></script>
   <script src="assets/js/mmo_sky.js?v=29"></script>
@@ -11336,7 +11336,7 @@
   <script src="assets/js/mmo_party.js?v=8"></script>
   <script src="assets/js/mmo_envmodels.js?v=24"></script>
   <script src="assets/js/mmo_bossmodels.js?v=3"></script>
-  <script src="assets/js/mmo_sfx.js?v=5"></script>
+  <script src="assets/js/mmo_sfx.js?v=6"></script>
   <script src="assets/js/mmo_roles.js?v=2"></script>
   <script src="assets/js/mmo_hunt.js?v=3"></script>
   <script src="assets/js/mmo_cc.js?v=3"></script>
@@ -11345,7 +11345,7 @@
   <script src="assets/js/mmo_moves.js?v=8"></script>
   <script src="assets/js/mmo_kits.js?v=2"></script>
   <script src="assets/js/mmo_overdrive.js?v=7"></script>
-  <script src="assets/js/mmo_superspells.js?v=7"></script>
+  <script src="assets/js/mmo_superspells.js?v=12"></script>
   <script src="assets/js/mmo_phonebatch.js?v=1"></script>
   <script src="assets/js/mmo_finishers.js?v=3"></script>
   <script src="assets/js/mmo_feel.js?v=2"></script>

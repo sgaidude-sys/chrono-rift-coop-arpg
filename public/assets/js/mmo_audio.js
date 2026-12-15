@@ -89,19 +89,15 @@
     return pick;
   };
   const origPlayVoice = AP.playVoice;
-  // bosses and the world announcer no longer speak (their synthesized lines sounded robotic);
-  // boss fights keep their roars / slams / telegraph sound effects and the chat call-outs
-  // the hero's own call-outs (kills, skills, low HP, zones, level-ups…) and the narrator
-  // ("ann_*") are muted too: they fired randomly and read as a commentator. NPCs,
-  // quest-givers and cutscenes still speak.
-  const SILENT = /^(boss_|wb_|ann_|gronk_|xeno_)/;
+  // bosses, the world announcer, the narrator ("aldous_*", "pro_open", "call_2", "answer_0", "cs_ch1_0", "cs_ch5_0"),
+  // and random combat barks ("hero_*" except exact "hero_<cls>_ult") are silenced so combat stays clean
+  // and the female Vanguard/Berserker heroines never play un-upgraded male Kokoro barks.
+  const SILENT = /^(boss_|wb_|ann_|gronk_|xeno_|aldous_|pro_open$|call_2$|answer_0$|cs_ch1_0$|cs_ch5_0$)/;
+  const HERO_ULT_ONLY = /^hero_(vanguard|ranger|arcanist|berserker)_ult$/;
   AP.playVoice = function (id, priority, vol) {
-    if (SILENT.test(id)) return false;
-    if (/^hero_/.test(id) && (!priority || priority <= 1)) {
-      const now = performance.now();
-      if (now - (this._heroBarkAt || 0) < 7000) return false;
-      this._heroBarkAt = now;
-    }
+    if (!id || SILENT.test(id)) return false;
+    if (/^hero_/.test(id) && !HERO_ULT_ONLY.test(id)) return false;
+    if (HERO_ULT_ONLY.test(id)) return origPlayVoice.call(this, id, priority, vol);
     return origPlayVoice.call(this, this.pickTake(id), priority, vol);
   };
 
@@ -231,13 +227,9 @@
       if (this._heroBossClear > 20) { this._heroSawBoss = false; this._heroBossClear = 0; }
     },
 
-    // A short in-character line from the player's hero (random take, low priority:
-    // never interrupts dialogue, respects the bark cooldown)
-    heroBark(key, delaySec = 0) {
-      const cls = this.player && this.player.classId;
-      if (!cls || !this.audio || !this.audio.ctx) return;
-      const fire = () => { if (!this.player.dead) this.audio.playVoice(`hero_${cls}_${key}_0`, 1); };
-      if (delaySec > 0) setTimeout(fire, delaySec * 1000); else fire();
+    // Mid-combat hero chatter disabled — only explicit Ultimates and story/NPC dialogues speak
+    heroBark() {
+      return;
     },
 
     mobVoiceRate(m) {
@@ -308,7 +300,8 @@
       const now = performance.now();
       if (lost > this.player.maxHp * 0.07 && now - (this._hurtGruntAt || 0) > 1600 && this.player.hp > 0) {
         this._hurtGruntAt = now;
-        this.audio.playClipAt(`grunt_${this.player.classId}_hurt_0`, null, 0.55);
+        const gm = { vanguard: { bank: 'ranger', rate: 0.96 }, berserker: { bank: 'arcanist', rate: 0.92 }, ranger: { bank: 'ranger', rate: 1.03 }, arcanist: { bank: 'arcanist', rate: 1.00 } }[this.player.classId] || { bank: 'ranger', rate: 1.0 };
+        this.audio.playClipAt(`grunt_${gm.bank}_hurt_0`, null, 0.36, gm.rate);
       }
     },
 
@@ -320,10 +313,11 @@
       const fired = !(cdBefore > 0) && this.player.cooldowns[slot] > 0;
       if (!fired) return;
       const now = performance.now();
-      const chance = slot === 1 ? 0.14 : (slot === 5 ? 0 : 0.55);
+      const chance = slot === 1 ? 0.08 : (slot === 5 ? 0 : 0.28);
       if (Math.random() < chance && now - (this._gruntAt || 0) > 650) {
         this._gruntAt = now;
-        this.audio.playClipAt(`grunt_${this.player.classId}_attack_0`, null, 0.5, 0.96 + Math.random() * 0.08);
+        const gm = { vanguard: { bank: 'ranger', rate: 0.96 }, berserker: { bank: 'arcanist', rate: 0.92 }, ranger: { bank: 'ranger', rate: 1.03 }, arcanist: { bank: 'arcanist', rate: 1.00 } }[this.player.classId] || { bank: 'ranger', rate: 1.0 };
+        this.audio.playClipAt(`grunt_${gm.bank}_attack_0`, null, 0.34, gm.rate * (0.97 + Math.random() * 0.06));
       }
     },
 

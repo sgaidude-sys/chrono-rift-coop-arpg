@@ -26,7 +26,8 @@
     'drop_rare', 'drop_epic', 'drop_legendary', 'drop_mythic',
     'potion_drink', 'forge_anvil_0', 'forge_anvil_1',
     'equip_weapon', 'equip_armor', 'salvage', 'chest_open',
-    'quest_accept', 'quest_complete', 'level_up', 'shrine_heal', 'jump_whoosh'];
+    'quest_accept', 'quest_complete', 'level_up', 'shrine_heal', 'jump_whoosh',
+    'ult_vanguard', 'ult_berserker', 'ult_arcanist', 'ult_ranger'];
   const VOICES = [];
   FAMS.forEach((f) => { VOICES.push(`cr_${f}_hurt_0`, `cr_${f}_death_0`); });
   const rnd = (a, b) => a + Math.random() * (b - a);
@@ -52,7 +53,7 @@
   AP.preloadSamples = function () {
     orig.preloadSamples.call(this);
     const b = this.base + 'sfx/fs/';
-    const v = '?v=3';                // bump when a file is replaced under the same name
+    const v = '?v=4';                // bump when a file is replaced under the same name
     SFX.forEach(k => this.loadSfxOverride('fs_' + k, b + k + '.mp3' + v));
     VOICES.forEach(k => this.loadSfxOverride('vo_' + k, b + k + '.mp3' + v));
   };
@@ -235,6 +236,14 @@
     if (!this.ctx || this.muted) return;
     if (this.buffers.fs_shrine_heal) this.playSample('fs_shrine_heal', 1.0, 0.46);
     else this.playLootChime();
+  };
+
+  AP.playUltSfx = function (classId = 'vanguard') {
+    if (!this.ctx || this.muted) return false;
+    const key = 'fs_ult_' + classId;
+    if (!this.buffers[key]) return false;
+    this.playSample(key, 1.0, 0.62);
+    return true;
   };
 
   window.CR_SFX = { SFX, VOICES };

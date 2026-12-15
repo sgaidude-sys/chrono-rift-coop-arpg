@@ -7,43 +7,43 @@
  },
  "cs_ch1_1": {
   "file": "assets/audio/voice/cs_ch1_1.mp3",
-  "dur": 6.216,
+  "dur": 8.04,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "Abyssal Imps and Puglin Marauders are breaching the northern gate! Clear the Outskirts Raiders, and rally your party!"
  },
  "cs_ch2_0": {
   "file": "assets/audio/voice/cs_ch2_0.mp3",
-  "dur": 9.696,
+  "dur": 11.568,
   "speaker": "Gronk, Puglin Warlord",
   "text": "Fresh steel wanders into my crypts! Come, heroes... feed your chrono-shards to the Bestiary!"
  },
  "cs_ch2_1": {
   "file": "assets/audio/voice/cs_ch2_1.mp3",
-  "dur": 7.512,
+  "dur": 5.736,
   "speaker": "Blacksmith Kaelen",
   "text": "Strike down Gronk and his pack. Their cores will temper your relics for the Astral Breach ahead!"
  },
  "cs_ch3_0": {
   "file": "assets/audio/voice/cs_ch3_0.mp3",
-  "dur": 11.064,
+  "dur": 8.784,
   "speaker": "Xeno-Harbinger",
   "text": "Timeline convergence detected. Astral Cyclops Juggernaut... purge all organic anomalies."
  },
  "cs_ch3_1": {
   "file": "assets/audio/voice/cs_ch3_1.mp3",
-  "dur": 4.776,
+  "dur": 4.488,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "Press Space to vault over the shockwaves, and focus fire on the Juggernaut!"
  },
  "cs_ch4_0": {
   "file": "assets/audio/voice/cs_ch4_0.mp3",
-  "dur": 10.68,
+  "dur": 7.44,
   "speaker": "Archon Malakor",
   "text": "I am the nexus of every broken age! Kneel before the Chrono-Fused Throne, mortals!"
  },
  "cs_ch4_1": {
   "file": "assets/audio/voice/cs_ch4_1.mp3",
-  "dur": 7.512,
+  "dur": 7.08,
   "speaker": "High Cleric Seraphina",
   "text": "Charge your Co-Op Synergy, and unleash Astral Convergence together. Now!"
  },
@@ -55,7 +55,7 @@
  },
  "cs_ch5_1": {
   "file": "assets/audio/voice/cs_ch5_1.mp3",
-  "dur": 6.12,
+  "dur": 7.56,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "Victory belongs to your party! Prepare yourselves. The Endless Rift escalates to the next tier!"
  },
@@ -67,31 +67,31 @@
  },
  "pro_lyra_0": {
   "file": "assets/audio/voice/pro_lyra_0.mp3",
-  "dur": 5.832,
+  "dur": 5.976,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "I'm Lyra, keeper of the Rift Gate. The breach is right outside the walls. I have to hold it!"
  },
  "pro_lyra_1": {
   "file": "assets/audio/voice/pro_lyra_1.mp3",
-  "dur": 2.232,
+  "dur": 2.448,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "More of them! They're pouring through!"
  },
  "pro_lyra_surge": {
   "file": "assets/audio/voice/pro_lyra_surge.mp3",
-  "dur": 2.328,
+  "dur": 4.992,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "No... the breach is tearing wider!"
  },
  "call_0": {
   "file": "assets/audio/voice/call_0.mp3",
-  "dur": 3.504,
+  "dur": 4.08,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "There are too many... I can't seal it alone."
  },
  "call_1": {
   "file": "assets/audio/voice/call_1.mp3",
-  "dur": 5.136,
+  "dur": 5.832,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "Across every timeline... hear me. Answer my call!"
  },
@@ -109,85 +109,85 @@
  },
  "town_lyra_0": {
   "file": "assets/audio/voice/town_lyra_0.mp3",
-  "dur": 6.408,
+  "dur": 7.488,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "You came... Then the rift chose well. Take my reserve weapon, and clear the Meadows before more break through."
  },
  "town_lyra_1": {
   "file": "assets/audio/voice/town_lyra_1.mp3",
-  "dur": 5.16,
+  "dur": 6.96,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "Wait... something big just came through the breach. Bring it down before it reaches the walls!"
  },
  "town_lyra_2": {
   "file": "assets/audio/voice/town_lyra_2.mp3",
-  "dur": 8.088,
+  "dur": 11.16,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "An Alpha, this close to the walls... The breach is spreading. Find Warden Elric. He'll need every blade. I'll hold the gate."
  },
  "kaelen_greet": {
   "file": "assets/audio/voice/kaelen_greet.mp3",
-  "dur": 11.256,
+  "dur": 8.832,
   "speaker": "Blacksmith Kaelen",
   "text": "Hail, hero! The Chrono-Rifts warped steel and starlight alike. Bring me your blades, and I'll temper them hot enough to cleave an Archon."
  },
  "kaelen_temper": {
   "file": "assets/audio/voice/kaelen_temper.mp3",
-  "dur": 3.072,
+  "dur": 4.344,
   "speaker": "Blacksmith Kaelen",
   "text": "Hah! Feel that edge? That'll bite."
  },
  "kaelen_forge": {
   "file": "assets/audio/voice/kaelen_forge.mp3",
-  "dur": 3.408,
+  "dur": 5.112,
   "speaker": "Blacksmith Kaelen",
   "text": "A fine relic. Wield it with pride."
  },
  "kaelen_broke": {
   "file": "assets/audio/voice/kaelen_broke.mp3",
-  "dur": 2.952,
+  "dur": 3.168,
   "speaker": "Blacksmith Kaelen",
   "text": "Come back when your purse is heavier, friend."
  },
  "seraphina_greet": {
   "file": "assets/audio/voice/seraphina_greet.mp3",
-  "dur": 9.96,
+  "dur": 8.352,
   "speaker": "High Cleric Seraphina",
   "text": "May the Twin Moons shield your spirit. Rest at the Sanctuary Shrine, and let Solaris mend your party's wounds."
  },
  "seraphina_heal": {
   "file": "assets/audio/voice/seraphina_heal.mp3",
-  "dur": 2.664,
+  "dur": 2.688,
   "speaker": "High Cleric Seraphina",
   "text": "Be whole again, all of you."
  },
  "seraphina_elixirs": {
   "file": "assets/audio/voice/seraphina_elixirs.mp3",
-  "dur": 4.608,
+  "dur": 4.152,
   "speaker": "High Cleric Seraphina",
   "text": "Three elixirs, freshly blessed. Use them well."
  },
  "seraphina_blessing": {
   "file": "assets/audio/voice/seraphina_blessing.mp3",
-  "dur": 4.248,
+  "dur": 3.888,
   "speaker": "High Cleric Seraphina",
   "text": "Solaris burns within you. Strike true!"
  },
  "seraphina_sanctuary": {
   "file": "assets/audio/voice/seraphina_sanctuary.mp3",
-  "dur": 4.608,
+  "dur": 4.176,
   "speaker": "High Cleric Seraphina",
   "text": "The Sanctuary's blessing restores your party. Fight on."
  },
  "lyra_greet": {
   "file": "assets/audio/voice/lyra_greet.mp3",
-  "dur": 6.192,
+  "dur": 5.928,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "The Astral Gate hums with power. Step through when your squad is ready, or shift timelines at once."
  },
  "lyra_wave": {
   "file": "assets/audio/voice/lyra_wave.mp3",
-  "dur": 3.072,
+  "dur": 3.912,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "A new Rift Wave has awakened. Steel yourselves!"
  },
@@ -217,25 +217,25 @@
  },
  "malakor_engage": {
   "file": "assets/audio/voice/malakor_engage.mp3",
-  "dur": 10.296,
+  "dur": 8.76,
   "speaker": "Archon Malakor",
   "text": "So, the insects crawl to my throne. Your timelines end here!"
  },
  "malakor_half": {
   "file": "assets/audio/voice/malakor_half.mp3",
-  "dur": 9.384,
+  "dur": 7.8,
   "speaker": "Archon Malakor",
   "text": "You wound me? I have died a thousand times, in a thousand ages!"
  },
  "malakor_quarter": {
   "file": "assets/audio/voice/malakor_quarter.mp3",
-  "dur": 5.568,
+  "dur": 5.208,
   "speaker": "Archon Malakor",
   "text": "Enough! Let every age collapse upon you!"
  },
  "malakor_death": {
   "file": "assets/audio/voice/malakor_death.mp3",
-  "dur": 9.744,
+  "dur": 6.864,
   "speaker": "Archon Malakor",
   "text": "Impossible... The Rift... will consume... all timelines!"
  },
@@ -277,7 +277,7 @@
  },
  "hero_vanguard_ult": {
   "file": "assets/audio/voice/hero_vanguard_ult.mp3",
-  "dur": 3.6,
+  "dur": 3.696,
   "speaker": "Vanguard Knight",
   "text": "By the Sunsteel oath... converge!"
  },
@@ -415,7 +415,7 @@
  },
  "hero_ranger_ult": {
   "file": "assets/audio/voice/hero_ranger_ult.mp3",
-  "dur": 2.88,
+  "dur": 3.888,
   "speaker": "Shadow Ranger",
   "text": "Stars above... fall with me!"
  },
@@ -553,7 +553,7 @@
  },
  "hero_arcanist_ult": {
   "file": "assets/audio/voice/hero_arcanist_ult.mp3",
-  "dur": 3.672,
+  "dur": 4.632,
   "speaker": "Astral Arcanist",
   "text": "Time itself bends to us. Converge!"
  },
@@ -691,7 +691,7 @@
  },
  "hero_berserker_ult": {
   "file": "assets/audio/voice/hero_berserker_ult.mp3",
-  "dur": 1.944,
+  "dur": 2.856,
   "speaker": "Berserker Warlord",
   "text": "Burn it all! Together!"
  },
@@ -1009,85 +1009,85 @@
  },
  "qg_elric_greet": {
   "file": "assets/audio/voice/qg_elric_greet.mp3",
-  "dur": 5.856,
+  "dur": 4.104,
   "speaker": "Elric",
   "text": "Welcome, recruit. The meadows need a steady blade. Take a task from the board."
  },
  "qg_elric_thanks": {
   "file": "assets/audio/voice/qg_elric_thanks.mp3",
-  "dur": 3.768,
+  "dur": 4.68,
   "speaker": "Elric",
   "text": "Fine work. The Bastion sleeps easier tonight."
  },
  "qg_sylwen_greet": {
   "file": "assets/audio/voice/qg_sylwen_greet.mp3",
-  "dur": 3.792,
+  "dur": 3.816,
   "speaker": "Sylwen",
   "text": "Quiet steps, friend. Whisperwood bites the careless."
  },
  "qg_sylwen_thanks": {
   "file": "assets/audio/voice/qg_sylwen_thanks.mp3",
-  "dur": 2.64,
+  "dur": 2.424,
   "speaker": "Sylwen",
   "text": "The forest thanks you. So do I."
  },
  "qg_moss_greet": {
   "file": "assets/audio/voice/qg_moss_greet.mp3",
-  "dur": 6.984,
+  "dur": 4.608,
   "speaker": "Moss",
   "text": "Mind the graves... the dead here don't stay put."
  },
  "qg_moss_thanks": {
   "file": "assets/audio/voice/qg_moss_thanks.mp3",
-  "dur": 5.04,
+  "dur": 5.232,
   "speaker": "Moss",
   "text": "Good. The crypts are a little quieter."
  },
  "qg_rhaz_greet": {
   "file": "assets/audio/voice/qg_rhaz_greet.mp3",
-  "dur": 3.336,
+  "dur": 3.0,
   "speaker": "Rhaz",
   "text": "Water's scarce, coin's scarcer. Want work?"
  },
  "qg_rhaz_thanks": {
   "file": "assets/audio/voice/qg_rhaz_thanks.mp3",
-  "dur": 2.52,
+  "dur": 3.72,
   "speaker": "Rhaz",
   "text": "Ha! The caravan owes you a drink."
  },
  "qg_ylva_greet": {
   "file": "assets/audio/voice/qg_ylva_greet.mp3",
-  "dur": 6.192,
+  "dur": 5.328,
   "speaker": "Ylva",
   "text": "The ice whispers your name, traveler. Will you listen?"
  },
  "qg_ylva_thanks": {
   "file": "assets/audio/voice/qg_ylva_thanks.mp3",
-  "dur": 3.864,
+  "dur": 3.528,
   "speaker": "Ylva",
   "text": "The frost recedes. Well done."
  },
  "qg_ozen_greet": {
   "file": "assets/audio/voice/qg_ozen_greet.mp3",
-  "dur": 6.144,
+  "dur": 3.648,
   "speaker": "Ozen",
   "text": "Readings off the charts. Help me stabilise this breach."
  },
  "qg_ozen_thanks": {
   "file": "assets/audio/voice/qg_ozen_thanks.mp3",
-  "dur": 3.552,
+  "dur": 2.904,
   "speaker": "Ozen",
   "text": "Breach stabilising. Excellent work."
  },
  "qg_ashka_greet": {
   "file": "assets/audio/voice/qg_ashka_greet.mp3",
-  "dur": 5.112,
+  "dur": 5.304,
   "speaker": "Ashka",
   "text": "Stay out of the lava and you might live. Might."
  },
  "qg_ashka_thanks": {
   "file": "assets/audio/voice/qg_ashka_thanks.mp3",
-  "dur": 3.816,
+  "dur": 4.608,
   "speaker": "Ashka",
   "text": "You walked through fire for us. Respect."
  },
@@ -1537,175 +1537,175 @@
  },
  "cove_lyra_wake": {
   "file": "assets/audio/voice/cove_lyra_wake.mp3",
-  "dur": 5.712,
+  "dur": 7.536,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "Hey! You there, on the sand! You survived the dragon's storm? Get up, follow my light!"
  },
  "cove_lyra_sprint": {
   "file": "assets/audio/voice/cove_lyra_sprint.mp3",
-  "dur": 3.384,
+  "dur": 4.68,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "Faster! Something's tearing through the air over the surf!"
  },
  "cove_lyra_imp": {
   "file": "assets/audio/voice/cove_lyra_imp.mp3",
-  "dur": 5.544,
+  "dur": 6.408,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "A rift crack! Ignaroth's ember imps are pouring through! Strike it before it burns you!"
  },
  "cove_lyra_whelps": {
   "file": "assets/audio/voice/cove_lyra_whelps.mp3",
-  "dur": 5.904,
+  "dur": 5.472,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "Another tear! Whelps—the wyrm's own brood! They're tougher—hit them with a skill!"
  },
  "cove_lyra_combo": {
   "file": "assets/audio/voice/cove_lyra_combo.mp3",
-  "dur": 4.968,
+  "dur": 4.368,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "Imps keep their distance! Lunge in, launch them skyward, then slam them down!"
  },
  "cove_lyra_mother": {
   "file": "assets/audio/voice/cove_lyra_mother.mp3",
-  "dur": 5.976,
+  "dur": 8.424,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "Watch out—a massive breach! The brood mother! Roll from her jaws, or parry right as she glints gold!"
  },
  "cove_lyra_heal": {
   "file": "assets/audio/voice/cove_lyra_heal.mp3",
-  "dur": 3.024,
+  "dur": 3.288,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "You took a nasty burn. Drink an elixir, quick!"
  },
  "cove_lyra_hurry": {
   "file": "assets/audio/voice/cove_lyra_hurry.mp3",
-  "dur": 4.512,
+  "dur": 5.04,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "Where the brood goes, Ignaroth follows. It's close! Hurry to my light!"
  },
  "cove_lyra_meet": {
   "file": "assets/audio/voice/cove_lyra_meet.mp3",
-  "dur": 6.96,
+  "dur": 9.576,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "I'm Lyra, keeper of the Rift Gate. That storm wasn't natural… look at the sky over the cliffs! Stay close to me!"
  },
  "cove_lyra_portal": {
   "file": "assets/audio/voice/cove_lyra_portal.mp3",
-  "dur": 6.936,
+  "dur": 10.032,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "It's gone… for now. Hold on—I'm opening a Rift Gate straight to Ashenvale. Step into the light!"
  },
  "bo_lyra_after": {
   "file": "assets/audio/voice/bo_lyra_after.mp3",
-  "dur": 4.512,
+  "dur": 7.896,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "I've never cast that seal in my life… Why did my hands already know it?"
  },
  "bo_lyra_close": {
   "file": "assets/audio/voice/bo_lyra_close.mp3",
-  "dur": 3.144,
+  "dur": 3.552,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "Get in close! Hit the wing before it lifts off!"
  },
  "bo_lyra_line": {
   "file": "assets/audio/voice/bo_lyra_line.mp3",
-  "dur": 2.208,
+  "dur": 2.136,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "The red line! Get out of its path!"
  },
  "bo_lyra_climax": {
   "file": "assets/audio/voice/bo_lyra_climax.mp3",
-  "dur": 2.28,
+  "dur": 3.504,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "Take my light… Let's finish this!"
  },
  "bo_lyra_shield": {
   "file": "assets/audio/voice/bo_lyra_shield.mp3",
-  "dur": 2.448,
+  "dur": 5.136,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "My shield will hold! Push forward!"
  },
  "bo_lyra_ult": {
   "file": "assets/audio/voice/bo_lyra_ult.mp3",
-  "dur": 3.312,
+  "dur": 3.624,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "Your power is surging! Unleash your ultimate on it!"
  },
  "bo_lyra_who": {
   "file": "assets/audio/voice/bo_lyra_who.mp3",
-  "dur": 5.928,
+  "dur": 7.152,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "Who is Seraph?! Wait—the sky is splitting! Something colossal is coming through!"
  },
  "bo_lyra_ultyes": {
   "file": "assets/audio/voice/bo_lyra_ultyes.mp3",
-  "dur": 1.92,
+  "dur": 2.352,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "Yes! Now break its wing!"
  },
  "bo_lyra_wing": {
   "file": "assets/audio/voice/bo_lyra_wing.mp3",
-  "dur": 3.504,
+  "dur": 3.36,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "It landed side-on! Its wing—strike its wing!"
  },
  "cove_hero_arcanist_0": {
   "file": "assets/audio/voice/cove_hero_arcanist_0.mp3",
-  "dur": 6.624,
+  "dur": 5.712,
   "speaker": "Astral Arcanist",
   "text": "These rift tears… I can feel the timelines trembling. Guide me, I'm coming!"
  },
  "bo_signal_0": {
   "file": "assets/audio/voice/bo_signal_0.mp3",
-  "dur": 5.568,
+  "dur": 5.04,
   "speaker": "The Signal",
   "text": "Anchor-Seven… Seraph… do not seal the gate…"
  },
  "cove_hero_arcanist_1": {
   "file": "assets/audio/voice/cove_hero_arcanist_1.mp3",
-  "dur": 5.4,
+  "dur": 3.84,
   "speaker": "Astral Arcanist",
   "text": "Lend me your astral light, Lyra—together we'll seal the sky!"
  },
  "bo_lyra_wyrm": {
   "file": "assets/audio/voice/bo_lyra_wyrm.mp3",
-  "dur": 6.024,
+  "dur": 8.136,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "Ignaroth, the Ember Wyrm! We can't kill it yet—but we can drive it back! Watch for the red line!"
  },
  "cove_hero_berserker_0": {
   "file": "assets/audio/voice/cove_hero_berserker_0.mp3",
-  "dur": 6.072,
+  "dur": 5.352,
   "speaker": "Berserker Warlord",
   "text": "Ha! Little fire imps? Keep that light shining—I'm smashing straight through!"
  },
  "cove_hero_ranger_0": {
   "file": "assets/audio/voice/cove_hero_ranger_0.mp3",
-  "dur": 4.92,
+  "dur": 5.448,
   "speaker": "Shadow Ranger",
   "text": "Hehe, still got my aim! Hang tight—I'll clear these embers and reach your light!"
  },
  "cove_hero_ranger_1": {
   "file": "assets/audio/voice/cove_hero_ranger_1.mp3",
-  "dur": 5.736,
+  "dur": 6.384,
   "speaker": "Shadow Ranger",
   "text": "A giant wyrm? Good—bigger target for my arrows! Let's clip its wings!"
  },
  "cove_hero_berserker_1": {
   "file": "assets/audio/voice/cove_hero_berserker_1.mp3",
-  "dur": 5.496,
+  "dur": 6.12,
   "speaker": "Berserker Warlord",
   "text": "Now that's a real fight! Let's bring this dragon crashing down!"
  },
  "cove_hero_vanguard_1": {
   "file": "assets/audio/voice/cove_hero_vanguard_1.mp3",
-  "dur": 4.2,
+  "dur": 5.016,
   "speaker": "Vanguard Knight",
   "text": "Stand behind my shield, Lyra—we're pushing that dragon back together!"
  },
  "cove_hero_vanguard_0": {
   "file": "assets/audio/voice/cove_hero_vanguard_0.mp3",
-  "dur": 4.8,
+  "dur": 8.088,
   "speaker": "Vanguard Knight",
   "text": "My sword still answers my hand… Whoever you are, I'm on my way!"
  }

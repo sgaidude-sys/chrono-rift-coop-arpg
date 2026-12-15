@@ -28,7 +28,11 @@ from google.genai import types
 ROOT = Path(__file__).resolve().parent.parent
 MANIFEST_PATH = ROOT / "public" / "assets" / "audio" / "voice" / "manifest.json"
 PROLOGUE_SCRIPT_PATH = ROOT / "tools" / "prologue_voice_script.json"
+DIRECTIONS_PATH = ROOT / "tools" / "voice_directions.json"
 AUDITION_DIR = ROOT / "public" / "assets" / "audio" / "voice_audition"
+
+SILENT_KEYS = {"pro_open", "call_2", "answer_0", "cs_ch1_0", "cs_ch5_0"}
+HERO_ULT_RE = re.compile(r"^hero_(vanguard|ranger|arcanist|berserker)_ult$")
 
 AUDITION_KEYS = [
     "hero_vanguard_ult",
@@ -41,12 +45,12 @@ AUDITION_KEYS = [
 
 CAST_PROFILES = {
     "hero_vanguard": {
-        "voice": "Autonoe",
-        "note": "Cute Noble Anime Paladin (Bright & Earnest)",
+        "voice": "Sulafat",
+        "note": "Warm Radiant Anime Paladin (Sulafat)",
         "portrait": "assets/icons/portrait_vanguard.webp?v=4",
         "direction": (
-            "Speak as a cute, bright, youthful anime paladin girl (Genshin Impact English dub style) — "
-            "sweet clear high-pitched youthful tone, earnest heroic sparkle, lively spirited anime delivery."
+            "Voice actress for Vanguard Knight (earnest, bright, noble young anime paladin in a live fantasy action RPG). "
+            "Clear expressive youthful tone, natural breaths, spirited heroic conviction — never stiff or read-aloud."
         ),
         "fx": None,
     },
@@ -55,8 +59,8 @@ CAST_PROFILES = {
         "note": "Cute Spirited Woodland Archer (Upbeat & Lively)",
         "portrait": "assets/icons/portrait_ranger.webp?v=4",
         "direction": (
-            "Speak as a cute, upbeat, energetic young anime archer girl (Genshin Impact English dub style) — "
-            "bright cheerful youthful tone, playful nimble spark, crisp anime battle-skill delivery."
+            "Voice actress for Shadow Ranger (playful, agile, bright anime archer in a live fantasy action RPG). "
+            "Sprightly expressive youthful tone, cheeky warmth, natural cadence — never flat or robotic."
         ),
         "fx": None,
     },
@@ -65,8 +69,8 @@ CAST_PROFILES = {
         "note": "Cute Celestial Sorceress (Soft & Airy)",
         "portrait": "assets/icons/portrait_arcanist.webp?v=4",
         "direction": (
-            "Speak as a cute, soft-spoken, sweet young anime celestial mage girl (Genshin Impact English dub style) — "
-            "delicate airy youthful voice, enchanting gentle smile, mystical yet adorable anime cadence."
+            "Voice actress for Astral Arcanist (gentle, enchanted, musical anime mage in a live fantasy action RPG). "
+            "Airy expressive youthful tone with genuine wonder and poise — never slow monotone."
         ),
         "fx": None,
     },
@@ -75,8 +79,8 @@ CAST_PROFILES = {
         "note": "Cute Fiery Anime Warlord (Spunky & Energetic)",
         "portrait": "assets/icons/portrait_berserker.webp?v=4",
         "direction": (
-            "Speak as a cute, spunky, high-energy young anime warrior girl grinning into battle (Genshin Impact English dub style) — "
-            "bright peppy youthful voice with fiery playful ferocity and punchy anime warcry energy."
+            "Voice actress for Berserker Warlord (spunky, fearless, high-energy anime warrior girl laughing into battle). "
+            "Punchy, explosive youthful delivery with genuine fire and grit — never stiff."
         ),
         "fx": None,
     },
@@ -85,8 +89,8 @@ CAST_PROFILES = {
         "note": "Rift Gatekeeper Lyra (Urgent & Guiding)",
         "portrait": "assets/icons/portrait_lyra.webp",
         "direction": (
-            "Speak as a courageous, warm yet urgent young Rift Gatekeeper guiding a stranded hero on a stormy beach. "
-            "Clear expressive fantasy RPG voice acting — urgent in battle warnings, reassuring when lending your light."
+            "Voice actress for Lyra, young Rift Gatekeeper in a live action-RPG cutscene and heated dragon battle. "
+            "Expressive human acting — real urgency, breathless relief, fear, warmth, and natural conversational rhythm."
         ),
         "fx": None,
     },
@@ -95,8 +99,8 @@ CAST_PROFILES = {
         "note": "The Signal (Rift Echo + Bandpass/Reverb)",
         "portrait": "assets/icons/ui_sigil.webp",
         "direction": (
-            "Speak as a mysterious, solemn fractured voice echoing across time through a dimensional rift. "
-            "Measured, haunting, urgent yet distant whisper."
+            "Haunted, desperate voice bleeding through a fractured dimensional rift. "
+            "Intimate, strained whisper with emotional urgency — NOT slow robotic TTS."
         ),
         "fx": "highpass=f=240,lowpass=f=3200,aecho=0.8:0.75:65|140:0.35|0.22",
     },
@@ -105,15 +109,15 @@ CAST_PROFILES = {
         "note": "Archon Malakor (Ancient God-King + Reverb/Bass)",
         "portrait": "assets/icons/ui_skull.webp",
         "direction": (
-            "Speak as an ancient, towering, imperious cosmic archon god-king on a throne. "
-            "Deep gravelly voice, measured scornful cadence, menacing booming authority."
+            "Voice actor for Archon Malakor, towering cosmic tyrant god-king. "
+            "Rich theatrical malice, stinging contempt, explosive rage — punchy dramatic pacing, never plodding."
         ),
         "fx": "aecho=0.8:0.7:45|90:0.22|0.12,bass=g=3.5:f=110",
     },
 }
 
 GRUNT_HINTS = {
-    "vanguard": ("Autonoe", "Deliver one single sharp, snappy, cute anime girl combat effort grunt or sword swing cry — very brief and punchy (under half a second), no extra words:"),
+    "vanguard": ("Sulafat", "Deliver one single sharp, snappy, cute anime girl combat effort grunt or sword swing cry — very brief and punchy (under half a second), no extra words:"),
     "ranger": ("Laomedeia", "Deliver one single nimble, light, cute anime archer girl combat exertion sound — super short and agile (under half a second), no extra words:"),
     "arcanist": ("Achernar", "Deliver one single delicate, quick anime sorceress spell-cast effort sound — very brief (under half a second), no extra words:"),
     "berserker": ("Zephyr", "Deliver one single fierce, fiery, spunky anime warrior girl battle swing grunt — super snappy and punchy (under half a second), no extra words:"),
@@ -284,7 +288,22 @@ def make_client(mode: str, api_key: str) -> genai.Client:
     return genai.Client(api_key=api_key)
 
 
-def synthesize_audio_bytes(client: genai.Client, model: str, voice: str, prompt: str, api_key: str = "", retries: int = 4) -> tuple[bytes, str]:
+_RATE_LOCK = threading.Lock()
+_LAST_REQ_TS = 0.0
+_MIN_REQ_INTERVAL = 6.8  # ~8.8 RPM to stay safely under Tier 1's 10 RPM cap
+
+
+def _throttle_rpm():
+    global _LAST_REQ_TS
+    with _RATE_LOCK:
+        now = time.monotonic()
+        wait = _MIN_REQ_INTERVAL - (now - _LAST_REQ_TS)
+        if wait > 0:
+            time.sleep(wait)
+        _LAST_REQ_TS = time.monotonic()
+
+
+def synthesize_audio_bytes(client: genai.Client, model: str, voice: str, prompt: str, api_key: str = "", retries: int = 5) -> tuple[bytes, str]:
     cfg = types.GenerateContentConfig(
         response_modalities=["AUDIO"],
         speech_config=types.SpeechConfig(
@@ -296,6 +315,7 @@ def synthesize_audio_bytes(client: genai.Client, model: str, voice: str, prompt:
     last_exc = None
     for attempt in range(retries):
         try:
+            _throttle_rpm()
             resp = client.models.generate_content(model=model, contents=prompt, config=cfg)
             for cand in getattr(resp, "candidates", None) or []:
                 content = getattr(cand, "content", None)
@@ -310,21 +330,27 @@ def synthesize_audio_bytes(client: genai.Client, model: str, voice: str, prompt:
             last_exc = RuntimeError(f"No audio inline_data returned by {model}")
         except Exception as exc:
             last_exc = exc
-        wait = min(16.0, 1.5 * (2 ** attempt))
+        msg = str(last_exc)
+        m_delay = re.search(r"retry in\s+([0-9]+(?:\.[0-9]+)?)s", msg, re.IGNORECASE)
+        if m_delay:
+            wait = min(65.0, float(m_delay.group(1)) + 1.5)
+        else:
+            wait = min(30.0, 2.0 * (2 ** attempt))
         if attempt + 1 < retries:
             time.sleep(wait)
     raise RuntimeError(redact(str(last_exc), api_key))
 
 
-def detect_working_backend(api_key: str, first_voice: str, first_prompt: str):
-    candidates = [
-        ("developer", "gemini-2.5-flash-preview-tts"),
-        ("vertex", "gemini-2.5-flash-preview-tts"),
-        ("developer", "gemini-2.5-flash-tts"),
-        ("vertex", "gemini-2.5-flash-tts"),
-        ("developer", "gemini-2.5-pro-preview-tts"),
-        ("vertex", "gemini-2.5-pro-preview-tts"),
-    ]
+def detect_working_backend(api_key: str, first_voice: str, first_prompt: str, forced_model: str | None = None):
+    if forced_model:
+        candidates = [("developer", forced_model)]
+    else:
+        candidates = [
+            ("developer", "gemini-3.8-flash-tts"),
+            ("developer", "gemini-3.1-flash-tts-preview"),
+            ("developer", "gemini-2.5-pro-preview-tts"),
+            ("developer", "gemini-2.5-flash-preview-tts"),
+        ]
     errors = []
     for mode, model in candidates:
         try:
@@ -339,6 +365,12 @@ def detect_working_backend(api_key: str, first_voice: str, first_prompt: str):
     raise RuntimeError("All Gemini TTS client/model combinations failed:\n  " + "\n  ".join(errors))
 
 
+def strip_audio_tags(text: str) -> str:
+    cleaned = re.sub(r"\[[^\]]+\]\s*", "", text)
+    cleaned = re.sub(r"\s+([,.;!?])", r"\1", cleaned)
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
 def process_with_ffmpeg(raw_bytes: bytes, mime: str, out_mp3: Path, extra_fx: str | None, is_grunt: bool = False) -> tuple[int, float]:
     out_mp3.parent.mkdir(parents=True, exist_ok=True)
     if is_grunt:
@@ -347,12 +379,13 @@ def process_with_ffmpeg(raw_bytes: bytes, mime: str, out_mp3: Path, extra_fx: st
             "atrim=0:1.1",
         ]
     else:
+        # Keep natural onset/breaths intact without silenceremove (avoids ffmpeg best_input>=0 assertion on edge WAVs)
         filters = [
-            "silenceremove=start_periods=1:start_threshold=-45dB:stop_periods=-1:stop_duration=0.22:stop_threshold=-45dB",
+            "highpass=f=65",
         ]
     if extra_fx:
         filters.append(extra_fx)
-    filters.append("loudnorm=I=-16:TP=-1.5:LRA=9")
+    filters.append("loudnorm=I=-16:TP=-1.5:LRA=11")
     af_chain = ",".join(filters)
 
     mime_lower = mime.lower()
@@ -365,7 +398,7 @@ def process_with_ffmpeg(raw_bytes: bytes, mime: str, out_mp3: Path, extra_fx: st
             "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
             "-f", "s16le", "-ar", str(rate), "-ac", "1", "-i", "pipe:0",
             "-af", af_chain,
-            "-c:a", "libmp3lame", "-b:a", "64k", "-ac", "1", "-ar", "24000",
+            "-c:a", "libmp3lame", "-b:a", "96k", "-ac", "1", "-ar", "24000",
             str(out_mp3),
         ]
         proc = subprocess.run(cmd, input=raw_bytes, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -381,7 +414,7 @@ def process_with_ffmpeg(raw_bytes: bytes, mime: str, out_mp3: Path, extra_fx: st
                 "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
                 "-i", tmp_in,
                 "-af", af_chain,
-                "-c:a", "libmp3lame", "-b:a", "64k", "-ac", "1", "-ar", "24000",
+                "-c:a", "libmp3lame", "-b:a", "96k", "-ac", "1", "-ar", "24000",
                 str(out_mp3),
             ]
             proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -424,6 +457,13 @@ def select_keys(manifest: dict, phase: str, explicit_keys: str | None) -> list[s
         return keys
     if phase == "audition":
         return AUDITION_KEYS
+    if phase == "active":
+        return sorted(
+            k for k in manifest
+            if not k.startswith(("aldous_", "boss_", "wb_", "ann_", "gronk_", "xeno_", "grunt_", "cr_"))
+            and k not in SILENT_KEYS
+            and (not k.startswith("hero_") or HERO_ULT_RE.match(k))
+        )
     if phase == "prologue":
         return [k for k in manifest if k.startswith(("cove_", "bo_", "pro_", "call_", "lyra_")) or k == "answer_0"]
     if phase == "heroes":
@@ -448,9 +488,11 @@ def probe_duration(mp3: Path) -> float:
 
 def main():
     parser = argparse.ArgumentParser(description="Generate Gemini TTS voice acting for Chrono-Rift.")
-    parser.add_argument("--phase", choices=["audition", "prologue", "heroes", "story", "bosses"], default="audition")
+    parser.add_argument("--phase", choices=["audition", "active", "prologue", "heroes", "story", "bosses"], default="audition")
     parser.add_argument("--keys", help="Comma-separated manifest keys override")
     parser.add_argument("--out-dir", help="Output folder override")
+    parser.add_argument("--model", help="Explicit Gemini TTS model override (e.g. gemini-3.8-flash-tts)")
+    parser.add_argument("--strip-tags", action="store_true", help="Strip inline [tags] from transcript before sending")
     parser.add_argument("--workers", type=int, default=1, help="Parallel generation workers (default 1)")
     parser.add_argument("--dry-run", action="store_true", help="List selected keys/casting without calling API")
     parser.add_argument("--overwrite", action="store_true", help="Overwrite existing output MP3s")
@@ -462,15 +504,17 @@ def main():
         prologue_defs = json.loads(PROLOGUE_SCRIPT_PATH.read_text(encoding="utf-8"))
         for pk, pv in prologue_defs.items():
             manifest.setdefault(pk, pv)
+    directions = json.loads(DIRECTIONS_PATH.read_text(encoding="utf-8")) if DIRECTIONS_PATH.exists() else {}
     keys = select_keys(manifest, args.phase, args.keys)
     out_dir = Path(args.out_dir) if args.out_dir else (AUDITION_DIR if args.phase == "audition" else MANIFEST_PATH.parent)
 
-    print(f"[plan] phase={args.phase} count={len(keys)} workers={args.workers} out_dir={out_dir}")
+    print(f"[plan] phase={args.phase} count={len(keys)} workers={args.workers} model={args.model or 'auto'} out_dir={out_dir}")
     if args.dry_run:
         for k in keys:
             entry = manifest[k]
             prof = profile_for_key(k, entry)
-            print(f"  - {k}: speaker={entry['speaker']!r} voice={prof['voice']} text={entry['text']!r}")
+            tag = "dir" if k in directions else "base"
+            print(f"  - {k} [{tag}]: speaker={entry['speaker']!r} voice={prof['voice']} text={entry['text']!r}")
         return
 
     api_key = load_api_key()
@@ -483,11 +527,35 @@ def main():
         text = entry["text"]
         if prof.get("is_grunt"):
             p = f"{prof['direction']} \"{text}\""
+        elif key in directions:
+            d = directions[key]
+            transcript = d["transcript"]
+            if args.strip_tags:
+                transcript = strip_audio_tags(transcript)
+            p = (
+                f"# AUDIO PROFILE\n"
+                f"{prof['direction']}\n\n"
+                f"## SCENE\n"
+                f"{d['scene']}\n\n"
+                f"### DIRECTOR'S NOTES\n"
+                f"- Emotion: {d['emotion']}\n"
+                f"- Pacing: {d['pacing']}\n"
+                f"- Delivery: {d['delivery']}\n"
+                f"- Realism: Sound completely human and live in the moment — natural micro-breaths, "
+                f"organic conversational rhythm, genuine emotional inflection. Never sound robotic, "
+                f"monotonous, or like a text-to-speech reader. Speak ONLY the transcript below.\n\n"
+                f"#### TRANSCRIPT\n"
+                f"{transcript}"
+            )
         else:
             p = (
+                f"# AUDIO PROFILE\n"
                 f"{prof['direction']}\n\n"
-                f"Read this line aloud with full emotion and no extra commentary:\n"
-                f"\"{text}\""
+                f"### DIRECTOR'S NOTES\n"
+                f"- Realism: Sound completely human and live in the moment with natural micro-breaths and emotion. "
+                f"Never sound robotic. Speak ONLY the transcript below.\n\n"
+                f"#### TRANSCRIPT\n"
+                f"{text}"
             )
         return entry, prof, p
 
@@ -497,7 +565,7 @@ def main():
     if need_gen:
         k0 = need_gen[0]
         _, prof0, p0 = prompt_for(k0)
-        client0, mode, model, pair0 = detect_working_backend(api_key, prof0["voice"], p0)
+        client0, mode, model, pair0 = detect_working_backend(api_key, prof0["voice"], p0, forced_model=args.model)
         state["mode"] = mode
         state["model"] = model
         tl.client = client0

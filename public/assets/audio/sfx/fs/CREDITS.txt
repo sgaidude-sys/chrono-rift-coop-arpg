@@ -44,7 +44,7 @@ gold_1                               "Coin Dropped" by Freesound #368203 — htt
 gold_2                               "coins-falling-013.wav" by Freesound #558992 — https://freesound.org/s/558992/
 loot_grab                            "coinBag.wav" by Freesound #121990 — https://freesound.org/s/121990/
 loot_item                            "Item Get" by Freesound #878616 — https://freesound.org/s/878616/
-drop_rare / epic / legendary / mythic "Bell ding" (#830476), "Celesta Chime Descending" (#879801), "Healing Spell Chime" (#876169) — layered CC0 1.0 chimes & gong
+drop_rare / epic / legendary / mythic "Bell ding" (#830476), "Celesta Chime Descending" (#879801), "Healing Spell Chime" (#876169), "Sparkle Burst" (#880771) — layered CC0 1.0
 potion_drink                         "Bottle Slosh" (#667272) + "Gulp drink" (#880847) — layered CC0 1.0
 forge_anvil_0                        "Anvil Hit 1" by Freesound #270589 — https://freesound.org/s/270589/
 forge_anvil_1                        "Anvil Hit 2" by Freesound #270588 — https://freesound.org/s/270588/
@@ -57,3 +57,4 @@ quest_complete                       "Quest Complete" by Freesound #878605 — h
 level_up                             "Healing Spell Chime" (#876169) + "Bell ding" (#830476) + impact — layered CC0 1.0
 shrine_heal                          "Healing Spell Chime (Fantasy RPG)" by Freesound #876169 — https://freesound.org/s/876169/
 jump_whoosh                          "snd_swing_whoosh.wav" by Freesound #562191 — https://freesound.org/s/562191/
+ult_vanguard / berserker / arcanist / ranger "Thunder" (#188767), "blowing.wav" (#346237), "Sparkle Burst" (#880771) + layered CC0 combat/bell/storm SFX

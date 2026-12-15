@@ -1,0 +1,548 @@
+{
+  "bo_lyra_after": {
+    "scene": "The beach just fell dead silent after Ignaroth retreated; glowing runic embers fade off Lyra's trembling palms.",
+    "emotion": "Hushed, shaken disbelief and uncanny chills — caught completely off guard by her own magic.",
+    "pacing": "Quiet, vulnerable, uneven human rhythm with a genuine caught-breath pause in the middle.",
+    "delivery": "Speak close and soft to yourself, clearly pronouncing 'cast that seal' in startled disbelief, letting the question trail upward in genuine chills.",
+    "transcript": "[breathless] I've never cast that seal in my life… [short pause] Why did my hands already know it?"
+  },
+  "bo_lyra_climax": {
+    "scene": "Side by side against the Ember Wyrm; surging golden rift light channels straight from Lyra into the hero.",
+    "emotion": "Fierce, breathless sacrifice pouring straight into rallying battle resolve.",
+    "pacing": "Rapid, straining slightly under magical exertion, then exploding forward on the command.",
+    "delivery": "Start straining as you push your power across, catch half a breath, then shout the battle cry with ringing determination.",
+    "transcript": "[breathless] Take my light… [shouting] Let's finish this!"
+  },
+  "bo_lyra_close": {
+    "scene": "A colossal dragon is rearing its wings to take flight amidst roaring fire and crashing surf.",
+    "emotion": "Sharp, desperate combat urgency — screaming over wind and flame.",
+    "pacing": "Fast, clipped, urgent anime combat callout.",
+    "delivery": "Snap the first command out hard, then push forward with urgent clarity so your ally strikes before the opening closes.",
+    "transcript": "[shouting] Get in close! Hit the wing before it lifts off!"
+  },
+  "bo_lyra_line": {
+    "scene": "The Ember Wyrm inhales white-hot fire along a glowing crimson danger lane straight toward the player.",
+    "emotion": "Split-second adrenaline and protective panic.",
+    "pacing": "Immediate, sharp, rapid bark — zero hesitation.",
+    "delivery": "Sharp urgent warning cry snapped out in real panic for your ally's life.",
+    "transcript": "[shouting] The red line! Get out of its path!"
+  },
+  "bo_lyra_shield": {
+    "scene": "Planting a golden astral barrier against scorching dragon wind while teammates advance.",
+    "emotion": "Fierce defiance, grit teeth, unwavering resolve.",
+    "pacing": "Punchy, steady, shouted cleanly through wind and sparks.",
+    "delivery": "Anchor the line with gritty conviction on 'hold', then drive the team onward with ringing courage.",
+    "transcript": "[determined] My shield will hold! [shouting] Push forward!"
+  },
+  "bo_lyra_ult": {
+    "scene": "The hero's Chrono-Crest erupts in blinding aura right beside Lyra during the boss showdown.",
+    "emotion": "Excited awe exploding into an electric battle cue.",
+    "pacing": "Fast rising energy, building peak momentum right to the final words.",
+    "delivery": "Wide-eyed excitement on 'surging', then ring out the command like an anime climax cue.",
+    "transcript": "[excited] Your power is surging! [shouting] Unleash your ultimate on it!"
+  },
+  "bo_lyra_ultyes": {
+    "scene": "The hero's ultimate detonates dead-on and staggers the wyrm onto its side.",
+    "emotion": "Euphoric triumph snapping instantly back into tactical fire.",
+    "pacing": "Instantaneous, joyous punch.",
+    "delivery": "Cry 'Yes!' with genuine thrilled relief, then immediately bark the follow-up.",
+    "transcript": "[excited] Yes! Now break its wing!"
+  },
+  "bo_lyra_who": {
+    "scene": "The mysterious echo fades out, and suddenly the storm clouds tear apart above the cliffs.",
+    "emotion": "Baffled curiosity snapping abruptly into sheer terror and dread.",
+    "pacing": "Start puzzled, break sharply with a startled gasp on 'Wait', then accelerate in alarm.",
+    "delivery": "Ask 'Who is Seraph?!' in genuine confusion, gasp as the sky cracks open, and shout the warning wide-eyed.",
+    "transcript": "Who is Seraph?! [gasp] Wait—the sky is splitting! [shouting] Something colossal is coming through!"
+  },
+  "bo_lyra_wing": {
+    "scene": "Ignaroth crashes heavily onto the sand, exposing a glowing cracked wing joint.",
+    "emotion": "Laser-focused tactical adrenaline.",
+    "pacing": "Quick, breathless, crystal-clear callout.",
+    "delivery": "Call the opening immediately like an excited spotter in active combat.",
+    "transcript": "[urgent] It landed side-on! Its wing—strike its wing!"
+  },
+  "bo_lyra_wyrm": {
+    "scene": "A massive fire dragon slams onto the beach, scattering burning cinders across the surf.",
+    "emotion": "Shocked recognition turning rapidly into gritty survival focus.",
+    "pacing": "Brisk, high-stakes combat briefing — never slow or lecturing.",
+    "delivery": "Call its name in awed urgency, rally with fierce focus on driving it back, and snap the final warning sharply.",
+    "transcript": "[urgent] Ignaroth, the Ember Wyrm! [determined] We can't kill it yet—but we can drive it back! Watch for the red line!"
+  },
+  "bo_signal_0": {
+    "scene": "A broken transmission crackling across shattered timelines through a glowing rift fissure.",
+    "emotion": "Desperate, haunted sorrow and urgent warning fading into static.",
+    "pacing": "Halting, strained, intimate ghostly whisper — NOT slow robot monotone.",
+    "delivery": "Whisper urgently as if bleeding through interference to reach someone before time runs out.",
+    "transcript": "[whispers] Anchor-Seven… [short pause] Seraph… [urgent] do not seal the gate…"
+  },
+  "call_0": {
+    "scene": "Lyra on her knees holding back a swarming breach as monsters press in from all sides.",
+    "emotion": "Urgent desperation, breathless strain, cracks of vulnerability.",
+    "pacing": "Tight, urgent, clear — around ~2.8–3.5s, speaking EVERY word clearly.",
+    "delivery": "Sound winded and overwhelmed, voice catching with urgent emotion — clearly pronounce 'There are too many... I can't seal it alone.'",
+    "transcript": "[urgent] There are too many... [sadly] I can't seal it alone."
+  },
+  "call_1": {
+    "scene": "Lyra raises her glowing crest into the storm, pouring the last of her strength into a beacon across dimensions.",
+    "emotion": "Fierce, pleading, heartfelt desperation rising into a ringing cry.",
+    "pacing": "Driven, surging upward with genuine emotion.",
+    "delivery": "Pour your whole heart into a resounding plea across worlds — urgent, raw, human.",
+    "transcript": "[urgent] Across every timeline... hear me. [shouting] Answer my call!"
+  },
+  "cove_hero_arcanist_0": {
+    "scene": "A young anime celestial sorceress steps out of a shimmering time fracture onto a misty moonlit beach.",
+    "emotion": "Wide-eyed arcane wonder shifting into gentle, earnest resolve.",
+    "pacing": "Lively, smooth, natural conversational anime dub cadence — brisk ~3.8s total, never dragged.",
+    "delivery": "Whisper softly in fascinated awe at the trembling timelines, then smile warmly and promise help with bright sincerity.",
+    "transcript": "[amazed] These rift tears… I can feel the timelines trembling. [warmly] Guide me, I'm coming!"
+  },
+  "cove_hero_arcanist_1": {
+    "scene": "Standing beside Lyra as the Ember Wyrm descends; cosmic stars swirl around her staff.",
+    "emotion": "Serene courage laced with glowing camaraderie.",
+    "pacing": "Crisp, lyrical yet decisive anime battle banter.",
+    "delivery": "Earnest, bright, musical anime heroine energy — determined without shouting harshly.",
+    "transcript": "[determined] Lend me your astral light, Lyra—together we'll seal the sky!"
+  },
+  "cove_hero_berserker_0": {
+    "scene": "A spunky, grinning anime warrior girl twirls her twin blades on the beach as fire imps crawl from a rift.",
+    "emotion": "Cocky, thrilled battle joy and fiery anime swagger.",
+    "pacing": "Punchy, fast, bouncy high energy — around ~3.6s total.",
+    "delivery": "Speak the opening word 'Ha!' out loud boldly with an amused grin, scoff playfully at 'Little fire imps?', then charge ahead with blazing enthusiasm.",
+    "transcript": "Ha! Little fire imps? Keep that light shining—I'm smashing straight through!"
+  },
+  "cove_hero_berserker_1": {
+    "scene": "Looking up at a giant roaring wyrm while embers rain over the beach.",
+    "emotion": "Fierce, exhilarated battle hunger — grinning ear to ear.",
+    "pacing": "Explosive, fast, fearless anime hype.",
+    "delivery": "Sound thrilled out of your mind to finally face a worthy monster.",
+    "transcript": "[excited] Now that's a real fight! [shouting] Let's bring this dragon crashing down!"
+  },
+  "cove_hero_ranger_0": {
+    "scene": "A nimble young anime archer hops lightly onto a shipwreck timber, testing her bowstring with a smirk.",
+    "emotion": "Playful, bubbly confidence and warm agility.",
+    "pacing": "Quick, bright, breezy, infectious upbeat spark.",
+    "delivery": "Start with a cute playful chuckle, sound upbeat and agile, reassuring Lyra like a cheerful teammate.",
+    "transcript": "[chuckles], Hehe, still got my aim! Hang tight—I'll clear these embers and reach your light!"
+  },
+  "cove_hero_ranger_1": {
+    "scene": "Spotting the massive Ember Wyrm soaring above the cliffs, knocking an arrow calmly with a grin.",
+    "emotion": "Cheeky, fearless excitement and razor-sharp focus.",
+    "pacing": "Brisk, crisp, sparkling anime sass.",
+    "delivery": "Quip playfully about the size of the target, then wink into crisp tactical readiness.",
+    "transcript": "[playful] A giant wyrm? Good—bigger target for my arrows! [excited] Let's clip its wings!"
+  },
+  "cove_hero_vanguard_0": {
+    "scene": "A brave, warm young anime knight pulls herself up from the surf, gripping her Sunsteel sword firmly.",
+    "emotion": "Surprised relief settling cleanly into bright, earnest heroic conviction.",
+    "pacing": "Natural, crisp, forward-moving anime pacing (~3.2s) — bright youthful warmth, zero harshness or rasp.",
+    "delivery": "Sound steadied and relieved to feel your blade again, then call out toward Lyra's beacon with bright, radiant anime heroine warmth.",
+    "transcript": "[relieved] My sword still answers my hand… [determined] Whoever you are, I'm on my way!"
+  },
+  "cove_hero_vanguard_1": {
+    "scene": "Planting a radiant tower shield beside Lyra on the stormy cove beach.",
+    "emotion": "Warm, loyal, protective courage — earnest bright smile behind fierce resolve.",
+    "pacing": "Natural, brisk, spirited anime teamwork (~3.2s).",
+    "delivery": "Sound genuinely reassuring, feminine, youthful, and ready to charge side-by-side.",
+    "transcript": "[warmly] Stand behind my shield, Lyra—[determined] we're pushing that dragon back together!"
+  },
+  "cove_lyra_combo": {
+    "scene": "Watching fast fire imps skirt around the player's blade in active combat.",
+    "emotion": "Sharp, encouraging battle coaching.",
+    "pacing": "Brisk, rhythmic, clear and energetic — single clean pass (~4.0s), NO repetition.",
+    "delivery": "Coach like an energetic combat partner shouting live tactical tips in motion once cleanly.",
+    "transcript": "[urgent] Imps keep their distance! Lunge in, launch them skyward, then slam them down!"
+  },
+  "cove_lyra_heal": {
+    "scene": "Seeing the player staggered and scorched mid-fight on the cove sand.",
+    "emotion": "Genuine alarm and caring urgency.",
+    "pacing": "Quick, sharp, protective.",
+    "delivery": "Wince slightly at the burn and rush the advice out cleanly.",
+    "transcript": "[urgent] You took a nasty burn. Drink an elixir, quick!"
+  },
+  "cove_lyra_hurry": {
+    "scene": "Heavy wingbeats rumble inside the dark storm clouds just beyond the cove.",
+    "emotion": "Tense dread turning into a rapid sprint callout.",
+    "pacing": "Urgent, brisk, pushing forward.",
+    "delivery": "Sound spooked by how close the dragon is, then call urgently across the sand.",
+    "transcript": "[urgent] Where the brood goes, Ignaroth follows. It's close! Hurry to my light!"
+  },
+  "cove_lyra_imp": {
+    "scene": "A glowing crimson crack tears open in the sand right beside the player, spilling flaming imps.",
+    "emotion": "Startled warning mixed with fierce urgency.",
+    "pacing": "Snappy, alert, adrenaline-charged.",
+    "delivery": "Pronounce 'Ignaroth's' distinctly as 'IG-nah-roths' and 'ember imps' crystal-clearly without slurring words together; urge them forward urgently.",
+    "transcript": "[startled] A rift crack! [urgent] Ignaroth's... ember imps are pouring through! Strike it before it burns you!"
+  },
+  "cove_lyra_meet": {
+    "scene": "Catching your breath beside the player on the stormy shore as purple lightning forks above the cliffs.",
+    "emotion": "Warm honesty shifting quickly to ominous dread and protective focus.",
+    "pacing": "Natural conversational urgency — brisk ~4.8s, never formal.",
+    "delivery": "Introduce yourself warmly on the move, glance up anxiously at the sky, and pull them close.",
+    "transcript": "I'm Lyra, keeper of the Rift Gate. [serious] That storm wasn't natural… look at the sky over the cliffs! Stay close to me!"
+  },
+  "cove_lyra_mother": {
+    "scene": "The sand erupts as an oversized glowing Brood Mother bursts out snapping molten jaws.",
+    "emotion": "Gasping panic snapping straight into crisp combat reflex.",
+    "pacing": "Rapid, breathless, urgent.",
+    "delivery": "Yell 'Watch out', gasp at the massive breach, and blurt the parry timing clearly.",
+    "transcript": "[shouting] Watch out—a massive breach! The brood mother! [urgent] Roll from her jaws, or parry right as she glints gold!"
+  },
+  "cove_lyra_portal": {
+    "scene": "The storm breaks softly as a glowing stone gateway opens onto tranquil Ashenvale lights.",
+    "emotion": "Deep, breathless relief melting into hopeful warmth.",
+    "pacing": "Soft sigh first, gentle pause, then bright welcoming invitation.",
+    "delivery": "Let out real exhausted relief at surviving, then brighten warmly as you summon the portal.",
+    "transcript": "[sighs], It's gone… for now. [short pause] Hold on—I'm opening a Rift Gate straight to Ashenvale. [warmly] Step into the light!"
+  },
+  "cove_lyra_sprint": {
+    "scene": "Running flat-out across wet sand as a sonic boom tears over the dark ocean surf.",
+    "emotion": "High-alert panic pushing for speed.",
+    "pacing": "Fast, urgent, panting slightly.",
+    "delivery": "Push every word forward at a dead sprint.",
+    "transcript": "[shouting] Faster! Something's tearing through the air over the surf!"
+  },
+  "cove_lyra_wake": {
+    "scene": "Crashing storm surf at night on a burning beach; shouting to a downed survivor stirring in the sand.",
+    "emotion": "Calling loudly across waves, gasping in genuine relief, rallying with bright urgency.",
+    "pacing": "Live, breathless, dynamic — quick natural cadence around ~3.8s.",
+    "delivery": "Cup your hands and call out over the waves, catch a shocked relieved breath, then urge them to their feet.",
+    "transcript": "[shouting] Hey! You there, on the sand! [gasp] You survived the dragon's storm? [urgent] Get up, follow my light!"
+  },
+  "cove_lyra_whelps": {
+    "scene": "Armored fire whelps hiss out of a second tear across the shore.",
+    "emotion": "Alarmed combat focus.",
+    "pacing": "Crisp, quick, punchy.",
+    "delivery": "Sharp urgent callout; emphasize 'hit them with a skill!' cleanly.",
+    "transcript": "[urgent] Another tear! Whelps—the wyrm's own brood! They're tougher—hit them with a skill!"
+  },
+  "cs_ch1_1": {
+    "scene": "Alarms chime at the northern stone wall of Ashenvale as imps and raiders swarm the gate.",
+    "emotion": "Battle-ready urgency and clear rallying leadership.",
+    "pacing": "Fast, crisp, inspiring command.",
+    "delivery": "Deliver like a commanding field lieutenant mobilizing heroes during a siege.",
+    "transcript": "[urgent] Abyssal Imps and Puglin Marauders are breaching the northern gate! Clear the Outskirts Raiders, and rally your party!"
+  },
+  "cs_ch2_0": {
+    "scene": "Echoing underground bone crypts lit by green torches; a hulking goblin warlord grins and slams his cleaver.",
+    "emotion": "Gleeful, brutish, taunting bloodlust.",
+    "pacing": "Snarling, chesty, menacing chuckles — energetic, never dragging.",
+    "delivery": "Sound delighted that fresh prey walked into your trap; snarl and grin over the challenge.",
+    "transcript": "[chuckles], Fresh steel wanders into my crypts! Come, heroes... [snarls] feed your chrono-shards to the Bestiary!"
+  },
+  "cs_ch2_1": {
+    "scene": "Blacksmith Kaelen shouting advice over forge sparks and ringing anvils as heroes enter the crypts.",
+    "emotion": "Grit, pride, seasoned veteran encouragement.",
+    "pacing": "Firm, brisk, warm gravelly confidence (~5.0s).",
+    "delivery": "Spur the squad forward like a proud master smith promising legendary blades afterward.",
+    "transcript": "[determined] Strike down Gronk and his pack. Their cores will temper your relics for the Astral Breach ahead!"
+  },
+  "cs_ch3_0": {
+    "scene": "A cosmic rift observatory humming with sterile violet energy as an alien harbinger descends.",
+    "emotion": "Chilling, emotionless cosmic superiority and cold threat.",
+    "pacing": "Crisp, eerie, unsettlingly calm and clipped (~5.5s, NOT 11s slow drag).",
+    "delivery": "Cold, piercing, alien precision — calm as a scalpel executing a purge.",
+    "transcript": "Timeline convergence detected. [cold] Astral Cyclops Juggernaut... purge all organic anomalies."
+  },
+  "cs_ch3_1": {
+    "scene": "Ground shockwaves rippling across cracked stone as the Juggernaut winds up.",
+    "emotion": "Sharp, urgent tactical callout.",
+    "pacing": "Fast, crystal clear, high-stakes.",
+    "delivery": "Crisp combat directive shouted over pounding impacts.",
+    "transcript": "[urgent] Press Space to vault over the shockwaves, and focus fire on the Juggernaut!"
+  },
+  "cs_ch4_0": {
+    "scene": "A shattered obsidian throne room suspended in fractured time; Malakor rises with blinding dark lightning.",
+    "emotion": "Thunderous, venomous arrogance and godlike wrath.",
+    "pacing": "Commanding, fierce, theatrical power (~5.5s, intense rather than sleepy).",
+    "delivery": "Boom with regal contempt and simmering fury — demand obedience like a tyrant god.",
+    "transcript": "[menacing] I am the nexus of every broken age! [shouting] Kneel before the Chrono-Fused Throne, mortals!"
+  },
+  "cs_ch4_1": {
+    "scene": "The climax against Archon Malakor; golden light blazes from Seraphina's uplifted staff.",
+    "emotion": "Passionate, radiant urgency lifting the whole party into their final strike.",
+    "pacing": "Rising crescendo ending in a bright commanding cry.",
+    "delivery": "Pour radiant warmth and fierce desperation into rallying everyone to strike as one.",
+    "transcript": "[urgent] Charge your Co-Op Synergy, and unleash Astral Convergence together. [shouting] Now!"
+  },
+  "cs_ch5_1": {
+    "scene": "After defeating the Archon, golden confetti and rift embers drift over cheering heroes.",
+    "emotion": "Triumphant joy pivoting smoothly to poised readiness.",
+    "pacing": "Warm celebratory smile, then steady adventurous poise.",
+    "delivery": "Beam with genuine pride on 'Victory belongs to your party!', then steady the team for what lies ahead.",
+    "transcript": "[excited] Victory belongs to your party! [determined] Prepare yourselves. The Endless Rift escalates to the next tier!"
+  },
+  "hero_arcanist_ult": {
+    "scene": "Time freezes briefly as cosmic constellations swirl into a blinding arcane singularity above the Sorceress's staff.",
+    "emotion": "Breathless mystical awe cresting into a sharp, radiant anime ultimate cry.",
+    "pacing": "Poised enchanted focus on sentence 1, crisp soaring release on 'Converge!'.",
+    "delivery": "Classic Genshin Impact elemental burst energy — whisper-smooth cosmic power bursting brilliantly on 'Converge!'.",
+    "transcript": "[mystical] Time itself bends to us. [excited] Converge!"
+  },
+  "hero_berserker_ult": {
+    "scene": "Twin molten axes erupt in volcanic flames as a fiery warlord leaps high for a shattering slam.",
+    "emotion": "Explosive, wild, grinning anime rage and exhilaration.",
+    "pacing": "Blazing fast, fierce, maximum impact.",
+    "delivery": "Unleash a joyful, ferocious anime ultimate roar — breathless fire and unstoppable hype.",
+    "transcript": "[shouting] Burn it all! Together!"
+  },
+  "hero_ranger_ult": {
+    "scene": "Leaping into the night sky amidst silver starlight arrows ready to rain across the battlefield.",
+    "emotion": "Spirited, breathless anime flair rising into a bright soaring battle call.",
+    "pacing": "Quick poetic lift, brief breath catch, explosive aerial release.",
+    "delivery": "Articulate 'Stars above...' cleanly with bright youthful warmth, pause half a beat, then soar explosively on 'fall with me!'",
+    "transcript": "[excited] Stars above... [shouting] fall with me!"
+  },
+  "hero_vanguard_ult": {
+    "scene": "Raising a glowing golden sun-blade high amidst swirling starlight.",
+    "emotion": "Pure noble devotion rising cleanly into an exhilarating, radiant ultimate battle cry.",
+    "pacing": "Poised earnest oath (~1.6s), crisp half-beat breath, ringing soaring climax on 'converge!'.",
+    "delivery": "Keep your voice bright, melodic, feminine, and clear — heroic sparkle, NOT angry screaming or raspy grit.",
+    "transcript": "[determined] By the Sunsteel oath... [excited] converge!"
+  },
+  "kaelen_broke": {
+    "scene": "Blacksmith Kaelen leans against his anvil drying his hands on a leather apron, eyeing an empty coin pouch.",
+    "emotion": "Hearty, teasing blacksmith amusement — warm grin and lively gravel.",
+    "pacing": "Natural, brisk, lively banter.",
+    "delivery": "Sound genuinely amused and playful, grinning as you shoo the hero off to earn more gold.",
+    "transcript": "[amused] Come back when your purse is heavier, friend!"
+  },
+  "kaelen_forge": {
+    "scene": "Pulling a freshly quenched, glowing blade out of shimmering water while steam rises.",
+    "emotion": "Quiet craftsman reverence and gruff satisfaction.",
+    "pacing": "Warm, admiring, steady.",
+    "delivery": "Admire the weapon softly first, then hand it over with genuine veteran pride.",
+    "transcript": "[warmly] A fine relic. Wield it with pride."
+  },
+  "kaelen_greet": {
+    "scene": "A bustling open-air town smithy; bellows roar and sparks dance across iron.",
+    "emotion": "Hearty, welcoming, larger-than-life camaraderie.",
+    "pacing": "Brisk, lively, chesty warmth — around ~6.5s, conversational NOT 11s slow.",
+    "delivery": "Greet the player with a roaring friendly smile and enthusiastic craftsman swagger.",
+    "transcript": "[cheerful] Hail, hero! The Chrono-Rifts warped steel and starlight alike. Bring me your blades, and I'll temper them hot enough to cleave an Archon!"
+  },
+  "kaelen_temper": {
+    "scene": "Running a thumb near a newly honed glowing edge as sparks snap off the whetstone.",
+    "emotion": "Delighted craftsman pride — genuine laugh.",
+    "pacing": "Snappy, upbeat, lively.",
+    "delivery": "Let out a hearty laugh, ask mischievously, and grin on 'That'll bite.'",
+    "transcript": "[laughs], Hah! Feel that edge? That'll bite."
+  },
+  "lyra_greet": {
+    "scene": "Standing beside the humming town Astral Gate; azure runes swirl peacefully behind her.",
+    "emotion": "Poised, inviting, adventurous warmth.",
+    "pacing": "Clear, natural, steady ~4.2s flow.",
+    "delivery": "Warm, welcoming guide energy with an encouraging smile.",
+    "transcript": "The Astral Gate hums with power. Step through when your squad is ready, or shift timelines at once."
+  },
+  "lyra_wave": {
+    "scene": "Rift sirens chime faintly as fresh enemies shimmer into existence across the arena.",
+    "emotion": "Crisp, alert combat readiness.",
+    "pacing": "Brisk, firm, clear.",
+    "delivery": "Sound focused and bracing for impact without panic.",
+    "transcript": "[urgent] A new Rift Wave has awakened. Steel yourselves!"
+  },
+  "malakor_death": {
+    "scene": "Archon Malakor's crystalline armor shatters in blinding violet fire as his throne collapses.",
+    "emotion": "Ragged, choked fury and crumbling cosmic disbelief.",
+    "pacing": "Gasping, straining through defeat, snarling one last curse (~5–6s).",
+    "delivery": "Sound genuinely defeated, ragged, furious — breath giving out between broken phrases.",
+    "transcript": "[gasp] Impossible... [strained] The Rift... will consume... all timelines!"
+  },
+  "malakor_engage": {
+    "scene": "Malakor rises slowly from his obsidian throne, looking down with icy disdain at approaching heroes.",
+    "emotion": "Dripping scorn, chilling contempt, sudden booming wrath.",
+    "pacing": "Sharp, theatrical menace — ~4.5–5.5s, punchy and terrifying rather than plodding.",
+    "delivery": "Scoff softly on 'So, the insects crawl to my throne', then snap down like thunder on 'Your timelines end here!'",
+    "transcript": "[scornful] So, the insects crawl to my throne. [menacing] Your timelines end here!"
+  },
+  "malakor_half": {
+    "scene": "Dark blood and starlight hiss from a crack in Malakor's chestplate mid-duel.",
+    "emotion": "Stung pride flaring instantly into immortal fury.",
+    "pacing": "Incensed disbelief snapping into booming rage (~4.5–5.5s).",
+    "delivery": "Sound genuinely offended you dared scratch him, then thunder your ancient might.",
+    "transcript": "[disbelief] You wound me? [angry] I have died a thousand times, in a thousand ages!"
+  },
+  "malakor_quarter": {
+    "scene": "Desperate chaos tears apart the arena as fractured timelines rain down.",
+    "emotion": "Explosive, unhinged imperial rage.",
+    "pacing": "Sudden violent snap followed by overwhelming power.",
+    "delivery": "Roar 'Enough!' like breaking glass, then unleash sheer cataclysmic wrath.",
+    "transcript": "[shouting] Enough! Let every age collapse upon you!"
+  },
+  "pro_lyra_0": {
+    "scene": "Just outside the town gate amidst rising dust and clashing blades.",
+    "emotion": "Quick, breathless introduction under pressure.",
+    "pacing": "Fast, earnest, grounded.",
+    "delivery": "Speak quickly while catching your breath, determined not to budge an inch.",
+    "transcript": "[urgent] I'm Lyra, keeper of the Rift Gate. The breach is right outside the walls. I have to hold it!"
+  },
+  "pro_lyra_1": {
+    "scene": "A fresh wave surges through a widening violet crack.",
+    "emotion": "Startled alarm.",
+    "pacing": "Quick, sharp, stressed.",
+    "delivery": "Tight startled callout as enemies spill forward.",
+    "transcript": "[urgent] More of them! They're pouring through!"
+  },
+  "pro_lyra_surge": {
+    "scene": "The fissure shrieks and splits twice as wide underfoot.",
+    "emotion": "Horror and helpless dread.",
+    "pacing": "Sudden choked gasp into urgent alarm.",
+    "delivery": "Catch your breath on 'No...' in real dread as things spiral.",
+    "transcript": "[gasp] No... the breach is tearing wider!"
+  },
+  "qg_ashka_greet": {
+    "scene": "Standing near bubbling volcanic vents on an obsidian ridge, swirling embers around her spear.",
+    "emotion": "Tough, dry, wryly amused veteran warning.",
+    "pacing": "Crisp, unapologetic, deadpan smirk on the second 'Might.'",
+    "delivery": "Sound tough and pragmatic, landing the final 'Might.' with a knowing half-smirk.",
+    "transcript": "Stay out of the lava and you might live. [sly] Might."
+  },
+  "qg_ashka_thanks": {
+    "scene": "Wiping soot off her cheek with genuine newfound respect for the hero.",
+    "emotion": "Gruff, sincere admiration.",
+    "pacing": "Warm, direct, no fluff.",
+    "delivery": "Nod firmly with earned respect — grounded and real.",
+    "transcript": "[warmly] You walked through fire for us. Respect."
+  },
+  "qg_elric_greet": {
+    "scene": "Guard post at the sunlit meadow gate; banners snapping gently in the breeze.",
+    "emotion": "Steady, reliable, welcoming veteran captain warmth.",
+    "pacing": "Natural, brisk, encouraging (~4.0s).",
+    "delivery": "Sound approachable, seasoned, and genuinely glad for fresh help.",
+    "transcript": "Welcome, recruit. The meadows need a steady blade. Take a task from the board."
+  },
+  "qg_elric_thanks": {
+    "scene": "At sunset beside the Bastion watchtower, shoulders visibly relaxing.",
+    "emotion": "Quiet relief and honest gratitude.",
+    "pacing": "Warm, gentle, sincere.",
+    "delivery": "Let out a warm appreciative sigh of relief.",
+    "transcript": "[relieved] Fine work. The Bastion sleeps easier tonight."
+  },
+  "qg_moss_greet": {
+    "scene": "Foggy iron-fenced graveyard under pale moonlight; lanterns swaying softly.",
+    "emotion": "Spooky, creaky, conspiratorial graveyard warning.",
+    "pacing": "Intimate, hushed, eerie human rasp (~4.2s).",
+    "delivery": "Lean in slightly with a weathered raspy chuckle/warning — atmospheric and intriguing.",
+    "transcript": "[eerie] Mind the graves... [whispers] the dead here don't stay put."
+  },
+  "qg_moss_thanks": {
+    "scene": "Glancing back across quiet tombstones with genuine eerie relief.",
+    "emotion": "Grateful, atmospheric, gravelly old caretaker warmth.",
+    "pacing": "Expressive, characterful, warm.",
+    "delivery": "Sound deeply relieved in an unmistakable raspy old gravekeeper voice — genuine emotion, not flat.",
+    "transcript": "[relieved] Good... [warmly] The crypts are a little quieter."
+  },
+  "qg_ozen_greet": {
+    "scene": "Surrounding arcane instruments clicking wildly near a pulsing violet fracture.",
+    "emotion": "Harried, urgent, fascinated field scholar energy.",
+    "pacing": "Fast, clipped, intense.",
+    "delivery": "Sound half-distracted by spiking meters, urgently flagging the player down.",
+    "transcript": "[urgent] Readings off the charts. Help me stabilise this breach."
+  },
+  "qg_ozen_thanks": {
+    "scene": "Exhaling as the instruments settle down into a steady rhythmic chime.",
+    "emotion": "Crisp, genuinely relieved scientific approval.",
+    "pacing": "Bright, brisk, satisfied.",
+    "delivery": "Sound noticeably relieved and impressed.",
+    "transcript": "[relieved] Breach stabilising. Excellent work."
+  },
+  "qg_rhaz_greet": {
+    "scene": "Dusty canyon outpost by camel wagons; squinting into glaring desert sun.",
+    "emotion": "Quick-tongued, street-smart, pragmatic desert humor.",
+    "pacing": "Snappy, upbeat, lively.",
+    "delivery": "Crisp dry wit and brisk merchant energy — toss out 'Want work?' effortlessly.",
+    "transcript": "[wry] Water's scarce, coin's scarcer. Want work?"
+  },
+  "qg_rhaz_thanks": {
+    "scene": "Clapping a hand out cheerfully by the trading cart.",
+    "emotion": "Bright, generous, boisterous camaraderie.",
+    "pacing": "Warm laugh into upbeat banter.",
+    "delivery": "Laugh openly and genuinely like a grateful rogue.",
+    "transcript": "[laughs], Ha! The caravan owes you a drink."
+  },
+  "qg_sylwen_greet": {
+    "scene": "Crouched beneath glowing emerald canopy leaves while branches rustle overhead.",
+    "emotion": "Sharp, alert woodland scout with knowing sly warmth.",
+    "pacing": "Nimble, crisp, expressive (~2.8s), NO extra 'shh' sound.",
+    "delivery": "Speak lightly and alertly with a knowing protective edge — crisp playful warning on 'Whisperwood bites the careless.'",
+    "transcript": "[focused] Quiet steps, friend. [sly] Whisperwood bites the careless."
+  },
+  "qg_sylwen_thanks": {
+    "scene": "Stepping gracefully out of the shadows with a warm bow of the head.",
+    "emotion": "Soft, earnest, heartfelt gratitude.",
+    "pacing": "Gentle, sincere, warm.",
+    "delivery": "Softly appreciative, warm personal smile on 'So do I.'",
+    "transcript": "[warmly] The forest thanks you. So do I."
+  },
+  "qg_ylva_greet": {
+    "scene": "Wind-swept snowy mountain shrine glistening under aurora light.",
+    "emotion": "Hypnotic, hushed, eerie prophetic gentleness.",
+    "pacing": "Intimate, musical, poised (~4.0s).",
+    "delivery": "Speak lightly as if echoing mountain wind, curious and haunting.",
+    "transcript": "[mystical] The ice whispers your name, traveler. Will you listen?"
+  },
+  "qg_ylva_thanks": {
+    "scene": "Sunlight breaking through clearing snow clouds over Frostpeak.",
+    "emotion": "Peaceful, luminous satisfaction.",
+    "pacing": "Calm, warm, gracious.",
+    "delivery": "Soft peaceful warmth like thawing winter sun.",
+    "transcript": "[serene] The frost recedes. Well done."
+  },
+  "seraphina_blessing": {
+    "scene": "Golden sunbeams pouring across marble steps before battle.",
+    "emotion": "Uplifting, radiant conviction.",
+    "pacing": "Bright, inspiring, clean.",
+    "delivery": "Gentle warmth lifting into ringing holy encouragement.",
+    "transcript": "[warmly] Solaris burns within you. [determined] Strike true!"
+  },
+  "seraphina_elixirs": {
+    "scene": "Placing three glowing crystal vials gently into the hero's hands.",
+    "emotion": "Caring, affectionate serenity.",
+    "pacing": "Warm, soothing, thoughtful.",
+    "delivery": "Speak with caring tenderness like an older sister looking out for you.",
+    "transcript": "[tenderly] Three elixirs, freshly blessed. Use them well."
+  },
+  "seraphina_greet": {
+    "scene": "Standing beside the tranquil fountain at Ashenvale Sanctuary amidst warm golden chimes.",
+    "emotion": "Compassion, grace, comforting peace — human warmth, never monotone.",
+    "pacing": "Flowing, natural, soothing (~6.5s).",
+    "delivery": "Offer a gentle vocal smile filled with genuine sanctuary comfort.",
+    "transcript": "[warmly] May the Twin Moons shield your spirit. Rest at the Sanctuary Shrine, and let Solaris mend your party's wounds."
+  },
+  "seraphina_heal": {
+    "scene": "Golden healing ripples wash over battered party members.",
+    "emotion": "Soothing, tender relief and grace.",
+    "pacing": "Soft, reassuring, effortless.",
+    "delivery": "Warm, comforting exhale of healing grace.",
+    "transcript": "[tenderly] Be whole again, all of you."
+  },
+  "seraphina_sanctuary": {
+    "scene": "Lifting her staff as renewed vitality flows back into the squad.",
+    "emotion": "Gentle strength and steady radiant encouragement.",
+    "pacing": "Warm, clear, uplifting — single clean pass (~4.0s), NO repetition.",
+    "delivery": "Soothing warmth ending on firm confident encouragement, spoken once cleanly.",
+    "transcript": "[warmly] The Sanctuary's blessing restores your party. [determined] Fight on."
+  },
+  "town_lyra_0": {
+    "scene": "Standing inside Ashenvale Sanctuary as a battered hero steps through the portal you just opened.",
+    "emotion": "Moved relief turning swiftly into earnest trust and urgency.",
+    "pacing": "Genuine sigh of relief first, then warm brisk briefing (~4.8s).",
+    "delivery": "Speak softly in stunned relief at seeing them arrive safely, then press a weapon forward with fierce trust.",
+    "transcript": "[relieved] You came... Then the rift chose well. [urgent] Take my reserve weapon, and clear the Meadows before more break through."
+  },
+  "town_lyra_1": {
+    "scene": "Heavy footsteps shake dust from the archway as a hulking creature lumbers toward the gate.",
+    "emotion": "Sudden breathless alarm snapping into combat urgency.",
+    "pacing": "Sharp startled 'Wait...', breathless hurry.",
+    "delivery": "Startle mid-thought and urgently point toward the incoming threat.",
+    "transcript": "[startled] Wait... something big just came through the breach. [shouting] Bring it down before it reaches the walls!"
+  },
+  "town_lyra_2": {
+    "scene": "Catching her breath beside the cracked gate stones after the Alpha falls.",
+    "emotion": "Shaken sobering concern turning into resolute duty.",
+    "pacing": "Sober, natural, crisp urgency (~5.5s).",
+    "delivery": "Sound genuinely rattled by how close the Alpha got, then rally smoothly into clear battle orders.",
+    "transcript": "[worried] An Alpha, this close to the walls... The breach is spreading. [urgent] Find Warden Elric. He'll need every blade. I'll hold the gate."
+  }
+}
