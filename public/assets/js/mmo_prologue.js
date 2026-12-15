@@ -306,7 +306,7 @@
     voiced(game, id, who, portrait, text, secs, maxWait);
   }
   window.CR_OP_UI = { talk: (...a) => talk(...a), voiced: (...a) => voiced(...a), heroTalk: (...a) => heroTalk(...a),
-    caption: (...a) => caption(...a), hideTalk: () => hideTalk(), LYRA, speechLeft: () => speechLeft(), clearSpeech: () => clearSpeech(),
+    caption: (...a) => caption(...a), hideTalk: () => hideTalk(), LYRA, speechLeft: () => speechLeft(), clearSpeech: () => clearSpeech(), dropQueued: () => dropQueued(),
     banner: (...a) => banner(...a), hideBanner: () => hideBanner(), hints: (l) => hints(l), clearHint: (k) => clearHint(k), touch: () => isTouch() };
   // a large centred caption ("PROLOGUE · You are Lyra…") that fades in and out
   function caption(small, big, secs, sub) {
@@ -344,10 +344,15 @@
     if (wait > 0) { sayT = setTimeout(pumpSay, wait + 10); return; }
     while (sayQ.length) {
       const q = sayQ.shift();
-      if (!q[7] || performance.now() - q[6] < q[7]) { sayNow(q[0], q[1], q[2], q[3], q[4], q[5]); return; }
+      if (!q[7] || performance.now() - q[6] < q[7]) {
+        sayNow(q[0], q[1], q[2], q[3], q[4], q[5]);
+        if (sayQ.length) pumpSay();                                     // the next one waits for this one to end
+        return;
+      }
     }
   }
   function clearSpeech() { sayQ.length = 0; clearTimeout(sayT); sayEnd = 0; }
+  function dropQueued() { sayQ.length = 0; }                            // lines not yet started (the one being said goes on)
   function voiced(game, id, who, icon, text, secs, maxWait) {
     if (performance.now() < sayEnd || sayQ.length) { sayQ.push([game, id, who, icon, text, secs, performance.now(), maxWait]); pumpSay(); return; }
     sayNow(game, id, who, icon, text, secs);

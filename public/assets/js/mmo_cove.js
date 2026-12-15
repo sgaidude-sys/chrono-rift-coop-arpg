@@ -1112,6 +1112,7 @@ void main() {
       const S = this._cvS; if (!S) return;
       const u = UI(), touch = u.touch ? u.touch() : false, p = this.player;
       const B = S.beat = { n, t: 0, mobs: [], done: false, prog: 0, last: p.pos.clone(), checks: {} };
+      if (n > 1 && u.dropQueued) u.dropQueued();                         // a line still waiting from the last beat is old news now
       S.step = 'tut';
       const kb = (k) => '<kbd>' + k + '</kbd>';
       const spawn = (type, name, hpMul, dmgMul, side, elite) => {
@@ -1273,14 +1274,14 @@ void main() {
             const cls = (p && (p.classId || p.classType)) || this.selectedClass || 'vanguard';
             u.heroTalk(this, 'cove_hero_' + cls + '_0', HERO_REPLIES_0[cls] || HERO_REPLIES_0.vanguard, 3.8);
           }
-          afterTalk(() => {                                              // the next beat once the last line has been said
+          afterTalk(() => {                                              // the next beat once the last line has (nearly) been said
             if (this._cvS !== S) return;
             if (B.n < 7) { this.cvBeat(B.n + 1); return; }
             S.step = 'walk'; S.beat = null;
             if (u.hints) u.hints([]);
             u.banner && u.banner('FIND LYRA', 'Walk to the light', 0, 'pop');
             lyraV('cove_lyra_hurry', "Where the brood goes, Ignaroth follows. It's close! Hurry to my light!", 5);
-          }, B.n === 3 ? 2800 : (B.n <= 2 ? 500 : 1300), 14000);
+          }, B.n === 3 ? 2800 : (B.n <= 2 ? 500 : 1300), B.n === 3 ? 6000 : 3200);   // a short wait for the line, never a long pause
         }
         return;
       }
@@ -1292,7 +1293,7 @@ void main() {
           if (this.playLyraArrivalRift) this.playLyraArrivalRift(V(MEET[0], 0, MEET[1]));
           u.hideBanner && u.hideBanner();
           lyraV('cove_lyra_meet', "I'm Lyra, keeper of the Rift Gate. That storm wasn't natural… look at the sky over the cliffs! Stay close to me!", 5);
-          afterTalk(() => { orig.startPrologue.call(this); if (u.clearHint) setTimeout(() => { u.clearHint('move'); u.clearHint('attack'); }, 50); }, 1400, 14000);   // the fight once she has introduced herself
+          setTimeout(() => { orig.startPrologue.call(this); if (u.clearHint) setTimeout(() => { u.clearHint('move'); u.clearHint('attack'); }, 50); }, 1400);   // Lyra joins at once (the sky tears only once she has finished speaking)
         }
       }
     },

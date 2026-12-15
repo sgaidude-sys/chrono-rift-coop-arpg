@@ -428,7 +428,7 @@
       }
       if (B.state === 'omen') {
         // Give the player a clean 3.8s beat with Mockup 1 gateway defense before the sky tears wide
-        if ((B.st > 3.8 || (O.kills >= 3 && B.st > 1.8)) && talkLeft() < 0.3) this.opSetState('tear');   // Lyra has finished speaking
+        if ((B.st > 3.8 || (O.kills >= 3 && B.st > 1.8)) && (talkLeft() < 0.3 || B.st > 12)) this.opSetState('tear');   // Lyra has finished speaking
         return;
       }
       if (B.state === 'tear') {
@@ -445,7 +445,7 @@
           B.m = this.opSpawnWyrm();
         }
         // the wyrm comes through only as Lyra finishes "something colossal is coming through!"
-        if (B.st > 2.6 && B.m && B.m.glbNode && talkLeft() < 1.0) {
+        if (B.st > 2.6 && B.m && B.m.glbNode && (talkLeft() < 1.0 || B.st > 12)) {
           if (this.storySetDome) this.storySetDome(false, 0);
           this.opSetState('arrive');
         }
