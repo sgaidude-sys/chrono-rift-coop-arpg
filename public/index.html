@@ -2191,7 +2191,7 @@
         this._barkCooldownUntil = 0;
         this._lastStepIdx = {};
         this.voiceManifest = {};
-        this.voiceVer = 'v=11';  // bump when voice clips are regenerated (busts browser caches)
+        this.voiceVer = 'v=12';  // bump when voice clips are regenerated (busts browser caches)
         this.manifestReady = fetch(this.base + 'voice/manifest.json?' + this.voiceVer)
           .then(r => r.ok ? r.json() : {})
           .then(m => { this.voiceManifest = m || {}; })
