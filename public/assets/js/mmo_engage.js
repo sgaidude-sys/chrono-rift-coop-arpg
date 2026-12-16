@@ -554,6 +554,8 @@
       if (M.firstSurge || (this.player.level || 1) > 8 || !this.riftRequest) return;
       const op = M.opening;
       if (!op || op.stage < 7) return;                                    // after the opening
+      if (op.mq && op.mq.s && op.mq.s !== 'done') return;                // and after Episode I (mmo_meadows.js): no surge over the story
+      if (op.mq && op.mq.doneAt && Date.now() - op.mq.doneAt < 90000) return;   // nor over its ending and ink chapter
       if (this.chestState().t < SURGE_AT) return;
       const p = this.player;
       if (!p || p.dead || this._rift || this._opAlpha || (this.isInTownSafeZone && this.isInTownSafeZone(p.pos))) return;

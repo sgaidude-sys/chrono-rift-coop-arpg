@@ -88,6 +88,7 @@
     m.frustumCulled = false; m.renderOrder = 20; scene.add(m);
     return m;
   }
+  window.CR_MAKE_RIFT = makeRift;                                      // the same tear, for the Meadows story (mmo_meadows.js)
 
   // quadratic bezier through 3 points (with height): the arrival and retreat flights
   const bez = (a, b, c, t) => { const u = 1 - t; return V(u * u * a.x + 2 * u * t * b.x + t * t * c.x, u * u * a.y + 2 * u * t * b.y + t * t * c.y, u * u * a.z + 2 * u * t * b.z + t * t * c.z); };
