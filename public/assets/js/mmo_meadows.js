@@ -14,7 +14,7 @@
  *   4. Mossbelly Old Mossbelly is the opening's Alpha: an entrance, and a spore cloud to step out of.
  *   5. The Ring  dusk at the Fungal Fairy Ring; Mycelord Fungaron rises (a private story fight,
  *                tuned for Lv 1–6; the roaming Fungaron is untouched). His spores spell the
- *                hero's name; EPISODE I COMPLETE; the Episode I ink chapter plays.
+ *                hero's name; EPISODE I COMPLETE; a column of light rises toward Whisperwood.
  *
  *  Only heroes who start the new opening get it (state: openingState().mq). Voice clips are keys
  *  mq_* and bo_signal_1 (tools/prologue_voice_script.json); until they exist the lines show as text.
@@ -52,12 +52,10 @@
   const MILL_YAW = 0.56;
 
   // ---- small effects ---------------------------------------------------------------------
-  let fireMat = null, rootMat = null, cloudMat = null, cloudRingMat = null;
+  let cloudMat = null, cloudRingMat = null;
   function mats() {
-    if (fireMat) return;
+    if (cloudMat) return;
     const add = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide };
-    fireMat = new THREE.MeshBasicMaterial(Object.assign({ color: 0xff6a1a, opacity: 0.75 }, add));
-    rootMat = new THREE.MeshBasicMaterial(Object.assign({ color: 0x7dff9a, opacity: 0.7 }, add));
     cloudMat = new THREE.MeshBasicMaterial(Object.assign({ color: 0x6dd34a, opacity: 0.0 }, add));
     cloudRingMat = new THREE.MeshBasicMaterial(Object.assign({ color: 0xb6ff7a, opacity: 0.0 }, add));
   }
@@ -78,6 +76,217 @@
     if (!el) { el = document.createElement('div'); el.id = 'cr-mq-static'; document.body.appendChild(el); }
     el.classList.add('on');
     clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('on'), ms || 1400);
+  }
+
+  // ---- grounded effects: textures, the rift tear, burning grass, glowcaps, soft bursts ------------------
+  let TX = null;
+  function tex() {
+    if (TX) return TX;
+    const soft = (inner, outer) => {
+      const c = document.createElement('canvas'); c.width = c.height = 64;
+      const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+      g.addColorStop(0, inner); g.addColorStop(0.45, outer); g.addColorStop(1, 'rgba(0,0,0,0)');
+      x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+      const t = new THREE.CanvasTexture(c); return t;
+    };
+    TX = {
+      dot: soft('rgba(255,255,255,1)', 'rgba(255,255,255,.35)'),
+      scorch: soft('rgba(255,255,255,1)', 'rgba(255,255,255,.7)'),
+      flame: new THREE.TextureLoader().load('assets/vfx/particle_flame.png'),
+      beam: (() => {
+        const c = document.createElement('canvas'); c.width = 4; c.height = 128;
+        const x = c.getContext('2d'), g = x.createLinearGradient(0, 128, 0, 0);
+        g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+        x.fillStyle = g; x.fillRect(0, 0, 4, 128); return new THREE.CanvasTexture(c);
+      })()
+    };
+    return TX;
+  }
+  function disposeObj(o) {
+    if (!o) return;
+    if (o.parent) o.parent.remove(o);
+    o.traverse((n) => { if (n.geometry) n.geometry.dispose(); if (n.material) (Array.isArray(n.material) ? n.material : [n.material]).forEach((m) => m.dispose()); });
+  }
+  const addMat = (color, opacity, map) => ({ color, transparent: true, opacity, map: map || null, blending: THREE.AdditiveBlending, depthWrite: false });
+
+  // the tear itself: a dark, breathing void with a thin wavering violet edge (not a neon slash)
+  const TEAR_V = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+  const TEAR_F = `
+    uniform float uOpen; uniform float uTime; varying vec2 vUv;
+    float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }
+    float fbm(vec2 p){ float a = 0.5, s = 0.0; for (int k = 0; k < 4; k++) { s += a * n(p); p *= 2.03; a *= 0.5; } return s; }
+    void main(){
+      float y = vUv.y;
+      float ends = smoothstep(0.0, 0.16, y) * smoothstep(1.0, 0.8, y);
+      float off = (fbm(vec2(y * 2.6, uTime * 0.25)) - 0.5) * 0.22;
+      float w = uOpen * (0.07 + 0.19 * sin(y * 3.14159)) * (0.7 + 0.6 * fbm(vec2(y * 7.0, uTime * 0.6))) * ends + 1e-4;
+      float d = abs(vUv.x - 0.5 - off) / w;
+      float sw = fbm(vec2((vUv.x - 0.5) * 9.0 + uTime * 0.15, y * 5.0 - uTime * 0.35));
+      vec3 core = mix(vec3(0.02, 0.01, 0.05), vec3(0.16, 0.07, 0.30), sw * sw);
+      float inside = 1.0 - smoothstep(0.82, 1.0, d);
+      float rim = smoothstep(0.7, 1.0, d) * (1.0 - smoothstep(1.0, 1.35, d));
+      float halo = exp(-max(d - 1.0, 0.0) * 2.6) * 0.32 * (1.0 - inside);
+      float flick = 0.75 + 0.25 * n(vec2(y * 18.0, uTime * 7.0));
+      vec3 col = core * inside + vec3(0.78, 0.62, 1.0) * rim * 1.25 * flick + vec3(0.48, 0.30, 0.95) * halo;
+      float a = clamp(inside * 0.97 + rim * flick + halo, 0.0, 1.0) * clamp(uOpen * 2.5, 0.0, 1.0);
+      if (a < 0.01) discard;
+      gl_FragColor = vec4(col, a);
+    }`;
+  function makeTear(scene, at, gy) {
+    const T = tex();
+    const grp = new THREE.Group(); grp.position.set(at.x, gy, at.z); scene.add(grp);
+    const mat = new THREE.ShaderMaterial({ uniforms: { uOpen: { value: 0 }, uTime: { value: 0 } }, vertexShader: TEAR_V, fragmentShader: TEAR_F, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 4.8), mat); plane.position.y = 2.7; grp.add(plane);
+    // scorched, frost-dark ground under it
+    const sc = new THREE.Mesh(new THREE.CircleGeometry(3.4, 32), new THREE.MeshBasicMaterial({ color: 0x120a1c, transparent: true, opacity: 0, map: T.scorch, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+    sc.rotation.x = -Math.PI / 2; sc.position.y = 0.05; grp.add(sc);
+    // stones pulled off the ground, turning slowly around the opening
+    const rocks = [];
+    for (let i = 0; i < 9; i++) {
+      const r = new THREE.Mesh(new THREE.TetrahedronGeometry(0.14 + Math.random() * 0.22, 0), new THREE.MeshLambertMaterial({ color: 0x45403b, flatShading: true }));
+      r.scale.set(1, 0.55 + Math.random() * 0.6, 0.7 + Math.random() * 0.5);
+      r.userData = { a: (i / 9) * Math.PI * 2, R: 1.3 + Math.random() * 1.6, y: 0.6 + Math.random() * 3.6, sp: 0.25 + Math.random() * 0.35, ph: Math.random() * 6, lift: 0 };
+      grp.add(r); rocks.push(r);
+    }
+    // specks of light drawn into the opening
+    const N = 60, pos = new Float32Array(N * 3), seed = [];
+    for (let i = 0; i < N; i++) seed.push({ a: Math.random() * 6.28, r: 1 + Math.random() * 4, y: Math.random() * 5, s: 0.4 + Math.random() * 0.8 });
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const motes = new THREE.Points(g, new THREE.PointsMaterial(Object.assign(addMat(0xc9b3ff, 0, T.dot), { size: 0.22 })));
+    motes.frustumCulled = false; grp.add(motes);
+    grp.userData = { plane, sc, rocks, motes, seed, open: 0, want: 1, fall: 0 };
+    return grp;
+  }
+  function updateTear(grp, dt, t, cam) {
+    const D = grp.userData, U = D.plane.material.uniforms;
+    U.uTime.value += dt;
+    U.uOpen.value += (D.want - U.uOpen.value) * Math.min(1, dt * (D.want ? 1.6 : 3));
+    const o = U.uOpen.value;
+    if (cam) D.plane.rotation.y = Math.atan2(cam.position.x - grp.position.x, cam.position.z - grp.position.z);
+    D.sc.material.opacity = Math.min(0.8, o * 0.85);
+    D.rocks.forEach((r) => {
+      const u = r.userData;
+      if (D.want) { u.lift = Math.min(1, u.lift + dt * 0.6); u.a += dt * u.sp; }
+      else u.lift = Math.max(0, u.lift - dt * 1.4);                                        // they drop when it closes
+      const y = 0.15 + (u.y + Math.sin(t * 1.3 + u.ph) * 0.25) * u.lift;
+      r.position.set(Math.sin(u.a) * u.R, y, Math.cos(u.a) * u.R);
+      r.rotation.x += dt * u.sp; r.rotation.y += dt * u.sp * 0.7;
+    });
+    const a = D.motes.geometry.attributes.position;
+    D.seed.forEach((m, i) => {
+      m.r -= dt * m.s * 1.4; m.a += dt * m.s * 1.8;
+      if (m.r < 0.15) { m.r = 3 + Math.random() * 2; m.y = Math.random() * 5; }
+      a.array[i * 3] = Math.sin(m.a) * m.r; a.array[i * 3 + 1] = 0.3 + m.y + (2.7 - m.y) * (1 - m.r / 5) * 0.5; a.array[i * 3 + 2] = Math.cos(m.a) * m.r;
+    });
+    a.needsUpdate = true;
+    D.motes.material.opacity = Math.min(0.9, o);
+  }
+
+  // a patch of burning grass: a scorch mark and a few licking flames
+  function makeFire(scene, x, y, z) {
+    const T = tex();
+    const grp = new THREE.Group(); grp.position.set(x, y, z); scene.add(grp);
+    const r = 1.1 + Math.random() * 0.6;
+    const sc = new THREE.Mesh(new THREE.CircleGeometry(r, 24), new THREE.MeshBasicMaterial({ color: 0x1b0f07, transparent: true, opacity: 0.7, map: T.scorch, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+    sc.rotation.x = -Math.PI / 2; sc.position.y = 0.04; grp.add(sc);
+    const glow = new THREE.Mesh(new THREE.CircleGeometry(r * 0.75, 24), new THREE.MeshBasicMaterial(addMat(0xff5a14, 0.35, T.dot)));
+    glow.rotation.x = -Math.PI / 2; glow.position.y = 0.06; grp.add(glow);
+    const flames = [];
+    const n = 3 + (Math.random() * 2 | 0);
+    for (let i = 0; i < n; i++) {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial(Object.assign(addMat(i % 2 ? 0xff8a2a : 0xffb04a, 0.85, T.flame), { rotation: Math.random() * 0.6 - 0.3 })));
+      const a = Math.random() * 6.28, rr = Math.random() * r * 0.55;
+      sp.userData = { x: Math.sin(a) * rr, z: Math.cos(a) * rr, s: 1.0 + Math.random() * 0.7, ph: Math.random() * 6 };
+      grp.add(sp); flames.push(sp);
+    }
+    // a hot white-yellow heart low in the flames, so they read as fire in daylight too
+    const core = new THREE.Sprite(new THREE.SpriteMaterial(addMat(0xffe08a, 0.9, T.dot)));
+    core.scale.set(r * 1.1, r * 0.8, 1); core.position.y = 0.35; grp.add(core);
+    // thin smoke curling up off the burn
+    const smoke = [];
+    for (let i = 0; i < 3; i++) {
+      const sm = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.flame, color: 0x2e2a26, transparent: true, opacity: 0, depthWrite: false }));
+      sm.userData = { ph: i / 3, x: (Math.random() - 0.5) * r, z: (Math.random() - 0.5) * r, rot: Math.random() * 6 };
+      sm.material.rotation = sm.userData.rot; grp.add(sm); smoke.push(sm);
+    }
+    grp.userData = { sc, glow, core, flames, smoke, out: false, k: 1, ph: Math.random() * 6 };
+    return grp;
+  }
+  function updateFire(f, dt, t) {
+    const D = f.userData;
+    if (D.out) D.k = Math.max(0, D.k - dt * 0.7);
+    D.flames.forEach((sp) => {
+      const u = sp.userData, fl = 0.85 + 0.25 * Math.sin(t * 11 + u.ph) + 0.1 * Math.sin(t * 23 + u.ph * 2);
+      const hgt = u.s * 1.5 * fl * D.k;
+      sp.scale.set(u.s * 0.9 * D.k + 0.001, hgt + 0.001, 1);
+      sp.position.set(u.x, hgt * 0.45, u.z);
+      sp.material.opacity = 0.95 * D.k;
+    });
+    D.core.material.opacity = (0.75 + 0.2 * Math.sin(t * 13 + D.ph)) * D.k;
+    D.smoke.forEach((sm) => {
+      const u = sm.userData, c = (t * 0.28 + u.ph) % 1;                                 // each puff rises 4 m over ~3.5 s
+      sm.position.set(u.x + c * 0.8, 0.8 + c * 4, u.z);
+      sm.scale.setScalar(1 + c * 2.6);
+      sm.material.rotation = u.rot + c * 0.8;
+      sm.material.opacity = 0.42 * Math.sin(c * Math.PI) * Math.max(D.k, D.out ? D.k * 0.5 : 1);
+    });
+    D.glow.material.opacity = (0.28 + 0.1 * Math.sin(t * 7 + D.ph)) * D.k;
+    D.sc.material.opacity = 0.7 * (D.out ? Math.max(0.35, D.k) : 1);                   // the burn mark stays a while
+    f.visible = D.k > 0.01 || !D.out;
+  }
+
+  // a glowing mushroom cluster sprouting on the trail to Old Mossbelly
+  function makeCaps(scene, x, y, z, d) {
+    const T = tex();
+    const grp = new THREE.Group(); grp.position.set(x, y, z); scene.add(grp);
+    const glows = [];
+    const n = 1 + (Math.random() * 3 | 0);
+    for (let i = 0; i < n; i++) {
+      const hgt = 0.18 + Math.random() * 0.32, cr = 0.1 + Math.random() * 0.16;
+      const ox = (Math.random() - 0.5) * 0.9, oz = (Math.random() - 0.5) * 0.9;
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(cr * 0.28, cr * 0.38, hgt, 6), new THREE.MeshLambertMaterial({ color: 0xd9dcc4 }));
+      stem.position.set(ox, hgt / 2, oz); grp.add(stem);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(cr, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x5fe08a }));
+      cap.scale.y = 0.7; cap.position.set(ox, hgt, oz); grp.add(cap);
+      const gl = new THREE.Sprite(new THREE.SpriteMaterial(addMat(0x7dffa6, 0.5, T.dot)));
+      gl.scale.setScalar(cr * 5); gl.position.set(ox, hgt + cr * 0.2, oz); grp.add(gl); glows.push(gl);
+    }
+    grp.scale.setScalar(0.001);
+    grp.userData = { d, glows, grow: 0 };
+    return grp;
+  }
+
+  // a soft burst of light motes (replaces the cartoon flipbook explosions)
+  function makePuff(scene, at, color, n, speed, life) {
+    const T = tex(), N = n || 70;
+    const pos = new Float32Array(N * 3), vel = [];
+    for (let i = 0; i < N; i++) {
+      const a = Math.random() * 6.28, up = Math.random();
+      const v = (speed || 5) * (0.4 + Math.random() * 0.6);
+      vel.push([Math.sin(a) * v * (1 - up * 0.5), 1 + up * v * 0.8, Math.cos(a) * v * (1 - up * 0.5)]);
+      pos[i * 3] = at.x; pos[i * 3 + 1] = at.y + 0.5; pos[i * 3 + 2] = at.z;
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const p = new THREE.Points(g, new THREE.PointsMaterial(Object.assign(addMat(color, 1, T.dot), { size: 0.5 })));
+    p.frustumCulled = false; p.userData = { vel, t: 0, life: life || 1.6 };
+    scene.add(p);
+    return p;
+  }
+
+  // a column of light on the horizon: where the story goes next
+  function makeBeam(scene, x, y, z) {
+    const T = tex();
+    const grp = new THREE.Group(); grp.position.set(x, y, z); scene.add(grp);
+    const outer = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 3, 70, 24, 1, true), new THREE.MeshBasicMaterial(Object.assign(addMat(0xffd98a, 0.38, T.beam), { side: THREE.DoubleSide })));
+    const inner = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.9, 70, 16, 1, true), new THREE.MeshBasicMaterial(Object.assign(addMat(0xfff4d8, 0.85, T.beam), { side: THREE.DoubleSide })));
+    outer.position.y = inner.position.y = 35;
+    const base = new THREE.Sprite(new THREE.SpriteMaterial(addMat(0xffe0a0, 0.8, T.dot))); base.scale.set(16, 8, 1); base.position.y = 1.5;
+    grp.add(outer, inner, base);
+    grp.scale.set(1, 0.001, 1);
+    grp.userData = { outer, inner, base, t: 0, k: 1 };
+    return grp;
   }
 
   Object.assign(GP, {
@@ -165,9 +374,7 @@
         const w = Math.sin(d * 0.21) * 2.2;
         const x = a.x + dir.x * d + side.x * w, z = a.z + dir.z * d + side.z * w;
         if (!this.mqClear(x, z, 0.4)) continue;
-        const m = new THREE.Mesh(new THREE.CircleGeometry(1.1 + Math.random() * 0.6, 14), fireMat.clone());
-        m.rotation.x = -Math.PI / 2; m.position.set(x, groundY(this, x, z) + 0.07, z);
-        m.userData.ph = Math.random() * 6; this.scene.add(m); E.fire.push(m);
+        E.fire.push(makeFire(this.scene, x, groundY(this, x, z), z));
       }
       E.trailA = a; E.trailDir = dir; E.trailLen = len;
       this.mqSparks(E.fire);
@@ -188,7 +395,7 @@
         base.push(b); pos[i * 3] = b[0]; pos[i * 3 + 1] = b[1]; pos[i * 3 + 2] = b[2];
       }
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      const mat = new THREE.PointsMaterial({ color: 0xffa040, size: 0.32, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
+      const mat = new THREE.PointsMaterial(Object.assign(addMat(0xffa040, 0.95, tex().dot), { size: 0.22 }));
       const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; pts.userData.base = base;
       this.scene.add(pts); E.sparks.push(pts);
     },
@@ -252,14 +459,9 @@
       flash('radial-gradient(circle, rgba(190,140,255,.45), rgba(120,70,220,0) 70%)', 900);
       if (this.audio && this.audio.playSpell) this.audio.playSpell('warp');
       if (this.shakeCamera) this.shakeCamera(0.35, 0.5);
-      if (window.CR_MAKE_RIFT) {
-        try {
-          const r = window.CR_MAKE_RIFT(this.scene);
-          r.position.set(c.x, cy + 3.6, c.z); r.scale.set(4.2, 7.4, 1);
-          E.tear = r; E.tearOpen = 1;
-        } catch (e) { E.tear = null; }
-      }
-      if (this.spawnVFXFlipbook) this.spawnVFXFlipbook('vortex', V(c.x, cy + 0.3, c.z), 5, 1.4, 0x9a6bff);
+      if (E.tear) disposeObj(E.tear);
+      E.tear = makeTear(this.scene, c, cy);
+      this.mqPuff(V(c.x, cy + 2.4, c.z), 0xb89cff, 50, 3, 1.4);
       const u = UI(); if (u.clearSpeech) u.clearSpeech();
       say(this, SG, 'bo_signal_1', '…Seraph… the anchor… is already here…', 3.6);
       say(this, LY, 'mq_lyra_voice', 'That voice again. It knew my gate. It knows something about me.', 4.2);
@@ -273,7 +475,7 @@
         if (el < 2600 || (talkLeft() > lyraLen + 0.3 && el < 9000)) { setTimeout(go, 100); return; }
         if (this.shakeCamera) this.shakeCamera(0.45, 0.4);
         flash('radial-gradient(circle, rgba(170,110,255,.5), rgba(120,70,220,0) 70%)', 700);
-        if (this.spawnVFXFlipbook) this.spawnVFXFlipbook('explosion', V(c.x, cy + 1, c.z), 5, 0.9, 0x9a6bff);
+        this.mqPuff(V(c.x, cy + 1.6, c.z), 0xa98bff, 90, 6, 1.5);
         for (let i = 0; i < IMPS; i++) {
           const a = (i / IMPS) * Math.PI * 2 + 0.4;
           try {
@@ -291,8 +493,11 @@
       const st = this.mqState(); if (!st || st.mq.s !== 'mill') return;
       const E = this._mq || {};
       if (this.setSkyRiftState) this.setSkyRiftState({ scale: null });
-      E.tearOpen = 0;
-      setTimeout(() => { const T = this._mq && this._mq.tear; if (T && this._mq.tearOpen === 0) { this.scene.remove(T); T.geometry.dispose(); T.material.dispose(); this._mq.tear = null; } }, 1600);
+      if (E.tear) {
+        E.tear.userData.want = 0;
+        const T = E.tear;
+        setTimeout(() => { if (this._mq && this._mq.tear === T) { disposeObj(T); this._mq.tear = null; } }, 2600);
+      }
       // spore roots crawl from the windmill toward the ridge where Old Mossbelly waits
       const mill = this.mqSites().mill, spot = this.mqMossSpot();
       st.mq.s = 'moss'; st.mq.moss = [Math.round(spot.x), Math.round(spot.z)]; this.mqSave();
@@ -328,19 +533,16 @@
       return best || V(mill.x + 18, 0, mill.z + 36);
     },
     mqRoots(from, to) {
-      mats(); this.mqClearFx('roots');
+      this.mqClearFx('roots');
       const E = this._mq = this._mq || {};
       E.roots = []; E.rootT = 0;
       const dir = V(to.x - from.x, 0, to.z - from.z); const len = dir.length(); dir.normalize();
-      const yaw = Math.atan2(dir.x, dir.z);
-      for (let k = 0; k < 3; k++) {
-        const off = (k - 1) * 1.4;
-        for (let d = 3; d < len - 2; d += 3) {
-          const w = off + Math.sin(d * 0.3 + k) * 0.8;
+      for (let d = 3; d < len - 3; d += 3.2) {
+        for (let k = 0; k < 2; k++) {
+          const w = (k ? 1 : -1) * (0.8 + Math.random() * 1.2) + Math.sin(d * 0.35) * 0.8;
           const x = from.x + dir.x * d + dir.z * w, z = from.z + dir.z * d - dir.x * w;
-          const m = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 3.2), rootMat.clone());
-          m.rotation.set(-Math.PI / 2, 0, -yaw); m.position.set(x, groundY(this, x, z) + 0.06, z);
-          m.userData.d = d; this.scene.add(m); E.roots.push(m);
+          if (!this.mqClear(x, z, 0.3)) continue;
+          E.roots.push(makeCaps(this.scene, x, groundY(this, x, z), z, d + Math.random() * 1.5));
         }
       }
     },
@@ -379,7 +581,7 @@
       bars(true);
       E.shot = { at: V(m.pos.x, gy + 2.4, m.pos.z), t: 0, max: 2.4 };
       m.stunTimer = Math.max(m.stunTimer || 0, 2.4);
-      if (this.spawnVFXFlipbook) { this.spawnVFXFlipbook('explosion', m.pos, 6, 0.9, 0x7dff9a); this.spawnVFXFlipbook('vortex', m.pos, 6, 1.0, 0x6dd34a); }
+      this.mqPuff(V(m.pos.x, gy + 1.2, m.pos.z), 0x9cff7a, 110, 7, 1.8);
       flash('radial-gradient(circle, rgba(150,255,140,.38), rgba(80,200,60,0) 70%)', 800);
       if (this.shakeCamera) this.shakeCamera(0.55, 0.45);
       caption('ELITE', 'Old Mossbelly', 3, 'The Spore Mother wakes');
@@ -449,8 +651,8 @@
         const z = (M.ZONES || []).find((q) => q.id === 'meadows');
         const def = z && z.boss;
         if (!def) { this.mqEndShot(); this.mqFinale(null); return; }
-        if (this.spawnVFXFlipbook) { this.spawnVFXFlipbook('vortex', ring, 9, 1.4, 0x6dd34a); this.spawnVFXFlipbook('explosion', ring, 8, 1.0, 0x9bff7a); }
-        if (this.vfxPillar) this.vfxPillar(ring.clone(), 12, 1.2, 0x6dd34a, 0xd8ffc0, 0);
+        this.mqPuff(V(ring.x, gy + 1, ring.z), 0x9cff7a, 160, 9, 2.2);
+        this.mqPuff(V(ring.x, gy + 1, ring.z), 0xe8ffd0, 60, 4, 1.6);
         flash('radial-gradient(circle, rgba(170,255,140,.5), rgba(80,200,60,0) 72%)', 1000);
         if (this.shakeCamera) this.shakeCamera(0.8, 0.9);
         const m = this.createWorldMob('mq_fung_' + Date.now().toString(36), { type: def.type, name: def.name, level: L, bossDef: def }, ring.x, ring.z, null);
@@ -487,7 +689,7 @@
       const E = this._mq; E.glow = [];
       const gy = groundY(this, at.x, at.z);
       for (let i = 0; i < 3; i++) {
-        const r = new THREE.Mesh(new THREE.RingGeometry(1, 1.35, 48), cloudRingMat.clone());
+        const r = new THREE.Mesh(new THREE.RingGeometry(1, 1.2, 64), new THREE.MeshBasicMaterial(addMat(0x8dff9c, 0, tex().dot)));
         r.rotation.x = -Math.PI / 2; r.position.set(at.x, gy + 0.12 + i * 0.01, at.z);
         r.userData.ph = i / 3; this.scene.add(r); E.glow.push(r);
       }
@@ -504,8 +706,7 @@
       // the kill: bars, the camera on the spot, a pillar of spores
       bars(true);
       E.shot = { at: V(at.x, groundY(this, at.x, at.z) + 3, at.z), t: 0, max: 4 };
-      if (this.vfxPillar) this.vfxPillar(at.clone(), 14, 1.6, 0x9bff7a, 0xffffff, 0);
-      if (this.spawnVFXFlipbook) this.spawnVFXFlipbook('eldenring', at, 7, 1.0, 0x9bff7a);
+      this.mqPuff(V(at.x, groundY(this, at.x, at.z) + 1.5, at.z), 0xd8ffb0, 180, 8, 2.6);
       flash('radial-gradient(circle, rgba(235,255,220,.6), rgba(120,220,90,0) 72%)', 1200);
       if (this.shakeCamera) this.shakeCamera(0.7, 0.7);
       const u = UI(); if (u.dropQueued) u.dropQueued();
@@ -520,27 +721,45 @@
       // EPISODE I COMPLETE once Lyra has finished and the name has faded
       afterTalk(() => {
         this.mqEndShot();
-        caption('EPISODE I COMPLETE', 'The First Signal', 5, 'Next · Whisperwood: those who came before you');
+        caption('EPISODE I COMPLETE', 'The First Signal', 4.4);
         banner('EPISODE I COMPLETE', gain ? `Epic weapon equipped · Power +${gain} ▲` : 'Epic loot claimed!', 1, 'gold done pop');
         if (window.CR_HAPPY) window.CR_HAPPY();
+        // the road ahead: a column of light rises toward Whisperwood and the camera turns to it (in the world,
+        // not the full-screen ink chapter, which players left during; it stays in CHRONICLES)
+        setTimeout(() => this.mqRoadAhead(), 4800);
         setTimeout(() => {
           const v = UI(); if (v.hideBanner) v.hideBanner();
+          this.mqEndShot();
           if (E.dusk) { E.dusk = false; if (this.setTimeOfDay) this.setTimeOfDay(null); }
           if (this.storyObjective) this.storyObjective('NEXT: WHISPERWOOD · LV 6');
           E.ring = null;
-          // the payoff: Episode I as an ink chapter (unlocked by the kill), once
-          if (!st.mq.ink && this.playCutscene && this.chronUnlocked && this.chronUnlocked('ch1')) {
-            st.mq.ink = true; this.mqSave();
-            try { this.playCutscene('ch1', true); } catch (e) { /* stays in Chronicles */ }
-          }
-        }, 5800);
+        }, 10200);
       }, 5600, 11000);
     },
 
     mqClearFx(kind) {
       const E = this._mq; if (!E || !E[kind]) return;
-      E[kind].forEach((o) => { this.scene.remove(o); if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+      E[kind].forEach((o) => disposeObj(o));
       E[kind] = [];
+    },
+    mqRoadAhead() {
+      const E = this._mq = this._mq || {};
+      const ring = this.mqSites().ring;
+      const z = (M.ZONES || []).find((q) => q.id === 'whisperwood');
+      const c = (z && z.center) || [-1140, 780];
+      const dir = V(c[0] - ring.x, 0, c[1] - ring.z).normalize();
+      const bx = ring.x + dir.x * 95, bz = ring.z + dir.z * 95;
+      if (E.beam) disposeObj(E.beam);
+      E.beam = makeBeam(this.scene, bx, groundY(this, bx, bz), bz);
+      bars(true);
+      E.shot = { at: V(bx, 16, bz), t: 0, max: 5.4, pitch: 0.2, zoom: 9 };   // down toward the horizon, pulled back
+      flash('radial-gradient(circle, rgba(255,236,190,.35), rgba(255,200,120,0) 70%)', 900);
+      if (this.audio && this.audio.playSpell) this.audio.playSpell('warp');
+      setTimeout(() => caption('THE ROAD AHEAD', 'WHISPERWOOD', 4, 'Those who came before you · Level 6'), 900);
+    },
+    mqPuff(at, color, n, speed, life) {
+      const E = this._mq = this._mq || {};
+      (E.puffs = E.puffs || []).push(makePuff(this.scene, at, color, n, speed, life));
     },
 
     // ---- kills ---------------------------------------------------------------------------------
@@ -608,11 +827,7 @@
         else if (st.mq.s === 'mill' && st.stage === 4) setTimeout(() => this.mqMill(), 1500);
       }
       // flickering embers, fading once put out
-      (E.fire || []).forEach((f) => {
-        const o = f.material;
-        if (f.userData.out) { o.opacity = Math.max(0, o.opacity - dt * 0.8); f.visible = o.opacity > 0.01; }
-        else { o.opacity = 0.55 + 0.3 * Math.sin(t * 9 + f.userData.ph); f.scale.setScalar(0.9 + 0.15 * Math.sin(t * 6 + f.userData.ph)); }
-      });
+      (E.fire || []).forEach((f) => updateFire(f, dt, t));
       (E.sparks || []).forEach((pts) => {
         const a = pts.geometry.attributes.position, B = pts.userData.base;
         for (let i = 0; i < B.length; i++) {
@@ -624,12 +839,14 @@
         a.needsUpdate = true;
         pts.material.opacity = 0.65 + 0.3 * Math.sin(t * 11);
       });
-      if (E.fire && E.fire.length && E.fire.every((f) => !f.visible)) { this.mqClearFx('fire'); this.mqClearFx('sparks'); }
+      if (E.fire && E.fire.length && E.fire.every((f) => f.userData.out && f.userData.k <= 0.01)) { this.mqClearFx('sparks'); E.fireGone = (E.fireGone || 0) + dt; if (E.fireGone > 40) { E.fireGone = 0; this.mqClearFx('fire'); } }
       E.rootT = (E.rootT || 0) + dt;
       (E.roots || []).forEach((m) => {
-        const grow = Math.min(1, Math.max(0, E.rootT * 16 - m.userData.d) / 4);       // crawl out at 16 m/s
-        m.visible = grow > 0; m.scale.y = grow;
-        m.material.opacity = (0.35 + 0.45 * Math.max(0, Math.sin(t * 3 - m.userData.d * 0.25))) * grow;
+        const D = m.userData, g = Math.min(1, Math.max(0, E.rootT * 14 - D.d) / 3);       // they sprout outward at 14 m/s
+        const pop = g < 1 ? g * (1.15 - 0.15 * g) : 1;
+        m.scale.setScalar(Math.max(0.001, pop));
+        const wave = Math.max(0, Math.sin(t * 2.4 - D.d * 0.22));                    // a pulse runs along the trail toward him
+        D.glows.forEach((s) => { s.material.opacity = (0.18 + 0.55 * wave * wave) * g; });
       });
       // spore clouds
       if (E.clouds && E.clouds.length) {
@@ -650,10 +867,38 @@
           return true;
         });
       }
-      if (E.tear) {
-        const U = E.tear.material.uniforms; U.uTime.value += dt;
-        U.uOpen.value += ((E.tearOpen || 0) - U.uOpen.value) * Math.min(1, dt * 2.5);
-        if (this.camera) E.tear.rotation.y = Math.atan2(this.camera.position.x - E.tear.position.x, this.camera.position.z - E.tear.position.z);
+      if (E.tear) updateTear(E.tear, dt, t, this.camera);
+      if (E.beam) {
+        const D = E.beam.userData; D.t += dt;
+        E.beam.scale.y = Math.min(1, D.t / 1.4);
+        if (D.t > 120 || Math.hypot(p.pos.x - E.beam.position.x, p.pos.z - E.beam.position.z) > 260) D.k = Math.max(0, D.k - dt * 0.4);
+        const br = (0.85 + 0.15 * Math.sin(t * 2.2)) * D.k;
+        D.outer.material.opacity = 0.38 * br; D.inner.material.opacity = 0.85 * br; D.base.material.opacity = 0.8 * br;
+        if (D.k <= 0) { disposeObj(E.beam); E.beam = null; }
+      }
+      if (E.puffs && E.puffs.length) {
+        E.puffs = E.puffs.filter((pf) => {
+          const D = pf.userData; D.t += dt;
+          const a = pf.geometry.attributes.position;
+          for (let i = 0; i < D.vel.length; i++) {
+            const v = D.vel[i]; v[0] *= 1 - dt * 1.8; v[2] *= 1 - dt * 1.8; v[1] = v[1] * (1 - dt * 1.5) + dt * 0.6;
+            a.array[i * 3] += v[0] * dt; a.array[i * 3 + 1] += v[1] * dt; a.array[i * 3 + 2] += v[2] * dt;
+          }
+          a.needsUpdate = true;
+          pf.material.opacity = Math.max(0, 1 - D.t / D.life);
+          pf.material.size = 0.5 * (1 - 0.5 * D.t / D.life);
+          if (D.t >= D.life) { disposeObj(pf); return false; }
+          return true;
+        });
+      }
+      // a wide shot lowers and pulls back the camera; it eases back to the player's own view after
+      const wide = E.shot && E.shot.pitch != null;
+      if (wide && !E.cam0) E.cam0 = { pitch: this.cameraPitch == null ? 0.6454 : this.cameraPitch, zoom: this.cameraZoom };
+      if (E.cam0) {
+        const k = Math.min(1, dt * 1.6);
+        const tp = wide ? E.shot.pitch : E.cam0.pitch, tz = wide ? Math.min(30, E.cam0.zoom + E.shot.zoom) : E.cam0.zoom;
+        this.cameraPitch += (tp - this.cameraPitch) * k; this.cameraZoom += (tz - this.cameraZoom) * k;
+        if (!wide && Math.abs(this.cameraPitch - E.cam0.pitch) < 0.01 && Math.abs(this.cameraZoom - E.cam0.zoom) < 0.1) { this.cameraPitch = E.cam0.pitch; this.cameraZoom = E.cam0.zoom; E.cam0 = null; }
       }
       if (E.shot) {
         E.shot.t += dt;
@@ -667,7 +912,7 @@
       }
       if (E.glow && E.glow.length) {
         E.glowT += dt;
-        E.glow.forEach((r) => { const k = (E.glowT * 0.45 + r.userData.ph) % 1; r.scale.setScalar(1 + k * 9); r.material.opacity = Math.min(1, E.glowT) * 0.8 * (1 - k); });
+        E.glow.forEach((r) => { const k = (E.glowT * 0.45 + r.userData.ph) % 1; r.scale.setScalar(1 + k * 9); r.material.opacity = Math.min(1, E.glowT) * 0.4 * (1 - k); });
       }
       E.bt = (E.bt || 0) + dt;
       const tick = E.bt > 0.5; if (tick) E.bt = 0;
