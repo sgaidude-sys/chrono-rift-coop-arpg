@@ -814,6 +814,7 @@
         this._opResumed = true;
         window.crMark && crMark('world_enter');
         this.saveMMOState && this.saveMMOState();
+        if (window.CR_COVE && !asLyra && !this._cvStarted && this.loadVeil) this._cvPending = true;
         setTimeout(() => this.startPrologue(), 250);
         return;
       }

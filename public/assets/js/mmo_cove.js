@@ -213,11 +213,34 @@
   };
 
   const COVE_MOODS = {
-    dawn:    { sky: 0xdfe9f4, fog: 0xc2d0dc, near: 125, far: 760 },
-    storm:   { sky: 0xb5a2c4, fog: 0x8d7f9c, near: 95,  far: 620 },
-    wrath:   { sky: 0xd98a7a, fog: 0x7c4e56, near: 80,  far: 540 },
-    sunrise: { sky: 0xffe8c2, fog: 0xe8ca9c, near: 150, far: 860 },
+    dawn:    { sky: 0xfff1dc, fog: 0xbacbda, density: 0.004, sun: 0xffe0ad, key: 2.1,  upper: 0x98c9ff, lower: 0xaa805e, fill: 0.75, exposure: 1.05, glare: 1.0 },
+    storm:   { sky: 0xa5a2ce, fog: 0x837fa4, density: 0.008, sun: 0xb9c9ef, key: 1.25, upper: 0x909fef, lower: 0x684963, fill: 0.55, exposure: 0.90, glare: 0.12 },
+    wrath:   { sky: 0xda857b, fog: 0x754555, density: 0.010, sun: 0xff9758, key: 1.55, upper: 0xaa91ff, lower: 0x984444, fill: 0.60, exposure: 0.88, glare: 0.08 },
+    sunrise: { sky: 0xffeac9, fog: 0xecd1ad, density: 0.0035, sun: 0xffe6bc, key: 2.3, upper: 0xa9d6ff, lower: 0xc39067, fill: 0.85, exposure: 1.10, glare: 1.2 },
   };
+  const moodColors = ['sky', 'fog', 'sun', 'upper', 'lower'];
+  const moodScalars = ['density', 'key', 'fill', 'exposure', 'glare'];
+  for (const mood of Object.values(COVE_MOODS)) {
+    for (const name of moodColors) mood[name] = new THREE.Color(mood[name]);
+  }
+  const flashColor = new THREE.Color(0xf6ecff);
+  const violetFlash = new THREE.Color(0xa77bff);
+  const _rv = new THREE.Vector3();
+  const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
+  const allowFlash = () => !document.body.classList.contains('cr-noflash') && !(reducedMotion && reducedMotion.matches);
+
+  // Use the same spherical projection as the PMREM, including on the film of receding water.
+  const COVE_LIGHT_GLSL = `
+    #include <common>
+    uniform vec3 uSun, uSunColor, uTint, uHaze;
+    uniform float uGlare, uDensity;
+    vec3 coveSky(sampler2D panorama, vec3 dir) {
+      vec3 base = sRGBToLinear(texture2D(panorama, equirectUv(dir))).rgb * uTint;
+      float d = max(0.0, 1.0 - dot(dir, uSun));
+      float halo = 0.25 * exp(-12.0 * d) + 0.55 * exp(-175.0 * d);
+      vec3 light = uSunColor * uGlare * (halo + 2.2 * (1.0 - smoothstep(0.00012, 0.00048, d)));
+      return mix(uHaze, base + light, smoothstep(-0.035, 0.105, dir.y));
+    }`;
   let _moteTex = null;
   function makeMoteTex() {
     if (_moteTex) return _moteTex;
@@ -353,16 +376,439 @@ vec3 cG = sRGBToLinear(cvPlanar(tC3, tile.w)).rgb;
 // wet sand darkens toward the waterline
 cW *= mix(0.75, 1.0, smoothstep(0.0, 1.2, vWP.y));
 diffuseColor.rgb *= cS * cvW.x + cW * cvW.y + cR * cvW.z + cG * cvW.w;
+// broad colour variation from the sand map itself, sampled very large: breaks up the tiling far away
+float cvMacro = dot(texture2D(tC0, vWP.xz / 61.0 + 0.17).rgb - texture2D(tC0, vWP.xz / 23.0 + 0.53).rgb, vec3(0.3333));
+diffuseColor.rgb *= 1.0 + clamp(cvMacro, -0.25, 0.25) * 0.5 * (cvW.x + cvW.y);
+// wind ripples on dry sand (faint on wet), only near the camera (20-45 m fade, no shimmer far out)
+float cvNear = 1.0 - smoothstep(20.0, 45.0, length(vWP - cameraPosition));
+vec2 cvRd = vec2(0.82, 0.57);
+float cvPh = dot(vWP.xz, cvRd) * 11.42 + texture2D(tC0, vWP.xz / 17.0).g * 9.0;   // ~0.55 m wavelength, warped
+// patches: ripples come and go across the beach instead of covering it evenly
+float cvPatch = smoothstep(0.35, 0.75, texture2D(tC0, vWP.xz / 41.0 + 0.71).r);
+float cvRipK = cvNear * cvPatch * (cvW.x + cvW.y * 0.3) * (1.0 - cvW.z) * (1.0 - cvW.w);
+diffuseColor.rgb *= 1.0 - 0.025 * cvRipK * (0.5 - 0.5 * sin(cvPh));
+// the seam where rock meets sand sits in its own shade
+float cvBase = smoothstep(0.05, 0.45, cvW.z) * (1.0 - smoothstep(0.55, 0.95, cvW.z));
+diffuseColor.rgb *= 1.0 - 0.3 * cvBase;
 vec3 n0 = normalize(vWN);
 cvN = (vec3(cvPlanar(tN0, tile.x).x, 0.0, cvPlanar(tN0, tile.x).y) * 2.0 - vec3(1.0, 0.0, 1.0)) * cvW.x * 0.8
     + (vec3(cvPlanar(tN1, tile.y).x, 0.0, cvPlanar(tN1, tile.y).y) * 2.0 - vec3(1.0, 0.0, 1.0)) * cvW.y * 0.6
     + cvTriN(tN2, tile.z) * cvW.z
-    + (vec3(cvPlanar(tN3, tile.w).x, 0.0, cvPlanar(tN3, tile.w).y) * 2.0 - vec3(1.0, 0.0, 1.0)) * cvW.w * 0.8;`)
-        .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness * (cvPlanar(tR0, tile.x).g * cvW.x + cvPlanar(tR1, tile.y).g * 0.6 * cvW.y + 0.88 * cvW.z + cvPlanar(tR3, tile.w).g * cvW.w);`)
+    + (vec3(cvPlanar(tN3, tile.w).x, 0.0, cvPlanar(tN3, tile.w).y) * 2.0 - vec3(1.0, 0.0, 1.0)) * cvW.w * 0.8;
+cvN += vec3(cvRd.x, 0.0, cvRd.y) * (-cos(cvPh) * 0.07 * cvRipK);`)
+        .replace('#include <roughnessmap_fragment>', `float roughnessFactor = mix(0.85, 0.95, cvPlanar(tR0, tile.x).g) * cvW.x   // dry sand
+    + mix(0.22, 0.40, cvPlanar(tR1, tile.y).g) * cvW.y                                                   // wet sand
+    + 0.88 * cvW.z + cvPlanar(tR3, tile.w).g * cvW.w;`)
         .replace('#include <normal_fragment_maps>', `normal = normalize((viewMatrix * vec4(normalize(normalize(vWN) + cvN), 0.0)).xyz);`);
     };
     return m;
   }
+
+  // ---------------------------------------------------------------------------------------------
+  // contact shade under the cliffs, rocks, logs and wreck: one static mesh that hugs the sand. Each
+  // footprint is the prop's lowest band of vertices in its own rotated frame; the shade is darkest at
+  // the footprint's edge and fades out over a margin that grows with the prop.
+  // ---------------------------------------------------------------------------------------------
+  const CONTACT_SKIP = /Grass_cluster|Beach_rock_ground|rigging|cove_/i;
+  function contactStrength(name) {
+    if (/Driftwood|Log/i.test(name)) return 0.32;
+    if (/Cliff/i.test(name)) return 0.3;
+    if (/Boat|ship|Circle/i.test(name)) return 0.35;
+    return 0.4;
+  }
+  function buildContactShade(P, T) {
+    const pos = [], aoP = [], aoH = [], idx = [];
+    const v = new THREE.Vector3();
+    P.traverse((o) => {
+      if (!o.isMesh || !o.geometry || !o.geometry.attributes.position || CONTACT_SKIP.test(o.name)) return;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      if (mats.some((m) => m && /rigging/i.test(m.name || ''))) return;
+      const pa = o.geometry.attributes.position, n = pa.count, stp = Math.max(1, Math.floor(n / 20000));
+      let cx = 0, cz = 0, k = 0;
+      const pts = [];
+      for (let i = 0; i < n; i += stp) {
+        v.fromBufferAttribute(pa, i).applyMatrix4(o.matrixWorld);
+        const g = T.at(...g2b(v.x, v.z));
+        if (g < -11 || v.y - g > 0.7 || v.y - g < -0.25) continue;    // only what meets the sand (not buried rock)
+        pts.push(v.x, v.z); cx += v.x; cz += v.z; k++;
+      }
+      if (k < 6) return;
+      cx /= k; cz /= k;
+      let sxx = 0, szz = 0, sxz = 0;
+      for (let i = 0; i < pts.length; i += 2) { const dx = pts[i] - cx, dz = pts[i + 1] - cz; sxx += dx * dx; szz += dz * dz; sxz += dx * dz; }
+      const ang = 0.5 * Math.atan2(2 * sxz, sxx - szz), ax = Math.cos(ang), az = Math.sin(ang);   // the footprint's long axis
+      let u0 = 1e9, u1 = -1e9, w0 = 1e9, w1 = -1e9;
+      for (let i = 0; i < pts.length; i += 2) {
+        const dx = pts[i] - cx, dz = pts[i + 1] - cz, u = dx * ax + dz * az, w = -dx * az + dz * ax;
+        if (u < u0) u0 = u; if (u > u1) u1 = u; if (w < w0) w0 = w; if (w > w1) w1 = w;
+      }
+      const hu = Math.max(0.25, (u1 - u0) / 2), hw = Math.max(0.25, (w1 - w0) / 2);
+      const ou = (u0 + u1) / 2, ow = (w0 + w1) / 2;
+      const strength = contactStrength(o.name + ' ' + mats.map((m) => m && m.name).join(' '));
+      if (Math.max(hu, hw) > 5) {
+        // cliffs and the hull: one ellipse would sweep across open sand, so lay small soft discs along
+        // the real outline (where the mesh meets the sand); overlaps build up a band along the base
+        const seen = new Set();
+        for (let i = 0; i < pts.length; i += 2) {
+          const kx = Math.round(pts[i] / 1.6), kz = Math.round(pts[i + 1] / 1.6), key = kx + ',' + kz;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          addDecal(kx * 1.6, kz * 1.6, 1, 0, 0.55, 0.55, 0.9, strength * 0.42);
+        }
+      } else {
+        const margin = Math.max(0.35, Math.min(1.4, 0.3 + 0.08 * Math.min(hu, hw)));
+        addDecal(cx + ou * ax - ow * az, cz + ou * az + ow * ax, ax, az, hu, hw, margin, strength);
+      }
+    });
+    function addDecal(ccx, ccz, ax, az, hu, hw, margin, strength) {
+      const ext = [hu * 1.1 + margin, hw * 1.1 + margin], cell = Math.max(T.step, 0.5);
+      const su = Math.min(32, Math.max(2, Math.ceil(ext[0] * 2 / cell))), sw = Math.min(32, Math.max(2, Math.ceil(ext[1] * 2 / cell)));
+      const base = pos.length / 3;
+      for (let j = 0; j <= sw; j++) for (let i = 0; i <= su; i++) {
+        const lu = -ext[0] + (2 * ext[0] * i) / su, lw = -ext[1] + (2 * ext[1] * j) / sw;
+        const x = ccx + lu * ax - lw * az, z = ccz + lu * az + lw * ax;
+        pos.push(x, T.at(...g2b(x, z)) + 0.05, z);
+        aoP.push(lu, lw); aoH.push(hu, hw, margin, strength);
+      }
+      for (let j = 0; j < sw; j++) for (let i = 0; i < su; i++) {
+        const a = base + j * (su + 1) + i, b = a + 1, c = a + su + 1, d = c + 1;
+        idx.push(a, c, b, b, c, d);
+      }
+    }
+    if (!idx.length) return null;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('aoP', new THREE.Float32BufferAttribute(aoP, 2));
+    g.setAttribute('aoH', new THREE.Float32BufferAttribute(aoH, 4));
+    g.setIndex(idx);
+    g.computeBoundingSphere();
+    const m = new THREE.ShaderMaterial({
+      uniforms: Object.assign({}, THREE.UniformsLib.fog, { uTint: { value: new THREE.Color(0.03, 0.04, 0.06) } }),
+      vertexShader: `
+        #include <common>
+        #include <fog_pars_vertex>
+        attribute vec2 aoP; attribute vec4 aoH;
+        varying vec2 vP; varying vec4 vH;
+        void main() {
+          vP = aoP; vH = aoH;
+          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+          gl_Position = projectionMatrix * mvPosition;
+          #include <fog_vertex>
+        }`,
+      fragmentShader: `
+        uniform vec3 uTint;
+        varying vec2 vP; varying vec4 vH;
+        #include <fog_pars_fragment>
+        void main() {
+          vec2 hr = vH.xy * 1.1;                                       // the ellipse that covers the base outline
+          float e = length(vP / hr);
+          float d = max(0.0, e - 1.0) * min(hr.x, hr.y) / vH.z;        // 0 on the outline, 1 at the margin
+          float a = 0.75 * vH.w * (1.0 - smoothstep(0.0, 1.0, d)) * (0.6 + 0.4 * (1.0 - smoothstep(0.0, 0.4, d)));
+          #ifdef USE_FOG
+            a *= exp(-fogDensity * fogDensity * fogDepth * fogDepth);
+          #endif
+          if (a < 0.004) discard;
+          gl_FragColor = vec4(uTint, a);
+        }`,
+      transparent: true, depthWrite: false, fog: true,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+    });
+    m.userData.noTerrain = true;
+    const mesh = new THREE.Mesh(g, m);
+    mesh.name = 'cove_contact'; mesh.renderOrder = 1;
+    return mesh;
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // the 43 copies of one grass cluster become a few instanced meshes, one per 48 m cell. Each cell is
+  // culled as a whole; clusters shrink away between 95 and 120 m (the haze has them by then).
+  // ---------------------------------------------------------------------------------------------
+  const GRASS_CELL = 48, GRASS_FADE = [95, 120];
+  function buildGrass(P, G) {
+    const src = [];
+    P.traverse((o) => { if (o.isMesh && /Grass_cluster/i.test(o.name)) src.push(o); });
+    if (src.length < 4 || src.some((o) => o.geometry !== src[0].geometry || o.material !== src[0].material)) return null;
+    if (!src[0].geometry.boundingSphere) src[0].geometry.computeBoundingSphere();
+    const gs = src[0].geometry.boundingSphere, cells = new Map();
+    for (const o of src) {
+      const k = Math.floor(o.matrixWorld.elements[12] / GRASS_CELL) + ',' + Math.floor(o.matrixWorld.elements[14] / GRASS_CELL);
+      if (!cells.has(k)) cells.set(k, []);
+      cells.get(k).push(o);
+    }
+    const out = [];
+    for (const list of cells.values()) {
+      const im = new THREE.InstancedMesh(list[0].geometry, list[0].material, list.length);
+      im.name = 'cove_grass'; im.receiveShadow = true; im.castShadow = list[0].castShadow;
+      im.frustumCulled = false;                                      // r128 culls instances by the source sphere: done per cell below
+      const base = list.map((o) => o.matrixWorld.clone()), pos = base.map((m) => new THREE.Vector3().setFromMatrixPosition(m));
+      const sphere = new THREE.Sphere().setFromPoints(pos);
+      let maxS = 1;
+      base.forEach((m, i) => { im.setMatrixAt(i, m); maxS = Math.max(maxS, new THREE.Vector3().setFromMatrixScale(m).x); });
+      sphere.radius += gs.radius * maxS + Math.abs(gs.center.length()) * maxS;
+      im.instanceMatrix.needsUpdate = true;
+      G.add(im);
+      out.push({ im, base, pos, sphere, k: base.map(() => 1) });
+    }
+    for (const o of src) o.parent.remove(o);
+    return { cells: out, t: 0, frustum: new THREE.Frustum(), pm: new THREE.Matrix4(), m: new THREE.Matrix4(), sv: new THREE.Matrix4() };
+  }
+  function tickGrass(GR, cam, dt) {
+    if (!GR || !cam) return;
+    GR.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    GR.frustum.setFromProjectionMatrix(GR.pm);
+    GR.t -= dt;
+    const lod = GR.t <= 0;
+    if (lod) GR.t = 0.25;
+    const cp = cam.position;
+    for (const c of GR.cells) {
+      const near = c.sphere.center.distanceTo(cp) - c.sphere.radius < GRASS_FADE[1];
+      c.im.visible = near && GR.frustum.intersectsSphere(c.sphere);
+      if (!lod || !c.im.visible) continue;
+      let dirty = false;
+      for (let i = 0; i < c.base.length; i++) {
+        const d = c.pos[i].distanceTo(cp), k = 1 - THREE.MathUtils.smoothstep(d, GRASS_FADE[0], GRASS_FADE[1]);
+        if (Math.abs(k - c.k[i]) < 0.04 && !(k === 0 && c.k[i] !== 0) && !(k === 1 && c.k[i] !== 1)) continue;
+        c.k[i] = k; dirty = true;
+        GR.m.copy(c.base[i]).multiply(GR.sv.makeScale(Math.max(1e-3, k), Math.max(1e-3, k), Math.max(1e-3, k)));
+        c.im.setMatrixAt(i, GR.m);
+      }
+      if (dirty) c.im.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // air over the cove: drifting sand, falling ash, spray where the waves land and low coastal mist.
+  // Four THREE.Points, all motion on the GPU (one uniform update a frame). Sand and ash live in a box
+  // around the hero that wraps in world space, so they stay put as the hero walks through them.
+  // ---------------------------------------------------------------------------------------------
+  const ATMO_V = `
+    #include <common>
+    #include <fog_pars_vertex>
+    __TERRAIN__
+    attribute vec4 seed; attribute vec3 anchor;
+    uniform float uTime, uScale, uSize, uMode, uRise, uSpeed;
+    uniform vec3 uCenter, uBox, uWind;
+    varying float vA;
+    float cvGround(vec2 xz) { return terrainHeightAt(xz); }
+    void main() {
+      vec3 wp; float a = 1.0;
+      if (uMode < 0.5) {
+        vec3 base = seed.xyz * uBox * 7.0 + (uWind * (0.6 + 0.8 * seed.w) + vec3(0.0, uRise * (0.5 + seed.w), 0.0)) * uTime;
+        vec3 h = uBox * 0.5;
+        wp.xz = uCenter.xz + mod(base.xz - uCenter.xz + h.xz, uBox.xz) - h.xz;
+        float yy = mod(base.y, uBox.y);
+        wp.y = cvGround(wp.xz) + yy;
+        float e = max(abs(wp.x - uCenter.x) / h.x, abs(wp.z - uCenter.z) / h.z);
+        a = (1.0 - smoothstep(0.7, 1.0, e)) * smoothstep(0.0, 0.12, yy / uBox.y) * (1.0 - smoothstep(0.8, 1.0, yy / uBox.y));
+        a *= 0.35 + 0.65 * smoothstep(0.25, 0.85, 0.5 + 0.5 * sin(uTime * 0.6 + seed.w * 6.2832 + wp.x * 0.07));   // gusts
+      } else if (uMode < 1.5) {
+        float ph = fract(uTime * uSpeed * (0.7 + 0.6 * seed.w) + seed.x);
+        wp = anchor + vec3((seed.y - 0.5) * 2.0 + uWind.x * ph * 0.9, sin(ph * PI) * (0.4 + 1.3 * seed.z), (seed.z - 0.5) * 2.0 + uWind.z * ph * 0.9);
+        a = sin(ph * PI) * smoothstep(0.0, 0.2, ph);
+      } else {
+        wp = anchor + vec3(sin(uTime * 0.031 + seed.x * 6.2832) * 7.0, 0.5 + seed.y * 1.8, cos(uTime * 0.027 + seed.y * 6.2832) * 7.0);
+        a = 0.55 + 0.45 * sin(uTime * 0.05 + seed.w * 6.2832);
+      }
+      vA = a;
+      vec4 mvPosition = viewMatrix * vec4(wp, 1.0);
+      gl_Position = projectionMatrix * mvPosition;
+      gl_PointSize = uSize * (0.6 + 0.8 * seed.w) * uScale / max(0.5, -mvPosition.z);
+      #include <fog_vertex>
+    }`;
+  const ATMO_F = `
+    uniform vec3 uColor; uniform float uOpacity, uSoft;
+    varying float vA;
+    #include <fog_pars_fragment>
+    void main() {
+      float r = length(gl_PointCoord - 0.5) * 2.0;
+      if (r > 1.0) discard;
+      float a = pow(1.0 - r, uSoft) * vA * uOpacity;
+      if (a < 0.003) discard;
+      gl_FragColor = vec4(uColor, a);
+      #include <fog_fragment>
+    }`;
+  function atmoPoints(n, mode, opts, anchors) {
+    const g = new THREE.BufferGeometry(), seed = new Float32Array(n * 4), anc = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      for (let k = 0; k < 4; k++) seed[i * 4 + k] = Math.random();
+      if (anchors && anchors.length) { const a = anchors[i % anchors.length]; anc[i * 3] = a[0]; anc[i * 3 + 1] = a[1]; anc[i * 3 + 2] = a[2]; }
+    }
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));    // unused (moved in the shader)
+    g.setAttribute('seed', new THREE.BufferAttribute(seed, 4));
+    g.setAttribute('anchor', new THREE.BufferAttribute(anc, 3));
+    const TU = window.TERRAIN_UNIFORMS || {};
+    const m = new THREE.ShaderMaterial({
+      uniforms: Object.assign({}, THREE.UniformsLib.fog, TU, {
+        uTime: { value: 0 }, uScale: { value: 400 }, uSize: { value: opts.size }, uMode: { value: mode },
+        uRise: { value: opts.rise || 0 }, uSpeed: { value: opts.speed || 0 },
+        uCenter: { value: new THREE.Vector3() }, uBox: { value: new THREE.Vector3(...(opts.box || [1, 1, 1])) }, uWind: { value: new THREE.Vector3() },
+        uColor: { value: new THREE.Color(opts.color) }, uOpacity: { value: 0 }, uSoft: { value: opts.soft || 1.5 },
+      }),
+      vertexShader: ATMO_V.replace('__TERRAIN__', window.TERRAIN_GLSL || 'float terrainHeightAt(vec2 p){ return 0.0; }'),
+      fragmentShader: ATMO_F,
+      transparent: true, depthWrite: false, fog: true, blending: opts.add ? THREE.AdditiveBlending : THREE.NormalBlending,
+    });
+    m.userData.noTerrain = true;
+    const pts = new THREE.Points(g, m);
+    pts.frustumCulled = false; pts.renderOrder = 6; pts.name = 'cove_air_' + opts.name;
+    return pts;
+  }
+  function buildAtmos(T, light) {
+    // where the sea meets the sand, and a band of open water beyond it
+    const shore = [], water = [];
+    const { nx, ny, h, x0, y0, step } = T;
+    for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
+      const k = j * nx + i, v = h[k];
+      const [gx, gz] = [COVE_X + x0 + i * step, COVE_Z - (y0 + j * step)];
+      if (v > -0.3 && v < 0.4 && Math.min(h[k - 1], h[k + 1], h[k - nx], h[k + nx]) < -0.35) shore.push([gx, Math.max(0, v), gz]);
+      else if (v < -0.8 && v > -6 && (i + j) % 3 === 0) water.push([gx, 0, gz]);
+    }
+    const pick = (arr, n) => { const out = []; for (let i = 0; i < n && arr.length; i++) out.push(arr[Math.floor(Math.random() * arr.length)]); return out; };
+    const group = new THREE.Group(); group.name = 'cove_air';
+    const sand = atmoPoints(260, 0, { name: 'sand', size: 0.07, box: [34, 0.9, 34], color: 0xd9c29a, soft: 1.2 });
+    const ash = atmoPoints(320, 0, { name: 'ash', size: 0.11, box: [40, 16, 40], rise: -0.55, color: 0x3a302c, soft: 1.0 });
+    const spray = atmoPoints(220, 1, { name: 'spray', size: 0.32, speed: 0.35, color: 0xf2f6f8, soft: 2.0 }, pick(shore, 70));
+    const mist = atmoPoints(46, 2, { name: 'mist', size: 22, color: 0xffffff, soft: 2.2 }, pick(water.concat(shore), 46));
+    mist.material.uniforms.uColor = light.uHaze;                    // the mist is the haze colour of the moment
+    mist.renderOrder = 5;
+    [mist, spray, sand, ash].forEach((p) => group.add(p));
+    return { group, sand, ash, spray, mist, k: { sand: 0, ash: 0, spray: 0, mist: 0 } };
+  }
+  // per-mood strength of each layer (opacity) and the wind (m/s, blowing off the sea)
+  const AIR = {
+    dawn:    { sand: 0.32, ash: 0.0,  spray: 0.30, mist: 0.07, wind: 1.6 },
+    storm:   { sand: 0.55, ash: 0.35, spray: 0.45, mist: 0.10, wind: 3.4 },
+    wrath:   { sand: 0.35, ash: 0.85, spray: 0.30, mist: 0.06, wind: 2.4 },
+    sunrise: { sand: 0.25, ash: 0.0,  spray: 0.30, mist: 0.05, wind: 1.2 },
+  };
+  function tickAtmos(A, game, dt) {
+    if (!A) return;
+    const M = game._cvMood, act = (M && M.act) || 'dawn', tgt = AIR[act] || AIR.dawn, p = game.player, r = game.renderer;
+    const t = performance.now() / 1000, scale = r ? r.domElement.height * 0.5 / Math.tan(THREE.MathUtils.degToRad((game.camera && game.camera.fov) || 60) / 2) : 400;
+    const kk = 1 - Math.exp(-dt * 0.8);
+    ['sand', 'ash', 'spray', 'mist'].forEach((n) => {
+      A.k[n] += (tgt[n] - A.k[n]) * kk;
+      const u = A[n].material.uniforms;
+      u.uTime.value = t; u.uScale.value = scale; u.uOpacity.value = A.k[n];
+      u.uWind.value.set(-0.55 * tgt.wind, 0, 0.84 * tgt.wind);
+      if (p && p.pos) u.uCenter.value.set(p.pos.x, 0, p.pos.z);
+      A[n].visible = A.k[n] > 0.004;
+    });
+    A.ash.material.uniforms.uColor.value.setHex(act === 'wrath' ? 0x4a2a20 : 0x3a302c);
+  }
+
+  // the wreck's rigging sways a little from the top (pinned where it meets the hull), and the cliffs and
+  // rocks get broad colour variation and a dark, glossier wet band at the waterline
+  function dressProps(P, uTime) {
+    const done = new Set();
+    P.traverse((o) => {
+      if (!o.isMesh) return;
+      const ms = Array.isArray(o.material) ? o.material : [o.material];
+      ms.forEach((m) => {
+        if (!m || done.has(m)) return;
+        const nm = (m.name || '') + ' ' + o.name;
+        if (/rigging/i.test(nm)) {
+          done.add(m);
+          if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+          const bb = o.geometry.boundingBox, prev = m.onBeforeCompile;
+          m.onBeforeCompile = function (sh, rr) {
+            if (prev) prev.call(this, sh, rr);
+            sh.uniforms.uCvTime = uTime;
+            sh.uniforms.uCvRig = { value: new THREE.Vector3(bb.min.y, Math.max(0.01, bb.max.y - bb.min.y), 0) };
+            sh.vertexShader = sh.vertexShader
+              .replace('#include <common>', '#include <common>\nuniform float uCvTime; uniform vec3 uCvRig;')
+              .replace('#include <begin_vertex>', `#include <begin_vertex>
+                float cvRh = clamp((position.y - uCvRig.x) / uCvRig.y, 0.0, 1.0);
+                cvRh *= cvRh;
+                transformed.x += sin(uCvTime * 1.3 + position.y * 0.35) * 0.012 * uCvRig.y * cvRh;
+                transformed.z += cos(uCvTime * 1.05 + position.x * 0.5) * 0.008 * uCvRig.y * cvRh;`);
+          };
+          m.customProgramCacheKey = () => 'cove-rigging';
+          m.needsUpdate = true;
+        } else if (/cliff|rock|mnt_/i.test(nm) && !/ground/i.test(nm)) {
+          done.add(m);
+          const prev = m.onBeforeCompile;
+          m.onBeforeCompile = function (sh, rr) {
+            if (prev) prev.call(this, sh, rr);
+            sh.vertexShader = sh.vertexShader
+              .replace('#include <common>', '#include <common>\nvarying vec3 vCvWP;')
+              .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+            sh.fragmentShader = sh.fragmentShader
+              .replace('#include <common>', '#include <common>\nvarying vec3 vCvWP;')
+              .replace('#include <map_fragment>', `#include <map_fragment>
+                float cvVar = 0.5 + 0.5 * sin(vCvWP.x * 0.11 + vCvWP.z * 0.07) * cos(vCvWP.z * 0.05 - vCvWP.x * 0.03);
+                diffuseColor.rgb *= mix(vec3(0.9, 0.88, 0.86), vec3(1.05, 1.03, 0.99), cvVar);
+                diffuseColor.rgb *= 1.0 + 0.05 * sin(vCvWP.y * 2.3 + cvVar * 4.0);             // faint strata
+                float cvWet = 1.0 - smoothstep(0.25, 1.1, vCvWP.y);
+                diffuseColor.rgb *= 1.0 - 0.32 * cvWet;`)
+              .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= 1.0 - 0.45 * (1.0 - smoothstep(0.25, 1.1, vCvWP.y));');
+          };
+          m.customProgramCacheKey = () => 'cove-rock';
+          m.needsUpdate = true;
+        }
+      });
+    });
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Ignaroth's reveal: a wing shadow that sweeps over the sand as he flies, and a ring of sand thrown
+  // out when he lands. Both are flat grids bent onto the ground in the vertex shader.
+  // ---------------------------------------------------------------------------------------------
+  const DECAL_V = `
+    #include <common>
+    #include <fog_pars_vertex>
+    __TERRAIN__
+    uniform vec3 uC; uniform float uYaw, uSize;
+    varying vec2 vP;
+    void main() {
+      vP = position.xy;
+      float c = cos(uYaw), s = sin(uYaw);
+      vec2 q = vec2(c * position.x + s * position.y, -s * position.x + c * position.y) * uSize;
+      vec3 wp = vec3(uC.x + q.x, 0.0, uC.z + q.y);
+      wp.y = terrainHeightAt(wp.xz) + 0.07;
+      vec4 mvPosition = viewMatrix * vec4(wp, 1.0);
+      gl_Position = projectionMatrix * mvPosition;
+      #include <fog_vertex>
+    }`;
+  function decal(frag, uniforms, segs) {
+    const TU = window.TERRAIN_UNIFORMS || {};
+    const m = new THREE.ShaderMaterial({
+      uniforms: Object.assign({}, THREE.UniformsLib.fog, TU, { uC: { value: new THREE.Vector3() }, uYaw: { value: 0 }, uSize: { value: 1 }, uA: { value: 0 } }, uniforms),
+      vertexShader: DECAL_V.replace('__TERRAIN__', window.TERRAIN_GLSL || 'float terrainHeightAt(vec2 p){ return 0.0; }'),
+      fragmentShader: frag, transparent: true, depthWrite: false, fog: true,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    });
+    m.userData.noTerrain = true;
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2, segs, segs), m);
+    mesh.frustumCulled = false; mesh.renderOrder = 2; mesh.visible = false;
+    return mesh;
+  }
+  // wings spread across x, body along y; soft edges because it is a shadow cast from high up
+  const WING_F = `
+    uniform float uA; varying vec2 vP;
+    #include <fog_pars_fragment>
+    void main() {
+      vec2 p = vP;
+      float wing = length(vec2(p.x, (p.y + 0.18 * abs(p.x) - 0.05) / (0.30 - 0.16 * abs(p.x))));
+      float body = length(vec2(p.x / 0.13, p.y / 0.85));
+      float a = max(1.0 - smoothstep(0.55, 1.0, wing), 1.0 - smoothstep(0.5, 1.0, body)) * uA;
+      gl_FragColor = vec4(0.02, 0.02, 0.04, a);
+      #include <fog_fragment>
+    }`;
+  // an expanding, broken ring of sand
+  const DUST_F = `
+    uniform float uA, uR; uniform vec3 uCol; varying vec2 vP;
+    #include <fog_pars_fragment>
+    float hsh(float n) { return fract(sin(n) * 43758.5453); }
+    void main() {
+      float r = length(vP), ang = atan(vP.y, vP.x);
+      float k = floor((ang + 3.1416) / 6.2832 * 28.0);
+      float br = 0.75 + 0.5 * mix(hsh(k), hsh(k + 1.0), fract((ang + 3.1416) / 6.2832 * 28.0));
+      float band = exp(-pow((r - uR) / (0.11 * br), 2.0)) + 0.35 * (1.0 - smoothstep(0.0, uR, r)) * uR;
+      float a = band * uA * smoothstep(1.0, 0.92, r);
+      gl_FragColor = vec4(uCol, a * 0.8);
+      #include <fog_fragment>
+    }`;
 
   function buildGround(T, tx) {
     const { nx, ny, x0, y0, step, h, splat } = T;
@@ -444,7 +890,7 @@ cvN = (vec3(cvPlanar(tN0, tile.x).x, 0.0, cvPlanar(tN0, tile.x).y) * 2.0 - vec3(
     return g;
   }
 
-  function buildSea(T, sky, wn, sunDir, foam, low) {
+  function buildSea(T, sky, wn, light, foam, low) {
     // water depth (R: 0..12 m) and the height of the sand above the sea (G: 0..2.55 m, for the run-up)
     const { nx, ny, h } = T;
     const d = new Uint8Array(nx * ny * 4);
@@ -463,11 +909,12 @@ cvN = (vec3(cvPlanar(tN0, tile.x).x, 0.0, cvPlanar(tN0, tile.x).y) * 2.0 - vec3(
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,   // the run-up film over the sand
       uniforms: {
         uTime: { value: 0 }, uSky: { value: sky }, uN: { value: wn }, uDepth: { value: depth }, uFoam: { value: foam },
-        uSun: { value: sunDir.clone().normalize() },
+        ...light,
         uGrid: { value: new THREE.Vector4(T.x0, T.y0, T.step * (nx - 1), T.step * (ny - 1)) },
         uOrigin: { value: new THREE.Vector2(COVE_X, COVE_Z) },
-        uSkyRot: { value: 0 },
         uEv: { value: ev },
+        // shared with the sky dome once it is built (coveBuild)
+        uRiftDir: { value: new THREE.Vector3(0, 0.42, -0.91).normalize() }, uRiftScale: { value: 0 }, uRiftBolt: { value: 0 },
       },
       vertexShader: `
 #define NEV ${SEA_EVENTS}
@@ -541,13 +988,19 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * w;
 }`,
       fragmentShader: `
-uniform float uTime, uSkyRot; uniform sampler2D uSky, uN, uDepth, uFoam; uniform vec3 uSun; uniform vec4 uGrid; uniform vec2 uOrigin;
-varying vec3 vWP; varying vec3 vNrm; varying vec4 vF; varying float vDep;
-vec3 skyAt(vec3 r) {
-  float u = atan(r.x, -r.z) / 6.2831853 + 0.5 + uSkyRot;
-  float v = acos(clamp(r.y, -1.0, 1.0)) / 3.14159265;
-  return texture2D(uSky, vec2(u, 1.0 - v)).rgb;
+${COVE_LIGHT_GLSL}
+uniform float uTime; uniform sampler2D uSky, uN, uDepth, uFoam; uniform vec4 uGrid; uniform vec2 uOrigin;
+uniform vec3 uRiftDir; uniform float uRiftScale, uRiftBolt;
+// the gold/violet tear in the sky, seen in the water: the wave normals already bend r, so it breaks up
+vec3 cvRiftRefl(vec3 r) {
+  if (uRiftScale < 0.05) return vec3(0.0);
+  float d = dot(normalize(r), uRiftDir);
+  float g = smoothstep(0.84, 0.985, d) * min(1.0, uRiftScale);
+  vec3 side = normalize(cross(uRiftDir, vec3(0.0, 1.0, 0.0)));
+  vec3 c = mix(vec3(1.0, 0.56, 0.14), vec3(0.48, 0.11, 1.0), smoothstep(-0.12, 0.12, dot(r, side)));
+  return c * g * (0.6 + 1.2 * uRiftBolt);
 }
+varying vec3 vWP; varying vec3 vNrm; varying vec4 vF; varying float vDep;
 void main() {
   vec2 b = vec2(vWP.x - uOrigin.x, uOrigin.y - vWP.z);
   vec2 g = (b - uGrid.xy) / uGrid.zw;
@@ -562,7 +1015,7 @@ void main() {
     if (wet < 0.02 || dep > 0.0) discard;
     vec3 rr = reflect(-vd, vec3(0.0, 1.0, 0.0));
     float fr = 0.02 + 0.98 * pow(1.0 - max(vd.y, 0.0), 5.0);
-    vec3 sheen = sRGBToLinear(vec4(skyAt(rr), 1.0)).rgb * fr * 0.6;
+    vec3 sheen = coveSky(uSky, rr) * fr * 0.6;
     gl_FragColor = linearToOutputTexel(vec4(sheen, wet * (0.32 + fr * 0.3)));
     return;
   }
@@ -574,7 +1027,7 @@ void main() {
   vec3 nn = normalize(n0 * 2.2 + vec3(n1.x + n2.x * 0.6 + n3.x * 0.25, 0.0, n1.y + n2.y * 0.6 + n3.y * 0.25) * calm);
   vec3 r = reflect(-vd, nn); r.y = abs(r.y);
   float fres = 0.02 + 0.98 * pow(1.0 - max(dot(nn, vd), 0.0), 5.0);
-  vec3 refl = sRGBToLinear(vec4(skyAt(r), 1.0)).rgb;
+  vec3 refl = coveSky(uSky, r) + cvRiftRefl(r);
   vec3 deep = vec3(0.012, 0.075, 0.105), shallow = vec3(0.10, 0.34, 0.33);
   float k = 1.0 - exp(-dep * 0.32);
   vec3 body = mix(shallow, deep, k);
@@ -584,7 +1037,7 @@ void main() {
   body += vec3(0.02, 0.09, 0.08) * max(0.0, nn.x * uSun.x + nn.z * uSun.z) * (1.0 - k * 0.5);
   vec3 col = mix(body, refl, fres);
   float spec = pow(max(dot(r, uSun), 0.0), 380.0) * 5.0 + pow(max(dot(r, uSun), 0.0), 40.0) * 0.12;
-  col += vec3(1.0, 0.92, 0.8) * spec;
+  col += uSunColor * uGlare * spec;
   // foam: the whitewater sheet (thresholded by how much there is), the spilling crest, the lacy edge of the run-up
   vec2 fd = vec2(uTime * 0.013, -uTime * 0.021);
   vec3 fA = texture2D(uFoam, p / 7.5 + fd).rgb, fB = texture2D(uFoam, p / 2.6 - fd * 1.7).rgb;
@@ -601,9 +1054,8 @@ void main() {
   a *= smoothstep(0.0, 0.03, thick);                                   // a thin film over the sand
   a = max(a, fo * 0.95 * smoothstep(0.0, 0.01, thick));
   // fade into the haze far out
-  float far = smoothstep(380.0, 900.0, length(vWP - cameraPosition));
-  vec3 hz = sRGBToLinear(vec4(skyAt(normalize(vec3(-vd.x, 0.02, -vd.z))), 1.0)).rgb;
-  col = mix(col, hz, far);
+  vec3 delta = vWP - cameraPosition;
+  col = mix(uHaze, col, exp(-uDensity * uDensity * dot(delta, delta)));
   gl_FragColor = linearToOutputTexel(vec4(col, a));
 }`,
     });
@@ -614,22 +1066,20 @@ void main() {
   }
 
   const COVE_SKY_VERT = `
-    varying vec2 vUv;
     varying vec3 vDir;
     void main() {
-      vUv = uv;
       vDir = normalize(position);
       gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
     }`;
   const COVE_SKY_FRAG = `
+    ${COVE_LIGHT_GLSL}
     uniform sampler2D uMap;
-    uniform vec3 uTint;
     uniform float uTime;
     uniform vec3 uRiftDir;
     uniform float uRiftScale;
     uniform float uRiftBolt;
+    uniform float uCrack, uCrackLen, uCrackSeed;
     uniform float uRiftSeed;
-    varying vec2 vUv;
     varying vec3 vDir;
 
     float hash12(vec2 p) {
@@ -690,7 +1140,7 @@ void main() {
     void main() {
       vec3 dir = normalize(vDir);
       float elev = dir.y;
-      vec3 sky = sRGBToLinear(vec4(texture2D(uMap, vUv).rgb * uTint, 1.0)).rgb;
+      vec3 sky = coveSky(uMap, dir);
       vec3 skyBeforeRift = sky;
       float rDot = dot(dir, uRiftDir);
       if (uRiftScale > 0.05 && rDot > -0.15 && elev > -0.05) {
@@ -782,6 +1232,35 @@ void main() {
           float riftGlowScatter = exp(-max(distY - 0.75, 0.0) * 2.2) * endEnv * horizonMask;
           sky += (goldPlasma * riftGoldSide * 0.18 + deepViolet * riftVioletSide * 0.24) * riftGlowScatter * (1.0 - tearMask * 0.65);
 
+          // the sky cracking around the tear: five jagged branches (each with a fork) that run out from
+          // its edges as it splits (uCrackLen 0->1), then cool to a faint seam (uCrack)
+          if (uCrack > 0.01) {
+            float crk = 0.0;
+            // a fine wobble so no stretch of a crack is ruler-straight
+            vec2 cp = rp + 0.045 * vec2(vnoise(rp * 11.0 + uCrackSeed) - 0.5, vnoise(rp * 11.0 - uCrackSeed + 4.2) - 0.5);
+            for (int k = 0; k < 5; k++) {
+              float fk = float(k);
+              float a = (fk / 5.0 + (h1(uCrackSeed + fk * 2.71) - 0.5) * 0.12) * 6.2832;
+              vec2 dirk = vec2(cos(a), sin(a) * 0.62);
+              vec2 st = vec2(cos(a) * 1.15, sin(a) * 0.26);
+              float full = 0.8 + h1(uCrackSeed + fk * 4.13) * 0.9;
+              float len = full * uCrackLen;
+              vec2 en = st + dirk * len;
+              float d = rBolt(cp, st, en, uCrackSeed + fk * 9.7);
+              float along = clamp(dot(cp - st, dirk) / max(full, 0.01), 0.0, 1.0);
+              float taper = 1.0 - along;                                  // thick and bright at the tear, hair-thin at the tip
+              vec2 mid = mix(st, en, 0.4 + 0.2 * h1(uCrackSeed + fk));
+              float fa = a + (h1(uCrackSeed + fk * 6.1) > 0.5 ? 0.75 : -0.75);
+              vec2 en2 = mid + vec2(cos(fa), sin(fa) * 0.62) * len * 0.38;
+              float d2 = rBolt(cp, mid, en2, uCrackSeed + fk * 13.1);
+              float w = 0.0035 + 0.006 * taper;
+              crk += (smoothstep(w, 0.0, d) + 0.16 * exp(-d * 30.0)) * taper;
+              crk += (smoothstep(w * 0.6, 0.0, d2) + 0.1 * exp(-d2 * 34.0)) * taper * 0.6;
+            }
+            crk *= horizonMask * (1.0 - tearMask);
+            sky += (mix(deepViolet * 2.2, whiteHot * 1.1, smoothstep(0.6, 1.0, uCrack)) + goldPlasma * 0.2) * crk * uCrack;
+          }
+
           if (uRiftBolt > 0.01) {
             float boltLight = 0.0;
             for (int k = 0; k < 4; k++) {
@@ -800,23 +1279,23 @@ void main() {
       gl_FragColor = linearToOutputTexel(vec4(sky, 1.0));
     }`;
 
-  function buildSky(sky, radius) {
+  function buildSky(sky, radius, light) {
     const m = new THREE.ShaderMaterial({
       defines: SEA_LOW ? { SKY_LOW: 1 } : {},
       uniforms: {
         uMap: { value: sky },
-        uTint: { value: new THREE.Color(0xffffff) },
+        ...light,
         uTime: { value: 0 },
         uRiftDir: { value: new THREE.Vector3(0, 0.42, -0.91).normalize() },
         uRiftScale: { value: 0.0 },
         uRiftBolt: { value: 0.0 },
-        uRiftSeed: { value: 1.0 }
+        uRiftSeed: { value: 1.0 },
+        uCrack: { value: 0 }, uCrackLen: { value: 0 }, uCrackSeed: { value: 7.0 }
       },
       vertexShader: COVE_SKY_VERT,
       fragmentShader: COVE_SKY_FRAG,
       side: THREE.BackSide, depthWrite: false, fog: false
     });
-    m.color = m.uniforms.uTint.value;
     m.userData.noTerrain = true;
     const s = new THREE.Mesh(new THREE.SphereGeometry(radius, 48, 24), m);
     s.renderOrder = -10; s.name = 'cove_sky'; s.frustumCulled = false;
@@ -852,9 +1331,15 @@ void main() {
         const T = parseTerrain(pack.buffer('terrain.bin'));
         const G = new THREE.Group(); G.name = 'cove'; G.visible = false;
         tx.sky.mapping = THREE.EquirectangularReflectionMapping;
-        const sun = V(-0.55, 0.5, 0.67).normalize();                   // low morning sun over the sea
+        // Bright cloud opening in sky.webp, at approximately (0.57, 0.67) in equirectangular UV.
+        const sun = V(0.78, 0.51, 0.37).normalize();
+        const light = {
+          uSun: { value: sun }, uSunColor: { value: new THREE.Color() },
+          uTint: { value: new THREE.Color() }, uHaze: { value: new THREE.Color() },
+          uDensity: { value: 0 }, uGlare: { value: 0 }
+        };
         G.add(buildGround(T, tx));
-        const sea = buildSea(T, tx.sky, tx.water, sun, tx.foam, SEA_LOW); G.add(sea);
+        const sea = buildSea(T, tx.sky, tx.water, light, tx.foam, SEA_LOW); G.add(sea);
         // props: Blender Z-up was converted to Y-up by the exporter; place the root at the cove
         const P = tx.props; P.position.set(COVE_X, 0, COVE_Z);
         const blockers = [];
@@ -899,8 +1384,16 @@ void main() {
           if (cx < 0 || cy < 0 || cx >= gx || cy >= gy) return -99;
           return top[cy * gx + cx];
         };
+        // contact shade and instanced grass (after the top grid and blockers, which still saw every prop)
+        let contact = null, grass = null;
+        try { contact = buildContactShade(P, T); if (contact) G.add(contact); } catch (e) { console.warn('[cove] contact shade', e); }
+        try { grass = buildGrass(P, G); } catch (e) { console.warn('[cove] grass instancing', e); }
         const far = (this.camera && this.camera.far) || 1000;
-        const skyMesh = buildSky(tx.sky, Math.min(1400, far * 0.85)); G.add(skyMesh);
+        const skyMesh = buildSky(tx.sky, Math.min(1400, far * 0.85), light); G.add(skyMesh);
+        ['uRiftDir', 'uRiftScale', 'uRiftBolt'].forEach((k) => { sea.material.uniforms[k] = skyMesh.material.uniforms[k]; });
+        let atmos = null;
+        try { atmos = buildAtmos(T, light); G.add(atmos.group); } catch (e) { console.warn('[cove] atmosphere', e); }
+        try { dressProps(P, sea.material.uniforms.uTime); } catch (e) { console.warn('[cove] prop dressing', e); }
         this.scene.add(G);
         let env = null;
         try { const pm = new THREE.PMREMGenerator(this.renderer); env = pm.fromEquirectangular(tx.sky).texture; pm.dispose(); } catch (e) { /* no IBL: still lit by the game's lights */ }
@@ -911,7 +1404,7 @@ void main() {
         const altTex = new THREE.DataTexture(alt, nx, ny, THREE.RGBAFormat, THREE.FloatType);
         altTex.minFilter = altTex.magFilter = THREE.NearestFilter; altTex.generateMipmaps = false; altTex.needsUpdate = true;
         const altRect = new THREE.Vector4(COVE_X + T.x0, COVE_Z - (T.y0 + T.step * (ny - 1)), T.step, 0);
-        this._cove = { G, T, sea, skyMesh, env, sun, blockers, altTex, altRect, top: topAt, on: false, ms: Math.round(performance.now() - t0) };
+        this._cove = { G, T, sea, skyMesh, env, sun, blockers, altTex, altRect, top: topAt, contact, grass, atmos, on: false, ms: Math.round(performance.now() - t0) };
         return this._cove;
       }).catch((e) => { console.warn('[cove]', e); this._coveP = null; return null; });
       return this._coveP;
@@ -941,103 +1434,136 @@ void main() {
           if (Math.abs(w.x - COVE_X) < 600 && Math.abs(w.z - COVE_Z) < 600 && o.name !== 'water') return;
           C.hidden.push(o); o.visible = false;
         });
-        C.saved = { bg: S.background, fog: S.fog, env: S.environment };
+        const sun = this.sunLight, hemi = this.hemiLight, U = this.skyUniforms;
+        C.saved = {
+          bg: S.background, fog: S.fog, env: S.environment, offset: this.sunOffset,
+          sun: sun.color.clone(), key: sun.intensity, position: sun.position.clone(), target: sun.target.position.clone(),
+          upper: hemi.color.clone(), lower: hemi.groundColor.clone(), fill: hemi.intensity,
+          exposure: this.renderer.toneMappingExposure,
+          passExposure: this.finalPass && this.finalPass.uniforms.uExposure.value,
+          skySun: U.uSunDir.value.clone(), skyFog: U.uFogColor.value.clone(), night: U.uNight.value, day: U.uDay.value,
+          dayFactor: this.dayFactor, nightFactor: this.nightFactor,
+          post: this.cvPostSave()
+        };
+        this.cvPostApply();
+        U.uSunDir.value.copy(C.sun);
+        U.uNight.value = this.nightFactor = 0;
+        U.uDay.value = this.dayFactor = 1;
+        this.sunOffset = C.sun.clone().multiplyScalar(84);
+        sun.target.position.set(p.pos.x, C.T.at(...g2b(p.pos.x, p.pos.z)), p.pos.z);
+        sun.target.updateMatrixWorld();
+        sun.position.copy(sun.target.position).add(this.sunOffset);
         if (this.sunLight && this.sunLight.shadow && this.sunLight.shadow.camera) {
           const sc = this.sunLight.shadow.camera;
-          C.saved.sh = { l: sc.left, r: sc.right, t: sc.top, b: sc.bottom, f: sc.far };
-          const sd = document.body.classList.contains('touch-ui') ? 42 : 68;
-          sc.left = -sd; sc.right = sd; sc.top = sd; sc.bottom = -sd; sc.far = 220;
+          C.saved.sh = { l: sc.left, r: sc.right, t: sc.top, b: sc.bottom, n: sc.near, f: sc.far,
+            bias: sun.shadow.bias, normalBias: sun.shadow.normalBias };
+          const sd = document.body.classList.contains('touch-ui') ? 32 : 40;
+          sc.left = -sd; sc.right = sd; sc.top = sd; sc.bottom = -sd;
+          sc.near = 1; sc.far = 160;
+          sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.025;
           sc.updateProjectionMatrix();
-          this.sunOffset = { x: 26, y: 78, z: 22 };
           if (this.lastShadowAnchor) this.lastShadowAnchor.set(99999, 0, 99999);
         }
         S.background = null;
         S.environment = C.env || S.environment;
-        S.fog = new THREE.Fog(0xcfd3d6, 160, 900);
+        S.fog = new THREE.FogExp2(0xcfd3d6, COVE_MOODS.dawn.density);
         document.body.classList.add('cr-in-cove');
         window.CR_IN_COVE = true;                                    // no world-edge clamp on movement (index.html crWLim)
         const TU = window.TERRAIN_UNIFORMS;
         if (TU && TU.uTerrAltOn) { TU.uTerrAltMap.value = C.altTex; TU.uTerrAlt.value.copy(C.altRect); TU.uTerrAltN.value.set(C.T.nx, C.T.ny); TU.uTerrAltOn.value = 1; }
         this.cvSetMood('dawn');
         this.cvSetSkyRift(0.0, 0.0);
+        this.cvMoodTick(0);
       }
       this._coveMusicMode = 'silent';
       this._cvTickT = performance.now();
       if (this.audio && this.audio.requestMusic) this.audio.requestMusic(null);
-      if (this.coveWarmDynamic) this.coveWarmDynamic();
       return true;
     },
-    coveWarmDynamic() {
+    async coveWarmDynamic() {
       const r = this.renderer, sc = this.scene, cam = this.camera;
       if (this._cvWarmedDyn || !r || !sc || !cam || !r.compile) return;
       this._cvWarmedDyn = true;
-      const tm0 = r.toneMapping;
-      r.toneMapping = (this.composer && this.fxOn) ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+      const yieldFrame = () => new Promise(resolve => {
+        const timer = setTimeout(resolve, 120);
+        requestAnimationFrame(() => { clearTimeout(timer); resolve(); });
+      });
       try {
+        if (this.lvProgress) this.lvProgress(0.92, 'Lighting the shore');
+        await yieldFrame();
         if (this.riftVfxPrewarm) this.riftVfxPrewarm();
+        await yieldFrame();
         if (this.storyPrewarm) this.storyPrewarm();
-
-        // Pre-compile all cached monster/boss/hero/ally models under Cove fog + IBL + lights behind the veil
-        const tmp = new THREE.Scene();
-        tmp.fog = sc.fog; tmp.environment = sc.environment || null;
-        sc.traverseVisible((o) => {
-          if (!o.isLight || o.parent === tmp) return;
-          const L = o.isDirectionalLight ? new THREE.DirectionalLight() : o.isPointLight ? new THREE.PointLight() : o.isSpotLight ? new THREE.SpotLight()
-            : o.isHemisphereLight ? new THREE.HemisphereLight() : o.isAmbientLight ? new THREE.AmbientLight() : o.isLightProbe ? new THREE.LightProbe() : null;
-          if (L) { L.castShadow = !!o.castShadow; L.layers.mask = o.layers.mask; tmp.add(L); }
+        await yieldFrame();
+        // Compile only the beach and party. The rehearsal renders actual encounter models.
+        const tmp = new THREE.Scene(), holders = [], seen = new Set(), textures = new Set();
+        tmp.fog = sc.fog; tmp.environment = sc.environment;
+        sc.traverseVisible(o => { if (o.isLight) tmp.children.push(o); });
+        const keys = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap'];
+        const addRoot = root => root && root.traverse(ch => {
+          if (!ch.material) return;
+          const ms = Array.isArray(ch.material) ? ch.material : [ch.material];
+          if (ms.every(mt => !mt || seen.has(mt))) return;
+          const p = Object.create(ch); p.parent = tmp; p.children = [];
+          holders.push(p);
+          for (const mt of ms) {
+            if (!mt || seen.has(mt)) continue;
+            seen.add(mt);
+            for (const key of keys) if (mt[key]) textures.add(mt[key]);
+          }
         });
-        const TEX_KEYS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap'];
-        const initTex = (t) => {
-          if (!t || !t.isTexture || t.isCubeTexture || t.isRenderTargetTexture || !r.initTexture) return;
-          const img = t.image;
-          if (img && (img.width || img.videoWidth || img.data)) r.initTexture(t);
-        };
-        const holders = [];
-        const addRoot = (root) => {
-          if (!root || !root.traverse) return;
-          root.traverse((ch) => {
-            if (!ch.material) return;
-            const p = Object.create(ch); p.parent = tmp; p.children = [];
-            tmp.children.push(p); holders.push(p);
-            const ms = Array.isArray(ch.material) ? ch.material : [ch.material];
-            ms.forEach((mt) => { if (mt) TEX_KEYS.forEach((k) => initTex(mt[k])); });
-          });
-        };
-        Object.values(this.modelCache || {}).forEach(addRoot);
-        if (this.player && this.player.meshRoot) addRoot(this.player.meshRoot);
-        if (this.aiAllies) this.aiAllies.forEach((a) => addRoot(a && (a.meshRoot || a.mesh)));
-        r.compile(tmp, cam);
-
-        // Drain super-spell shader warm queue behind the veil with matching tone mapping
+        addRoot(this._cove.G);
+        addRoot(this.player.meshRoot);
+        for (const a of this.aiAllies || []) addRoot(a.meshRoot || a.mesh);
+        let start = performance.now();
+        for (const t of textures) {
+          if (r.initTexture && t.image && !t.isRenderTargetTexture && !t.isCubeTexture) r.initTexture(t);
+          if (performance.now() - start >= 4) { await yieldFrame(); start = performance.now(); }
+        }
+        const lightCount = tmp.children.length;
+        for (let i = 0; i < holders.length;) {
+          await yieldFrame();
+          if (!this.inCove()) return;
+          tmp.children.length = lightCount;
+          for (let n = 0; n < 4 && i < holders.length; n++) tmp.children.push(holders[i++]);
+          const tm0 = r.toneMapping;
+          r.toneMapping = this.composer && this.fxOn ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+          try { r.compile(tmp, cam); } finally { r.toneMapping = tm0; }
+        }
+        // updateMMOWorld services this queue two materials per frame.
         if (this.superPrewarm && !this._superWarm) this.superPrewarm();
-        let guard = 0;
-        while (this._superWarmQ && this.superWarmStep && guard++ < 80) this.superWarmStep();
-      } catch (e) { /* compiles lazily if skipped */ } finally {
-        r.toneMapping = tm0;
-      }
+      } catch (e) { console.warn('[cove] deferred shader preparation', e); }
     },
     coveLeave() {
       const C = this._cove; if (!C || !C.on) return;
       C.on = false; C.G.visible = false;
       C.hidden.forEach((o) => { o.visible = true; }); C.hidden = [];
       const S = this.scene;
-      S.background = C.saved.bg; S.fog = C.saved.fog; S.environment = C.saved.env;
-      if (C.skyMesh && C.skyMesh.material) {
-        C.skyMesh.material.color.setHex(0xffffff);
-        if (C.skyMesh.material.uniforms) {
-          C.skyMesh.material.uniforms.uRiftScale.value = 0;
-          C.skyMesh.material.uniforms.uRiftBolt.value = 0;
-        }
-      }
+      const prev = C.saved, sun = this.sunLight, hemi = this.hemiLight, U = this.skyUniforms;
+      S.background = prev.bg; S.fog = prev.fog; S.environment = prev.env;
+      this.sunOffset = prev.offset;
+      sun.color.copy(prev.sun); sun.intensity = prev.key;
+      sun.position.copy(prev.position); sun.target.position.copy(prev.target); sun.target.updateMatrixWorld();
+      hemi.color.copy(prev.upper); hemi.groundColor.copy(prev.lower); hemi.intensity = prev.fill;
+      this.renderer.toneMappingExposure = prev.exposure;
+      if (this.finalPass) this.finalPass.uniforms.uExposure.value = prev.passExposure ?? prev.exposure;
+      U.uSunDir.value.copy(prev.skySun); U.uFogColor.value.copy(prev.skyFog);
+      U.uNight.value = prev.night; U.uDay.value = prev.day;
+      this.dayFactor = prev.dayFactor; this.nightFactor = prev.nightFactor;
+      this.cvPostRestore(prev.post);
+      C.skyMesh.material.uniforms.uRiftScale.value = 0;
+      C.skyMesh.material.uniforms.uRiftBolt.value = 0;
       this._cvRift = null;
       if (C.saved && C.saved.sh && this.sunLight && this.sunLight.shadow && this.sunLight.shadow.camera) {
         const sc = this.sunLight.shadow.camera, o = C.saved.sh;
-        sc.left = o.l; sc.right = o.r; sc.top = o.t; sc.bottom = o.b; sc.far = o.f;
+        sc.left = o.l; sc.right = o.r; sc.top = o.t; sc.bottom = o.b; sc.near = o.n; sc.far = o.f;
+        sun.shadow.bias = o.bias; sun.shadow.normalBias = o.normalBias;
         sc.updateProjectionMatrix();
         if (this.lastShadowAnchor) this.lastShadowAnchor.set(99999, 0, 99999);
       }
       this._camLookBlend = 0; this._camLookTarget = null;
       this._cvMood = null; this._cvLightSpike = 0;
+      this.cvRevealClear();
       if (this._cvFlyby) {
         if (this._cvFlyby.mixer) this._cvFlyby.mixer.stopAllAction();
         if (this._cvFlyby.grp) C.G.remove(this._cvFlyby.grp);
@@ -1056,19 +1582,13 @@ void main() {
 
     // ---- 4-act dynamic cove sky & fog mood, lightning, flyby shadow, and golden motes -------
     cvSetMood(act) {
-      const target = COVE_MOODS[act]; if (!target) return;
+      const target = COVE_MOODS[act]; if (!target || !this.inCove()) return;
       if (!this._cvMood) {
-        this._cvMood = {
-          act, curSky: new THREE.Color(target.sky), curFog: new THREE.Color(target.fog),
-          curNear: target.near, curFar: target.far,
-          tgtSky: new THREE.Color(target.sky), tgtFog: new THREE.Color(target.fog),
-          tgtNear: target.near, tgtFar: target.far, emberT: 0
-        };
-      } else {
-        this._cvMood.act = act;
-        this._cvMood.tgtSky.setHex(target.sky); this._cvMood.tgtFog.setHex(target.fog);
-        this._cvMood.tgtNear = target.near; this._cvMood.tgtFar = target.far;
+        this._cvMood = { emberT: 0 };
+        for (const name of moodColors) this._cvMood[name] = target[name].clone();
+        for (const name of moodScalars) this._cvMood[name] = target[name];
       }
+      this._cvMood.act = act;
     },
     cvLightningFlash(intensity) {
       this._cvLightSpike = Math.max(this._cvLightSpike || 0, intensity || 1.0);
@@ -1076,7 +1596,7 @@ void main() {
     cvSetSkyRift(targetScale, strikeStrength) {
       const R = this._cvRift = this._cvRift || { scale: 0, targetScale: 0, bolt: 0, next: 3.5 };
       if (targetScale !== undefined && targetScale !== null) R.targetScale = Math.max(0, Math.min(2.65, targetScale));
-      if (strikeStrength > 0) {
+      if (strikeStrength > 0 && allowFlash()) {
         R.bolt = Math.max(R.bolt || 0, Math.min(1.5, strikeStrength));
         const C = this._cove, U = C && C.skyMesh && C.skyMesh.material && C.skyMesh.material.uniforms;
         if (U && U.uRiftSeed) U.uRiftSeed.value = Math.random() * 1000;
@@ -1091,7 +1611,7 @@ void main() {
       R.scale += (R.targetScale - R.scale) * Math.min(1, dt * 2.2);
       U.uRiftScale.value = R.scale;
       if (R.bolt > 0.005) { R.bolt = Math.max(0, R.bolt - dt * 2.8); } else R.bolt = 0;
-      U.uRiftBolt.value = R.bolt;
+      U.uRiftBolt.value = allowFlash() ? R.bolt : 0;
       if (R.targetScale > 0.9 && R.scale > 0.85) {
         R.next -= dt;
         if (R.next <= 0) {
@@ -1101,30 +1621,153 @@ void main() {
       }
       const B = this._op && this._op.boss;
       if (B && B.riftPos && this.camera) {
-        const d = V(B.riftPos.x - this.camera.position.x, B.riftPos.y - this.camera.position.y, B.riftPos.z - this.camera.position.z).normalize();
+        const d = U.uRiftDir.value.subVectors(B.riftPos, this.camera.position).normalize();
         d.y = Math.max(0.26, Math.min(0.56, d.y));
         d.normalize();
-        U.uRiftDir.value.copy(d);
       } else {
         U.uRiftDir.value.set(0, 0.42, -0.91).normalize();
       }
     },
+    // ---- post-processing on the beach: softer bloom that only catches real highlights (sun, rift,
+    // spells), a lighter grade and vignette, and cheaper half-resolution shafts. Saved and restored.
+    cvPostSave() {
+      const B = this.bloomPass, F = this.finalPass, G = this.gradePass, u = (p, k) => p && p.uniforms[k] ? p.uniforms[k].value : undefined;
+      return {
+        bloom: B ? [B.strength, B.radius, B.threshold] : null,
+        vignette: u(F, 'uVignette'), sat: u(G, 'uSat'), mid: u(G, 'uMidSat'), contrast: u(G, 'uContrast'),
+      };
+    },
+    cvPostApply() {
+      const B = this.bloomPass, F = this.finalPass, G = this.gradePass;
+      if (B) { B.strength = 0.35; B.radius = 0.45; if (this.hdrPipeline) B.threshold = 1.25; }
+      if (F && F.uniforms.uVignette) F.uniforms.uVignette.value = 0.16;
+      if (G) { G.uniforms.uSat.value = 1.02; G.uniforms.uMidSat.value = 0.10; G.uniforms.uContrast.value = 0.12; }
+      if (this.applyShaftQuality) this.applyShaftQuality();
+    },
+    cvPostRestore(s) {
+      if (s) {
+        const B = this.bloomPass, F = this.finalPass, G = this.gradePass;
+        if (B && s.bloom) [B.strength, B.radius, B.threshold] = s.bloom;
+        if (F && s.vignette !== undefined) F.uniforms.uVignette.value = s.vignette;
+        if (G) { if (s.sat !== undefined) G.uniforms.uSat.value = s.sat; if (s.mid !== undefined) G.uniforms.uMidSat.value = s.mid; if (s.contrast !== undefined) G.uniforms.uContrast.value = s.contrast; }
+      }
+      if (this.applyShaftQuality) this.applyShaftQuality();
+    },
+    cvRevealTick(dt) {
+      const C = this._cove, B = this._op && this._op.boss; if (!C || !C.on) return;
+      const R = this._cvRv = this._cvRv || { last: null, crack: 0, len: 0, grow: 0, violet: 0, emis: 0, rings: [] };
+      const U = C.skyMesh.material.uniforms, calm = !allowFlash(), m = B && B.m;
+      const st = B ? B.state : null;
+      if (st !== R.last) {
+        const was = R.last; R.last = st;
+        if (st === 'tear') R.split = true;                               // split once the camera has turned to the sky
+        else if (st === 'seal') { R.crack = Math.max(R.crack, 0.8); if (!calm) R.violet = 0.6; R.emis = 0.8; this.cvDustRing(m, 9); }
+        else if (st === 'stand' && was === 'arrive') this.cvDustRing(m, 18);
+        else if (st === 'done' && was && was !== 'done') { this.cvSetSkyRift(0, 0); R.crack = 0; R.emis = 0; }   // he is gone (retreat or an early finish): close the sky
+      }
+      if (R.split && st === 'tear' && B.st >= 1.05) {                   // the sky splits: cracks race out, violet flash
+        R.split = false; R.grow = 1; R.len = calm ? 1 : 0; R.crack = 1;
+        U.uCrackSeed.value = 3 + Math.random() * 50;
+        if (!calm) R.violet = 1;
+        R.emis = 1;
+      } else if (R.split && st !== 'tear') R.split = false;
+      // cracks: run out over ~0.9 s, then cool to a faint seam while the tear stays open
+      if (R.grow) { R.len = Math.min(1, R.len + dt / 0.9); if (R.len >= 1) R.grow = 0; }
+      const seam = (st && st !== 'done' && st !== 'omen') ? 0.28 : 0;
+      R.crack = Math.max(seam, R.crack - dt * 0.18);
+      U.uCrack.value += (R.crack - U.uCrack.value) * Math.min(1, dt * 6);
+      U.uCrackLen.value = R.len;
+      // violet flash on the beach (after the mood has set this frame's light)
+      R.violet = Math.max(0, R.violet - dt * 1.1);
+      if (R.violet > 0.001) {
+        const v = R.violet * R.violet, sun = this.sunLight, hemi = this.hemiLight, fog = this.scene.fog;
+        sun.color.lerp(violetFlash, v * 0.6); sun.intensity += v * 0.6;
+        hemi.color.lerp(violetFlash, v * 0.5); hemi.intensity += v * 0.3;
+        fog.color.lerp(violetFlash, v * 0.25); U.uHaze.value.copy(fog.color);
+      }
+      // his embers burn brighter as he comes through and as he leaves, then settle back
+      if (m && m.meshRoot && (R.emis > 0.002 || R.emisOn || st === 'tear' || st === 'arrive' || st === 'seal' || st === 'retreat')) {
+        const goal = (st === 'tear' || st === 'arrive') ? 1 : (st === 'seal' || st === 'retreat') ? 0.8 : 0;
+        R.emis += (goal - R.emis) * Math.min(1, dt * (goal > R.emis ? 6 : 1.2));
+        m.meshRoot.traverse((o) => {
+          const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+          for (const mt of ms) {
+            if (!mt || !mt.emissive || (mt.emissive.r + mt.emissive.g + mt.emissive.b) < 0.01) continue;
+            if (mt.userData.cvE0 === undefined) mt.userData.cvE0 = mt.emissiveIntensity;
+            mt.emissiveIntensity = mt.userData.cvE0 * (1 + 1.6 * (R.emis > 0.002 ? R.emis : 0));
+          }
+        });
+        R.emisOn = R.emis > 0.002;                                       // one last pass puts them back exactly, then hands off
+      }
+      // the wing shadow under him while he flies (projected along the sun)
+      if (!R.shadow) { R.shadow = decal(WING_F, {}, 24); R.shadow.name = 'cove_wing_shadow'; C.G.add(R.shadow); }
+      const S = R.shadow, h = m ? (m.hover || 0) : 0;
+      const flying = m && m.pos && !m.dead && m.meshRoot && m.meshRoot.visible && h > 1.5 && (st === 'arrive' || st === 'retreat' || st === 'seal');
+      const goalA = flying ? 0.5 * (1 - Math.min(1, Math.max(0, (h - 6) / 26))) : 0;
+      S.material.uniforms.uA.value += (goalA - S.material.uniforms.uA.value) * Math.min(1, dt * 5);
+      S.visible = S.material.uniforms.uA.value > 0.01;
+      if (S.visible && m && m.pos) {
+        const sd = this.sunOffset ? _rv.copy(this.sunOffset).normalize() : _rv.set(0.78, 0.51, 0.37).normalize();
+        const k = h / Math.max(0.2, sd.y);
+        S.material.uniforms.uC.value.set(m.pos.x - sd.x * k, 0, m.pos.z - sd.z * k);
+        S.material.uniforms.uYaw.value = -(m.meshRoot.rotation ? m.meshRoot.rotation.y : 0);
+        S.material.uniforms.uSize.value = 12 + h * 0.15;                // a little wider and softer the higher he is
+      }
+      // dust rings
+      for (let i = R.rings.length - 1; i >= 0; i--) {
+        const D = R.rings[i]; D.t += dt;
+        const k = Math.min(1, D.t / D.dur), u = D.mesh.material.uniforms;
+        u.uR.value = 0.15 + 0.8 * (1 - Math.pow(1 - k, 3));
+        u.uA.value = D.a * (1 - k) * Math.min(1, D.t / 0.08);
+        if (k >= 1) { C.G.remove(D.mesh); D.mesh.geometry.dispose(); D.mesh.material.dispose(); R.rings.splice(i, 1); }
+      }
+    },
+    cvDustRing(m, size) {
+      const C = this._cove, R = this._cvRv; if (!C || !R || !m || !m.pos) return;
+      const mesh = decal(DUST_F, { uR: { value: 0.15 }, uCol: { value: new THREE.Color(0xcdb38a) } }, 48);
+      mesh.name = 'cove_dust_ring'; mesh.visible = true;
+      mesh.material.uniforms.uC.value.set(m.pos.x, 0, m.pos.z);
+      mesh.material.uniforms.uSize.value = size;
+      mesh.material.uniforms.uYaw.value = Math.random() * 6.28;
+      C.G.add(mesh);
+      R.rings.push({ mesh, t: 0, dur: size > 12 ? 1.7 : 1.2, a: 0.75 });
+    },
+    cvRevealClear() {
+      const C = this._cove, R = this._cvRv; this._cvRv = null;
+      if (!C || !R) return;
+      if (R.shadow) { C.G.remove(R.shadow); R.shadow.geometry.dispose(); R.shadow.material.dispose(); }
+      R.rings.forEach((D) => { C.G.remove(D.mesh); D.mesh.geometry.dispose(); D.mesh.material.dispose(); });
+      const U = C.skyMesh.material.uniforms; U.uCrack.value = 0; U.uCrackLen.value = 0;
+    },
     cvMoodTick(dt) {
       const C = this._cove, M = this._cvMood; if (!C || !C.on || !M) return;
-      const k = Math.min(1, dt * 0.9);
-      M.curSky.lerp(M.tgtSky, k); M.curFog.lerp(M.tgtFog, k);
-      M.curNear += (M.tgtNear - M.curNear) * k; M.curFar += (M.tgtFar - M.curFar) * k;
-      let sp = this._cvLightSpike || 0;
-      if (sp > 0.005) { sp = Math.max(0, sp - dt * 3.4); this._cvLightSpike = sp; } else this._cvLightSpike = 0;
-      if (C.skyMesh && C.skyMesh.material) {
-        C.skyMesh.material.color.copy(M.curSky);
-        if (sp > 0) C.skyMesh.material.color.lerp(new THREE.Color(0xfff5e8), Math.min(0.85, sp * 0.85));
+      const target = COVE_MOODS[M.act], k = 1 - Math.exp(-dt * (M.act === 'wrath' ? 2.4 : 1.25));
+      for (const name of moodColors) M[name].lerp(target[name], k);
+      for (const name of moodScalars) M[name] += (target[name] - M[name]) * k;
+      const U = C.skyMesh.material.uniforms, sun = this.sunLight, hemi = this.hemiLight, fog = this.scene.fog;
+      this._cvLightSpike = Math.max(0, (this._cvLightSpike || 0) - dt * 3.4);
+      const flash = allowFlash() ? Math.min(1, Math.max(this._cvLightSpike, U.uRiftBolt.value * 0.45)) : 0;
+      sun.color.copy(M.sun).lerp(flashColor, flash * 0.55);
+      sun.intensity = M.key + flash * 0.5;
+      hemi.color.copy(M.upper).lerp(flashColor, flash * 0.5);
+      hemi.groundColor.copy(M.lower);
+      hemi.intensity = M.fill + flash * 0.28;
+      fog.color.copy(M.fog).lerp(flashColor, flash * 0.32);
+      fog.density = M.density;
+      const st = this._superSkyTint;
+      if (st && st.strength > 0.001) {
+        const f = Math.min(1, st.strength);
+        fog.color.lerp(st.fog, f);
+        sun.intensity *= 1 - 0.35 * f;
       }
-      if (this.scene && this.scene.fog) {
-        this.scene.fog.color.copy(M.curFog);
-        if (sp > 0) this.scene.fog.color.lerp(new THREE.Color(0xf6ecff), Math.min(0.65, sp * 0.65));
-        this.scene.fog.near = M.curNear; this.scene.fog.far = M.curFar;
-      }
+      this.skyUniforms.uFogColor.value.copy(fog.color);
+      U.uTint.value.copy(M.sky).lerp(flashColor, flash * 0.45);
+      U.uSunColor.value.copy(sun.color);
+      U.uGlare.value = M.glare;
+      U.uHaze.value.copy(fog.color);
+      U.uDensity.value = fog.density;
+      this.renderer.toneMappingExposure = M.exposure;
+      if (this.finalPass) this.finalPass.uniforms.uExposure.value = M.exposure;
       if (M.act === 'wrath' && this.vfxSparks && this.player && this.player.pos) {
         M.emberT -= dt;
         if (M.emberT <= 0) {
@@ -1269,6 +1912,8 @@ void main() {
   // the cove's rules while the hero is in it
   // ---------------------------------------------------------------------------------------------
   const orig = {};
+  orig.applyDayNight = GP.applyDayNight;
+  orig.renderFrame = GP.renderFrame;
   ['terrainVisualHeight', 'resolveObstacleCollisions', 'updatePropStreaming', 'currentMMOZone', 'onZoneEntered', 'climateTick', 'updateFoliage', 'animate', 'finishPrologue', 'opHuntHere', 'startPrologue', 'getTrackedObjective', 'getQuestObjective', 'dirMovePlay', 'usePotion', 'getMobileObjectiveTarget', 'prologueWave', 'releaseDeferredLoads', 'cameraCollisionT', 'timeOfDay', 'trackReward'].forEach((k) => { orig[k] = GP[k]; });
   let game = null;                                   // the one game (the world-gen hooks need it)
   const coveOn = () => !!(game && game._cove && game._cove.on);
@@ -1377,7 +2022,6 @@ void main() {
       const safe = (f) => { try { return f(); } catch (e) { return null; } };
       const raf = () => new Promise((r) => { let done = false; const to = setTimeout(() => { done = true; r(); }, 120); requestAnimationFrame(() => { if (!done) { clearTimeout(to); r(); } }); });
       const frames = async (n) => { for (let i = 0; i < n; i++) await raf(); };
-      const warm = () => safe(() => this.lvWarm && this.lvWarm());
       return (async () => {
         // the monsters: each kind the prologue uses (the Brood Mother is an elite whelp), and Ignaroth
         const kinds = [['inferno_imp', 'Ember Imp', 0], ['lava_whelp', 'Ember Whelp', 0], ['lava_whelp', '★ Brood Mother', 1], ['ember_drake', 'Ember Drake', 0], ['ember_wyrm', 'Ignaroth', 0]];
@@ -1429,16 +2073,13 @@ void main() {
         safe(() => this.storySetDome && this.storySetDome(true, 0.5));
         safe(() => wy && this.storyStartWyrmBreath && this.storyStartWyrmBreath(wy, p));
         safe(() => wy && this.epicBarrier && this.epicBarrier(wy, true));          // Ignaroth's arena wall
-        // the Super Spell's shaders, again for the cove's lighting
-        safe(() => { this._superWarm = false; this._superWarmQ = null; if (this.superPrewarm) this.superPrewarm(); });
-        for (let i = 0; i < 40 && this._superWarmQ && this.superWarmStep; i++) safe(() => this.superWarmStep());
         // render until a frame brings nothing new (or ~1.5 s)
         const r = this.renderer;
         let n0 = -1;
         for (let i = 0; i < 24; i++) {
-          warm(); this.cvPinPrograms(); await frames(2); this.cvPinPrograms();
+          this.cvPinPrograms(); await frames(2); this.cvPinPrograms();
           const n = ((r.info.programs || []).length) * 1000 + r.info.memory.textures;
-          if (n === n0 && i >= 4) break;
+          if (n === n0 && i >= 4 && !this._superWarmQ) break;
           n0 = n;
           if (performance.now() - T0 > 4000) break;
         }
@@ -1458,7 +2099,7 @@ void main() {
         p.pos.x = st0.x; p.pos.z = st0.z; p.vel && p.vel.set(0, 0, 0);
         if (p.cooldowns) Object.keys(p.cooldowns).forEach((k) => { p.cooldowns[k] = st0.cds[k] || 0; });
         this._roll = null; p.dodgeTimer = 0;
-        await frames(2); warm();
+        await frames(2);
         if (A) A.muted = muted0;
         window.CR_COVE_WARM = { ms: Math.round(performance.now() - T0), mobs: made.length, programs: (r.info.programs || []).length };
       })().catch(() => { if (A) A.muted = muted0; });
@@ -1500,6 +2141,15 @@ void main() {
 
     // the beach is always its golden-hour morning (its sky is a photo of one): the world's clock otherwise
     // dimmed it to dusk or night depending on when the player started
+    // This wrapper sits outside the world tier and front-end lighting overrides.
+    applyDayNight(dt) {
+      if (!this.inCove()) return orig.applyDayNight.call(this, dt);
+    },
+    renderFrame() {
+      // The opaque entry screen is already painted. Don't compile or draw the town for a beach start.
+      if (this._cvPending && this._lv) return;
+      return orig.renderFrame.apply(this, arguments);
+    },
     timeOfDay() {
       if (this.inCove()) return 0.33;
       return orig.timeOfDay ? orig.timeOfDay.apply(this, arguments) : 0.33;
@@ -1535,10 +2185,13 @@ void main() {
         if (C.env && this.scene.environment !== C.env) this.scene.environment = C.env;
         if (this.riftVfxTick) this.riftVfxTick(rdt);
         if (this._cvHeroHide && pl && pl.meshRoot) pl.meshRoot.visible = false;
-        this.cvMoodTick(rdt);
         this.cvSkyRiftTick(rdt);
+        this.cvMoodTick(rdt);
+        this.cvRevealTick(rdt);
         this.cvFlybyTick(rdt);
         this.cvMotesTick(rdt);
+        tickGrass(C.grass, this.camera, rdt);
+        tickAtmos(C.atmos, this, rdt);
         this.cvWakeTick(rdt);
         this.cvStory();
       }
@@ -1583,12 +2236,43 @@ void main() {
       });
       // the hero is placed behind the loading screen; the story starts once the player can see the beach
       try { if (this.crPreloadWyrm) this.crPreloadWyrm(); } catch (e) { /* fetched at the tear instead */ }   // Ignaroth downloads during the tutorial
-      const ready = () => Promise.all([this.coveBuild(), models(), heroReady()]).then(([C]) => C).then((C) => { built = C; if (C) { this.coveEnter(WAKE_B[0], WAKE_B[1]); return this.cvRehearse().then(() => { this.cvFaceAhead(); this.cvLieDown(); }); } return undefined; });
-      const wake = () => { if (built && this.inCove() && !this._cvS) this.cvWake(); };
-      if (this.loadVeil) Promise.resolve(this.loadVeil('Shipwreck Cove', 'The tide brought you here…', null, { until: ready, untilCap: 25000, cap: 6000, min: 600 })).then(() => setTimeout(wake, 300));
-      else ready().then(wake);
-      // no cove (pack failed): the old opening, in the world
-      setTimeout(() => { if (!built && !(this._cove && this._cove.on)) { this._cvStarted = false; window.CR_COVE = false; orig.startPrologue.apply(this, arguments); } }, 26000);
+      // The beach is entered only while the veil still covers it, and the hero wakes only once the
+      // rehearsal is done and the veil is gone. A veil that gives up first (25 s cap) or a pack that
+      // fails sends the hero to the old opening right away instead of a late, unveiled beach.
+      const args = arguments;
+      let prepared = false, veilDone = !this.loadVeil, gaveUp = false, fellBack = false;
+      const fallback = () => {
+        if (fellBack || built || (this._cove && this._cove.on)) return;
+        fellBack = true;
+        this._cvPending = this._cvStarted = false; window.CR_COVE = false;
+        orig.startPrologue.apply(this, args);
+      };
+      const wake = () => { if (prepared && veilDone && built && this.inCove() && !this._cvS) this.cvWake(); };
+      const ready = async () => {
+        try {
+          const [C] = await Promise.all([this.coveBuild(), models(), heroReady()]);
+          if (!C || gaveUp || !this._cvStarted || !window.CR_COVE) return;
+          this.coveEnter(WAKE_B[0], WAKE_B[1]);
+          built = C;
+          await this.coveWarmDynamic();
+        } catch (e) {
+          console.warn('[cove] could not open the beach', e);
+        } finally {
+          this._cvPending = false;
+          if (!built) fallback();
+        }
+        if (!this.inCove()) return;
+        if (!veilDone || !this.loadVeil) await this.cvRehearse();      // never rehearse the fight in view
+        this.cvFaceAhead(); this.cvLieDown();
+        prepared = true;
+        wake();
+      };
+      if (this.loadVeil) {
+        Promise.resolve(this.loadVeil('Shipwreck Cove', 'The tide brought you here…', null, { until: ready, untilCap: 25000, cap: 6000, min: 600 }))
+          .then(() => { veilDone = true; if (!built) { gaveUp = true; fallback(); } else setTimeout(wake, 300); });
+      } else ready();
+      // last resort if nothing above settles
+      setTimeout(fallback, 26000);
       return undefined;
     },
 

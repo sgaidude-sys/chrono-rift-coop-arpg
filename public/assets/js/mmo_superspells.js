@@ -1090,8 +1090,21 @@
         for (let j = Q.i; j < n; j++) Q.grp.add(Q.all[j]);
         Q.i = n;
         Q.grp.position.copy(cam.position);
-        if (!Q.grp.parent) this.scene.add(Q.grp);
-        r.compile(this.scene, cam);
+        if (this._cvPending || (this.inCove && this.inCove())) {
+          // Compile the two spell meshes with the active lights, without walking hidden Ashenvale.
+          const stage = Q.stage || (Q.stage = new THREE.Scene());
+          stage.fog = this.scene.fog;
+          stage.environment = this.scene.environment;
+          stage.children.length = 0;
+          this.scene.traverseVisible(o => { if (o.isLight) stage.children.push(o); });
+          stage.children.push(Q.grp);
+          const tm = r.toneMapping;
+          r.toneMapping = this.composer && this.fxOn ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+          try { r.compile(stage, cam); } finally { r.toneMapping = tm; }
+        } else {
+          if (!Q.grp.parent) this.scene.add(Q.grp);
+          r.compile(this.scene, cam);
+        }
         while (Q.grp.children.length) Q.grp.remove(Q.grp.children[0]);
       } catch (e) { Q.i = Q.all.length; }
       if (Q.i >= Q.all.length) { this.scene.remove(Q.grp); this._superWarmQ = null; }

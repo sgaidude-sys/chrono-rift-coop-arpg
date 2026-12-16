@@ -50,6 +50,40 @@
       }`
   };
 
+  // gives a shaft ShaderPass a half-resolution path, used while pass.half is set
+  function halfResShafts(P) {
+    const RAYS = ShaftShader.fragmentShader
+      .replace('if (uStrength < 0.001) { gl_FragColor = base; return; }', '')
+      .replace('gl_FragColor = vec4(base.rgb + uSunCol * acc * falloff * uStrength, base.a);', 'gl_FragColor = vec4(uSunCol * acc * falloff * uStrength, 1.0);');
+    const rays = new THREE.ShaderMaterial({ uniforms: P.uniforms, defines: P.material.defines, vertexShader: ShaftShader.vertexShader, fragmentShader: RAYS, depthTest: false, depthWrite: false });
+    const comp = new THREE.ShaderMaterial({
+      uniforms: { tDiffuse: { value: null }, tRays: { value: null } },
+      vertexShader: ShaftShader.vertexShader,
+      fragmentShader: 'uniform sampler2D tDiffuse, tRays; varying vec2 vUv; void main(){ vec4 b = texture2D(tDiffuse, vUv); gl_FragColor = vec4(b.rgb + texture2D(tRays, vUv).rgb, b.a); }',
+      depthTest: false, depthWrite: false,
+    });
+    const full = P.render.bind(P);
+    let rt = null;
+    P.render = function (renderer, writeBuffer, readBuffer, dt, mask) {
+      if (!P.half || P.uniforms.uStrength.value < 0.001 || !P.fsQuad) return full(renderer, writeBuffer, readBuffer, dt, mask);
+      const w = Math.max(1, readBuffer.width >> 1), h = Math.max(1, readBuffer.height >> 1);
+      if (!rt || rt.width !== w || rt.height !== h) {
+        if (rt) rt.dispose();
+        rt = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, type: readBuffer.texture.type, depthBuffer: false });
+      }
+      if (rays.defines.SAMPLES !== P.material.defines.SAMPLES) { rays.defines.SAMPLES = P.material.defines.SAMPLES; rays.needsUpdate = true; }
+      P.uniforms.tDiffuse.value = readBuffer.texture;
+      P.fsQuad.material = rays;
+      renderer.setRenderTarget(rt); renderer.clear(); P.fsQuad.render(renderer);
+      comp.uniforms.tDiffuse.value = readBuffer.texture; comp.uniforms.tRays.value = rt.texture;
+      P.fsQuad.material = comp;
+      renderer.setRenderTarget(P.renderToScreen ? null : writeBuffer);
+      if (P.clear) renderer.clear();
+      P.fsQuad.render(renderer);
+      P.fsQuad.material = P.material;
+    };
+  }
+
   const DETAIL = `
     {
       float camD = length(vTerrW - cameraPosition);
@@ -112,6 +146,7 @@
       // ---- sun shafts: right after the scene render, before bloom ----
       if (this.composer && THREE.ShaderPass) {
         this.shaftPass = new THREE.ShaderPass(ShaftShader);
+        halfResShafts(this.shaftPass);
         this.composer.insertPass ? this.composer.insertPass(this.shaftPass, 1) : this.composer.passes.splice(1, 0, this.shaftPass);
         this.applyShaftQuality();
       }
@@ -120,7 +155,10 @@
     applyShaftQuality() {
       if (!this.shaftPass) return;
       const q = this.gfxQuality || 'high';
-      const n = q === 'high' ? 24 : 12;
+      const cove = !!(this.inCove && this.inCove());
+      // Shipwreck Cove: 14 samples at half resolution (rays are soft, so the cost drops ~4x with no visible change)
+      const n = cove ? 14 : (q === 'high' ? 24 : 12);
+      this.shaftPass.half = cove;
       this.shaftPass.enabled = q !== 'low';
       if (this.shaftPass.material.defines.SAMPLES !== n) {
         this.shaftPass.material.defines.SAMPLES = n;

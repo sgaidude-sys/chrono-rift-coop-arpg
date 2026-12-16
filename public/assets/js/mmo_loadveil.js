@@ -94,6 +94,9 @@
   Object.assign(GP, {
     // compile every shader the scene needs and upload its textures, so the next frames have nothing new to do
     lvWarm() {
+      // The cove warms its own materials and rehearses the encounter in rendered frames.
+      // r128 compile(scene) would also walk every hidden world object on each pass.
+      if (this._cvPending || (this.inCove && this.inCove())) return 0;
       const r = this.renderer, s = this.scene, c = this.camera;
       if (!r || !s || !c) return 0;
       const t0 = performance.now();
@@ -164,7 +167,7 @@
       this._lv = (async () => {
         try {
           await frames(2);                                           // the new place is in the scene
-          const zone = opts.zone || this.lvZoneAt();
+          const zone = this._cvPending ? null : (opts.zone || this.lvZoneAt());
           pPhase(8, opts.until ? 30 : 55, 'Loading monsters');
           if (zone) info.models = await this.lvPreloadZone(zone, opts.preloadCap || 2500);
           if (opts.until) { pPhase(P.cur, 82, 'Loading'); await Promise.race([opts.until(), wait(opts.untilCap || 4000)]); }
@@ -272,7 +275,7 @@
     GP.acctRevealWhenSmooth = function () {
       const r = orig.acctRevealWhenSmooth.apply(this, arguments);
       try {
-        frames(2).then(() => { const z = this.lvZoneAt(); return z ? this.lvPreloadZone(z, 2500) : 0; })
+        frames(2).then(() => { const z = !this._cvPending && this.lvZoneAt(); return z ? this.lvPreloadZone(z, 2500) : 0; })
           .then(() => frames(2)).then(() => { this.lvWarm(); return frames(3); }).then(() => this.lvWarm());
       } catch (e) { /* best effort */ }
       return r;

@@ -768,7 +768,7 @@
       } else {
         if (r.toneMapping !== THREE.ACESFilmicToneMapping) {
           r.toneMapping = THREE.ACESFilmicToneMapping;
-          r.toneMappingExposure = EXPOSURE;
+          r.toneMappingExposure = this._cvMood ? this._cvMood.exposure : EXPOSURE;
         }
         r.render(this.scene, this.camera);
       }

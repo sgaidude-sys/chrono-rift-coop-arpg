@@ -277,6 +277,13 @@
       AU.uAnimeFill.value.setRGB(0.24 - 0.04 * night, 0.23 - 0.03 * night, 0.34);
       AU.uAnimeRim.value.setRGB(1.0 - 0.26 * night, 0.86 + 0.02 * night, 0.66 + 0.34 * night);
       AU.uAnimeRimK.value = 0.48 + 0.28 * night;            // silhouettes pop crisply under moonlight
+      // Shipwreck Cove (mmo_cove.js): a quieter rim that takes the colour of the cove's light
+      // (warm at dawn, violet in the storm, ember in Ignaroth's wrath)
+      const M = this._cvMood;
+      if (M && M.sun && M.upper && this.inCove && this.inCove()) {
+        AU.uAnimeRim.value.copy(M.sun).lerp(M.upper, 0.35);
+        AU.uAnimeRimK.value = 0.25;
+      }
     },
 
     updateMMOWorld(dt) {
