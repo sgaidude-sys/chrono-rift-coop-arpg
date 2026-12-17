@@ -84,10 +84,17 @@ gl_Position = projectionMatrix * mvPosition;`;
 	worldPosition.y += terrainHeightAt( worldPosition.xz );
 #endif`;
   const SPRITE_FROM = 'vec4 mvPosition = modelViewMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );';
-  const SPRITE_TO = `#ifdef TERRAIN_DISPLACE
-	vec4 terrC = modelMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );
-	terrC.y += terrainHeightAt( terrC.xz );
-	vec4 mvPosition = viewMatrix * terrC;
+  // Combat sprites use logical heights. Other sprites can already be placed
+  // in world space, so distinguish the programs with a material define.
+  // This Three.js build leaves viewMatrix unset on SpriteMaterial. Convert
+  // the world-up displacement through the scaled local axes instead.
+  const SPRITE_TO = `#ifdef CR_GROUNDED_SPRITE
+    vec3 upLocal = vec3(modelMatrix[0].y,modelMatrix[1].y,modelMatrix[2].y);
+    vec3 scaleSq = vec3(dot(modelMatrix[0].xyz,modelMatrix[0].xyz),
+                        dot(modelMatrix[1].xyz,modelMatrix[1].xyz),
+                        dot(modelMatrix[2].xyz,modelMatrix[2].xyz));
+    upLocal /= max(scaleSq,vec3(.000001));
+    vec4 mvPosition = modelViewMatrix * vec4(upLocal*terrainHeightAt(modelMatrix[3].xz),1.0);
 #else
 	vec4 mvPosition = modelViewMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );
 #endif`;
@@ -97,6 +104,7 @@ gl_Position = projectionMatrix * mvPosition;`;
   function injectTerrain(shader, mat) {
     if (mat && (mat.isRawShaderMaterial || (mat.userData && mat.userData.noTerrain))) return;
     if (!shader.vertexShader || shader.vertexShader.indexOf('#include <common>') < 0) return;
+    if (mat?.isSpriteMaterial && !mat.defines?.CR_GROUNDED_SPRITE) return;
     if (shader.vertexShader.indexOf('TERRAIN_DISPLACE') >= 0) return;
     shader.vertexShader = '#define TERRAIN_DISPLACE\n' + shader.vertexShader.replace('#include <common>', '#include <common>\n' + TERRAIN_GLSL);
     Object.assign(shader.uniforms, TU);
@@ -111,6 +119,18 @@ gl_Position = projectionMatrix * mvPosition;`;
   // Culling: bounding spheres live in logical (flat) space; lift them onto the terrain
   const _sph = new THREE.Sphere();
   THREE.Frustum.prototype.intersectsObject = function (object) {
+    // Animated vertices can leave the bind-pose sphere. Test the whole rig
+    // against whichever frustum Three is drawing (view or shadow), without
+    // touching logical visibility, animation, equipment or targeting.
+    const actor = object._actorBounds;
+    if (actor) {
+      const matrix = actor.root.matrixWorld;
+      const p = _sph.center.setFromMatrixPosition(matrix);
+      const scale = Math.max(1, matrix.getMaxScaleOnAxis() / actor.scale);
+      _sph.radius = actor.radius * scale;
+      if (window.__terrainH) p.y += window.__terrainH(p.x, p.z);
+      return this.intersectsSphere(_sph);
+    }
     const g = object.geometry;
     if (g.boundingSphere === null) g.computeBoundingSphere();
     _sph.copy(g.boundingSphere).applyMatrix4(object.matrixWorld);
@@ -313,13 +333,15 @@ gl_Position = projectionMatrix * mvPosition;`;
     // First-60-seconds South Highway Landmarks ground accents: Old Windmill Ruins (-24, 66) & Fungal Fairy Ring (26, 71)
     float dMill = length(gUv - vec2(-24.0, 66.0));
     float millPad = smoothstep(8.4, 4.5, dMill + (n2 - 0.5) * 1.4);
-    col = mix(col, mix(vec3(0.68, 0.56, 0.34), vec3(0.82, 0.69, 0.40), n2), millPad * 0.72);
+    vec3 millEarth = mix(vec3(.19,.136,.084),vec3(.32,.255,.145),n2)*clamp(dirtDet,.52,1.52);
+    col = mix(col,millEarth,millPad*.82);
     vec2 mpA = vec2(2.0, 52.0), mpB = vec2(-19.5, 65.5);
     vec2 mpV = mpB - mpA;
     float mpT = clamp(dot(gUv - mpA, mpV) / dot(mpV, mpV), 0.0, 1.0);
     float dMillPath = length(gUv - (mpA + mpV * mpT));
     float millPathM = smoothstep(2.4, 1.05, dMillPath + (n3 - 0.5) * 0.65);
     col = mix(col, trailC * 0.95, millPathM * 0.84);
+    col *= .52+.48*smoothstep(3.35,5.85,dMill+(n3-.5)*.55);
 
     float dFairy = length(gUv - vec2(26.0, 71.0));
     float fairyMoss = smoothstep(6.6, 3.2, dFairy + (n2 - 0.5) * 1.1);
@@ -377,11 +399,10 @@ gl_Position = projectionMatrix * mvPosition;`;
   `;
 
   function makeGradientMap() {
-    // 3 cel bands: shadow / mid / lit
+    // Smooth direct light on desktop while retaining the mobile ramp.
     const data = new Uint8Array([66, 66, 70, 255, 116, 116, 116, 255, 158, 156, 150, 255]);
     const t = new THREE.DataTexture(data, 3, 1, THREE.RGBAFormat);
-    t.minFilter = THREE.NearestFilter;
-    t.magFilter = THREE.NearestFilter;
+    t.minFilter = t.magFilter = window.matchMedia('(pointer: coarse)').matches ? THREE.NearestFilter : THREE.LinearFilter;
     t.generateMipmaps = false;
     t.needsUpdate = true;
     return t;
@@ -410,10 +431,13 @@ gl_Position = projectionMatrix * mvPosition;`;
       const half = W.half;
       const cell = (2 * half) / N;
       // RGBA float: height, -dh/dx, -dh/dz (normal components), 1
+      let low = 0, high = 0;
       const data = new Float32Array(N * N * 4);
       for (let j = 0; j < N; j++) {
         for (let i = 0; i < N; i++) {
           const h = H[j * N + i];
+          if (h < low) low = h;
+          if (h > high) high = h;
           const hl = H[j * N + Math.max(0, i - 1)], hr = H[j * N + Math.min(N - 1, i + 1)];
           const hd = H[Math.max(0, j - 1) * N + i], hu = H[Math.min(N - 1, j + 1) * N + i];
           const o = (j * N + i) * 4;
@@ -438,7 +462,7 @@ gl_Position = projectionMatrix * mvPosition;`;
       window.__terrainH = (x, z) => this.terrainVisualHeight(x, z);
       // shared pure-math helper (same seed + layout as every other client / a server)
       window.getTerrainHeight = (x, z) => this.worldGen.terrainHeight(x, z);
-      this.buildTerrainGround();
+      this.buildTerrainGround(low, high);
     },
 
     // Bilinear sample of the baked grid — identical to terrSample() in the shader.
@@ -456,13 +480,31 @@ gl_Position = projectionMatrix * mvPosition;`;
       return (a + (b - a) * fx) + ((c + (d - c) * fx) - (a + (b - a) * fx)) * fz;
     },
 
-    buildTerrainGround() {
+    buildTerrainGround(low, high) {
       // phones: same 3.7 m cells (grounding unchanged), 760 m across instead of 1100 (far edge is in fog): 86k triangles instead of 180k
       const LOWG = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || new URLSearchParams(location.search).get('fx') === 'low';
       const SIZE = LOWG ? 760 : 1100, SEG = LOWG ? 207 : 300;
       this._groundStep = SIZE / SEG;
       const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
       geo.rotateX(-Math.PI / 2);
+      // Keep the original vertices, spacing and triangle diagonals. Pack
+      // complete tiles into one reusable index buffer, not separate meshes.
+      this._groundTiles = null;
+      if (!LOWG && Number.isFinite(low) && Number.isFinite(high)) {
+        const tiles = [], span = 20, step = this._groundStep;
+        const indices = geo.index.array;
+        for (let z = 0; z < SEG; z += span) for (let x = 0; x < SEG; x += span) {
+          const block = new Uint32Array(span * span * 6);
+          for (let row = 0; row < span; row++) {
+            const start = ((z+row)*SEG + x)*6;
+            block.set(indices.subarray(start, start + span*6), row*span*6);
+          }
+          tiles.push({ x: x*step-SIZE/2, z: z*step-SIZE/2, block, visible: true });
+        }
+        geo.index.setUsage(THREE.DynamicDrawUsage);
+        this._groundTiles = { tiles, size: span*step, low: low-1, high: high+1,
+          geometry: geo, box: new THREE.Box3(), frustum: new THREE.Frustum(), matrix: new THREE.Matrix4() };
+      }
       const U = this.groundUniforms;
       U.uField = { value: new THREE.Vector2() };
       U.uRimColor = U.uRimColor || { value: new THREE.Color(0xffd9a8) };
@@ -487,7 +529,16 @@ gl_Position = projectionMatrix * mvPosition;`;
             vec3 facetW = normalize(cross(dFdx(vTerrW), dFdy(vTerrW)));
             if (facetW.y < 0.0) facetW = -facetW;
             vec3 facetV = normalize((viewMatrix * vec4(facetW, 0.0)).xyz);
-            normal = normalize(mix(normal, facetV, rockW * 0.85));`)
+            normal = normalize(mix(normal, facetV, rockW * 0.85));
+            ${LOWG ? '' : `
+            // Recover shallow paving and rock relief from the existing diffuse samples.
+            // Derivative footprint attenuates both distant sparkle and grazing highlights.
+            float grit = dot(diffuseColor.rgb, vec3(.28,.58,.14));
+            vec2 grad = vec2(dFdx(grit),dFdy(grit));
+            float relief = clamp(max(townPave,roadCore) + rockW,0.,1.);
+            float rangeFade = 1. - smoothstep(9.,41.,length(vViewPosition));
+            normal = normalize(normal - vec3(clamp(grad*1.72,vec2(-.15),vec2(.15)),0.)*rangeFade*relief);
+            `}`)
           .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + GROUND_EMISSIVE)
           .replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', `
             float rimF = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
@@ -504,6 +555,49 @@ gl_Position = projectionMatrix * mvPosition;`;
       this.groundMesh.castShadow = true; // hills cast golden-hour shadows across valleys
       this.groundMat = mat;
       this.updateTerrainGround(true);
+    },
+
+    updateTerrainCoverage() {
+      const grid = this._groundTiles, mesh = this.groundMesh;
+      if (!grid || !mesh.visible || grid.geometry !== mesh.geometry) return;
+      const cam = this.camera, sun = this.sunLight;
+      const { tiles, geometry, frustum, matrix, box, size } = grid;
+      const full = !cam.isPerspectiveCamera || TU.uTerrAltOn.value > .5;
+      let shadow = null;
+      if (!full) {
+        cam.updateMatrixWorld();
+        frustum.setFromProjectionMatrix(matrix.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+        // The shadow pass precedes the colour pass. Retain off-camera hills
+        // inside the current sun frustum, even during a cinematic camera cut.
+        if (mesh.castShadow && sun?.castShadow && this.renderer.shadowMap.enabled) {
+          sun.updateMatrixWorld();
+          sun.target.updateMatrixWorld();
+          sun.shadow.updateMatrices(sun);
+          shadow = sun.shadow.getFrustum();
+        }
+      }
+      let changed = false;
+      for (const tile of tiles) {
+        const x = tile.x + mesh.position.x, z = tile.z + mesh.position.z;
+        box.min.set(x-1, grid.low, z-1);
+        box.max.set(x+size+1, grid.high, z+size+1);
+        const visible = full || frustum.intersectsBox(box) || !!shadow && shadow.intersectsBox(box);
+        if (visible !== tile.visible) { tile.visible = visible; changed = true; }
+      }
+      if (!changed) return;
+      let count = 0;
+      const index = geometry.index;
+      for (const tile of tiles) {
+        if (!tile.visible) continue;
+        index.array.set(tile.block, count);
+        count += tile.block.length;
+      }
+      geometry.setDrawRange(0, count);
+      if (count) {
+        index.updateRange.offset = 0;
+        index.updateRange.count = count;
+        index.needsUpdate = true;
+      }
     },
 
     // The ground grid follows the hero, snapped to whole cells so vertices never "swim"

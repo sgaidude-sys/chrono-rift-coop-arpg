@@ -132,12 +132,15 @@ float mfxN(vec3 x) {
   };
 
   const orig = { upgradeEntityToGLB: P.upgradeEntityToGLB, updateMMOWorld: P.updateMMOWorld };
+  P.patchMobSurface = function (m, modelKey) {
+    if (!modelKey || !modelKey.startsWith('qm/') || modelKey.startsWith('qm/tm_')) return;
+    const data = this.modelCache[modelKey]?.userData;
+    patch(m, data?.minY || 0, data?.rawHeight || 1);
+  };
   P.upgradeEntityToGLB = function (entity, modelKey) {
     const r = orig.upgradeEntityToGLB.apply(this, arguments);
-    if (modelKey && modelKey.startsWith('qm/') && !modelKey.startsWith('qm/tm_') && entity.glbNode && entity !== this.player) {
-      const tpl = this.modelCache[modelKey] || { userData: {} };
-      const minY = tpl.userData.minY || 0, hgt = tpl.userData.rawHeight || 1;
-      (entity.materials || []).forEach((m) => patch(m, minY, hgt));
+    if (entity.glbNode && entity !== this.player) {
+      (entity.materials || []).forEach(m => this.patchMobSurface(m, modelKey));
     }
     return r;
   };
@@ -146,7 +149,7 @@ float mfxN(vec3 x) {
     this._mfxT = (this._mfxT || 0) - dt;
     if (this._mfxT <= 0 && this.currentMMOZone) {
       this._mfxT = 1;
-      if (!this._mfxWarm && this.isInWorld) this.mobfxPrewarm();
+      if (!this._mfxWarm && this.isInWorld && !this.inCove?.()) this.mobfxPrewarm();
       const z = this.currentMMOZone();
       if (z && z.id !== this._mfxZone) { this._mfxZone = z.id; CR_MOBFX.zone(z.id); }
     }

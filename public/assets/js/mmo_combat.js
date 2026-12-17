@@ -141,6 +141,7 @@
       this._glints = [];
       for (let i = 0; i < 10; i++) {
         const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, color: 0xffe2a0 }));
+        sp.material.defines = { CR_GROUNDED_SPRITE: 1 };
         sp.visible = false; sp.renderOrder = 14;
         this.scene.add(sp);
         this._glints.push({ sp, t: 0 });
@@ -850,7 +851,15 @@
       if (m._windup) this.resetWindup(m);
       const clip = /^(Idle|Jog|Walk|Run|Sprint)/.test(m.animState || '') ? null : m.animState;
       const sx = m.meshRoot ? m.meshRoot.scale.x : 1, sy = m.meshRoot ? m.meshRoot.scale.y : 1;
-      m._windup = { t: windup, total: windup, glinted: false, clip, sx, sy };
+      // Strike frames from the authored clips. The cast clock remains authoritative.
+      const action = clip && m.activeAction;
+      const name = action?.getClip?.().name;
+      const strike = m.modelKey === 'sf/mycelord' && name === 'Attack' ? .265 :
+        name === 'Sword_Attack' && m.typeKey === 'lava_whelp' ? .55 :
+        name === 'Spell_Simple_Shoot' && m.typeKey === 'inferno_imp' ? .78 :
+        name === 'Sword_Attack' && m.typeKey === 'inferno_imp' ? .27 : 0;
+      const sz = m.meshRoot ? m.meshRoot.scale.z : 1;
+      m._windup = { t: windup, total: windup, glinted: false, clip, sx, sy, sz, strike, action };
     },
 
     runBossAbility(m, key, params) {
@@ -874,21 +883,24 @@
       g.base = (size || 1) * (m.isBoss ? 2.4 : 1.4);
       g.t = 0; g.dur = 0.3;
       g.sp.visible = true;
+      return g.sp.position;
     },
 
     glintFlash(m) {
       // the telegraph: bright golden glint + crisp starburst flash + short emissive pulse
-      this.glintAt(m, 0.75, 0xffe2a0, 1);
-      if (this.vfxFlash) {
-        const gh = (m.plateY !== undefined ? m.plateY - 0.6 : (m.desiredHeight || 1.8)) * 0.75 / 0.8;
-        this.vfxFlash(_v.set(m.pos.x, Math.max(0.9, gh), m.pos.z), m.isBoss ? 3.2 : 1.9, 0xff9a33, 0xffffff, 0.24);
+      const at = this.glintAt(m, 0.75, 0xffe2a0, 1);
+      if (m.typeKey === 'inferno_imp' && m.ranged && m.handLeftBone) {
+        // The imp fires from its extended left hand, not the top of the head.
+        m.handLeftBone.getWorldPosition(_v);
+        if (_v.distanceToSquared(m.pos) < 9) at.copy(_v);
       }
+      if (this.vfxFlash) this.vfxFlash(at, m.isBoss ? 2.7 : 1.55, 0xff9a33, 0xffffff, .24);
       if (m.materials) {
         m.materials.forEach((mat) => {
           if (!mat.emissive) return;
           if (!mat.userData.origEmissive) mat.userData.origEmissive = mat.emissive.clone();
-          mat.emissive.setRGB(1.0, 0.78, 0.35);
-          mat.emissiveIntensity = 1.4;
+          mat.emissive.setRGB(1.0, 0.52, 0.13);
+          mat.emissiveIntensity = m.isBoss ? .25 : .52;
         });
         m._glintFlashT = 0.14;          // restored on the frame clock (see updateWindups)
       }
@@ -917,15 +929,27 @@
         if (m.dead || m.staggerTimer > 0) { this.resetWindup(m, m.dead); continue; }   // dead: leave the body to the death shatter
         w.t -= dt;
         // coiled anticipation: the attack clip crawls, then snaps through the strike
-        const act = m.actions && m.actions[w.clip];
-        if (act) act.timeScale = w.t > 0.12 ? 0.35 : (w.t > -0.35 ? 1.7 : 1);
-        // procedural coil for every body type: squat down during the wind-up, stretch on the strike
+        const act = w.action || (m.actions && m.actions[w.clip]);
+        if (act && m.activeAction === act) {
+          if (w.strike && w.t > 0) {
+            // Ease into the pose, then drive the final quarter into contact.
+            const u = Math.min(1,1-w.t/w.total);
+            const contact = act.getClip().duration*w.strike;
+            const phase = u*(.68+.32*u*u*u);
+            act.timeScale = Math.max(.025, Math.min(2.4,(contact*phase-act.time)/Math.max(dt,.001)));
+          } else if (w.strike) {
+            if (w.t > -dt) act.time = Math.max(act.time,act.getClip().duration*w.strike);
+            act.timeScale = w.t > -.19 ? 1.26 : 1;
+          } else act.timeScale = w.t > .12 ? .35 : (w.t > -.35 ? 1.7 : 1);
+        }
+        // Subtle weight transfer on rigged creatures, stronger on placeholders.
         if (m.meshRoot) {
-          let k;
-          if (w.t > 0.12) k = -Math.min(1, (w.total - w.t) / Math.max(0.15, w.total - 0.12)) * 0.11;   // coil
-          else if (w.t > -0.12) k = 0.08 * (1 - Math.abs(w.t) / 0.12);                                   // strike stretch
-          else k = 0;
-          m.meshRoot.scale.set(w.sx * (1 - k * 0.5), w.sy * (1 + k), w.sx * (1 - k * 0.5));
+          const power = w.strike ? .032 : (m.isBoss ? .045 : .065);
+          const load = Math.min(1, (w.total-w.t)/Math.max(.08, w.total-.14));
+          const release = Math.max(0,Math.min(1,(.14-w.t)/.17));
+          const settle = Math.max(0,Math.min(1,(-w.t-.03)/.22));
+          const k = power * (-load*load*(1-release) + .43*release*(1-settle)*(1-settle));
+          m.meshRoot.scale.set(w.sx*(1-k*.5),w.sy*(1+k),w.sz*(1-k*.5));
         }
         if (!w.glinted && w.t <= GLINT_LEAD) { w.glinted = true; this.glintFlash(m); }
         if (w.t <= -0.45) this.resetWindup(m);
@@ -953,10 +977,11 @@
 
     resetWindup(m, keepScale) {
       const w = m._windup;
+      if (w && w.action) w.action.timeScale = 1;
       if (w && m.actions) {
         Object.keys(m.actions).forEach((k) => { const a = m.actions[k]; if (a && a.timeScale !== 1) a.timeScale = 1; });
       }
-      if (w && m.meshRoot && !keepScale) m.meshRoot.scale.set(w.sx, w.sy, w.sx);
+      if (w && m.meshRoot && !keepScale) m.meshRoot.scale.set(w.sx, w.sy, w.sz);
       m._windup = null;
     },
 

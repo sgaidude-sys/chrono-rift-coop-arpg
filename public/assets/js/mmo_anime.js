@@ -97,6 +97,24 @@
       float polished = 1.0 - smoothstep(0.24, 0.68, roughnessFactor);
       reflectedLight.directSpecular *= 0.30 + 0.17 * polished + 0.34 * uNaturalLight;
       reflectedLight.indirectSpecular *= 0.40 + 0.12 * polished;
+      // Outside the cove the world has no environment map. Approximate a
+      // sky and horizon reflection on metal in the existing lighting pass.
+      #ifndef USE_ENVMAP
+        if (metalnessFactor > .06) {
+          // Compress hot sun glints without clipping individual colour channels.
+          vec3 glint = reflectedLight.directSpecular;
+          float peak = max(glint.r,max(glint.g,glint.b));
+          reflectedLight.directSpecular /= 1.0 + .65 * peak;
+          vec3 ray = reflect(-vV, nV);
+          float elevation = dot(ray, viewMatrix[1].xyz);
+          float horizon = 1.0 - smoothstep(.0, .18 + .3 * roughnessFactor, abs(elevation));
+          vec3 dome = mix(vec3(.105,.073,.051),vec3(.34,.47,.63),
+                          smoothstep(-.2,.45,elevation));
+          dome += vec3(.64,.54,.38) * horizon * polished;
+          reflectedLight.indirectSpecular += dome * diffuseColor.rgb * metalnessFactor
+                                           * (1.0-.60*uAnimeNight) * (.59+.31*(1.0-ndv));
+        }
+      #endif
       // lit side: subtle warm sunlight; shadow side: cool indigo ambient
       reflectedLight.directDiffuse *= uAnimeWarm;
       reflectedLight.indirectDiffuse *= mix(uAnimeShadow, vec3(1.0), lit);
@@ -126,7 +144,7 @@
         float hEdge = smoothstep(0.20, 0.72, hFres);
         vec3 skyRim = mix(uAnimeRim, vec3(0.72, 0.86, 1.0), uAnimeNight * 0.78);
         vec3 heroRimCol = mix(skyRim, uHeroCol, 0.48);
-        float rimPower = (0.46 + 0.34 * uAnimeNight) * uHeroRim;
+        float rimPower = (0.46 + 0.34 * uAnimeNight - 0.18 * uNaturalLight) * uHeroRim;
         totalEmissiveRadiance += heroRimCol * hEdge * rimPower;
       }
       // Escalating Blacksmith Temper Weapon Glow Shader (+1..+2 gleam, +3 Azure, +6 Arcane, +9 Solar, +12 Sovereign)
@@ -214,8 +232,10 @@
       mat.emissive.multiplyScalar(0.45);
       if (mat.userData.origEmissive) mat.userData.origEmissive.multiplyScalar(0.45);
     }
-    // PBR values: keep painted matte cel look by default, or preserve brushed-metal gleams when opted in
-    if (opts && opts.preserveMetal) {
+    // The fitted class armour and imp gear carry painted metal masks.
+    if (/^(Ashenvale_|MI_Imp)/.test(mat.name) && mat.metalnessMap) {
+      mat.metalness = Math.min(mat.metalness, .69);
+    } else if (opts && opts.preserveMetal) {
       mat.roughness = Math.max(mat.roughness, 0.38);
       mat.metalness = Math.min(mat.metalness, 0.48);
     } else {
@@ -268,11 +288,20 @@
     upgradeEntityToGLB(entity, modelKey, scale) {
       const r = orig.upgradeEntityToGLB.apply(this, arguments);
       const hOpts = heroRimOptsFor(this, entity, modelKey);
+      if (entity && entity === this.player) {
+        const rig = entity.glbNode;
+        entity._contactFeet = rig ? [rig.getObjectByName('foot_l'), rig.getObjectByName('foot_r')].filter(Boolean) : null;
+      }
       if (entity && entity.materials) {
         const fungi = entity.typeKey === 'big_mushroomking' ? 1 :
           (entity.typeKey === 'sporecap_brute' || entity.typeKey === 'sporecap') ? .65 : 0;
         entity.materials.forEach(m => {
           makeAnime(m,hOpts);
+          if (modelKey === 'qm/more_dragon' && m.name === 'Volcanic hide') {
+            // Reuse the wyrm's rim response to keep the membranes readable against the surf.
+            ensureAnimeLocal(m).uWyrmHeat.value = entity.isElite ? .50 : .24;
+            m.color.multiplyScalar(1.48);
+          }
           if (fungi && m.isMeshStandardMaterial) ensureAnimeLocal(m).uMycelium.value = fungi;
         });
       }

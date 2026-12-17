@@ -51,6 +51,15 @@
   }
   window.CR_CHAT_CLEAN = clean;
 
+  // V8 compiles the long filter separately for one-byte and two-byte strings.
+  // Spread both first uses over loading/menu idle time, before the first zone notice.
+  const warmFilter = (sample, next) => {
+    const run = () => { clean(sample); if (next) next(); };
+    if (window.requestIdleCallback) window.requestIdleCallback(run, { timeout: 1800 });
+    else setTimeout(run, 120);
+  };
+  warmFilter('World', () => warmFilter('\u2605 Meadow'));
+
   // ---------------------------------------------------------------------------------------------
   // CrazyGames "disable chat" setting
   // ---------------------------------------------------------------------------------------------
@@ -140,7 +149,15 @@
         ['#mmo-quick [data-a="chat"]', '#mmo-quick [data-a="menu"]'].forEach((q) => { const el = document.querySelector(q); if (el) el.classList.add('cr-unread'); });
       }
     }
-    log.scrollTop = log.scrollHeight;
+    // Reading scrollHeight here flushes the entire HUD during zone changes.
+    // Coalesce messages and scroll after the browser has laid out the frame.
+    if (!log._scrollPending) {
+      log._scrollPending = true;
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        log._scrollPending = false;
+        if (log.isConnected) log.scrollTop = log.scrollHeight;
+      }));
+    }
   };
 
   const origBubble = GP.showPlayerChatBubble;

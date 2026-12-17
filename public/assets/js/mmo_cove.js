@@ -467,7 +467,9 @@ vec3 cW = sRGBToLinear(cvPlanar(tC1, tile.y)).rgb;
 vec3 cR = sRGBToLinear(cvTri(tC2, tile.z)).rgb * vec3(0.62, 0.55, 0.47);
 vec3 cG = sRGBToLinear(cvPlanar(tC3, tile.w)).rgb;
 // wet sand darkens toward the waterline
-cW *= mix(0.75, 1.0, smoothstep(0.0, 1.2, vWP.y));
+float film = 1.0 - smoothstep(.04, .97, vWP.y);
+cW *= mix(vec3(1.), vec3(.54,.62,.66), film);
+cS *= vec3(1.02,.97,.92);
 diffuseColor.rgb *= cS * cvW.x + cW * cvW.y + cR * cvW.z + cG * cvW.w;
 // broad colour variation from the sand map itself, sampled very large: breaks up the tiling far away
 float cvMacro = dot(texture2D(tC0, vWP.xz / 61.0 + 0.17).rgb - texture2D(tC0, vWP.xz / 23.0 + 0.53).rgb, vec3(0.3333));
@@ -481,16 +483,19 @@ float cvPatch = smoothstep(0.35, 0.75, texture2D(tC0, vWP.xz / 41.0 + 0.71).r);
 float cvRipK = cvNear * cvPatch * (cvW.x + cvW.y * 0.3) * (1.0 - cvW.z) * (1.0 - cvW.w);
 diffuseColor.rgb *= 1.0 - 0.025 * cvRipK * (0.5 - 0.5 * sin(cvPh));
 // the seam where rock meets sand sits in its own shade
-float cvBase = smoothstep(0.05, 0.45, cvW.z) * (1.0 - smoothstep(0.55, 0.95, cvW.z));
-diffuseColor.rgb *= 1.0 - 0.3 * cvBase;
+float cvBase = smoothstep(0.03, 0.38, cvW.z) * (1.0 - smoothstep(0.55, 0.95, cvW.z));
+diffuseColor.rgb *= 1.0 - .39 * cvBase;
+vec2 nDry = cvPlanar(tN0,tile.x).xy;
+vec2 nWet = cvPlanar(tN1,tile.y).xy;
+vec2 nTurf = cvPlanar(tN3,tile.w).xy;
 vec3 n0 = normalize(vWN);
-cvN = (vec3(cvPlanar(tN0, tile.x).x, 0.0, cvPlanar(tN0, tile.x).y) * 2.0 - vec3(1.0, 0.0, 1.0)) * cvW.x * 0.8
-    + (vec3(cvPlanar(tN1, tile.y).x, 0.0, cvPlanar(tN1, tile.y).y) * 2.0 - vec3(1.0, 0.0, 1.0)) * cvW.y * 0.6
+cvN = (vec3(nDry.x,0.,nDry.y) * 2.0 - vec3(1.0, 0.0, 1.0)) * cvW.x * 0.8
+    + (vec3(nWet.x,0.,nWet.y) * 2.0 - vec3(1.0, 0.0, 1.0)) * cvW.y * mix(.60,.28,film)
     + cvTriN(tN2, tile.z) * cvW.z
-    + (vec3(cvPlanar(tN3, tile.w).x, 0.0, cvPlanar(tN3, tile.w).y) * 2.0 - vec3(1.0, 0.0, 1.0)) * cvW.w * 0.8;
+    + (vec3(nTurf.x,0.,nTurf.y) * 2.0 - vec3(1.0, 0.0, 1.0)) * cvW.w * 0.8;
 cvN += vec3(cvRd.x, 0.0, cvRd.y) * (-cos(cvPh) * 0.07 * cvRipK);`)
         .replace('#include <roughnessmap_fragment>', `float roughnessFactor = mix(0.85, 0.95, cvPlanar(tR0, tile.x).g) * cvW.x   // dry sand
-    + mix(0.22, 0.40, cvPlanar(tR1, tile.y).g) * cvW.y                                                   // wet sand
+    + mix(.25,.47,cvPlanar(tR1,tile.y).g) * (1.-.42*film) * cvW.y                                                   // wet sand
     + 0.88 * cvW.z + cvPlanar(tR3, tile.w).g * cvW.w;`)
         .replace('#include <normal_fragment_maps>', `normal = normalize((viewMatrix * vec4(normalize(normalize(vWN) + cvN), 0.0)).xyz);`);
     };
@@ -1643,7 +1648,7 @@ void main() {
       }
       if (!C.on) {
         C.on = true; C.G.visible = true;
-        const keep = new Set([p && p.meshRoot, ...(this.aiAllies || []).map((a) => a.meshRoot || a.mesh)].filter(Boolean));
+        const keep = new Set([this.charAO, this._svx?.sparkMesh, p && p.meshRoot, ...(this.aiAllies || []).map((a) => a.meshRoot || a.mesh)].filter(Boolean));
         // Particle batches live at world origin even while their instances are on the beach.
         if (this._super) for (const fx of [this._super.debInst, this._super.runeInst, this._super.streamInst])
           if (fx) keep.add(fx);
@@ -1680,10 +1685,10 @@ void main() {
           const sc = this.sunLight.shadow.camera;
           C.saved.sh = { l: sc.left, r: sc.right, t: sc.top, b: sc.bottom, n: sc.near, f: sc.far,
             bias: sun.shadow.bias, normalBias: sun.shadow.normalBias };
-          const sd = document.body.classList.contains('touch-ui') ? 32 : 40;
+          const sd = document.body.classList.contains('touch-ui') ? 32 : 30;
           sc.left = -sd; sc.right = sd; sc.top = sd; sc.bottom = -sd;
           sc.near = 1; sc.far = 160;
-          sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.025;
+          sun.shadow.bias = -0.00021; sun.shadow.normalBias = 0.018;
           sc.updateProjectionMatrix();
           if (this.lastShadowAnchor) this.lastShadowAnchor.set(99999, 0, 99999);
         }
@@ -1707,6 +1712,8 @@ void main() {
       const r = this.renderer, sc = this.scene, cam = this.camera;
       if (this._cvWarmedDyn || !r || !sc || !cam || !r.compile) return;
       this._cvWarmedDyn = true;
+      const combatMaterials = [];
+      const rigs = this._cvRigs = new Map();
       const yieldFrame = () => new Promise(resolve => {
         const timer = setTimeout(resolve, 120);
         requestAnimationFrame(() => { clearTimeout(timer); resolve(); });
@@ -1737,6 +1744,7 @@ void main() {
             for (const key of keys) if (mt[key]) textures.add(mt[key]);
           }
         });
+        this.cvWaypointGroup();
         addRoot(this._cove.G);
         addRoot(this.player.meshRoot);
         addRoot(this.modelCache && this.modelCache.hero_ranger);
@@ -1747,9 +1755,66 @@ void main() {
             if (name.toLowerCase().startsWith(prefix)) addRoot(model);
         }
         for (const a of this.aiAllies || []) addRoot(a.meshRoot || a.mesh);
-        // Upload the opening creatures' textures without spawning AI, loot or spells.
-        // Their cached templates use different shaders from the live combat actors.
-        const combatMaterials = [];
+        // Compile the live material combinations in the beach lighting. These
+        // proxies never enter the scene, spawn AI, roll loot or play audio.
+        const warmMaterial = (material, source) => {
+          combatMaterials.push(material);
+          const proxy = Object.create(source || this._cove.sea);
+          proxy.material = material;
+          proxy.parent = tmp;
+          proxy.children = [];
+          holders.push(proxy);
+        };
+        const V = this._svx;
+        if (V) {
+          for (const pool of [V.flashes, V.arcs, V.grings, V.shocks, V.runes, V.pillars, V.ribbons])
+            addRoot(pool?.[0]?.m);
+          addRoot(V.sparkMesh);
+        }
+        addRoot(this._trails?.[0]?.mesh);
+        // Projectile colours are uniforms. Share one cached set for enemy
+        // fire and only compile the extra weapon effects of the chosen hero.
+        const shot = this.getProjectileVisuals(0x38e8ff);
+        addRoot(new THREE.Mesh(this._projCoreGeo, shot.orbMat));
+        addRoot(new THREE.Mesh(this._projTailGeo, shot.tailMat));
+        if (this.player.classId === 'ranger') {
+          this.ensureArrowStreak();
+          addRoot(new THREE.Mesh(this._arrowStreakGeo, this._arrowStreakMat));
+          addRoot(new THREE.Mesh(this._projDaggerGleamGeo, shot.daggerMat));
+          addRoot(this.modelCache.weapon_Arrow);
+          addRoot(this.modelCache.weapon_Dagger_2);
+          warmMaterial(this.makeHuntersMarkMaterial());
+        } else if (this.player.classId === 'arcanist') {
+          addRoot(new THREE.Mesh(this._projCrescentGeo, shot.crescentMat));
+          addRoot(this._arcs?.[0]?.mesh);
+          for (const mesh of this.makeAnimaVortex().g.children) {
+            warmMaterial(mesh.material, mesh);
+          }
+        } else if (this.player.classId === 'berserker') {
+          warmMaterial(this.makeWhirlwindMaterial(1, 1, 0xffffff, 0xffffff, 1, 0));
+        }
+        if (this.makeShockPillarMaterial) warmMaterial(this.makeShockPillarMaterial(new THREE.Color(), new THREE.Color()));
+        if (this.makeLootMaterial) {
+          for (const sigil of [false, true]) warmMaterial(this.makeLootMaterial(sigil, new THREE.Color(), new THREE.Color(), 0));
+        }
+        if (this.makeBossAuraMaterial) warmMaterial(this.makeBossAuraMaterial(0xffc34a, 0, false));
+        if (this.makeFlipbookMaterial)
+          warmMaterial(this.makeFlipbookMaterial(null, { frames: [0], cols: 1, rows: 1 }, 0xffffff, true));
+        // Upload the first impact / death atlases before the first kill.
+        for (const name of ['impact', 'bighit', 'eldenring']) {
+          const tex = this.vfxTextures?.[name];
+          if (tex) textures.add(tex);
+        }
+        warmMaterial(new THREE.MeshBasicMaterial());
+        if (this._soc?.glow) {
+          const map = this._soc.glow;
+          textures.add(map);
+          const halo = new THREE.SpriteMaterial({ map, depthWrite: false, blending: THREE.AdditiveBlending });
+          warmMaterial(halo, new THREE.Sprite(halo));
+          const plate = new THREE.SpriteMaterial({ map, transparent: true, depthTest: false });
+          plate.defines = { CR_GROUNDED_SPRITE: 1 };
+          warmMaterial(plate, new THREE.Sprite(plate));
+        }
         for (const id of ['inferno_imp', 'lava_whelp', 'ember_drake']) {
           const def = window.MMO && MMO.MOB_TYPES && MMO.MOB_TYPES[id];
           const model = def && this.modelCache && this.modelCache[def.model];
@@ -1759,19 +1824,37 @@ void main() {
             // Match the live skinned shader without adding simulation actors.
             for (const mat of Array.isArray(o.material) ? o.material : [o.material]) {
               for (const key of keys) if (mat[key]) textures.add(mat[key]);
-              if (!o.isSkinnedMesh || !window.makeAnimeMaterial) continue;
               const copy = mat.clone();
-              copy.skinning = true;
-              window.makeAnimeMaterial(copy);
-              combatMaterials.push(copy);
-              const proxy = Object.create(o);
-              proxy.material = copy; proxy.parent = tmp; proxy.children = [];
-              holders.push(proxy);
+              if (o.isSkinnedMesh) copy.skinning = true;
+              window.makeAnimeMaterial?.(copy);
+              this.patchHitRim?.(copy);
+              this.patchMobSurface?.(copy, def.model);
+              warmMaterial(copy, o);
             }
           });
         }
         let start = performance.now();
+        // Build only the six tutorial rigs, with a fresh mixer for each.
+        // Their actions stay inactive until the real spawn attaches listeners.
+        for (const type of ['inferno_imp', 'lava_whelp']) {
+          const key = window.MMO?.MOB_TYPES?.[type]?.model;
+          if (!key || !this.modelCache[key] || !this.prepareCoveRig) continue;
+          const pool = [];
+          rigs.set(key, pool);
+          for (let i = 0; i < 3; i++) {
+            if (performance.now() - start >= 4) { await yieldFrame(); start = performance.now(); }
+            if (!this.inCove() || rigs !== this._cvRigs) return;
+            try {
+              const rig = this.prepareCoveRig(key);
+              if (rig) pool.push(rig);
+            } catch (e) {
+              console.warn('[cove] falling back to spawn-time binding', key, e);
+              break;
+            }
+          }
+        }
         for (const t of textures) {
+          if (!this.inCove()) return;
           if (r.initTexture && t.image && !t.isRenderTargetTexture && !t.isCubeTexture) r.initTexture(t);
           if (performance.now() - start >= 4) { await yieldFrame(); start = performance.now(); }
         }
@@ -1788,7 +1871,6 @@ void main() {
         // The optional full rehearsal used to be the only path that pinned shaders.
         // Hold transient programs for subsequent hits and release them on every exit.
         this.cvPinPrograms();
-        for (const m of combatMaterials) m.dispose();
         // Finish the remaining spell batches behind the veil. The world loop
         // may also advance the same queue between yields.
         if (this.superPrewarm && !this._superWarm) this.superPrewarm();
@@ -1797,11 +1879,17 @@ void main() {
           if (performance.now() - start >= 5) { await yieldFrame(); start = performance.now(); }
         }
       } catch (e) { console.warn('[cove] deferred shader preparation', e); }
+      finally {
+        for (const m of combatMaterials) m.dispose();
+      }
     },
     coveLeave() {
       const C = this._cove; if (!C || !C.on) return;
       frameCove(null);
       this.cvUnpinPrograms();
+      this._cvRigs = null;
+      this._cvTownLoads = null;
+      if (C.waypoint) C.waypoint.visible = false;
       this.cvReleaseShot();
       C.on = false; C.G.visible = false;
       C.hidden.forEach((o) => { o.visible = true; }); C.hidden = [];
@@ -1987,6 +2075,8 @@ void main() {
     cvDustRing(m, size) {
       const C = this._cove, R = this._cvRv; if (!C || !R || !m || !m.pos) return;
       if (size > 12) {
+        this.impactGround?.(m.pos,7.2,0xff6b27,2,6);
+        this.vfxLight?.(m.pos,12,0xff7533,1.9,.9,1.2);
         sandGust(C.atmos, m.pos.x, m.pos.z, true);
         window.CR_PRO_SFX(this, 'landing');
       }
@@ -2024,8 +2114,14 @@ void main() {
       hemi.color.copy(M.upper).lerp(flashColor, flash * 0.5);
       hemi.groundColor.copy(M.lower);
       hemi.intensity = M.fill + flash * 0.28;
+      const cinematic = this.gfxQuality === 'high' && !document.body.classList.contains('touch-ui');
+      if (cinematic) {
+        hemi.groundColor.lerp(M.sun,.12);
+        hemi.intensity *= 1.09;
+        sun.intensity *= 1.06;
+      }
       fog.color.copy(M.fog).lerp(flashColor, flash * 0.32);
-      fog.density = M.density;
+      fog.density = M.density * (cinematic ? 1.23 : 1);
       const st = this._superSkyTint;
       if (st && st.strength > 0.001) {
         const f = Math.min(1, st.strength);
@@ -2257,8 +2353,14 @@ void main() {
       const q = this._deferredLoads;
       if (!this.inCove() || !q || !orig.releaseDeferredLoads) return orig.releaseDeferredLoads ? orig.releaseDeferredLoads.apply(this, arguments) : undefined;
       const need = /heroes\/|weapons\/|npcs\/npc_ranger/;
-      const now = q.filter((a) => need.test(String(a[0]))), later = q.filter((a) => !need.test(String(a[0])));
-      if (!now.length) return undefined;
+      // The safety check runs each frame. Once only town assets remain,
+      // avoid building two new arrays for every frame of the fight.
+      if (q === this._cvTownLoads && q.length === this._cvTownLoadCount) return;
+      const now = [], later = [];
+      for (const a of q) (need.test(String(a[0])) ? now : later).push(a);
+      this._cvTownLoads = now.length ? later : q;
+      this._cvTownLoadCount = later.length;
+      if (!now.length) return;
       this._deferredLoads = now;
       const r = orig.releaseDeferredLoads.call(this, immediate);
       this._deferredLoads = later.length ? later : null;
@@ -2475,6 +2577,10 @@ void main() {
         tickGrass(C.grass, this.camera, rdt, C.atmos);
         this.cvWakeTick(rdt);
         this.cvStory();
+      } else if (C?.townQueue?.length) {
+        const npc = C.townQueue.shift();
+        if (this.townNPCs.includes(npc) && this.modelCache[npc.modelKey])
+          this.upgradeEntityToGLB(npc, npc.modelKey, 1.05);
       }
       return orig.animate.apply(this, arguments);
     },
@@ -2787,6 +2893,11 @@ void main() {
         H([{ k: 'b', html: kb('W') + '+' + kb('Click') + ' Lunge · ' + kb('S') + '+' + kb('Click') + ' Launch · ' + kb('F') + ' Slam' }]);
       } else if (n === 6) {
         spawn('lava_whelp', '★ Brood Mother', 2.3, 0.8, 0, true);
+        if (B.mobs[0]) {
+          const at=B.mobs[0].pos;
+          this.impactGround?.(at,3.1,0xff713e,2,2.8);
+          this.vfxLight?.(at,5.5,0xff7831,1.35,.72,.8);
+        }
         this.cvLightningFlash(0.85);
         this.cvSetSkyRift(1.15, 0.95);
         lyraV('cove_lyra_mother', "Watch out—a massive breach! The brood mother! Roll from her jaws, or parry right as she glints gold!", 5.5);
@@ -2805,12 +2916,11 @@ void main() {
     },
 
     // the glowing marker on the sand for the walking beats (one, moved from place to place)
-    cvWaypoint(pt) {
-      const S = this._cvS; if (!S) return;
-      let g = S.wp;
-      if (!pt) { if (g) g.visible = false; return; }
+    cvWaypointGroup() {
+      let g = this._cove.waypoint;
       if (!g) {
-        g = S.wp = new THREE.Group();
+        g = this._cove.waypoint = new THREE.Group();
+        g.visible = false;
         // warm golden-astral marker (solid + soft additive aura so it reads clearly against bright sand)
         const mk = (geo, col, op, add) => new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, side: THREE.DoubleSide, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending, depthWrite: false, fog: false }));
         const ring = mk(new THREE.RingGeometry(1.67, 1.82, 64), 0xffc549, 0.95, false); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.08; g.add(ring);
@@ -2838,6 +2948,13 @@ void main() {
         g.userData.spin = ring;
         this._cove.G.add(g);
       }
+      return g;
+    },
+
+    cvWaypoint(pt) {
+      const S = this._cvS; if (!S) return;
+      if (!pt) { if (S.wp) S.wp.visible = false; return; }
+      const g = S.wp = this.cvWaypointGroup();
       g.position.set(pt[0], 0, pt[1]);                                   // lifted onto the sand by the terrain shader
       g.visible = true;
     },
@@ -2950,7 +3067,9 @@ void main() {
           }
           if (B.n === 6 && B.mobs[0] && B.mobs[0].pos && (B.mobs[0].dead || B.mobs[0].hp <= 0)) {
             const bp = B.mobs[0].pos.clone();
-            if (this.spawnShockwaveRing) this.spawnShockwaveRing(bp, 11, 0xff5a2a, 0.55);
+            this.impactGround?.(bp,4.2,0xe3481a,2,4.5);
+            this.vfxLight?.(bp,7,0xff431e,1.4,.75,1);
+            if (this.spawnShockwaveRing) this.spawnShockwaveRing(bp, 6, 0xff812b, 0.55);
             if (this.vfxSparks) this.vfxSparks(bp.clone().setY(0.7), 32, { cols: [0xffcc66, 0xff5522, 0xff2244], speed: [4, 12], life: [0.45, 0.9], width: 0.08 });
             this.screenShake = Math.max(this.screenShake || 0, 0.45);
             if (window.CR_PRO_FLASH) window.CR_PRO_FLASH('radial-gradient(circle, rgba(255,90,30,0) 42%, rgba(255,45,35,0.52) 100%)', 700);

@@ -63,24 +63,26 @@
     uniform float uFill; uniform float uAlpha; uniform float uTime; uniform float uShape; uniform vec2 uSize; uniform vec3 uColor;
     varying vec2 vL;
     void main() {
-      float edge, prog, inside;
+      float edge, front, grain = 0.0;
       if (uShape < 0.5) {
-        vec2 m = vec2((0.5 - abs(vL.x)) * uSize.x, min(vL.y, 1.0 - vL.y) * uSize.y);   // metres to the nearest side
-        edge = 1.0 - smoothstep(0.12, 0.32, min(m.x, m.y));
-        prog = step(vL.y, uFill);
-        // chevrons running along the line, pointing the way the boss comes
-        float ch = fract(vL.y * uSize.y / 3.0 - abs(vL.x) * uSize.x / 3.0 - uTime * 1.6);
-        inside = 0.26 + 0.22 * smoothstep(0.55, 0.6, ch) * (1.0 - smoothstep(0.85, 0.9, ch));
+        vec2 m = vec2((.5-abs(vL.x))*uSize.x,min(vL.y,1.0-vL.y)*uSize.y);
+        edge = 1.0-smoothstep(.055,.19,min(m.x,m.y));
+        front = (uFill-vL.y)*uSize.y;
+        // Broken ember seams point down the flight path. Keep the hero visible.
+        float phase = vL.y*uSize.y*.38 + abs(vL.x)*uSize.x*.31 - uTime*1.26;
+        float seam = abs(fract(phase)-.5);
+        grain = (1.0-smoothstep(.024,.071,seam)) * smoothstep(.04,.35,abs(vL.x));
       } else {
-        float r = length(vL) * 2.0;
+        float r = length(vL)*2.0;
         if (r > 1.0) discard;
-        float mr = (1.0 - r) * uSize.x * 0.5;
-        edge = 1.0 - smoothstep(0.12, 0.32, mr);
-        prog = step(r, uFill);
-        inside = 0.28;
+        edge = 1.0-smoothstep(.055,.19,(1.0-r)*uSize.x*.5);
+        front = (uFill-r)*uSize.x*.5;
       }
-      float a = max(edge, inside + prog * 0.34);
-      vec3 c = mix(uColor * (0.8 + 0.5 * prog), vec3(1.0, 0.9, 0.8), edge * 0.45);
+      float crest = 1.0-smoothstep(.05,.36,abs(front));
+      float hot = smoothstep(.74,1.0,uFill);
+      float heat = smoothstep(-.04,.10,front);
+      float a = min(.97,.24+.17*heat+.13*hot+.72*edge+.28*grain+.58*crest);
+      vec3 c = uColor*(.68+.36*heat+.23*hot) + vec3(1.,.55,.17)*(.47*grain+.93*edge+1.24*crest);
       gl_FragColor = vec4(min(c, vec3(2.8)), clamp(a * uAlpha, 0.0, 1.0));
     }`;
   const SCORCH_F = `

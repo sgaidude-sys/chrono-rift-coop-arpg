@@ -100,6 +100,67 @@
   U.uSlashCfg = U.uSlashCfg || { value: new THREE.Vector4(0, 0, 0, 0) };
   U.uWindT = U.uWindT || { value: 0 };
 
+  // Optional index-only bake from tools/bake_tree_lods.py. Share the original
+  // attributes, atlas and wind shader. Only pine card positions need a copy.
+  function distantGeometry(geo, data, pine) {
+    if (!geo.index || geo.attributes.position.count !== data.vertices ||
+        geo.index.count !== data.original) return null;
+    const reduced = new THREE.BufferGeometry();
+    for (const key in geo.attributes) reduced.setAttribute(key, geo.attributes[key]);
+    reduced.setIndex(new THREE.BufferAttribute(data.indices, 1));
+    if (pine) {
+      const pos = geo.attributes.position.clone(), a = pos.array;
+      // Widen the retained sprays around their centres to hold canopy coverage.
+      for (let i = data.firstCard * 3; i < a.length; i += 12) {
+        for (let axis = i; axis < i + 3; axis++) {
+          const c = (a[axis] + a[axis+3] + a[axis+6] + a[axis+9]) * .25;
+          for (let j = axis; j < axis + 12; j += 3) a[j] = c + (a[j] - c) * 1.42;
+        }
+      }
+      reduced.setAttribute('position', pos);
+    }
+    return reduced;
+  }
+
+  function installTreeBatches(game, key) {
+    const inst = game.propInst[key], data = game._envm.treeData?.[key];
+    if (!inst || !data || inst.treeBatches || !game.cullPropChunks) return;
+    const geo = distantGeometry(inst.geometry, data, key === 'env_pine0');
+    if (!geo) return;
+    const batch = shadow => {
+      const m = new THREE.InstancedMesh(geo, inst.material, inst.instanceMatrix.count);
+      // r128 allocates the colour buffer using the current count.
+      m.setColorAt(0, new THREE.Color());
+      m.count = 0;
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      m.instanceColor.setUsage(THREE.DynamicDrawUsage);
+      m.frustumCulled = false;
+      m.castShadow = shadow;
+      inst.add(m); // inherits the outdoor layer's visibility, including cove transitions
+      return m;
+    };
+    inst.treeBatches = [inst, batch(inst.castShadow), batch(false)];
+    game._propVisSig = null;
+  }
+
+  function loadTreeIndices(game, base) {
+    new THREE.FileLoader().setResponseType('arraybuffer').load(base + 'tree_lods.bin?v=1', buffer => {
+      if (!buffer || buffer.byteLength % 2) return;
+      const a = new Uint16Array(buffer), data = {};
+      let off = 0;
+      for (const key of ['env_oak0', 'env_pine0']) {
+        const vertices = a[off++], original = a[off++], firstCard = a[off++], count = a[off++];
+        if (!count || count % 3 || off + count > a.length || firstCard >= vertices || (vertices-firstCard)%4) return;
+        const indices = a.subarray(off, off + count);
+        for (let i = 0; i < count; i++) if (indices[i] >= vertices) return;
+        data[key] = { vertices, original, firstCard, indices };
+        off += count;
+      }
+      game._envm.treeData = data;
+      for (const key in data) installTreeBatches(game, key);
+    }, undefined, () => console.warn('[EnvModels] Distant tree indices unavailable, using full trees'));
+  }
+
   function makeMaterial(src, cfg, key, hasCard) {
     const mat = new THREE.MeshStandardMaterial({
       map: src.map || null, color: src.color ? src.color.clone() : new THREE.Color(0xffffff),
@@ -220,6 +281,7 @@
       this._startDeferredEnvModels = () => {
         if (this._envmStarted) return;
         this._envmStarted = true;
+        if (REAL) loadTreeIndices(this, base);
         Object.keys(files).forEach((file) => {
           loader.load(base + file, (gltf) => {
             files[file].forEach((t) => { try { this.installEnvType(t, gltf); } catch (e) { console.warn('[EnvModels]', t, e); } });
@@ -290,6 +352,7 @@
         inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         this.scene.add(inst);
         this.propInst[key] = inst;
+        if (REAL && (t === 'oak' || t === 'pine')) installTreeBatches(this, key);
         keys.push(key);
       });
       // retire the procedural meshes this type used to draw with
@@ -332,7 +395,15 @@
       const V = this.propVariants;
       const oaks = V.oak || [], pines = V.pine || [], rocks = V.rock || [], bushes = V.bush || [];
       const groups = {};
-      const put = (key, x, z, s, r) => { if (!key || !this.propInst[key]) return; (groups[key] = groups[key] || []).push({ x, z, s, r }); };
+      const put = (key, x, z, s, r) => {
+        if (!key || !this.propInst[key]) return;
+        // Separate quadrants so approaching one gate doesn't promote the
+        // entire tree ring. Each tree retains a stable slot for destruction.
+        const sector = REAL && (key === 'env_oak0' || key === 'env_pine0')
+          ? key + ':' + ((x < 0 ? 1 : 0) + (z < 9 ? 2 : 0)) : key;
+        const group = groups[sector] || (groups[sector] = { key, list: [] });
+        group.list.push({ x, z, s, r });
+      };
       // trees: a loose grove ring 34-54 m out so expanded Bastion walls breathe cleanly
       for (let k = 0; k < 220 && placed.filter(q => q.tree).length < 30; k++) {
         const a = rnd() * Math.PI * 2, rr = 34 + rnd() * 20;
@@ -363,8 +434,9 @@
         if (this.worldObstacles) this.worldObstacles.push({ x, z, r: 0.6 * s });
       }
       const d = new THREE.Object3D(), white = new THREE.Color(1, 1, 1);
-      this.townDecor = Object.keys(groups).map((key) => {
-        const src = this.propInst[key], list = groups[key];
+      this._treeFocus = null;
+      this.townDecor = Object.values(groups).map(({ key, list }) => {
+        const src = this.propInst[key];
         const inst = new THREE.InstancedMesh(src.geometry, src.material, list.length);
         list.forEach((q, i) => {
           d.position.set(q.x, 0, q.z); d.rotation.set(0, q.r, 0); d.scale.setScalar(q.s); d.updateMatrix();
@@ -386,8 +458,10 @@
       if (this.propInst) {
         Object.values(this.propInst).forEach((inst) => {
           if (inst && inst.userData && inst.userData.envShadow) inst.castShadow = on;
+          if (inst?.treeBatches) inst.treeBatches[1].castShadow = on;
         });
       }
+      this._treeFocus = null;
       if (this.townDecor) {
         this.townDecor.forEach((inst) => {
           if (inst && inst.userData && inst.userData.envShadow) inst.castShadow = on;

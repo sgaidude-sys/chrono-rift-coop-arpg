@@ -82,10 +82,10 @@
       float diag = pow(max(1e-4, 1.0 - abs(sin((a + uSeed * 0.5) * 2.0 + 0.7854))), 22.0) * exp(-d * 3.0);
       // Snappy inner shock-halo ring
       float haloR = clamp(uT * 0.85, 0.04, 0.92);
-      float halo = smoothstep(0.08, 0.0, abs(d - haloR)) * (1.0 - smoothstep(0.55, 1.0, uT)) * 0.95;
+      float halo = (1.0-smoothstep(0.0, 0.08, abs(d - haloR))) * (1.0 - smoothstep(0.55, 1.0, uT)) * 0.95;
       float star = (cross4 * 1.15 + diag * 0.8) * snap;
       vec3 col = uCore * (core * 1.65 + cross4 * snap * 0.65 + halo * 0.5) + uColor * (glow * 0.65 + star * 1.45 + halo * 1.05);
-      gl_FragColor = vec4(min(col * smoothstep(1.0, 0.72, d), vec3(3.2)), 1.0);
+      gl_FragColor = vec4(min(col * (1.0-smoothstep(0.72, 1.0, d)), vec3(3.2)), 1.0);
     }`;
 
   const SPARK_V = `
@@ -120,7 +120,8 @@
   const SPARK_F = `
     varying float vA; varying vec3 vCol; varying float vU; varying float vV;
     void main() {
-      float across = 1.0 - vV * vV;
+      float across = max(0.0,1.0 - vV*vV);
+      across *= smoothstep(.0,.33,vU)*(1.0-smoothstep(.81,1.0,vU));
       float head = smoothstep(0.45, 1.0, vU);
       float b = vA * (0.28 + 0.72 * vU) * across;
       vec3 col = vCol * b * 2.35 + vec3(1.0, 0.99, 0.95) * (pow(max(1e-4, across), 5.0) * head * vA * 1.15);
@@ -135,7 +136,11 @@
     void main() {
       float ang = (aA - 0.5) * uArc;
       float r = mix(uR0, 1.0, aR);
-      vec3 p = vec3(sin(ang) * r, 0.0, cos(ang) * r);
+      // Bow the sweep and curl the inner edge down. A planar slash vanishes
+      // when the camera pitch and the combo tilt line up.
+      float crown = 4.0*aA*(1.0-aA);
+      float lift = .081*crown - (.045 + .135*crown)*(1.0-aR);
+      vec3 p = vec3(sin(ang)*r, lift, cos(ang)*r);
       vA = aA; vR = aR;
       gl_Position = projectionMatrix * viewMatrix * crWorld(p);
     }`;
@@ -146,20 +151,18 @@
     varying float vA; varying float vR;
     void main() {
       float a = uDir > 0.0 ? vA : 1.0 - vA;
-      float head = 1.0 - pow(max(1e-4, 1.0 - clamp(uT * 2.35, 0.0, 1.0)), 3.0);
-      float tail = head - 0.82;
-      float m = clamp((a - tail) / max(0.001, head - tail), 0.0, 1.0);
-      m *= 1.0 - smoothstep(head, head + 0.05, a);
-      float thick = 0.16 + 0.54 * sin(3.14159 * vA);
-      float band = smoothstep(1.0 - thick, 1.0 - thick + 0.28, vR) * smoothstep(1.0, 0.89, vR);
-      float n1 = vn(vec2(vA * 10.0 - uTime * 11.0 + uSeed, vR * 4.5));
-      float n2 = vn(vec2(vA * 22.0 - uTime * 18.0 - uSeed, vR * 8.0));
-      float n = n1 * 0.65 + n2 * 0.35;
-      float dissolve = smoothstep(uT * 0.85 - 0.15, uT * 0.85 + 0.25, n);
-      float streak = (smoothstep(0.18, 0.86, n) * 0.88 + 0.12) * mix(1.0, dissolve, smoothstep(0.28, 0.95, uT));
-      float edge = smoothstep(0.84, 0.95, vR) * smoothstep(1.0, 0.965, vR);
-      float fade = 1.0 - smoothstep(0.45, 1.0, uT);
-      vec3 col = uColor * m * band * streak * fade * 1.32 + uCore * edge * m * fade * 1.55;
+      // A fast leading edge and two curved filaments taper into the wake.
+      float head = 1.08 * (1.0 - pow(max(.0001,1.0 - min(1.0,uT*1.82)),2.0));
+      float lag = head - a;
+      float m = smoothstep(-.035, .04, lag) * (1.0 - smoothstep(.08,.89,lag));
+      float taper = max(0.0,4.0*a*(1.0-a));
+      float grain = vn(vec2(a*18.0-uT*4.0+uSeed, vR*13.0));
+      float d = .962 - vR - (1.0-taper)*.085;
+      float edge = 1.0 - smoothstep(.009,.060,abs(d));
+      float veil = (1.0-smoothstep(.01,.18+.40*taper,d))*smoothstep(-.035,.055,d);
+      float echo = (1.0-smoothstep(.0,.024,abs(d-.18*taper))) * grain;
+      float fade = (1.0-smoothstep(.36,1.0,uT))*smoothstep(.0,.12,taper);
+      vec3 col = (uCore*edge*1.85 + uColor*(veil*(.26+.7*grain)+echo*.85))*m*fade;
       gl_FragColor = vec4(col, 1.0);
     }`;
 
@@ -364,6 +367,7 @@
     m.customProgramCacheKey = () => 'cr-skillvfx-' + opts.key;
     return m;
   }
+  const sparkColor = new THREE.Color();
   const col3 = (hex) => new THREE.Color(hex);
   const rnd = (a, b) => a + Math.random() * (b - a);
 
@@ -494,10 +498,10 @@
       sq.setAttribute('position', new THREE.Float32BufferAttribute([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0], 3));
       sq.setIndex([0, 1, 2, 0, 2, 3]);
       const mk = (n) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(MAX * n), n); a.setUsage(THREE.DynamicDrawUsage); return a; };
-      V.sp = { MAX, head: 0, dirty: false, P0B: mk(4), VL: mk(4), CW: mk(4), PH: mk(2) };
+      V.sp = { MAX, head: 0, count: 0, until: 0, dirty: false, P0B: mk(4), VL: mk(4), CW: mk(4), PH: mk(2) };
       for (let i = 0; i < MAX; i++) V.sp.P0B.array[i * 4 + 3] = -1e4;
       sq.setAttribute('aP0B', V.sp.P0B); sq.setAttribute('aVL', V.sp.VL); sq.setAttribute('aColW', V.sp.CW); sq.setAttribute('aPhys', V.sp.PH);
-      sq.instanceCount = MAX;
+      sq.instanceCount = 0;
       V.sparkU = { uTime: { value: 0 } };
       const sm = addMat(SPARK_V, SPARK_F, V.sparkU, { key: 'spark', side: THREE.DoubleSide });
       V.sparkU = sm.uniforms;
@@ -626,29 +630,73 @@
       const V = this._svx; if (!V) return;
       const S = V.sp;
       n = Math.round(n * (this.gfxQuality === 'low' ? 0.45 : (isTouch ? 0.85 : 1)));
-      const cols = (o.cols || [0xffffff]).map(h => col3(h));
-      const sp = o.speed || [6, 14], lf = o.life || [0.25, 0.55];
-      const cone = o.cone === undefined ? -1 : o.cone;
+      if (n <= 0) return;
+      // Restart at slot zero after a quiet interval. During sustained combat the
+      // ring wraps as before, so a full batch still costs a single draw.
+      if (V.t >= S.until) S.head = S.count = 0;
+      const cols = o.cols, sp = o.speed || [6, 14], lf = o.life || [0.25, 0.55];
+      const first = S.head;
+      const cone = o.cone === undefined ? -1 : Math.max(-1, Math.min(1, o.cone));
+      const axis = o.dir;
+      const len = axis && Math.hypot(axis.x, axis.y, axis.z);
+      const directed = len > .0001;
+      const ax = directed ? axis.x / len : 0, ay = directed ? axis.y / len : 1, az = directed ? axis.z / len : 0;
+      // Orthonormal frame about the strike. Uniform cone sampling never falls
+      // back to a backward spark when the requested angle is very narrow.
+      const span = Math.hypot(ax, az);
+      const bx = span > 1e-6 ? az / span : 1, bz = span > 1e-6 ? -ax / span : 0;
+      const cx = ay*bz, cy = az*bx-ax*bz, cz = -ay*bx;
+      const j = o.jitter ?? .15;
       for (let i = 0; i < n; i++) {
-        const k = S.head; S.head = (S.head + 1) % S.MAX;
-        // random direction in a cone around o.dir (or a sphere biased upward)
-        let dx, dy, dz;
-        for (let tries = 0; tries < 8; tries++) {
-          dx = Math.random() * 2 - 1; dy = Math.random() * 2 - 1; dz = Math.random() * 2 - 1;
-          const l = Math.hypot(dx, dy, dz); if (l < 0.05 || l > 1) continue;
-          dx /= l; dy /= l; dz /= l;
-          if (!o.dir) { dy = Math.abs(dy) * (o.upBias || 0.8) + 0.15; break; }
-          if (dx * o.dir.x + dy * o.dir.y + dz * o.dir.z >= cone) break;
-        }
-        const s = rnd(sp[0], sp[1]);
-        const j = o.jitter || 0.15;
-        const c = cols[(Math.random() * cols.length) | 0];
-        S.P0B.array.set([pos.x + (Math.random() - 0.5) * j, pos.y + (Math.random() - 0.5) * j, pos.z + (Math.random() - 0.5) * j, V.t], k * 4);
-        S.VL.array.set([dx * s, dy * s, dz * s, rnd(lf[0], lf[1])], k * 4);
-        S.CW.array.set([c.r, c.g, c.b, (o.width || 0.05) * rnd(0.6, 1.3)], k * 4);
-        S.PH.array.set([o.drag === undefined ? 3.2 : o.drag, o.grav === undefined ? 9 : o.grav], k * 2);
+        const k = S.head; S.head = (k + 1) % S.MAX;
+        const z = rnd(directed ? cone : 0, 1), r = Math.sqrt(Math.max(0, 1-z*z)), angle = rnd(0, 6.2831853);
+        const u = r*Math.cos(angle), v = r*Math.sin(angle);
+        const dx = z*ax + u*bx + v*cx, dz = z*az + u*bz + v*cz;
+        const dy = directed ? z*ay + v*cy : z*(o.upBias ?? .8)+.15;
+        const s = rnd(sp[0], sp[1]), life = rnd(lf[0], lf[1]);
+        const hex = cols?.length ? cols[(Math.random() * cols.length) | 0] : 0xffffff;
+        sparkColor.set(hex);
+        S.P0B.setXYZW(k, pos.x + (Math.random()-.5)*j, pos.y + (Math.random()-.5)*j, pos.z + (Math.random()-.5)*j, V.t);
+        S.VL.setXYZW(k, dx*s, dy*s, dz*s, life);
+        S.CW.setXYZW(k, sparkColor.r, sparkColor.g, sparkColor.b, (o.width || .05)*rnd(.6,1.3));
+        S.PH.setXY(k, o.drag ?? 3.2, o.grav ?? 9);
+        S.until = Math.max(S.until, V.t + life);
+      }
+      S.count = Math.min(S.MAX, S.count+n);
+      // Coalesce writes until WebGL consumes them, including off-screen frames.
+      const wrap = first+n > S.MAX;
+      const lo = wrap ? 0 : first, hi = wrap ? S.MAX : first+n;
+      for (const a of [S.P0B,S.VL,S.CW,S.PH]) {
+        const range = a.updateRange, size = a.itemSize;
+        const start = range.count > 0 ? Math.min(range.offset, lo*size) : lo*size;
+        const end = Math.max(range.count > 0 ? range.offset+range.count : 0, hi*size);
+        range.offset = start; range.count = end-start;
       }
       S.dirty = true;
+    },
+
+    // One contact burst on the near side of the target. Let the damage
+    // number and silhouette stay readable under repeated basic attacks.
+    combatContact(mob, dir, crit, heavy, attacker) {
+      const V = this._svx;
+      const big = crit || heavy;
+      const elemental = this._dmgCtx?.element;
+      const color = crit ? 0xffc15e : (ELEMC[elemental] || PAL[attacker?.classId]?.main || 0xff8a48);
+      const h = Math.min(4, mob.desiredHeight || 1.8);
+      const dist = Math.min(1.15, h*.22);
+      const p = _v.set(mob.pos.x-dir.x*dist, (mob.pos.y||0) + Math.min(1.45,h*.56), mob.pos.z-dir.z*dist);
+      const axis = _v2.set(dir.x,.54,dir.z).normalize();
+      this.vfxSparks(p, big ? 17 : 8, {dir:axis,cone:.24,cols:[color,color,0xffedbe],
+        speed:big ? [7,16] : [4,10],life:[.14,big ? .42 : .28],grav:14,drag:3.6,width:big ? .042 : .03,jitter:.15});
+      // Cap overlapping flashes and lights during area attacks.
+      if (V.t < (mob._contactUntil || 0)) return;
+      mob._contactUntil = V.t + .065;
+      this.vfxFlash(p,big ? 1.45 : .82,color,0xfff5dc,big ? .145 : .115);
+      if (big && V.t >= (V.contactAt || 0)) {
+        V.contactAt = V.t+.075;
+        this.vfxLight(mob.pos,4.5,color,1.05,.21,p.y);
+        if (!this._ultraLow) this.vfxGroundRing(mob.pos,.18,1.62,color,0xffdda4,.24);
+      }
     },
 
     vfxLight(pos, radius, color, intensity, dur = 0.45, height = 1.3) {
@@ -987,19 +1035,21 @@
     // =========================================================================
     // Enemy rim flash + damage numbers
     // =========================================================================
+    patchHitRim(mat) {
+      if (!mat || mat.userData.hitRim || !mat.isMeshStandardMaterial) return;
+      mat.userData.hitRim = { value: new THREE.Vector4(1, 1, 1, 0) };
+      const prev = mat.onBeforeCompile;
+      const prevKey = mat.customProgramCacheKey === THREE.Material.prototype.customProgramCacheKey ? prev.toString() : mat.customProgramCacheKey();
+      mat.userData._rimPrev = prev;
+      mat.onBeforeCompile = rimHook;
+      mat.customProgramCacheKey = () => prevKey + '|crrim1';
+      mat.needsUpdate = true;
+    },
+
     upgradeEntityToGLB(entity, modelKey, scale) {
       const r = orig.upgradeEntityToGLB.apply(this, arguments);
       if (entity && entity !== this.player && entity.typeKey && entity.materials) {
-        entity.materials.forEach((mat) => {
-          if (!mat || mat.userData.hitRim || !mat.isMeshStandardMaterial) return;
-          mat.userData.hitRim = { value: new THREE.Vector4(1, 1, 1, 0) };
-          const prev = mat.onBeforeCompile;
-          const prevKey = mat.customProgramCacheKey === THREE.Material.prototype.customProgramCacheKey ? prev.toString() : mat.customProgramCacheKey();
-          mat.userData._rimPrev = prev;
-          mat.onBeforeCompile = rimHook;
-          mat.customProgramCacheKey = () => prevKey + '|crrim1';
-          mat.needsUpdate = true;
-        });
+        entity.materials.forEach(mat => this.patchHitRim(mat));
         entity._hasRim = true;
       }
       return r;
@@ -1125,6 +1175,7 @@
       });
       // sparks
       V.sparkU.uTime.value = T;
+      V.sparkMesh.geometry.instanceCount = T < V.sp.until ? V.sp.count : 0;
       if (V.sp.dirty) {
         V.sp.dirty = false;
         V.sp.P0B.needsUpdate = V.sp.VL.needsUpdate = V.sp.CW.needsUpdate = V.sp.PH.needsUpdate = true;

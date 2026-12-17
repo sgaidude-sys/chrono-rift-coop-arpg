@@ -381,6 +381,7 @@
       this._elemMats = {};
       Object.keys(ELEM).forEach((k) => {
         this._elemMats[k] = new THREE.SpriteMaterial({ map: makeIconTexture(k), transparent: true, depthWrite: false, depthTest: false });
+        this._elemMats[k].defines = { CR_GROUNDED_SPRITE: 1 };
       });
       this._elemTick = 0;
       // ---- weapon trails (pool of 6) ----

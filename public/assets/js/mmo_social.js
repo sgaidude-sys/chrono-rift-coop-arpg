@@ -305,6 +305,21 @@
       } catch (e) { /* audio locked */ }
     },
 
+    makeLootMaterial(sigil, color, accent, tier) {
+      const mat = new THREE.ShaderMaterial({
+        uniforms: Object.assign({
+          uColor: { value: color }, uAccent: { value: accent },
+          uT: { value: 0 }, uA: { value: 0 }, uTier: { value: tier }, uShock: { value: 0 }
+        }, TU),
+        vertexShader: sigil ? RUNE_RING_V : PILLAR_V,
+        fragmentShader: sigil ? RUNE_RING_F : PILLAR_F,
+        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide
+      });
+      mat.userData.noTerrain = true;
+      mat.customProgramCacheKey = () => sigil ? 'cr-loot-sigil-v1' : 'cr-loot-pillar-v2';
+      return mat;
+    },
+
     spawnItemDrop(pos, item, gold, trophy, opts) {
       if (!this._soc) return orig.spawnItemDrop.apply(this, arguments);
       const S = this._soc;
@@ -335,16 +350,7 @@
       // Soaring Diablo sky-pillar + inner plasma spine + rotating ground rune sigil
       let pillar = null, coreBeam = null, runeRing = null;
       if (item || trophy) {
-        const pMat = new THREE.ShaderMaterial({
-          uniforms: Object.assign({
-            uColor: { value: color }, uAccent: { value: accent },
-            uT: { value: 0 }, uA: { value: 0 }, uTier: { value: tierNorm }
-          }, TU),
-          vertexShader: PILLAR_V, fragmentShader: PILLAR_F,
-          transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide
-        });
-        pMat.userData.noTerrain = true;
-        pMat.customProgramCacheKey = () => 'cr-loot-pillar-v2';
+        const pMat = this.makeLootMaterial(false, color, accent, tierNorm);
         pillar = new THREE.Mesh(S.geos.pillar, pMat);
         pillar.scale.set(0.78 + idx * 0.08, 0.01, 0.78 + idx * 0.08);
         pillar.frustumCulled = false;
@@ -353,16 +359,7 @@
 
         // Sleek luminous central plasma filament for Epic / Legendary / Mythic / Chrono!
         if (idx >= 3 && !IS_LOW_FX) {
-          const cMat = new THREE.ShaderMaterial({
-            uniforms: Object.assign({
-              uColor: { value: color.clone().lerp(accent, 0.45) }, uAccent: { value: accent },
-              uT: { value: 0 }, uA: { value: 0 }, uTier: { value: tierNorm }
-            }, TU),
-            vertexShader: PILLAR_V, fragmentShader: PILLAR_F,
-            transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide
-          });
-          cMat.userData.noTerrain = true;
-          cMat.customProgramCacheKey = () => 'cr-loot-pillar-v2';
+          const cMat = this.makeLootMaterial(false, color.clone().lerp(accent, 0.45), accent, tierNorm);
           coreBeam = new THREE.Mesh(S.geos.coreBeam, cMat);
           coreBeam.scale.set(1, 0.01, 1);
           coreBeam.frustumCulled = false;
@@ -372,16 +369,7 @@
 
         // Rotating engraved ground rune sigil + expanding landing shockwave for Rare+ drops!
         if (idx >= 2) {
-          const rMat = new THREE.ShaderMaterial({
-            uniforms: Object.assign({
-              uColor: { value: color }, uAccent: { value: accent },
-              uT: { value: 0 }, uA: { value: 0 }, uTier: { value: tierNorm }, uShock: { value: 0 }
-            }, TU),
-            vertexShader: RUNE_RING_V, fragmentShader: RUNE_RING_F,
-            transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide
-          });
-          rMat.userData.noTerrain = true;
-          rMat.customProgramCacheKey = () => 'cr-loot-sigil-v1';
+          const rMat = this.makeLootMaterial(true, color, accent, tierNorm);
           runeRing = new THREE.Mesh(S.geos.ring, rMat);
           const rad = idx >= 5 ? 2.75 : (idx === 4 ? 2.35 : (idx === 3 ? 1.75 : 1.25));
           runeRing.scale.set(rad, 1, rad);

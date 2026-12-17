@@ -1,7 +1,7 @@
 // =============================================================================
 // CHRONO-RIFT STYLIZED FOLIAGE (Three.js r128, zero external assets)
 // 1. Wind grass: one instanced draw of tapered tufts (up to 40k on desktop)
-//    wrapped around the camera in the vertex shader — no CPU rebuilds, one draw
+//    wrapped around the camera in the vertex shader with desktop patch culling, one draw
 //    call, no shadow casting. Grows only on flat grassy terrain, sways in gusts,
 //    shrinks away 55-70 m from the camera and matches the ground colour at its base.
 // 2. Procedural broadleaf trees: seeded, twisted tapered trunks + clustered,
@@ -337,7 +337,10 @@
       const w = REALG ? (short ? 0.038 : 0.020) + rng() * 0.016 : 0.068 + rng() * 0.036;
       const curve = REALG ? 0.2 + rng() * 0.4 : 0.18 + rng() * 0.24;
       const base = pos.length / 3;
-      const rows = short ? [[0, 1], [0.49, 0.63]] : [[0, 1], [0.34, 0.82], [0.68, 0.52]];
+      // Keep all ten silhouettes. Reserve a second bend for the two tallest
+      // ribbons; a single triangle is enough for a short shoot in the thatch.
+      const rows = short ? [[0,1.18]] : REALG && b!==0 && b!==9
+        ? [[0,1],[.52,.69]] : [[0,1],[.34,.82],[.68,.52]];
       rows.forEach(([t, ws]) => {
         const cx = ox + lx * curve * t * t * h, cz = oz + lz * curve * t * t * h;
         // Turn the ribbon toward the tip to break up parallel silhouettes.
@@ -349,10 +352,12 @@
       const tx = ox + lx * curve * h, tz = oz + lz * curve * h;
       pos.push(tx, h, tz); hgt.push(1); part.push(0);
       if (b === 0) tip0 = [tx, h, tz];
-      if (short) idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2, base + 2, base + 3, base + 4);
-      else idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2,
-               base + 2, base + 3, base + 4, base + 3, base + 5, base + 4,
-               base + 4, base + 5, base + 6);
+      for (let j=0;j<rows.length-1;j++) {
+        const v=base+j*2;
+        idx.push(v,v+1,v+2, v+1,v+3,v+2);
+      }
+      const end=base+2*rows.length;
+      idx.push(end-2,end-1,end);
     }
     // wildflower head: two crossed petal quads on the tallest blade's tip
     const fs = 0.115;
@@ -421,6 +426,15 @@
     void main() {
       // deterministic world-space grid: wrap this clump into the tile copy nearest the hero
       vec2 w = aOffset.xz + floor((uCenter - aOffset.xz) / uTile + 0.5) * uTile;
+      // Outside the fade radius even a fully covered tuft has zero scale.
+      float dist = length(w - uCenter);
+      if (dist >= uFade.y) {
+        collapse();
+        #ifdef USE_FOG
+          fogDepth = 0.0;
+        #endif
+        return;
+      }
       float rnd = gh(w * 1.37);
       float rnd2 = gh(w.yx * 2.11 + 4.0);
       vec4 ts = terrSample(w);
@@ -440,8 +454,11 @@
       float grassW = cb.r / (cb.r + cb.g + cb.b + cb.a + 0.0001);
       float grassMask = smoothstep(0.45, 0.75, grassW);
       float altBiome = (1.0 - grassMask) * step(0.01, uBiomeCfg.x);
-      float altClump = gn(w * 0.082 + 1.7) * 0.62 + gn(w * 0.23 - 3.3) * 0.38;
-      float altMask = altBiome * smoothstep(0.88 - uBiomeCfg.x * 0.68, 0.96 - uBiomeCfg.x * 0.36, altClump) * step(0.95 - uBiomeCfg.x * 1.35, rnd);
+      float altMask = 0.0;
+      if (altBiome > 0.0) {
+        float altClump = gn(w * 0.082 + 1.7) * 0.62 + gn(w * 0.23 - 3.3) * 0.38;
+        altMask = altBiome * smoothstep(0.88 - uBiomeCfg.x * 0.68, 0.96 - uBiomeCfg.x * 0.36, altClump) * step(0.95 - uBiomeCfg.x * 1.35, rnd);
+      }
       float mask = max(grassMask, altMask) * (1.0 - smoothstep(0.20, 0.44, ca.a));
       mask *= smoothstep(mix(0.84, 0.74, altBiome), mix(0.92, 0.84, altBiome), tn.y) * (1.0 - smoothstep(14.0, 18.0, th)); // slope + peaks
       mask *= smoothstep(uWaterLevel + 0.3, uWaterLevel + 0.9, th);                       // lakes / beaches
@@ -457,7 +474,8 @@
       vec2 mpV = mpB - mpA;
       float mpT = clamp(dot(w - mpA, mpV) / dot(mpV, mpV), 0.0, 1.0);
       mask *= smoothstep(1.3, 2.5, length(w - (mpA + mpV * mpT)));
-      mask *= smoothstep(2.4, 3.6, length(w - vec2(26.0, 71.0)));
+      float fairyRing = length(w - vec2(26.0, 71.0));
+      mask *= smoothstep(2.4, 3.6, fairyRing);
       // Keep Mycelord Fungaron's stone Fungal Amphitheater floor (339, 921) cleanly legible
       mask *= smoothstep(20.5, 24.5, length(w - vec2(339.0, 921.0)));
       // Clear grass cleanly under Whisperwood's Sylvan Lantern Shrine dais (-1431.1, 601.7)
@@ -474,11 +492,12 @@
       float patchN = gn(w * 0.055);
       float lush = smoothstep(0.12, 0.85, patchN * 0.8 + gn(w * 0.19) * 0.35);
       mask *= mix(step(0.05, patchN * 0.6 + rnd * 0.5), 1.0, altBiome);
-      float dist = length(w - uCenter);
       float fade = 1.0 - smoothstep(uFade.x, uFade.y, dist);                              // 45-55 m ring
       float hgt = (0.42 + 0.55 * lush + 0.22 * rnd2) * mix(1.0, uBiomeCfg.y, altBiome);
       float field = uField.x + uField.y;
       hgt *= mix(1.0, 0.44 + 0.46 * lush + 0.34 * rnd - 0.16 * uField.y, field);
+      // Trampled fighting ground keeps the Fairy Ring danger arcs readable.
+      hgt *= mix(.22,1.0,smoothstep(7.8,11.0,fairyRing));
       float sc = mask * fade;
       if (sc < 0.03) {
         collapse();
@@ -487,15 +506,17 @@
         #endif
         return;
       }
-      float flowerClump = gn(w * 0.11 + 3.1);
-      float fThresh = mix(${REALG ? 'mix(1.1, 0.885, uField.x * smoothstep(0.28, 0.74, flowerClump))' : '0.84'}, 0.87, altBiome);
-      float flowerOn = step(fThresh, gh(w * 3.7 + 1.3) + (flowerClump - 0.5) * 0.14) * mix(step(0.28, lush), 1.0, altBiome);
-      if (aPart > 0.5 && flowerOn < 0.5) {
-        collapse();
-        #ifdef USE_FOG
-          fogDepth = 0.0;
-        #endif
-        return;
+      if (aPart > 0.5) {
+        float flowerClump = gn(w * 0.11 + 3.1);
+        float fThresh = mix(${REALG ? 'mix(1.1, 0.885, uField.x * smoothstep(0.28, 0.74, flowerClump))' : '0.84'}, 0.87, altBiome);
+        float flowerOn = step(fThresh, gh(w * 3.7 + 1.3) + (flowerClump - 0.5) * 0.14) * mix(step(0.28, lush), 1.0, altBiome);
+        if (flowerOn < 0.5) {
+          collapse();
+          #ifdef USE_FOG
+            fogDepth = 0.0;
+          #endif
+          return;
+        }
       }
       float ang = rnd2 * 6.2831;
       float c = cos(ang), s = sin(ang);
@@ -504,6 +525,8 @@
       // Ease the full silhouette into paths and the far boundary. Anchor the root.
       ${REALG ? 'p.xz *= 0.40 + 0.60 * sc;' : ''}
       p.y *= hgt * sc;
+      // Break up the straight cut line between high seed heads and trampled turf.
+      p.y *= mix(1.,.69+.47*smoothstep(.21,.79,patchN*.65+rnd*.35),uField.x);
       // layered wind: broad gust bands sweeping across the field + finer ripples + flutter
       vec2 wd = uWindDir, wp = vec2(-wd.y, wd.x);
       float band1 = sin(dot(w, wd) * 0.075 - uTime * 1.6 + gn(w * 0.03) * 4.0);
@@ -546,9 +569,9 @@
         if (uSlashCfg.w >= 0.5) {
           float cd = length(sd);
           if (cd < uSlashCfg.x) {
-            float clearMask = smoothstep(uSlashCfg.x, uSlashCfg.x * 0.35, cd) * uSlashCfg.z;
+            float clearMask = (1.0-smoothstep(uSlashCfg.x * .35, uSlashCfg.x, cd)) * uSlashCfg.z;
             vec2 outDir = cd > 0.001 ? (sd / cd) : vec2(1.0, 0.0);
-            p.xz += outDir * clearMask * 0.9 * aH;
+            p.xz += outDir * clearMask * (uSlashCfg.w > 1.5 ? -.74 : .9) * aH;
             p.y *= mix(1.0, 0.06, clearMask);
           }
         } else {
@@ -556,7 +579,7 @@
           float along = dot(sd, sf);
           float across = sd.x * -sf.y + sd.y * sf.x;
           if (along >= -1.0 && along <= uSlashCfg.x && abs(across) < uSlashCfg.y * 1.5) {
-            float clearMask = smoothstep(uSlashCfg.y * 1.5, uSlashCfg.y * 0.35, abs(across)) * uSlashCfg.z;
+            float clearMask = (1.0-smoothstep(uSlashCfg.y * .35, uSlashCfg.y * 1.5, abs(across))) * uSlashCfg.z;
             vec2 sideDir = vec2(-sf.y, sf.x) * (across >= 0.0 ? 1.0 : -1.0);
             p.xz += sideDir * clearMask * 0.75 * aH;
             p.y *= mix(1.0, 0.05, clearMask);
@@ -584,6 +607,8 @@
       float oat = smoothstep(0.53,0.77,patchN * 0.8 + rnd * 0.19);
       grassAlbedo *= mix(vec3(1.0), mix(vec3(0.92,1.0,0.9), vec3(1.7,1.1,0.76), oat * aH),uField.x);
       grassAlbedo *= mix(vec3(1.0), vec3(0.63,0.84,0.98),uField.y);
+      grassAlbedo *= mix(vec3(1.),mix(vec3(.76,.88,1.13),vec3(1.09,1.,.9),
+        smoothstep(.15,.9,aH+.28*(patchN-.5))),uField.x);
       grassAlbedo += vec3(0.05, 0.06, 0.02) * gust * aH * (1.0 - field * 0.55);
       vec3 altBaseC = uBiomeBase * (0.80 + 0.38 * n2);
       vec3 altTipC = uBiomeTip * (0.86 + 0.28 * lush);
@@ -625,7 +650,7 @@
         DirectionalLightShadow ds = directionalLightShadows[ 0 ];
         sh = getShadow( directionalShadowMap[ 0 ], ds.shadowMapSize, ds.shadowBias, ds.shadowRadius, vDirectionalShadowCoord[ 0 ] );
       #endif
-      gl_FragColor = vec4(vSunPart * mix(0.42, 1.0, sh) + vAmbPart, 1.0);
+      gl_FragColor = vec4(vSunPart * mix(vec3(.23,.29,.39), vec3(1.), sh) + vAmbPart, 1.0);
       #include <tonemapping_fragment>
       #include <fog_fragment>
     }`;
@@ -724,6 +749,20 @@
       }
       geo.setAttribute('aOffset', new THREE.InstancedBufferAttribute(off, 3));
       geo.instanceCount = COUNT;
+      if (REALG && side===200 && COUNT===side*side) {
+        const cells=[];
+        // Store contiguous blocks before the lower quality tiers shuffle the offsets.
+        for(let z=0;z<side;z+=10) for(let x=0;x<side;x+=10) {
+          const data=new Float32Array(300);
+          for(let j=0;j<10;j++) {
+            const a=((z+j)*side+x)*3;
+            data.set(off.subarray(a,a+30),j*30);
+          }
+          cells.push({x:(x+5)*cell,z:(z+5)*cell,data,box:new THREE.Box3()});
+        }
+        geo.attributes.aOffset.setUsage(THREE.DynamicDrawUsage);
+        this._grassGrid={cells,active:false,matrix:new THREE.Matrix4(),frustum:new THREE.Frustum()};
+      }
       const G = this.groundUniforms;
       const TU = window.TERRAIN_UNIFORMS || {};
       this.grassU = Object.assign({}, THREE.UniformsLib.lights, THREE.UniformsLib.fog, {
@@ -769,6 +808,93 @@
       this.scene.add(mesh);
       this.grassMesh = mesh;
       this.grassCount = COUNT;
+    },
+
+    // The GPU still wraps the deterministic grass tile. Skip whole 10x10
+    // patches outside the camera before their vertices sample terrain and wind.
+    updateGrassCoverage() {
+      const grid = this._grassGrid;
+      if (!grid || !this.grassMesh.visible || this.inCove?.()) return;
+      const geom = this.grassMesh.geometry, attr = geom.attributes.aOffset;
+      if (this.gfxQuality !== 'high' || this._ultraLow) {
+        if (grid.active) {
+          attr.array.set(grid.full);
+          attr.updateRange.count=-1;
+          attr.needsUpdate=true;
+          grid.active=false;
+        }
+        return;
+      }
+      const cam=this.camera, tile=this.grassU.uTile.value, mid=this.grassU.uCenter.value;
+      const H=this.terrainHeights, N=this.terrainN;
+      const half=window.TERRAIN_UNIFORMS.uTerrHalf.value;
+      if (!H || !N || !half || !cam.isPerspectiveCamera) return;
+      cam.updateMatrixWorld();
+      grid.matrix.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
+      grid.frustum.setFromProjectionMatrix(grid.matrix);
+      const radius = tile*.5, pad = tile/40, samples = N/(2*half);
+      const fade = this.grassU.uFade.value.y + .01;
+      // A cell may straddle the wrap seam on either axis. Bound each possible
+      // copy independently, including the terrain height on that side.
+      function inView(box, x, z) {
+        const dx = Math.max(0, Math.abs(x-mid.x)-pad);
+        const dz = Math.max(0, Math.abs(z-mid.y)-pad);
+        if (dx*dx + dz*dz > fade*fade) return false;
+        // Entirely inside the shader's cleared town plaza.
+        if (Math.abs(x) < 20.5 && (Math.abs(x)+pad)**2 + (Math.abs(z-12.5)+pad)**2 < 20.49**2) return false;
+        if (x!==box.wx || z!==box.wz) {
+          box.wx=x; box.wz=z;
+          // Bound the bilinear height using the same four grid corners as terrSample.
+          const left=Math.max(0, Math.floor((x-pad+half)*samples-.5));
+          const right=Math.min(N-1, Math.ceil((x+pad+half)*samples-.5));
+          const top=Math.max(0, Math.floor((z-pad+half)*samples-.5));
+          const bottom=Math.min(N-1, Math.ceil((z+pad+half)*samples-.5));
+          let lo=Infinity,hi=-Infinity;
+          for (let row=top;row<=bottom;row++) for(let col=left;col<=right;col++) {
+            const h=H[row*N+col];
+            if(h<lo) lo=h;
+            if(h>hi) hi=h;
+          }
+          if(lo>hi){lo=-50;hi=100;}
+          box.min.set(x-pad-1.6,lo-1,z-pad-1.6);
+          box.max.set(x+pad+1.6,hi+3,z+pad+1.6);
+        }
+        return grid.frustum.intersectsBox(box);
+      }
+      let changed = !grid.active;
+      for (const c of grid.cells) {
+        const x = c.x + tile*Math.round((mid.x-c.x)/tile);
+        const z = c.z + tile*Math.round((mid.y-c.z)/tile);
+        let visible = inView(c.box, x, z);
+        if (!visible) {
+          const wrapX = Math.abs(x-mid.x)+pad >= radius-.01;
+          const wrapZ = Math.abs(z-mid.y)+pad >= radius-.01;
+          const x2 = x + (x>mid.x ? -tile : tile);
+          const z2 = z + (z>mid.y ? -tile : tile);
+          if (wrapX) visible = inView(c.boxX || (c.boxX = new THREE.Box3()), x2, z);
+          if (!visible && wrapZ) visible = inView(c.boxZ || (c.boxZ = new THREE.Box3()), x, z2);
+          // A diagonally wrapped corner is outside the circular fade.
+        }
+        if (visible!==c.visible) { c.visible=visible; changed=true; }
+      }
+      if (!changed) {
+        geom.instanceCount=grid.count;
+        return;
+      }
+      if (!grid.full) grid.full=attr.array.slice();
+      let count=0;
+      for (const c of grid.cells) {
+        if (!c.visible) continue;
+        attr.array.set(c.data,count);
+        count+=c.data.length;
+      }
+      geom.instanceCount=grid.count=count/3;
+      attr.updateRange.offset=0;
+      if (count) {
+        attr.updateRange.count=count;
+        attr.needsUpdate=true;
+      }
+      grid.active=true;
     },
 
     updateFoliage(dt) {

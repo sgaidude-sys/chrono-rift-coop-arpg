@@ -77,6 +77,7 @@
   const _m4 = new THREE.Matrix4();
   const _m4b = new THREE.Matrix4();
   const _q = new THREE.Quaternion();
+  const debrisRotation = new THREE.Euler();
   const _s = new THREE.Vector3();
   const _c = new THREE.Color();
   const _up = new THREE.Vector3(0, 1, 0);
@@ -124,7 +125,7 @@
   // 3D Sculpted Furrowed Earth Trench Geometry (raised side berms + central scar)
   // ---------------------------------------------------------------------------
   function buildFurrowGeometry() {
-    const nx = 14, nz = 24;
+    const nx = 20, nz = 64;
     const g = new THREE.PlaneGeometry(1, 1, nx, nz);
     g.rotateX(-Math.PI / 2);
     const pos = g.attributes.position;
@@ -140,7 +141,12 @@
       } else if (ax < 0.38) {
         // jagged raised dirt berm along both banks
         const arch = Math.sin(((ax - 0.14) / 0.24) * Math.PI);
-        y = (0.38 + 0.16 * n) * arch;
+        // Fracture the banks in the same draw as the seam.
+        const block = Math.max(0, Math.sin(z*41 + Math.sign(x)*2.3) + .33*n);
+        const split = .5 + .5*Math.cos(i*73.1);
+        y = (.26 + .18*n + block*(.49 + 1.05*split))*arch;
+        pos.setX(i, x + Math.sign(x)*.038*y);
+        pos.setZ(i, z + .005*arch*Math.sin(i*14.5));
       } else {
         y = 0.0;
       }
@@ -361,6 +367,9 @@
   const FURROW_VERT = `
     ${TERR}
     uniform float uLift;
+    uniform float uReach;
+    uniform float uMode;
+    uniform float uAlpha;
     varying vec2 vL;
     varying vec2 vW;
     varying vec3 vN;
@@ -370,6 +379,10 @@
       vY = position.y;
       vN = normalize(normalMatrix * normal);
       vec4 w = modelMatrix * vec4(position, 1.0);
+      if (uMode < .5) {
+        float rise = smoothstep(vL.y+.39,vL.y+.57,uReach)*uAlpha;
+        w.y -= vY*(1.-rise);
+      }
       w.y += terrainHeightAt(w.xz) + uLift;
       vW = w.xz;
       gl_Position = projectionMatrix * viewMatrix * w;
@@ -378,7 +391,8 @@
   const FURROW_FRAG = `
     uniform float uAlpha;
     uniform float uHeat;
-    uniform float uMode; // 0 = 3D earth furrow trench, 1 = radial crater
+    uniform float uMode; // 0 trench, 1 crater, 2 sand, 3 fractured turf
+    uniform float uReach;
     uniform vec3 uGlowCol;
     varying vec2 vL;
     varying vec2 vW;
@@ -397,25 +411,38 @@
         mask = (1.0 - smoothstep(0.72, 0.99, ax + (n - 0.5) * 0.24)) * (1.0 - smoothstep(0.84, 0.99, az));
         if (mask < 0.03) discard;
         // Lighting across upturned soil banks + deep trench floor
-        float ndl = dot(normalize(vN), normalize(vec3(0.45, 0.78, 0.42))) * 0.5 + 0.5;
+        vec3 facet = normalize(cross(dFdx(vec3(vW.x,vY,vW.y)), dFdy(vec3(vW.x,vY,vW.y))));
+        float ndl = abs(dot(facet,normalize(vec3(.45,.78,.42))));
         float bermLit = smoothstep(0.12, 0.48, vY) * ndl;
         vec3 deepSoil = vec3(0.15, 0.095, 0.055);
         vec3 warmBank = vec3(0.44, 0.28, 0.15);
         soil = mix(deepSoil, warmBank, clamp(bermLit * 1.15 + n * 0.35, 0.0, 1.0));
-        seam = smoothstep(0.18, 0.0, ax + (n - 0.5) * 0.08) * (1.0 - smoothstep(0.85, 0.98, az));
+        float grain = vn(vW*6.8+vY*2.5);
+        soil = mix(soil,vec3(.08,.066,.067)+vec3(.27,.235,.204)*ndl,smoothstep(.12,.55,vY))*(.58+.66*grain);
+        float vein = (1.-smoothstep(.005,.045,abs(n+.15*grain-.59)))*smoothstep(.03,.24,vY);
+        float hotLine = 1.0-smoothstep(.015,.15,abs(vL.x*2.0+(n-.5)*.16));
+        seam = (hotLine + .68*vein + .19*bermLit*n) * (1.0-smoothstep(.85,.98,az));
+        mask *= 1.0-smoothstep(uReach,uReach+.08,vL.y+.5);
       } else {
         float r = length(vL) * 2.0;
         if (r > 1.0) discard;
         float ang = atan(vL.y, abs(vL.x) > 1e-4 ? vL.x : (vL.x >= 0.0 ? 1e-4 : -1e-4));
-        float rays = abs(sin(ang * 7.0 + vn(vW * 0.65) * 4.5));
-        float star = pow(clamp(1.0 - rays, 0.0, 1.0), 4.0) * (1.0 - smoothstep(0.25, 0.98, r));
-        mask = smoothstep(1.0, 0.52, r + (n - 0.5) * 0.35);
-        soil = mix(vec3(0.05, 0.03, 0.025), vec3(0.18, 0.11, 0.06), smoothstep(0.55, 0.96, r) * n);
-        float crack = smoothstep(0.08, 0.0, abs(vn(vW * 1.45) - 0.5));
-        float rimBurn = smoothstep(0.62, 0.86, r) * smoothstep(1.0, 0.88, r) * (0.45 + 0.55 * n);
-        seam = (smoothstep(0.48, 0.0, r) + star * 1.35 + crack * 0.8 + rimBurn * 0.65) * mask;
+        float radius = r + (n-.5)*.105;
+        float crack = abs(sin(ang*5.0 + .55*sin(ang*9.0+r*4.) + (n-.5)*2.4));
+        float spoke = 1.0-smoothstep(.035,.17,crack*max(.32,r));
+        float rim = 1.0-smoothstep(.02,.125,abs(radius-.77));
+        float edge = 1.0-smoothstep(.02,.103,abs(radius-uReach));
+        float sand = 1.0-step(.48,abs(uMode-2.0));
+        float leaf = step(2.5,uMode);
+        float branches = (1.0-smoothstep(.008,.047,abs(n-.5)))*smoothstep(.28,.64,spoke+rim*.39);
+        mask = (1.0-smoothstep(.78,1.0,radius))*(1.0-smoothstep(uReach,uReach+.085,radius));
+        soil = mix(vec3(.055,.033,.023),vec3(.26,.119,.041),sand);
+        soil = mix(soil,vec3(.044,.06,.024),leaf);
+        soil *= .52+.82*n+.5*rim;
+        mask *= mix(.82,.46,sand+leaf) + .32*spoke + .21*rim;
+        seam = (.16*(1.0-r) + .87*spoke + .58*branches + .26*rim + .72*edge)*(1.0-.58*sand);
       }
-      vec3 col = soil + uGlowCol * (seam * uHeat * 2.5);
+      vec3 col = soil + uGlowCol * (seam * uHeat * 1.78);
       gl_FragColor = vec4(min(col, vec3(3.0)), clamp(mask * uAlpha, 0.0, 1.0));
     }`;
 
@@ -482,21 +509,15 @@
       float n1 = vn(vPosL.xy * 3.0 + vec2(vPosL.z * 1.8, -uTime * 1.5) + uSeed);
       float n2 = vn(vPosL.yz * 5.6 + vec2(-uTime * 2.1, vPosL.x * 2.4) - uSeed * 0.7);
       float n = n1 * 0.68 + n2 * 0.32;
-      float cut = 0.13 + smoothstep(0.18, 0.92, uAge) * 0.92;
-      float mask = n * 0.78 + (1.0 - vPosL.y * 0.20) * 0.22;
-      if (mask < cut) discard;
-      float ndl = dot(normalize(vNormalV), normalize(vec3(0.45, 0.72, 0.52))) * 0.5 + 0.5;
-      float heat = clamp((1.0 - uAge * 1.10) * 0.58 + ndl * 0.24 + (1.0 - vRidge) * 0.26 + (n - 0.5) * 0.24, 0.0, 1.25);
-      vec3 brightMid = mix(uMidCol, uCoreCol, 0.52);
-      vec3 smokeEnd = mix(uDarkCol, uDarkCol * 0.42, smoothstep(0.42, 0.95, uAge));
-      vec3 c = mix(smokeEnd, uMidCol, smoothstep(0.22, 0.48, heat));
-      c = mix(c, brightMid, smoothstep(0.56, 0.78, heat));
-      c = mix(c, uCoreCol, smoothstep(0.84, 1.02, heat));
-      float rim = pow(clamp(1.0 - abs(vNormalV.z), 0.0, 1.0), 2.2);
-      c += uRimCol * rim * (1.0 - uAge * 0.72) * 0.55;
-      float edgeGlow = (1.0 - smoothstep(cut + 0.01, cut + 0.14, mask)) * smoothstep(0.20, 0.48, uAge);
-      c += uCoreCol * edgeGlow * 1.15;
-      gl_FragColor = vec4(min(c, vec3(2.4)), clamp(uAlpha, 0.0, 1.0));
+      float face = clamp(abs(vNormalV.z),0.,1.);
+      float mask = smoothstep(.06,.76,face)*smoothstep(.09,.66,n+.17*vRidge);
+      float heat = (1.-smoothstep(.035,.58,uAge))*smoothstep(.16,.86,n+.12*face);
+      float haze = 1.-smoothstep(.33,.95,uAge);
+      float light = .54+.28*vNormalV.y+.18*vNormalV.x;
+      vec3 ash = mix(vec3(.055,.052,.067),uDarkCol,.38)*(.64+light);
+      vec3 c = mix(ash, uMidCol*1.28, heat);
+      c += uCoreCol*pow(heat,3.)*1.7 + uRimCol*(1.-face)*.42*haze;
+      gl_FragColor = vec4(c, uAlpha*mask*haze*(.48+.38*heat));
     }`;
 
   // Expanding Fresnel Plasma Shockwave Dome (Vanguard Impact & Arcanist Supernova)
@@ -1196,7 +1217,7 @@
         tornadoGeo, crescentGeo, streakGeo,
         ultMeshes: {}, ultAuraGeo: new THREE.CylinderGeometry(1.8, 5.8, 17.5, 10, 1, true).translate(0, 8.8, 0),
         skyCircles: [], gouges: [], puffs: [], dusts: [], blackHoles: [], tornadoes: [],
-        hammers: [], shockDomes: [], bolts: [], cleaves: [], spikes: [], flashPlanes: [], slicedItems: [], timelines: [], slashTimers: []
+        hammers: [], shockDomes: [], bolts: [], cleaves: [], flashPlanes: [], slicedItems: [], timelines: [], slashTimers: []
       };
       this.loadUltVfxPack();
       this._superSkyTint = {
@@ -1224,7 +1245,7 @@
         new THREE.GLTFLoader().load('assets/models/vfx/ult_vfx.glb?v=1', (gltf) => {
           if (!gltf || !gltf.scene) return;
           const names = [
-            'Ult_Vanguard_Hammer', 'Ult_Berserker_Cleave', 'Ult_Berserker_Spike',
+            'Ult_Vanguard_Hammer', 'Ult_Berserker_Cleave',
             'Ult_Arcanist_CageOuter', 'Ult_Arcanist_CageInner', 'Ult_Arcanist_Crystals',
             'Ult_Ranger_Blades'
           ];
@@ -1263,6 +1284,16 @@
           if (!m) return m;
           const cm = m.clone();
           cm.userData = Object.assign({}, m.userData, { noTerrain: true });
+          // Preserve the edge glow, with a darker glassy core for the blade.
+          if (cm.name==='BK_ObsidianBlade' && cm.emissive) {
+            cm.color.setHex(0x261c21);
+            cm.emissiveIntensity=.095;
+            cm.roughness=.43;
+            cm.metalness=.32;
+          } else if (cm.name==='BK_MagmaEdge' && cm.emissive) {
+            cm.emissive.setHex(0xff4810);
+            cm.emissiveIntensity=1.45;
+          }
           cm.fog = false;
           cm.transparent = alphaScale < 0.99;
           cm.opacity = alphaScale;
@@ -1379,13 +1410,16 @@
         if (S.debItems.length >= S.maxDebris) S.debItems.shift();
         const a = opts.dir ? (Math.atan2(opts.dir.z, opts.dir.x) + (Math.random() - 0.5) * (opts.cone || 1.6)) : (Math.random() * Math.PI * 2);
         const spd = speed * (0.45 + 0.85 * Math.random());
+        const dx = Math.cos(a), dz = Math.sin(a);
+        const rim = opts.rim ? opts.rim*(.78+.34*Math.random()) : 0;
+        const px = x+dx*rim, pz = z+dz*rim;
         S.debItems.push({
-          x: x + (Math.random() - 0.5) * (opts.spread || 1.1),
-          y: gy + (opts.startY || 0.7) + Math.random() * (opts.spreadY || 1.0),
-          z: z + (Math.random() - 0.5) * (opts.spread || 1.1),
-          vx: Math.cos(a) * spd,
+          x: px + (Math.random() - 0.5) * (opts.spread || 1.1),
+          y: (rim ? this.superGroundY(px,pz) : gy) + (opts.startY || 0.7) + Math.random() * (opts.spreadY || 1.0),
+          z: pz + (Math.random() - 0.5) * (opts.spread || 1.1),
+          vx: dx * spd,
           vy: (opts.up || 6.5) * (0.45 + 0.85 * Math.random()),
-          vz: Math.sin(a) * spd,
+          vz: dz * spd,
           rx: Math.random() * 6, ry: Math.random() * 6, rz: Math.random() * 6,
           vrx: (Math.random() - 0.5) * 10, vry: (Math.random() - 0.5) * 10, vrz: (Math.random() - 0.5) * 10,
           s: (opts.scale || 1.0) * (0.55 + Math.random() * 1.15),
@@ -1512,7 +1546,8 @@
       S.shockDomes.push({ mesh, mat, maxR, age: 0, dur: dur || 0.55 });
     },
 
-    spawnLightPillar(pos, height, rTop, rBot, dur, colA, colB, alphaScale) {
+    // Keep the shared (pos, colour, seconds, radius, height) effect intact.
+    spawnSuperPillar(pos, height, rTop, rBot, dur, colA, colB, alphaScale) {
       const S = this._super;
       if (!S || !pos) return;
       const gy = this.superGroundY(pos.x, pos.z);
@@ -1597,7 +1632,8 @@
           uLift: { value: opts.radial ? 0.09 : 0.03 },
           uAlpha: { value: 1.0 },
           uHeat: { value: 1.0 },
-          uMode: { value: opts.radial ? 1.0 : 0.0 },
+          uMode: { value: opts.radial ? (opts.surface || 1) : 0 },
+          uReach: { value: 0 },
           uGlowCol: { value: new THREE.Color(opts.color || 0xffaa33) }
         }),
         vertexShader: FURROW_VERT,
@@ -1613,7 +1649,15 @@
       mesh.scale.set(w, 1, len);
       mesh.renderOrder = 4;
       this.scene.add(mesh);
-      S.gouges.push({ mesh, mat, age: 0, dur: opts.dur || 10.0, isFurrow: !opts.radial });
+      // Bound transparent coverage during co-op and repeated tornado casts.
+      const cap = this.isSuperLite() ? 4 : 9;
+      while (S.gouges.length >= cap) {
+        const old = S.gouges.shift();
+        if (old.mesh.parent) old.mesh.parent.remove(old.mesh);
+        old.mat.dispose();
+      }
+      S.gouges.push({ mesh, mat, age: 0, dur: opts.dur || 10, isFurrow: !opts.radial,
+        clear: !this.inCove?.(), pull: !!opts.pull, yaw: opts.yaw || 0, w, len });
     },
 
     spawnCelExplosion(pos, opts = {}) {
@@ -1622,7 +1666,7 @@
       const lite = this.isSuperLite();
       const radius = opts.radius || 8.5;
       const hollow = opts.hollowCenter || 0;
-      const puffMult = opts.puffScaleMult || 1.0;
+      const puffMult = .92*(opts.puffScaleMult || 1.0);
       const alphaScale = opts.alphaScale || 1.0;
       const gy = this.superGroundY(pos.x, pos.z);
       const coreCol = new THREE.Color(opts.coreCol || 0xfff8c4);
@@ -1632,9 +1676,9 @@
 
       // Structured 3-Part Volcanic Mushroom / Dome Composition:
       // Ring 0: Ground blast collar; Ring 1: Rising core stem (skipped when hollowCenter > 0); Ring 2: Crown
-      const nCollar = lite ? 5 : 7;
+      const nCollar = lite ? 4 : 7;
       const nStem = hollow > 0 ? 0 : (lite ? 2 : 3);
-      const nCrown = lite ? 5 : 7;
+      const nCrown = lite ? 3 : 6;
       const total = nCollar + nStem + nCrown;
       // One draw per explosion. The collar, stem and crown share a palette.
       const geo = new THREE.InstancedBufferGeometry().copy(S.puffGeo);
@@ -1649,7 +1693,7 @@
           uDarkCol: { value: darkCol }, uRimCol: { value: rimCol }
         },
         vertexShader: CEL_PUFF_VERT, fragmentShader: CEL_PUFF_FRAG,
-        transparent: true, depthWrite: true, side: THREE.FrontSide
+        transparent: true, depthWrite: false, side: THREE.FrontSide
       });
       mat.userData.noTerrain = true;
       const mesh = new THREE.Mesh(geo, mat);
@@ -1700,10 +1744,10 @@
       }
 
       if (this.vfxFlash && opts.withFlash !== false) {
-        this.vfxFlash(_v.set(pos.x, gy + 2.4, pos.z), radius * 1.5, coreCol.getHex(), 0xffffff, 0.34);
+        this.vfxFlash(_v.set(pos.x, 2.4, pos.z), radius * 1.5, coreCol.getHex(), 0xffffff, 0.34);
       }
       if (this.vfxSparks && opts.withSparks !== false) {
-        this.vfxSparks(_v.set(pos.x, gy + 1.8, pos.z), opts.sparkCount || (lite ? 38 : 88), {
+        this.vfxSparks(_v.set(pos.x, 1.8, pos.z), opts.sparkCount || (lite ? 38 : 88), {
           cols: [coreCol.getHex(), rimCol.getHex(), 0xffffff],
           speed: [11, 28], life: [0.38, 1.05], grav: 10, width: 0.068
         });
@@ -1718,7 +1762,7 @@
       if (this.vfxLight) this.vfxLight(pos, 32, opts.lightCol || 0xff6a20, 3.6, 1.15);
       if (opts.debrisCount !== 0) {
         this.spawnDebrisBurst(pos.x, pos.z, opts.debrisCount || (lite ? 24 : 56), opts.debrisSpeed || 18.5, 0x5c3e2e, {
-          spread: radius * 0.55, startY: 1.2, spreadY: 2.2, up: opts.debrisUp || 17.0, scale: 1.45, life: 2.9
+          spread: radius*.23, rim:radius*.31, startY:.28, spreadY:.84, up:(opts.debrisUp || 17)*.71, scale:.73, life:2.25
         });
       }
     },
@@ -1800,7 +1844,10 @@
           if (Math.abs(o.x - p.x) < 0.05 && Math.abs(o.z - p.z) < 0.05) { o._sliced = hide; break; }
         }
       }
-      if (this.refreshPropChunk) this.refreshPropChunk(pcx, pcz);
+      // Keep collision flags immediate. Rebuild a touched chunk only once
+      // after every cut and rewind in this simulation step has been applied.
+      if (this._super?.batching) this._super.changedChunks.set(pcx+','+pcz, entry);
+      else if (this.refreshPropChunk) this.refreshPropChunk(pcx, pcz);
     },
 
     hideTownDecorEntry(entry, hide) {
@@ -2241,10 +2288,6 @@
             cleaved = true;
             if (local) this.superImpactCue('berserker', slashMid, 0xff6439);
             this.spawnGroundGouge(slashMid, { yaw, width: 4.8, length, color: seamHex, dur: 11.0 });
-            if (window.CR_ENV_VORTEX && window.CR_ENV_VORTEX.uSlashLine) {
-              window.CR_ENV_VORTEX.uSlashLine.value.set(origin.x, origin.z, fwd.x, fwd.z);
-              window.CR_ENV_VORTEX.uSlashCfg.value.set(length, 2.3, 1.0, 0);
-            }
             const flashGeo = new THREE.PlaneGeometry(length, 9.0);
             const flashMat = new THREE.MeshBasicMaterial({
               color: opts.flashCol || 0xff9266, transparent: true, opacity: 0.42 * alphaScale,
@@ -2274,25 +2317,6 @@
                 alphaScale
               });
             });
-            // Erupting Blender-sculpted volcanic obsidian/magma spikes flanking the cleaved trench
-            const sideVec = new THREE.Vector3(-fwd.z, 0, fwd.x);
-            [8.5, 17.5, 27.0].forEach((dist, row) => {
-              [-1, 1].forEach((side) => {
-                const sp = this.cloneUltMesh('Ult_Berserker_Spike', alphaScale);
-                if (!sp) return;
-                const sx = origin.x + fwd.x * dist + sideVec.x * (side * (3.6 + row * 0.45));
-                const sz = origin.z + fwd.z * dist + sideVec.z * (side * (3.6 + row * 0.45));
-                sp.group.rotation.y = yaw + side * 0.45 + row * 0.8;
-                sp.group.position.set(sx, this.superGroundY(sx, sz) - 4.0, sz);
-                const maxSc = 0.95 + row * 0.14;
-                sp.group.scale.setScalar(0.1);
-                this.scene.add(sp.group);
-                S.spikes.push({
-                  group: sp.group, mats: sp.mats, x: sx, z: sz,
-                  maxScale: maxSc, age: -row * 0.055, dur: 6.2, alphaScale
-                });
-              });
-            });
             this.spawnDustBillow(origin.x + fwd.x * 7, origin.z + fwd.z * 7, lite ? 3 : 6, 1.8);
             this.spawnDustBillow(origin.x + fwd.x * 15, origin.z + fwd.z * 15, lite ? 2 : 5, 2.0);
             if (this.vfxShock) this.vfxShock(_v.set(slashMid.x, 0, slashMid.z), 10.5, 3.0, seamHex, 0xffffff, { r0: 1.0, dur: 0.55 });
@@ -2307,9 +2331,32 @@
       });
     },
 
+    // Physical aftermath uses the existing shard pool and ground shader.
+    impactGround(pos, radius, color, surface, duration = 4) {
+      if (!pos || !this._super || this._ultraLow) return;
+      const lite = this.isSuperLite();
+      const sand = surface === 2;
+      this.spawnDebrisBurst(pos.x,pos.z,lite ? 6 : (radius >= 5 ? 24 : 14),
+        Math.min(7,radius*1.2),sand ? 0x996441 : 0x594128,
+        {rim:radius*.55,spread:.5,startY:.12,spreadY:.34,up:sand ? 4.7 : 6.2,
+          scale:sand ? .45 : .7,life:sand ? 1.25 : 1.9});
+      if (!lite) this.spawnGroundGouge(pos,{radial:true,width:radius*2,length:radius*2,color,surface,dur:duration});
+    },
+
     superImpactCue(cls, pos, tint) {
       if (this.audio && this.audio.playUltImpact) this.audio.playUltImpact(cls);
-      if (this.vfxShock) this.vfxShock(pos, 7.5, 0.5, tint, 0xfff9da, { r0: 1.1, dur: 0.32 });
+      if (!this.vfxShock) return;
+      if (cls==='vanguard') {
+        // Hammer rebounds in a second, lower gold ripple.
+        this.vfxGroundRing?.(pos,1.4,14.5,tint,0xffefbd,.72);
+      } else if (cls==='arcanist') {
+        // Counter-rotating lens flares follow the implosion.
+        if (this.vfxArc && !this.isSuperLite()) {
+          const at = new THREE.Vector3(pos.x,2.4,pos.z);
+          for (const sign of [-1,1]) this.vfxArc(at,sign*1.57,8.2,tint,0x91f6ff,
+            {arc:3.45,tilt:sign*.24,dir:sign,dur:.74,r0:.82});
+        }
+      } else this.vfxShock(pos,7.5,.5,tint,0xfff9da,{r0:1.1,dur:.32});
     },
 
     triggerSuperSpell(ent, local, forceCls) {
@@ -2401,7 +2448,7 @@
                 S.slashTimers.push({ age: 0, dur: 0.75, el: glowOv, noScale: true });
                 this.damageEnemiesInRadius && this.damageEnemiesInRadius(center, 13.0, Math.round(this.getWeaponStats().dmg * 0.60), true, ent);
               }
-              this.spawnLightPillar(center, 48.0, 3.4, 1.8, 1.15, 0xffb824, 0xfffce0, alphaScale * 0.62);
+              this.spawnSuperPillar(center, 48.0, 3.4, 1.8, 1.15, 0xffb824, 0xfffce0, alphaScale * 0.62);
               this.spawnShockDome(center, 24.0, 0.64, 0xffaa20, 0xfffbe0, alphaScale);
               this.spawnCelExplosion(center, {
                 radius: 7.4, hollowCenter: 3.2, puffScaleMult: 0.64, alphaScale,
@@ -2420,10 +2467,6 @@
               }
               if (this.vfxLight) this.vfxLight(center, 40, 0xffaa28, 4.2, 1.35);
               this.spawnGroundGouge(center, { radial: true, width: 28, length: 28, color: 0xffb824, dur: 12.0 });
-              if (window.CR_ENV_VORTEX && window.CR_ENV_VORTEX.uSlashLine) {
-                window.CR_ENV_VORTEX.uSlashLine.value.set(center.x, center.z, 1, 0);
-                window.CR_ENV_VORTEX.uSlashCfg.value.set(14.0, 14.0, 1.0, 1.0);
-              }
               this.blastEnvironmentInRadius(center, 18.0, 0xffc838);
               this.spawnDustBillow(center.x, center.z, lite ? 4 : 7, 2.8);
             }
@@ -2648,7 +2691,7 @@
 
         const vortexRef = { x: center.x, y: 5.5, z: center.z, mode: 2, active: true };
         const gy0 = this.superGroundY(center.x, center.z);
-        if (this.vfxFlash) this.vfxFlash(_v.set(center.x, gy0 + 2.2, center.z), 14.0, 0x55e8ff, 0xffffff, 0.34);
+        if (this.vfxFlash) this.vfxFlash(_v.set(center.x, 2.2, center.z), 14.0, 0x55e8ff, 0xffffff, 0.34);
         if (this.vfxShock) {
           this.vfxShock(_v.set(center.x, 0, center.z), 20.0, 3.6, 0x38f2b8, 0xc8ffff, { r0: 1.5, dur: 0.75 });
           this.vfxShock(_v.set(center.x, 4.0, center.z), 15.0, 2.8, 0x55e8ff, 0xffffff, { r0: 1.0, dur: 0.6 });
@@ -2686,6 +2729,23 @@
     // Per-frame Simulation & Pool Updates
     // =========================================================================
     updateSuperSpells(dt) {
+      const S = this._super;
+      if (!S) return;
+      const pending = S.changedChunks || (S.changedChunks=new Map());
+      S.batching = true;
+      try {
+        this.tickSuperSpells(dt);
+      } finally {
+        S.batching = false;
+        if (pending.size) {
+          for (const {pcx,pcz} of pending.values()) this.refreshPropChunk?.(pcx,pcz,true);
+          pending.clear();
+          this.cullPropChunks?.();
+        }
+      }
+    },
+
+    tickSuperSpells(dt) {
       const S = this._super;
       if (!S) return;
       const nowT = performance.now() / 1000;
@@ -2838,26 +2898,11 @@
         }
       }
 
-      // Erupting Volcanic Obsidian-Magma Spikes along Berserker Cleave corridor
-      for (let i = (S.spikes ? S.spikes.length : 0) - 1; i >= 0; i--) {
-        const sp = S.spikes[i];
-        sp.age += dt;
-        if (sp.age < 0) continue;
-        const gy = this.superGroundY(sp.x, sp.z);
-        const rise = Math.min(1, sp.age / 0.16);
-        const sink = sp.age > sp.dur - 0.8 ? Math.max(0, (sp.dur - sp.age) / 0.8) : 1.0;
-        const sc = sp.maxScale * (0.2 + 0.8 * rise) * (0.3 + 0.7 * sink);
-        sp.group.scale.setScalar(sc);
-        sp.group.position.set(sp.x, gy - (1 - rise * sink) * 2.2, sp.z);
-        if (sp.age >= sp.dur) {
-          if (sp.group.parent) sp.group.parent.remove(sp.group);
-          sp.mats.forEach(m => m.dispose());
-          S.spikes.splice(i, 1);
-        }
-      }
-
       // 3D Ground Furrow Trenches & Radial Craters + Grass Clearing Uniform
-      let activeGrassAlpha = null;
+      const field = window.CR_ENV_VORTEX;
+      // One active footprint, bound to the newest mark, including its own fade.
+      if (field?.uSlashCfg) field.uSlashCfg.value.z = 0;
+      let grassSet = false;
       for (let i = S.gouges.length - 1; i >= 0; i--) {
         const g = S.gouges[i];
         g.age += dt;
@@ -2865,17 +2910,25 @@
         const alpha = u > 0.72 ? Math.max(0, 1 - (u - 0.72) / 0.28) : Math.min(1, g.age / 0.14);
         g.mat.uniforms.uHeat.value = Math.exp(-g.age * 0.65);
         g.mat.uniforms.uAlpha.value = alpha;
-        activeGrassAlpha = alpha;
+        const reach = 1.12*(1-Math.pow(1-Math.min(1,g.age/(g.isFurrow ? .32 : .48)),3));
+        g.mat.uniforms.uReach.value = reach;
+        if (!grassSet && g.clear && field?.uSlashCfg && u < 1) {
+          const p = g.mesh.position;
+          if (g.isFurrow) {
+            const x = Math.sin(g.yaw), z = Math.cos(g.yaw);
+            field.uSlashLine.value.set(p.x-x*g.len*.5,p.z-z*g.len*.5,x,z);
+            field.uSlashCfg.value.set(g.len*Math.min(1,reach),g.w*.48,alpha,0);
+          } else {
+            const radius = g.w*.5*Math.min(1,reach);
+            field.uSlashLine.value.set(p.x,p.z,1,0);
+            field.uSlashCfg.value.set(radius,radius,alpha,g.pull ? 2 : 1);
+          }
+          grassSet = true;
+        }
         if (g.age >= g.dur) {
           if (g.mesh.parent) g.mesh.parent.remove(g.mesh);
           g.mat.dispose();
           S.gouges.splice(i, 1);
-        }
-      }
-      if (window.CR_ENV_VORTEX && window.CR_ENV_VORTEX.uSlashCfg) {
-        if (activeGrassAlpha !== null) window.CR_ENV_VORTEX.uSlashCfg.value.z = activeGrassAlpha;
-        else if (window.CR_ENV_VORTEX.uSlashCfg.value.z > 0.001) {
-          window.CR_ENV_VORTEX.uSlashCfg.value.z *= Math.max(0, 1 - dt * 3.0);
         }
       }
 
@@ -2896,7 +2949,7 @@
         }
       }
 
-      // Cel-Shaded Fireball Puffs
+      // Drifting ash and hot gas
       for (let i = S.puffs.length - 1; i >= 0; i--) {
         const batch = S.puffs[i];
         let count = 0;
@@ -3088,11 +3141,7 @@
             shockCol1: 0xc848ff, shockCol2: 0x88f4ff, lightCol: 0xc855ff,
             debrisCount: lite ? 30 : 68, debrisUp: 19.0, debrisSpeed: 20.5
           });
-          this.spawnGroundGouge(bh.center, { radial: true, width: 22, length: 22, color: 0xc855ff, dur: 11.5 });
-          if (window.CR_ENV_VORTEX && window.CR_ENV_VORTEX.uSlashLine) {
-            window.CR_ENV_VORTEX.uSlashLine.value.set(bh.cx, bh.cz, 1, 0);
-            window.CR_ENV_VORTEX.uSlashCfg.value.set(10.5, 10.5, 1.0, 1.0);
-          }
+          this.spawnGroundGouge(bh.center, { radial: true, pull: true, width: 22, length: 22, color: 0xc855ff, dur: 11.5 });
           this.blastEnvironmentInRadius(bh.center, 13.5, 0xc855ff);
         }
         if (bh.age >= bh.dur) {
@@ -3169,9 +3218,9 @@
           tn.nextBolt = 0.32 + Math.random() * 0.24;
           tn.flash = 1.0;
           this.spawnStormLightning(tn.x, tn.z, gy + 14.5, gy + 0.4, 0xb4f8ff);
-          if (this.vfxFlash) this.vfxFlash(_v.set(tn.x, gy + 0.8, tn.z), 7.5, 0x99ffff, 0xffffff, 0.24);
+          if (this.vfxFlash) this.vfxFlash(_v.set(tn.x, 0.8, tn.z), 7.5, 0x99ffff, 0xffffff, 0.24);
           if (this.vfxShock) this.vfxShock(_v.set(tn.x, 0, tn.z), 10.5, 2.4, 0x55e8ff, 0xffffff, { r0: 0.8, dur: 0.42 });
-          if (this.vfxSparks) this.vfxSparks(_v.set(tn.x, gy + 0.6, tn.z), lite ? 12 : 24, { cols: [0x80f4ff, 0x38f2b8, 0xffffff], speed: [8, 20], life: [0.25, 0.55], grav: 12, width: 0.05 });
+          if (this.vfxSparks) this.vfxSparks(_v.set(tn.x, 0.6, tn.z), lite ? 12 : 24, { cols: [0x80f4ff, 0x38f2b8, 0xffffff], speed: [8, 20], life: [0.25, 0.55], grav: 12, width: 0.05 });
           if (tn.local && !tn.cued) {
             tn.cued = true;
             this.superImpactCue('ranger', _v.set(tn.x, 0, tn.z), 0x42f7c6);
@@ -3200,8 +3249,8 @@
         // Ground scar gouge & continuous uprooting along roaming touchdown path
         tn.nextScar -= dt;
         if (tn.nextScar <= 0 && u < 0.80) {
-          tn.nextScar = 0.85;
-          this.spawnGroundGouge(new THREE.Vector3(tn.x, 0, tn.z), { radial: true, width: 10.5, length: 10.5, color: 0x38f2b8, dur: 8.0 });
+          tn.nextScar = lite ? 1.4 : .98;
+          this.spawnGroundGouge(new THREE.Vector3(tn.x, 0, tn.z), { radial: true, surface: 3, width: 10.5, length: 10.5, color: 0x38f2b8, dur: 3.2 });
         }
         tn.nextUproot -= dt;
         const maxUp = lite ? 4 : 9;
@@ -3235,6 +3284,18 @@
             this.damageEnemiesInRadius(new THREE.Vector3(tn.x, 0, tn.z), 8.5, Math.round(this.getWeaponStats().dmg * 0.18), false, tn.ent);
           }
           if (this.ccArea) this.ccArea(new THREE.Vector3(tn.x, 0, tn.z), 8.0, 'launch', { vy: 5.5 }, tn.ent);
+        }
+        // A final pressure drop collapses the funnel. Visual only, with no
+        // extra damage tick or launch after the existing last combat pulse.
+        if (!tn.collapsed && tn.age >= tn.dur-.18) {
+          tn.collapsed=true;
+          const eye = new THREE.Vector3(tn.x,0,tn.z);
+          if (!lite) this.spawnStormLightning(tn.x,tn.z,gy+12,gy+.2,0x93f9ff);
+          this.vfxLight?.(eye,11,0x44e8d6,1.55,.58);
+          this.vfxGroundRing?.(eye,1,9,0x4ffad4,0xe4ffff,.62);
+          this.vfxSparks?.(eye,lite ? 10 : 26,{cols:[0x74ffc9,0xe5ffff],speed:[4,10],
+            grav:-5,upBias:1.55,width:.052,life:[.35,.73],jitter:3.2});
+          this.spawnGroundGouge(eye,{radial:true,width:13,length:13,color:0x32deb4,surface:3,dur:3.6});
         }
         if (tn.age >= tn.dur) {
           tn.vortexRef.active = false;
@@ -3430,7 +3491,7 @@
         const d = deb[i];
         const fade = d.age > d.life * 0.75 ? Math.max(0.01, 1 - (d.age - d.life * 0.75) / (d.life * 0.25)) : 1;
         _v.set(d.x, d.y, d.z);
-        _q.setFromEuler(new THREE.Euler(d.rx, d.ry, d.rz));
+        _q.setFromEuler(debrisRotation.set(d.rx, d.ry, d.rz));
         _s.setScalar(d.s * fade);
         _m4.compose(_v, _q, _s);
         dInst.setMatrixAt(i, _m4);
@@ -3464,8 +3525,8 @@
               const a = Math.random() * Math.PI * 2;
               const rr = d.rMax * (0.7 + Math.random() * 0.35);
               d.x = d.vortex.x + Math.cos(a) * rr;
-              d.y = Math.max(this.superGroundY(d.x, d.vortex.z) + 0.5, d.vortex.y + (Math.random() - 0.35) * 9.0);
               d.z = d.vortex.z + Math.sin(a) * rr;
+              d.y = Math.max(this.superGroundY(d.x, d.z) + 0.5, d.vortex.y + (Math.random() - 0.35) * 9.0);
               d.vx = -Math.sin(a) * 12.0; d.vy = 0; d.vz = Math.cos(a) * 12.0;
               dist = rr;
             } else {

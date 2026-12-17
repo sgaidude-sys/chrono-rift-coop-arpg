@@ -701,6 +701,13 @@
         const T = 3.4, k = Math.min(1, B.st / T);
         if (!B.retreatStarted) {
           B.retreatStarted = true;
+          // Loose sand and embers blow out from the wing downstroke.
+          if (m && this.inCove?.() && !this._ultraLow) {
+            this.spawnDebrisBurst?.(m.pos.x,m.pos.z,lite?7:18,9,0xc19762,
+              {rim:2.8,up:3,scale:.32,spread:.8,life:1.15});
+            this.vfxSparks?.(m.pos,lite?9:24,{cols:[0xff6826,0xffbe53],speed:[3,9],
+              grav:-1.8,drag:2.2,life:[.65,1.4],width:.043,jitter:4});
+          }
           if (window.CR_PRO_LETTERBOX) window.CR_PRO_LETTERBOX(false);
           if (window.CR_PRO_SFX) window.CR_PRO_SFX(this, 'sunrise');
           if (this.audio && this.audio.playDragonSfx) {

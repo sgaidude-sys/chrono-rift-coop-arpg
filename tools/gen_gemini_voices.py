@@ -154,7 +154,7 @@ def redact(msg: str, api_key: str) -> str:
 
 def profile_for_key(key: str, entry: dict) -> dict:
     for cls in ("vanguard", "ranger", "arcanist", "berserker"):
-        if key.startswith(f"hero_{cls}_") or key.startswith(f"cove_hero_{cls}_"):
+        if key == f"ww_oak_{cls}" or key.startswith(f"hero_{cls}_") or key.startswith(f"cove_hero_{cls}_"):
             return CAST_PROFILES[f"hero_{cls}"]
         if key.startswith(f"grunt_{cls}_"):
             v, d = GRUNT_HINTS[cls]
@@ -177,7 +177,7 @@ def profile_for_key(key: str, entry: dict) -> dict:
         }
     if key.startswith(("cove_lyra_", "bo_lyra_", "pro_lyra", "call_", "lyra_", "town_lyra")):
         return CAST_PROFILES["lyra"]
-    if key.startswith("bo_signal_"):
+    if key.startswith("bo_signal_") or key == "ww_signal_oak":
         return CAST_PROFILES["signal"]
     if key.startswith("malakor_"):
         return CAST_PROFILES["malakor"]
@@ -268,6 +268,21 @@ def profile_for_key(key: str, entry: dict) -> dict:
             "portrait": "assets/icons/ui_sigil.webp",
             "direction": "Speak as an otherworldly, cold, synthetic-telepathic cosmic harbinger announcing timeline convergence.",
             "fx": "highpass=f=240,lowpass=f=3200,aecho=0.8:0.75:65|140:0.35|0.22",
+        }
+    if speaker == "Grimtooth":
+        return {
+            "voice": "Algenib", "note": "Grimtooth, the Monkroose King",
+            "portrait": "assets/icons/ui_skull.webp",
+            "direction": "Gleeful, greedy ape king growling through a crooked grin. Deep and threatening, savour the trophy words.",
+            "fx": "bass=g=3:f=110,aecho=0.8:0.5:35|70:0.2|0.1",
+        }
+    if key.startswith("mq_fung") or "Fungaron" in speaker:
+        return {
+            "voice": "Algenib",
+            "note": "Mycelord Fungaron (Ancient Rasping Fungus Tyrant + FX)",
+            "portrait": "assets/icons/ui_skull.webp",
+            "direction": "Speak as an ancient, colossal mushroom tyrant: a deep, wet, rasping hiss that stretches every 's', eerie and knowing rather than loud.",
+            "fx": "aecho=0.8:0.6:40|85:0.25|0.15,bass=g=4:f=100,lowpass=f=5200",
         }
     if "Lyra" in speaker:
         return CAST_PROFILES["lyra"]

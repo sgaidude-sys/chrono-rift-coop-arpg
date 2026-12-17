@@ -33,6 +33,78 @@
   const SHADOW_KEEP = 56;      // m: chunks this close always render (they cast into the shadow map)
   const MARGIN = 12;           // m: frustum margin -> no popping at screen edges
 
+  // Full detail around both the player and the cinematic camera. Keep a
+  // shadow-casting belt beyond them and use a wider exit radius to prevent
+  // rapid switching when the player stops near a boundary.
+  function treeLevel(x, z, focus, prev) {
+    const dx = x - focus.x, dz = z - focus.z;
+    const cx = x - focus.cx, cz = z - focus.cz;
+    const d2 = dx*dx + dz*dz;
+    if (d2 < (prev === 1 ? 40*40 : 34*34) ||
+        cx*cx + cz*cz < (prev === 1 ? 32*32 : 26*26)) return 1;
+    return d2 < (prev === 3 ? 56*56 : 62*62) ? 2 : 3;
+  }
+
+  function uploadInstances(inst, n) {
+    inst.count = n;
+    if (!n) return;
+    const ma = inst.instanceMatrix, ca = inst.instanceColor;
+    ma.updateRange.offset = 0;
+    ma.updateRange.count = n * 16;
+    ma.needsUpdate = true;
+    if (ca) {
+      ca.updateRange.offset = 0;
+      ca.updateRange.count = n * 3;
+      ca.needsUpdate = true;
+    }
+  }
+
+  function streamTrees(key, batches, list, sig, focus, dirty) {
+    // Only repack on visibility or band changes. Cache the last level in the
+    // chunk, never on the game-world prop used for collision and regrowth.
+    for (let i = 0; i < list.length; i++) {
+      const block = sig[i] && list[i].blocks[key];
+      if (!block) continue;
+      const levels = block.levels || (block.levels = new Uint8Array(block.n));
+      for (let j = 0; j < block.n; j++) {
+        const at = j*16, level = treeLevel(block.m[at+12], block.m[at+14], focus, levels[j]);
+        if (levels[j] !== level) { levels[j] = level; dirty = true; }
+      }
+    }
+    if (!dirty) return;
+    for (const mesh of batches) mesh.count = 0;
+    for (let i = 0; i < list.length; i++) {
+      const block = sig[i] && list[i].blocks[key];
+      if (!block) continue;
+      for (let j = 0; j < block.n; j++) {
+        const mesh = batches[block.levels[j]-1];
+        if (mesh.count >= mesh.instanceMatrix.count) continue;
+        const n = mesh.count++, ma = mesh.instanceMatrix.array, ca = mesh.instanceColor.array;
+        for (let k = 0; k < 16; k++) ma[n*16+k] = block.m[j*16+k];
+        for (let k = 0; k < 3; k++) ca[n*3+k] = block.c[j*3+k];
+      }
+    }
+    for (const mesh of batches) uploadInstances(mesh, mesh.count);
+  }
+
+  function updateTownTrees(game, focus) {
+    // Town destruction stores the original matrix slot. Switch the whole
+    // small grove together instead of moving those slots between meshes.
+    if (!game.townDecor) return;
+    for (const mesh of game.townDecor) {
+      const src = game.propInst[mesh.userData.townDecorKey];
+      if (!src?.treeBatches) continue;
+      let level = 3;
+      for (const p of mesh.userData.townDecorList) {
+        level = Math.min(level, treeLevel(p.x, p.z, focus, mesh.treeLevel));
+        if (level === 1) break;
+      }
+      mesh.treeLevel = level;
+      mesh.geometry = src.treeBatches[level-1].geometry;
+      mesh.castShadow = level !== 3 && src.castShadow;
+    }
+  }
+
   // The visible ground is a piecewise-linear triangle grid (mmo_terrain.js, 1100 m /
   // 300 segments, PlaneGeometry split). Decals rebuild that exact surface so they
   // sit ON the rendered ground on slopes too (the smooth heightmap can be 20-50 cm off).
@@ -44,6 +116,8 @@
     varying vec2 vUv;
     varying float vStr;
     float groundH(vec2 xz) {
+      // Shipwreck Cove has a separate, finer height grid.
+      if (uTerrAltOn > 0.5) return terrainHeightAt(xz);
       if (uTerrOn < 0.5) return 0.0;
       vec2 g = xz / uGroundStep;
       vec2 c0 = floor(g);
@@ -85,7 +159,8 @@
       float r = length(vUv);
       if (r > 1.0) discard;
       // wide soft penumbra + a tighter, darker core right at the contact point
-      float a = smoothstep(1.0, 0.15, r) * 0.72 + smoothstep(0.5, 0.0, r) * 0.28;
+      float a = (1.0 - smoothstep(.02, 1.0, r)) * .55
+              + (1.0 - smoothstep(.0, .48, r)) * .45;
       a *= vStr * uStrength;
       #ifdef USE_FOG
         #ifdef FOG_EXP2
@@ -102,11 +177,11 @@
     const TU = window.TERRAIN_UNIFORMS || {};
     const mat = new THREE.ShaderMaterial({
       uniforms: Object.assign({}, THREE.UniformsLib.fog, TU, {
-        uTint: { value: new THREE.Color(0.02, 0.05, 0.07) },
+        uTint: { value: new THREE.Color(.009, .013, .022) },
         uStrength: { value: strength },
         uGroundStep: { value: groundStep }
       }),
-      vertexShader: AO_VERT.replace('__TERRAIN__', window.TERRAIN_GLSL || 'uniform float uTerrOn; vec4 terrSample(vec2 p){ return vec4(0.0); }'),
+      vertexShader: AO_VERT.replace('__TERRAIN__', window.TERRAIN_GLSL || 'uniform float uTerrOn, uTerrAltOn; float terrainHeightAt(vec2 p){return 0.;} vec4 terrSample(vec2 p){ return vec4(0.0); }'),
       fragmentShader: AO_FRAG,
       transparent: true,
       depthWrite: false,
@@ -263,7 +338,7 @@
       this.cullPropChunks();
     },
 
-    refreshPropChunk(cx, cz) {
+    refreshPropChunk(cx, cz, deferCull = false) {
       if (!this._chunkCache || !this._propChunks) return;
       ['n', 'f'].forEach((suf) => {
         const ck = cx + ',' + cz + suf;
@@ -275,7 +350,7 @@
         if (idx >= 0) this._propChunks[idx] = blk;
       });
       this._propVisSig = null;
-      this.cullPropChunks();
+      if (!deferCull) this.cullPropChunks();
     },
 
     cullPropChunks() {
@@ -295,13 +370,23 @@
         const vis = (dx * dx + dz * dz < SHADOW_KEEP * SHADOW_KEEP) || _frustum.intersectsBox(b.box);
         if (sig[i] !== vis) { sig[i] = vis; changed = true; }
       }
-      if (!changed) return;
+      const f = this._treeFocus, cp = cam.position;
+      if (!changed && f && Math.abs(px-f.x) < 1.5 && Math.abs(pz-f.z) < 1.5 &&
+          Math.abs(cp.x-f.cx) < 1.5 && Math.abs(cp.z-f.cz) < 1.5) return;
+      const focus = f || (this._treeFocus = {});
+      focus.x = px; focus.z = pz; focus.cx = cp.x; focus.cz = cp.z;
+      updateTownTrees(this, focus);
       this._propVisSig = true;
       // rebuild instance buffers from the visible blocks (memcpy, upload used range only)
       const types = Object.keys(this.propInst);
       for (let ti = 0; ti < types.length; ti++) {
         const t = types[ti];
         const inst = this.propInst[t];
+        if (inst.treeBatches) {
+          streamTrees(t, inst.treeBatches, list, sig, focus, changed);
+          continue;
+        }
+        if (!changed) continue;
         const cap = inst.instanceMatrix.count;
         const MA = inst.instanceMatrix.array, CA = inst.instanceColor ? inst.instanceColor.array : null;
         let n = 0;
@@ -314,15 +399,7 @@
           if (CA) CA.set(take === blk.n ? blk.c : blk.c.subarray(0, take * 3), n * 3);
           n += take;
         }
-        inst.count = n;
-        inst.instanceMatrix.updateRange.offset = 0;
-        inst.instanceMatrix.updateRange.count = n * 16;
-        inst.instanceMatrix.needsUpdate = true;
-        if (inst.instanceColor) {
-          inst.instanceColor.updateRange.offset = 0;
-          inst.instanceColor.updateRange.count = n * 3;
-          inst.instanceColor.needsUpdate = true;
-        }
+        uploadInstances(inst, n);
       }
     },
 
@@ -348,8 +425,23 @@
         n++;
       };
       const near = (e, d) => { const dx = e.pos.x - p0.x, dz = e.pos.z - p0.z; return dx * dx + dz * dz < d * d; };
-      put(p0.x, p0.y, p0.z, 0.85, 1.0);
-      for (let i = 0; i < this.aiAllies.length; i++) { const a = this.aiAllies[i]; if (a.pos && near(a, 60)) put(a.pos.x, a.pos.y, a.pos.z, 0.85, 1.0); }
+      const hero = this.player;
+      if (hero.meshRoot?.visible && !hero.dead) {
+        put(p0.x, p0.y, p0.z, .87, .86);
+        // Previous rendered pose, no skeleton update or scene traversal per frame.
+        // Ignore stale matrices on spawn/warp, lifted feet, riders and jump arcs.
+        const feet = hero._contactFeet;
+        if (feet && !hero.mounted && p0.y < .25) {
+          for (let i = 0; i < feet.length; i++) {
+            const f = feet[i].matrixWorld.elements;
+            const dx = f[12]-p0.x, dz = f[14]-p0.z;
+            if (dx*dx+dz*dz > 1.15 || f[13] > .38) continue;
+            const strength = Math.min(.92, (.38-f[13])*3.8);
+            put(f[12], 0, f[14], .255, strength);
+          }
+        }
+      }
+      for (let i = 0; i < this.aiAllies.length; i++) { const a = this.aiAllies[i]; if (a.pos && a.meshRoot?.visible !== false && near(a, 60)) put(a.pos.x, a.pos.y, a.pos.z, 0.85, 1.0); }
       if (this.remotePeers) this.remotePeers.forEach((pp) => { if (pp.pos && pp.meshRoot && pp.meshRoot.visible && near(pp, 60)) put(pp.pos.x, pp.pos.y, pp.pos.z, 0.85, 1.0); });
       const ms = this.monsters;
       for (let i = 0; i < ms.length; i++) {

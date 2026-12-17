@@ -55,7 +55,18 @@
       m.map = tex(R.k + '_diff', true);
       if (!LOW) {
         m.normalMap = tex(R.k + '_nor');
-        m.normalScale = new THREE.Vector2(0.74, 0.74);
+        const relief = {stone:.84,stoneDark:.79,timber:.58,slate:.64,shingleWarm:.63,plaster:.37}[key];
+        m.normalScale.set(relief,relief);
+        // These scans are dielectric. Limit polished patches on dark cobbles,
+        // stone and plaster, without a second roughness texture.
+        m.metalness = 0;
+        const prior=m.onBeforeCompile, cache=m.customProgramCacheKey();
+        m.onBeforeCompile=function(shader,renderer) {
+          prior.call(this,shader,renderer);
+          shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',
+            '#include <roughnessmap_fragment>\nroughnessFactor = .36 + .64 * roughnessFactor;');
+        };
+        m.customProgramCacheKey=()=>cache+'-masonry-3';
         m.roughnessMap = tex(R.k + '_rough');
       }
       m.roughness = R.rough;

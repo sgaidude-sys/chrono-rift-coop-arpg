@@ -1260,7 +1260,10 @@
     },
 
     drawQuestMarkers(dot, full) {
+      if (this.inCove?.() && !full) return;
       if (!this.questDefs || !this.worldGen) return;
+      const turn = this._mq?.road?.target;
+      if (turn) dot(turn.x, turn.z, '#ffcf70', 6, '✦');
       const markers = this.getWorldMapQuestMarkers();
       markers.forEach((m) => {
         dot(m.x, m.z, m.color, m.isTracked ? 6 : 5, m.glyph);
@@ -1296,13 +1299,14 @@
         if (this._qBeacon) this._qBeacon.g.visible = false;
         if (this._qArrow) this._qArrow.g.visible = false;
       };
-      if (!this.isInWorld || !p || p.dead || !this.scene || this._opBeacon || this._mq?.beam) { hideAll(); return; }
-      const obj = this.getTrackedObjective && this.getTrackedObjective();
+      if (!this.isInWorld || !p || p.dead || !this.scene || this._opBeacon) { hideAll(); return; }
+      const turn = this._mq?.road?.target;
+      const obj = turn || (this.getTrackedObjective && this.getTrackedObjective());
       if (!obj || !isFinite(obj.x) || !isFinite(obj.z)) { hideAll(); return; }
 
       const dx = obj.x - p.pos.x, dz = obj.z - p.pos.z;
       const dist = Math.hypot(dx, dz);
-      const isNpc = obj.action === 'npc';
+      const isNpc = !!turn || obj.action === 'npc';
       const hex = isNpc ? 0xffd56b : 0x5ee7ff;
       const t = performance.now() * 0.001;
 
@@ -1311,7 +1315,7 @@
       }
       if (this._qBeacon) {
         const B = this._qBeacon;
-        B.g.visible = dist >= 4.5 && dist < 420;
+        B.g.visible = !turn && dist >= 4.5 && dist < 420;
         if (B.g.visible) {
           B.g.position.set(obj.x, 0, obj.z);
           B.beamMat.color.setHex(hex);
@@ -1348,7 +1352,7 @@
           const ax = p.pos.x + Math.sin(ang) * rad;
           const az = p.pos.z + Math.cos(ang) * rad;
           const hy = this.terrainVisualHeight ? this.terrainVisualHeight(ax, az) : p.pos.y;
-          A.g.position.set(ax, hy + 0.14, az);
+          A.g.position.set(ax, hy + (turn ? .56 : .14), az);
           A.g.rotation.y = ang + Math.PI;
           A.mat.color.setHex(hex);
           A.mat.opacity = 0.62 + 0.28 * Math.sin(t * 4.2);

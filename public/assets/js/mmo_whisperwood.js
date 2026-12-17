@@ -134,12 +134,6 @@
     TX = {
       dot: soft('rgba(255,255,255,1)', 'rgba(255,255,255,.35)'),
       leaf,
-      beam: (() => {
-        const c = document.createElement('canvas'); c.width = 4; c.height = 128;
-        const x = c.getContext('2d'), g = x.createLinearGradient(0, 128, 0, 0);
-        g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)');
-        x.fillStyle = g; x.fillRect(0, 0, 4, 128); return new THREE.CanvasTexture(c);
-      })()
     };
     return TX;
   }
@@ -209,7 +203,7 @@
     if (o.parent) o.parent.remove(o);
     o.traverse((n) => {
       if (n.geometry) n.geometry.dispose();
-      if (n.material) (Array.isArray(n.material) ? n.material : [n.material]).forEach((m) => { if (m.map && m.map !== (TX && TX.dot) && m.map !== (TX && TX.leaf) && m.map !== (TX && TX.beam)) m.map.dispose(); m.dispose(); });
+      if (n.material) (Array.isArray(n.material) ? n.material : [n.material]).forEach((m) => { if (m.map && m.map !== (TX && TX.dot) && m.map !== (TX && TX.leaf)) m.map.dispose(); m.dispose(); });
     });
   }
   const addMat = (color, opacity, map) => ({ color, transparent: true, opacity, map: map || null, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -256,20 +250,6 @@
     l.userData = { t: 0, life: 3.2, kind: 'silk' };
     scene.add(l); return l;
   }
-  // a column of light on the horizon: where the story goes next
-  function makeBeam(scene, x, y, z) {
-    const T = tex();
-    const grp = new THREE.Group(); grp.position.set(x, y, z); scene.add(grp);
-    const outer = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 3, 70, 24, 1, true), new THREE.MeshBasicMaterial(Object.assign(addMat(0xc9b3ff, 0.34, T.beam), { side: THREE.DoubleSide })));
-    const inner = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.9, 70, 16, 1, true), new THREE.MeshBasicMaterial(Object.assign(addMat(0xf0e8ff, 0.8, T.beam), { side: THREE.DoubleSide })));
-    outer.position.y = inner.position.y = 35;
-    const base = new THREE.Sprite(new THREE.SpriteMaterial(addMat(0xd8c8ff, 0.8, T.dot))); base.scale.set(16, 8, 1); base.position.y = 1.5;
-    grp.add(outer, inner, base);
-    grp.scale.set(1, 0.001, 1);
-    grp.userData = { outer, inner, base, t: 0, k: 1 };
-    return grp;
-  }
-
   // ---- the Moonwell: a still, dark pool ringed with old stone, a gold glint deep in it ----------
   const POOL_V = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
   const POOL_F = `
@@ -399,8 +379,9 @@
       const p = this.player;
       const bossQ = (this.questDefs || []).find((q) => q.zone === ZONE && q.kind === 'boss');
       const beaten = bossQ && (this.questState(bossQ.id) || {}).s === 'done';
-      if (!st.opening?.mq?.crossed && ((p.level || 1) > 16 || beaten)) { st.ww = { s: 'skip' }; this.wwSave(); return; }
+      if ((p.level || 1) > 16 || beaten) { st.ww = { s: 'skip' }; this.wwSave(); return; }
       if (!this.wwSites()) return;
+      if (st.opening?.mq && st.opening.mq.s !== 'done') return;
       st.ww = { s: 'meet', t0: Date.now() }; this.wwSave();
       const E = this._ww = this._ww || {};
       E.started = performance.now();
@@ -425,33 +406,36 @@
 
     // ---- 1. Sylwen ------------------------------------------------------------------------------
     wwMeetBanner(fresh) {
+      if (this.wwState()?.s !== 'meet') return;
       const S = this.wwSites(), p = this.player; if (!S) return;
       const d = Math.round(Math.hypot(S.syl.x - p.pos.x, S.syl.z - p.pos.z));
       banner('RANGER SYLWEN', `The forest outpost · ${d} m`, 0, 'gold' + (fresh ? ' pop' : ''));
-      this.setOpBeacon && this.setOpBeacon(S.syl);
+      if (!this._mq?.road) this.setOpBeacon?.(S.syl);
     },
     wwMeet() {
       const st = this.wwState(), E = this._ww = this._ww || {}, S = this.wwSites(), p = this.player;
+      if (!st || st.s !== 'meet') return;
       st.s = 'hounds'; st.k = 0; this.wwSave();
       if (this._autoRun && this.stopAutoRun) this.stopAutoRun();
       this.clearOpBeacon && this.clearOpBeacon();
       hideBanner();
       bars(true);
-      E.shot = { at: V(S.syl.x, groundY(this, S.syl.x, S.syl.z) + 1.7, S.syl.z), t: 0, max: 9 };
-      say(this, SY, 'ww_syl_0', 'Hold there. Let me see that crest.', 2.6);
-      say(this, SY, 'ww_syl_1', "I've seen it before. Four times. Four champions walked into these woods wearing it.", 5);
-      say(this, LY, 'ww_lyra_four', "Four? I'd remember sending four champions… wouldn't I?", 3.6);
-      say(this, SY, 'ww_syl_2', 'None of them came back. Hounds! They followed my trail. Blades up!', 4);
-      // the hounds burst out of the brush behind the hero as Sylwen's last line starts
-      const A = this.audio, lastLen = (A && A.voiceDuration && A.voiceDuration('ww_syl_2')) || 4;
+      E.shot = { at: V(S.syl.x, groundY(this,S.syl.x,S.syl.z)+1.65, S.syl.z), t:0, max:10, pitch:.24, zoom:-1.6 };
+      this.ensureMobModel?.(M.MOB_TYPES.thicket_hound.model, () => {});
+      say(this, SY, 'ww_syl_road', "Stop there. Let me see your crest.", 2.3);
+      say(this, SY, 'ww_syl_four', "Four champions wore that same crest. I led them to the Hollow Oak. None came back.", 5.4);
+      say(this, LY, 'ww_lyra_four', "Four? I'd remember sending four champions\u2026 wouldn't I?", 3.6);
+      say(this, SY, 'ww_syl_pack', "Those hounds tracked the others, too. Behind you!", 2.8);
+      // The pack appears on the warning, not over Lyra's reply.
       E.wavePending = true;
       const t0 = performance.now();
       const go = () => {
-        if (!this._ww || !this.wwState() || this.wwState().s !== 'hounds') return;
+        if (this._ww !== E || this.wwState() !== st || st.s !== 'hounds' || !E.wavePending) return;
         const el = performance.now() - t0;
-        if (el < 4000 || (talkLeft() > lastLen + 0.3 && el < 20000)) { setTimeout(go, 120); return; }
+        if (el < 4000 || (talkLeft() > 1.3 && el < 24000)) { setTimeout(go, 120); return; }
         this.wwEndShot();
         E.wavePending = false;
+        if (this.currentZone !== ZONE || p.dead) return;
         this.wwHounds(HOUNDS);
         if (this.shakeCamera) this.shakeCamera(0.3, 0.35);
         if (this.storyObjective) this.storyObjective('DRIVE OFF THE THICKET HOUNDS');
@@ -466,7 +450,11 @@
         const a = Math.atan2(away.x, away.z) + (i - (n - 1) / 2) * 0.5;
         try {
           const m = this.wwMob('ww_hound_' + i, { type: 'thicket_hound', name: 'Thicket Hound', level: Math.max(6, p.level || 1) }, p.pos.x + Math.sin(a) * 13, p.pos.z + Math.cos(a) * 13);
-          if (m) { m._wwHound = true; m.isAdd = true; }
+          if (m) {
+            m._wwHound = true; m.isAdd = true; m.aggroTimer = 16;
+            const E = this._ww;
+            (E.fx ||= []).push(makeLeaves(this.scene,V(m.pos.x,groundY(this,m.pos.x,m.pos.z),m.pos.z),LOW?10:24,2,2.5));
+          }
         } catch (e) { /* counted on what spawned */ }
       }
     },
@@ -475,12 +463,41 @@
       if (st.s === 'hounds') banner('AMBUSH!', `${st.k || 0} / ${HOUNDS} Thicket Hounds`, (st.k || 0) / HOUNDS, 'danger' + (fresh ? ' pop' : ''));
       else if (st.s === 'webs') banner('WEBSPINNERS!', `${st.k || 0} / ${WEBS} defeated`, (st.k || 0) / WEBS, 'danger' + (fresh ? ' pop' : ''));
     },
-    wwHoundsDone() {
-      const st = this.wwState(); if (!st || st.s !== 'hounds') return;
-      st.s = 'oak'; st.k = 0; this.wwSave();
-      banner('THE HOUNDS SCATTER', 'Sylwen lowers her bow', 1, 'gold done pop');
-      say(this, SY, 'ww_syl_3', "Their cloaks still hang at the Hollow Oak. See for yourself, once you're strong enough to get there.", 5.4);
-      afterTalk(() => { hideBanner(); this.wwNext(true); }, 1600, 9000);
+    wwHoundsDone(last) {
+      const st=this.wwState(), E=this._ww;
+      if (!st || st.s!=='hounds' || !last) return;
+      st.s='oak'; st.k=0; this.wwSave();
+      this.clearOpBeacon?.();
+      if (this.currentZone!==ZONE) return;
+      const at=last.pos.clone();
+      at.y=groundY(this,at.x,at.z)+.5;
+      E.uTime ||= {value:0};
+      const scrap=makeCloak(clsOf(this),false,E.uTime);
+      scrap.scale.set(.82,.52,.82);
+      scrap.position.copy(at); scrap.position.y+=.49;
+      scrap.rotation.y=Math.atan2(this.camera.position.x-at.x,this.camera.position.z-at.z);
+      scrap.rotation.z=-.35; scrap.castShadow=false;
+      fixedHeight(scrap); this.scene.add(scrap); E.scrap=scrap;
+      (E.fx ||= []).push(makePuff(this.scene,at,0xffda83,32,1.4,2));
+      this.wwEndShot();
+      if (!calm() && !this.player.dead) {
+        bars(true); E.shot={at,t:0,max:4.4,pitch:.42,zoom:-3};
+      }
+      caption('CAUGHT IN ITS TEETH','A torn crest',3.1,'The same stitching as yours');
+      // Keep the evidence readable when the last hound dies at bow range or
+      // behind the hero. Reuse the class embroidery from the physical cloak.
+      const title=document.getElementById('cr-op-cap');
+      if (title && !document.body.classList.contains('touch-ui')) {
+        const cloth=scrap.material.map.image;
+        cloth.setAttribute('aria-hidden','true');
+        cloth.style.cssText='position:absolute;left:50%;top:calc(100% + 2vh);width:clamp(82px,18vh,172px);height:auto;clip-path:polygon(6% 14%,32% 8%,47% 11%,69% 6%,76% 11%,94% 9%,87% 33%,94% 37%,82% 52%,67% 48%,47% 56%,44% 48%,30% 51%,5% 46%,13% 33%);filter:brightness(1.45) contrast(1.15);transform:translate(-50%,-4%) rotate(-9deg)';
+        title.appendChild(cloth);
+      }
+      say(this,SY,'ww_syl_cloth',"See that scrap in its teeth? That's your crest. The pack tore it from a cloak at the Hollow Oak.",6.2);
+      afterTalk(() => {
+        if (E.scrap===scrap) { disposeObj(scrap); E.scrap=null; }
+        if (this.wwState()===st && st.s==='oak' && this.currentZone===ZONE) this.wwNext(true);
+      },4400,10000);
     },
 
     // the next site: a beacon and a banner when the hero is strong enough, the level mark in the tracker when not
@@ -493,7 +510,7 @@
       if (!this.wwGate(s)) {
         this.clearOpBeacon && this.clearOpBeacon();
         if (this.storyObjective) this.storyObjective(`NEXT: ${name} · LV ${GATE[s]}`);
-        if (fresh) hideBanner();
+        if (fresh || !st.gated) banner(name + '  /  LV ' + GATE[s], 'Hunt in Whisperwood or complete local quests', 0, 'gold');
         st.gated = true;
         return;
       }
@@ -533,6 +550,7 @@
       // the webs come down once everyone has spoken
       afterTalk(() => {
         const s2 = this.wwState(); if (!s2 || s2.s !== 'webs') return;
+        if (this.currentZone!==ZONE) { E.wavePending=false; return; }
         this.wwEndShot();
         say(this, LY, 'ww_lyra_webs', 'Above us! Webspinners!', 2);
         E.wavePending = false;
@@ -818,17 +836,15 @@
     },
     wwRoadAhead(from) {
       const E = this._ww = this._ww || {};
-      const z = (M.ZONES || []).find((q) => q.id === 'catacombs');
-      const c = (z && z.center) || [-960, -300];
-      const dir = V(c[0] - from.x, 0, c[1] - from.z).normalize();
-      const bx = from.x + dir.x * 95, bz = from.z + dir.z * 95;
-      if (E.beam) disposeObj(E.beam);
-      E.beam = makeBeam(this.scene, bx, groundY(this, bx, bz), bz);
+      const goal = this.worldGen.zoneById.catacombs?.outpost;
+      if (!goal || this.currentZone!==ZONE) return;
+      const dir=V(goal[0]-from.x,0,goal[1]-from.z).normalize();
       bars(true);
-      E.shot = { at: V(bx, 16, bz), t: 0, max: 5.4, pitch: 0.2, zoom: 9 };
-      flash('radial-gradient(circle, rgba(210,190,255,.35), rgba(150,110,240,0) 70%)', 900);
-      if (this.audio && this.audio.playSpell) this.audio.playSpell('warp');
-      setTimeout(() => caption('THE ROAD AHEAD', 'THE CATACOMBS', 4, 'Lady Seraph · Level 12'), 900);
+      const target=from.clone().addScaledVector(dir,22);
+      target.y=groundY(this,target.x,target.z)+4;
+      E.shot={at:target,t:0,max:5.4,pitch:.24,zoom:6};
+      (E.fx ||= []).push(makeLeaves(this.scene,from,LOW?28:65,6,6));
+      caption('BEYOND THE FOREST','The Catacombs',4.6,'Find Gravekeeper Moss  /  Level 12');
     },
     wwEndShot() { const E = this._ww; if (E) E.shot = null; bars(false); },
 
@@ -851,7 +867,7 @@
       const st = this.wwState();
       if (!st || !mob || mob.fromNetwork || mob._wwCounted) return r;
       if (mob._wwHound || mob._wwWeb || mob._wwMatri || mob._wwGrim) mob._wwCounted = true;
-      if (mob._wwHound && st.s === 'hounds') { st.k = (st.k || 0) + 1; this.wwSave(); if (st.k >= HOUNDS) this.wwHoundsDone(); else this.wwWaveBanner(true); }
+      if (mob._wwHound && st.s === 'hounds') { st.k = (st.k || 0) + 1; this.wwSave(); if (st.k >= HOUNDS) this.wwHoundsDone(mob); else this.wwWaveBanner(true); }
       else if (mob._wwWeb && st.s === 'webs') { st.k = (st.k || 0) + 1; this.wwSave(); if (st.k >= WEBS) this.wwWebsDone(); else this.wwWaveBanner(true); }
       else if (mob._wwMatri && st.s === 'matri') {
         this.episodeCredit(ZONE,'elite','Venomfang Matriarch');
@@ -899,6 +915,14 @@
               return { x: live[0].pos.x, z: live[0].pos.z, label: 'Episode II', action: 'combat' };
             }
           }
+          if (st.s==='hounds' || st.s==='webs') {
+            const target=st.s==='hounds' ? S.syl : S.oak;
+            return {x:target.x,z:target.z,label:'Regroup',action:'explore'};
+          }
+          if (st.s==='meet' && this._mq?.road?.target) {
+            const turn=this._mq.road.target;
+            return { x:turn.x, z:turn.z, label:'Forest outpost', action:'explore' };
+          }
           const t = st.s === 'meet' ? S.syl : st.s === 'oak' ? S.oak : st.s === 'well' ? S.well : st.s === 'grim' ? S.vault : null;
           if (t && this.wwGate(st.s)) return { x: t.x, z: t.z, label: st.s === 'meet' ? 'Ranger Sylwen' : 'Episode II', action: st.s === 'meet' ? 'talk' : 'explore' };
         }
@@ -932,9 +956,8 @@
       // resume after a reload: the foes of a half-played moment are gone, so put the right step back
       if (!E.init) {
         E.init = true;
-        if (st.s === 'hounds') { st.s = 'oak'; st.k = 0; }
-        else if (st.s === 'webs') { st.s = 'well'; st.k = 0; }
-        else if (st.s === 'fight') st.s = 'grim';
+        if (st.s === 'fight') st.s = 'grim';
+        if (st.s === 'hounds' || st.s === 'webs') E.lostT=3;
         this.wwSave();
         if (st.s === 'matri' && st.choicePending && !(this.mmoState.storyChoices || {}).note) {
           st.s = 'well'; this.wwSave();
@@ -951,9 +974,11 @@
         if (E.shot) this.wwEndShot();
         st.gated = true;
       }
+      if (here && !E.wasHere) st.gated=false;
       E.wasHere = here;
       if (E.shot || E.recap || E.wavePending || p.dead || this.isAnyModalOpen) return r;
       const s = st.s;
+      if (E.scrap) return r;
       if (here && s === 'oak' && d(S.oak) < 105) this.wwBuildOak();
       if (s === 'meet') {
         if (here && d(S.syl) < 12) this.wwMeet();
@@ -964,11 +989,21 @@
           const flag = s === 'hounds' ? '_wwHound' : '_wwWeb';
           const live = (this.monsters || []).filter((m) => m[flag] && !m.dead);
           if (here && live[0] && this.setOpBeacon) this.setOpBeacon(live[0].pos.clone());
-          // lost them (streamed out, or the hero ran off): the wave counts as driven off
-          if (!live.length) { E.lostT = (E.lostT || 0) + 0.5; if (E.lostT > 3) { E.lostT = 0; if (s === 'hounds') this.wwHoundsDone(); else this.wwWebsDone(); } } else E.lostT = 0;
+          // A reload or streaming a wave out never counts as defeating it.
+          if (!live.length && here) {
+            const target = s==='hounds' ? S.syl : S.oak;
+            if (d(target)>60) {
+              this.setOpBeacon?.(target);
+              banner('RETURN TO THE TRAIL',s==='hounds'?'Regroup with Sylwen':'Return to the Hollow Oak',0,'gold');
+            } else if ((E.lostT=(E.lostT||0)+.5)>3) {
+              E.lostT=0;
+              if (s==='hounds') this.wwHounds(Math.max(1,HOUNDS-(st.k||0)));
+              else this.wwWebs(Math.max(1,WEBS-(st.k||0)));
+            }
+          } else E.lostT=0;
         }
       } else if (s === 'oak') {
-        if (here && d(S.oak) < 17) this.wwOak();
+        if (here && !E.scrap && d(S.oak) < 17) this.wwOak();
         else if (tick && here) this.wwNext(false);
       } else if (s === 'well') {
         if (here && d(S.well) < 17) this.wwWell();
@@ -1049,16 +1084,6 @@
       if (E.vault) {
         E.vault.userData.glow.material.opacity = 0.35 + 0.2 * Math.sin(t * 2.4);
         if (this.player && Math.hypot(this.player.pos.x - E.vault.position.x, this.player.pos.z - E.vault.position.z) > 200) { disposeObj(E.vault); E.vault = null; }
-      }
-      if (E.beam) {
-        const D = E.beam.userData; D.t += dt;
-        E.beam.scale.y = Math.min(1, D.t / 1.4);
-        const p = this.player;
-        // This is only the horizon shot for the next chapter, never a travel marker.
-        if (D.t > 5.4 || (p && Math.hypot(p.pos.x - E.beam.position.x, p.pos.z - E.beam.position.z) < 6)) D.k = Math.max(0, D.k - dt * 0.8);
-        const br = (0.85 + 0.15 * Math.sin(t * 2.2)) * D.k;
-        D.outer.material.opacity = 0.34 * br; D.inner.material.opacity = 0.8 * br; D.base.material.opacity = 0.8 * br;
-        if (D.k <= 0) { disposeObj(E.beam); E.beam = null; }
       }
       if (E.fx && E.fx.length) {
         E.fx = E.fx.filter((o) => {

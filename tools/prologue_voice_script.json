@@ -412,5 +412,35 @@
     "dur": 3.6,
     "speaker": "Berserker Warlord",
     "text": "They died facing forward. Not one of them ran."
+  },
+  "ww_syl_road": {
+    "file": "assets/audio/voice/ww_syl_road.mp3",
+    "dur": 2.7,
+    "speaker": "Ranger Sylwen",
+    "text": "Stop there. Let me see your crest."
+  },
+  "ww_syl_four": {
+    "file": "assets/audio/voice/ww_syl_four.mp3",
+    "dur": 6.1,
+    "speaker": "Ranger Sylwen",
+    "text": "Four champions wore that same crest. I led them to the Hollow Oak. None came back."
+  },
+  "ww_syl_pack": {
+    "file": "assets/audio/voice/ww_syl_pack.mp3",
+    "dur": 3.0,
+    "speaker": "Ranger Sylwen",
+    "text": "Those hounds tracked the others, too. Behind you!"
+  },
+  "ww_syl_cloth": {
+    "file": "assets/audio/voice/ww_syl_cloth.mp3",
+    "dur": 7.6,
+    "speaker": "Ranger Sylwen",
+    "text": "See that scrap in its teeth? That's your crest. The pack tore it from a cloak at the Hollow Oak."
+  },
+  "mq_lyra_road": {
+    "file": "assets/audio/voice/mq_lyra_road.mp3",
+    "dur": 5.3,
+    "speaker": "Rift Gatekeeper Lyra",
+    "text": "The spores are drifting against the wind. They're following the old road to Whisperwood."
   }
 }

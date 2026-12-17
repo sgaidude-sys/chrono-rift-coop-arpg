@@ -277,10 +277,20 @@
         g.userData.shared = true;
         this._bossAuraGeo = g;
       }
-      const mat = new THREE.ShaderMaterial({
+      const mat = this.makeBossAuraMaterial(col, tier, entity.enraged);
+      const mesh = new THREE.Mesh(this._bossAuraGeo, mat);
+      mesh.position.y = 0.06;
+      mesh.scale.setScalar(R);
+      mesh.renderOrder = 6;
+      entity.meshRoot.add(mesh);
+      entity._aura = { mesh, mat };
+    },
+
+    makeBossAuraMaterial(col, tier, enraged) {
+      return new THREE.ShaderMaterial({
         uniforms: {
           uTime: { value: 0 },
-          uEnrage: { value: entity.enraged ? 1.0 : 0.0 },
+          uEnrage: { value: enraged ? 1.0 : 0.0 },
           uTier: { value: tier },
           uColor: { value: new THREE.Color(col) }
         },
@@ -324,12 +334,6 @@
           }`,
         transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
       });
-      const mesh = new THREE.Mesh(this._bossAuraGeo, mat);
-      mesh.position.y = 0.06;
-      mesh.scale.setScalar(R);
-      mesh.renderOrder = 6;
-      entity.meshRoot.add(mesh);
-      entity._aura = { mesh, mat };
     },
 
     updateAuras(dt) {

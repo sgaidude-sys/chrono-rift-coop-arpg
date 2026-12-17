@@ -349,7 +349,7 @@
     visibility:hidden!important; pointer-events:none!important }
   body[data-episode]:not(.touch-ui):has(#cr-op-talk.on) #cr-tal-nudge,
   body.cr-ep-shot:not(.touch-ui) #cr-tal-nudge { visibility:hidden; pointer-events:none }
-  body.cr-ep-shot[data-episode="I"]:not(.touch-ui) :is(#ui-vitals,#hud-bottom,#skill-bar,#cr-op-hints,#dir-moves,#loot-toast-container) {
+  body.cr-ep-shot[data-episode]:not(.touch-ui) :is(#ui-vitals,#hud-bottom,#skill-bar,#cr-op-hints,#dir-moves,#loot-toast-container) {
     visibility:hidden!important; pointer-events:none!important }
   body.cr-boss-hud-on:not(.touch-ui) .cr-nu-line { display:none!important }
   body.cr-boss-hud-on[data-episode="I"]:not(.cr-ep-shot) #cr-op-cap { opacity:0!important }
@@ -514,7 +514,6 @@
     b.querySelector('.c').textContent = count || '';
     b.querySelector('i').style.width = Math.round(Math.max(0, Math.min(1, frac || 0)) * 100) + '%';
     b.className = 'on' + (cls ? ' ' + cls : '');
-    if (cls && /pop/.test(cls)) { void b.offsetWidth; b.classList.add('pop'); }
   }
   function hideBanner() { const b = document.getElementById('cr-op-banner'); if (b) b.className = ''; }
   function hints(list) {
@@ -1597,7 +1596,7 @@
         if (ww && this.currentZone === 'whisperwood' && (ww.shot || ww.recap || (this.wwState && this.wwState()))) {
           ep = 'II'; shot = !!(ww.shot || ww.recap);
         } else if (mq && (this.currentZone === 'meadows' || this.currentZone === 'ashenvale_bastion') &&
-                   (mq.shot || (op && op.mq && op.mq.s !== 'done'))) {
+                   (mq.shot || mq.road || (op && op.mq && op.mq.s !== 'done'))) {
           ep = 'I'; shot = !!mq.shot;
         }
       }
@@ -1711,7 +1710,7 @@
         if (this._opRetT > 0.4) { this._opRetT = 0; this.updateReturnBanner(false); }
         if (Math.hypot(B.x - p.pos.x, B.z - p.pos.z) < 7) this.finishReturn();
       }
-      if (!mq?.beam && !(this.currentZone === 'whisperwood' && this.wwState?.()) && this.fieldQuestsOn && this.fieldQuestsOn() && (this.player.level || 1) < 8 && !this._opAlpha) {
+      if (!mq?.road && !(this.currentZone === 'whisperwood' && this.wwState?.()) && this.fieldQuestsOn && this.fieldQuestsOn() && (this.player.level || 1) < 8 && !this._opAlpha) {
         this._fieldGuideT = (this._fieldGuideT || 0) - dt;
         if (this._fieldGuideT <= 0) {
           this._fieldGuideT = 1.5;

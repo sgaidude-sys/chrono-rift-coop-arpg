@@ -1,7 +1,7 @@
 Boss models (scaled, positioned and tinted in code).
 
 mycelord.glb — "Mushroom Boss - game ready with animations" by iamjohnhult
-  Modified for Chrono-Rift with baked vertex occlusion and pigment variation.
+  Modified for Chrono-Rift with baked vertex occlusion, pigment variation, a reshaped cap, hanging gills, shoulder fungi and thorned arms.
   https://sketchfab.com/3d-models/ee611e4925e94a98baa4cfd3d89d3449
 frostmaw_golem.glb — "Drugdör The Golem Animated" by Phons
   https://sketchfab.com/3d-models/19c1855bdb2c4cdc89da2cfb64da48cf

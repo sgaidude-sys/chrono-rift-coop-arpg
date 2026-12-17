@@ -986,6 +986,7 @@
         this._lastCampTick = now;
         this.updateCamps();
       }
+      if (this._campQueue || this._mobUpgrades?.length) this.drainCampWork();
       this.updateMobVisualsPost(dt);
       this.updatePlayerFootsteps(dt);
       this.updateBossFx(dt);
@@ -1222,26 +1223,23 @@
       anchors.forEach((a) => {
         wg.campsNear(a.x, a.z, R).forEach((c) => active.add(c));
       });
+      // Rebuild from the current anchors. Nothing is reserved until a spawn
+      // actually succeeds, so a warp or host change cannot leave ghost slots.
+      this._campQueue = null;
       if (isAuthority) {
-        active.forEach((c) => {
-          const st = this.getCampState(c);
-          for (let s = 0; s < st.slots.length; s++) {
-            const slot = st.slots[s];
-            if (slot.alive) continue;
-            const id = `c${c.id}s${s}g${slot.gen}`;
-            if (this.monsters.some(m => m.id === id && !m.dead)) { slot.alive = true; continue; }
-            const ready = !slot.spawnedOnce || (now - slot.diedAt >= this.campRespawnMs(c));
-            if (!ready) continue;
-            if (slot.spawnedOnce) {
-              // don't pop monsters in right next to a hero
-              const tooClose = anchors.some(a => dist2(a.x, a.z, c.x, c.z) < 30 * 30);
-              if (tooClose) continue;
-              slot.gen++;
-            }
-            slot.spawnedOnce = true;
-            this.spawnCampMob(c, s, slot.gen);
+        const jobs = [];
+        active.forEach(c => {
+          const slots = this.getCampState(c).slots;
+          if (slots.every(slot => slot.alive)) return;
+          let distance = Infinity;
+          for (const a of anchors) distance = Math.min(distance, dist2(a.x,a.z,c.x,c.z));
+          for (let s=0;s<slots.length;s++) {
+            const slot = slots[s];
+            if (slot.alive || (slot.spawnedOnce && (distance < 900 || now-slot.diedAt < this.campRespawnMs(c)))) continue;
+            jobs.push({c,s,distance,gen:slot.gen});
           }
         });
+        if (jobs.length) this._campQueue = jobs.sort((a,b)=>b.distance-a.distance);
       }
       // despawn mobs whose camp is far from every anchor (keep fights & corpses briefly)
       const keepR2 = (R + 45) * (R + 45);
@@ -1259,6 +1257,31 @@
         }
         if (!m.dead && m.aggroTimer > 0) continue;
         this.removeMob(m, i);
+      }
+    },
+
+    // Spend at most two actors or ~2 ms a frame on ambient populations.
+    // Story spawns, authoritative network snapshots and combat stay immediate.
+    drainCampWork() {
+      const jobs = this._campQueue, upgrades = this._mobUpgrades;
+      const deadline = performance.now()+2;
+      for (let n=0;n<2 && performance.now()<deadline;n++) {
+        if (upgrades?.length) {
+          const m = upgrades.shift();
+          if (!m.dead && !m.glbNode && this.monsters.includes(m)) this.applyMobModel(m);
+          continue;
+        }
+        if (!jobs?.length || (!this.isRoomHost && this.remotePeers.size)) { this._campQueue=null; break; }
+        const {c,s,gen} = jobs.pop(), slot = this.getCampState(c).slots[s];
+        if (slot.alive || slot.gen !== gen) continue;
+        const near = a => dist2(a.x,a.z,c.x,c.z);
+        let d = near(this.player.pos);
+        this.remotePeers.forEach(pp => { if (pp.pos) d=Math.min(d,near(pp.pos)); });
+        if (d>W.activateRadius**2 || (slot.spawnedOnce && d<900)) continue;
+        const id = `c${c.id}s${s}g${gen}`;
+        if (this.monsters.some(m => m.id===id && !m.dead)) { slot.alive=true; continue; }
+        this.spawnCampMob(c,s,slot.spawnedOnce ? gen+1 : gen);
+        slot.spawnedOnce = true;
       }
     },
 
@@ -1402,10 +1425,12 @@
       m.nameplateSprite = this.createMobNameplate(m);
       root.add(m.nameplateSprite);
       this.monsters.push(m);
+      const delayedCamp = camp && !this.modelCache[modelKey];
       this.ensureMobModel(modelKey, (ok) => {
         if (!ok) { m._noModel = true; if (m.meshRoot) m.meshRoot.children.forEach((c) => { if (c.userData && c.userData.crFallback) c.visible = true; }); }   // no model: the stand-in, so it can still be seen
         if (!ok || !this.monsters.includes(m)) return;
-        this.applyMobModel(m);
+        if (delayedCamp && !m.isBoss && !m.isElite) (this._mobUpgrades ||= []).push(m);
+        else this.applyMobModel(m);
       });
       if (!this.modelCache[modelKey]) {
         const fb = this.createArticulatedFallback(bossDef ? 0xb266ff : 0xff3b5c, Math.min(2.5, m.desiredHeight / 1.8));
@@ -1444,7 +1469,8 @@
       this._mobModelWaiters[key] = [cb];
       // painted Tripo mobs (qm/tm_*) ship a phone copy: ~3.5k triangles, 512 px textures
       const lite = key.startsWith('qm/tm_') && ((window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || new URLSearchParams(location.search).get('fx') === 'low');
-      this.loader.load(ASSET + 'models/monsters/' + key + (lite ? '_lite.glb?v=2' : '.glb?v=3'), (gltf) => {
+      const suffix = lite ? '_lite.glb?v=2' : key === 'qm/more_dragon' ? '.glb?v=4' : '.glb?v=3';
+      this.loader.load(ASSET + 'models/monsters/' + key + suffix, (gltf) => {
         gltf.scene.traverse((c) => {
           c.frustumCulled = false;
           if (c.isMesh) {
@@ -1483,7 +1509,24 @@
 
     upgradeEntityToGLB(entity, modelKey, scale) {
       orig.upgradeEntityToGLB.call(this, entity, modelKey, scale);
-      if (!entity.glbNode || !entity.typeKey) return;
+      if (!entity.glbNode) return;
+      // Never cull the local hero or cinematic bosses. Standard rigs share
+      // one padded envelope for all their skinned parts and hand animations.
+      if (entity !== this.player && !entity.isBoss && !entity.isWorldBoss && !entity.isElite) {
+        const root = entity.glbNode;
+        const bounds = { root, scale: Math.max(.001, root.scale.x),
+          radius: Math.max(5.5, 2.5 * (entity.desiredHeight || 2)) };
+        root.traverse(node => {
+          if (node.isMesh) { node._actorBounds = bounds; node.frustumCulled = true; }
+        });
+      }
+      if (!entity.typeKey) return;
+      // Share the whelp rig and animation download. Only the matriarch wears the crown.
+      if (modelKey === 'qm/more_dragon') {
+        entity.glbNode.traverse(node => {
+          if (node.isMesh && node.material.name === 'Brood crown') node.visible = !!entity.isElite;
+        });
+      }
       if (entity.tint && entity.materials) {
         const tc = new THREE.Color(entity.tint);
         entity.materials.forEach((mat) => {
@@ -1493,6 +1536,8 @@
       }
       if (entity.isElite || entity.isBoss) {
         entity.materials.forEach((mat) => {
+          // Retain the eye material's authored ember glow under the elite overlay.
+          if (modelKey === 'qm/more_dragon' && mat.name === 'Eyes') return;
           if (mat.emissive && !entity.tint) {
             mat.emissive.setHex(entity.isWorldBoss ? 0x5a2a88 : (entity.isBoss ? 0x55220e : 0x3a2a08));
             mat.emissiveIntensity = 0.5;
@@ -1557,6 +1602,7 @@
       canvas.width = 256; canvas.height = 56;
       const tex = new THREE.CanvasTexture(canvas);
       const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+      mat.defines = { CR_GROUNDED_SPRITE: 1 };
       const sp = new THREE.Sprite(mat);
       const w = m.isBoss ? 4.2 : 2.6;
       sp.scale.set(w, w * 56 / 256, 1);
@@ -1927,13 +1973,14 @@
       const ox = m.pos.x, oz = m.pos.z;
       const yaw = m.yaw;
       const T = this.bossTheme(m);
+      const spores = m.modelKey === 'sf/mycelord';
       const warnCol = m.enraged ? 0xff2442 : 0xff3b5c;
-      if (wind >= 1.35 && key !== 'swipe' && this.spawnSkyMagicCircles) {
+      if (!spores && wind >= 1.35 && key !== 'swipe' && this.spawnSkyMagicCircles) {
         this.spawnSkyMagicCircles(m.pos, { color: warnCol, accent: T.core, layers: 2, radius: Math.min(11, (ab.radius || 7) * 0.9), dur: wind + 0.35, isBoss: true });
       }
       switch (ab.shape) {
         case 'cone': {
-          this.spawnBossTelegraph('cone', { x: ox, z: oz, radius: ab.radius, arc: ab.arc, yaw }, wind, warnCol, () => {
+          this.spawnBossTelegraph('cone', { x: ox, z: oz, radius: ab.radius, arc: ab.arc, yaw, spores }, wind, warnCol, () => {
             const dx = this.player.pos.x - ox, dz = this.player.pos.z - oz;
             const d = Math.hypot(dx, dz);
             let diff = Math.atan2(dx, dz) - yaw;
@@ -1955,15 +2002,16 @@
           break;
         }
         case 'circle': {
-          this.spawnBossTelegraph('circle', { x: ox, z: oz, radius: ab.radius }, wind, warnCol, () => {
+          this.spawnBossTelegraph('circle', { x: ox, z: oz, radius: ab.radius, spores }, wind, warnCol, () => {
             const c = new THREE.Vector3(ox, 0, oz);
-            if (this.spawnShockPillars) this.spawnShockPillars(c, Math.min(9, Math.max(5, Math.round(ab.radius * 0.8))), ab.radius * 0.72, T.main, T.accent);
+            if (!spores && this.spawnShockPillars) this.spawnShockPillars(c, Math.min(9, Math.max(5, Math.round(ab.radius * 0.8))), ab.radius * 0.72, T.main, T.accent);
             if (this.vfxShock) this.vfxShock(c, ab.radius * 1.05, Math.max(1.8, ab.radius * 0.32), T.main, T.core, { r0: ab.radius * 0.18, dur: 0.5 });
             if (this.vfxRune) this.vfxRune(c, ab.radius * 0.98, T.accent, T.core, 0.9);
             if (this.vfxFlash) this.vfxFlash(new THREE.Vector3(ox, 1.2, oz), ab.radius * 0.78, T.main, T.core, 0.28);
             if (this.vfxSparks) this.vfxSparks(new THREE.Vector3(ox, 0.5, oz), 44, { cols: [T.core, T.accent, T.main], speed: [7, 18], life: [0.3, 0.7], grav: 11, width: 0.065, jitter: ab.radius * 0.35 });
             if (this.vfxLight) this.vfxLight(c, ab.radius * 1.6, T.main, 1.7, 0.55);
-            this.spawnVFXFlipbook('explosion', c, ab.radius * 1.25, 0.55, T.main, true);
+            if (spores) this.sporeBloom(c,ab.radius,T,true);
+            else this.spawnVFXFlipbook('explosion', c, ab.radius * 1.25, 0.55, T.main, true);
             this.spawnShockwaveRing(c, ab.radius, T.accent, 0.42);
             this.screenShake = Math.max(this.screenShake, 0.45);
             if (Math.hypot(this.player.pos.x - ox, this.player.pos.z - oz) <= ab.radius) this.bossHit(m, ab.mult, castName);
@@ -2011,17 +2059,22 @@
           let struck = false;   // overlapping circles of one volley hit a hero once, not once per circle
           (params.pts || []).forEach((pt) => {
             const c = new THREE.Vector3(pt[0], 0, pt[1]);
-            if (this.spawnBossMeteor) {
+            if (spores) {
+              // Advance from the same wind-up as the damage circle. Falling pods
+              // cannot outlive the impact by a frame on a slow machine.
+              this.spawnSporePod(c, ab.radius, wind, T);
+            } else if (this.spawnBossMeteor) {
               if (this.vfxLater) this.vfxLater(Math.max(0, wind - flight), () => this.spawnBossMeteor(c, ab.radius, flight, T));
               else this.spawnBossMeteor(c, ab.radius, flight, T);
             }
-            this.spawnBossTelegraph('circle', { x: pt[0], z: pt[1], radius: ab.radius }, wind, 0xff8a2a, () => {
+            this.spawnBossTelegraph('circle', { x: pt[0], z: pt[1], radius: ab.radius, spores }, wind, spores ? warnCol : 0xff8a2a, () => {
               if (this.vfxShock) this.vfxShock(c, ab.radius * 1.15, 2.1, T.main, T.core, { r0: 0.4, dur: 0.44 });
-              if (this.vfxPillar) this.vfxPillar(c, 7.5, Math.max(0.45, ab.radius * 0.22), T.main, T.core, 0);
+              if (!spores && this.vfxPillar) this.vfxPillar(c, 7.5, Math.max(0.45, ab.radius * 0.22), T.main, T.core, 0);
               if (this.vfxFlash) this.vfxFlash(new THREE.Vector3(pt[0], 1.1, pt[1]), ab.radius * 0.9, T.accent, T.core, 0.28);
-              if (this.vfxSparks) this.vfxSparks(new THREE.Vector3(pt[0], 0.4, pt[1]), 34, { cols: [T.core, T.accent, T.main], speed: [8, 19], life: [0.3, 0.72], grav: 12, width: 0.06, jitter: ab.radius * 0.3 });
+              if (!spores && this.vfxSparks) this.vfxSparks(new THREE.Vector3(pt[0], 0.4, pt[1]), 34, { cols: [T.core, T.accent, T.main], speed: [8, 19], life: [0.3, 0.72], grav: 12, width: 0.06, jitter: ab.radius * 0.3 });
               if (this.vfxLight) this.vfxLight(c, ab.radius * 2.2, T.accent, 1.8, 0.55);
-              this.spawnVFXFlipbook('explosion', c, ab.radius * 1.35, 0.5, T.accent, true);
+              if (spores) this.sporeBloom(c,ab.radius,T,false);
+              else this.spawnVFXFlipbook('explosion', c, ab.radius * 1.35, 0.5, T.accent, true);
               this.spawnShockwaveRing(c, ab.radius, T.accent, 0.34);
               this.screenShake = Math.max(this.screenShake, 0.35);
               if (!struck && Math.hypot(this.player.pos.x - pt[0], this.player.pos.z - pt[1]) <= ab.radius) { struck = true; this.bossHit(m, ab.mult, castName); }
@@ -2156,6 +2209,53 @@
       }
     },
 
+    // Fungaron's spore pods share geometry and one material across volleys.
+    spawnSporePod(pos, radius, wind, theme) {
+      if (this._ultraLow || this.gfxQuality === 'low') return;
+      if (!this._podGeo) {
+        this._podGeo = new THREE.SphereGeometry(1,16,10);
+        this._podGeo.userData.shared = true;
+        this._podMat = new THREE.ShaderMaterial({
+          vertexShader: `
+            #include <common>
+            varying vec3 vPod;
+            void main(){
+              vPod = position;
+              vec3 transformed = position;
+              transformed.xz *= .74 + .24 * position.y;
+              #include <project_vertex>
+            }`,
+          fragmentShader: `
+            varying vec3 vPod;
+            void main(){
+              float a = atan(vPod.z,vPod.x+.00001);
+              float rib = pow(.5+.5*cos(8.0*a+vPod.y*2.7),5.0);
+              float vein = pow(.5+.5*cos(19.0*vPod.y+4.0*sin(a*4.0)),5.0);
+              float tip = smoothstep(.58,1.0,abs(vPod.y));
+              vec3 shell = mix(vec3(.016,.045,.054),vec3(.04,.45,.31), .5+.5*vPod.y);
+              gl_FragColor = vec4(shell + vec3(.54,1.36,.51)*(rib+.27*vein+tip),1.);
+            }`
+        });
+      }
+      const mesh = new THREE.Mesh(this._podGeo,this._podMat);
+      mesh.scale.setScalar(Math.min(.78,radius*.24));
+      mesh.position.copy(pos); mesh.position.y = 8;
+      this.scene.add(mesh);
+      this.bossFx.push({kind:'pod',mesh,theme,t:0,dur:wind,sparkT:0});
+    },
+
+    sporeBloom(pos,radius,theme,stomp) {
+      if (this._ultraLow || !this.vfxSparks) return;
+      const n = this.gfxQuality === 'low' ? 3 : stomp ? 10 : 5;
+      const p = new THREE.Vector3();
+      for (let i=0; i<n; i++) {
+        const a = i*6.2831853/n, r = radius*(.52+.25*Math.sin(i*4.7));
+        p.set(pos.x+r*Math.sin(a),.23,pos.z+r*Math.cos(a));
+        this.vfxSparks(p,stomp ? 5 : 4,{cols:[theme.accent,theme.main,theme.core],
+          speed:[.55,2.5],life:[.42,1.1],grav:-1.35,drag:2,width:.074,jitter:.48});
+      }
+    },
+
     spawnBossMeteor(targetPos, radius, flightDur, theme) {
       const T = theme || { main: 0xff5a1a, accent: 0xffd56b, core: 0xffffff };
       if (!this._meteorGeo) {
@@ -2216,112 +2316,136 @@
         this._teleGeo = { disc, line, ray };
       }
       const shapeIdx = shape === 'donut' ? 1 : shape === 'cone' ? 2 : shape === 'line' ? 3 : shape === 'rays' ? 4 : 0;
-      const makeTeleMat = () => new THREE.ShaderMaterial({
-        uniforms: {
-          uProgress: { value: 0 },
-          uFlash: { value: 0 },
-          uAlpha: { value: 0 },
-          uTime: { value: 0 },
-          uShape: { value: shapeIdx },
-          uColor: { value: new THREE.Color(color || 0xff3b5c) },
-          uSafeColor: { value: new THREE.Color(0x2ee68a) },
-          uParam: {
-            value: new THREE.Vector4(
-              shape === 'donut' ? Math.max(0.05, (o.inner || 1) / Math.max(0.1, o.radius || 5)) : 0,
-              shape === 'cone' ? Math.max(0.05, (o.arc || 1.7) * 0.5) : 0,
-              o.width || 2,
-              o.length || o.radius || 5
-            )
-          }
-        },
-        vertexShader: `
-          #include <common>
-          varying vec2 vL;
-          void main() {
-            vL = position.xz;
-            vec3 transformed = position;
-            #include <project_vertex>
-          }`,
-        fragmentShader: `
-          uniform float uProgress; uniform float uFlash; uniform float uAlpha; uniform float uTime; uniform float uShape;
-          uniform vec3 uColor; uniform vec3 uSafeColor; uniform vec4 uParam;
-          varying vec2 vL;
-          void main() {
-            float prog = clamp(uProgress, 0.0, 1.0);
-            float baseA = 0.0, rimA = 0.0, sweepA = 0.0, safeA = 0.0;
-            if (uShape < 0.5) {
-              float r = length(vL);
-              if (r > 1.0) discard;
-              float ang = atan(vL.y, max(abs(vL.x), 1e-4) * (vL.x >= 0.0 ? 1.0 : -1.0));
-              float rim = smoothstep(0.055, 0.0, abs(r - 0.965));
-              float dash = step(0.15, sin((ang + uTime * 1.4) * 14.0)) * smoothstep(0.04, 0.0, abs(r - 0.86));
-              float fillMask = step(r, prog);
-              float wave = smoothstep(0.05, 0.0, abs(r - prog)) * step(0.02, prog);
-              baseA = 0.14;
-              sweepA = fillMask * 0.24 + wave * 0.55;
-              rimA = rim * 0.92 + dash * 0.55;
-            } else if (uShape < 1.5) {
-              float r = length(vL);
-              if (r > 1.0) discard;
-              float innerR = uParam.x;
-              if (r < innerR) {
-                float safeRim = smoothstep(0.045, 0.0, abs(r - innerR * 0.95));
-                safeA = 0.16 + safeRim * 0.78;
-              } else {
-                float outerRim = smoothstep(0.045, 0.0, abs(r - 0.97));
-                float innerRim = smoothstep(0.04, 0.0, abs(r - innerR));
-                float shrinkR = mix(0.98, innerR, prog);
-                float wave = smoothstep(0.055, 0.0, abs(r - shrinkR));
-                float fill = step(shrinkR, r) * 0.26;
+      // The same shader serves every shape. Retain a bounded set between
+      // casts to avoid compiling the warning again after the last one fades.
+      const pool = this._teleMaterials || (this._teleMaterials = []);
+      const makeTeleMat = () => {
+        const material = pool.pop() || new THREE.ShaderMaterial({
+          uniforms: {
+            uProgress: { value: 0 },
+            uFlash: { value: 0 },
+            uAlpha: { value: 0 },
+            uTime: { value: 0 },
+            uShape: { value: 0 }, uSpore: { value: 0 },
+            uColor: { value: new THREE.Color() },
+            uSafeColor: { value: new THREE.Color(0x2ee68a) },
+            uParam: { value: new THREE.Vector4() }
+          },
+          vertexShader: `
+            #include <common>
+            varying vec2 vL;
+            void main() {
+              vL = position.xz;
+              vec3 transformed = position;
+              #include <project_vertex>
+            }`,
+          fragmentShader: `
+            uniform float uProgress; uniform float uFlash; uniform float uAlpha; uniform float uTime; uniform float uShape; uniform float uSpore;
+            uniform vec3 uColor; uniform vec3 uSafeColor; uniform vec4 uParam;
+            varying vec2 vL;
+            void main() {
+              float prog = clamp(uProgress, 0.0, 1.0);
+              float baseA = 0.0, rimA = 0.0, sweepA = 0.0, safeA = 0.0;
+              if (uShape < 0.5) {
+                float r = length(vL);
+                if (r > 1.0) discard;
+                float ang = atan(vL.y, max(abs(vL.x), 1e-4) * (vL.x >= 0.0 ? 1.0 : -1.0));
+                float rim = (1.0-smoothstep(0.0, 0.055, abs(r - 0.965)));
+                float tick = smoothstep(.68,.86,cos(ang*16.0));
+                float dash = tick * (1.0-smoothstep(.012,.034,abs(r-.855)));
+                float fillMask = step(r, prog);
+                float wave = (1.0-smoothstep(0.0, 0.05, abs(r - prog))) * step(0.02, prog);
+                baseA = 0.14;
+                sweepA = fillMask * 0.24 + wave * 0.55;
+                rimA = rim * 0.92 + dash * 0.55;
+              } else if (uShape < 1.5) {
+                float r = length(vL);
+                if (r > 1.0) discard;
+                float innerR = uParam.x;
+                if (r < innerR) {
+                  float safeRim = (1.0-smoothstep(0.0, 0.045, abs(r - innerR * 0.95)));
+                  safeA = 0.16 + safeRim * 0.78;
+                } else {
+                  float outerRim = (1.0-smoothstep(0.0, 0.045, abs(r - 0.97)));
+                  float innerRim = (1.0-smoothstep(0.0, 0.04, abs(r - innerR)));
+                  float shrinkR = mix(0.98, innerR, prog);
+                  float wave = (1.0-smoothstep(0.0, 0.055, abs(r - shrinkR)));
+                  float fill = step(shrinkR, r) * 0.26;
+                  baseA = 0.16;
+                  sweepA = fill + wave * 0.6;
+                  rimA = outerRim * 0.92 + innerRim * 0.7;
+                }
+              } else if (uShape < 2.5) {
+                float r = length(vL);
+                if (r > 1.0) discard;
+                float ang = atan(vL.x, max(abs(vL.y), 1e-4) * (vL.y >= 0.0 ? 1.0 : -1.0));
+                float halfA = uParam.y;
+                if (abs(ang) > halfA) discard;
+                float outerRim = (1.0-smoothstep(0.0, 0.055, abs(r - 0.965)));
+                float sideDist = (halfA - abs(ang)) * max(r, 0.08);
+                float sideRim = 1.0 - smoothstep(0.015, 0.055, sideDist);
+                float fill = step(r, prog) * 0.28;
+                float wave = (1.0-smoothstep(0.0, 0.05, abs(r - prog))) * step(0.02, prog);
                 baseA = 0.16;
-                sweepA = fill + wave * 0.6;
-                rimA = outerRim * 0.92 + innerRim * 0.7;
+                sweepA = fill + wave * 0.58;
+                rimA = max(outerRim, sideRim) * 0.92;
+              } else if (uShape < 3.5) {
+                float dx = 0.5 - abs(vL.x);
+                float dz = min(vL.y, 1.0 - vL.y);
+                float sideEdge = 1.0 - smoothstep(0.03, 0.09, dx);
+                float endEdge = 1.0 - smoothstep(0.015, 0.045, dz);
+                float chev = fract(vL.y * max(2.0, uParam.w * 0.28) - abs(vL.x) * 1.4 - uTime * 1.9);
+                float chevBand = smoothstep(0.55, 0.65, chev) * (1.0 - smoothstep(0.85, 0.95, chev));
+                float fill = step(vL.y, prog) * 0.28;
+                float wave = (1.0-smoothstep(0.0, 0.045, abs(vL.y - prog))) * step(0.02, prog);
+                baseA = 0.14 + chevBand * 0.18;
+                sweepA = fill + wave * 0.62;
+                rimA = max(sideEdge, endEdge) * 0.92;
+              } else {
+                float edge = (1.0-smoothstep(0.3, 0.5, abs(vL.x)));
+                float core = exp(-abs(vL.x) * 4.5);
+                float dash = 0.65 + 0.35 * sin(vL.y * 28.0 - uTime * 12.0);
+                baseA = edge * 0.25 * dash;
+                sweepA = core * (0.45 + 0.55 * prog) * dash;
+                rimA = core * prog * 0.55;
               }
-            } else if (uShape < 2.5) {
-              float r = length(vL);
-              if (r > 1.0) discard;
-              float ang = atan(vL.x, max(abs(vL.y), 1e-4) * (vL.y >= 0.0 ? 1.0 : -1.0));
-              float halfA = uParam.y;
-              if (abs(ang) > halfA) discard;
-              float outerRim = smoothstep(0.055, 0.0, abs(r - 0.965));
-              float sideDist = (halfA - abs(ang)) * max(r, 0.08);
-              float sideRim = 1.0 - smoothstep(0.015, 0.055, sideDist);
-              float fill = step(r, prog) * 0.28;
-              float wave = smoothstep(0.05, 0.0, abs(r - prog)) * step(0.02, prog);
-              baseA = 0.16;
-              sweepA = fill + wave * 0.58;
-              rimA = max(outerRim, sideRim) * 0.92;
-            } else if (uShape < 3.5) {
-              float dx = 0.5 - abs(vL.x);
-              float dz = min(vL.y, 1.0 - vL.y);
-              float sideEdge = 1.0 - smoothstep(0.03, 0.09, dx);
-              float endEdge = 1.0 - smoothstep(0.015, 0.045, dz);
-              float chev = fract(vL.y * max(2.0, uParam.w * 0.28) - abs(vL.x) * 1.4 - uTime * 1.9);
-              float chevBand = smoothstep(0.55, 0.65, chev) * (1.0 - smoothstep(0.85, 0.95, chev));
-              float fill = step(vL.y, prog) * 0.28;
-              float wave = smoothstep(0.045, 0.0, abs(vL.y - prog)) * step(0.02, prog);
-              baseA = 0.14 + chevBand * 0.18;
-              sweepA = fill + wave * 0.62;
-              rimA = max(sideEdge, endEdge) * 0.92;
-            } else {
-              float edge = smoothstep(0.5, 0.3, abs(vL.x));
-              float core = exp(-abs(vL.x) * 4.5);
-              float dash = 0.65 + 0.35 * sin(vL.y * 28.0 - uTime * 12.0);
-              baseA = edge * 0.25 * dash;
-              sweepA = core * (0.45 + 0.55 * prog) * dash;
-              rimA = core * prog * 0.55;
-            }
-            float a = clamp(baseA + sweepA + rimA + safeA, 0.0, 0.92) * uAlpha;
-            if (a < 0.01) discard;
-            vec3 col = uColor * (0.85 + sweepA * 1.2 + rimA * 0.55) + vec3(1.0, 0.92, 0.85) * (rimA * 0.42 + uFlash * 0.9);
-            if (safeA > 0.01) col = mix(col, uSafeColor * 1.15, clamp(safeA * 1.4, 0.0, 1.0));
-            gl_FragColor = vec4(min(col, vec3(2.8)), a);
-          }`,
-        transparent: true, depthWrite: false, side: THREE.DoubleSide
-      });
+              // Pale moving front, dark red bed and a fixed unbroken boundary.
+              // Branching spore veins grow inside Fungaron's marked area only.
+              float vein = 0.0;
+              if (uSpore > .5) {
+                float r = length(vL);
+                float theta = atan(vL.y,vL.x+.00001);
+                float root = sin(theta*9.0 + 1.3*sin(r*9.0+theta*3.0));
+                float branch = abs(abs(root)-.25*abs(sin(r*16.0)));
+                vein = (1.0-smoothstep(.016,.085,branch))*smoothstep(.06,.35,r)
+                     * (1.0-smoothstep(prog,prog+.08,r));
+              }
+              float a = clamp(baseA + sweepA*.82 + rimA + safeA + vein*.33, 0.0, 0.95) * uAlpha;
+              if (a < 0.01) discard;
+              float imminent = smoothstep(.74,1.0,prog);
+              vec3 col = uColor * (.58 + sweepA*.85 + rimA*.72)
+                       + vec3(1.,.72,.41)*(rimA*(.38+.38*imminent) + smoothstep(.38,.85,sweepA)*.72 + uFlash*.82)
+                       + vec3(.9,.68,.25)*vein;
+              if (safeA > 0.01) col = uSafeColor*(.8+safeA*.4);
+              gl_FragColor = vec4(min(col, vec3(2.8)), a);
+            }`,
+          transparent: true, depthWrite: false, side: THREE.DoubleSide
+        });
+        const u = material.uniforms;
+        u.uProgress.value = u.uFlash.value = u.uAlpha.value = u.uTime.value = 0;
+        u.uShape.value = shapeIdx;
+        u.uSpore.value = o.spores ? 1 : 0;
+        u.uColor.value.setHex(color || 0xff3b5c);
+        u.uParam.value.set(
+          shape === 'donut' ? Math.max(.05,(o.inner || 1)/Math.max(.1,o.radius || 5)) : 0,
+          shape === 'cone' ? Math.max(.05,(o.arc || 1.7)*.5) : 0,
+          o.width || 2, o.length || o.radius || 5
+        );
+        return material;
+      };
 
       const group = new THREE.Group();
-      group.position.set(o.x, 0.08, o.z);
+      group.position.set(o.x, o.spores ? .24 : .08, o.z);
       const mats = [];
       if (shape === 'rays') {
         const mat = makeTeleMat();
@@ -2379,10 +2503,11 @@
           }
           if (fx.elapsed >= fx.duration + 0.18) {
             this.scene.remove(fx.group);
-            fx.group.traverse((n) => {
-              if (n.geometry && (!n.geometry.userData || !n.geometry.userData.shared)) n.geometry.dispose();
-              if (n.material) n.material.dispose();
-            });
+            // All meshes use _teleGeo. Rays share a single material.
+            for (const mat of fx.mats) {
+              if (this._teleMaterials.length < 12) this._teleMaterials.push(mat);
+              else mat.dispose();
+            }
             this.bossFx.splice(i, 1);
           }
         } else if (fx.kind === 'donutBlast') {
@@ -2393,6 +2518,22 @@
             this.scene.remove(fx.mesh);
             fx.mat.dispose();
             this.bossFx.splice(i, 1);
+          }
+        } else if (fx.kind === 'pod') {
+          fx.t += dt;
+          if (fx.t >= fx.dur) {
+            this.scene.remove(fx.mesh);
+            this.bossFx.splice(i,1);
+            continue;
+          }
+          const u = fx.t/fx.dur;
+          fx.mesh.position.y = .2 + 7.8*(1-u*u);
+          fx.mesh.rotation.y = u*4.5;
+          fx.sparkT -= dt;
+          if (fx.sparkT <= 0 && this.vfxSparks) {
+            fx.sparkT = .085;
+            this.vfxSparks(fx.mesh.position,3,{cols:[fx.theme.main,fx.theme.accent],
+              speed:[.5,1.7],life:[.22,.44],grav:-2,width:.054,jitter:.66});
           }
         } else if (fx.kind === 'meteor') {
           fx.t += dt;

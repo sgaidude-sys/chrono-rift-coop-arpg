@@ -64,8 +64,7 @@
   const orig = {
     initMMOWorld: GP.initMMOWorld, updateMMOWorld: GP.updateMMOWorld, useSkill: GP.useSkill,
     applyDamageToMonster: GP.applyDamageToMonster, damagePlayer: GP.damagePlayer, perfectParry: GP.perfectParry,
-    getMoveSpeedMult: GP.getMoveSpeedMult, ccApply: GP.ccApply, updateWeaponTrails: GP.updateWeaponTrails,
-    epicOnHit: GP.epicOnHit
+    getMoveSpeedMult: GP.getMoveSpeedMult, ccApply: GP.ccApply, updateWeaponTrails: GP.updateWeaponTrails
   };
   const _c = new THREE.Color(), _gold = new THREE.Color(0xfff2cc), _crim = new THREE.Color(0xff2a5a);
 
@@ -113,7 +112,17 @@
         S.L.textContent = R.l; S.L.style.color = R.c; S.nm.textContent = R.name; S.nm.style.color = R.c;
         S.bar.style.background = R.c; S.bar.style.color = R.c;
         if (!force) {
-          S.L.classList.remove('up', 'down'); void S.L.offsetWidth; S.L.classList.add(up ? 'up' : 'down');
+          if (S.L.animate) {
+            S.rankAnim?.cancel();
+            S.rankAnim = S.L.animate([
+              up ? { transform: 'scale(1.9) rotate(-6deg)', filter: 'brightness(2.2)' }
+                 : { transform: 'translateX(-10px)', filter: 'grayscale(1) brightness(.6)' },
+              { transform: 'none', filter: 'none' }
+            ], { duration: 350, easing: up ? 'cubic-bezier(.2,1.6,.4,1)' : 'ease-out' });
+          } else {
+            S.L.classList.remove('up', 'down');
+            S.L.classList.add(up ? 'up' : 'down');
+          }
           if (up && r >= 4) {
             if (this.epicCallout) this.epicCallout(`${R.l} · ${R.name.toUpperCase()}`, R.c);
             if (this.epicImpact) this.epicImpact(0.6 + (r - 4) * 0.25, 0.12);
@@ -121,9 +130,9 @@
         }
         S.rank = r;
       }
-      S.bar.style.width = `${Math.round(((S.pts % PER_RANK) / PER_RANK) * 100)}%`;
-      if (r === RANKS.length - 1 && S.pts >= MAX - 1) S.bar.style.width = '100%';
-      S.hits.textContent = S.hitN;
+      const pct = r === RANKS.length - 1 && S.pts >= MAX - 1 ? 100 : Math.round((S.pts % PER_RANK) * 100 / PER_RANK);
+      if (force || pct !== S.drawnPct) { S.bar.style.width = pct + '%'; S.drawnPct = pct; }
+      if (force || S.hitN !== S.drawnHits) { S.hits.textContent = S.hitN; S.drawnHits = S.hitN; }
       const show = S.pts >= SHOW_AT;
       if (show !== S.shown) { S.shown = show; S.el.classList.toggle('on', show); }
     },
@@ -202,14 +211,6 @@
         if (f >= 0.2) this.styleDrop(2); else if (f >= 0.08) this.styleDrop(1);
       }
       return r;
-    },
-
-    // the hit counter / grade callouts are replaced by the rank gauge; keep the crit and boss juice
-    epicOnHit(mob, heavy, crit) {
-      if (!this._style || !orig.epicOnHit) return orig.epicOnHit && orig.epicOnHit.apply(this, arguments);
-      const E = this._epic;
-      if (E) { const h = E.hits; E.hits = -1e9; try { orig.epicOnHit.apply(this, arguments); } finally { E.hits = h; } return; }
-      return orig.epicOnHit.apply(this, arguments);
     },
 
     // ---- rank bonuses -----------------------------------------------------------------

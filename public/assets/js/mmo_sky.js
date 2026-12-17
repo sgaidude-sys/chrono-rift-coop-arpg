@@ -21,6 +21,8 @@
   // Permanent Northern sky-dome coordinates for the Chrono-Rift (world-locked, never tracks camera)
   const FIXED_SKY_RIFT_DIR = new THREE.Vector3(-0.12, 0.31, 0.943).normalize();
   const EXPOSURE = 1.05;
+  const lightRight = new THREE.Vector3(), lightUp = new THREE.Vector3();
+  const worldUp = new THREE.Vector3(0,1,0), lightAxis = new THREE.Vector3();
   const DAY_MS = 20 * 60 * 1000;
   const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
   const _c1 = new THREE.Color(), _c2 = new THREE.Color();
@@ -475,6 +477,26 @@
       this.scene.background = null;
     },
 
+    // Keep the sun and target on one shadow texel lattice during camera travel.
+    // Both the clock update and the movement-only anchor use this transform.
+    anchorWorldSun() {
+      const p=this.player.pos, sun=this.sunLight, target=sun.target.position;
+      const offset=this.sunOffset, sc=sun.shadow.camera;
+      target.set(p.x, this._camTerrY || 0, p.z);
+      if (!isTouch && sun.castShadow) {
+        lightAxis.copy(offset).normalize();
+        lightRight.crossVectors(worldUp, lightAxis).normalize();
+        lightUp.crossVectors(lightAxis, lightRight);
+        const step=(sc.right-sc.left)/sun.shadow.mapSize.x;
+        const u=target.dot(lightRight), v=target.dot(lightUp);
+        target.addScaledVector(lightRight, Math.round(u/step)*step-u);
+        target.addScaledVector(lightUp, Math.round(v/step)*step-v);
+      }
+      sun.position.copy(target).add(offset);
+      sun.target.updateMatrixWorld();
+      this.lastShadowAnchor.copy(p);
+    },
+
     setupGenshinLighting() {
       const r = this.renderer;
       r.shadowMap.enabled = true;
@@ -487,13 +509,13 @@
       sun.shadow.mapSize.set(size, size);
       if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
       if (lowMemMobile) sun.castShadow = false;
-      const d = isTouch ? 24 : 38;
+      const d = isTouch ? 24 : 34;
       sun.shadow.camera.left = -d; sun.shadow.camera.right = d;
       sun.shadow.camera.top = d; sun.shadow.camera.bottom = -d;
       sun.shadow.camera.near = 1; sun.shadow.camera.far = 160;
       sun.shadow.camera.updateProjectionMatrix();
-      sun.shadow.bias = -0.0004;
-      sun.shadow.normalBias = 0.03;
+      sun.shadow.bias = isTouch ? -.0004 : -.00024;
+      sun.shadow.normalBias = isTouch ? .03 : .022;
       this.sunOffset = { x: SUN_DIR.x * 70, y: SUN_DIR.y * 70, z: SUN_DIR.z * 70 };
       this.lastShadowAnchor.set(99999, 0, 99999); // force a re-anchor next frame
       // vibrant sky / ground bounce fill
@@ -635,11 +657,7 @@
         } else {
           this.sunOffset = { x: keyDir.x * 70, y: Math.max(8, keyDir.y * 70), z: keyDir.z * 70 };
         }
-        const ty = this._camTerrY || 0;
-        this.sunLight.position.set(this.player.pos.x + this.sunOffset.x, this.sunOffset.y + ty, this.player.pos.z + this.sunOffset.z);
-        this.sunLight.target.position.set(this.player.pos.x, ty, this.player.pos.z);
-        this.sunLight.target.updateMatrixWorld();
-        this.lastShadowAnchor.copy(this.player.pos);
+        this.anchorWorldSun();
       }
       if (sunUp) {
         this.sunLight.color.copy(C.noonSun).lerp(C.goldenSun, golden);
@@ -664,20 +682,36 @@
         const daylight = Math.min(1, field.x + field.y);
         if (this.gradePass && !(this.inCove && this.inCove())) {
           const u = this.gradePass.uniforms;
-          u.uSat.value = 1.06 - 0.08 * daylight;
+          u.uSat.value = 1.06 - 0.12 * daylight;
           u.uMidSat.value = 0.28 - 0.20 * daylight;
-          u.uContrast.value = 0.18 - 0.06 * daylight;
+          u.uContrast.value = 0.18 - 0.025 * daylight;
         }
         this.scene.fog.density *= 1 + field.x * 0.22 + field.y * 0.46;
         this.scene.fog.color.lerp(_c1.setHex(0x8fb4ac), field.y * day * 0.29);
         U.uFogColor.value.copy(this.scene.fog.color);
         this.sunLight.color.lerp(_c1.setHex(0xffd097), day * field.x * 0.28);
         this.sunLight.intensity *= 1 - day * (0.09 * field.x + 0.19 * field.y);
+        this.hemiLight.color.lerp(_c1.setHex(0xbbd5ee),.55*day*field.x);
+        this.hemiLight.intensity *= 1-.085*day*field.x;
         this.hemiLight.groundColor.lerp(_c1.setHex(0x5c6543), 0.42 * day * daylight);
         this.hemiLight.color.lerp(_c1.setHex(0x8fb7be), 0.43 * day * field.y);
         if (this.grassU && this.grassU.uField) this.grassU.uField.value.copy(field);
       }
       if (G && G.uRimColor) G.uRimColor.value.copy(C.nightRim).lerp(C.goldenRim, day);
+      // Broad sky bounce keeps unlit cheeks readable. Colour follows the sun at the horizon.
+      if (!isTouch && !FX_LOW) {
+        const exterior = field ? Math.min(1, field.x + field.y) : 0;
+        U.uHorizonColor.value.lerp(_c1.setHex(0xffaf72), .45*golden*day);
+        U.uZenithColor.value.lerp(_c1.setHex(0x63598b), .38*golden*day);
+        this.sunLight.color.lerp(_c1.setHex(0xffb169), golden * .42);
+        this.sunLight.intensity *= 1 + day * (.06 + .17 * golden);
+        this.hemiLight.groundColor.lerp(_c1.setHex(0x756859), .42*day);
+        this.hemiLight.color.lerp(_c1.setHex(0x95b5e4), .43*day);
+        this.hemiLight.intensity *= 1 - .12 * day + .14 * golden;
+        this.scene.fog.color.lerp(U.uHorizonColor.value, .48*day);
+        this.scene.fog.density *= 1 + exterior * (.12 + .27*golden);
+        U.uFogColor.value.copy(this.scene.fog.color);
+      }
       const exposure = EXPOSURE + night * 0.28;
       if (this.finalPass) this.finalPass.uniforms.uExposure.value = exposure;
       this.renderer.toneMappingExposure = exposure;
@@ -790,6 +824,8 @@
         this.skyUniforms.uTime.value += dt;
         this.updateSkyRift(dt);
       }
+      if (this.updateTerrainCoverage) this.updateTerrainCoverage();
+      if (this.updateGrassCoverage) this.updateGrassCoverage();
       const r = this.renderer;
       if (this.composer && this.fxOn) {
         if (r.toneMapping !== THREE.NoToneMapping) r.toneMapping = THREE.NoToneMapping;

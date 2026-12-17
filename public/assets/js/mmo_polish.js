@@ -58,7 +58,7 @@
       uSat: { value: 1.06 },
       uShadowTint: { value: new THREE.Vector3(0.86, 0.98, 1.08) },
       uHighTint: { value: new THREE.Vector3(1.0, 0.78, 0.42) },
-      uSplit: { value: 1.0 },
+      uSplit: { value: PHONE ? 1.0 : .77 },
       uContrast: { value: 0.18 }
     },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -78,7 +78,13 @@
         float sh = 1.0 - smoothstep(0.0, 0.45, l);
         float hi = smoothstep(0.55, 1.0, l);
         c = mix(c, c * uShadowTint, sh * uSplit);
-        c += uHighTint * hi * 0.055 * uSplit;
+        // Ease the ACES toe on desktop. Leave black intact and taper warm
+        // highlights before white so sunlit hair and spray retain detail.
+        ${PHONE ? 'c += uHighTint * hi * .055 * uSplit;' : `
+        float toe = (1.0 - smoothstep(.06, .48, l)) * smoothstep(.0, .105, l);
+        c += vec3(.040, .048, .058) * toe;
+        c += (1.0 - clamp(c, 0.0, 1.0)) * uHighTint * hi * .123 * uSplit;
+        `}
         // gentle filmic S-curve
         vec3 cc = clamp(c, 0.0, 1.0);
         c = mix(c, cc * cc * (3.0 - 2.0 * cc), uContrast);
@@ -120,7 +126,15 @@
     if (typeof mat.roughness === 'number') mat.roughness = Math.max(mat.roughness, 0.6);
     if (mat.emissive) { mat.emissive.setHex(pal.e); mat.emissiveIntensity = pal.ei; }
     mat.userData.origEmissive = mat.emissive ? mat.emissive.clone() : null;
-    mat.userData.origEmissiveIntensity = pal.ei;
+    if (!PHONE && /steel|gold/.test(key) && mat.isMeshStandardMaterial) {
+      const gold=key.includes('gold');
+      mat.color.multiplyScalar(gold ? .74 : .86);
+      // Broad highlights preserve the gold hue when the blade faces the sun.
+      mat.metalness=gold ? .51 : .46;
+      mat.roughness=key.startsWith('light') ? .49 : .54;
+      mat.emissiveIntensity=0;
+    }
+    mat.userData.origEmissiveIntensity = mat.emissiveIntensity;
     mat.needsUpdate = true;
   }
 

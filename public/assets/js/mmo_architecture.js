@@ -502,9 +502,12 @@
         geo.setAttribute('color', new T.Float32BufferAttribute(B.c, 3));
         geo.computeBoundingSphere();
         const mesh = new T.Mesh(geo, this.mats[k]);
-        mesh.castShadow = false;
-        mesh.receiveShadow = false;
-        mesh.frustumCulled = false;
+        // Key silhouettes only. Reuse the sun's bounded shadow map; skip
+        // stained glass, signage, railings on distant chunks, and emissives.
+        const landmark = !isLowTier(window.game) && (meadow || name==='windmill_sails_mesh' || name==='outpost_whisperwood');
+        mesh.castShadow = landmark && ['stone','timber','shingleWarm','slate','plaster'].includes(k);
+        mesh.receiveShadow = landmark && !this.mats[k].emissiveMap && !/glow|fairy|ringCap/i.test(k);
+        mesh.frustumCulled = landmark;
         group.add(mesh);
         drawCalls++;
         verts += B.p.length / 3;
@@ -626,6 +629,48 @@
       };
     }
     return game._archAtmoU;
+  }
+
+  // Project near-ground edges of the static Bastion into one local contact
+  // mask. Blur once at construction, never in a screen-space pass.
+  function bastionFootings(batch) {
+    const mask=document.createElement('canvas'), blur=document.createElement('canvas');
+    mask.width=mask.height=blur.width=blur.height=256;
+    const ctx=mask.getContext('2d'), out=blur.getContext('2d');
+    if (!ctx || !out || !('filter' in out)) return null;
+    ctx.setTransform(4,0,0,4,128,128);
+    ctx.lineWidth=.48;
+    ctx.lineCap='round';
+    ctx.beginPath();
+    for (const key of ['stone','stoneDark','timber','plaster']) {
+      const p=batch.buckets[key]?.p;
+      if (!p) continue;
+      for (let i=0;i<p.length;i+=9) {
+        if (Math.min(p[i+1],p[i+4],p[i+7])>.2) continue;
+        for (let j=0;j<9;j+=3) {
+          const a=i+j,b=i+(j+3)%9;
+          if (Math.abs(p[a+1])>.24 || Math.abs(p[b+1])>.24) continue;
+          ctx.moveTo(p[a],p[a+2]);
+          ctx.lineTo(p[b],p[b+2]);
+        }
+      }
+    }
+    ctx.stroke();
+    out.filter='blur(5px)';
+    out.globalAlpha=.53;
+    out.drawImage(mask,0,0);
+    out.filter='blur(1.3px)';
+    out.globalAlpha=.68;
+    out.drawImage(mask,0,0);
+    const geo=new T.PlaneGeometry(64,64,20,20).rotateX(-Math.PI/2);
+    const mesh=new T.Mesh(geo,new T.MeshBasicMaterial({
+      map:new T.CanvasTexture(blur),color:0x101923,transparent:true,opacity:.76,
+      depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1
+    }));
+    mesh.name='bastion_footings';
+    mesh.position.y=.026;
+    mesh.renderOrder=-2;
+    return mesh;
   }
 
   function buildLightPoolMesh(game, ox, oz, pools) {
@@ -1575,6 +1620,26 @@
     B.box('timber', 1.42, 2.18, 0.26, dx + sinY * 0.18, 1.22, dz + cosY * 0.18, yaw, 0, 0, 0.46, [0.84, 0.70, 0.54]);
     B.box('iron', 1.35, 0.11, 0.30, dx + sinY * 0.22, 1.72, dz + cosY * 0.22, yaw, 0, 0, 0.5, null, false);
     B.box('iron', 1.35, 0.11, 0.30, dx + sinY * 0.22, 0.78, dz + cosY * 0.22, yaw, 0, 0, 0.5, null, false);
+    if (!low) {
+      // Recess the door inside individually keyed stone blocks.
+      for (let j=0;j<7;j++) {
+        const [x,z]=toW((j-3)*.196,3.85);
+        B.box('timber',.183,2.05,.085,x,1.31,z,yaw,0,0,.44,[.65+.055*(j%3),.51,.36]);
+      }
+      for (let j=0;j<9;j++) {
+        const arc=(j-4)*.335;
+        const [x,z]=toW(Math.sin(arc)*.89,3.74);
+        B.box('stone',.28,.34,.45,x,2.26+Math.cos(arc)*.83,z,yaw,0,-arc,.43,[.84,.82,.74],false);
+      }
+      for (const h of [.8,1.84]) {
+        const [x,z]=toW(0,3.935);
+        B.box('iron',1.34,.075,.05,x,h,z,yaw);
+        for (const offset of [-.57,.57]) {
+          const [u,v]=toW(offset,3.98);
+          B.box('gold',.067,.067,.055,u,h,v,yaw);
+        }
+      }
+    }
     // Warm doorway lantern & pool
     const [lx, lz] = toW(1.22, 3.85);
     B.box('iron', 0.42, 0.10, 0.12, lx, 2.58, lz, yaw, 0, 0, 0.5, null, false);
@@ -1591,7 +1656,15 @@
     });
 
     // 4. Weathered conical cedar-shingle cap + jagged exposed broken rafters (authentic ruin silhouette)
-    B.cone('shingleWarm', 3.05, 2.75, towerSegs, cx - sinY * 0.12, 9.02, cz - cosY * 0.12, yaw + 0.3, 0.44, [0.92, 0.84, 0.76]);
+    B.cone('shingleWarm', 3.05, 2.75, towerSegs, cx - sinY * 0.12, 9.02, cz - cosY * 0.12, yaw + 0.3, 0.44, [0.64, 0.81, 0.8]);
+    if (!low) {
+      // Overlapping rows give the roof a scalloped edge in silhouette.
+      for (let j=0;j<7;j++) {
+        const radius=3.1-j*.41;
+        B.cyl('shingleWarm',radius-.46,radius+.07,.40,towerSegs,
+          cx-sinY*.12,7.82+j*.371,cz-cosY*.12,yaw+.3,0,0,.38,[.59+.065*(j%2),.72,.66],false);
+      }
+    }
     B.cone('iron', 0.22, 0.65, 5, cx - sinY * 0.12, 10.55, cz - cosY * 0.12, 0, 0.5);
     // Exposed crooked rafters poking out from the windward broken roof eaves
     for (let r = 0; r < 4; r++) {
@@ -1659,7 +1732,26 @@
       const pMid = 1.05 + pLen * 0.5;
       const ox = -sa * pMid + ca * 0.62;
       const oy = ca * pMid + sa * 0.62;
-      SB.box('plaster', 1.12, pLen, 0.06, ox, oy, 0.52, 0, 0, a, 0.34, [1.08, 1.00, 0.84], false);
+      if (low) SB.box('plaster',1.12,pLen,.06,ox,oy,.52,0,0,a,.34,[1.08,1,.84],false);
+      else {
+        // Sewn linen under tension. Billow between spars and fray the broken sail.
+        const sail=new T.PlaneGeometry(1.12,pLen,6,12), pos=sail.attributes.position;
+        for (let j=0;j<pos.count;j++) {
+          const u=j%7/6,v=Math.floor(j/7)/12;
+          const fray=i===2 && v===0 ? ((j*13)%5)*.126 : 0;
+          pos.setY(j,pos.getY(j)-fray);
+          pos.setZ(j,-.105*Math.sin(u*Math.PI)*Math.sin(v*Math.PI)+.015*Math.sin(18*v+u*5));
+        }
+        sail.computeVertexNormals();
+        SB.pushGeo('plaster',sail,ox,oy,.51,0,0,a,[.93,.82,.63],false);
+        const index=sail.index.array;
+        for (let j=0;j<index.length;j+=3) {
+          const first=index[j]; index[j]=index[j+2]; index[j+2]=first;
+        }
+        sail.computeVertexNormals();
+        SB.pushGeo('plaster',sail,ox,oy,.505,0,0,a,[.86,.78,.6],false);
+        sail.dispose();
+      }
       // Cross wooden batten ribs along the sail
       if (!low) {
         const ribs = i === 2 ? 4 : 6;
@@ -1964,6 +2056,10 @@
       addPool(5.7, 4.2, 5.0, WARM_AMBER);
 
       const grp = B.buildGroup('ashenvale_bastion_arch');
+      if (!low) {
+        const contact=bastionFootings(B);
+        if (contact) grp.add(contact);
+      }
       const poolMesh = buildLightPoolMesh(this, 0, 10, pools);
       if (poolMesh) grp.add(poolMesh);
       // Rising chimney smoke, fireflies, rhythmic forging anvil sparks & hearth embers (1 single GPU draw call!)

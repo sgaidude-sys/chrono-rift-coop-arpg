@@ -92,12 +92,6 @@
     TX = {
       dot: soft('rgba(255,255,255,1)', 'rgba(255,255,255,.35)'),
       scorch: soft('rgba(255,255,255,1)', 'rgba(255,255,255,.7)'),
-      beam: (() => {
-        const c = document.createElement('canvas'); c.width = 4; c.height = 128;
-        const x = c.getContext('2d'), g = x.createLinearGradient(0, 128, 0, 0);
-        g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)');
-        x.fillStyle = g; x.fillRect(0, 0, 4, 128); return new THREE.CanvasTexture(c);
-      })()
     };
     return TX;
   }
@@ -116,6 +110,72 @@
       n.material.customProgramCacheKey = () => 'mq-anchored';
     });
     return root;
+  }
+
+  // The same threads that draw the signal into the Ring carry it back to
+  // the hero. One point batch, no texture fetches or per-frame buffer writes.
+  function signalThreads(lite, returning) {
+    const arms = lite ? 6 : 11, steps = lite ? 68 : 152;
+    const seed = new Float32Array(arms*steps*3);
+    for (let i=0;i<arms*steps;i++) {
+      seed[i*3] = (i%steps)/steps;
+      seed[i*3+1] = Math.floor(i/steps)/arms;
+      seed[i*3+2] = (i*.61803399)%1;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.BufferAttribute(seed,3));
+    const mat = new THREE.ShaderMaterial({
+      transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,
+      uniforms:{age:{value:0},rise:{value:0},returning:{value:returning?1:0},target:{value:V(0,0,0)}},
+      vertexShader:`
+        uniform float age,rise,returning;
+        uniform vec3 target;
+        varying float strength,warmth;
+        void main(){
+          float t=position.x, arm=position.y*6.283185, seed=position.z;
+          float loose=step(.79,seed);
+          float a=arm+1.15*t+.21*sin(10.*t+arm)+.16*age;
+          float pulse=fract(t-age*.54+position.y*.56);
+          float head=1.-smoothstep(.0,.24,pulse);
+          float fade=smoothstep(.0,.65,age);
+          float r=8.6*(1.-t)+.26;
+          float y=.27+.2*sin(3.14159*t)+loose*(seed-.79)*5.;
+          if(returning<.5){
+            float coil=smoothstep(1.1,3.4,age)*smoothstep(.43,1.,t);
+            y+=coil*(3.65+1.2*sin(arm*3.)+2.*rise);
+            a+=coil*3.2+rise*(1.+t);
+            r+=coil*(.68+rise*2.2);
+            fade*=smoothstep(t,t+.12,age*.51)*(1.-smoothstep(.44,1.,rise));
+            warmth=.15+.42*head+.32*rise;
+          }else{
+            float travel=smoothstep(.45,3.45,age-t*1.02);
+            r=(1.3+.72*sin(arm*5.)+.65*loose)*(1.-travel);
+            a+=age*1.85+t*3.6;
+            y=(.52+t*3.65)*(1.-travel)+sin(travel*3.14159)*2.85;
+            fade=smoothstep(.0,.32,age)*(1.-smoothstep(.82,1.,travel));
+            warmth=.16+.84*smoothstep(.1,1.95,age);
+          }
+          vec3 p=vec3(r*cos(a),y,r*sin(a));
+          if(returning>.5) p+=target*smoothstep(.45,3.45,age-t*1.02);
+          p+=vec3(sin(seed*54.+age),cos(seed*72.+age),sin(seed*32.-age))*(.036+loose*.34);
+          vec4 mv=modelViewMatrix*vec4(p,1.);
+          strength=fade*(.34+.65*head+.29*seed);
+          gl_PointSize=clamp((78.+head*102.+loose*72.)/max(1.,-mv.z),1.,21.);
+          gl_Position=projectionMatrix*mv;
+        }`,
+      fragmentShader:`
+        varying float strength,warmth;
+        void main(){
+          vec2 p=gl_PointCoord*2.-1.;
+          float d=dot(p,p);
+          vec3 c=mix(vec3(.055,1.05,.66),vec3(1.32,.65,.12),warmth);
+          gl_FragColor=vec4(c+vec3(.7)*exp(-d*22.),strength*(exp(-d*8.)+.18*exp(-d*2.7)));
+        }`
+    });
+    const cloud = new THREE.Points(geo,mat);
+    cloud.frustumCulled=false;
+    cloud.renderOrder=6;
+    return cloud;
   }
 
   // One cloud per event, seeded once. Spin and lift happen entirely on the GPU.
@@ -265,11 +325,15 @@
           float fine=texture2D(wind,(p*vec2(4.7,2.9)-vec2(0.,time*6.))/128.).a;
           float turbulence=dot(n-.5,vec3(.46,.32,.17))+(fine-.5)*.36;
           float edge=(1.-smoothstep(.57,.94,abs(x)))*(1.-smoothstep(.62,1.,y))*smoothstep(.0,.045,y);
-          float heat=.68*fade-.84*abs(x+warp.r*.27)-1.23*y+turbulence;
-          float fire=smoothstep(.0,.23,heat);
-          float smoke=(.11+.39*n.g)*smoothstep(.0,.35,y)*(1.-smoothstep(.23,.67,abs(x+warp.g*.42)));
+          // Split the flame into curling tongues without another texture fetch.
+          float curl=x+warp.r*.31+.09*(n.b-.5);
+          float tongues=abs(sin(10.*curl+warp.g*1.4+y*2.));
+          float heat=.67*fade-.80*abs(curl)-1.18*y+turbulence*.88
+                     +(.12-.33*tongues)*smoothstep(.03,.25,y);
+          float fire=smoothstep(-.05,.13,heat);
+          float smoke=(.06+.51*n.g)*smoothstep(.0,.35,y)*(1.-smoothstep(.23,.67,abs(x+warp.g*.42)));
           vec3 c=mix(vec3(.17,.14,.13),vec3(1.25,.27,.045),smoothstep(-.02,.14,heat));
-          c=mix(c,vec3(1.85,1.24,.52),smoothstep(.16,.56,heat));
+          c=mix(c,vec3(1.7,1.16,.41),smoothstep(.18,.7,heat));
           gl_FragColor=vec4(c,edge*fade*max(smoke,.96*fire));
         }`
     });
@@ -355,18 +419,56 @@
     return p;
   }
 
-  // a column of light on the horizon: where the story goes next
-  function makeBeam(scene, x, y, z) {
-    const T = tex();
-    const grp = new THREE.Group(); grp.position.set(x, y, z); scene.add(grp);
-    const outer = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 3, 70, 24, 1, true), new THREE.MeshBasicMaterial(Object.assign(addMat(0xffd98a, 0.38, T.beam), { side: THREE.DoubleSide })));
-    const inner = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.9, 70, 16, 1, true), new THREE.MeshBasicMaterial(Object.assign(addMat(0xfff4d8, 0.85, T.beam), { side: THREE.DoubleSide })));
-    outer.position.y = inner.position.y = 35;
-    const base = new THREE.Sprite(new THREE.SpriteMaterial(addMat(0xffe0a0, 0.8, T.dot))); base.scale.set(16, 8, 1); base.position.y = 1.5;
-    grp.add(outer, inner, base);
-    grp.scale.set(1, 0.001, 1);
-    grp.userData = { outer, inner, base, t:0, drift:sporeWind(grp,3,9,true) };
-    return anchored(grp);
+  // Sample the actual road from Ashenvale to the forest waypoint. No warps,
+  // new colliders, or pathfinding. Keep the spores on a short span near the hero.
+  function makeRoad(game) {
+    const wg = game.worldGen, out = wg?.zoneById.whisperwood?.outpost;
+    if (!out || !wg.segments) return null;
+    const path = [game.mqSites().ring.clone()];
+    for (const seg of wg.segments) {
+      if (seg.bz < 90) continue;
+      const a = path[path.length-1], length = Math.hypot(seg.bx-a.x,seg.bz-a.z);
+      const count = Math.ceil(length / 5);
+      for (let i=1;i<=count;i++) {
+        const x=a.x+(seg.bx-a.x)*i/count, z=a.z+(seg.bz-a.z)*i/count;
+        path.push(V(x,groundY(game,x,z)+.6,z));
+      }
+      if (Math.hypot(seg.bx-out[0],seg.bz-out[1]) < .1) break;
+    }
+    if (path.length < 2) return null;
+    const xyz = [], flows = [], perStep = isTouch() ? 8 : 18;
+    for (let i=1;i<path.length;i++) {
+      const a=path[i-1], d=path[i].clone().sub(a);
+      for(let j=0;j<perStep;j++) {
+        xyz.push(a.x,a.y,a.z);
+        flows.push(d.x,d.y,d.z,Math.random());
+      }
+    }
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
+    geo.setAttribute('flow',new THREE.Float32BufferAttribute(flows,4));
+    const age={value:0};
+    const mat=new THREE.ShaderMaterial({
+      transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:{age},
+      vertexShader:`attribute vec4 flow; uniform float age; varying float glow;
+        void main(){
+          float t=fract(age*.78+flow.w), pulse=age*1.6+flow.w*192.;
+          vec3 p=position+flow.xyz*t;
+          p.xz+=vec2(sin(pulse),cos(pulse*1.8))*(.4+flow.w*1.2);
+          p.y+=.55+.54*sin(pulse*.7);
+          vec4 mv=modelViewMatrix*vec4(p,1.);
+          glow=sin(t*3.14159)*(1.-smoothstep(30.,65.,-mv.z));
+          gl_PointSize=clamp((85.+flow.w*90.)/max(1.,-mv.z),2.,17.);
+          gl_Position=projectionMatrix*mv;
+        }`,
+      fragmentShader:`varying float glow;void main(){
+        vec2 uv=gl_PointCoord-.5;float r=dot(uv,uv);
+        gl_FragColor=vec4(1.,.72,.28,glow*(exp(-20.*r)+.82*exp(-100.*r)));
+      }`
+    });
+    const dust=new THREE.Points(geo,mat); dust.frustumCulled=false;
+    game.scene.add(dust);
+    return {path,perStep,dust,age,refresh:0};
   }
 
   Object.assign(GP, {
@@ -746,6 +848,8 @@
       E.shot = { at: V(ring.x, gy + 2.5, ring.z), t: 0, max: 12, pitch:.43, zoom:5 };
       caption('THE FUNGAL FAIRY RING', 'A burned compass spins toward the north', 3);
       if (this.shakeCamera) this.shakeCamera(0.25, 0.6);
+      const model = M.ZONES.find(z=>z.id==='meadows')?.boss?.model;
+      if (model && this.ensureMobModel) this.ensureMobModel(model,()=>{});
       this.mqGlow(ring);
       setTimeout(() => {
         if (this._mq !== E || !E.ring || E.ring.boss || st.mq.s !== 'fung') return;
@@ -758,10 +862,10 @@
         const z = (M.ZONES || []).find((q) => q.id === 'meadows');
         const def = z && z.boss;
         if (!def) { retry(); return; }
-        this.mqPuff(V(ring.x, gy + 1, ring.z), 0x9cff7a, 160, 9, 2.2);
-        this.mqPuff(V(ring.x, gy + 1, ring.z), 0xe8ffd0, 60, 4, 1.6);
-        flash('radial-gradient(circle, rgba(170,255,140,.5), rgba(80,200,60,0) 72%)', 1000);
-        if (this.shakeCamera) this.shakeCamera(0.8, 0.9);
+        this.impactGround?.(ring,4.3,0x63ffa8,3,3);
+        this.vfxLight?.(ring,9,0x55ffc1,1.9,1.55,1.8);
+        this.mqPuff(V(ring.x,gy+.55,ring.z),0xcaff89,62,5,1.7);
+        if (this.shakeCamera) this.shakeCamera(.46,.55);
         const m = this.createWorldMob('mq_fung_' + Date.now().toString(36), { type: def.type, name: def.name, level: L, bossDef: def }, ring.x, ring.z, null);
         if (!m) { retry(); return; }
         // a story fight for a new hero: about a minute, readable, not a wall
@@ -772,7 +876,9 @@
         if (this.audio && this.audio.playSample) this.audio.playSample('fs_impact_low', 0.75, 0.45);
         m.stunTimer = Math.max(m.stunTimer || 0, 4);                            // he speaks before he strikes
         E.ring.boss = m; E.ring.said50 = false; E.ring.said25 = false;
-        E.shot = { at: V(ring.x, gy + 3.4, ring.z), t: 0, max: 9, pitch:.23, zoom:2 };
+        E.shot = { at: V(ring.x, gy+.7, ring.z), t:0, max:9, pitch:.22, zoom:2 };
+        E.rise = {boss:m, ground:gy, time:0};
+        this.mqRiseTick(0);
         caption('EPISODE I · BOSS', 'Mycelord Fungaron', 2.5, 'Tyrant of the Meadows');
         const u = UI(); if (u.clearSpeech) u.clearSpeech();
         say(this, FG, 'mq_fung_rise', 'Sssso… the ssssignal found you…', 3.4);
@@ -791,37 +897,58 @@
         setTimeout(go, 100);
       }, 3400);
     },
-    // the ring's ground lights up before he rises
-    mqGlow(at) {
-      mats(); this.mqClearFx('glow');
-      const E = this._mq; E.glow = [];
-      const gy = groundY(this, at.x, at.z);
-      for (let i = 0; i < 3; i++) {
-        const r = new THREE.Mesh(new THREE.RingGeometry(1, 1.2, 64), new THREE.MeshBasicMaterial(addMat(0x8dff9c, 0, tex().dot)));
-        r.rotation.x = -Math.PI / 2; r.position.set(at.x, gy + 0.12 + i * 0.01, at.z);
-        r.userData.ph = i / 3; this.scene.add(r); E.glow.push(r);
-      }
-      E.glow.forEach(anchored);
-      const spores = new THREE.Group(); spores.position.set(at.x,gy,at.z);
-      E.sporeAge = sporeWind(spores, 8.5, 7, false);
-      this.scene.add(spores); E.glow.push(spores);
-      E.glowT = 0;
+    mqGlow(at, returning=false) {
+      this.mqClearFx('glow');
+      const E=this._mq;
+      const cloud=signalThreads(isTouch() || this.gfxQuality==='low' || this._ultraLow,returning);
+      cloud.position.set(at.x,groundY(this,at.x,at.z),at.z);
+      this.scene.add(cloud);
+      E.glow=[cloud];
     },
-    mqEndShot() { const E = this._mq; if (E) E.shot = null; bars(false); },
+    mqRiseTick(dt) {
+      const E=this._mq, rise=E.rise;
+      if (!rise) return;
+      const m=rise.boss;
+      rise.time+=dt;
+      const k=(!E.shot || m.dead) ? 1 : Math.min(1,rise.time/1.22);
+      const lift=1-Math.pow(1-k,3);
+      // Move only the visual wrapper. Collision, timers and the rig stay put.
+      if (m.glbNode) {
+        if (rise.baseY==null) rise.baseY=m.glbNode.position.y;
+        m.glbNode.position.y=rise.baseY-4.85*(1-lift)+.13*Math.sin(k*Math.PI*2);
+      }
+      if (E.shot) E.shot.at.y=rise.ground+.7+lift*2.7;
+      if (E.glow?.length) E.glow[0].material.uniforms.rise.value=k;
+      if (k>=1) {
+        if (m.glbNode && rise.baseY!=null) m.glbNode.position.y=rise.baseY;
+        E.rise=null;
+        this.mqClearFx('glow');
+      }
+    },
+    mqEndShot() {
+      const E=this._mq;
+      if (E) {
+        E.shot=null;
+        if (E.rise) this.mqRiseTick(0);
+        this.mqClearFx('glow');
+      }
+      bars(false);
+    },
     mqFinale(m) {
       const st = this.mqState(); if (!st) return;
       st.mq.s = 'done'; st.mq.doneAt = Date.now(); this.mqSave();
       const E = this._mq || {};
       const p = this.player, at = m ? m.pos.clone() : p.pos.clone();
       this.clearOpBeacon && this.clearOpBeacon();
-      this.mqClearFx('glow');
-      // the kill: bars, the camera on the spot, a pillar of spores
+      if (E.rise) this.mqRiseTick(2);
+      this.mqGlow(at,true);
+      // The last strand travels to the hero as the name is revealed.
       bars(true);
       E.finale = true;
       E.shot = { at: V(at.x, groundY(this, at.x, at.z) + 3, at.z), t: 0, max: 5, pitch: 0.33, zoom: 3 };
-      this.mqPuff(V(at.x, groundY(this, at.x, at.z) + 1.5, at.z), 0xd8ffb0, 180, 8, 2.6);
-      flash('radial-gradient(circle, rgba(235,255,220,.6), rgba(120,220,90,0) 72%)', 1200);
-      if (this.shakeCamera) this.shakeCamera(0.7, 0.7);
+      this.vfxLight?.(at,8,0x5affad,1.5,1.8,2);
+      this.sporeBloom?.(at,4.5,this.bossTheme(m),true);
+      if (this.shakeCamera) this.shakeCamera(.33,.45);
       const u = UI(); if (u.dropQueued) u.dropQueued();
       const hero = document.createElement('span');
       hero.textContent = String(p?.name || this.mmoState?.name || 'Hero').toUpperCase();
@@ -838,16 +965,14 @@
         caption('EPISODE I COMPLETE', 'The First Signal', 4.4);
         banner('EPISODE I COMPLETE', gain ? `Epic weapon equipped · Power +${gain} ▲` : 'Epic loot claimed!', 1, 'gold done pop');
         if (window.CR_HAPPY) window.CR_HAPPY();
-        // the road ahead: a column of light rises toward Whisperwood and the camera turns to it (in the world,
-        // not the full-screen ink chapter, which players left during; it stays in CHRONICLES)
-        setTimeout(() => { if (this._mq === E && (!this.mmoState.ww || this.mmoState.ww.s === 'skip')) this.mqRoadAhead(); }, 4800);
+        setTimeout(() => { if (this._mq === E && E.finale) this.mqRoadAhead(); }, 4800);
         setTimeout(() => {
           if (this._mq !== E || !E.finale) return;
           E.finale = false;
           const v = UI(); if (v.hideBanner) v.hideBanner();
           this.mqEndShot();
           if (E.dusk) { E.dusk = false; if (this.setTimeOfDay) this.setTimeOfDay(null); }
-          if (E.beam) this.mqRoadGuide();
+          if (E.road) this.mqRoadGuide();
           E.ring = null;
         }, 10200);
       }, 5600, 11000);
@@ -859,49 +984,40 @@
       E[kind] = [];
     },
     mqRoadGuide() {
-      const E = this._mq;
-      if (!E || !E.beam || E.crossing) return;
-      const a = E.beam.position, p = this.player.pos;
-      const d = Math.round(Math.hypot(a.x - p.x, a.z - p.z));
-      if (E.guideDistance === d) return;
-      const first = E.guideDistance == null;
-      E.guideDistance = d;
-      banner('EPISODE II  /  WHISPERWOOD', 'Step into the light to join Sylwen  /  ' + d + ' m', 0, 'gold');
-      if (first && this.storyObjective) this.storyObjective('STEP INTO THE LIGHT TO ENTER WHISPERWOOD');
-    },
-    mqCrossRoad() {
-      const E = this._mq;
-      if (!E || E.crossing || this._lv || this.isAnyModalOpen || this.player.dead || this.cutsceneActive) return;
-      if (!this.warpToZone || !this.waypoints?.some(w => w.id === 'wp_whisperwood')) return;
-      E.crossing = performance.now();
-      if (this._autoRun && this.stopAutoRun) this.stopAutoRun();
-      this.clearOpBeacon && this.clearOpBeacon();
-      const u = UI(); if (u.hideBanner) u.hideBanner();
-      this.mqEndShot();
-      if (E.dusk) { E.dusk = false; if (this.setTimeOfDay) this.setTimeOfDay(null); }
-      E.finale = false; E.ring = null;
-      E.beam.visible = false;
-      this.warpToZone('whisperwood');
+      const E=this._mq, road=E?.road;
+      if (!road) return;
+      const {path,perStep,dust}=road, p=this.player.pos;
+      let nearest=0, min=Infinity;
+      for (let i=0;i<path.length;i++) {
+        const dx=p.x-path[i].x, dz=p.z-path[i].z, d=dx*dx+dz*dz;
+        if (d<min) { min=d; nearest=i; }
+      }
+      const start=Math.max(0,nearest-2), end=Math.min(path.length-1,nearest+14);
+      dust.geometry.setDrawRange(start*perStep,(end-start)*perStep);
+      dust.visible=min<75*75;
+      road.target=path[Math.min(path.length-1,nearest+(min>35*35 ? 1 : 6))];
+      if (this.currentZone==='whisperwood') { road.label=null; return; }
+      const mount=this.player.level>=5 && !isTouch() ? '  /  B to ride' : '';
+      const label = min>35*35 ? 'Rejoin the old road' : nearest<path.length*.27 ? 'Follow the golden spores' : 'Cross the forest pass';
+      if (!E.finale && road.label!==label+mount) {
+        road.label=label+mount;
+        banner('THE ROAD TO WHISPERWOOD', road.label,0,'gold');
+        if (this.storyObjective) this.storyObjective('FOLLOW THE ROAD TO SYLWEN  /  LV 6');
+      }
     },
     mqRoadAhead(resume) {
-      const E = this._mq = this._mq || {};
-      const ring = this.mqSites().ring;
-      const z = (M.ZONES || []).find((q) => q.id === 'whisperwood');
-      const c = (z && z.center) || [-1140, 780];
-      const dir = V(c[0] - ring.x, 0, c[1] - ring.z).normalize();
-      // Keep the route from older saves, nudging off water or solid props.
-      const spot = this.mqSafeSpot(ring.x + dir.x * 95, ring.z + dir.z * 95, 3);
-      const bx = spot.x, bz = spot.z;
-      if (E.beam) disposeObj(E.beam);
-      E.beam = makeBeam(this.scene, bx, groundY(this, bx, bz), bz);
-      E.guideDistance = null;
-      this.clearOpBeacon && this.clearOpBeacon();
-      if (resume) { this.mqRoadGuide(); return; }
+      const E=this._mq;
+      if (!E || E.road || (this.mmoState.ww && this.mmoState.ww.s!=='meet') ||
+          !['meadows','ashenvale_bastion','whisperwood'].includes(this.currentZone)) return;
+      E.road=makeRoad(this);
+      if (!E.road) return;
+      this.clearOpBeacon?.();
+      this.mqRoadGuide();
+      if (resume) return;
       bars(true);
-      E.shot = { at: V(bx, 12, bz), t: 0, max: 5.4, pitch: 0.2, zoom: 9 };   // down toward the horizon, pulled back
-      flash('radial-gradient(circle, rgba(255,236,190,.35), rgba(255,200,120,0) 70%)', 900);
-      if (this.audio && this.audio.playSpell) this.audio.playSpell('warp');
-      setTimeout(() => caption('THE ROAD AHEAD', 'WHISPERWOOD', 4, 'Those who came before you · Level 6'), 900);
+      E.shot={ at:E.road.target.clone(),t:0,max:5.4,pitch:.27,zoom:6 };
+      caption('THE OLD ROAD', 'Whisperwood', 4.6, 'Follow the spores to Ranger Sylwen');
+      say(this, LY, 'mq_lyra_road', "The spores are drifting against the wind. They're following the old road to Whisperwood.", 5.2);
     },
     mqPuff(at, color, n, speed, life) {
       const E = this._mq = this._mq || {};
@@ -957,9 +1073,9 @@
         const at = E.moss.m.pos;
         return { x:at.x, z:at.z, label:'Old Mossbelly', action:'combat' };
       }
-      if (s === 'done' && E.beam && !E.crossing) {
-        const at = E.beam.position;
-        return { x:at.x, z:at.z, label:'Whisperwood', action:'explore' };
+      if (s === 'done' && E.road?.target) {
+        const at=E.road.target;
+        return {x:at.x,z:at.z,label:'Whisperwood road',action:'explore'};
       }
       if (st && (s === 'mill' || s === 'ring' || s === 'fung') && this.player) {
         const S = this.mqSites(), p = this.player;
@@ -1019,32 +1135,18 @@
         });
       }
       if (E.tear) updateTear(E.tear, dt, t, this.camera);
-      // A completed episode is a durable invitation. Restore the passage for
-      // saves from the decorative-beam build until the next story starts.
-      const road = st.mq.s === 'done' && this.wwMaybeStart && this.isInWorld &&
-        (!this.mmoState.ww || this.mmoState.ww.s === 'skip');
-      if (E.crossing && this.currentZone === 'whisperwood') {
-        E.crossing = 0;
-        if (this.mmoState.ww?.s === 'skip') delete this.mmoState.ww;
-        st.mq.crossed = true; this.mqSave();
-      }
-      if (E.crossing && !this._lv && performance.now() - E.crossing > 8000) {
-        E.crossing = 0; E.guideDistance = null; if (E.beam) E.beam.visible = true;
-      }
-      const near = Math.hypot(p.pos.x, p.pos.z) < 265;
-      if (road && near && !E.beam && !E.finale && !E.crossing && !st.mq.crossed) this.mqRoadAhead(true);
-      if (E.beam && !E.crossing) {
-        const D = E.beam.userData; D.t += dt; D.drift.value += dt;
-        if (!road || !near || st.mq.crossed) {
-          disposeObj(E.beam); E.beam = null;
-          if (E.guideDistance != null && UI().hideBanner) UI().hideBanner();
-        } else {
-          E.beam.scale.y = Math.min(1, D.t / 1.4);
-          const br = 0.85 + 0.15 * Math.sin(t * 2.2);
-          D.outer.material.opacity = 0.30 * br; D.inner.material.opacity = 0.75 * br; D.base.material.opacity = 0.64 * br;
-          if (!E.finale && D.t >= (D.nextGuide || 0)) { D.nextGuide = D.t + 0.25; this.mqRoadGuide(); }
-          if (Math.hypot(p.pos.x - E.beam.position.x, p.pos.z - E.beam.position.z) < 4) this.mqCrossRoad();
-        }
+      const seeking = st.mq.s==='done' && this.isInWorld && (!this.mmoState.ww || this.mmoState.ww.s==='meet');
+      const syl = seeking && this.currentZone==='whisperwood' && this.wwSites?.()?.syl;
+      const onRoad = seeking && (this.currentZone==='meadows' || this.currentZone==='ashenvale_bastion' ||
+        (syl && Math.hypot(p.pos.x-syl.x,p.pos.z-syl.z)>35));
+      if (onRoad && !E.road && !E.finale && !this._lv) this.mqRoadAhead(true);
+      if (E.road && !onRoad) {
+        disposeObj(E.road.dust); E.road=null;
+        if (!this.mmoState.ww && UI().hideBanner) UI().hideBanner();
+      } else if (E.road) {
+        E.road.age.value+=dt;
+        E.road.refresh-=dt;
+        if (E.road.refresh<=0) { E.road.refresh=.4; this.mqRoadGuide(); }
       }
       if (E.puffs && E.puffs.length) {
         E.puffs = E.puffs.filter((pf) => {
@@ -1082,9 +1184,25 @@
         this._camLookBlend = Math.max(0, (this._camLookBlend || 0) - dt * 2.2);
         if (this._camLookBlend < 0.005) { this._camLookBlend = 0; this._camLookTarget = null; E.look = false; }
       }
-      if (E.glow && E.glow.length) {
-        E.glowT += dt; E.sporeAge.value += dt;
-        E.glow.forEach((r) => { if (!r.material) return; const k = (E.glowT * 0.45 + r.userData.ph) % 1; r.scale.setScalar(1 + k * 9); r.material.opacity = Math.min(1, E.glowT) * 0.4 * (1 - k); });
+      if (E.rise) this.mqRiseTick(dt);
+      if (E.glow?.length) {
+        const cloud=E.glow[0], U=cloud.material.uniforms;
+        const age=U.age.value+=dt;
+        if (U.returning.value) {
+          const heroY=groundY(this,p.pos.x,p.pos.z)+1.15+(p.pos.y||0);
+          U.target.value.set(p.pos.x,heroY,p.pos.z).sub(cloud.position);
+          const follow=THREE.MathUtils.smoothstep(age,1.45,3.98);
+          if (E.shot) {
+            E.shot.at.copy(cloud.position).addScaledVector(U.target.value,follow*.86);
+            E.shot.at.y+=(1-follow)*3;
+          }
+          if (age>=3.52 && !cloud.userData.received) {
+            cloud.userData.received=true;
+            this.vfxLight?.(p.pos,5,0xffc361,1.1,.9,1.2);
+            this.vfxFlash?.(V(p.pos.x,1.15,p.pos.z),1.55,0xffc567,0xfff6d3,.48);
+          }
+          if (age>=4.5) this.mqClearFx('glow');
+        }
       }
       E.bt = (E.bt || 0) + dt;
       const tick = E.bt > 0.5; if (tick) E.bt = 0;

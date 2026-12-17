@@ -108,6 +108,7 @@
     spawnFloatingText: GP.spawnFloatingText, damagePlayer: GP.damagePlayer, onBossEngaged: GP.onBossEngaged,
     onBossPhase: GP.onBossPhase, onBossDefeated: GP.onBossDefeated, runBossAbility: GP.runBossAbility
   };
+  const activeEffects = new WeakMap();
   const _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
   const near = (g, p, r) => Math.hypot(g.player.pos.x - p.x, g.player.pos.z - p.z) < r;
 
@@ -163,7 +164,10 @@
     },
     epicAnim(el, frames, ms) {
       if (!el || !el.animate) return;
-      try { el.getAnimations().forEach(a => a.cancel()); el.animate(frames, { duration: ms, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'forwards' }); } catch (e) { /* old browser */ }
+      try {
+        activeEffects.get(el)?.cancel();
+        activeEffects.set(el, el.animate(frames, { duration: ms, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'forwards' }));
+      } catch (e) { /* old browser */ }
     },
     epicFlash(peak = 0.7, ms = 380, color = '#fff') {
       const f = this._epic && this._epic.flash; if (!f) return;
@@ -251,14 +255,21 @@
 
     epicOnHit(mob, heavy, crit) {
       const E = this._epic;
-      E.hits++; E.comboT = 3.0;
-      E.n.textContent = E.hits;
-      E.n.classList.remove('pop'); void E.n.offsetWidth; E.n.classList.add('pop');
-      if (E.hits >= 3) E.combo.classList.add('on');
-      const gr = GRADES.find(g => E.hits >= g[0]);
-      if (gr && gr[1] !== E.grade) {
-        E.grade = gr[1]; E.g.textContent = gr[1]; E.g.style.color = gr[2];
-        if (E.hits >= 25) { this.epicCallout(gr[1], gr[2]); this.epicImpact(1.1, 0.22); }
+      // The style meter replaces this counter. Keep damage feedback, but
+      // avoid synchronously laying out a hidden HUD on every hit.
+      if (!this._style) {
+        E.hits++; E.comboT = 3.0;
+        E.n.textContent = E.hits;
+        if (E.n.animate) {
+          if (!E.pop) E.pop = E.n.animate([{ transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 160, easing: 'ease-out' });
+          else { E.pop.currentTime = 0; E.pop.play(); }
+        } else E.n.classList.add('pop');
+        if (E.hits >= 3) E.combo.classList.add('on');
+        const gr = GRADES.find(g => E.hits >= g[0]);
+        if (gr && gr[1] !== E.grade) {
+          E.grade = gr[1]; E.g.textContent = gr[1]; E.g.style.color = gr[2];
+          if (E.hits >= 25) { this.epicCallout(gr[1], gr[2]); this.epicImpact(1.1, 0.22); }
+        }
       }
       if (crit) {
         this.epicLines(heavy ? 0.55 : 0.32, heavy ? 300 : 200);
@@ -407,6 +418,12 @@
     epicBossDeath(m) {
       this.epicBarrier(m, false);
       document.body.classList.remove('epic-enrage');
+      // Episode I owns the camera, caption, and particle release for this kill.
+      if (m._mqFung && this._mq?.finale) {
+        this.epicBoom(.52,.88);
+        this.epicCombo(true);
+        return;
+      }
       if (!near(this, m.pos, 90)) return;
       const world = !!m.isWorldBoss;
       this.epicFreeze(0.16);
