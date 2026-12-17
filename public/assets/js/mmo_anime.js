@@ -47,6 +47,7 @@
       mat._animeLocal = {
         uHeroRim: { value: 0.0 },
         uWyrmHeat: { value: 0.0 },
+        uMycelium: { value: 0.0 },
         uHeroCol: { value: new THREE.Color(0xf6ecd6) },
         uTemperLv: { value: 0.0 },
         uTemperColA: { value: new THREE.Color(0x28dcff) },
@@ -75,6 +76,7 @@
     uniform float uAnimeTime;
     uniform float uHeroRim;
     uniform float uWyrmHeat;
+    uniform float uMycelium;
     uniform vec3 uHeroCol;
     uniform float uTemperLv;
     uniform vec3 uTemperColA;
@@ -169,6 +171,18 @@
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\n' + PARS)
       .replace('#include <lights_physical_pars_fragment>', physPars.replace(DOT_DIRECT, RAMP_DIRECT))
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        // Keep the painted markings and baked creases. Regrade the sugar-pink
+        // cap spots to the same muted verdigris as the Fairy Ring gills.
+        if (uMycelium > 0.0) {
+          vec3 c = diffuseColor.rgb;
+          float l = dot(c,vec3(.30,.54,.16));
+          float spots = smoothstep(.025,.19,min(c.b,c.r)-c.g);
+          vec3 skin = mix(c, l*vec3(.93,.96,.81), .42);
+          vec3 cap = vec3(.23,.81,.67)*(l+.06);
+          diffuseColor.rgb = mix(c, mix(skin,cap,spots)*(.72+.26*l),uMycelium);
+          totalEmissiveRadiance += vec3(.015,.09,.059)*spots*uMycelium;
+        }`)
       .replace('#include <aomap_fragment>', POST);
   }
 
@@ -254,7 +268,14 @@
     upgradeEntityToGLB(entity, modelKey, scale) {
       const r = orig.upgradeEntityToGLB.apply(this, arguments);
       const hOpts = heroRimOptsFor(this, entity, modelKey);
-      if (entity && entity.materials) entity.materials.forEach((m) => makeAnime(m, hOpts));
+      if (entity && entity.materials) {
+        const fungi = entity.typeKey === 'big_mushroomking' ? 1 :
+          (entity.typeKey === 'sporecap_brute' || entity.typeKey === 'sporecap') ? .65 : 0;
+        entity.materials.forEach(m => {
+          makeAnime(m,hOpts);
+          if (fungi && m.isMeshStandardMaterial) ensureAnimeLocal(m).uMycelium.value = fungi;
+        });
+      }
       // characters use the terrain-fitted contact shadows (mmo_grounding.js) now;
       // drop the old flat blob so they don't double up
       if (entity && entity.meshRoot && this.contactShadowMat && this.charAO) {

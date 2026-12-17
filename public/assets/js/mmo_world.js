@@ -459,7 +459,7 @@
       if (c && c.scene) { cb(c.scene); return; }
       if (c) { c.waiters.push(cb); return; }
       this._mmoProps[file] = { scene: null, waiters: [cb] };
-      this.loader.load(ASSET + 'models/props/' + file, (gltf) => {
+      this.loader.load(ASSET + 'models/props/' + file + '?v=2', (gltf) => {
         gltf.scene.traverse((n) => { if (n.isMesh) { n.castShadow = false; n.receiveShadow = false; } });
         const entry = this._mmoProps[file];
         entry.scene = gltf.scene;
@@ -1621,7 +1621,7 @@
         if (m.hops && m.glbNode) this.updateMobHop(m, dt);
         if (m.nameplateSprite) {
           const d2 = dist2(px, pz, m.pos.x, m.pos.z);
-          const show = !m.dead && (d2 < 34 * 34 || (m.isBoss && d2 < 70 * 70));
+          const show = !m.dead && !(m._mqFung && this._mq?.shot) && (d2 < 34 * 34 || (m.isBoss && d2 < 70 * 70));
           m.nameplateSprite.visible = show;
           if (show && plateTick) this.drawMobNameplate(m);
         }

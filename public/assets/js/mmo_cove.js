@@ -1749,13 +1749,25 @@ void main() {
         for (const a of this.aiAllies || []) addRoot(a.meshRoot || a.mesh);
         // Upload the opening creatures' textures without spawning AI, loot or spells.
         // Their cached templates use different shaders from the live combat actors.
+        const combatMaterials = [];
         for (const id of ['inferno_imp', 'lava_whelp', 'ember_drake']) {
           const def = window.MMO && MMO.MOB_TYPES && MMO.MOB_TYPES[id];
           const model = def && this.modelCache && this.modelCache[def.model];
+          if (model && this.measureModelTop) this.measureModelTop(def.model);
           if (model) model.traverse(o => {
             if (!o.material) return;
-            for (const mat of Array.isArray(o.material) ? o.material : [o.material])
+            // Match the live skinned shader without adding simulation actors.
+            for (const mat of Array.isArray(o.material) ? o.material : [o.material]) {
               for (const key of keys) if (mat[key]) textures.add(mat[key]);
+              if (!o.isSkinnedMesh || !window.makeAnimeMaterial) continue;
+              const copy = mat.clone();
+              copy.skinning = true;
+              window.makeAnimeMaterial(copy);
+              combatMaterials.push(copy);
+              const proxy = Object.create(o);
+              proxy.material = copy; proxy.parent = tmp; proxy.children = [];
+              holders.push(proxy);
+            }
           });
         }
         let start = performance.now();
@@ -1773,6 +1785,10 @@ void main() {
           r.toneMapping = this.composer && this.fxOn ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
           try { r.compile(tmp, cam); } finally { r.toneMapping = tm0; }
         }
+        // The optional full rehearsal used to be the only path that pinned shaders.
+        // Hold transient programs for subsequent hits and release them on every exit.
+        this.cvPinPrograms();
+        for (const m of combatMaterials) m.dispose();
         // Finish the remaining spell batches behind the veil. The world loop
         // may also advance the same queue between yields.
         if (this.superPrewarm && !this._superWarm) this.superPrewarm();
@@ -1785,6 +1801,7 @@ void main() {
     coveLeave() {
       const C = this._cove; if (!C || !C.on) return;
       frameCove(null);
+      this.cvUnpinPrograms();
       this.cvReleaseShot();
       C.on = false; C.G.visible = false;
       C.hidden.forEach((o) => { o.visible = true; }); C.hidden = [];
@@ -2582,7 +2599,7 @@ void main() {
       }
       this._cvS.mark = g;
       const S = this._cvS;
-      g.visible = true;
+      g.visible = false;
       const vfxShot = Q.get('vfxshot');
       if (vfxShot && window.crVfxPreview) {
         setTimeout(() => { if (this._cvS === S && this.inCove()) window.crVfxPreview(vfxShot); }, 700);
@@ -2769,7 +2786,7 @@ void main() {
         B.want = ['mv_lunge', 'mv_rise', 'mv_break'];
         H([{ k: 'b', html: kb('W') + '+' + kb('Click') + ' Lunge · ' + kb('S') + '+' + kb('Click') + ' Launch · ' + kb('F') + ' Slam' }]);
       } else if (n === 6) {
-        spawn('lava_whelp', '★ Brood Mother', 4.5, 0.8, 0, true);
+        spawn('lava_whelp', '★ Brood Mother', 2.3, 0.8, 0, true);
         this.cvLightningFlash(0.85);
         this.cvSetSkyRift(1.15, 0.95);
         lyraV('cove_lyra_mother', "Watch out—a massive breach! The brood mother! Roll from her jaws, or parry right as she glints gold!", 5.5);
@@ -2851,8 +2868,10 @@ void main() {
         line = (B.lore ? B.lore + ' · ' : '') + dead + ' / ' + B.mobs.length + ' defeated';
         if (B.n === 6) {
           const practiced = B.checks.dodge || B.checks.parry;
-          line = (practiced ? 'Guard tested' : 'Dodge or parry if you can') + ' · Survive ' + Math.ceil(B.practiceLeft) + ' s';
-          frac = 1 - B.practiceLeft / 14;
+          const m = B.mobs[0];
+          frac = 1 - Math.max(0, m.hp / m.maxHp);
+          line = 'Brood Mother ' + Math.ceil((1 - frac) * 100) + '%  /  ' +
+            (B.practiceLeft <= 0 ? 'Defeat her or move to Lyra' : practiced ? 'Finish the fight' : 'Roll or parry (optional)');
         } else if (B.practiceLeft <= 8) line += ' · Survive ' + Math.ceil(B.practiceLeft) + ' s';
         else if (B.want) line += ' · Try ' + B.want.map(w => (B.checks[w] ? '✓ ' : '') + names[w]).join(' / ');
         if (B.n !== 6) frac = dead / B.mobs.length;
@@ -2867,7 +2886,7 @@ void main() {
 
     cvStory() {
       const S = this._cvS; if (!S) return;
-      if (this._cvPin && this.renderer.info.programs.length !== this._cvPinN) { this.cvPinPrograms(); this._cvPinN = this.renderer.info.programs.length; }
+      if (this.renderer.info.programs.length !== this._cvPinN) { this.cvPinPrograms(); this._cvPinN = this.renderer.info.programs.length; }
       const p = this.player; if (!p) return;
       const u = UI();
       if (S.mark && !S.mark.userData.isRiftBeacon) S.mark.children[0].rotation.z += 0.02;
@@ -2901,7 +2920,15 @@ void main() {
           let dead = 0;
           for (const m of B.mobs) if (m.dead || m.hp <= 0 || !this.monsters.includes(m)) dead++;
           if (dead !== B.dead) { B.dead = dead; changed = true; }
-          finished = dead >= B.mobs.length || B.practiceLeft <= 0;
+          // The practice clock unlocks a bypass, never a despawn mid-combo.
+          let bypass = B.practiceLeft <= 0;
+          if (B.n === 6 && B.mobs.length) {
+            const hp = Math.ceil(B.mobs[0].hp / B.mobs[0].maxHp * 100);
+            if (hp !== B.health) { changed = true; B.health = hp; }
+            if (bypass && S.mark) S.mark.visible = true;
+            bypass = bypass && !p.dead && Math.hypot(p.pos.x - MEET[0], p.pos.z - MEET[1]) < 2.4;
+          }
+          finished = dead >= B.mobs.length || bypass;
           if (finished && dead < B.mobs.length) {
             for (const m of B.mobs) {
               if (m.dead || m.hp <= 0 || !this.monsters.includes(m)) continue;
@@ -2921,7 +2948,7 @@ void main() {
             const cls = (p && (p.classId || p.classType)) || this.selectedClass || 'vanguard';
             u.heroTalk(this, 'cove_hero_' + cls + '_0', HERO_REPLIES_0[cls] || HERO_REPLIES_0.vanguard, 3.8);
           }
-          if (B.n === 6 && B.mobs[0] && B.mobs[0].pos) {
+          if (B.n === 6 && B.mobs[0] && B.mobs[0].pos && (B.mobs[0].dead || B.mobs[0].hp <= 0)) {
             const bp = B.mobs[0].pos.clone();
             if (this.spawnShockwaveRing) this.spawnShockwaveRing(bp, 11, 0xff5a2a, 0.55);
             if (this.vfxSparks) this.vfxSparks(bp.clone().setY(0.7), 32, { cols: [0xffcc66, 0xff5522, 0xff2244], speed: [4, 12], life: [0.45, 0.9], width: 0.08 });
@@ -2933,6 +2960,7 @@ void main() {
             if (this._cvS !== S || S.beat !== B || !this.inCove()) return;
             if (B.n < 7) { this.cvBeat(B.n + 1); return; }
             S.step = 'walk'; S.beat = null;
+            if (S.mark) S.mark.visible = true;
             frameCove('walk');
             if (u.hints) u.hints([]);
             u.banner && u.banner('FIND LYRA', 'Walk to the light', 0, 'pop');
@@ -3003,7 +3031,6 @@ void main() {
         const go = () => {
           this.coveLeave();
           this._cvS = null;
-          this.cvUnpinPrograms();
           p.pos.set(0, 0, 6.5); p.vy = 0; p.yaw = Math.PI;               // the Rift Gate in town
           if (this.aiAllies) this.aiAllies.forEach((a) => a.pos.copy(p.pos).add(a.offset || V(1.5, 0, 1.5)));
           if (this.updatePropStreaming) this.updatePropStreaming(true);

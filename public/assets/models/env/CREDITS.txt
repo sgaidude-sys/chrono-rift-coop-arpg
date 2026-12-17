@@ -1,4 +1,4 @@
-Environment models (all used unmodified; scaled, positioned and tinted in code).
+Environment models (bush and real_* meshes include baked vertex shading; scaled, positioned and tinted in code).
 
 pines.glb — "Free Pack - Tree" by polyone
   https://sketchfab.com/3d-models/free-pack-tree-196525a9936a40c1ba7e74ce5c071d59

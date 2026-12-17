@@ -293,6 +293,22 @@
       }
     }, { aniso });
 
+    // The Meadow ring has ribbed, luminous undersides, with a darker matte crown.
+    const ringCapTex = mkCanvasTex(256, (ctx, S) => {
+      const rand = makeRng(7294), gradient = ctx.createLinearGradient(0,0,0,S);
+      ['#243543','#365e65','#51847e','#8dcab4','#bce3c3','#558f83','#1d4645']
+        .forEach((c,i) => gradient.addColorStop(i/6,c));
+      ctx.fillStyle = gradient; ctx.fillRect(0,0,S,S);
+      for (let x=0; x<S; x+=3) {
+        ctx.fillStyle = 'rgba(14,38,36,.35)';
+        ctx.fillRect(x, S*(.50 + rand()*.13), 1, S*.5);
+      }
+      for (let i=0; i<740; i++) {
+        ctx.fillStyle = i%2 ? 'rgba(215,243,192,.32)' : 'rgba(14,25,33,.22)';
+        ctx.beginPath(); ctx.arc(rand()*S,rand()*S*.56,.4+rand()**5*2.2,0,Math.PI*2);ctx.fill();
+      }
+    }, { aniso });
+
     const mkMat = (opts) => {
       const m = new T.MeshStandardMaterial(Object.assign({ vertexColors: true, roughness: 0.86, metalness: 0.05 }, opts));
       if (game && game.patchOccluderMaterial) game.patchOccluderMaterial(m);
@@ -314,6 +330,7 @@
       windowGlow: mkMat({ map: windowTex, emissive: 0xffa63a, emissiveMap: windowTex, emissiveIntensity: 1.18, roughness: 0.35 }),
       emberGlow: mkMat({ color: 0xff7b1c, emissive: 0xff5a10, emissiveIntensity: 1.55, roughness: 0.45 }),
       crystalGlow: mkMat({ color: 0x52f2de, emissive: 0x20ccb8, emissiveIntensity: 1.32, roughness: 0.22, metalness: 0.15 }),
+      ringCap: mkMat({ map:ringCapTex, emissive:0x91ffcf, emissiveMap:ringCapTex, emissiveIntensity:.28, roughness:.68, metalness:0 }),
       fairyCap: mkMat({ map: fairyCapTex, emissive: 0x90a8ff, emissiveMap: fairyCapTex, emissiveIntensity: 0.82, roughness: 0.32, metalness: 0.06 }),
       fairyPool: mkMat({ color: 0x165e68, emissive: 0x124a58, emissiveIntensity: 0.44, roughness: 0.16, metalness: 0.12 }),
       banner: mkMat({ map: bannerTex, roughness: 0.85, side: T.DoubleSide }),
@@ -464,6 +481,20 @@
       Object.keys(this.buckets).forEach((k) => {
         const B = this.buckets[k];
         if (!B.p.length || !this.mats[k]) return;
+        // Bake damp footings, cool under-eaves and sun-bleaching once as the
+        // Bastion and highway batches are assembled. No new materials or passes.
+        const meadow = name === 'ashenvale_bastion_arch' || name === 'south_highway_near' || name === 'south_highway_lake';
+        if (meadow && ['stone','stoneDark','plaster','timber','shingleWarm','slate'].includes(k)) {
+          for (let i=0; i<B.p.length; i+=3) {
+            const h = Math.max(0,B.p[i+1]), ny = B.n[i+1];
+            const damp = Math.max(0,1-h/1.45);
+            const shade = 1 + Math.min(0,ny)*.23;
+            const bleach = Math.max(0,ny)*Math.min(1,h*.13);
+            B.c[i]   *= shade * (1 - damp*.28 + bleach*.08);
+            B.c[i+1] *= shade * (1 - damp*.13 + bleach*.05);
+            B.c[i+2] *= shade * (1 - damp*.23 + bleach*.02);
+          }
+        }
         const geo = new T.BufferGeometry();
         geo.setAttribute('position', new T.Float32BufferAttribute(B.p, 3));
         geo.setAttribute('normal', new T.Float32BufferAttribute(B.n, 3));
@@ -1662,11 +1693,7 @@
     }
     // 2. Sculpted Bioluminescent Spotted Indigo-Violet Fairy Mushrooms in 3 organic clusters around the pool
     const mushN = low ? 10 : 16;
-    const capTints = [
-      [0.86, 0.90, 1.15], // luminous royal indigo
-      [0.72, 1.08, 1.15], // electric cyan-blue
-      [1.10, 0.80, 1.15]  // mystic lavender-violet
-    ];
+    const capTints = [[.81,.91,.92],[.8,.94,.79],[1,.78,.64]];
     for (let i = 0; i < mushN; i++) {
       // Cluster naturally around 3 arcs (leaving a small welcoming entry gap facing the highway!)
       const cluster = i % 3;
@@ -1677,12 +1704,23 @@
       const tall = (i < 5) ? (1.15 + rng() * 0.72) : (0.50 + rng() * 0.55);
       const capR = tall * (0.48 + rng() * 0.20);
       const leanX = (rng() - 0.5) * 0.22, leanZ = (rng() - 0.5) * 0.22;
-      // Pale glowing stem
-      B.cyl('stone', capR * 0.22, capR * 0.34, tall, 6, mx, tall * 0.48, mz, a, leanX, leanZ, 0.45, [0.84, 0.92, 1.12], true);
-      // Glowing wide spotted mushroom dome cap
-      const capX = mx + Math.sin(leanZ) * tall * 0.42;
-      const capZ = mz + Math.sin(leanX) * tall * 0.42;
-      B.dome('fairyCap', capR, 1.08, 0.62, 1.08, low ? 6 : 8, capX, tall * 0.90, capZ, a, leanX * 0.7, leanZ * 0.7, capTints[i % capTints.length], false);
+      // The top of the leaning stem and the cap share a pivot.
+      const seg = low ? 7 : 12;
+      const stem = new T.LatheGeometry([[.32,0],[.21,.28],[.14,.73],[.22,.94]]
+        .map(([r,y])=>new T.Vector2(r*capR,y*tall)),seg);
+      B.pushGeo('stone',stem,mx,-.04,mz,a,leanX,leanZ,[.74,.83,.65]);
+      stem.dispose();
+      const offset = new T.Vector3(0,tall*.86,0).applyEuler(new T.Euler(leanX,a,leanZ,'YXZ'));
+      const cap = new T.LatheGeometry([[0,.04],[.36,-.07],[.86,-.14],[1,-.10],[.91,.12],[.55,.36],[0,.46]]
+        .map(([r,y])=>new T.Vector2(r*capR,y*capR)),seg);
+      const p = cap.attributes.position;
+      for (let j=0; j<p.count; j++) {
+        const x=p.getX(j), z=p.getZ(j);
+        p.setXYZ(j,x*1.08,p.getY(j)+.08*x*Math.sin(5*z+a),z*.93);
+      }
+      cap.computeVertexNormals();
+      B.pushGeo('ringCap',cap,mx+offset.x,offset.y-.04,mz+offset.z,a,leanX,leanZ,capTints[i%3],false);
+      cap.dispose();
     }
     // 3. Day+Night Bioluminescent Fairy Light Pools (negative phase = visible by day, vivid at night!)
     if (addPool) {

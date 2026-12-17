@@ -64,13 +64,14 @@ def smooth_dragon(doc, data):
             m['emissiveFactor'] = [1, .22, .012]
 
 
-def bake(path):
+def bake(path, scenery=False):
+    tag = 'meadowBake' if scenery else 'creatureBake'
     raw = path.read_bytes()
     size = struct.unpack_from('<I', raw, 12)[0]
     doc = json.loads(raw[20:20+size])
     data = bytearray(raw[28+size:])
     dragon = path.stem in ('fly_dragon', 'more_dragon')
-    version = doc['asset'].get('extras', {}).get('creatureBake', 0)
+    version = doc['asset'].get('extras', {}).get(tag, 0)
     if version >= (2 if dragon else 1):
         return
 
@@ -78,7 +79,7 @@ def bake(path):
         acc = doc['accessors'][i]
         view = doc['bufferViews'][acc['bufferView']]
         start = view.get('byteOffset', 0) + acc.get('byteOffset', 0)
-        fmt = '<' + {'SCALAR': '', 'VEC3': '3'}[acc['type']] + {
+        fmt = '<' + {'SCALAR': '', 'VEC3': '3', 'VEC4': '4'}[acc['type']] + {
             5120: 'b', 5121: 'B', 5123: 'H', 5125: 'I', 5126: 'f'
         }[acc['componentType']]
         step = view.get('byteStride', struct.calcsize(fmt))
@@ -96,6 +97,9 @@ def bake(path):
             groups.append((attr, base, read(attr['NORMAL'])))
         tree = BVHTree.FromPolygons(vertices, faces, all_triangles=True)
         span = max(max(p[j] for p in vertices)-min(p[j] for p in vertices) for j in range(3))
+        floor = min(v.y for v in vertices)
+        height = max(.001, max(v.y for v in vertices) - floor)
+        canopy = path.stem in ('real_maple', 'real_pine', 'bush', 'real_flowers')
         for attr, base, normals in groups:
             start = len(data)
             previous = read(attr['COLOR_0']) if 'COLOR_0' in attr else None
@@ -121,13 +125,23 @@ def bake(path):
                 if path.parent.name in ('giants', 'bosses'):
                     # Keep the existing normal / roughness detail readable in the dark.
                     k = .55 + .45 * k
-                rgb = previous[i] if previous else (255, 251, 250)
-                data.extend([round(channel*k) for channel in rgb] + [255])
+                if scenery:
+                    # Cutout leaf cards aren't opaque walls. Limit their cavity shadow,
+                    # and bias the underside and ground contacts toward cool shade.
+                    h = (p.y - floor) / height
+                    edge = min(1, h * 5)
+                    k = (.7 + .30*k if canopy else .29 + .71*k) * (.80 + .2*edge)
+                    sun = max(0, n.y)*.45 + h*.55
+                    tint = (.88 + .12*sun, .98, .86 + .1*(1-sun)) if canopy else (.98, .96, .92)
+                    rgb = [round((previous[i][j] if previous else 255) * c) for j, c in enumerate(tint)]
+                else:
+                    rgb = previous[i] if previous else (255, 251, 250)
+                data.extend([round(channel*k) for channel in rgb[:3]] + [previous[i][3] if previous and len(previous[i]) == 4 else 255])
             doc['bufferViews'].append(dict(buffer=0, byteOffset=start, byteLength=len(data)-start, target=34962))
             attr['COLOR_0'] = len(doc['accessors'])
             doc['accessors'].append(dict(bufferView=len(doc['bufferViews'])-1, componentType=5121,
                                          normalized=True, count=len(normals), type='VEC4'))
-    for mat in doc['materials']:
+    for mat in ([] if scenery else doc['materials']):
         pbr = mat['pbrMetallicRoughness']
         name = mat.get('name')
         if name in PIGMENT:
@@ -137,7 +151,7 @@ def bake(path):
             pbr['roughnessFactor'] = .38 if path.stem.startswith('blob_') else .62
     if dragon:
         smooth_dragon(doc, data)
-    doc['asset'].setdefault('extras', {})['creatureBake'] = 2 if dragon else 1
+    doc['asset'].setdefault('extras', {})[tag] = 2 if dragon else 1
     doc['buffers'][0]['byteLength'] = len(data)
     meta = json.dumps(doc, separators=(',', ':')).encode()
     meta += b' ' * (-len(meta) % 4)
@@ -153,3 +167,12 @@ bake(ROOT.parent / 'monster_imp.glb')
 for giant in ('ignaroth', 'thornback'):
     bake(ROOT.parents[1] / 'bosses/giants' / (giant + '.glb'))
 bake(ROOT.parents[1] / 'bosses/mycelord.glb')
+
+# Desktop plant cards, scanned stones, fungi and the set dressing used in town.
+# Buildings are generated at runtime. Preserve textures, transforms and the
+# custom _CARDN normals that orient the leaf cards in the wind shader.
+for asset in 'real_maple real_pine real_rocks real_flowers real_mushrooms bush'.split():
+    bake(ROOT.parents[1] / 'env' / (asset + '.glb'), scenery=True)
+for asset in ('prop_anvil prop_revive_shrine prop_cauldron prop_bookstand prop_wagon '
+              'prop_barrel prop_crate prop_banner prop_torch prop_weaponstand bg_market_stall').split():
+    bake(ROOT.parents[1] / 'props' / (asset + '.glb'), scenery=True)

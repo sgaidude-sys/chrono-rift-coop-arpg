@@ -92,7 +92,6 @@
     TX = {
       dot: soft('rgba(255,255,255,1)', 'rgba(255,255,255,.35)'),
       scorch: soft('rgba(255,255,255,1)', 'rgba(255,255,255,.7)'),
-      flame: new THREE.TextureLoader().load('assets/vfx/particle_flame.png'),
       beam: (() => {
         const c = document.createElement('canvas'); c.width = 4; c.height = 128;
         const x = c.getContext('2d'), g = x.createLinearGradient(0, 128, 0, 0);
@@ -105,9 +104,53 @@
   function disposeObj(o) {
     if (!o) return;
     if (o.parent) o.parent.remove(o);
-    o.traverse((n) => { if (n.geometry) n.geometry.dispose(); if (n.material) (Array.isArray(n.material) ? n.material : [n.material]).forEach((m) => m.dispose()); });
+    o.traverse((n) => { if (n.isInstancedMesh && n.dispose) n.dispose(); if (n.geometry) n.geometry.dispose(); if (n.material) (Array.isArray(n.material) ? n.material : [n.material]).forEach((m) => m.dispose()); });
   }
   const addMat = (color, opacity, map) => ({ color, transparent: true, opacity, map: map || null, blending: THREE.AdditiveBlending, depthWrite: false });
+
+  // World-height effects already sample the terrain once at the anchor.
+  function anchored(root) {
+    root.traverse(n => {
+      if (!n.material || n.material.isShaderMaterial) return;
+      n.material.userData.noTerrain = true;
+      n.material.customProgramCacheKey = () => 'mq-anchored';
+    });
+    return root;
+  }
+
+  // One cloud per event, seeded once. Spin and lift happen entirely on the GPU.
+  function sporeWind(parent, radius, height, gold) {
+    const n = isTouch() ? 64 : 210, seeds = new Float32Array(n * 3);
+    for (let i = 0; i < seeds.length; i++) seeds[i] = Math.random();
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(seeds, 3));
+    const mat = new THREE.ShaderMaterial({
+      transparent:true, blending:THREE.AdditiveBlending, depthWrite:false,
+      uniforms:{age:{value:0}, radius:{value:radius}, lift:{value:height},
+        hue:{value:new THREE.Color(gold ? 0xffbf56 : 0x73e9a4)}},
+      vertexShader:`uniform float age,radius,lift; varying float intensity;
+        void main(){
+          float t=fract(position.y+age*(.11+.09*position.z));
+          float a=position.x*6.283185+age*.44+2.1*t;
+          float r=radius*(.24+.76*position.z)*(1.-.57*t);
+          vec3 p=vec3(cos(a)*r,t*t*lift+.12,sin(a)*r);
+          p.x+=sin(age*1.3+t*9.)*.22;
+          vec4 mv=modelViewMatrix*vec4(p,1.);
+          intensity=sin(3.14159*t)*(.65+.35*sin(3.*age+a*13.))*smoothstep(0.,.8,age);
+          gl_PointSize=clamp((28.+position.x*70.)/max(1.,-mv.z),1.,16.);
+          gl_Position=projectionMatrix*mv;
+        }`,
+      fragmentShader:`uniform vec3 hue; varying float intensity;
+        void main(){
+          vec2 p=gl_PointCoord*2.-1.; float d=dot(p,p);
+          gl_FragColor=vec4(hue+vec3(.75)*exp(-d*21.),intensity*exp(-d*4.5));
+        }`
+    });
+    const wind = new THREE.Points(geo,mat);
+    wind.frustumCulled=false;
+    parent.add(wind);
+    return mat.uniforms.age;
+  }
 
   // the tear itself: a dark, breathing void with a thin wavering violet edge (not a neon slash)
   const TEAR_V = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
@@ -119,7 +162,7 @@
     float fbm(vec2 p){ float a = 0.5, s = 0.0; for (int k = 0; k < 4; k++) { s += a * n(p); p *= 2.03; a *= 0.5; } return s; }
     void main(){
       float y = vUv.y;
-      float ends = smoothstep(0.0, 0.16, y) * smoothstep(1.0, 0.8, y);
+      float ends = smoothstep(0.0, 0.16, y) * (1.0 - smoothstep(0.8, 1.0, y));
       float off = (fbm(vec2(y * 2.6, uTime * 0.25)) - 0.5) * 0.22;
       float w = uOpen * (0.07 + 0.19 * sin(y * 3.14159)) * (0.7 + 0.6 * fbm(vec2(y * 7.0, uTime * 0.6))) * ends + 1e-4;
       float d = abs(vUv.x - 0.5 - off) / w;
@@ -130,6 +173,12 @@
       float halo = exp(-max(d - 1.0, 0.0) * 2.6) * 0.32 * (1.0 - inside);
       float flick = 0.75 + 0.25 * n(vec2(y * 18.0, uTime * 7.0));
       vec3 col = core * inside + vec3(0.78, 0.62, 1.0) * rim * 1.25 * flick + vec3(0.48, 0.30, 0.95) * halo;
+      // A second current runs against the smoke. Fine sunlit fractures
+      // briefly show through the void, like the sky over the cove.
+      float thread = abs(sw - .49 + .12*sin(y*8.0 + uTime));
+      float vein = exp(-thread*82.) * inside;
+      col += vec3(1.25,.56,.12)*(vein*.58 + rim*smoothstep(.28,.78,sw)*1.35);
+      col += vec3(.12,.05,.28)*exp(-abs(d-.53)*9.)*sw;
       float a = clamp(inside * 0.97 + rim * flick + halo, 0.0, 1.0) * clamp(uOpen * 2.5, 0.0, 1.0);
       if (a < 0.01) discard;
       gl_FragColor = vec4(col, a);
@@ -138,14 +187,14 @@
     const T = tex();
     const grp = new THREE.Group(); grp.position.set(at.x, gy, at.z); scene.add(grp);
     const mat = new THREE.ShaderMaterial({ uniforms: { uOpen: { value: 0 }, uTime: { value: 0 } }, vertexShader: TEAR_V, fragmentShader: TEAR_F, transparent: true, depthWrite: false, side: THREE.DoubleSide });
-    const plane = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 4.8), mat); plane.position.y = 2.7; grp.add(plane);
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 6.6), mat); plane.position.y = 3.4; grp.add(plane);
     // scorched, frost-dark ground under it
     const sc = new THREE.Mesh(new THREE.CircleGeometry(3.4, 32), new THREE.MeshBasicMaterial({ color: 0x120a1c, transparent: true, opacity: 0, map: T.scorch, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
     sc.rotation.x = -Math.PI / 2; sc.position.y = 0.05; grp.add(sc);
     // stones pulled off the ground, turning slowly around the opening
     const rocks = [];
     for (let i = 0; i < 9; i++) {
-      const r = new THREE.Mesh(new THREE.TetrahedronGeometry(0.14 + Math.random() * 0.22, 0), new THREE.MeshLambertMaterial({ color: 0x45403b, flatShading: true }));
+      const r = new THREE.Mesh(new THREE.TetrahedronGeometry(0.14 + Math.random() * 0.22, 0), new THREE.MeshLambertMaterial({ color: 0x45403b }));
       r.scale.set(1, 0.55 + Math.random() * 0.6, 0.7 + Math.random() * 0.5);
       r.userData = { a: (i / 9) * Math.PI * 2, R: 1.3 + Math.random() * 1.6, y: 0.6 + Math.random() * 3.6, sp: 0.25 + Math.random() * 0.35, ph: Math.random() * 6, lift: 0 };
       grp.add(r); rocks.push(r);
@@ -157,7 +206,7 @@
     const motes = new THREE.Points(g, new THREE.PointsMaterial(Object.assign(addMat(0xc9b3ff, 0, T.dot), { size: 0.22 })));
     motes.frustumCulled = false; grp.add(motes);
     grp.userData = { plane, sc, rocks, motes, seed, open: 0, want: 1, fall: 0 };
-    return grp;
+    return anchored(grp);
   }
   function updateTear(grp, dt, t, cam) {
     const D = grp.userData, U = D.plane.material.uniforms;
@@ -193,69 +242,100 @@
     sc.rotation.x = -Math.PI / 2; sc.position.y = 0.04; grp.add(sc);
     const glow = new THREE.Mesh(new THREE.CircleGeometry(r * 0.75, 24), new THREE.MeshBasicMaterial(addMat(0xff5a14, 0.35, T.dot)));
     glow.rotation.x = -Math.PI / 2; glow.position.y = 0.06; grp.add(glow);
-    const flames = [];
-    const n = 3 + (Math.random() * 2 | 0);
-    for (let i = 0; i < n; i++) {
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial(Object.assign(addMat(i % 2 ? 0xff8a2a : 0xffb04a, 0.85, T.flame), { rotation: Math.random() * 0.6 - 0.3 })));
-      const a = Math.random() * 6.28, rr = Math.random() * r * 0.55;
-      sp.userData = { x: Math.sin(a) * rr, z: Math.cos(a) * rr, s: 1.0 + Math.random() * 0.7, ph: Math.random() * 6 };
-      grp.add(sp); flames.push(sp);
+    // Small shared noise tile. Independent offsets prevent synchronized flames.
+    if (!T.wind) {
+      const data = new Uint8Array(128*128*4);
+      for (let i=0;i<data.length;i++) data[i] = Math.random()*256;
+      T.wind = new THREE.DataTexture(data,128,128,THREE.RGBAFormat);
+      T.wind.wrapS = T.wind.wrapT = THREE.RepeatWrapping;
+      T.wind.minFilter = T.wind.magFilter = THREE.LinearFilter;
+      T.wind.needsUpdate = true;
     }
-    // a hot white-yellow heart low in the flames, so they read as fire in daylight too
-    const core = new THREE.Sprite(new THREE.SpriteMaterial(addMat(0xffe08a, 0.9, T.dot)));
-    core.scale.set(r * 1.1, r * 0.8, 1); core.position.y = 0.35; grp.add(core);
-    // thin smoke curling up off the burn
-    const smoke = [];
-    for (let i = 0; i < 3; i++) {
-      const sm = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.flame, color: 0x2e2a26, transparent: true, opacity: 0, depthWrite: false }));
-      sm.userData = { ph: i / 3, x: (Math.random() - 0.5) * r, z: (Math.random() - 0.5) * r, rot: Math.random() * 6 };
-      sm.material.rotation = sm.userData.rot; grp.add(sm); smoke.push(sm);
-    }
-    grp.userData = { sc, glow, core, flames, smoke, out: false, k: 1, ph: Math.random() * 6 };
-    return grp;
+    // A single animated flame sheet per burn replaces 7-8 sprite layers.
+    const mat = new THREE.ShaderMaterial({
+      uniforms:{ time:{value:Math.random()*7}, fade:{value:1}, wind:{value:T.wind} },
+      transparent:true, depthWrite:false, side:THREE.DoubleSide, vertexShader:TEAR_V,
+      fragmentShader:`uniform float time,fade; uniform sampler2D wind; varying vec2 vUv;
+        void main(){
+          float y=vUv.y, x=vUv.x*2.-1.-.28*y;
+          vec2 p=vec2(x*6.,y*8.-time*4.);
+          vec2 warp=texture2D(wind,p*.004).rg-.5;
+          p+=warp*(1.+y*4.);
+          vec3 n=texture2D(wind,p/128.).rgb;
+          float fine=texture2D(wind,(p*vec2(4.7,2.9)-vec2(0.,time*6.))/128.).a;
+          float turbulence=dot(n-.5,vec3(.46,.32,.17))+(fine-.5)*.36;
+          float edge=(1.-smoothstep(.57,.94,abs(x)))*(1.-smoothstep(.62,1.,y))*smoothstep(.0,.045,y);
+          float heat=.68*fade-.84*abs(x+warp.r*.27)-1.23*y+turbulence;
+          float fire=smoothstep(.0,.23,heat);
+          float smoke=(.11+.39*n.g)*smoothstep(.0,.35,y)*(1.-smoothstep(.23,.67,abs(x+warp.g*.42)));
+          vec3 c=mix(vec3(.17,.14,.13),vec3(1.25,.27,.045),smoothstep(-.02,.14,heat));
+          c=mix(c,vec3(1.85,1.24,.52),smoothstep(.16,.56,heat));
+          gl_FragColor=vec4(c,edge*fade*max(smoke,.96*fire));
+        }`
+    });
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(r*2.3,r*2.3),mat);
+    sheet.position.y=r*1.12; grp.add(sheet);
+    grp.userData = {sc,glow,sheet,out:false,k:1,ph:Math.random()*6};
+    return anchored(grp);
   }
-  function updateFire(f, dt, t) {
-    const D = f.userData;
-    if (D.out) D.k = Math.max(0, D.k - dt * 0.7);
-    D.flames.forEach((sp) => {
-      const u = sp.userData, fl = 0.85 + 0.25 * Math.sin(t * 11 + u.ph) + 0.1 * Math.sin(t * 23 + u.ph * 2);
-      const hgt = u.s * 1.5 * fl * D.k;
-      sp.scale.set(u.s * 0.9 * D.k + 0.001, hgt + 0.001, 1);
-      sp.position.set(u.x, hgt * 0.45, u.z);
-      sp.material.opacity = 0.95 * D.k;
-    });
-    D.core.material.opacity = (0.75 + 0.2 * Math.sin(t * 13 + D.ph)) * D.k;
-    D.smoke.forEach((sm) => {
-      const u = sm.userData, c = (t * 0.28 + u.ph) % 1;                                 // each puff rises 4 m over ~3.5 s
-      sm.position.set(u.x + c * 0.8, 0.8 + c * 4, u.z);
-      sm.scale.setScalar(1 + c * 2.6);
-      sm.material.rotation = u.rot + c * 0.8;
-      sm.material.opacity = 0.42 * Math.sin(c * Math.PI) * Math.max(D.k, D.out ? D.k * 0.5 : 1);
-    });
-    D.glow.material.opacity = (0.28 + 0.1 * Math.sin(t * 7 + D.ph)) * D.k;
-    D.sc.material.opacity = 0.7 * (D.out ? Math.max(0.35, D.k) : 1);                   // the burn mark stays a while
-    f.visible = D.k > 0.01 || !D.out;
+  function updateFire(f, dt, t, camera) {
+    const D=f.userData;
+    if (D.out) D.k=Math.max(0,D.k-dt*.7);
+    f.visible=D.k>.01;
+    if (!f.visible) return;
+    D.sheet.rotation.y=Math.atan2(camera.position.x-f.position.x,camera.position.z-f.position.z);
+    const u=D.sheet.material.uniforms;
+    u.time.value+=dt; u.fade.value=D.k;
+    D.glow.material.opacity=(.42+.11*Math.sin(t*7+D.ph))*D.k;
+    D.sc.material.opacity=.66*D.k;
   }
 
-  // a glowing mushroom cluster sprouting on the trail to Old Mossbelly
-  function makeCaps(scene, x, y, z, d) {
-    const T = tex();
-    const grp = new THREE.Group(); grp.position.set(x, y, z); scene.add(grp);
-    const glows = [];
-    const n = 1 + (Math.random() * 3 | 0);
-    for (let i = 0; i < n; i++) {
-      const hgt = 0.18 + Math.random() * 0.32, cr = 0.1 + Math.random() * 0.16;
-      const ox = (Math.random() - 0.5) * 0.9, oz = (Math.random() - 0.5) * 0.9;
-      const stem = new THREE.Mesh(new THREE.CylinderGeometry(cr * 0.28, cr * 0.38, hgt, 6), new THREE.MeshLambertMaterial({ color: 0xd9dcc4 }));
-      stem.position.set(ox, hgt / 2, oz); grp.add(stem);
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(cr, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x5fe08a }));
-      cap.scale.y = 0.7; cap.position.set(ox, hgt, oz); grp.add(cap);
-      const gl = new THREE.Sprite(new THREE.SpriteMaterial(addMat(0x7dffa6, 0.5, T.dot)));
-      gl.scale.setScalar(cr * 5); gl.position.set(ox, hgt + cr * 0.2, oz); grp.add(gl); glows.push(gl);
-    }
-    grp.scale.setScalar(0.001);
-    grp.userData = { d, glows, grow: 0 };
-    return grp;
+  // One instanced meadow mushroom batch and one luminous spore trail.
+  // Instances use world heights and own their geometry, but share the streamed map.
+  function makeRootTrail(scene, sites, source) {
+    const grp = new THREE.Group(), age = { value:0 };
+    const geo = source ? source.geometry.clone() : new THREE.LatheGeometry(
+      [[.08,0],[.05,.29],[.20,.31],[.16,.38],[.08,.43],[0,.44]].map(a=>new THREE.Vector2(...a)), 9);
+    geo.computeBoundingBox();
+    const h = Math.max(.01, geo.boundingBox.max.y - geo.boundingBox.min.y);
+    const mat = new THREE.MeshStandardMaterial({
+      map:source?.material.map || null, color:source ? 0xffeed2 : 0xb98760,
+      vertexColors:!!geo.attributes.color, emissive:0x10281c, roughness:.86
+    });
+    mat.userData.noTerrain = true;
+    mat.onBeforeCompile = shader => {
+      shader.uniforms.uAge = age;
+      shader.vertexShader = 'attribute float distanceAlong; uniform float uAge;\n' + shader.vertexShader
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed *= smoothstep(0.,3.,uAge*14.-distanceAlong);');
+    };
+    const caps = new THREE.InstancedMesh(geo, mat, sites.length);
+    const node = new THREE.Object3D(), lights = [], distances = [];
+    sites.forEach(({x,y,z,d},i) => {
+      const height = .36 + Math.random()*.26;
+      node.position.set(x,y-.025,z); node.rotation.y = Math.random()*6.28;
+      node.scale.setScalar(height/h); node.updateMatrix(); caps.setMatrixAt(i,node.matrix);
+      distances.push(d); lights.push(x,y+height,z);
+    });
+    geo.setAttribute('distanceAlong',new THREE.InstancedBufferAttribute(new Float32Array(distances),1));
+    caps.frustumCulled = false;
+    const points = new THREE.BufferGeometry();
+    points.setAttribute('position',new THREE.Float32BufferAttribute(lights,3));
+    points.setAttribute('distanceAlong',new THREE.Float32BufferAttribute(distances,1));
+    const mist = new THREE.Points(points, new THREE.ShaderMaterial({
+      transparent:true,depthWrite:false,blending:THREE.AdditiveBlending, uniforms:{uAge:age},
+      vertexShader:`attribute float distanceAlong; uniform float uAge; varying float glow;
+        void main(){
+          vec4 p=modelViewMatrix*vec4(position,1.);
+          float pulse=max(0.,sin(uAge*2.4-distanceAlong*.22));
+          glow=smoothstep(1.,3.,uAge*14.-distanceAlong)*(.24+.66*pulse*pulse);
+          gl_Position=projectionMatrix*p; gl_PointSize=clamp(410./max(1.,-p.z),3.,82.);
+        }`,
+      fragmentShader:`varying float glow; void main(){
+        float d=length(gl_PointCoord-.5);
+        gl_FragColor=vec4(.47,1.,.74,glow*(exp(-19.*d*d)+.5*exp(-220.*d*d)));
+      }`
+    }));
+    grp.userData.age = age; grp.add(caps,mist); scene.add(grp); return grp;
   }
 
   // a soft burst of light motes (replaces the cartoon flipbook explosions)
@@ -285,8 +365,8 @@
     const base = new THREE.Sprite(new THREE.SpriteMaterial(addMat(0xffe0a0, 0.8, T.dot))); base.scale.set(16, 8, 1); base.position.y = 1.5;
     grp.add(outer, inner, base);
     grp.scale.set(1, 0.001, 1);
-    grp.userData = { outer, inner, base, t: 0, k: 1 };
-    return grp;
+    grp.userData = { outer, inner, base, t:0, drift:sporeWind(grp,3,9,true) };
+    return anchored(grp);
   }
 
   Object.assign(GP, {
@@ -341,6 +421,14 @@
     mqArrive() {
       const st = this.openingState && this.openingState(); if (!st) return false;
       if (!st.mq) { st.mq = { s: 'hunt' }; this.mqSave(); }
+      const E = this._mq = this._mq || {};
+      if (this.player && !E.arrival) {
+        E.arrival = true;
+        const dest = this.mqSites().mill;
+        E.shot = { at:V(dest.x,6,dest.z), pitch:.34, zoom:4, max:4.2, t:0 };
+        bars(true);
+        caption('EPISODE I','The First Signal',3.8,'Ashenvale Bastion');
+      }
       say(this, EL, 'mq_elric_0', 'Lyra! You opened the gate from the cove? Then that roar was—', 3.2);
       say(this, LY, 'mq_lyra_arrive', 'Ignaroth. Awake. And this one stood against it.', 3.4);
       say(this, EL, 'mq_elric_1', 'Then the Bastion owes you a blade. Its vanguard is burning the east fields. Go!', 4);
@@ -378,6 +466,11 @@
       }
       E.trailA = a; E.trailDir = dir; E.trailLen = len;
       this.mqSparks(E.fire);
+      if (E.fire.length) {
+        E.shot = { at:E.fire[Math.floor(E.fire.length/2)].position.clone().add(V(0,1.5,0)), t:0, pitch:.36, zoom:3, max:2.2 };
+        bars(true);
+        caption('THE MEADOWS', 'Ash in the grass', 2.3);
+      }
       this.mqSpawnEmbers(EMBERS - st.mq.k);
       say(this, LY, 'mq_lyra_embers', 'These embers fell from its wings. The slimes are swallowing them. Burst them before the fields catch!', 5);
       if (this.storyObjective) this.storyObjective('BURST THE EMBER SLIMES');
@@ -447,12 +540,15 @@
     },
     mqMillArrive() {
       const E = this._mq; E.mill.at = true;
+      this.episodeCredit('meadows','explore',0);
       const S = this.mqSites(), c = S.tear, p = this.player;
       const cy = groundY(this, c.x, c.z);
       if (this._autoRun && this.stopAutoRun) this.stopAutoRun();
       // a short shot: bars in, the camera turns to the tear beside the windmill, the Signal speaks through it
       bars(true);
-      E.shot = { at: V(c.x, cy + 3.2, c.z), t: 0 };
+      E.shot = { at: V(c.x, cy + 3.2, c.z), t: 0, pitch:0.28, zoom:1.6, max:9 };
+      caption('OLD WINDMILL', 'The second voice', 2.8);
+      this.clearOpBeacon && this.clearOpBeacon();
       if (this.setSkyRiftState) this.setSkyRiftState({ scale: 1.2 });
       if (this.triggerSkyRiftStrike) this.triggerSkyRiftStrike(0.8);
       staticFlash(2200);
@@ -460,7 +556,7 @@
       if (this.audio && this.audio.playSpell) this.audio.playSpell('warp');
       if (this.shakeCamera) this.shakeCamera(0.35, 0.5);
       if (E.tear) disposeObj(E.tear);
-      E.tear = makeTear(this.scene, c, cy);
+      const tear = E.tear = makeTear(this.scene, c, cy);
       this.mqPuff(V(c.x, cy + 2.4, c.z), 0xb89cff, 50, 3, 1.4);
       const u = UI(); if (u.clearSpeech) u.clearSpeech();
       say(this, SG, 'bo_signal_1', '…Seraph… the anchor… is already here…', 3.6);
@@ -470,13 +566,13 @@
       const A = this.audio, lyraLen = (A && A.voiceDuration && A.voiceDuration('mq_lyra_voice')) || 4.2;
       const t0 = performance.now();
       const go = () => {
-        if (!this._mq || !this._mq.mill) return;
+        if (this._mq !== E || !E.mill || E.tear !== tear) return;
         const el = performance.now() - t0;
         if (el < 2600 || (talkLeft() > lyraLen + 0.3 && el < 9000)) { setTimeout(go, 100); return; }
         if (this.shakeCamera) this.shakeCamera(0.45, 0.4);
         flash('radial-gradient(circle, rgba(170,110,255,.5), rgba(120,70,220,0) 70%)', 700);
         this.mqPuff(V(c.x, cy + 1.6, c.z), 0xa98bff, 90, 6, 1.5);
-        for (let i = 0; i < IMPS; i++) {
+        for (let i = E.mill.imps; i < IMPS; i++) {
           const a = (i / IMPS) * Math.PI * 2 + 0.4;
           try {
             const m = this.mqMob('mq_imp_' + i + '_' + Date.now().toString(36), { type: 'inferno_imp', name: 'Rift Imp', level: Math.max(1, this.player.level || 1) }, c.x + Math.sin(a) * 3, c.z + Math.cos(a) * 3);
@@ -536,15 +632,17 @@
       this.mqClearFx('roots');
       const E = this._mq = this._mq || {};
       E.roots = []; E.rootT = 0;
+      const sites = [];
       const dir = V(to.x - from.x, 0, to.z - from.z); const len = dir.length(); dir.normalize();
       for (let d = 3; d < len - 3; d += 3.2) {
         for (let k = 0; k < 2; k++) {
           const w = (k ? 1 : -1) * (0.8 + Math.random() * 1.2) + Math.sin(d * 0.35) * 0.8;
           const x = from.x + dir.x * d + dir.z * w, z = from.z + dir.z * d - dir.x * w;
           if (!this.mqClear(x, z, 0.3)) continue;
-          E.roots.push(makeCaps(this.scene, x, groundY(this, x, z), z, d + Math.random() * 1.5));
+          sites.push({x, y:groundY(this,x,z), z, d:d+Math.random()*1.5});
         }
       }
+      if (sites.length) E.roots.push(makeRootTrail(this.scene, sites, this.propInst?.env_mushroom0));
     },
 
     // ---- 4. Old Mossbelly (the opening's Alpha) ---------------------------------------------------
@@ -579,7 +677,7 @@
       const gy = groundY(this, m.pos.x, m.pos.z);
       // a two-second entrance: bars, the camera on him, a green burst, and he holds still for it
       bars(true);
-      E.shot = { at: V(m.pos.x, gy + 2.4, m.pos.z), t: 0, max: 2.4 };
+      E.shot = { at: V(m.pos.x, gy + 2.4, m.pos.z), t: 0, max: 2.4, pitch:.27, zoom:1 };
       m.stunTimer = Math.max(m.stunTimer || 0, 2.4);
       this.mqPuff(V(m.pos.x, gy + 1.2, m.pos.z), 0x9cff7a, 110, 7, 1.8);
       flash('radial-gradient(circle, rgba(150,255,140,.38), rgba(80,200,60,0) 70%)', 800);
@@ -598,6 +696,8 @@
       const ring = new THREE.Mesh(new THREE.RingGeometry(r - 0.25, r, 40), cloudRingMat.clone());
       disc.rotation.x = ring.rotation.x = -Math.PI / 2; ring.position.y = 0.02;
       g.add(disc, ring); g.position.set(at.x, groundY(this, at.x, at.z) + 0.09, at.z);
+      anchored(g);
+      g.userData.drift = sporeWind(g,r,2.4,false);
       this.scene.add(g);
       (E.clouds = E.clouds || []).push({ g, disc, ring, t: 0, r, tick: 0 });
       if (E.moss && E.moss.clouds++ === 0) say(this, LY, 'mq_lyra_cloud', 'Out of the cloud, now!', 2.2, 1500);
@@ -638,25 +738,32 @@
       st.mq.s = 'fung'; this.mqSave();
       const ring = this.mqSites().ring, p = this.player, gy = groundY(this, ring.x, ring.z);
       if (this._autoRun && this.stopAutoRun) this.stopAutoRun();
+      this.clearOpBeacon && this.clearOpBeacon();
+      this.episodeCredit('meadows','explore',1);
       // dusk falls, bars in, the camera turns to the ring and its ground starts to glow
       E.dusk = true; if (this.setTimeOfDay) this.setTimeOfDay(0.76);
       bars(true);
-      E.shot = { at: V(ring.x, gy + 2.5, ring.z), t: 0, max: 12 };
+      E.shot = { at: V(ring.x, gy + 2.5, ring.z), t: 0, max: 12, pitch:.43, zoom:5 };
       caption('THE FUNGAL FAIRY RING', 'A burned compass spins toward the north', 3);
       if (this.shakeCamera) this.shakeCamera(0.25, 0.6);
       this.mqGlow(ring);
       setTimeout(() => {
-        if (!this._mq || !this._mq.ring) return;
+        if (this._mq !== E || !E.ring || E.ring.boss || st.mq.s !== 'fung') return;
+        const retry = () => {
+          this.mqEndShot(); this.mqClearFx('glow');
+          E.dusk = false; if (this.setTimeOfDay) this.setTimeOfDay(null);
+          this.mqRing(true);
+        };
         const L = Math.max(3, (p.level || 1) + 1);
         const z = (M.ZONES || []).find((q) => q.id === 'meadows');
         const def = z && z.boss;
-        if (!def) { this.mqEndShot(); this.mqFinale(null); return; }
+        if (!def) { retry(); return; }
         this.mqPuff(V(ring.x, gy + 1, ring.z), 0x9cff7a, 160, 9, 2.2);
         this.mqPuff(V(ring.x, gy + 1, ring.z), 0xe8ffd0, 60, 4, 1.6);
         flash('radial-gradient(circle, rgba(170,255,140,.5), rgba(80,200,60,0) 72%)', 1000);
         if (this.shakeCamera) this.shakeCamera(0.8, 0.9);
         const m = this.createWorldMob('mq_fung_' + Date.now().toString(36), { type: def.type, name: def.name, level: L, bossDef: def }, ring.x, ring.z, null);
-        if (!m) { this.mqEndShot(); this.mqFinale(null); return; }
+        if (!m) { retry(); return; }
         // a story fight for a new hero: about a minute, readable, not a wall
         const hpL = (M.mobHp ? M.mobHp(L) : 150 * Math.pow(1.09, L - 1));
         const dmL = (M.mobDmg ? M.mobDmg(L) : 19 * Math.pow(1.085, L - 1));
@@ -665,8 +772,8 @@
         if (this.audio && this.audio.playSample) this.audio.playSample('fs_impact_low', 0.75, 0.45);
         m.stunTimer = Math.max(m.stunTimer || 0, 4);                            // he speaks before he strikes
         E.ring.boss = m; E.ring.said50 = false; E.ring.said25 = false;
-        E.shot = { at: V(ring.x, gy + 3.4, ring.z), t: 0, max: 9 };
-        caption('EPISODE I · BOSS', 'Mycelord Fungaron', 3.6, 'Tyrant of the Meadows');
+        E.shot = { at: V(ring.x, gy + 3.4, ring.z), t: 0, max: 9, pitch:.23, zoom:2 };
+        caption('EPISODE I · BOSS', 'Mycelord Fungaron', 2.5, 'Tyrant of the Meadows');
         const u = UI(); if (u.clearSpeech) u.clearSpeech();
         say(this, FG, 'mq_fung_rise', 'Sssso… the ssssignal found you…', 3.4);
         say(this, LY, 'mq_lyra_fung', 'Mycelord Fungaron! The spores were never attacking. They were listening!', 4.4);
@@ -675,7 +782,7 @@
         const A = this.audio, lyraLen = (A && A.voiceDuration && A.voiceDuration('mq_lyra_fung')) || 4.4;
         const t0 = performance.now();
         const go = () => {
-          if (!this._mq || !this._mq.ring || E.ring.boss !== m) return;
+          if (this._mq !== E || E.ring?.boss !== m || m.dead || E.finale) return;
           const el = performance.now() - t0;
           if (el < 3200 || (talkLeft() > lyraLen + 0.3 && el < 7000)) { setTimeout(go, 100); return; }
           m.stunTimer = 0; this.mqEndShot(); this.mqClearFx('glow');   // the glow is not one of his telegraphs
@@ -694,6 +801,10 @@
         r.rotation.x = -Math.PI / 2; r.position.set(at.x, gy + 0.12 + i * 0.01, at.z);
         r.userData.ph = i / 3; this.scene.add(r); E.glow.push(r);
       }
+      E.glow.forEach(anchored);
+      const spores = new THREE.Group(); spores.position.set(at.x,gy,at.z);
+      E.sporeAge = sporeWind(spores, 8.5, 7, false);
+      this.scene.add(spores); E.glow.push(spores);
       E.glowT = 0;
     },
     mqEndShot() { const E = this._mq; if (E) E.shot = null; bars(false); },
@@ -706,14 +817,16 @@
       this.mqClearFx('glow');
       // the kill: bars, the camera on the spot, a pillar of spores
       bars(true);
-      E.shot = { at: V(at.x, groundY(this, at.x, at.z) + 3, at.z), t: 0, max: 4 };
+      E.finale = true;
+      E.shot = { at: V(at.x, groundY(this, at.x, at.z) + 3, at.z), t: 0, max: 5, pitch: 0.33, zoom: 3 };
       this.mqPuff(V(at.x, groundY(this, at.x, at.z) + 1.5, at.z), 0xd8ffb0, 180, 8, 2.6);
       flash('radial-gradient(circle, rgba(235,255,220,.6), rgba(120,220,90,0) 72%)', 1200);
       if (this.shakeCamera) this.shakeCamera(0.7, 0.7);
       const u = UI(); if (u.dropQueued) u.dropQueued();
-      const name = (p && p.name) || (this.mmoState && this.mmoState.name) || 'Hero';
+      const hero = document.createElement('span');
+      hero.textContent = String(p?.name || this.mmoState?.name || 'Hero').toUpperCase();
       say(this, LY, 'mq_lyra_after', "It said 'for you'… like it already knew you. Who sent that signal?", 5);
-      setTimeout(() => caption('THE SPORES WHISPER', String(name).toUpperCase(), 4, 'They knew your name'), 1400);
+      setTimeout(() => caption('THE SPORES WHISPER', hero.innerHTML, 4, 'They knew your name'), 1400);
       let gain = 0;
       try {
         const it = this.generateItem({ ilvl: Math.max(5, (p.level || 1) + 2), rarity: 'epic', cls: p.classId, slot: 'weapon' });
@@ -727,12 +840,14 @@
         if (window.CR_HAPPY) window.CR_HAPPY();
         // the road ahead: a column of light rises toward Whisperwood and the camera turns to it (in the world,
         // not the full-screen ink chapter, which players left during; it stays in CHRONICLES)
-        setTimeout(() => this.mqRoadAhead(), 4800);
+        setTimeout(() => { if (this._mq === E && (!this.mmoState.ww || this.mmoState.ww.s === 'skip')) this.mqRoadAhead(); }, 4800);
         setTimeout(() => {
+          if (this._mq !== E || !E.finale) return;
+          E.finale = false;
           const v = UI(); if (v.hideBanner) v.hideBanner();
           this.mqEndShot();
           if (E.dusk) { E.dusk = false; if (this.setTimeOfDay) this.setTimeOfDay(null); }
-          if (this.storyObjective) this.storyObjective('NEXT: WHISPERWOOD · LV 6');
+          if (E.beam) this.mqRoadGuide();
           E.ring = null;
         }, 10200);
       }, 5600, 11000);
@@ -743,17 +858,47 @@
       E[kind].forEach((o) => disposeObj(o));
       E[kind] = [];
     },
-    mqRoadAhead() {
+    mqRoadGuide() {
+      const E = this._mq;
+      if (!E || !E.beam || E.crossing) return;
+      const a = E.beam.position, p = this.player.pos;
+      const d = Math.round(Math.hypot(a.x - p.x, a.z - p.z));
+      if (E.guideDistance === d) return;
+      const first = E.guideDistance == null;
+      E.guideDistance = d;
+      banner('EPISODE II  /  WHISPERWOOD', 'Step into the light to join Sylwen  /  ' + d + ' m', 0, 'gold');
+      if (first && this.storyObjective) this.storyObjective('STEP INTO THE LIGHT TO ENTER WHISPERWOOD');
+    },
+    mqCrossRoad() {
+      const E = this._mq;
+      if (!E || E.crossing || this._lv || this.isAnyModalOpen || this.player.dead || this.cutsceneActive) return;
+      if (!this.warpToZone || !this.waypoints?.some(w => w.id === 'wp_whisperwood')) return;
+      E.crossing = performance.now();
+      if (this._autoRun && this.stopAutoRun) this.stopAutoRun();
+      this.clearOpBeacon && this.clearOpBeacon();
+      const u = UI(); if (u.hideBanner) u.hideBanner();
+      this.mqEndShot();
+      if (E.dusk) { E.dusk = false; if (this.setTimeOfDay) this.setTimeOfDay(null); }
+      E.finale = false; E.ring = null;
+      E.beam.visible = false;
+      this.warpToZone('whisperwood');
+    },
+    mqRoadAhead(resume) {
       const E = this._mq = this._mq || {};
       const ring = this.mqSites().ring;
       const z = (M.ZONES || []).find((q) => q.id === 'whisperwood');
       const c = (z && z.center) || [-1140, 780];
       const dir = V(c[0] - ring.x, 0, c[1] - ring.z).normalize();
-      const bx = ring.x + dir.x * 95, bz = ring.z + dir.z * 95;
+      // Keep the route from older saves, nudging off water or solid props.
+      const spot = this.mqSafeSpot(ring.x + dir.x * 95, ring.z + dir.z * 95, 3);
+      const bx = spot.x, bz = spot.z;
       if (E.beam) disposeObj(E.beam);
       E.beam = makeBeam(this.scene, bx, groundY(this, bx, bz), bz);
+      E.guideDistance = null;
+      this.clearOpBeacon && this.clearOpBeacon();
+      if (resume) { this.mqRoadGuide(); return; }
       bars(true);
-      E.shot = { at: V(bx, 16, bz), t: 0, max: 5.4, pitch: 0.2, zoom: 9 };   // down toward the horizon, pulled back
+      E.shot = { at: V(bx, 12, bz), t: 0, max: 5.4, pitch: 0.2, zoom: 9 };   // down toward the horizon, pulled back
       flash('radial-gradient(circle, rgba(255,236,190,.35), rgba(255,200,120,0) 70%)', 900);
       if (this.audio && this.audio.playSpell) this.audio.playSpell('warp');
       setTimeout(() => caption('THE ROAD AHEAD', 'WHISPERWOOD', 4, 'Those who came before you · Level 6'), 900);
@@ -774,10 +919,14 @@
         if (E && E.fire) E.fire.forEach((f) => { if (Math.hypot(f.position.x - mob.pos.x, f.position.z - mob.pos.z) < 12) f.userData.out = true; });
         if (st.mq.k >= EMBERS) this.mqEmbersDone(); else this.mqEmberBanner(true);
       } else if (mob._mqImp && st.mq.s === 'mill' && this._mq && this._mq.mill) {
-        this._mq.mill.imps++;
+        if (mob._mqCounted) return r;
+        mob._mqCounted = true; this._mq.mill.imps++;
         if (this._mq.mill.imps >= IMPS) this.mqMillDone(); else this.mqMillBanner(true);
       } else if (mob._mqFung && st.mq.s === 'fung') {
+        this.episodeCredit('meadows','boss',mob.name);
         this.mqFinale(mob);
+      } else if (mob._mqMoss) {
+        this.episodeCredit('meadows','elite','Old Mossbelly');
       }
       return r;
     },
@@ -804,13 +953,21 @@
     mqQuiet() { return performance.now() - (this._mqZoneT || 0) > 3600; },
     getMobileObjectiveTarget() {
       const st = this.mqState(), s = st && st.mq.s, E = this._mq || {};
+      if (s === 'moss' && E.moss?.m && !E.moss.m.dead) {
+        const at = E.moss.m.pos;
+        return { x:at.x, z:at.z, label:'Old Mossbelly', action:'combat' };
+      }
+      if (s === 'done' && E.beam && !E.crossing) {
+        const at = E.beam.position;
+        return { x:at.x, z:at.z, label:'Whisperwood', action:'explore' };
+      }
       if (st && (s === 'mill' || s === 'ring' || s === 'fung') && this.player) {
         const S = this.mqSites(), p = this.player;
         let t = s === 'mill' ? S.front : S.ringFront;
         const live = (this.monsters || []).filter((m) => !m.dead && (s === 'mill' ? m._mqImp : m._mqFung));
         if (live.length) { live.sort((a, b) => Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) - Math.hypot(b.pos.x - p.pos.x, b.pos.z - p.pos.z)); t = live[0].pos; }
         else if (s === 'mill' && E.mill && E.mill.at) return null;                // the shot is playing: stand still
-        return { x: t.x, z: t.z, label: s === 'mill' ? 'The Old Windmill' : 'Episode I · The Fairy Ring', action: 'combat' };
+        return { x: t.x, z: t.z, label: s === 'mill' ? (live.length ? 'Rift Imps' : 'The Old Windmill') : 'Episode I · The Fairy Ring', action: 'combat' };
       }
       return orig.getMobileObjectiveTarget ? orig.getMobileObjectiveTarget.apply(this, arguments) : null;
     },
@@ -825,10 +982,9 @@
       if (!E.init) {
         E.init = true;
         if (st.mq.s === 'ring' || st.mq.s === 'fung') { if ((st.stage || 0) >= 7) setTimeout(() => this.mqRing(true), 1500); }
-        else if (st.mq.s === 'mill' && st.stage === 4) setTimeout(() => this.mqMill(), 1500);
       }
       // flickering embers, fading once put out
-      (E.fire || []).forEach((f) => updateFire(f, dt, t));
+      (E.fire || []).forEach((f) => updateFire(f, dt, t, this.camera));
       (E.sparks || []).forEach((pts) => {
         const a = pts.geometry.attributes.position, B = pts.userData.base;
         for (let i = 0; i < B.length; i++) {
@@ -842,17 +998,11 @@
       });
       if (E.fire && E.fire.length && E.fire.every((f) => f.userData.out && f.userData.k <= 0.01)) { this.mqClearFx('sparks'); E.fireGone = (E.fireGone || 0) + dt; if (E.fireGone > 40) { E.fireGone = 0; this.mqClearFx('fire'); } }
       E.rootT = (E.rootT || 0) + dt;
-      (E.roots || []).forEach((m) => {
-        const D = m.userData, g = Math.min(1, Math.max(0, E.rootT * 14 - D.d) / 3);       // they sprout outward at 14 m/s
-        const pop = g < 1 ? g * (1.15 - 0.15 * g) : 1;
-        m.scale.setScalar(Math.max(0.001, pop));
-        const wave = Math.max(0, Math.sin(t * 2.4 - D.d * 0.22));                    // a pulse runs along the trail toward him
-        D.glows.forEach((s) => { s.material.opacity = (0.18 + 0.55 * wave * wave) * g; });
-      });
+      if (E.roots?.length) E.roots[0].userData.age.value = E.rootT;
       // spore clouds
       if (E.clouds && E.clouds.length) {
         E.clouds = E.clouds.filter((c) => {
-          c.t += dt;
+          c.t += dt; c.g.userData.drift.value += dt;
           if (c.t < 1.4) { c.disc.material.opacity = 0.12 + 0.18 * (c.t / 1.4); c.ring.material.opacity = 0.5 + 0.4 * Math.sin(t * 14); }
           else if (c.t < 4.4) {
             c.disc.material.opacity = 0.42 + 0.08 * Math.sin(t * 5); c.ring.material.opacity = 0.7;
@@ -869,13 +1019,32 @@
         });
       }
       if (E.tear) updateTear(E.tear, dt, t, this.camera);
-      if (E.beam) {
-        const D = E.beam.userData; D.t += dt;
-        E.beam.scale.y = Math.min(1, D.t / 1.4);
-        if (D.t > 120 || Math.hypot(p.pos.x - E.beam.position.x, p.pos.z - E.beam.position.z) > 260) D.k = Math.max(0, D.k - dt * 0.4);
-        const br = (0.85 + 0.15 * Math.sin(t * 2.2)) * D.k;
-        D.outer.material.opacity = 0.38 * br; D.inner.material.opacity = 0.85 * br; D.base.material.opacity = 0.8 * br;
-        if (D.k <= 0) { disposeObj(E.beam); E.beam = null; }
+      // A completed episode is a durable invitation. Restore the passage for
+      // saves from the decorative-beam build until the next story starts.
+      const road = st.mq.s === 'done' && this.wwMaybeStart && this.isInWorld &&
+        (!this.mmoState.ww || this.mmoState.ww.s === 'skip');
+      if (E.crossing && this.currentZone === 'whisperwood') {
+        E.crossing = 0;
+        if (this.mmoState.ww?.s === 'skip') delete this.mmoState.ww;
+        st.mq.crossed = true; this.mqSave();
+      }
+      if (E.crossing && !this._lv && performance.now() - E.crossing > 8000) {
+        E.crossing = 0; E.guideDistance = null; if (E.beam) E.beam.visible = true;
+      }
+      const near = Math.hypot(p.pos.x, p.pos.z) < 265;
+      if (road && near && !E.beam && !E.finale && !E.crossing && !st.mq.crossed) this.mqRoadAhead(true);
+      if (E.beam && !E.crossing) {
+        const D = E.beam.userData; D.t += dt; D.drift.value += dt;
+        if (!road || !near || st.mq.crossed) {
+          disposeObj(E.beam); E.beam = null;
+          if (E.guideDistance != null && UI().hideBanner) UI().hideBanner();
+        } else {
+          E.beam.scale.y = Math.min(1, D.t / 1.4);
+          const br = 0.85 + 0.15 * Math.sin(t * 2.2);
+          D.outer.material.opacity = 0.30 * br; D.inner.material.opacity = 0.75 * br; D.base.material.opacity = 0.64 * br;
+          if (!E.finale && D.t >= (D.nextGuide || 0)) { D.nextGuide = D.t + 0.25; this.mqRoadGuide(); }
+          if (Math.hypot(p.pos.x - E.beam.position.x, p.pos.z - E.beam.position.z) < 4) this.mqCrossRoad();
+        }
       }
       if (E.puffs && E.puffs.length) {
         E.puffs = E.puffs.filter((pf) => {
@@ -897,7 +1066,9 @@
       if (wide && !E.cam0) E.cam0 = { pitch: this.cameraPitch == null ? 0.6454 : this.cameraPitch, zoom: this.cameraZoom };
       if (E.cam0) {
         const k = Math.min(1, dt * 1.6);
-        const tp = wide ? E.shot.pitch : E.cam0.pitch, tz = wide ? Math.min(30, E.cam0.zoom + E.shot.zoom) : E.cam0.zoom;
+        const glide = wide ? Math.min(1,E.shot.t / Math.max(1,E.shot.max)) : 0;
+        const tp = wide ? E.shot.pitch + .045 * (1 - glide) : E.cam0.pitch;
+        const tz = wide ? Math.min(30, E.cam0.zoom + E.shot.zoom - glide*1.8) : E.cam0.zoom;
         this.cameraPitch += (tp - this.cameraPitch) * k; this.cameraZoom += (tz - this.cameraZoom) * k;
         if (!wide && Math.abs(this.cameraPitch - E.cam0.pitch) < 0.01 && Math.abs(this.cameraZoom - E.cam0.zoom) < 0.1) { this.cameraPitch = E.cam0.pitch; this.cameraZoom = E.cam0.zoom; E.cam0 = null; }
       }
@@ -912,8 +1083,8 @@
         if (this._camLookBlend < 0.005) { this._camLookBlend = 0; this._camLookTarget = null; E.look = false; }
       }
       if (E.glow && E.glow.length) {
-        E.glowT += dt;
-        E.glow.forEach((r) => { const k = (E.glowT * 0.45 + r.userData.ph) % 1; r.scale.setScalar(1 + k * 9); r.material.opacity = Math.min(1, E.glowT) * 0.4 * (1 - k); });
+        E.glowT += dt; E.sporeAge.value += dt;
+        E.glow.forEach((r) => { if (!r.material) return; const k = (E.glowT * 0.45 + r.userData.ph) % 1; r.scale.setScalar(1 + k * 9); r.material.opacity = Math.min(1, E.glowT) * 0.4 * (1 - k); });
       }
       E.bt = (E.bt || 0) + dt;
       const tick = E.bt > 0.5; if (tick) E.bt = 0;
@@ -936,6 +1107,12 @@
           this.mqMillBanner(false);
           if (E.mill && E.mill.at) {
             const live = (this.monsters || []).filter((m) => m._mqImp && !m.dead);
+            // Streamed-out enemies never grant kill credit. Reopen the tear for the missing count.
+            if (!live.length && E.mill.out && E.mill.imps < IMPS) {
+              E.mill.at = E.mill.out = false;
+              if (E.tear) { disposeObj(E.tear); E.tear = null; }
+              this.setOpBeacon && this.setOpBeacon(fr);
+            }
             if (live[0] && this.setOpBeacon) this.setOpBeacon(live[0].pos.clone());
           }
         }
@@ -948,7 +1125,7 @@
         }
       } else if ((s === 'ring' || s === 'fung') && E.ring) {
         this._fieldGuideT = 2;
-        if (!E.ring.boss && tick && this.setOpBeacon) { const rf = this.mqSites().ringFront; const b = this._opBeacon && this._opBeacon.target; if (!b || Math.hypot(b.x - rf.x, b.z - rf.z) > 1) this.setOpBeacon(rf); }
+        if (!E.ring.at && tick && this.setOpBeacon) { const rf = this.mqSites().ringFront; const b = this._opBeacon && this._opBeacon.target; if (!b || Math.hypot(b.x - rf.x, b.z - rf.z) > 1) this.setOpBeacon(rf); }
         const ring = this.mqSites().ring;
         if (!E.ring.at && this.mqQuiet() && Math.hypot(p.pos.x - ring.x, p.pos.z - ring.z) < 20) this.mqRingArrive();
         const m = E.ring.boss;
@@ -966,7 +1143,7 @@
           this.mqClearFx('glow'); this.mqEndShot();
           this.mqRing(true);
         }
-        if (tick) { this.mqRingBanner(false); if (m && !m.dead && this.setOpBeacon) this.setOpBeacon(m.pos.clone()); }
+        if (tick) { this.mqRingBanner(false); if (m && !m.dead && !E.shot && this.setOpBeacon) this.setOpBeacon(m.pos); }
       }
       return r;
     }

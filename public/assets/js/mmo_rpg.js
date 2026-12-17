@@ -678,16 +678,38 @@
       return doneN >= need ? 'available' : 'locked';
     },
 
+    // Story landmarks and private named kills may happen before a quest unlocks.
+    // Store proof with the episode, leaving tier, level and turn-in rules intact.
+    episodeCredit(zone, kind, target) {
+      const ep = zone === 'meadows' ? this.mmoState.opening?.mq : this.mmoState.ww;
+      if (!ep || !this.questDefs) return;
+      const q = this.questDefs.find(q => q.zone === zone && q.kind === kind && q.count === 1 &&
+        (kind === 'explore' ? q.site === target : q.target === target));
+      if (!q) return;
+      const s = this.questState(q.id);
+      if (s) {
+        if (s.s === 'active') this.advanceQuest(q, 1);
+        return;
+      }
+      (ep.credit || (ep.credit = {}))[q.id] = true;
+      this.saveMMOState();
+    },
+    activateQuest(q) {
+      this.mmoState.quests[q.id] = { s: 'active', n: 0 };
+      const ep = q.zone === 'meadows' ? this.mmoState.opening?.mq :
+        q.zone === 'whisperwood' ? this.mmoState.ww : null;
+      if (ep?.credit?.[q.id]) this.advanceQuest(q, 1);
+    },
+
     acceptMMOQuest(id) {
       const q = this.questById[id];
       if (!q || this.questStatus(q) !== 'available') return;
       if (this.player.level < q.minLevel) { this.showLootToast(`Requires level ${q.minLevel}`); return; }
-      this.mmoState.quests[id] = { s: 'active', n: 0 };
-      if (q.kind === 'travel') this.mmoState.quests[id].s = 'active';
       this._trackedQuestId = id;
       this.mmoState.trackedQuestId = id;
       this.audio.playSample('ui_open', 1.1, 0.35);
       this.addChatMessage('Quest', `📜 Accepted: ${q.title}`, 'sys-loot');
+      this.activateQuest(q);
       this.saveMMOState();
       this.renderQuestGiver();
       this.updateStoryTrackerUI();
@@ -1274,7 +1296,7 @@
         if (this._qBeacon) this._qBeacon.g.visible = false;
         if (this._qArrow) this._qArrow.g.visible = false;
       };
-      if (!this.isInWorld || !p || p.dead || !this.scene || this._opBeacon) { hideAll(); return; }
+      if (!this.isInWorld || !p || p.dead || !this.scene || this._opBeacon || this._mq?.beam) { hideAll(); return; }
       const obj = this.getTrackedObjective && this.getTrackedObjective();
       if (!obj || !isFinite(obj.x) || !isFinite(obj.z)) { hideAll(); return; }
 

@@ -29,21 +29,21 @@
     pine: { file: 'pines.glb', fitFrom: 'pine', fit: 'height', nodes: ['SM_FreeTree_05', 'SM_FreeTree_08', 'SM_FreeTree_06', 'SM_FreeTree_02', 'SM_FreeTree_07'], sway: 0.0035, tint: 0.3, shadow: true, cap: 900, sizeMul: 1.12 },
     rock: { file: 'rocks.glb', fitFrom: 'rock', fit: 'blend', nodes: ['SM_Rocks_01', 'SM_Rocks_02', 'SM_Rocks_04', 'SM_Rocks_06', 'SM_Rocks_07'], sway: 0, tint: 0.55, shadow: false, cap: 1200, sizeMul: 1.0 },
     boulder: { file: 'rocks.glb', fitFrom: 'boulder', fit: 'blend', nodes: ['SM_Rocks_03', 'SM_Rocks_05', 'SM_Rocks_04'], sway: 0, tint: 0.55, shadow: true, cap: 900, sizeMul: 1.0 },
-    bush: { file: 'bush.glb', fitFrom: null, size: { h: 1.15 }, fit: 'height', nodes: null, sway: 0.03, tint: 0.3, shadow: false, cap: isTouch ? 1200 : 2200, sizeMul: 1.0 }
+    bush: { file: 'bush.glb?v=2', fitFrom: null, size: { h: 1.15 }, fit: 'height', nodes: null, sway: 0.03, tint: 0.3, shadow: false, cap: isTouch ? 1200 : 2200, sizeMul: 1.0 }
   };
   // overhaul phase 1 (desktop): photo-real trees and rocks made in Blender from BlenderKit assets (one mesh and
   // one atlas each, see models/env/CREDITS.txt); phones keep the light stylised set. ?real=0 for the old look
   const REAL = !LOW && new URLSearchParams(location.search).get('real') !== '0';
   if (REAL) {
-    Object.assign(SET.oak, { file: 'real_maple.glb?v=7', nodes: null, simplify: 0, tint: 0.18, sizeMul: 1.18, sway: 0.0028, glow: 0.2 });
-    Object.assign(SET.pine, { file: 'real_pine.glb?v=2', nodes: null, tint: 0.15, sizeMul: 1.15, sway: 0.0026, glow: 0.16 });
-    Object.assign(SET.rock, { file: 'real_rocks.glb?v=1', nodes: ['R_rock07', 'R_rock08', 'R_rock09', 'R_rock10'], tint: 0.2, real: true, sink: 0.22 });
-    Object.assign(SET.boulder, { file: 'real_rocks.glb?v=1', nodes: ['R_rock11', 'R_rock12', 'R_rock13'], tint: 0.2, real: true, sink: 0.25 });
+    Object.assign(SET.oak, { file: 'real_maple.glb?v=8', nodes: null, simplify: 0, tint: 0.18, sizeMul: 1.18, sway: 0.0028, glow: 0.12 });
+    Object.assign(SET.pine, { file: 'real_pine.glb?v=3', nodes: null, tint: 0.15, sizeMul: 1.15, sway: 0.0026, glow: 0.1 });
+    Object.assign(SET.rock, { file: 'real_rocks.glb?v=2', nodes: ['R_rock07', 'R_rock08', 'R_rock09', 'R_rock10'], tint: 0.2, real: true, sink: 0.22 });
+    Object.assign(SET.boulder, { file: 'real_rocks.glb?v=2', nodes: ['R_rock11', 'R_rock12', 'R_rock13'], tint: 0.2, real: true, sink: 0.25 });
     // photo-scanned celandine / dandelion clumps (Poly Haven CC0) replace the glowing toy flowers, and real fly agaric +
     // brown scanned mushrooms replace the toon caps; both stay instanced env props so vortex ultimates pull the flowers
     // and cleaves still slice the mushrooms like every other prop
-    SET.flower = { file: 'real_flowers.glb?v=2', fitFrom: 'flower', fit: 'height', nodes: ['F_cel_a', 'F_cel_b', 'F_dan_a', 'F_dan_b'], sway: 0.06, tint: 0.08, shadow: false, cap: 2600, sizeMul: 1.5, glow: 0.12 };
-    SET.mushroom = { file: 'real_mushrooms.glb?v=2', fitFrom: 'mushroom', fit: 'height', nodes: ['M_amanita', 'M_brown'], sway: 0.0005, tint: 0.12, shadow: false, cap: 1200, sizeMul: 0.55 };
+    SET.flower = { file: 'real_flowers.glb?v=3', fitFrom: 'flower', fit: 'height', nodes: ['F_cel_a', 'F_cel_b', 'F_dan_a', 'F_dan_b'], sway: 0.06, tint: 0.08, shadow: false, cap: 2600, sizeMul: 1.5, glow: 0.12 };
+    SET.mushroom = { file: 'real_mushrooms.glb?v=3', fitFrom: 'mushroom', fit: 'height', nodes: ['M_amanita', 'M_brown'], sway: 0.0005, tint: 0.12, shadow: false, cap: 1200, sizeMul: 0.55 };
   }
 
   // Vertex-clustering simplification: snap vertices to a grid, merge each cell into one
@@ -103,7 +103,7 @@
   function makeMaterial(src, cfg, key, hasCard) {
     const mat = new THREE.MeshStandardMaterial({
       map: src.map || null, color: src.color ? src.color.clone() : new THREE.Color(0xffffff),
-      roughness: 0.88, metalness: 0, side: src.side || THREE.FrontSide,
+      vertexColors: !!src.vertexColors, roughness: cfg.real ? 0.81 : 0.89, metalness: 0, side: src.side || THREE.FrontSide,
       alphaTest: src.alphaTest || (src.transparent ? 0.5 : 0), transparent: false,
       normalMap: (cfg.real && src.normalMap) || null
     });
@@ -169,7 +169,10 @@
           vCardF = dot(cardN, cardN) > 0.25 ? abs(dot(normalize(mat3(cardM) * cardN), normalize(cameraPosition - cardWp))) : 1.0;` : '#include <project_vertex>')
         .replace('#include <color_vertex>', `#include <color_vertex>
           #ifdef USE_INSTANCING_COLOR
-            vColor.xyz = mix(vec3(1.0), vColor.xyz, uTintMix);
+            vColor.xyz = mix(vec3(1.0), instanceColor.xyz, uTintMix);
+            #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
+              vColor.xyz *= color.xyz;
+            #endif
           #endif`);
       // alpha-tested leaves thin out with distance because mip levels average their alpha away (crowns turn into
       // bare twigs far off): raise alpha with the mip level so foliage keeps its coverage at every distance

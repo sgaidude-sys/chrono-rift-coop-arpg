@@ -1188,7 +1188,7 @@
     onBossEngaged(mob) {
       const r = orig.onBossEngaged ? orig.onBossEngaged.apply(this, arguments) : undefined;
       try {
-        if (mob && mob.bossDef && !mob.isWorldBoss && !mob._opWyrm) {
+        if (mob && mob.bossDef && !mob.isWorldBoss && !mob._opWyrm && !mob._mqFung) {
           const z = ((window.MMO && MMO.ZONES) || []).find((q) => q.boss && (q.boss === mob.bossDef || q.boss.name === mob.bossDef.name));
           const ep = z && STORY_DATA[z.id];
           const cls = (this.player && this.player.classId) || 'vanguard';

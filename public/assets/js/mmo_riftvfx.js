@@ -72,6 +72,31 @@
     }
   `;
 
+  // A single camera-facing split on the beach. Each wave used to draw
+  // two plasma sheets, a ground decal, shards, lightning, sparks and a ring per mob.
+  function shoreSplit() {
+    return new THREE.ShaderMaterial({
+      transparent:true, depthWrite:false, side:THREE.DoubleSide,
+      uniforms:{ t:{value:0}, aperture:{value:0} },
+      vertexShader:`varying vec2 vUv;
+        void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader:`varying vec2 vUv; uniform float t, aperture;
+        void main(){
+          float y=vUv.y, arc=sin(3.141593*y);
+          float crack=0.13*sin(y*10.+t)+0.056*abs(fract(y*5.+t*.06)-.5)*2.;
+          float x=abs(vUv.x-.5-crack*arc);
+          float edge=x-arc*aperture*(.115+.032*sin(y*18.-t*3.));
+          float fire=exp(-abs(edge)*65.);
+          float glow=exp(-abs(edge)*14.)*arc;
+          float body=1.-smoothstep(-.01,.01,edge);
+          vec3 c=mix(vec3(.57,.11,.018),vec3(.046,.008,.013),body);
+          c+=vec3(1.85,.92,.28)*fire+vec3(.68,.13,.015)*glow;
+          float a=min(1.,body*.94+fire+.46*glow)*smoothstep(0.,.16,arc)*smoothstep(0.,.24,aperture);
+          gl_FragColor=vec4(c,a);
+        }`
+    });
+  }
+
   function makeTearVoidMat() {
     return new THREE.ShaderMaterial({
       uniforms: {
@@ -533,8 +558,23 @@
       const elite = !!o.elite;
       const dur = o.dur || (elite ? 7.5 : 5.2);
       const shore = !!(this.inCove && this.inCove());
-      const colMain = elite ? 0xff4d1f : (shore ? 0x593193 : 0xa64dff);
-      const colHot = elite ? 0xffd25a : (shore ? 0xff9843 : 0xff4fd8);
+      if (shore) {
+        const mat = shoreSplit(), split = new THREE.Mesh(getSharedGeos().plane1, mat);
+        split.position.set(pos.x, this.terrainVisualHeight(pos.x, pos.z) + 1.48 * scale, pos.z);
+        split.scale.set(2.6 * scale, 3.2 * scale, 1);
+        this.scene.add(split);
+        const life = Math.min(dur, elite ? 2.1 : 1.35);
+        S.items.push({kind:'crack', group:split, age:0, dur:life, update:(dt) => {
+          const age = mat.uniforms.t.value += dt;
+          const k = age / life;
+          mat.uniforms.aperture.value = Math.max(0, Math.min(1, k * 6, (1 - k) * 1.8));
+          split.rotation.y = Math.atan2(this.camera.position.x-pos.x, this.camera.position.z-pos.z);
+          return k >= 1;
+        }});
+        return split;
+      }
+      const colMain = elite ? 0xff4d1f : 0xa64dff;
+      const colHot = elite ? 0xffd25a : 0xff4fd8;
 
       const gx = pos.x, gz = pos.z;
       const gy = this._riftGroundY(gx, gz, pos.y);
@@ -574,18 +614,17 @@
         const ang = (i / shardCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
         const dist = (0.95 + Math.random() * 0.65) * scale;
         const tpl = (i % 2 === 0 ? A.shardA : A.shardB) || null;
-        let sm = cloneTemplate(tpl, colMain, shore ? 0.18 : (elite ? 0.52 : 0.42));
+        let sm = cloneTemplate(tpl, colMain, elite ? 0.52 : 0.42);
         if (!sm) {
           sm = new THREE.Mesh(
             SG.octa,
-            new THREE.MeshStandardMaterial({ color: 0x1e102e, emissive: colMain, emissiveIntensity: shore ? 0.24 : 1.4, roughness: 0.25 })
+            new THREE.MeshStandardMaterial({ color: 0x1e102e, emissive: colMain, emissiveIntensity: 1.4, roughness: 0.25 })
           );
           sm.scale.set(0.6 * scale, 1.9 * scale, 0.6 * scale);
         } else {
           const s = (0.95 + Math.random() * 0.55) * scale;
           sm.scale.multiplyScalar(s);
         }
-        if (shore) sm.scale.set(sm.scale.x * 0.48, sm.scale.y * 0.78, sm.scale.z * 0.48);
         sm.position.set(Math.cos(ang) * dist, 0.28 * scale, Math.sin(ang) * dist);
         sm.rotation.set((Math.random() - 0.5) * 0.5, ang, (Math.random() - 0.5) * 0.5 - 0.28);
         g.add(sm);
@@ -636,20 +675,19 @@
           voidMat.uniforms.uOpen.value = open;
           plasmaMat.uniforms.uTime.value = S.time;
           plasmaMat.uniforms.uOpen.value = open;
-          plasmaMat.uniforms.uAlpha.value = shore ? fade * 0.44 : fade;
+          plasmaMat.uniforms.uAlpha.value = fade;
 
           // Shockwave expansion in first 0.7s
           const sk = Math.min(1, inst.age / 0.75);
           const sc = (0.3 + sk * 3.4) * scale;
           shockRing.scale.setScalar(sc);
-          shockMat.opacity = (1 - sk) * (shore ? 0.38 : 0.85);
+          shockMat.opacity = (1 - sk) * 0.85;
           shockRing.visible = sk < 0.99;
 
           // Levitate quartz shards smoothly
           for (let i = 0; i < shards.length; i++) {
             const sh = shards[i];
             sh.mesh.position.y = sh.baseY + open * sh.rise * scale + Math.sin(S.time * 2.6 + sh.phase) * 0.12 * scale;
-            if (shore) sh.mesh.position.y -= (1 - open) * 1.4 * scale;
             sh.mesh.rotation.y += dt * 0.45;
           }
 
@@ -1008,6 +1046,7 @@
           tmp.add(m);
           keepers.push(mat);
         };
+        addKeeperMesh(SG.plane1, shoreSplit());
         addKeeperMesh(SG.plane1, makeTearVoidMat());
         addKeeperMesh(SG.plane1, makeTearPlasmaMat());
         addKeeperMesh(SG.plane1, makeCrackGroundMat(A.crackAlb, A.crackEmis));

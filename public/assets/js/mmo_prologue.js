@@ -345,10 +345,14 @@
   body[data-episode]:not(.touch-ui) #cr-op-talk .tx { font:500 clamp(15px,1.24vw,25px)/1.4 Inter,sans-serif; text-wrap:balance;
     color:#fffaf0; text-shadow:0 1px 3px #000,0 1px 7px #000,0 1px 16px #02060c; animation:none }
   body.cr-ep-shot:not(.touch-ui) :is(#story-tracker,#hud-top,#minimap-wrap,#ui-avatar,#ui-ident,#mmo-xpbar,.zone-pill,
-    #cr-chest,#chat-panel:not(:focus-within),#cr-story-obj,#cr-op-banner,#cr-goal-arrow,#ui-quick,#travel-bar) {
+    #boss-hud,#cr-boss-hud,#cr-chest,#chat-panel:not(:focus-within),#cr-story-obj,#cr-op-banner,#cr-goal-arrow,#ui-quick,#travel-bar) {
     visibility:hidden!important; pointer-events:none!important }
   body[data-episode]:not(.touch-ui):has(#cr-op-talk.on) #cr-tal-nudge,
   body.cr-ep-shot:not(.touch-ui) #cr-tal-nudge { visibility:hidden; pointer-events:none }
+  body.cr-ep-shot[data-episode="I"]:not(.touch-ui) :is(#ui-vitals,#hud-bottom,#skill-bar,#cr-op-hints,#dir-moves,#loot-toast-container) {
+    visibility:hidden!important; pointer-events:none!important }
+  body.cr-boss-hud-on:not(.touch-ui) .cr-nu-line { display:none!important }
+  body.cr-boss-hud-on[data-episode="I"]:not(.cr-ep-shot) #cr-op-cap { opacity:0!important }
   body.cr-ep-shot:not(.touch-ui) #cr-op-cap { top:13vh!important; text-wrap:balance }
   body.cr-ep-shot:not(.touch-ui) #cr-op-cap .big { font-size:clamp(23px,3.25vw,54px)!important; letter-spacing:.055em!important }
   body.cr-ep-shot:not(.touch-ui) #cr-cine-bars .bar { height:6vh; background:#05070b }
@@ -876,26 +880,17 @@
       p.pos.set(P.x, 0, P.z); p.vy = 0; p.yaw = Math.atan2(C.x - P.x, C.z - P.z);
       this.cameraYaw = Math.atan2(-toward.x, -toward.z);
       if (this.updatePropStreaming) this.updatePropStreaming(true);
-      const hy = this.terrainVisualHeight ? this.terrainVisualHeight(C.x, C.z) : 0;
-
-      // the breach: a violet ring and light (removed afterwards)
-      const g = new THREE.Group(); g.position.set(C.x, hy + 0.06, C.z);
-      const ring = new THREE.Mesh(new THREE.RingGeometry(2.2, 3.0, 48), new THREE.MeshBasicMaterial({ color: 0xa070ff, transparent: true, opacity: 0.75, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
-      ring.rotation.x = -Math.PI / 2; g.add(ring);
-      const core = new THREE.Mesh(new THREE.CircleGeometry(2.2, 40), new THREE.MeshBasicMaterial({ color: 0x3a1a7a, transparent: true, opacity: 0.55, depthWrite: false }));
-      core.rotation.x = -Math.PI / 2; g.add(core);
-      // no extra light: adding one would recompile every material's shader (a visible hitch)
-      const glow = new THREE.Mesh(new THREE.CircleGeometry(4.2, 40), new THREE.MeshBasicMaterial({ color: 0x8a5cff, transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false }));
-      glow.rotation.x = -Math.PI / 2; glow.position.y = 0.03; g.add(glow);
-      const light = glow;
-      this.scene.add(g);
+      // In the cove the sky fracture is the signal. Keep the sand clear for
+      // attacks and telegraphs. The alternate land intro still needs a marker.
+      const g = cs ? null : this.makeQuestBeacon(0xffc876).g;
+      if (g) g.position.copy(C);
       // during the fight only the hero models download (one at a time, for the hero screen); the rest of
       // the world waits until that screen opens, so the fight itself stays smooth on phones
       // (the new opening has no hero screen: only the scenery comes in; other heroes wait for the hunt)
       if (isOp2()) setTimeout(() => { if (this._startDeferredEnvModels) this._startDeferredEnvModels(); }, 3000);
       else setTimeout(() => this.releaseHeroLoads && this.releaseHeroLoads(false), 3000);
 
-      this._op = { t: 0, kills: 0, wave: 1, mobs: [], g, ring, light, C, P, vfxT: 0, done: false, mv: 0, atk: 0, tap: 0, assist: 0, idle: 0, rt: 0, last: performance.now() };
+      this._op = { t: 0, kills: 0, wave: 1, mobs: [], g, C, P, done: false, mv: 0, atk: 0, tap: 0, assist: 0, idle: 0, rt: 0, last: performance.now() };
       this._opStat = this._op;                                              // kept after the fight for the stats beacon (mmo_track.js)
       // the new opening (own hero from the first second): softer first wave so the first kill lands in seconds
       this._op.v2 = isOp2();
@@ -908,7 +903,7 @@
         setTimeout(() => clearHint('move'), 12000);
         setTimeout(() => clearHint('attack'), 16000);
       }
-      if (this.spawnVFXFlipbook) this.spawnVFXFlipbook('vortex', C, 5, 0.8, 0x9a6bff);
+      if (g && this.spawnVFXFlipbook) this.spawnVFXFlipbook('vortex', C, 5, 0.8, 0x9a6bff);
       if (this.audio && this.audio.playSpell) this.audio.playSpell('warp');
       // played as Lyra: set the scene in her voice
       this._opLyra = !!(window.CR_ACCOUNT && CR_ACCOUNT.playing && CR_ACCOUNT.playing.prologue);
@@ -937,7 +932,7 @@
       O.wave = 3;
       this.prologueWave([['meadow_slime', 1], ['field_rat', 1], ['cluckbeast', 2], ['field_rat', 1], ['meadow_slime', 1]], 4);
       this.screenShake = Math.max(this.screenShake || 0, 0.6);
-      if (this.spawnVFXFlipbook) this.spawnVFXFlipbook('vortex', O.C, 9, 1.2, 0xb070ff);
+      if (O.g && this.spawnVFXFlipbook) this.spawnVFXFlipbook('vortex', O.C, 9, 1.2, 0xb070ff);
       voiced(this, 'pro_lyra_surge', LYRA[0], LYRA[1], 'No… the breach is tearing wider!', 3);
       // a moment of the surge in-world, then the game dissolves into the storybook: Lyra calls across
       // time and four champions turn toward the light ("Who answers?"); the choice screen follows
@@ -963,7 +958,7 @@
     // the hero-select screen, framed as the champions Lyra's call reaches; picks a class + name
     openChampionCall() {
       const O = this._op;
-      if (O) { O.mobs.forEach(m => { if (!m.dead) { const i = this.monsters.indexOf(m); if (i >= 0) this.removeMob(m, i); } }); this.scene.remove(O.g); }
+      if (O) { O.mobs.forEach(m => { if (!m.dead) { const i = this.monsters.indexOf(m); if (i >= 0) this.removeMob(m, i); } }); if (O.g) this.scene.remove(O.g); }
       this._op = null; this._lyraPick = true;
       hideBanner(); hideTalk();
       const st = this.openingState(); if (st) { st.stage = 2; this.saveMMOState && this.saveMMOState(); }
@@ -1026,7 +1021,7 @@
         m.aggroTimer = 40; m.isAdd = true; m._prologue = true;
         O.mobs.push(m);
       });
-      if (this.spawnVFXFlipbook) this.spawnVFXFlipbook('vortex', O.C, 5, 0.8, 0x9a6bff);
+      if (O.g && this.spawnVFXFlipbook) this.spawnVFXFlipbook('vortex', O.C, 5, 0.8, 0x9a6bff);
     },
 
     // new opening, ~15 s in: a Rare weapon in a light beam, equipped on the spot, power jumps
@@ -1330,8 +1325,8 @@
         ? "First a wyrm, now an Alpha. You're the one the rift was waiting for. Warden Elric needs the Meadows cleared. His orders are with you now."
         : "An Alpha, felled on your own? I'm Lyra, keeper of the Rift Gate. Warden Elric needs the Meadows cleared. His orders are with you now.", isTouch() ? 4.5 : 7);
       this.fieldAcceptNext();
-      banner('NEW QUESTS FROM WARDEN ELRIC', 'Slay Meadow Slimes and Field Rats · right here in the Meadows', 1, 'gold done pop');
-      tip('Quests out here complete on the spot · Ashenvale Bastion south holds Kaelen\'s Forge & Seraphina\'s Shrine', 8);
+      if (!mq) banner('NEW QUESTS FROM WARDEN ELRIC', 'Slay Meadow Slimes and Field Rats · right here in the Meadows', 1, 'gold done pop');
+      if (!mq) tip('Quests out here complete on the spot · Ashenvale Bastion south holds Kaelen\'s Forge & Seraphina\'s Shrine', 8);
       this._fieldGuideT = 0;
       this._opOutro = true;                                                  // the daily card waits for this
       setTimeout(() => { this._opOutro = false; }, 20000);
@@ -1358,7 +1353,7 @@
       this.questDefs.forEach((q) => {
         if (q.zone !== 'meadows' || q.kind === 'travel' || q.kind === 'explore') return;
         if (this.questStatus(q) !== 'available' || (this.player.level || 1) < q.minLevel) return;
-        this.mmoState.quests[q.id] = { s: 'active', n: 0 }; got.push(q);
+        this.activateQuest(q); got.push(q);
       });
       if (got.length) {
         this.saveMMOState && this.saveMMOState();
@@ -1636,10 +1631,6 @@
         // also ends on real time and the stats see how fast the game really ran (O.t / O.rt)
         const nowMs = performance.now(), rawS = Math.min(0.5, (nowMs - O.last) / 1000); O.last = nowMs;
         if (document.visibilityState === 'visible') O.rt += rawS;
-        const slowFx = !!(window.CR_FPS && CR_FPS.now < 22);
-        O.ring.rotation.z += dt * 0.8; O.ring.material.opacity = 0.55 + Math.sin(O.t * 4) * 0.2;
-        O.light.material.opacity = 0.14 + Math.sin(O.t * 3) * 0.06;
-        if (O.vfxT <= 0 && this.spawnVFXFlipbook) { O.vfxT = slowFx ? 5 : 1.6; this.spawnVFXFlipbook('vortex', O.C, 4, 0.6, 0x9a6bff); }
         O.mobs.forEach((m) => { if (!m.dead) m.aggroTimer = Math.max(m.aggroTimer || 0, 5); });
         const p = this.player, tv = this.touchVec;
         if (isTouch() && window.innerHeight > window.innerWidth) O.po = 1;
@@ -1683,7 +1674,7 @@
         else if (st && st.stage === 2) { this._opAfterIntro = true; orig.triggerStoryChapter.call(this, 'ch1'); }
         else if (st && st.stage === 3) { this.placeMissionBeacon(); this.updateMissionBanner(true); }
         // stage 4 = finished the hunt (earlier versions ended the opening there: low-level heroes get the Alpha)
-        else if (st && ((st.stage === 4 && (this.player.level || 1) <= 5) || st.stage === 5)) this.startAlpha();
+        else if (st && ((st.stage === 4 && (st.mq || (this.player.level || 1) <= 5)) || st.stage === 5)) this.startAlpha();
         else if (st && st.stage === 6) (st.v2 ? this.opHandoff() : this.startReturn());
         else {
           // a returning hero (opening done): a "welcome back" card with a goal, once the world is calm
@@ -1720,7 +1711,7 @@
         if (this._opRetT > 0.4) { this._opRetT = 0; this.updateReturnBanner(false); }
         if (Math.hypot(B.x - p.pos.x, B.z - p.pos.z) < 7) this.finishReturn();
       }
-      if (this.fieldQuestsOn && this.fieldQuestsOn() && (this.player.level || 1) < 8 && !this._opAlpha) {
+      if (!mq?.beam && !(this.currentZone === 'whisperwood' && this.wwState?.()) && this.fieldQuestsOn && this.fieldQuestsOn() && (this.player.level || 1) < 8 && !this._opAlpha) {
         this._fieldGuideT = (this._fieldGuideT || 0) - dt;
         if (this._fieldGuideT <= 0) {
           this._fieldGuideT = 1.5;

@@ -682,7 +682,17 @@
           gem: new THREE.OctahedronGeometry(0.13, 0)
         };
       }
-      const M2 = S._chestMats, G2 = S._chestGeos;
+      // The two early chests use the Bastion timber and tarnished brass.
+      // Keep the shared hinge geometry and loot interactions untouched.
+      const meadow = def.zone === 'meadows';
+      if (meadow && !S._meadowChest) {
+        S._meadowChest = {
+          ...S._chestMats,
+          wood: new THREE.MeshStandardMaterial({color:0x603d23,roughness:.84}),
+          gold: new THREE.MeshStandardMaterial({color:0xb98840,roughness:.47,metalness:.59})
+        };
+      }
+      const M2 = meadow ? S._meadowChest : S._chestMats, G2 = S._chestGeos;
       const isCyan = def.zone === 'frostpeak' || def.zone === 'breach' || def.zone === 'catacombs';
       const by = def.baseY || 0;
       const grp = new THREE.Group();
@@ -696,7 +706,7 @@
       topRim.position.y = 0.70;
       grp.add(topRim);
       [-0.56, 0.56].forEach((sx) => {
-        const sMesh = new THREE.Mesh(G2.strap, M2.gold);
+        const sMesh = new THREE.Mesh(G2.strap, meadow ? M2.iron : M2.gold);
         sMesh.position.set(sx, 0.39, 0);
         grp.add(sMesh);
       });
@@ -714,7 +724,7 @@
       lidMesh.position.set(0, 0, 0.46);
       lidPivot.add(lidMesh);
       [-0.56, 0, 0.56].forEach((sx) => {
-        const lb = new THREE.Mesh(G2.lidBand, M2.gold);
+        const lb = new THREE.Mesh(G2.lidBand, meadow && sx ? M2.iron : M2.gold);
         lb.position.set(sx, 0, 0.46);
         lidPivot.add(lb);
       });
@@ -734,7 +744,8 @@
       auraMat.customProgramCacheKey = () => 'cr-loot-pillar-v2';
       const auraBeam = new THREE.Mesh(S.geos.pillar, auraMat);
       auraBeam.position.set(def.x, by, def.z);
-      auraBeam.scale.set(1.25, 5.2, 1.25);
+      if (meadow) auraBeam.scale.set(.45,2.65,.45);
+      else auraBeam.scale.set(1.25, 5.2, 1.25);
       auraBeam.frustumCulled = false;
       auraBeam.renderOrder = 7;
       this.scene.add(auraBeam);
@@ -850,6 +861,12 @@
     updateLandmarkChests(dt) {
       const S = this._soc;
       if (!S || !S.chests || !S.chests.length || !this.player) return;
+      const wood = S._meadowChest?.wood, timber = this._archMats?.timber;
+      if (wood && timber?.map && wood.map !== timber.map) {
+        wood.map = timber.map; wood.normalMap = timber.normalMap;
+        wood.roughnessMap = timber.roughnessMap; wood.color.setHex(0xb69778);
+        wood.needsUpdate = true;
+      }
       const px = this.player.pos.x, pz = this.player.pos.z;
       for (let i = 0; i < S.chests.length; i++) {
         const c = S.chests[i];
@@ -857,7 +874,7 @@
         const near = (dx * dx + dz * dz) <= 130 * 130;
         c.grp.visible = near;
         if (c.auraBeam) {
-          c.auraBeam.visible = near && !c.opened;
+          c.auraBeam.visible = near && !c.opened && !this._epShot;
           if (c.auraBeam.visible) {
             c.auraBeam.material.uniforms.uT.value = S.t + i;
             c.auraBeam.material.uniforms.uA.value = 0.55 + 0.18 * Math.sin(S.t * 2.6 + i);

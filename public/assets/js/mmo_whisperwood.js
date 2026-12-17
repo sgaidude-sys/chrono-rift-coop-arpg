@@ -337,7 +337,7 @@
   }
   function loadOak(g, at, gy, done) {
     const real = !LOW && !/[?&]real=0\b/.test(location.search);
-    const url = 'assets/models/env/' + (real ? 'real_maple.glb?v=7' : 'oak.glb');
+    const url = 'assets/models/env/' + (real ? 'real_maple.glb?v=8' : 'oak.glb');
     const L = g.loader || (THREE.GLTFLoader ? new THREE.GLTFLoader() : null);
     if (!L) { done(null); return; }
     L.load(url, (gl) => {
@@ -399,7 +399,7 @@
       const p = this.player;
       const bossQ = (this.questDefs || []).find((q) => q.zone === ZONE && q.kind === 'boss');
       const beaten = bossQ && (this.questState(bossQ.id) || {}).s === 'done';
-      if ((p.level || 1) > 16 || beaten) { st.ww = { s: 'skip' }; this.wwSave(); return; }
+      if (!st.opening?.mq?.crossed && ((p.level || 1) > 16 || beaten)) { st.ww = { s: 'skip' }; this.wwSave(); return; }
       if (!this.wwSites()) return;
       st.ww = { s: 'meet', t0: Date.now() }; this.wwSave();
       const E = this._ww = this._ww || {};
@@ -834,11 +834,7 @@
 
     // the Hollow Oak / Moonwell explore quests complete with the moment, not ahead of it
     wwExploreDone(site) {
-      (this.questDefs || []).forEach((q) => {
-        if (q.zone !== ZONE || q.kind !== 'explore' || q.site !== site) return;
-        const s = this.questState(q.id);
-        if (s && s.s === 'active') this.advanceQuest(q, 1, `🧭 Discovered ${(M.EXPLORE_SITES && M.EXPLORE_SITES[ZONE][site]) || 'the site'}`);
-      });
+      this.episodeCredit(ZONE,'explore',site);
     },
     wwHoldsSite(q) {
       if (q.zone !== ZONE || q.site > 1) return false;
@@ -857,8 +853,14 @@
       if (mob._wwHound || mob._wwWeb || mob._wwMatri || mob._wwGrim) mob._wwCounted = true;
       if (mob._wwHound && st.s === 'hounds') { st.k = (st.k || 0) + 1; this.wwSave(); if (st.k >= HOUNDS) this.wwHoundsDone(); else this.wwWaveBanner(true); }
       else if (mob._wwWeb && st.s === 'webs') { st.k = (st.k || 0) + 1; this.wwSave(); if (st.k >= WEBS) this.wwWebsDone(); else this.wwWaveBanner(true); }
-      else if (mob._wwMatri && st.s === 'matri') this.wwMatriDone();
-      else if (mob._wwGrim && st.s === 'fight') this.wwFinale(mob);
+      else if (mob._wwMatri && st.s === 'matri') {
+        this.episodeCredit(ZONE,'elite','Venomfang Matriarch');
+        this.wwMatriDone();
+      }
+      else if (mob._wwGrim && st.s === 'fight') {
+        this.episodeCredit(ZONE,'boss',mob.name);
+        this.wwFinale(mob);
+      }
       return r;
     },
     // the story Grimtooth's death is this episode's ending: storylive's Moonwell cliffhanger card stays out of it
@@ -908,7 +910,7 @@
     updateMMOWorld(dt) {
       const r = orig.updateMMOWorld.apply(this, arguments);
       if (!this.player || !this.mmoState || !this.isInWorld) return r;
-      if (!this.mmoState.ww && this.currentZone === ZONE && this.wwQuiet()) this.wwMaybeStart();
+      if (!this.mmoState.ww && this.currentZone === ZONE && !this._lv && this.wwQuiet()) this.wwMaybeStart();
       const E = this._ww = this._ww || {};
       const t = performance.now() / 1000, p = this.player;
       this.wwTickFx(dt, t);
@@ -1052,7 +1054,8 @@
         const D = E.beam.userData; D.t += dt;
         E.beam.scale.y = Math.min(1, D.t / 1.4);
         const p = this.player;
-        if (D.t > 120 || (p && Math.hypot(p.pos.x - E.beam.position.x, p.pos.z - E.beam.position.z) > 260)) D.k = Math.max(0, D.k - dt * 0.4);
+        // This is only the horizon shot for the next chapter, never a travel marker.
+        if (D.t > 5.4 || (p && Math.hypot(p.pos.x - E.beam.position.x, p.pos.z - E.beam.position.z) < 6)) D.k = Math.max(0, D.k - dt * 0.8);
         const br = (0.85 + 0.15 * Math.sin(t * 2.2)) * D.k;
         D.outer.material.opacity = 0.34 * br; D.inner.material.opacity = 0.8 * br; D.base.material.opacity = 0.8 * br;
         if (D.k <= 0) { disposeObj(E.beam); E.beam = null; }
