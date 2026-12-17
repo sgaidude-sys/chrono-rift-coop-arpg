@@ -555,6 +555,8 @@
     acctOpenCreate() {
       const A = this._acct;
       this._acctCreate = true;
+      // Only new heroes need the beach. Let its download overlap the class choice.
+      if (this.cvPrefetchPack) this.cvPrefetchPack();
       document.body.classList.add('cr-create', 'hs-open');
       document.body.classList.remove('cr-acct-on');
       const ni = document.getElementById('hero-name-input');

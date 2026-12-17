@@ -145,41 +145,71 @@
     el.style.opacity = '0';
   };
 
+  const airNoise = new WeakMap();
   window.CR_PRO_SFX = function (g, kind) {
     const A = g && g.audio;
     const ctx = A && A.ctx;
     if (!ctx || A.muted || ctx.state !== 'running') return;
     const out = A.sfxGain || A.masterGain || ctx.destination;
     const now = ctx.currentTime;
-    const noiseBuf = (sec) => {
-      const len = Math.max(1, Math.floor(ctx.sampleRate * sec));
+    const noiseBuf = () => {
+      if (airNoise.has(ctx)) return airNoise.get(ctx);
+      const len = Math.ceil(ctx.sampleRate * 2);
       const b = ctx.createBuffer(1, len, ctx.sampleRate);
       const d = b.getChannelData(0);
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      airNoise.set(ctx, b);
       return b;
     };
     try {
-      if (kind === 'flyby') {
-        const osc = ctx.createOscillator(), og = ctx.createGain();
-        osc.type = 'sine'; osc.frequency.setValueAtTime(72, now); osc.frequency.exponentialRampToValueAtTime(34, now + 0.9);
-        og.gain.setValueAtTime(0.001, now); og.gain.linearRampToValueAtTime(0.32, now + 0.18); og.gain.exponentialRampToValueAtTime(0.001, now + 1.1);
-        osc.connect(og); og.connect(out); osc.start(now); osc.stop(now + 1.15);
-        const ns = ctx.createBufferSource(); ns.buffer = noiseBuf(1.5);
-        const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.6;
-        bp.frequency.setValueAtTime(220, now); bp.frequency.exponentialRampToValueAtTime(1100, now + 0.55); bp.frequency.exponentialRampToValueAtTime(180, now + 1.45);
-        const ng = ctx.createGain(); ng.gain.setValueAtTime(0.001, now); ng.gain.linearRampToValueAtTime(0.24, now + 0.45); ng.gain.exponentialRampToValueAtTime(0.001, now + 1.45);
-        ns.connect(bp); bp.connect(ng); ng.connect(out); ns.start(now); ns.stop(now + 1.5);
+      if (kind === 'flyby' || kind === 'landing') {
+        const land = kind === 'landing';
+        const bus = !land && ctx.createStereoPanner ? ctx.createStereoPanner() : out;
+        if (bus !== out) {
+          // Pan across the screen in the projected direction of the dragon's flight.
+          const right = g.camera.matrixWorld.elements;
+          const side = 13 * right[0] - 17 * right[8] >= 0 ? 0.74 : -0.74;
+          bus.pan.setValueAtTime(-side, now);
+          bus.pan.linearRampToValueAtTime(side, now + 0.95);
+          bus.connect(out);
+        }
+        const pulse = (delay, attack, tail, freq, end, level, noise) => {
+          const t = now + delay, gain = ctx.createGain();
+          const src = noise ? ctx.createBufferSource() : ctx.createOscillator();
+          const filter = noise ? ctx.createBiquadFilter() : src;
+          if (noise) {
+            src.buffer = noiseBuf();
+            filter.type = 'bandpass'; filter.Q.value = 0.78; src.connect(filter);
+          }
+          filter.frequency.setValueAtTime(freq, t);
+          filter.frequency.exponentialRampToValueAtTime(end, t + tail);
+          gain.gain.setValueAtTime(0.0001, t);
+          gain.gain.linearRampToValueAtTime(level, t + attack);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t + tail);
+          filter.connect(gain); gain.connect(bus); src.start(t); src.stop(t + tail);
+        };
+        if (land) {
+          // Brief grit, low impact and a delayed scatter before Lyra speaks.
+          if (A.buffers && A.buffers.fs_impact_big && A.playSample) A.playSample('fs_impact_big', 0.82, 0.36);
+          pulse(0, 0.012, 0.78, 98, 34, 0.22, false);
+          pulse(0.06, 0.035, 0.76, 2300, 360, 0.15, true);
+          pulse(0.19, 0.025, 0.64, 1150, 280, 0.09, true);
+        } else {
+          pulse(0, 0.42, 1.38, 1250, 175, 0.28, true);
+          pulse(0.23, 0.21, 1.12, 114, 42, 0.16, false);
+          pulse(0.55, 0.08, 0.88, 580, 145, 0.12, true);
+        }
       } else if (kind === 'burn') {
         const osc = ctx.createOscillator(), og = ctx.createGain();
         osc.type = 'sawtooth'; osc.frequency.setValueAtTime(140, now); osc.frequency.exponentialRampToValueAtTime(38, now + 0.42);
         og.gain.setValueAtTime(0.26, now); og.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
         osc.connect(og); og.connect(out); osc.start(now); osc.stop(now + 0.48);
-        const ns = ctx.createBufferSource(); ns.buffer = noiseBuf(0.85);
+        const ns = ctx.createBufferSource(); ns.buffer = noiseBuf();
         const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(2200, now); lp.frequency.exponentialRampToValueAtTime(280, now + 0.8);
         const ng = ctx.createGain(); ng.gain.setValueAtTime(0.22, now); ng.gain.exponentialRampToValueAtTime(0.001, now + 0.82);
         ns.connect(lp); lp.connect(ng); ng.connect(out); ns.start(now); ns.stop(now + 0.85);
       } else if (kind === 'skycrack') {
-        const ns = ctx.createBufferSource(); ns.buffer = noiseBuf(1.7);
+        const ns = ctx.createBufferSource(); ns.buffer = noiseBuf();
         const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(3600, now); lp.frequency.exponentialRampToValueAtTime(160, now + 1.65);
         const ng = ctx.createGain(); ng.gain.setValueAtTime(0.32, now); ng.gain.exponentialRampToValueAtTime(0.001, now + 1.7);
         ns.connect(lp); lp.connect(ng); ng.connect(out); ns.start(now); ns.stop(now + 1.72);
@@ -253,6 +283,7 @@
     x.fillStyle = rg; x.fillRect(0, 0, 64, 64);
     _moteTex = new THREE.CanvasTexture(cv);
     return _moteTex;
+  }
 
   // One instanced camera-facing quad for all 14 lights. The vertex shader follows
   // the same cove height field as the player, with no per-light CPU terrain lookups.
@@ -274,7 +305,8 @@
         vec2 xz = uPath.xy + uPath.zw * (1.6 + u * uMotion.y) + vec2(-uPath.w, uPath.z) * sway;
         float y = terrainHeightAt(xz) + 0.5 + arch * 0.65 + sin(t * 3.0 + aIndex) * 0.14;
         vec4 mvPosition = viewMatrix * vec4(xz.x, y, xz.y, 1.0);
-        mvPosition.xy += position.xy * 0.55 * (0.65 + 0.45 * arch) * (0.85 + 0.15 * sin(t * 4.0 + aIndex));
+        float spread = smoothstep(1.5, 12.0, uMotion.y);
+        mvPosition.xy += position.xy * mix(0.19, 0.43, spread) * (0.65 + 0.45 * arch) * (0.85 + 0.15 * sin(t * 4.0 + aIndex));
         gl_Position = projectionMatrix * mvPosition;`);
     };
     const geo = new THREE.PlaneGeometry(1, 1);
@@ -282,7 +314,6 @@
     const mesh = new THREE.InstancedMesh(geo, mat, 14);
     mesh.name = 'cove_motes'; mesh.visible = false; mesh.frustumCulled = false; mesh.renderOrder = 11;
     return { mesh, path, motion };
-  }
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -689,15 +720,32 @@ cvN += vec3(cvRd.x, 0.0, cvRd.y) * (-cos(cvPh) * 0.07 * cvRipK);`)
         float ph = fract(uTime * uSpeed * (0.7 + 0.6 * seed.w) + seed.x);
         wp = anchor + vec3((seed.y - 0.5) * 2.0 + uWind.x * ph * 0.9, sin(ph * PI) * (0.4 + 1.3 * seed.z), (seed.z - 0.5) * 2.0 + uWind.z * ph * 0.9);
         a = sin(ph * PI) * smoothstep(0.0, 0.2, ph);
-      } else {
+      } else if (uMode < 2.5) {
         wp = anchor + vec3(sin(uTime * 0.031 + seed.x * 6.2832) * 7.0, 0.5 + seed.y * 1.8, cos(uTime * 0.027 + seed.y * 6.2832) * 7.0);
         a = 0.55 + 0.45 * sin(uTime * 0.05 + seed.w * 6.2832);
+      } else {
+        // A travelling wing gust or a radial landing plume, following the beach height field.
+        float age = max(0.0, uTime - seed.z * 0.32);
+        float life = clamp(age / (0.65 + seed.w * 0.84), 0.0, 1.0);
+        float reach = life * (2.0 - life);
+        float angle = seed.x * 2.0 * PI;
+        vec2 axis = vec2(0.607, -0.795);
+        vec2 trail = axis * ((seed.z - 0.5) * 9.0 + reach * 7.0)
+                   + vec2(-axis.y, axis.x) * (seed.x - 0.5) * (6.0 + reach * 12.0);
+        vec2 radial = vec2(cos(angle), sin(angle)) * (1.2 + reach * (5.5 + seed.y * 8.0));
+        wp.xz = uCenter.xz + mix(trail, radial, uMode - 3.0);
+        float ground = cvGround(wp.xz);
+        wp.y = ground + 0.12 + 4.0 * life * (1.0 - life) * (0.28 + seed.y * (uMode - 2.45));
+        a = smoothstep(0.0, 0.16, life) * (1.0 - smoothstep(0.22, 1.0, life)) * smoothstep(-0.15, 0.25, ground);
       }
       vA = a;
       vec4 mvPosition = viewMatrix * vec4(wp, 1.0);
       gl_Position = projectionMatrix * mvPosition;
       gl_PointSize = uSize * (0.6 + 0.8 * seed.w) * uScale / max(0.5, -mvPosition.z);
-      if (uMode > 1.5) {
+      if (uMode > 2.5) {
+        vA *= smoothstep(1.0, 5.0, -mvPosition.z);
+        gl_PointSize = min(gl_PointSize, 104.0) * step(0.01, vA);
+      } else if (uMode > 1.5) {
         vA *= smoothstep(3.0, 12.0, -mvPosition.z);
         gl_PointSize = min(gl_PointSize, 0.85 * uScale) * step(0.01, vA);
       }
@@ -759,8 +807,20 @@ cvN += vec3(cvRd.x, 0.0, cvRd.y) * (-cos(cvPh) * 0.07 * cvRipK);`)
     const mist = atmoPoints(46, 2, { name: 'mist', size: 22, color: 0xffffff, soft: 2.2 }, pick(water.concat(shore), 46));
     mist.material.uniforms.uColor = light.uHaze;                    // the mist is the haze colour of the moment
     mist.renderOrder = 5;
-    [mist, spray, sand, ash].forEach((p) => group.add(p));
-    return { time: 0, wind: AIR.dawn.wind, drift: 0, group, sand, ash, spray, mist, k: { sand: 0, ash: 0, spray: 0, mist: 0 } };
+    const gust = atmoPoints(128, 3, { name: 'gust', size: 1.3, color: 0xf1d49d, soft: 1.75 });
+    gust.visible = false;
+    group.add(mist, spray, sand, ash, gust);
+    return { time: 0, wind: AIR.dawn.wind, drift: 0, group, sand, ash, spray, mist, gust, k: { sand: 0, ash: 0, spray: 0, mist: 0 } };
+  }
+  function sandGust(A, x, z, landing) {
+    if (!A || (reducedMotion && reducedMotion.matches)) return;
+    const u = A.gust.material.uniforms;
+    u.uCenter.value.set(x, 0, z);
+    u.uMode.value = landing ? 4 : 3;
+    u.uTime.value = 0;
+    u.uSize.value = landing ? 2.3 : 1.45;
+    u.uOpacity.value = landing ? 0.54 : 0.38;
+    A.gust.visible = true;
   }
   // per-mood strength of each layer (opacity) and the wind (m/s, blowing off the sea)
   const AIR = {
@@ -779,6 +839,13 @@ cvN += vec3(cvRd.x, 0.0, cvRd.y) * (-cos(cvPh) * 0.07 * cvRipK);`)
     A.time += dt;
     A.drift += A.wind * dt;
     const low = SEA_LOW || game.gfxQuality === 'low';
+    if (A.gust.visible) {
+      const u = A.gust.material.uniforms;
+      u.uScale.value = scale;
+      u.uTime.value += dt;
+      A.gust.visible = u.uTime.value < 1.82;
+      A.gust.geometry.setDrawRange(0, low ? 56 : 128);
+    }
     for (const n of AIR_LAYERS) {
       const count = A[n].geometry.attributes.position.count;
       A[n].geometry.setDrawRange(0, low ? count / 2 : count);
@@ -1416,6 +1483,12 @@ void main() {
   // build (once) and enter / leave
   // ---------------------------------------------------------------------------------------------
   Object.assign(GP, {
+    cvPrefetchPack() {
+      if (!window.CR_COVE || this._coveP || packP || window.CR_COVE_FETCH ||
+          (navigator.connection && navigator.connection.saveData)) return;
+      window.CR_COVE_FETCH = fetch(PACK_URL, { priority: 'low' })
+        .then(r => r.ok ? r : null).catch(() => null);
+    },
     coveBuild() {
       if (this._coveP) return this._coveP;
       const t0 = performance.now();
@@ -1520,8 +1593,10 @@ void main() {
         const wing = decal(WING_F, { uAtlas: { value: atlas }, uPhase: { value: 0 } }, SEA_LOW ? 24 : 44);
         wing.name = 'cove_wing_shadow';
         G.add(wing);
-        const guides = buildGuides();
-        G.add(guides.mesh);
+        // A cosmetic failure must never send a new hero back to the town opening.
+        let guides = null;
+        try { guides = buildGuides(); G.add(guides.mesh); }
+        catch (e) { console.warn('[cove] guide lights unavailable', e); }
         packP = null;  // decoded geometry and textures now own their data
         this._cove = { G, wing, guides, T, sea, skyMesh, env, sun, blockers, altTex, altRect, top: topAt, contact, grass, atmos, on: false, ms: Math.round(performance.now() - t0) };
         return this._cove;
@@ -1614,7 +1689,7 @@ void main() {
         await yieldFrame();
         if (this.storyPrewarm) this.storyPrewarm();
         await yieldFrame();
-        // Compile only the beach and party. The rehearsal renders actual encounter models.
+        // Warm the beach and party without spawning a simulated fight.
         const tmp = new THREE.Scene(), holders = [], seen = new Set(), textures = new Set();
         tmp.fog = sc.fog; tmp.environment = sc.environment;
         this.cvPrepareFlyby();
@@ -1636,6 +1711,17 @@ void main() {
         addRoot(this._cove.G);
         addRoot(this.player.meshRoot);
         for (const a of this.aiAllies || []) addRoot(a.meshRoot || a.mesh);
+        // Upload the opening creatures' textures without spawning AI, loot or spells.
+        // Their cached templates use different shaders from the live combat actors.
+        for (const id of ['inferno_imp', 'lava_whelp', 'ember_drake']) {
+          const def = window.MMO && MMO.MOB_TYPES && MMO.MOB_TYPES[id];
+          const model = def && this.modelCache && this.modelCache[def.model];
+          if (model) model.traverse(o => {
+            if (!o.material) return;
+            for (const mat of Array.isArray(o.material) ? o.material : [o.material])
+              for (const key of keys) if (mat[key]) textures.add(mat[key]);
+          });
+        }
         let start = performance.now();
         for (const t of textures) {
           if (r.initTexture && t.image && !t.isRenderTargetTexture && !t.isCubeTexture) r.initTexture(t);
@@ -1643,7 +1729,7 @@ void main() {
         }
         const lightCount = tmp.children.length;
         for (let i = 0; i < holders.length;) {
-          await yieldFrame();
+          if (performance.now() - start >= 5) { await yieldFrame(); start = performance.now(); }
           if (!this.inCove()) return;
           tmp.children.length = lightCount;
           for (let n = 0; n < 4 && i < holders.length; n++) tmp.children.push(holders[i++]);
@@ -1686,7 +1772,8 @@ void main() {
       this._cvMood = null; this._cvLightSpike = 0;
       this.cvRevealClear();
       this.cvEndFlyby();
-      C.guides.mesh.visible = false;
+      if (C.atmos) C.atmos.gust.visible = false;
+      if (C.guides) C.guides.mesh.visible = false;
       if (window.CR_PRO_LETTERBOX) window.CR_PRO_LETTERBOX(false);
       document.body.classList.remove('cr-in-cove');
       window.CR_IN_COVE = false;
@@ -1838,6 +1925,10 @@ void main() {
     },
     cvDustRing(m, size) {
       const C = this._cove, R = this._cvRv; if (!C || !R || !m || !m.pos) return;
+      if (size > 12) {
+        sandGust(C.atmos, m.pos.x, m.pos.z, true);
+        window.CR_PRO_SFX(this, 'landing');
+      }
       const mesh = decal(DUST_F, { uR: { value: 0.15 }, uCol: { value: new THREE.Color(0xcdb38a) } }, 48);
       mesh.name = 'cove_dust_ring'; mesh.visible = true;
       mesh.material.uniforms.uC.value.set(m.pos.x, 0, m.pos.z);
@@ -1952,6 +2043,14 @@ void main() {
       F.t += dt;
       if (F.t >= F.dur) { this.cvEndFlyby(); return; }
       const t = F.t - 1.35, climb = Math.max(0, t - 0.65);
+      if (!F.rush && t >= -0.44) {
+        F.rush = true;
+        window.CR_PRO_SFX(this, 'flyby');
+      }
+      if (!F.gust && t >= -0.08) {
+        F.gust = true;
+        sandGust(C.atmos, F.x + 12, F.z, false);
+      }
       const sd = C.sun, invY = 1 / Math.max(0.2, sd.y);
       const x = F.x + 12 + 18 * sd.x * invY + 13 * t + 0.7 * t * t;
       const z = F.z + 18 * sd.z * invY - 17 * t;
@@ -1978,6 +2077,7 @@ void main() {
       const B = S.beat;
       const targetPt = (S.step === 'tut' && B && B.goalPt && !B.done) ? B.goalPt : (S.step === 'walk' && S.mark ? MEET : null);
       const g = C.guides;
+      if (!g) return;
       g.mesh.visible = false;
       if (!targetPt || S.step === 'fight' || S.portalTriggered) return;
       const dx = targetPt[0] - p.pos.x, dz = targetPt[1] - p.pos.z;
@@ -2335,7 +2435,8 @@ void main() {
         const extra = Z && Z.worldBoss && Z.worldBoss.model ? [Z.worldBoss.model] : [];
         const keys = [...new Set([...['inferno_imp', 'lava_whelp', 'ember_drake'].map((t) => T[t] && T[t].model), ...extra].filter((k) => k && !(this.modelCache && this.modelCache[k])))];
         if (!this.ensureMobModel || !keys.length) return Promise.resolve();
-        return Promise.race([Promise.all(keys.map((k) => new Promise((res) => { try { this.ensureMobModel(k, res); } catch (e) { res(); } }))), new Promise((r) => setTimeout(r, 8000))]);
+        // Later enemies can keep streaming through the wake-up and first walk.
+        return Promise.race([Promise.all(keys.map((k) => new Promise((res) => { try { this.ensureMobModel(k, res); } catch (e) { res(); } }))), new Promise((r) => setTimeout(r, 1500))]);
       };
       // the hero's own model (and weapons): until it arrives the player is a stand-in, never shown
       const heroReady = () => new Promise((res) => {
@@ -2356,6 +2457,7 @@ void main() {
       // Start the download now, even if another loading screen is still warming the world.
       const beach = this.coveBuild();
       try { if (this.crPreloadWyrm) this.crPreloadWyrm(); } catch (e) { /* fetched at the tear instead */ }   // Ignaroth downloads during the tutorial
+      const assets = Promise.all([beach, models(), heroReady()]);
       // The beach is entered only while the veil still covers it, and the hero wakes only once the
       // rehearsal is done and the veil is gone. A veil that gives up first (25 s cap) or a pack that
       // fails sends the hero to the old opening right away instead of a late, unveiled beach.
@@ -2370,7 +2472,7 @@ void main() {
       const wake = () => { if (prepared && veilDone && built && this.inCove() && !this._cvS) this.cvWake(); };
       const ready = async () => {
         try {
-          const [C] = await Promise.all([beach, models(), heroReady()]);
+          const [C] = await assets;
           if (!C || gaveUp || !this._cvStarted || !window.CR_COVE) return;
           this.coveEnter(WAKE_B[0], WAKE_B[1]);
           built = C;
@@ -2382,7 +2484,8 @@ void main() {
           if (!built) fallback();
         }
         if (!this.inCove()) return;
-        if (this._lv && !veilDone && this._lvInfo && !this._lvInfo.closing && document.querySelector('#cr-lveil.on')) {
+        // Keep the full combat simulation available only as a profiling option.
+        if (Q.get('rehearse') === '1' && this._lv && !veilDone && this._lvInfo && !this._lvInfo.closing && document.querySelector('#cr-lveil.on')) {
           this._cvRehearsal = this.cvRehearse();
           try { await this._cvRehearsal; } finally { this._cvRehearsal = null; }
         }
@@ -2451,13 +2554,14 @@ void main() {
         const W = p._cvWake, A = this.audio;
         if (window.CR_PRO_LETTERBOX) window.CR_PRO_LETTERBOX(true);
         const len = (A && A.voiceDuration && A.voiceDuration('cove_lyra_wake')) || 5;
-        W.t0 = performance.now(); W.then = begin; W.riseAt = 1.5 + Math.max(2.5, len - 2.2);
-        setTimeout(call, 1500);
+        W.t0 = performance.now(); W.then = begin; W.riseAt = 0.45 + Math.max(2.5, len - 2.2);
+        setTimeout(call, 450);
         // the eyes: dark, Lyra's voice, a flicker of light, shut again, then open as she calls "get up"
-        [[1900, 0.16, 380, 1], [2500, 0, 260], [3100, 0.42, 520, 0.8], [3900, 0.3, 360], [4500, 1.05, 1300, 0], [6400, null]]
-          .forEach(([t, o, ms, hz]) => setTimeout(() => eyes(o, ms, hz), t));
-        setTimeout(() => eyes(null), 9000);                             // never left over
-      } else { eyes(null); setTimeout(() => { call(); begin(); }, 4200); }
+        [[180, 0.28, 420, 1], [920, 0.12, 240], [1340, 0.64, 690, 0.6], [2400, 1.05, 850, 0], [3600, null]]
+          .forEach(([t, o, ms, hz]) => setTimeout(() => {
+            if (p._cvWake === W && !W.eyesUp) eyes(o, ms, hz);
+          }, t));
+      } else { eyes(null); setTimeout(() => { call(); begin(); }, 450); }
     },
 
     // washed ashore: posed behind the loading screen, the hero lies sprawled on the sand where the tide left them
@@ -2508,6 +2612,7 @@ void main() {
     cvWakeEnd() {
       const p = this.player, W = p && p._cvWake; if (!W) return;
       p._cvWake = null;
+      eyes(null);
       this.cutsceneActive = false;
       if (window.CR_PRO_LETTERBOX) window.CR_PRO_LETTERBOX(false);
       (W.rings || []).forEach((o) => { o.visible = true; });
@@ -2553,10 +2658,9 @@ void main() {
       } else if (n === 2) {
         B.want = ['sprint']; B.sub = touch ? 'Push the joystick all the way to run to the rowboat' : 'Run to the wrecked rowboat';
         this.cvSpawnFlyby();
-        if (window.CR_PRO_SFX) window.CR_PRO_SFX(this, 'flyby');
         if (this.audio && this.audio.playDragonSfx) {
-          this.audio.playDragonSfx('dragon_roar_flyby', 0.80, 1.0);
-          setTimeout(() => { if (this.inCove() && this.audio && this.audio.playDragonSfx) this.audio.playDragonSfx('dragon_wings', 0.74, 0.98); }, 180);
+          this.audio.playDragonSfx('dragon_roar_flyby', 0.52, 0.96);
+          setTimeout(() => { if (this.inCove() && this.audio && this.audio.playDragonSfx) this.audio.playDragonSfx('dragon_wings', 0.55, 0.98); }, 180);
         }
         lyraV('cove_lyra_sprint', "Faster! Something's tearing through the air over the surf!", 3.5);
         H([{ k: 'b', html: 'Hold ' + kb('W') + ' to sprint · the gold arc is your stamina' }]);
@@ -2607,10 +2711,28 @@ void main() {
         g = S.wp = new THREE.Group();
         // warm golden-astral marker (solid + soft additive aura so it reads clearly against bright sand)
         const mk = (geo, col, op, add) => new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, side: THREE.DoubleSide, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending, depthWrite: false, fog: false }));
-        const ring = mk(new THREE.RingGeometry(1.45, 1.98, 48), 0xffd25a, 0.95, false); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.08; g.add(ring);
-        const inner = mk(new THREE.RingGeometry(0.95, 1.18, 36), 0xfff0b2, 0.72, true); inner.rotation.x = -Math.PI / 2; inner.position.y = 0.09; g.add(inner);
-        const disc = mk(new THREE.CircleGeometry(1.45, 48), 0xffb838, 0.22, false); disc.rotation.x = -Math.PI / 2; disc.position.y = 0.06; g.add(disc);
-        const beam = mk(new THREE.CylinderGeometry(0.32, 1.25, 10, 24, 1, true), 0xffe07d, 0.30, true); beam.position.y = 5.0; g.add(beam);
+        const ring = mk(new THREE.RingGeometry(1.67, 1.82, 64), 0xffc549, 0.95, false); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.08; g.add(ring);
+        const inner = mk(new THREE.RingGeometry(1.16, 1.21, 48), 0xfff0b2, 0.8, true); inner.rotation.x = -Math.PI / 2; inner.position.y = 0.09; g.add(inner);
+        // A tapering shaft with a narrow core and rising wisps. Vertex displacement
+        // comes from the same terrain hook as the rings. Reuse the sea clock.
+        const beam = mk(new THREE.CylinderGeometry(0.85, 1.6, 7.5, 32, 1, true), 0xffd17a, 0.68, true);
+        beam.position.y = 3.75;
+        beam.material.side = THREE.FrontSide;
+        const clock = this._cove.sea.material.uniforms.uTime;
+        beam.material.onBeforeCompile = function(sh) {
+          if (window.injectTerrain) window.injectTerrain(sh, this);
+          sh.uniforms.uMarkerTime = clock;
+          sh.vertexShader = 'varying vec2 vMarker;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvMarker = uv;');
+          sh.fragmentShader = 'uniform float uMarkerTime; varying vec2 vMarker;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+            float h = vMarker.y;
+            float a = vMarker.x * 6.283185;
+            float strand = pow(0.5 + 0.5 * cos(a * 8.0 - h * 5.0 + uMarkerTime * 1.4), 9.0);
+            float wave = fract(h - uMarkerTime * 0.32 + sin(a * 3.0) * 0.04);
+            float pulse = 1.0 - smoothstep(0.0, 0.095, abs(wave - 0.5));
+            diffuseColor.a *= (1.0 - smoothstep(0.0, 1.0, h)) * (0.14 + strand * 0.57 + pulse * 0.24 + 0.52 * exp(-12.0 * h));
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.97, 0.72), strand);`);
+        };
+        g.add(beam);
         g.userData.spin = ring;
         this._cove.G.add(g);
       }

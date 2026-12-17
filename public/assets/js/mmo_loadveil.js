@@ -171,22 +171,34 @@
           pPhase(8, opts.until ? 30 : 55, 'Loading monsters');
           if (zone) info.models = await this.lvPreloadZone(zone, opts.preloadCap || 2500);
           if (opts.until) { pPhase(P.cur, 82, 'Loading'); await Promise.race([opts.until(), wait(opts.untilCap || 4000)]); }
-          pPhase(opts.until ? 84 : 60, opts.until ? 90 : 80, 'Compiling shaders');
-          await frames(2);                                           // models applied to the monsters
-          info.warm1 = this.lvWarm();
-          await frames(3);                                           // shadow and post-process passes see it once
-          info.warm2 = this.lvWarm();
-          pPhase(P.cur, 99, 'Warming up');
-          // (a new place queued behind this screen, like the prologue cove: no point waiting for this one to settle)
-          info.smooth = await smooth(opts.min || 350, opts.cap || 4000, opts.ok, () => !!(this._lvExtra && this._lvExtra.length));
+          const queued = () => !!(this._lvExtra && this._lvExtra.length);
+          const settle = async () => {
+            if (queued()) return 0;
+            if (this.inCove && this.inCove()) {
+              // The cove compiled its own scene. Allow the first rendered frames to
+              // settle, without penalising machines that cannot sustain 25 fps.
+              pPhase(90, 99, 'Bringing in the tide');
+              await frames(1);
+              return smooth(120, 650, opts.ok, queued);
+            }
+            pPhase(opts.until ? 84 : 60, opts.until ? 90 : 80, 'Compiling shaders');
+            await frames(2);
+            if (queued()) return 0;
+            info.warm1 = this.lvWarm();
+            await frames(3);
+            if (queued()) return 0;
+            info.warm2 = this.lvWarm();
+            pPhase(P.cur, 99, 'Warming up');
+            return smooth(opts.min || 350, opts.cap || 4000, opts.ok, queued);
+          };
+          info.smooth = await settle();
           // waits added while the veil was already up (a new place built behind the entry screen)
           while (this._lvExtra && this._lvExtra.length) {
             const [until, cap] = this._lvExtra.shift();
             pPhase(2, 82, 'Loading', true);
             await Promise.race([until(), wait(cap)]);
-            P.lock = false; pPhase(84, 99, 'Warming up');
-            await frames(2); this.lvWarm(); await frames(3); this.lvWarm();
-            info.smooth2 = await smooth(opts.min || 350, opts.cap || 4000, opts.ok);
+            P.lock = false;
+            info.smooth2 = await settle();
           }
         } catch (e) { console.warn('[veil]', e); }
         // The asset timeout may fire just as the bounded combat warm-up starts.
