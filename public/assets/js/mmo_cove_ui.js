@@ -53,6 +53,22 @@
     text-align:left;width:clamp(335px,33vw,490px);padding:0 0 0 clamp(40px,3.9vw,74px);border:0;
     color:var(--cv-text);background:none;box-shadow:none;text-shadow:var(--cv-shadow);animation:none}
   ${D} #cr-op-banner.on.pop {animation:cvAppear .36s ease-out both}
+  /* The general boss HUD centers this element with !important even during the
+     transition into and out of the stand. This layout anchors it by its edge. */
+  ${D}.cr-boss-hud-on #cr-op-banner.on {
+    opacity:1!important;transform:none!important;transition:none!important;
+    left:max(var(--cv-edge),env(safe-area-inset-left));top:var(--cv-gap)!important;
+    box-sizing:border-box;max-width:min(25vw,490px);overflow-wrap:anywhere
+  }
+  @media(max-width:1150px) {
+    ${D}.cr-boss-hud-on #cr-op-banner.on {left:16px;padding-left:0;max-width:25vw}
+    ${D}.cr-boss-hud-on #cv-chapter svg {display:none}
+    ${D}.cr-boss-hud-on #cr-op-banner .t {font-size:17px}
+    ${D}.cr-boss-hud-on #cr-op-banner .c {font-size:13px}
+  }
+  @media(max-width:820px) {
+    ${D}.cr-boss-hud-on #cr-op-banner.on {top:34vh!important;max-width:38vw}
+  }
   ${D} #cr-op-banner::before,${D} #cr-op-banner .t::before,${D} #cr-op-banner .t::after {display:none}
   #cv-chapter {display:flex;align-items:center;gap:1em;font:600 clamp(10px,.77vw,14px)/1.2 Inter,Arial,sans-serif;
     color:var(--cv-gold);letter-spacing:.21em;text-transform:uppercase}

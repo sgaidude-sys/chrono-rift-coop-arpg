@@ -444,12 +444,16 @@
   // Boiling Anime Cauliflower Fireball Shader (Reference Shot 6 — strict varying match!)
   const CEL_PUFF_VERT = `
     uniform float uTime;
-    uniform float uSeed;
-    uniform float uAge;
+    attribute vec4 puffTransform;
+    attribute vec3 puffState;
+    varying float uSeed, uAge, uAlpha;
     varying vec3 vNormalV;
     varying vec3 vPosL;
     varying float vRidge;
     void main() {
+      uAge = puffState.x;
+      uSeed = puffState.y;
+      uAlpha = puffState.z;
       float b1 = abs(sin(position.x * 3.6 + uSeed + uTime * 3.8) * cos(position.y * 3.4 - uTime * 3.0 + uSeed) * sin(position.z * 3.6 + uSeed * 1.4));
       float b2 = sin(position.x * 8.4 - uTime * 5.6 + uSeed * 2.1) * cos(position.z * 7.8 + uTime * 4.8) * 0.5 + 0.5;
       float b3 = cos(position.y * 12.0 + position.x * 6.5 - uTime * 6.8 + uSeed);
@@ -458,14 +462,12 @@
       vec3 p = position * (0.86 + disp + uAge * 0.12);
       vNormalV = normalize(normalMatrix * normalize(p + normal * 0.35));
       vPosL = position;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(p * puffTransform.w + puffTransform.xyz, 1.0);
     }`;
 
   const CEL_PUFF_FRAG = `
     uniform float uTime;
-    uniform float uAge;
-    uniform float uAlpha;
-    uniform float uSeed;
+    varying float uSeed, uAge, uAlpha;
     uniform vec3 uCoreCol;
     uniform vec3 uMidCol;
     uniform vec3 uDarkCol;
@@ -480,7 +482,7 @@
       float n1 = vn(vPosL.xy * 3.0 + vec2(vPosL.z * 1.8, -uTime * 1.5) + uSeed);
       float n2 = vn(vPosL.yz * 5.6 + vec2(-uTime * 2.1, vPosL.x * 2.4) - uSeed * 0.7);
       float n = n1 * 0.68 + n2 * 0.32;
-      float cut = smoothstep(0.38, 0.98, uAge) * 1.08;
+      float cut = 0.13 + smoothstep(0.18, 0.92, uAge) * 0.92;
       float mask = n * 0.78 + (1.0 - vPosL.y * 0.20) * 0.22;
       if (mask < cut) discard;
       float ndl = dot(normalize(vNormalV), normalize(vec3(0.45, 0.72, 0.52))) * 0.5 + 0.5;
@@ -490,9 +492,9 @@
       vec3 c = mix(smokeEnd, uMidCol, smoothstep(0.22, 0.48, heat));
       c = mix(c, brightMid, smoothstep(0.56, 0.78, heat));
       c = mix(c, uCoreCol, smoothstep(0.84, 1.02, heat));
-      float rim = pow(1.0 - max(0.0, abs(vNormalV.z)), 2.2);
+      float rim = pow(clamp(1.0 - abs(vNormalV.z), 0.0, 1.0), 2.2);
       c += uRimCol * rim * (1.0 - uAge * 0.72) * 0.55;
-      float edgeGlow = smoothstep(cut + 0.14, cut + 0.01, mask) * smoothstep(0.38, 0.60, uAge);
+      float edgeGlow = (1.0 - smoothstep(cut + 0.01, cut + 0.14, mask)) * smoothstep(0.20, 0.48, uAge);
       c += uCoreCol * edgeGlow * 1.15;
       gl_FragColor = vec4(min(c, vec3(2.4)), clamp(uAlpha, 0.0, 1.0));
     }`;
@@ -1634,20 +1636,29 @@
       const nStem = hollow > 0 ? 0 : (lite ? 2 : 3);
       const nCrown = lite ? 5 : 7;
       const total = nCollar + nStem + nCrown;
-
+      // One draw per explosion. The collar, stem and crown share a palette.
+      const geo = new THREE.InstancedBufferGeometry().copy(S.puffGeo);
+      const xf = new THREE.InstancedBufferAttribute(new Float32Array(total * 4), 4).setUsage(THREE.DynamicDrawUsage);
+      const state = new THREE.InstancedBufferAttribute(new Float32Array(total * 3), 3).setUsage(THREE.DynamicDrawUsage);
+      geo.setAttribute('puffTransform', xf);
+      geo.setAttribute('puffState', state);
+      geo.instanceCount = 0;
+      const mat = new THREE.ShaderMaterial({
+        uniforms: {
+          uTime: { value: 0 }, uCoreCol: { value: coreCol }, uMidCol: { value: midCol },
+          uDarkCol: { value: darkCol }, uRimCol: { value: rimCol }
+        },
+        vertexShader: CEL_PUFF_VERT, fragmentShader: CEL_PUFF_FRAG,
+        transparent: true, depthWrite: true, side: THREE.FrontSide
+      });
+      mat.userData.noTerrain = true;
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.frustumCulled = false;
+      mesh.renderOrder = 10;
+      this.scene.add(mesh);
+      const items = [];
+      S.puffs.push({ mesh, mat, items, xf, state, alphaScale });
       for (let i = 0; i < total; i++) {
-        const mat = new THREE.ShaderMaterial({
-          uniforms: {
-            uTime: { value: 0 }, uAge: { value: 0 }, uAlpha: { value: alphaScale },
-            uSeed: { value: Math.random() * 30 },
-            uCoreCol: { value: coreCol }, uMidCol: { value: midCol }, uDarkCol: { value: darkCol }, uRimCol: { value: rimCol }
-          },
-          vertexShader: CEL_PUFF_VERT, fragmentShader: CEL_PUFF_FRAG,
-          transparent: true, depthWrite: true, side: THREE.FrontSide
-        });
-        mat.userData.noTerrain = true;
-        const mesh = new THREE.Mesh(S.puffGeo, mat);
-
         let rx, ry, rz, vx, vy, vz, maxS, delay, dur;
         if (i < nCollar) {
           const a = (i / nCollar) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
@@ -1684,11 +1695,8 @@
           dur = 1.35 + Math.random() * 0.38;
         }
 
-        mesh.position.set(pos.x + rx, gy + ry, pos.z + rz);
-        mesh.scale.setScalar(maxS * 0.45);
-        mesh.renderOrder = 10;
-        this.scene.add(mesh);
-        S.puffs.push({ mesh, mat, vx, vy, vz, maxScale: maxS, age: -delay * 0.5, dur, alphaScale });
+        items.push({ x: pos.x + rx, y: gy + ry, z: pos.z + rz, vx, vy, vz,
+          maxScale: maxS, age: -delay * 0.5, dur, seed: Math.random() * 30 });
       }
 
       if (this.vfxFlash && opts.withFlash !== false) {
@@ -2029,6 +2037,9 @@
     // Collects all sliceable targets (structures, townDecor, wilderness chunks) inside a predicate
     collectEnvironmentTargets(originX, originZ, testFn) {
       const candidates = [];
+      // The beach is a separate map. Town structures and wilderness instances
+      // cannot be sliced here, even during repeated vortex pulls.
+      if (this.inCove && this.inCove()) return candidates;
       if (this.worldProps) {
         for (let i = 0; i < this.worldProps.length; i++) {
           const obj = this.worldProps[i];
@@ -2228,6 +2239,7 @@
         tick: (t) => {
           if (!cleaved && t >= 0.08) {
             cleaved = true;
+            if (local) this.superImpactCue('berserker', slashMid, 0xff6439);
             this.spawnGroundGouge(slashMid, { yaw, width: 4.8, length, color: seamHex, dur: 11.0 });
             if (window.CR_ENV_VORTEX && window.CR_ENV_VORTEX.uSlashLine) {
               window.CR_ENV_VORTEX.uSlashLine.value.set(origin.x, origin.z, fwd.x, fwd.z);
@@ -2293,6 +2305,11 @@
           }
         }
       });
+    },
+
+    superImpactCue(cls, pos, tint) {
+      if (this.audio && this.audio.playUltImpact) this.audio.playUltImpact(cls);
+      if (this.vfxShock) this.vfxShock(pos, 7.5, 0.5, tint, 0xfff9da, { r0: 1.1, dur: 0.32 });
     },
 
     triggerSuperSpell(ent, local, forceCls) {
@@ -2372,6 +2389,7 @@
             if (!impactDone && t >= 0.48) {
               impactDone = true;
               if (local) {
+                this.superImpactCue('vanguard', center, 0xffcf58);
                 this.triggerImpact && this.triggerImpact(1.0, 0.085);
                 this.triggerSuperQuake(1.65, 1.25, { freq: 52, roll: 0.055, verticalBias: 1.65 });
                 this._superFovPunch = 9.5;
@@ -2880,23 +2898,29 @@
 
       // Cel-Shaded Fireball Puffs
       for (let i = S.puffs.length - 1; i >= 0; i--) {
-        const p = S.puffs[i];
-        p.age += dt;
-        if (p.age < 0) continue;
-        const u = Math.min(1, p.age / p.dur);
-        p.mesh.position.x += p.vx * dt;
-        p.mesh.position.y += p.vy * dt * (1 - u * 0.55);
-        p.mesh.position.z += p.vz * dt;
-        const pop = Math.min(1, p.age / 0.14);
-        const sc = p.maxScale * (0.3 + 0.7 * (1 - Math.pow(1 - pop, 2)) + u * 0.35);
-        p.mesh.scale.setScalar(sc);
-        const fadeOut = u > 0.78 ? Math.max(0, 1 - (u - 0.78) / 0.22) : 1.0;
-        p.mat.uniforms.uTime.value = nowT;
-        p.mat.uniforms.uAge.value = u;
-        p.mat.uniforms.uAlpha.value = fadeOut * (p.alphaScale || 1.0);
-        if (p.age >= p.dur) {
-          if (p.mesh.parent) p.mesh.parent.remove(p.mesh);
-          p.mat.dispose();
+        const batch = S.puffs[i];
+        let count = 0;
+        for (let j = batch.items.length - 1; j >= 0; j--) {
+          const p = batch.items[j];
+          p.age += dt;
+          if (p.age < 0) continue;
+          if (p.age >= p.dur) { batch.items.splice(j, 1); continue; }
+          const u = p.age / p.dur;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt * (1 - u * 0.55);
+          p.z += p.vz * dt;
+          const pop = Math.min(1, p.age / 0.14);
+          const sc = p.maxScale * (0.25 + 0.65 * (1 - (1 - pop) ** 2) + u * 0.16);
+          batch.xf.setXYZW(count, p.x, p.y, p.z, sc);
+          batch.state.setXYZ(count++, u, p.seed, Math.min(1, (1 - u) * 2.8) * batch.alphaScale);
+        }
+        batch.mesh.geometry.instanceCount = count;
+        batch.mat.uniforms.uTime.value = nowT;
+        if (count) batch.xf.needsUpdate = batch.state.needsUpdate = true;
+        if (!batch.items.length) {
+          if (batch.mesh.parent) batch.mesh.parent.remove(batch.mesh);
+          batch.mesh.geometry.dispose();
+          batch.mat.dispose();
           S.puffs.splice(i, 1);
         }
       }
@@ -3048,6 +3072,7 @@
             }
           }
           if (bh.local) {
+            this.superImpactCue('arcanist', bh.center, 0xb277ff);
             this.triggerImpact && this.triggerImpact(1.0, 0.075);
             this.triggerSuperQuake(1.35, 1.0, { freq: 48, roll: 0.05 });
             this._superFovPunch = 11.0;
@@ -3147,6 +3172,10 @@
           if (this.vfxFlash) this.vfxFlash(_v.set(tn.x, gy + 0.8, tn.z), 7.5, 0x99ffff, 0xffffff, 0.24);
           if (this.vfxShock) this.vfxShock(_v.set(tn.x, 0, tn.z), 10.5, 2.4, 0x55e8ff, 0xffffff, { r0: 0.8, dur: 0.42 });
           if (this.vfxSparks) this.vfxSparks(_v.set(tn.x, gy + 0.6, tn.z), lite ? 12 : 24, { cols: [0x80f4ff, 0x38f2b8, 0xffffff], speed: [8, 20], life: [0.25, 0.55], grav: 12, width: 0.05 });
+          if (tn.local && !tn.cued) {
+            tn.cued = true;
+            this.superImpactCue('ranger', _v.set(tn.x, 0, tn.z), 0x42f7c6);
+          }
           if (tn.local) this.triggerSuperQuake(0.65, 0.18, { freq: 55, roll: 0.03 });
         }
 

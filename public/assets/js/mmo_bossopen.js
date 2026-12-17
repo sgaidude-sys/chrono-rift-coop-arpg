@@ -49,11 +49,13 @@
 
   function banner(title, count, frac, cls) {
     const b = document.getElementById('cr-op-banner'); if (!b) return;
-    b.querySelector('.t').textContent = title;
-    b.querySelector('.c').textContent = count || '';
-    const i = b.querySelector('i'); if (i) i.style.width = Math.round(Math.max(0, Math.min(1, frac || 0)) * 100) + '%';
-    b.className = 'on' + (cls ? ' ' + cls : '');
-    void b.offsetWidth; if (cls && /pop/.test(cls)) b.classList.add('pop');
+    const t = b.querySelector('.t'), c = b.querySelector('.c'), i = b.querySelector('.bar i');
+    const width = Math.round(Math.max(0, Math.min(1, frac || 0)) * 100) + '%';
+    const name = 'on' + (cls ? ' ' + cls : '');
+    if (t.textContent !== title) t.textContent = title;
+    if (c.textContent !== (count || '')) c.textContent = count || '';
+    if (i && i.style.width !== width) i.style.width = width;
+    if (b.className !== name) b.className = name;
   }
 
   // ---- the tear in the sky: a glowing jagged slit that opens, flickers and closes ----

@@ -469,6 +469,12 @@
     setTimeout(() => { el.style.opacity = '1'; }, 30);
     setTimeout(() => { then();setTimeout(() => { el.style.transition = 'none'; el.style.opacity = '0'; void el.offsetWidth; el.style.transition = 'opacity .9s ease'; }, 300); }, 950);
   }
+  function waveBanner(...args) {
+    // Adds still count and drop loot during the wyrm encounter. Keep the
+    // boss objective visible instead of restoring an earlier wave prompt.
+    const shot = document.body.dataset.coveShot;
+    if (!shot || shot === 'omen' || shot === 'walk') banner(...args);
+  }
   function banner(title, count, frac, cls) {
     ensureUi();
     const b = document.getElementById('cr-op-banner');
@@ -1009,9 +1015,9 @@
         if (this.audio && this.audio.playUI) this.audio.playUI('loot');
         this.pickupItem(it);
         const gain = this.opAutoEquip(it);
-        banner('RARE RELIC FOUND', gain ? `${it.name || 'Rare weapon'} equipped · Power +${gain} ▲` : `${it.name || 'Rare weapon'}`, O.kills / KILLS, 'gold pop');
+        waveBanner('RARE RELIC FOUND', gain ? `${it.name || 'Rare weapon'} equipped · Power +${gain} ▲` : `${it.name || 'Rare weapon'}`, O.kills / KILLS, 'gold pop');
         mark('tl');
-        setTimeout(() => { if (this._op === O && !O.done) banner('REPEL THE RIFT SPAWN', `${Math.min(O.kills, KILLS)} / ${KILLS} defeated`, O.kills / KILLS); }, 2400);
+        setTimeout(() => { if (this._op === O && !O.done) waveBanner('REPEL THE RIFT SPAWN', `${Math.min(O.kills, KILLS)} / ${KILLS} defeated`, O.kills / KILLS); }, 2400);
       } catch (e) { /* bag not ready */ }
     },
 
@@ -1431,14 +1437,14 @@
         O.kills++;
         if (O.kills === 1) mark('tk');
         if (O.kills > KILLS) { /* the dragon fight's own adds: the breach is long held, no banner, no second finish */ }
-        else if (O.kills >= KILLS) { banner('HOLD THE RIFT BREACH', `${Math.min(O.kills, KILLS)} / ${KILLS} defeated`, 1, 'gold pop'); this.finishPrologue(); }
+        else if (O.kills >= KILLS) { waveBanner('HOLD THE RIFT BREACH', `${Math.min(O.kills, KILLS)} / ${KILLS} defeated`, 1, 'gold pop'); this.finishPrologue(); }
         else if (O.wave === 1 && O.kills >= 2) {                            // no lull: wave 2 comes while wave 1 is still up
           O.wave = 2;
-          banner('MORE ARE COMING THROUGH!', `${Math.min(O.kills, KILLS)} / ${KILLS} defeated`, O.kills / KILLS, 'pop');
+          waveBanner('MORE ARE COMING THROUGH!', `${Math.min(O.kills, KILLS)} / ${KILLS} defeated`, O.kills / KILLS, 'pop');
           if (this._opLyra) voiced(this, 'pro_lyra_1', LYRA[0], LYRA[1], 'More of them! They\'re pouring through!', 3.5);
           setTimeout(() => { if (this._op === O && !O.done) this.prologueWave([['field_rat', 1], ['cluckbeast', 2]], O.v2 ? 1.8 : 2.8); }, 600);
           if (O.v2) this.opFirstLoot();                                     // the first loot lands with the second kill
-        } else banner(O.v2 ? 'RIFT SPAWNS! DEFEAT THEM' : 'HOLD THE RIFT BREACH', `${Math.min(O.kills, KILLS)} / ${KILLS} defeated`, O.kills / KILLS, 'pop');
+        } else waveBanner(O.v2 ? 'RIFT SPAWNS! DEFEAT THEM' : 'HOLD THE RIFT BREACH', `${Math.min(O.kills, KILLS)} / ${KILLS} defeated`, O.kills / KILLS, 'pop');
       } else {
         const st = this.openingState();
         if (st && st.stage === 3 && mob && !mob._prologue && !mob.fromNetwork) {

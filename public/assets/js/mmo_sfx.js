@@ -73,16 +73,21 @@
     if (!this.buffers.fs_hit_1 && !this.buffers.fs_impact_low) {
       return orig.playHit.call(this, isCrit, isHeavy);
     }
+    // Collapse hit clusters, but let a critical cut through an ordinary hit.
+    const now = this.ctx.currentTime, priority = isCrit ? 2 : isHeavy ? 1 : 0;
+    if (now - this._hitTime < 0.055 && priority <= this._hitPriority) return;
+    this._hitTime = now;
+    this._hitPriority = priority;
     if (isCrit) {
       this.playSample('fs_hit_1', rnd(0.84, 0.96), 0.48);
-      if (this.buffers.fs_impact_mid) this.playSample('fs_impact_mid', rnd(0.90, 1.02), 0.42);
+      if (this.buffers.fs_impact_mid) this.playSample('fs_impact_mid', rnd(0.90, 1.02), 0.38, 0.015);
       else if (this.buffers.fs_impact_low) this.playSample('fs_impact_low', rnd(1.05, 1.15), 0.32);
       const ring = this.buffers.fs_parry_1 ? 'fs_parry_1' : (this.buffers.fs_parry_0 ? 'fs_parry_0' : null);
-      if (ring) this.playSample(ring, rnd(1.18, 1.32), 0.18);
+      if (ring) this.playSample(ring, rnd(1.18, 1.32), 0.20, 0.035);
     } else if (isHeavy) {
       this.playSample('fs_hit_1', rnd(0.78, 0.90), 0.44);
       if (this.buffers.fs_impact_mid) this.playSample('fs_impact_mid', rnd(0.96, 1.08), 0.34);
-      if (this.buffers.fs_impact_low) this.playSample('fs_impact_low', rnd(1.02, 1.14), 0.24);
+      if (this.buffers.fs_impact_low) this.playSample('fs_impact_low', rnd(0.87, 1.0), 0.27, 0.018);
     } else {
       this.playSample('fs_hit_1', rnd(0.92, 1.16), 0.38);
       if (this.buffers.fs_impact_low) this.playSample('fs_impact_low', rnd(1.25, 1.45), 0.16);
@@ -131,26 +136,29 @@
       const k = this.fsKey('gold', 3);
       if (!k) return orig.playPickup && orig.playPickup.call(this, kind, rarityIdx);
       const now = this.ctx.currentTime;
-      if (now - (this._pkLast || 0) < 0.055) return;
-      this._pkStreak = now - (this._pkLast || 0) < 0.7 ? Math.min(5, (this._pkStreak || 0) + 1) : 0;
+      if (now - this._pkLast < 0.055) return;
+      this._pkStreak = now - this._pkLast < 0.7 ? (this._pkStreak + 1) % 6 : 0;
       this._pkLast = now;
-      const up = Math.pow(2, (this._pkStreak * 0.5) / 12);
-      this.playSample(k, rnd(0.95, 1.05) * up, 0.40);
+      const up = Math.pow(2, this._pkStreak / 12);
+      this.playSample(k, rnd(0.97, 1.01) * up, 0.35);
+      if (this._pkStreak % 3 === 2) this.playSample(k, 1.42, 0.13, 0.055);
       return;
     }
     const hasGrab = !!this.buffers.fs_loot_grab;
     const hasItem = !!this.buffers.fs_loot_item;
     if (!hasGrab && !hasItem) return orig.playPickup && orig.playPickup.call(this, kind, rarityIdx);
     const now = this.ctx.currentTime;
-    if (now - (this._pkLast || 0) < 0.055) return;
-    this._pkStreak = now - (this._pkLast || 0) < 0.7 ? Math.min(5, (this._pkStreak || 0) + 1) : 0;
-    this._pkLast = now;
+    // A pile of coins must never swallow the rare gear cue.
+    if (now - this._gearLast < 0.085 && rarityIdx <= this._gearTier) return;
+    this._gearLast = now;
+    this._gearTier = rarityIdx;
     if (hasGrab) this.playSample('fs_loot_grab', rnd(0.94, 1.06), 0.36);
     if (rarityIdx >= 5 && this.buffers.fs_drop_mythic) this.playSample('fs_drop_mythic', 1.0, 0.42, 0.02);
     else if (rarityIdx >= 4 && this.buffers.fs_drop_legendary) this.playSample('fs_drop_legendary', 1.0, 0.42, 0.02);
     else if (rarityIdx === 3 && this.buffers.fs_drop_epic) this.playSample('fs_drop_epic', 1.0, 0.36, 0.02);
-    else if (rarityIdx === 2 && hasItem) this.playSample('fs_loot_item', 1.06, 0.36, 0.02);
-    else if (rarityIdx === 1 && hasItem) this.playSample('fs_loot_item', 0.98, 0.24, 0.02);
+    else if (rarityIdx === 2 && this.buffers.fs_drop_rare) this.playSample('fs_drop_rare', 1.06, 0.32, 0.04);
+    else if (rarityIdx >= 2 && hasItem) this.playSample('fs_loot_item', 1.06, 0.36, 0.02);
+    else if ((rarityIdx === 1 || !hasGrab) && hasItem) this.playSample('fs_loot_item', 0.98, 0.24, 0.02);
   };
 
   AP.playLootChime = function () {
@@ -242,9 +250,22 @@
   AP.playUltSfx = function (classId = 'vanguard') {
     if (!this.ctx || this.muted) return false;
     const key = 'fs_ult_' + classId;
-    if (!this.buffers[key]) return false;
-    this.playSample(key, 1.0, 0.62);
+    if (!this.buffers[key]) return this.playSample('fs_swing_heavy', 0.76, 0.4);
+    this.playSample(key, 1.0, 0.56);
     return true;
+  };
+
+  // Time the transient to contact, separately from the cast's wind-up.
+  const impactTails = {
+    vanguard: ['fs_parry_1', 0.80], berserker: ['fs_swing_heavy', 0.74],
+    arcanist: ['fs_shrine_heal', 0.68], ranger: ['fs_impact_mid', 1.33]
+  };
+  AP.playUltImpact = function (cls) {
+    if (!this.ctx || this.muted || !impactTails[cls]) return;
+    const [tail, rate] = impactTails[cls];
+    this.playSample(this.buffers.fs_impact_big ? 'fs_impact_big' : 'fs_impact_low',
+      cls === 'ranger' ? 1.14 : 0.86, 0.38);
+    this.playSample(tail, rate, 0.21, 0.055);
   };
 
   AP.playDragonSfx = function (name, vol = 0.78, rate = 1.0) {

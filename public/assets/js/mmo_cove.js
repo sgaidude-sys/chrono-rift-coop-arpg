@@ -1306,6 +1306,10 @@ void main() {
       return s;
     }
     float rBolt(vec2 p, vec2 a, vec2 b, float seed) {
+      // Even the most jagged segment is within 17% of its length of the chord.
+      // Reject distant sky pixels before the six noise samples and segment tests.
+      vec2 delta = abs(p - (a + b) * 0.5) - abs(b - a) * 0.5;
+      if (max(delta.x, delta.y) > 0.17 * distance(a, b) + 0.22) return 10.0;
       float d = 1e3;
       vec2 prev = a, dir = b - a;
       float L = max(length(dir), 0.001);
@@ -1383,47 +1387,51 @@ void main() {
             voidBase += vec3(0.86, 0.90, 1.0) * starDot * 1.15;
           #endif
 
-          float flow = rFbm(wq * 2.6 + vec2(t * 0.11, -t * 0.08) + crag * 0.85);
-          float corona = pow(ridgeFbm(wq * 3.6 + vec2(-t * 0.14, t * 0.10)), 3.2);
-          vec3 emberRust = vec3(0.52, 0.16, 0.03);
+          // Skip the high-frequency interior outside the bounded rift. Cracks
+          // and lightning still extend beyond it.
           vec3 goldPlasma = vec3(1.0, 0.56, 0.14);
           vec3 whiteHot = vec3(1.0, 0.93, 0.76);
           vec3 deepViolet = vec3(0.24, 0.055, 0.50);
+          if (endEnv > 0.0 && distY < 4.0) {
+            float flow = rFbm(wq * 2.6 + vec2(t * 0.11, -t * 0.08) + crag * 0.85);
+            float corona = pow(ridgeFbm(wq * 3.6 + vec2(-t * 0.14, t * 0.10)), 3.2);
+            vec3 emberRust = vec3(0.52, 0.16, 0.03);
+            float chasmSwirl = smoothstep(0.32, 0.86, flow * 0.72 + crag * 0.35);
+            vec3 voidChasm = mix(voidBase, deepViolet * 1.25, chasmSwirl * (0.45 + 0.55 * riftVioletSide));
+            float voidEye = (1.0 - smoothstep(0.08, 0.36, length((wq - vec2(0.62, 0.14)) / vec2(1.2, 0.85))));
+            voidChasm = mix(voidChasm, vec3(0.006, 0.003, 0.015), voidEye * 0.94);
 
-          float chasmSwirl = smoothstep(0.32, 0.86, flow * 0.72 + crag * 0.35);
-          vec3 voidChasm = mix(voidBase, deepViolet * 1.25, chasmSwirl * (0.45 + 0.55 * riftVioletSide));
-          float voidEye = (1.0 - smoothstep(0.08, 0.36, length((wq - vec2(0.62, 0.14)) / vec2(1.2, 0.85))));
-          voidChasm = mix(voidChasm, vec3(0.006, 0.003, 0.015), voidEye * 0.94);
+            float goldHeart = clamp(riftGoldSide * (0.42 + 0.58 * flow) + corona * 0.80, 0.0, 1.0);
+            vec3 furnace = mix(emberRust, goldPlasma * (1.05 + corona * 0.95), smoothstep(0.28, 0.82, goldHeart));
+            vec3 interior = mix(voidChasm, furnace, smoothstep(0.24, 0.76, goldHeart));
+            float filament = pow(corona, 1.45) * (0.45 + 0.55 * riftGoldSide) + coreMask * 0.35 * riftGoldSide * flow;
+            interior = mix(interior, whiteHot * 1.55, clamp(filament * (1.0 - voidEye * 0.9), 0.0, 1.0));
 
-          float goldHeart = clamp(riftGoldSide * (0.42 + 0.58 * flow) + corona * 0.80, 0.0, 1.0);
-          vec3 furnace = mix(emberRust, goldPlasma * (1.05 + corona * 0.95), smoothstep(0.28, 0.82, goldHeart));
-          vec3 interior = mix(voidChasm, furnace, smoothstep(0.24, 0.76, goldHeart));
-          float filament = pow(corona, 1.45) * (0.45 + 0.55 * riftGoldSide) + coreMask * 0.35 * riftGoldSide * flow;
-          interior = mix(interior, whiteHot * 1.55, clamp(filament * (1.0 - voidEye * 0.9), 0.0, 1.0));
+            #ifdef SKY_LOW
+              float cliffN = rFbm(wq * 2.4 + vec2(0.7, -0.4)) * 0.62 + crag * 0.38;
+            #else
+              float cliffN = rFbm(wq * 2.4 + vec2(0.7, -0.4)) * 0.62 + ridgeFbm(wq * 4.8) * 0.38;
+            #endif
+            float wallBias = smoothstep(0.38, 0.96, distY);
+            float cliffVal = cliffN * (0.68 + 0.44 * wallBias);
+            float overhang = smoothstep(0.47, 0.61, cliffVal) * (1.0 - smoothstep(0.34, 1.38, distY)) * endEnv;
+            float rimLip = smoothstep(0.41, 0.49, cliffVal) * (1.0 - smoothstep(0.49, 0.58, cliffVal)) * (1.0 - smoothstep(0.30, 1.26, distY)) * endEnv;
 
-          #ifdef SKY_LOW
-            float cliffN = rFbm(wq * 2.4 + vec2(0.7, -0.4)) * 0.62 + crag * 0.38;
-          #else
-            float cliffN = rFbm(wq * 2.4 + vec2(0.7, -0.4)) * 0.62 + ridgeFbm(wq * 4.8) * 0.38;
-          #endif
-          float wallBias = smoothstep(0.38, 0.96, distY);
-          float cliffVal = cliffN * (0.68 + 0.44 * wallBias);
-          float overhang = smoothstep(0.47, 0.61, cliffVal) * (1.0 - smoothstep(0.34, 1.38, distY)) * endEnv;
-          float rimLip = smoothstep(0.41, 0.49, cliffVal) * (1.0 - smoothstep(0.49, 0.58, cliffVal)) * (1.0 - smoothstep(0.30, 1.26, distY)) * endEnv;
+            vec3 rimBacklight = mix(deepViolet * 1.7, whiteHot * 1.5 + goldPlasma * 0.4, riftGoldSide);
+            vec3 compCol = mix(sky, interior * (1.0 + uRiftBolt * 0.45), tearMask * horizonMask);
+            compCol = mix(compCol, vec3(0.020, 0.016, 0.032), overhang * horizonMask * 0.94);
+            compCol += rimBacklight * rimLip * horizonMask * (0.45 + 0.55 * tearMask);
+            float seam = abs(distY - 0.83);
+            vec3 rim = mix(vec3(0.53, 0.20, 1.0), vec3(1.0, 0.62, 0.19), riftGoldSide);
+            compCol += rim * endEnv * horizonMask * (0.85 + splinter) *
+                       (1.3 * (1.0 - smoothstep(0.01, 0.07, seam)) + 0.36 / (1.0 + 34.0 * seam * seam));
+            compCol = mix(compCol, skyBeforeRift, dayAtmo * 0.18 * (1.0 - coreMask * 0.82));
+            sky = compCol;
 
-          vec3 rimBacklight = mix(deepViolet * 1.7, whiteHot * 1.5 + goldPlasma * 0.4, riftGoldSide);
-          vec3 compCol = mix(sky, interior * (1.0 + uRiftBolt * 0.45), tearMask * horizonMask);
-          compCol = mix(compCol, vec3(0.020, 0.016, 0.032), overhang * horizonMask * 0.94);
-          compCol += rimBacklight * rimLip * horizonMask * (0.45 + 0.55 * tearMask);
-          float seam = abs(distY - 0.83);
-          vec3 rim = mix(vec3(0.53, 0.20, 1.0), vec3(1.0, 0.62, 0.19), riftGoldSide);
-          compCol += rim * endEnv * horizonMask * (0.85 + splinter) *
-                     (1.3 * (1.0 - smoothstep(0.01, 0.07, seam)) + 0.36 / (1.0 + 34.0 * seam * seam));
-          compCol = mix(compCol, skyBeforeRift, dayAtmo * 0.18 * (1.0 - coreMask * 0.82));
-          sky = compCol;
+            float riftGlowScatter = exp(-max(distY - 0.75, 0.0) * 2.2) * endEnv * horizonMask;
+            sky += (goldPlasma * riftGoldSide * 0.18 + deepViolet * riftVioletSide * 0.24) * riftGlowScatter * (1.0 - tearMask * 0.65);
 
-          float riftGlowScatter = exp(-max(distY - 0.75, 0.0) * 2.2) * endEnv * horizonMask;
-          sky += (goldPlasma * riftGoldSide * 0.18 + deepViolet * riftVioletSide * 0.24) * riftGlowScatter * (1.0 - tearMask * 0.65);
+          }
 
           // the sky cracking around the tear: five jagged branches (each with a fork) that run out from
           // its edges as it splits (uCrackLen 0->1), then cool to a faint seam (uCrack)
@@ -1636,6 +1644,9 @@ void main() {
       if (!C.on) {
         C.on = true; C.G.visible = true;
         const keep = new Set([p && p.meshRoot, ...(this.aiAllies || []).map((a) => a.meshRoot || a.mesh)].filter(Boolean));
+        // Particle batches live at world origin even while their instances are on the beach.
+        if (this._super) for (const fx of [this._super.debInst, this._super.runeInst, this._super.streamInst])
+          if (fx) keep.add(fx);
         // hide the main world: everything far from the cove, and the world's own sea (it follows the hero).
         // The hero, allies, monsters and effects near the cove stay as they are.
         C.hidden = [];
@@ -1728,6 +1739,13 @@ void main() {
         });
         addRoot(this._cove.G);
         addRoot(this.player.meshRoot);
+        addRoot(this.modelCache && this.modelCache.hero_ranger);
+        if (this._super) {
+          for (const tex of [this._super.magicTex, this._super.runeTex]) if (tex) textures.add(tex);
+          const prefix = 'ult_' + this.player.classId + '_';
+          for (const [name, model] of Object.entries(this._super.ultMeshes || {}))
+            if (name.toLowerCase().startsWith(prefix)) addRoot(model);
+        }
         for (const a of this.aiAllies || []) addRoot(a.meshRoot || a.mesh);
         // Upload the opening creatures' textures without spawning AI, loot or spells.
         // Their cached templates use different shaders from the live combat actors.
@@ -1755,8 +1773,13 @@ void main() {
           r.toneMapping = this.composer && this.fxOn ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
           try { r.compile(tmp, cam); } finally { r.toneMapping = tm0; }
         }
-        // updateMMOWorld services this queue two materials per frame.
+        // Finish the remaining spell batches behind the veil. The world loop
+        // may also advance the same queue between yields.
         if (this.superPrewarm && !this._superWarm) this.superPrewarm();
+        while (this._superWarmQ && this.superWarmStep && this.inCove()) {
+          this.superWarmStep();
+          if (performance.now() - start >= 5) { await yieldFrame(); start = performance.now(); }
+        }
       } catch (e) { console.warn('[cove] deferred shader preparation', e); }
     },
     coveLeave() {
@@ -2684,6 +2707,9 @@ void main() {
       const S = this._cvS; if (!S) return;
       const u = UI(), touch = u.touch ? u.touch() : false, p = this.player;
       const B = S.beat = { n, t: 0, mobs: [], done: false, prog: 0, last: p.pos.clone(), checks: {} };
+      // Practice moves are optional. Surviving the lesson also counts, including
+      // when a monster is unreachable. Never award kills or drops for a timeout.
+      if (n >= 3 && n <= 6) B.practiceLeft = n === 6 ? 14 : 25;
       if (n > 1 && u.dropQueued) u.dropQueued();                         // a line still waiting from the last beat is old news now
       S.step = 'tut';
       frameCove(String(n));
@@ -2823,8 +2849,13 @@ void main() {
       if (B.mobs.length) {
         const dead = B.mobs.filter((m) => m.dead || m.hp <= 0).length;
         line = (B.lore ? B.lore + ' · ' : '') + dead + ' / ' + B.mobs.length + ' defeated';
-        if (B.want) line += '   ' + B.want.map((w) => (B.checks[w] ? '✓ ' : '○ ') + names[w]).join('  ');
-        frac = dead / B.mobs.length;
+        if (B.n === 6) {
+          const practiced = B.checks.dodge || B.checks.parry;
+          line = (practiced ? 'Guard tested' : 'Dodge or parry if you can') + ' · Survive ' + Math.ceil(B.practiceLeft) + ' s';
+          frac = 1 - B.practiceLeft / 14;
+        } else if (B.practiceLeft <= 8) line += ' · Survive ' + Math.ceil(B.practiceLeft) + ' s';
+        else if (B.want) line += ' · Try ' + B.want.map(w => (B.checks[w] ? '✓ ' : '') + names[w]).join(' / ');
+        if (B.n !== 6) frac = dead / B.mobs.length;
       } else {
         line = B.sub || '';
         if (B.goalPt) line += ' · ' + Math.max(0, Math.round(B.dist || 0)) + ' m';
@@ -2860,13 +2891,25 @@ void main() {
           finished = d < 2.6;                                            // on the marker: done, nothing else asked
           if (finished) this.cvWaypoint(null);
         } else if (B.n === 7) {
-          finished = B.potion || B.t > 20;                               // (long enough to find it; the cue makes it plain)
+          finished = B.potion || B.t > 12;
           if (u.coach) { if (finished) u.hideCoach('cr-coach-pot'); else u.coach('cr-coach-pot', document.getElementById('slot-potion'), u.touch && u.touch() ? 'TAP TO HEAL' : 'PRESS C'); }
           if (finished) healCue(false);
         } else {
-          const dead = B.mobs.filter((m) => m.dead || m.hp <= 0).length;
+          const lastSecond = Math.ceil(B.practiceLeft);
+          if (!document.hidden && !this.isAnyModalOpen && !p.dead) B.practiceLeft = Math.max(0, B.practiceLeft - dt);
+          if (lastSecond !== Math.ceil(B.practiceLeft) && (B.n === 6 || B.practiceLeft <= 8)) changed = true;
+          let dead = 0;
+          for (const m of B.mobs) if (m.dead || m.hp <= 0 || !this.monsters.includes(m)) dead++;
           if (dead !== B.dead) { B.dead = dead; changed = true; }
-          finished = B.mobs.length > 0 && dead >= B.mobs.length;
+          finished = dead >= B.mobs.length || B.practiceLeft <= 0;
+          if (finished && dead < B.mobs.length) {
+            for (const m of B.mobs) {
+              if (m.dead || m.hp <= 0 || !this.monsters.includes(m)) continue;
+              if (this.vfxFlash) this.vfxFlash(m.pos, 2.5, 0xa079fc, 0xffdb94, 0.25);
+              this.removeMob(m);
+            }
+            B.mobs.length = 0;
+          }
         }
         if (changed && !finished) this.cvBannerUpdate(false);
         if (finished) {
@@ -2887,7 +2930,7 @@ void main() {
             if (window.CR_PRO_SFX) window.CR_PRO_SFX(this, 'burn');
           }
           setTimeout(() => {                                             // the next beat straight away: its foes may arrive mid-line (her next line waits its turn)
-            if (this._cvS !== S) return;
+            if (this._cvS !== S || S.beat !== B || !this.inCove()) return;
             if (B.n < 7) { this.cvBeat(B.n + 1); return; }
             S.step = 'walk'; S.beat = null;
             frameCove('walk');
@@ -2972,7 +3015,7 @@ void main() {
       if (S) S._enterAshenvale = enterAshenvale;
       setTimeout(() => {                                                 // the gate opens as she says "I'm opening a Rift Gate"
         if (!this.inCove()) return;
-        if (this.spawnTownWarpPortal) this.spawnTownWarpPortal(P, p.yaw + Math.PI);
+        if (this.spawnTownWarpPortal) this.spawnTownWarpPortal(P, Math.atan2(p.pos.x - P.x, p.pos.z - P.z));
         else if (this.spawnVFXFlipbook) this.spawnVFXFlipbook('vortex', P, 4, 2.6, 0x9a6bff);
         if (this.audio && this.audio.playSpell) this.audio.playSpell('warp');
         if (S && !S.portalTriggered) {

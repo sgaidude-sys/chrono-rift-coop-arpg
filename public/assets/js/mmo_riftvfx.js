@@ -104,12 +104,10 @@
           float pinch = max(0.08, 1.0 - pow(abs(p.y), 1.55));
           float rx = p.x / (0.36 * pinch * max(0.05, uOpen));
           float dist = length(vec2(rx, p.y));
-          float mask = smoothstep(0.95, 0.52, dist);
+          float mask = 1.0 - smoothstep(0.66, 0.95, dist);
           if (mask < 0.02) discard;
-          float core = smoothstep(0.75, 0.15, dist);
-          float rim = smoothstep(0.96, 0.62, dist) * (1.0 - smoothstep(0.68, 0.35, dist));
-          vec3 col = mix(uRimCol * 1.4, vec3(0.02, 0.01, 0.04), core);
-          col += uRimCol * rim * 2.2;
+          float rim = smoothstep(0.40, 0.68, dist);
+          vec3 col = mix(vec3(0.014, 0.005, 0.038), uRimCol * 1.6, rim);
           gl_FragColor = vec4(col, mask * 0.96);
         }
       `,
@@ -150,21 +148,20 @@
         ${NOISE_GLSL}
         void main() {
           vec2 p = vUv * 2.0 - 1.0;
-          float n1 = fbm(vec2(p.x * 3.0, p.y * 5.0 - uTime * 2.2));
-          float n2 = fbm(vec2(p.x * 5.0 + uTime * 0.9, p.y * 4.0 + uTime * 1.7));
-          float jag = (n1 - 0.5) * 0.34;
-          p.x += jag;
-          float pinch = max(0.12, 1.0 - pow(abs(p.y), 1.4));
-          float rx = p.x / (0.62 * pinch * max(0.05, uOpen));
-          float d = length(vec2(rx, p.y * 0.95));
-          float aura = smoothstep(1.05, 0.25, d);
-          float streak = pow(max(0.0, 1.0 - abs(rx) * 1.35), 2.2) * (0.45 + 0.95 * n2);
-          float edge = smoothstep(0.88, 0.45, d) * smoothstep(0.18, 0.58, d);
-          vec3 col = mix(uColB, uColA, clamp(n1 * 1.35, 0.0, 1.0));
-          col += vec3(1.0, 0.88, 0.65) * edge * n2 * 1.6;
-          float a = clamp((aura * 0.65 + streak * 0.85 + edge * 0.9) * uAlpha * smoothstep(1.0, 0.72, abs(p.y)), 0.0, 1.0);
-          if (a < 0.01) discard;
-          gl_FragColor = vec4(col * 1.65, a);
+          // Use the same moving spine as the void, with a pair of torn, heated edges.
+          vec2 q = p * vec2(3.2 / 2.5, 4.1 / 3.6);
+          float jag = (fbm(vec2(q.y * 4.2 - uTime * 1.4, q.y * 2.1)) - 0.5) * 0.28;
+          float pinch = max(0.08, 1.0 - pow(abs(q.y), 1.55));
+          float rx = (q.x + jag) / (0.36 * pinch * max(0.05, uOpen));
+          float d = length(vec2(rx, q.y));
+          if (d > 3.5 || d < 0.35) discard;
+          float flow = fbm(vec2(q.x * 5.0 + uTime * 0.9, q.y * 4.0 + uTime * 1.7));
+          float seam = abs(d - 0.78 + (flow - 0.5) * 0.35);
+          float edge = 1.0 - smoothstep(0.035, 0.23, seam);
+          float glow = 1.0 - smoothstep(0.0, 2.6, seam);
+          vec3 col = mix(uColB, uColA, edge) + vec3(1.0, 0.85, 0.56) * edge * flow;
+          float a = (edge * 1.5 + glow * flow * 0.85) * smoothstep(0.36, 0.62, d);
+          gl_FragColor = vec4(col, min(1.0, a * uAlpha) * (1.0 - smoothstep(0.75, 1.0, abs(q.y))));
         }
       `,
       transparent: true,
@@ -267,23 +264,21 @@
           float r = length(p);
           if (r > 1.0) discard;
           float ang = atan(p.y, p.x);
-          float swirl = ang + (1.0 - r) * 5.5 - uTime * 2.4;
-          float spiral = 0.5 + 0.5 * sin(swirl * 3.0 + fbm(vec2(r * 5.0 - uTime * 1.3, ang * 2.0)) * 4.5);
-          float neb = fbm(vec2(cos(swirl) * 2.5 + uTime * 0.35, sin(swirl) * 2.5 - uTime * 0.35) + r * 2.2);
-          vec2 suv = (vUv + vec2(uTime * 0.018, -uTime * 0.012)) * 28.0;
-          vec2 sid = floor(suv);
-          vec2 sgv = fract(suv) - 0.5;
-          float sr = hash21(sid);
-          float starDot = smoothstep(0.16, 0.02, length(sgv)) * step(0.86, sr) * (0.6 + 0.4 * sin(uTime * 4.5 + sr * 40.0));
-          float edge = smoothstep(1.0, 0.72, r);
-          float rim = smoothstep(0.96, 0.74, r) * smoothstep(0.55, 0.88, r);
-          vec3 col = mix(uColA * 0.45, uColB, spiral * 0.75 + neb * 0.4);
-          col = mix(col, uColG, rim * 0.8 + pow(spiral, 4.0) * 0.45);
-          col += vec3(1.0, 0.96, 0.88) * starDot * 2.4 * (1.0 - r * 0.35);
-          col *= 1.35;
-          float core = smoothstep(0.26, 0.0, r);
-          col = mix(col, vec3(0.95, 0.92, 1.0), core * 0.6);
-          gl_FragColor = vec4(col, edge * uAlpha * 0.94);
+          // A dark aperture, two moving currents and a separate gold minute track.
+          float neb = fbm(3.5 * p + vec2(0.18, -0.23) * uTime);
+          float phase = 3.0 * ang - 13.0 * r + 4.8 * neb + 2.7 * uTime;
+          float curl = 0.5 + 0.5 * sin(phase);
+          float filament = pow(curl, 8.0) + 0.34 * pow(0.5 + 0.5 * cos(phase * 2.0 + neb * 7.0), 6.0);
+          float body = smoothstep(0.12, 0.76, r) * (1.0 - smoothstep(0.78, 0.98, r));
+          vec3 col = vec3(0.012, 0.008, 0.055) + uColA * (0.18 + neb + curl * 0.55) * body;
+          col += uColB * (0.19 + filament) * body * (0.35 + neb);
+          vec2 dust = p * 12.0 + vec2(0.12, -0.2) * uTime;
+          float star = hash21(floor(dust));
+          col += vec3(0.78, 0.9, 1.0) * step(0.83, star) * (1.0 - smoothstep(0.0, 0.13, length(fract(dust) - 0.5)));
+          float rim = 1.0 - smoothstep(0.006, 0.026, abs(r - 0.815 + 0.035 * (neb - 0.5)));
+          float ticks = smoothstep(0.58, 0.96, cos(ang * 48.0 - uTime * 4.0)) * (1.0 - smoothstep(0.018, 0.05, abs(r - 0.89)));
+          col += uColG * (rim + ticks * 0.9 + 0.25 * body * pow(curl, 16.0));
+          gl_FragColor = vec4(col, (1.0 - smoothstep(0.92, 1.0, r)) * uAlpha);
         }
       `,
       transparent: true,
@@ -321,9 +316,9 @@
           float r = length(p);
           if (r > 1.0) discard;
           float a = atan(p.y, p.x);
-          float r1 = smoothstep(0.06, 0.0, abs(r - 0.78));
-          float r2 = smoothstep(0.045, 0.0, abs(r - 0.52));
-          float ticks = step(0.45, fract(a * 1.90986 + uTime * 0.25)) * smoothstep(0.08, 0.0, abs(r - 0.65));
+          float r1 = 1.0 - smoothstep(0.0, 0.045, abs(r - 0.78));
+          float r2 = 1.0 - smoothstep(0.0, 0.03, abs(r - 0.52));
+          float ticks = step(0.45, fract(a * 1.90986 + uTime * 0.25)) * (1.0 - smoothstep(0.0, 0.055, abs(r - 0.65)));
           float glow = pow(max(0.0, 1.0 - r), 1.8) * 0.55;
           float alpha = clamp((r1 + r2 + ticks * 0.9 + glow) * uAlpha, 0.0, 1.0);
           gl_FragColor = vec4(uCol * 1.8, alpha);
@@ -885,14 +880,21 @@
         arch.scale.setScalar(archScale);
         // Sink pedestal slightly (-0.28m) so cross-stair footpads embed cleanly in sloped sand
         arch.position.y = -0.28;
+        arch.traverse(m => {
+          if (!m.isMesh || !m.material || !m.material.emissive) return;
+          if (m.material.name === 'Rift_Chrono_Gold') m.material.emissive.setHex(0xdf912b);
+          else if (m.material.name === 'circular structure') m.material.emissive.setHex(0x271644);
+          else return;
+          m.material.emissiveIntensity = 0.5;
+        });
         shrine.add(arch);
       }
 
       const SG = getSharedGeos();
-      // 2) Glowing cracked-lava ground seal underneath stairs
-      const gMat = makeCrackGroundMat(A.crackAlb, A.crackEmis, 0x8956ff, 0xffd56b);
+      // 2) Set a dial in the sand below the arch.
+      const gMat = makeGlowDiscMat(0xffd56b);
       const sealGround = new THREE.Mesh(SG.plane1, gMat);
-      sealGround.scale.set(11.5, 11.5, 1);
+      sealGround.scale.set(8.5, 8.5, 1);
       sealGround.rotation.x = -Math.PI / 2;
       sealGround.position.y = 0.08;
       root.add(sealGround);
@@ -902,18 +904,12 @@
       const coreH = 3.38 * archScale - 0.28;
       const vortexMatA = makeWarpVortexMat(0x3a148c, 0x5be3ff, 0xffd970);
       const vortexA = new THREE.Mesh(SG.circle1, vortexMatA);
-      vortexA.scale.setScalar(1.55);
-      vortexA.position.y = coreH;
+      // The forward ring is on the near face of the four-sided pedestal.
+      vortexA.scale.setScalar(1.44);
+      vortexA.position.set(0, coreH, arch ? 1.7 : 0);
       shrine.add(vortexA);
 
-      const vortexMatB = makeWarpVortexMat(0x6e24c9, 0xba80ff, 0xffd970);
-      const vortexB = new THREE.Mesh(SG.circle1, vortexMatB);
-      vortexB.scale.setScalar(1.45);
-      vortexB.position.y = coreH;
-      vortexB.rotation.y = Math.PI / 2;
-      shrine.add(vortexB);
-
-      // 4) Counter-rotating Chrono Rune Rings + Orbiting Quartz Shards + Sky Pillar
+      // 4) Counter-rotating rings and orbiting quartz.
       const halo1 = cloneTemplate(A.ring, 0xffd86b, 1.5, 0.95);
       if (halo1) { halo1.scale.setScalar(0.54); halo1.position.y = coreH; halo1.rotation.x = Math.PI / 2; shrine.add(halo1); }
       const halo2 = cloneTemplate(A.ring, 0x8d63ff, 1.35, 0.9);
@@ -924,19 +920,11 @@
         const tpl = i % 2 === 0 ? A.shardA : A.shardB;
         const sm = cloneTemplate(tpl, i % 2 === 0 ? 0x7b4dff : 0xd49b35, 0.48);
         if (sm) {
-          sm.scale.multiplyScalar(1.1);
+          sm.scale.multiplyScalar(0.55);
           shrine.add(sm);
           shards.push({ mesh: sm, phase: (i / 6) * Math.PI * 2 });
         }
       }
-
-      const pillarMat = new THREE.MeshBasicMaterial({
-        color: 0x9d75ff, transparent: true, opacity: 0.24,
-        blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
-      });
-      const pillar = new THREE.Mesh(SG.cylPillar, pillarMat);
-      pillar.position.y = 11;
-      root.add(pillar);
 
       const shockMat = new THREE.MeshBasicMaterial({
         color: 0xffd56b, transparent: true, opacity: 0.95,
@@ -964,8 +952,6 @@
           gMat.uniforms.uAlpha.value = Math.min(1, age / 0.35);
           vortexMatA.uniforms.uTime.value = S.time;
           vortexMatA.uniforms.uAlpha.value = riseK;
-          vortexMatB.uniforms.uTime.value = S.time * 1.15;
-          vortexMatB.uniforms.uAlpha.value = riseK * 0.85;
 
           if (halo1) halo1.rotation.z += dt * 0.85;
           if (halo2) { halo2.rotation.x += dt * 1.05; halo2.rotation.y += dt * 0.65; }
@@ -974,15 +960,14 @@
             const sh = shards[i];
             const a = S.time * 0.75 + sh.phase;
             sh.mesh.position.set(Math.cos(a) * 3.1, coreH + 0.5 + Math.sin(S.time * 2.1 + sh.phase) * 0.42, Math.sin(a) * 3.1);
-            sh.mesh.rotation.y = -a;
+            sh.mesh.rotation.set(0.28, -a, 0.35 * Math.sin(a));
           }
 
           const sk = Math.min(1, age / 1.25);
           shock.scale.setScalar(0.7 + sk * 8.5);
-          shockMat.opacity = (1 - sk) * 0.9;
+          shockMat.opacity = (1 - sk) * 0.48;
           shock.visible = sk < 0.99;
 
-          pillarMat.opacity = 0.2 + 0.06 * Math.sin(S.time * 2.5);
           updateSparkCloud(sparks, dt, 1.6);
         },
       };

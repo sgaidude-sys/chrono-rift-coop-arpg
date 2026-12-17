@@ -32,7 +32,7 @@
   // ---------------------------------------------------------------------------
   const CSS = `
   #cr-story-talk { position: fixed; left: 0; top: 0; transform: translate(-50%, -100%); z-index: 46; pointer-events: none;
-    max-width: min(86vw, 540px); padding: 8px 34px; text-align: center; opacity: 0; transition: opacity .35s ease;
+    width: max-content; box-sizing: border-box; overflow-wrap: anywhere; max-width: min(86vw, 540px); padding: 8px 34px; text-align: center; opacity: 0; transition: opacity .35s ease;
     background: linear-gradient(90deg, rgba(6,8,14,0) 0%, rgba(6,8,14,.84) 18%, rgba(6,8,14,.84) 82%, rgba(6,8,14,0) 100%); }
   #cr-story-talk.on { opacity: 1; }
   #cr-story-talk::before, #cr-story-talk::after { content: ''; position: absolute; left: 14%; right: 14%; height: 1px;
@@ -700,6 +700,7 @@
       ui.talk.className = 'on' + (o.who ? ' has-who' : '') + (o.boss ? ' boss' : '');
       ui.talk.querySelector('.st-who').textContent = o.who || '';
       ui.talk.querySelector('.st-txt').textContent = text;
+      S.talkBounds = null;
       this.storyUpdateTalkPos();
     },
 
@@ -710,8 +711,12 @@
         if (ui.talk.classList.contains('on')) ui.talk.classList.remove('on');
         return;
       }
+      const w = window.innerWidth, h = window.innerHeight;
+      if (!S.talkBounds || S.talkBounds.w !== w || S.talkBounds.h !== h)
+        S.talkBounds = { w, h, half: ui.talk.offsetWidth / 2, height: ui.talk.offsetHeight };
+      const { half, height } = S.talkBounds;
       if (!S.talkTarget || !this.camera) {
-        ui.talk.style.left = '50%'; ui.talk.style.top = '22%';
+        ui.talk.style.left = '50%'; ui.talk.style.top = Math.max(height + 8, h * 0.22) + 'px';
         return;
       }
       this._slV = this._slV || new THREE.Vector3();
@@ -719,16 +724,14 @@
       v.y += S.talkYOff;
       v.project(this.camera);
       if (v.z > 1) {
-        ui.talk.style.left = '50%'; ui.talk.style.top = '22%';
+        ui.talk.style.left = '50%'; ui.talk.style.top = Math.max(height + 8, h * 0.22) + 'px';
         return;
       }
-      const w = window.innerWidth, h = window.innerHeight;
       // keep the whole line on screen and clear of the right-hand button column (on a phone a bubble anchored near the
       // edge shrank to one word per line over the menu buttons)
-      const half = Math.min(ui.talk.offsetWidth || 0, w - 16) / 2;
       const lo = Math.max(w * 0.22, half + 8), hi = Math.min(w * 0.78, w - half - (w < 720 ? 52 : 8));
       const sx = lo > hi ? w / 2 : Math.max(lo, Math.min(hi, (v.x * 0.5 + 0.5) * w));
-      const sy = Math.max(h * 0.14, Math.min(h * 0.68, (-v.y * 0.5 + 0.5) * h));
+      const sy = Math.max(height + 8, h * 0.14, Math.min(h * 0.68, (-v.y * 0.5 + 0.5) * h));
       ui.talk.style.left = Math.round(sx) + 'px';
       ui.talk.style.top = Math.round(sy) + 'px';
     },

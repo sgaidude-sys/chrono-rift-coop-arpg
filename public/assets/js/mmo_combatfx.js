@@ -471,7 +471,7 @@
       const ctx = this._dmgCtx;
       const s = String(text);
       const m = /^(\d+)( CRIT!)?$/.exec(s);
-      let html, glow, textCol, sz = size, life = 0.95, rise = 54;
+      let html, glow, textCol, sz = size, life = 0.95, rise = 54, labelWidth = 0;
       if (m && ctx) {
         const el = ctx.element ? ELEM[ctx.element] : null;
         const crit = !!m[2];
@@ -479,7 +479,21 @@
         textCol = crit ? (el ? el.text : '#ffe08a') : (el ? el.text : '#ffffff');
         sz = (crit ? 31 : 20) * (ctx.reaction ? 1.15 : 1);                 // big and readable, crits bigger still
         html = m[1] + (crit ? '<span style="font-size:0.6em"> ✦</span>' : '');
-        if (ctx.reaction) html = `<small style="color:${ctx.reaction.css}">${ctx.reaction.label}</small>` + html;
+        let showLabel = !!ctx.reaction;
+        if (this.inCove && this.inCove()) {
+          // Preserve each damage value, but label simultaneous chain hits just once.
+          sz *= 0.75;
+          if (ctx.reaction) {
+            const now = performance.now();
+            const shown = this._cvReactionTimes || (this._cvReactionTimes = new Map());
+            if (now - shown.get(ctx.reaction.label) < 550) showLabel = false;
+            else {
+              shown.set(ctx.reaction.label, now);
+              labelWidth = ctx.reaction.label.length * 0.28;
+            }
+          }
+        }
+        if (showLabel) html = `<small style="color:${ctx.reaction.css}">${ctx.reaction.label}</small>` + html;
         life = crit ? 1.15 : 0.95;
         rise = crit ? 70 : 54;
       } else if (/^-\d+$/.test(s)) {                     // damage taken by the hero
@@ -501,6 +515,8 @@
       p.dx = (Math.random() - 0.5) * 44;
       p.ox = (Math.random() - 0.5) * 22;
       p.size = sz;
+      // Estimate the widest line without forcing a layout on every hit.
+      p.halfWidth = Math.max(2, s.length * 0.4, labelWidth) * sz;
       const e = p.el;
       e.innerHTML = html;
       e.style.fontSize = p.size + 'px';
@@ -515,7 +531,7 @@
       if (p.t >= p.life) { p.active = false; p.el.style.display = 'none'; return; }
       _proj.set(p.wx, p.wy, p.wz).project(this.camera);
       if (_proj.z > 1) { p.el.style.opacity = '0'; return; }
-      const x = (_proj.x * 0.5 + 0.5) * window.innerWidth + p.ox;
+      let x = (_proj.x * 0.5 + 0.5) * window.innerWidth + p.ox;
       const y = (-_proj.y * 0.5 + 0.5) * window.innerHeight;
       const t = p.t;
       // springy bounce: fast pop upward, overshoot, settle, then drift
@@ -524,7 +540,13 @@
       const bob = Math.exp(-t * 9) * Math.sin(t * 22) * 7;
       const sc = t < 0.07 ? 0.5 + (t / 0.07) * 1.05 : 1 + 0.55 * Math.exp(-(t - 0.07) * 13) * Math.cos((t - 0.07) * 24);
       const op = t > p.life - 0.3 ? (p.life - t) / 0.3 : 1;
-      p.el.style.transform = `translate3d(${(x + p.dx * k).toFixed(1)}px, ${(y - up - bob).toFixed(1)}px, 0) translate(-50%, -50%) scale(${sc.toFixed(3)})`;
+      x += p.dx * k;
+      if (this.inCove && this.inCove()) {
+        const edge = Math.min(window.innerWidth / 2, p.halfWidth * sc + 6);
+        if (x < -edge || x > window.innerWidth + edge) { p.el.style.opacity = '0'; return; }
+        x = Math.max(edge, Math.min(window.innerWidth - edge, x));
+      }
+      p.el.style.transform = `translate3d(${x.toFixed(1)}px, ${(y - up - bob).toFixed(1)}px, 0) translate(-50%, -50%) scale(${sc.toFixed(3)})`;
       p.el.style.opacity = op.toFixed(2);
     },
 
