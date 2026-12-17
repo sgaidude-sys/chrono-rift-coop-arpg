@@ -22,7 +22,7 @@
   const GP = ChronoRiftCoOpGame.prototype;
   const Q = new URLSearchParams(location.search);
   window.CR_COVE = Q.get('cove') !== '0';
-  const PACK_URL = 'assets/world/cove.crpk?v=2';
+  const PACK_URL = window.CR_COVE_PACK_URL || 'assets/world/cove.crpk?v=2';
   const COVE_X = 9000, COVE_Z = 0;                       // game position of the Blender origin
   // Blender (x, y, z) -> game (COVE_X + x, z, COVE_Z - y)
   const g2b = (gx, gz) => [gx - COVE_X, COVE_Z - gz];
@@ -253,6 +253,36 @@
     x.fillStyle = rg; x.fillRect(0, 0, 64, 64);
     _moteTex = new THREE.CanvasTexture(cv);
     return _moteTex;
+
+  // One instanced camera-facing quad for all 14 lights. The vertex shader follows
+  // the same cove height field as the player, with no per-light CPU terrain lookups.
+  function buildGuides() {
+    const mat = new THREE.MeshBasicMaterial({ map: makeMoteTex(), color: 0xffdf78, transparent: true, opacity: 0.88, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+    const path = { value: new THREE.Vector4() }, motion = { value: new THREE.Vector2() };
+    mat.userData.noTerrain = true;
+    mat.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, window.TERRAIN_UNIFORMS, { uPath: path, uMotion: motion });
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
+        ${window.TERRAIN_GLSL || 'float terrainHeightAt(vec2 p){ return 0.0; }'}
+        uniform vec4 uPath;
+        uniform vec2 uMotion;
+        attribute float aIndex;`).replace('#include <project_vertex>', `
+        float t = uMotion.x;
+        float u = fract(aIndex / 14.0 + t * 0.22);
+        float arch = sin(u * PI);
+        float sway = sin(u * 3.0 * PI + t * 2.4 + aIndex) * 0.65;
+        vec2 xz = uPath.xy + uPath.zw * (1.6 + u * uMotion.y) + vec2(-uPath.w, uPath.z) * sway;
+        float y = terrainHeightAt(xz) + 0.5 + arch * 0.65 + sin(t * 3.0 + aIndex) * 0.14;
+        vec4 mvPosition = viewMatrix * vec4(xz.x, y, xz.y, 1.0);
+        mvPosition.xy += position.xy * 0.55 * (0.65 + 0.45 * arch) * (0.85 + 0.15 * sin(t * 4.0 + aIndex));
+        gl_Position = projectionMatrix * mvPosition;`);
+    };
+    const geo = new THREE.PlaneGeometry(1, 1);
+    geo.setAttribute('aIndex', new THREE.InstancedBufferAttribute(Float32Array.from({ length: 14 }, (_, i) => i), 1));
+    const mesh = new THREE.InstancedMesh(geo, mat, 14);
+    mesh.name = 'cove_motes'; mesh.visible = false; mesh.frustumCulled = false; mesh.renderOrder = 11;
+    return { mesh, path, motion };
+  }
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -261,28 +291,49 @@
   let packP = null;
   function crpkOpen(url) {
     const prog = (f, l) => { if (game && game.lvProgress) game.lvProgress(f, l); };
-    return fetch(url).then((r) => {
+    const early = window.CR_COVE_FETCH;
+    window.CR_COVE_FETCH = null;
+    return (early ? early.then(r => r || fetch(url)) : fetch(url)).then((r) => {
       if (!r.ok) throw new Error('cove pack ' + r.status);
       const total = +r.headers.get('content-length') || 0;
       if (!r.body || !r.body.getReader || !total) return r.arrayBuffer();
       // read it in pieces so the loading screen shows the real download (0.70 of the bar; the rest is building)
       // (a compressed response reports its compressed length: the bytes read can run past it)
-      const rd = r.body.getReader(), parts = []; let got = 0;
+      const rd = r.body.getReader();
+      let out = new Uint8Array(total), got = 0, last = -1;
       const mb = (n) => (n / 1048576).toFixed(1);
       const pump = () => rd.read().then(({ done, value }) => {
-        if (done) { const out = new Uint8Array(got); let o = 0; parts.forEach((p) => { out.set(p, o); o += p.length; }); return out.buffer; }
-        parts.push(value); got += value.length;
-        prog(0.7 * Math.min(1, got / total), 'Downloading the cove · ' + mb(Math.min(got, total)) + ' / ' + mb(total) + ' MB');
+        if (done) return got === out.length ? out.buffer : out.buffer.slice(0, got);
+        if (got + value.length > out.length) {
+          const larger = new Uint8Array(Math.max(got + value.length, 2 * out.length));
+          larger.set(out); out = larger;
+        }
+        out.set(value, got); got += value.length;
+        const percent = Math.min(100, Math.floor(100 * got / total));
+        if (percent !== last) {
+          last = percent;
+          prog(0.007 * percent, 'Downloading the cove · ' + mb(Math.min(got, total)) + ' / ' + mb(total) + ' MB');
+        }
         return pump();
       });
       return pump();
-    }).then((ab) => { prog(0.72, 'Unpacking');
+    }).then(async (ab) => {
+      prog(0.72, 'Unpacking');
       const dv = new DataView(ab);
       if (dv.getUint32(0, true) !== 0x4b505243) throw new Error('not a CRPK');
       let x = dv.getUint32(8, true) >>> 0;
       const len = dv.getUint32(12, true);
       const w = new Uint32Array(ab, 16, len >> 2);
-      for (let i = 0; i < w.length; i++) { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; w[i] ^= x; }
+      // Carry the pack's stream state across slices so slow CPUs can paint the loader.
+      let sliceStart = performance.now();
+      for (let i = 0; i < w.length;) {
+        const end = Math.min(i + 65536, w.length);
+        for (; i < end; i++) { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; w[i] ^= x; }
+        if (i < w.length && performance.now() - sliceStart >= 5) {
+          await new Promise(resolve => setTimeout(resolve, 0));
+          sliceStart = performance.now();
+        }
+      }
       const body = new Uint8Array(ab, 16, len);
       const ilen = new DataView(ab, 16, 4).getUint32(0, true);
       const index = JSON.parse(new TextDecoder().decode(body.subarray(4, 4 + ilen)));
@@ -295,7 +346,10 @@
       };
     });
   }
-  function loadPack() { return packP || (packP = crpkOpen(PACK_URL)); }
+  function loadPack() {
+    if (!packP) packP = crpkOpen(PACK_URL).catch(err => { packP = null; throw err; });
+    return packP;
+  }
   function texFrom(pack, name, srgb, repeat) {
     return createImageBitmap(pack.blob(name), { imageOrientation: 'flipY' }).then((bmp) => {
       const t = new THREE.Texture(bmp);
@@ -535,25 +589,44 @@ cvN += vec3(cvRd.x, 0.0, cvRd.y) * (-cos(cvPh) * 0.07 * cvRipK);`)
       if (!cells.has(k)) cells.set(k, []);
       cells.get(k).push(o);
     }
-    const out = [];
+    const out = [], breeze = { value: new THREE.Vector2() };
+    const mat = src[0].material.clone();
+    mat.userData.noTerrain = true;
+    if (!SEA_LOW && !(reducedMotion && reducedMotion.matches)) {
+      // The cluster's local Y spans -0.024 to 0.328. Pin the roots and bend tips
+      // downwind in world space, independent of each tuft's random rotation.
+      mat.onBeforeCompile = sh => {
+        sh.uniforms.uBreeze = breeze;
+        sh.vertexShader = 'uniform vec2 uBreeze;\n' + sh.vertexShader.replace('#include <project_vertex>', `
+          vec4 clump = instanceMatrix * vec4(transformed, 1.0);
+          float tip = smoothstep(0.0, 0.33, position.y);
+          float phase = dot(clump.xz, vec2(0.38, -0.64)) + uBreeze.x;
+          clump.xz += vec2(-0.55, 0.84) * tip * (0.6 + 0.4 * sin(phase))
+                    * uBreeze.y * length(instanceMatrix[1].xyz);
+          vec4 mvPosition = modelViewMatrix * clump;
+          gl_Position = projectionMatrix * mvPosition;`);
+      };
+    }
     for (const list of cells.values()) {
-      const im = new THREE.InstancedMesh(list[0].geometry, list[0].material, list.length);
+      const im = new THREE.InstancedMesh(list[0].geometry, mat, list.length);
       im.name = 'cove_grass'; im.receiveShadow = true; im.castShadow = list[0].castShadow;
       im.frustumCulled = false;                                      // r128 culls instances by the source sphere: done per cell below
       const base = list.map((o) => o.matrixWorld.clone()), pos = base.map((m) => new THREE.Vector3().setFromMatrixPosition(m));
       const sphere = new THREE.Sphere().setFromPoints(pos);
       let maxS = 1;
-      base.forEach((m, i) => { im.setMatrixAt(i, m); maxS = Math.max(maxS, new THREE.Vector3().setFromMatrixScale(m).x); });
-      sphere.radius += gs.radius * maxS + Math.abs(gs.center.length()) * maxS;
+      base.forEach((m, i) => { im.setMatrixAt(i, m); maxS = Math.max(maxS, m.getMaxScaleOnAxis()); });
+      sphere.radius += (gs.radius + gs.center.length() + 0.05) * maxS;
+      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       im.instanceMatrix.needsUpdate = true;
       G.add(im);
       out.push({ im, base, pos, sphere, k: base.map(() => 1) });
     }
     for (const o of src) o.parent.remove(o);
-    return { cells: out, t: 0, frustum: new THREE.Frustum(), pm: new THREE.Matrix4(), m: new THREE.Matrix4(), sv: new THREE.Matrix4() };
+    return { cells: out, breeze, t: 0, frustum: new THREE.Frustum(), pm: new THREE.Matrix4(), m: new THREE.Matrix4(), sv: new THREE.Matrix4() };
   }
-  function tickGrass(GR, cam, dt) {
+  function tickGrass(GR, cam, dt, air) {
     if (!GR || !cam) return;
+    if (air) GR.breeze.value.set(air.drift * 0.75, air.wind * 0.013);
     GR.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
     GR.frustum.setFromProjectionMatrix(GR.pm);
     GR.t -= dt;
@@ -562,17 +635,26 @@ cvN += vec3(cvRd.x, 0.0, cvRd.y) * (-cos(cvPh) * 0.07 * cvRipK);`)
     const cp = cam.position;
     for (const c of GR.cells) {
       const near = c.sphere.center.distanceTo(cp) - c.sphere.radius < GRASS_FADE[1];
+      const wasVisible = c.im.visible;
       c.im.visible = near && GR.frustum.intersectsSphere(c.sphere);
-      if (!lod || !c.im.visible) continue;
+      if (!c.im.visible || (!lod && wasVisible)) continue;
       let dirty = false;
       for (let i = 0; i < c.base.length; i++) {
         const d = c.pos[i].distanceTo(cp), k = 1 - THREE.MathUtils.smoothstep(d, GRASS_FADE[0], GRASS_FADE[1]);
         if (Math.abs(k - c.k[i]) < 0.04 && !(k === 0 && c.k[i] !== 0) && !(k === 1 && c.k[i] !== 1)) continue;
         c.k[i] = k; dirty = true;
-        GR.m.copy(c.base[i]).multiply(GR.sv.makeScale(Math.max(1e-3, k), Math.max(1e-3, k), Math.max(1e-3, k)));
-        c.im.setMatrixAt(i, GR.m);
       }
-      if (dirty) c.im.instanceMatrix.needsUpdate = true;
+      if (dirty) {
+        let count = 0;
+        for (let i = 0; i < c.base.length; i++) {
+          const k = c.k[i];
+          if (!k) continue;
+          GR.m.copy(c.base[i]).multiply(GR.sv.makeScale(k, k, k));
+          c.im.setMatrixAt(count++, GR.m);
+        }
+        c.im.count = count;
+        c.im.instanceMatrix.needsUpdate = true;
+      }
     }
   }
 
@@ -593,7 +675,9 @@ cvN += vec3(cvRd.x, 0.0, cvRd.y) * (-cos(cvPh) * 0.07 * cvRipK);`)
     void main() {
       vec3 wp; float a = 1.0;
       if (uMode < 0.5) {
-        vec3 base = seed.xyz * uBox * 7.0 + (uWind * (0.6 + 0.8 * seed.w) + vec3(0.0, uRise * (0.5 + seed.w), 0.0)) * uTime;
+        // For sand and ash uWind is integrated displacement. Spray uses the current velocity.
+        vec3 base = seed.xyz * uBox * 7.0 + uWind * (0.6 + 0.8 * seed.w);
+        base.y += uRise * (0.5 + seed.w) * uTime;
         vec3 h = uBox * 0.5;
         wp.xz = uCenter.xz + mod(base.xz - uCenter.xz + h.xz, uBox.xz) - h.xz;
         float yy = mod(base.y, uBox.y);
@@ -613,6 +697,10 @@ cvN += vec3(cvRd.x, 0.0, cvRd.y) * (-cos(cvPh) * 0.07 * cvRipK);`)
       vec4 mvPosition = viewMatrix * vec4(wp, 1.0);
       gl_Position = projectionMatrix * mvPosition;
       gl_PointSize = uSize * (0.6 + 0.8 * seed.w) * uScale / max(0.5, -mvPosition.z);
+      if (uMode > 1.5) {
+        vA *= smoothstep(3.0, 12.0, -mvPosition.z);
+        gl_PointSize = min(gl_PointSize, 0.85 * uScale) * step(0.01, vA);
+      }
       #include <fog_vertex>
     }`;
   const ATMO_F = `
@@ -672,7 +760,7 @@ cvN += vec3(cvRd.x, 0.0, cvRd.y) * (-cos(cvPh) * 0.07 * cvRipK);`)
     mist.material.uniforms.uColor = light.uHaze;                    // the mist is the haze colour of the moment
     mist.renderOrder = 5;
     [mist, spray, sand, ash].forEach((p) => group.add(p));
-    return { group, sand, ash, spray, mist, k: { sand: 0, ash: 0, spray: 0, mist: 0 } };
+    return { time: 0, wind: AIR.dawn.wind, drift: 0, group, sand, ash, spray, mist, k: { sand: 0, ash: 0, spray: 0, mist: 0 } };
   }
   // per-mood strength of each layer (opacity) and the wind (m/s, blowing off the sea)
   const AIR = {
@@ -681,19 +769,27 @@ cvN += vec3(cvRd.x, 0.0, cvRd.y) * (-cos(cvPh) * 0.07 * cvRipK);`)
     wrath:   { sand: 0.35, ash: 0.85, spray: 0.30, mist: 0.06, wind: 2.4 },
     sunrise: { sand: 0.25, ash: 0.0,  spray: 0.30, mist: 0.05, wind: 1.2 },
   };
+  const AIR_LAYERS = ['sand', 'ash', 'spray', 'mist'];
   function tickAtmos(A, game, dt) {
     if (!A) return;
     const M = game._cvMood, act = (M && M.act) || 'dawn', tgt = AIR[act] || AIR.dawn, p = game.player, r = game.renderer;
-    const t = performance.now() / 1000, scale = r ? r.domElement.height * 0.5 / Math.tan(THREE.MathUtils.degToRad((game.camera && game.camera.fov) || 60) / 2) : 400;
+    const scale = r ? r.domElement.height * 0.5 / Math.tan(THREE.MathUtils.degToRad((game.camera && game.camera.fov) || 60) / 2) : 400;
     const kk = 1 - Math.exp(-dt * 0.8);
-    ['sand', 'ash', 'spray', 'mist'].forEach((n) => {
+    A.wind += (tgt.wind - A.wind) * kk;
+    A.time += dt;
+    A.drift += A.wind * dt;
+    const low = SEA_LOW || game.gfxQuality === 'low';
+    for (const n of AIR_LAYERS) {
+      const count = A[n].geometry.attributes.position.count;
+      A[n].geometry.setDrawRange(0, low ? count / 2 : count);
       A.k[n] += (tgt[n] - A.k[n]) * kk;
       const u = A[n].material.uniforms;
-      u.uTime.value = t; u.uScale.value = scale; u.uOpacity.value = A.k[n];
-      u.uWind.value.set(-0.55 * tgt.wind, 0, 0.84 * tgt.wind);
+      u.uTime.value = A.time; u.uScale.value = scale; u.uOpacity.value = A.k[n];
+      const wind = n === 'spray' ? A.wind : A.drift;
+      u.uWind.value.set(-0.55 * wind, 0, 0.84 * wind);
       if (p && p.pos) u.uCenter.value.set(p.pos.x, 0, p.pos.z);
       A[n].visible = A.k[n] > 0.004;
-    });
+    }
     A.ash.material.uniforms.uColor.value.setHex(act === 'wrath' ? 0x4a2a20 : 0x3a302c);
   }
 
@@ -775,6 +871,8 @@ cvN += vec3(cvRd.x, 0.0, cvRd.y) * (-cos(cvPh) * 0.07 * cvRipK);`)
     const m = new THREE.ShaderMaterial({
       uniforms: Object.assign({}, THREE.UniformsLib.fog, TU, { uC: { value: new THREE.Vector3() }, uYaw: { value: 0 }, uSize: { value: 1 }, uA: { value: 0 } }, uniforms),
       vertexShader: DECAL_V.replace('__TERRAIN__', window.TERRAIN_GLSL || 'float terrainHeightAt(vec2 p){ return 0.0; }'),
+      // Mapping plane XY onto world XZ puts the back face toward the sky.
+      side: THREE.BackSide,
       fragmentShader: frag, transparent: true, depthWrite: false, fog: true,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     });
@@ -783,16 +881,21 @@ cvN += vec3(cvRd.x, 0.0, cvRd.y) * (-cos(cvPh) * 0.07 * cvRipK);`)
     mesh.frustumCulled = false; mesh.renderOrder = 2; mesh.visible = false;
     return mesh;
   }
-  // wings spread across x, body along y; soft edges because it is a shadow cast from high up
+  // Ignaroth's skinned Fly clip baked into a 4x4 atlas. Game +Z runs down the texture.
   const WING_F = `
-    uniform float uA; varying vec2 vP;
+    uniform sampler2D uAtlas;
+    uniform float uA, uPhase;
+    varying vec2 vP;
     #include <fog_pars_fragment>
+    float wing(float frame) {
+      vec2 tile = vec2(mod(frame, 4.0), floor(frame * 0.25));
+      return texture2D(uAtlas, (tile + vP * 0.5 + 0.5) * 0.25).r;
+    }
     void main() {
-      vec2 p = vP;
-      float wing = length(vec2(p.x, (p.y + 0.18 * abs(p.x) - 0.05) / (0.30 - 0.16 * abs(p.x))));
-      float body = length(vec2(p.x / 0.13, p.y / 0.85));
-      float a = max(1.0 - smoothstep(0.55, 1.0, wing), 1.0 - smoothstep(0.5, 1.0, body)) * uA;
-      gl_FragColor = vec4(0.02, 0.02, 0.04, a);
+      float f = fract(uPhase) * 16.0;
+      float coverage = mix(wing(floor(f)), wing(mod(floor(f) + 1.0, 16.0)), fract(f));
+      if (coverage < 0.01) discard;
+      gl_FragColor = vec4(0.035, 0.043, 0.075, coverage * uA);
       #include <fog_fragment>
     }`;
   // an expanding, broken ring of sand
@@ -804,8 +907,9 @@ cvN += vec3(cvRd.x, 0.0, cvRd.y) * (-cos(cvPh) * 0.07 * cvRipK);`)
       float r = length(vP), ang = atan(vP.y, vP.x);
       float k = floor((ang + 3.1416) / 6.2832 * 28.0);
       float br = 0.75 + 0.5 * mix(hsh(k), hsh(k + 1.0), fract((ang + 3.1416) / 6.2832 * 28.0));
-      float band = exp(-pow((r - uR) / (0.11 * br), 2.0)) + 0.35 * (1.0 - smoothstep(0.0, uR, r)) * uR;
-      float a = band * uA * smoothstep(1.0, 0.92, r);
+      float dr = (r - uR) / (0.11 * br);
+      float band = exp(-dr * dr) + 0.35 * (1.0 - smoothstep(0.0, uR, r)) * uR;
+      float a = band * uA * (1.0 - smoothstep(0.92, 1.0, r));
       gl_FragColor = vec4(uCol, a * 0.8);
       #include <fog_fragment>
     }`;
@@ -844,7 +948,8 @@ cvN += vec3(cvRd.x, 0.0, cvRd.y) * (-cos(cvPh) * 0.07 * cvRipK);`)
   // (a wave's speed is sqrt(g·depth)); depth colour, sky reflection (Fresnel), sun glints and foam on top.
   // ---------------------------------------------------------------------------------------------
   const SEA_EVENTS = 8;
-  const SEA_LOW = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || Q.get('fx') === 'low';
+  const SEA_LOW = window.CR_LOWEND || (window.CR_WEAK && window.CR_WEAK.on) ||
+    (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || Q.get('fx') === 'low';
 
   // the surf on the beach: a 70 s loop of small waves breaking on sand (Freesound 812319, CC0), and the moment
   // each of its crashes peaks [s into the loop, loudness]. The waves on screen break on this schedule.
@@ -854,16 +959,19 @@ cvN += vec3(cvRd.x, 0.0, cvRd.y) * (-cos(cvPh) * 0.07 * cvRipK);`)
   };
   // the waves to draw now: seconds since each broke (negative: still coming in), its height and its run-up
   function surfEvents(t, out) {
-    const list = [];
+    // Later crashes have smaller relative times. Walk backwards directly into the uniform array.
     const k0 = Math.floor(t / SURF.len);
-    for (let k = k0 - 1; k <= k0 + 1; k++) for (const [pk, loud] of SURF.crash) {
-      const rel = t - (k * SURF.len + pk - SURF.lead);
-      if (rel < -11 || rel > 15) continue;
-      const H = 0.42 + 0.3 * Math.min(1, (loud - 1.3) / 1.8);
-      list.push([rel, H, 0.1 + 0.32 * H]);
+    let n = 0;
+    for (let k = k0 + 1; k >= k0 - 1; k--) {
+      for (let i = SURF.crash.length - 1; i >= 0; i--) {
+        const crash = SURF.crash[i], rel = t - (k * SURF.len + crash[0] - SURF.lead);
+        if (rel < -11 || rel > 15) continue;
+        const H = 0.42 + 0.3 * Math.min(1, (crash[1] - 1.3) / 1.8);
+        out[n++].set(rel, H, 0.1 + 0.32 * H, 0);
+        if (n === out.length) return;
+      }
     }
-    list.sort((a, b) => a[0] - b[0]);
-    for (let i = 0; i < out.length; i++) { const e = list[i]; if (e) out[i].set(e[0], e[1], e[2], 0); else out[i].set(0, 0, 0, 0); }
+    while (n < out.length) out[n++].set(0, 0, 0, 0);
   }
   // the grid: fine over the cove's beach and shallows, a few wide cells out to the horizon
   function seaGeometry(low) {
@@ -946,7 +1054,7 @@ vec4 surf(vec2 xz, out float wet) {
     float e = ev.x + td - tb;                          // > 0: this wave's crest has passed here
     if (d > db) {
       float sh = pow(db / d, 0.25);                    // shoaling: taller as the water gets shallower
-      float near = smoothstep(2.4 * db, db, d);        // 0 out at sea, 1 where it breaks
+      float near = (1.0 - smoothstep(db, 2.4 * db, d));        // 0 out at sea, 1 where it breaks
       float wf = mix(1.5, 0.38, near);                 // the face steepens before it spills
       float prof = e < 0.0 ? exp(-e * e / (wf * wf)) : exp(-e * e / 5.0);
       prof -= 0.2 * exp(-(e - 3.2) * (e - 3.2) / 2.6) + 0.16 * exp(-(e + 3.0) * (e + 3.0) / 3.2);
@@ -972,7 +1080,7 @@ vec4 surf(vec2 xz, out float wet) {
     }
   }
   float ground = hl - d;
-  float level = mix(eta, max(eta, L), smoothstep(0.7, 0.0, d));
+  float level = mix(eta, max(eta, L), (1.0 - smoothstep(0.0, 0.7, d)));
   float thick = level - ground;
   float y = d > 0.001 ? level : hl + max(thick, 0.0) * 0.6 + 0.015;
   return vec4(y, foam, crest, thick);
@@ -1150,7 +1258,7 @@ void main() {
         vec2 rp = vec2(dot(dir, rRight), dot(dir, rUp)) / (0.34 * max(uRiftScale, 0.08));
         float horizonMask = smoothstep(-0.02, 0.14, elev);
         float stormField = exp(-length(rp / vec2(2.8, 1.45)) * 1.05) * horizonMask;
-        float riftGoldSide = smoothstep(0.60, -0.75, rp.x);
+        float riftGoldSide = (1.0 - smoothstep(-0.75, 0.60, rp.x));
         float riftVioletSide = smoothstep(-0.35, 0.85, rp.x);
         float dayAtmo = 0.22;
 
@@ -1184,8 +1292,8 @@ void main() {
           float distY = abs(wq.y) / max(halfH * (0.58 + crag * 0.78), 0.02);
           float endEnv = smoothstep(-1.62, -1.25, wq.x) * (1.0 - smoothstep(1.10, 1.48, wq.x));
 
-          float tearMask = smoothstep(1.05, 0.62, distY) * endEnv;
-          float coreMask = smoothstep(0.68, 0.08, distY) * endEnv;
+          float tearMask = (1.0 - smoothstep(0.62, 1.05, distY)) * endEnv;
+          float coreMask = (1.0 - smoothstep(0.08, 0.68, distY)) * endEnv;
 
           vec3 voidBase = vec3(0.008, 0.004, 0.018);
           #ifndef SKY_LOW
@@ -1203,7 +1311,7 @@ void main() {
 
           float chasmSwirl = smoothstep(0.32, 0.86, flow * 0.72 + crag * 0.35);
           vec3 voidChasm = mix(voidBase, deepViolet * 1.25, chasmSwirl * (0.45 + 0.55 * riftVioletSide));
-          float voidEye = smoothstep(0.36, 0.08, length((wq - vec2(0.62, 0.14)) / vec2(1.2, 0.85)));
+          float voidEye = (1.0 - smoothstep(0.08, 0.36, length((wq - vec2(0.62, 0.14)) / vec2(1.2, 0.85))));
           voidChasm = mix(voidChasm, vec3(0.006, 0.003, 0.015), voidEye * 0.94);
 
           float goldHeart = clamp(riftGoldSide * (0.42 + 0.58 * flow) + corona * 0.80, 0.0, 1.0);
@@ -1219,8 +1327,8 @@ void main() {
           #endif
           float wallBias = smoothstep(0.38, 0.96, distY);
           float cliffVal = cliffN * (0.68 + 0.44 * wallBias);
-          float overhang = smoothstep(0.47, 0.61, cliffVal) * smoothstep(1.38, 0.34, distY) * endEnv;
-          float rimLip = smoothstep(0.41, 0.49, cliffVal) * smoothstep(0.58, 0.49, cliffVal) * smoothstep(1.26, 0.30, distY) * endEnv;
+          float overhang = smoothstep(0.47, 0.61, cliffVal) * (1.0 - smoothstep(0.34, 1.38, distY)) * endEnv;
+          float rimLip = smoothstep(0.41, 0.49, cliffVal) * (1.0 - smoothstep(0.49, 0.58, cliffVal)) * (1.0 - smoothstep(0.30, 1.26, distY)) * endEnv;
 
           vec3 rimBacklight = mix(deepViolet * 1.7, whiteHot * 1.5 + goldPlasma * 0.4, riftGoldSide);
           vec3 compCol = mix(sky, interior * (1.0 + uRiftBolt * 0.45), tearMask * horizonMask);
@@ -1249,13 +1357,15 @@ void main() {
               float d = rBolt(cp, st, en, uCrackSeed + fk * 9.7);
               float along = clamp(dot(cp - st, dirk) / max(full, 0.01), 0.0, 1.0);
               float taper = 1.0 - along;                                  // thick and bright at the tear, hair-thin at the tip
+              float w = 0.0035 + 0.006 * taper;
+              crk += ((1.0 - smoothstep(0.0, w, d)) + 0.16 * exp(-d * 30.0)) * taper;
+              #ifndef SKY_LOW
               vec2 mid = mix(st, en, 0.4 + 0.2 * h1(uCrackSeed + fk));
               float fa = a + (h1(uCrackSeed + fk * 6.1) > 0.5 ? 0.75 : -0.75);
               vec2 en2 = mid + vec2(cos(fa), sin(fa) * 0.62) * len * 0.38;
               float d2 = rBolt(cp, mid, en2, uCrackSeed + fk * 13.1);
-              float w = 0.0035 + 0.006 * taper;
-              crk += (smoothstep(w, 0.0, d) + 0.16 * exp(-d * 30.0)) * taper;
-              crk += (smoothstep(w * 0.6, 0.0, d2) + 0.1 * exp(-d2 * 34.0)) * taper * 0.6;
+              crk += ((1.0 - smoothstep(0.0, w * 0.6, d2)) + 0.1 * exp(-d2 * 34.0)) * taper * 0.6;
+              #endif
             }
             crk *= horizonMask * (1.0 - tearMask);
             sky += (mix(deepViolet * 2.2, whiteHot * 1.1, smoothstep(0.6, 1.0, uCrack)) + goldPlasma * 0.2) * crk * uCrack;
@@ -1270,7 +1380,7 @@ void main() {
               vec2 en = st + vec2(cos(a0k) * (0.42 + h1(uRiftSeed + fk * 5.71) * 0.68),
                                   sin(a0k) * 0.30 + (h1(uRiftSeed + fk * 2.3) - 0.5) * 0.55);
               float bd = rBolt(wq, st, en, uRiftSeed + fk * 11.3);
-              boltLight += smoothstep(0.022, 0.0, bd) + 0.32 * exp(-bd * 22.0);
+              boltLight += (1.0 - smoothstep(0.0, 0.022, bd)) + 0.32 * exp(-bd * 22.0);
             }
             sky += (whiteHot * 1.75 + deepViolet * 0.95) * boltLight * uRiftBolt * horizonMask;
           }
@@ -1309,6 +1419,9 @@ void main() {
     coveBuild() {
       if (this._coveP) return this._coveP;
       const t0 = performance.now();
+      // Start the small silhouette atlas alongside the pack. Never hold entry on it.
+      const atlas = new THREE.TextureLoader().load('assets/textures/ignaroth_flight.png?v=1');
+      atlas.flipY = false;
       this._coveP = loadPack().then((pack) => {
         if (this.lvProgress) this.lvProgress(0.75, 'Building the beach');
         const names = Object.keys(pack.index).filter((n) => n.startsWith('tex/'));
@@ -1404,7 +1517,13 @@ void main() {
         const altTex = new THREE.DataTexture(alt, nx, ny, THREE.RGBAFormat, THREE.FloatType);
         altTex.minFilter = altTex.magFilter = THREE.NearestFilter; altTex.generateMipmaps = false; altTex.needsUpdate = true;
         const altRect = new THREE.Vector4(COVE_X + T.x0, COVE_Z - (T.y0 + T.step * (ny - 1)), T.step, 0);
-        this._cove = { G, T, sea, skyMesh, env, sun, blockers, altTex, altRect, top: topAt, contact, grass, atmos, on: false, ms: Math.round(performance.now() - t0) };
+        const wing = decal(WING_F, { uAtlas: { value: atlas }, uPhase: { value: 0 } }, SEA_LOW ? 24 : 44);
+        wing.name = 'cove_wing_shadow';
+        G.add(wing);
+        const guides = buildGuides();
+        G.add(guides.mesh);
+        packP = null;  // decoded geometry and textures now own their data
+        this._cove = { G, wing, guides, T, sea, skyMesh, env, sun, blockers, altTex, altRect, top: topAt, contact, grass, atmos, on: false, ms: Math.round(performance.now() - t0) };
         return this._cove;
       }).catch((e) => { console.warn('[cove]', e); this._coveP = null; return null; });
       return this._coveP;
@@ -1498,6 +1617,8 @@ void main() {
         // Compile only the beach and party. The rehearsal renders actual encounter models.
         const tmp = new THREE.Scene(), holders = [], seen = new Set(), textures = new Set();
         tmp.fog = sc.fog; tmp.environment = sc.environment;
+        this.cvPrepareFlyby();
+        textures.add(this._cove.wing.material.uniforms.uAtlas.value);
         sc.traverseVisible(o => { if (o.isLight) tmp.children.push(o); });
         const keys = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap'];
         const addRoot = root => root && root.traverse(ch => {
@@ -1564,12 +1685,8 @@ void main() {
       this._camLookBlend = 0; this._camLookTarget = null;
       this._cvMood = null; this._cvLightSpike = 0;
       this.cvRevealClear();
-      if (this._cvFlyby) {
-        if (this._cvFlyby.mixer) this._cvFlyby.mixer.stopAllAction();
-        if (this._cvFlyby.grp) C.G.remove(this._cvFlyby.grp);
-        this._cvFlyby = null;
-      }
-      if (this._cvMotes) { this._cvMotes.visible = false; }
+      this.cvEndFlyby();
+      C.guides.mesh.visible = false;
       if (window.CR_PRO_LETTERBOX) window.CR_PRO_LETTERBOX(false);
       document.body.classList.remove('cr-in-cove');
       window.CR_IN_COVE = false;
@@ -1663,7 +1780,7 @@ void main() {
         if (st === 'tear') R.split = true;                               // split once the camera has turned to the sky
         else if (st === 'seal') { R.crack = Math.max(R.crack, 0.8); if (!calm) R.violet = 0.6; R.emis = 0.8; this.cvDustRing(m, 9); }
         else if (st === 'stand' && was === 'arrive') this.cvDustRing(m, 18);
-        else if (st === 'done' && was && was !== 'done') { this.cvSetSkyRift(0, 0); R.crack = 0; R.emis = 0; }   // he is gone (retreat or an early finish): close the sky
+        else if ((!st || st === 'done') && was && was !== 'done') { this.cvSetSkyRift(0, 0); R.crack = 0; R.emis = 0; }   // he is gone (retreat or an early finish): close the sky
       }
       if (R.split && st === 'tear' && B.st >= 1.05) {                   // the sky splits: cracks race out, violet flash
         R.split = false; R.grow = 1; R.len = calm ? 1 : 0; R.crack = 1;
@@ -1678,40 +1795,37 @@ void main() {
       U.uCrack.value += (R.crack - U.uCrack.value) * Math.min(1, dt * 6);
       U.uCrackLen.value = R.len;
       // violet flash on the beach (after the mood has set this frame's light)
-      R.violet = Math.max(0, R.violet - dt * 1.1);
+      R.violet = calm ? 0 : Math.max(0, R.violet - dt * 1.1);
       if (R.violet > 0.001) {
         const v = R.violet * R.violet, sun = this.sunLight, hemi = this.hemiLight, fog = this.scene.fog;
         sun.color.lerp(violetFlash, v * 0.6); sun.intensity += v * 0.6;
         hemi.color.lerp(violetFlash, v * 0.5); hemi.intensity += v * 0.3;
         fog.color.lerp(violetFlash, v * 0.25); U.uHaze.value.copy(fog.color);
       }
-      // his embers burn brighter as he comes through and as he leaves, then settle back
-      if (m && m.meshRoot && (R.emis > 0.002 || R.emisOn || st === 'tear' || st === 'arrive' || st === 'seal' || st === 'retreat')) {
-        const goal = (st === 'tear' || st === 'arrive') ? 1 : (st === 'seal' || st === 'retreat') ? 0.8 : 0;
-        R.emis += (goal - R.emis) * Math.min(1, dt * (goal > R.emis ? 6 : 1.2));
-        m.meshRoot.traverse((o) => {
-          const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
-          for (const mt of ms) {
-            if (!mt || !mt.emissive || (mt.emissive.r + mt.emissive.g + mt.emissive.b) < 0.01) continue;
-            if (mt.userData.cvE0 === undefined) mt.userData.cvE0 = mt.emissiveIntensity;
-            mt.emissiveIntensity = mt.userData.cvE0 * (1 + 1.6 * (R.emis > 0.002 ? R.emis : 0));
-          }
-        });
-        R.emisOn = R.emis > 0.002;                                       // one last pass puts them back exactly, then hands off
+      // The live boss already owns a short list of materials. No per-frame scene traversal.
+      const goal = (st === 'tear' || st === 'arrive') ? 1 : (st === 'seal' || st === 'retreat') ? 0.8 : 0;
+      R.emis += (goal - R.emis) * Math.min(1, dt * (goal > R.emis ? 6 : 1.2));
+      const mats = m && !m.dead && m.modelKey === 'giant/ignaroth' && R.emis > 0.002 ? m.materials : null;
+      if (R.mats !== mats) { this.cvResetEmbers(R); R.mats = mats; }
+      if (mats) for (const mt of mats) {
+        if (mt._animeLocal) mt._animeLocal.uWyrmHeat.value = R.emis;
       }
-      // the wing shadow under him while he flies (projected along the sun)
-      if (!R.shadow) { R.shadow = decal(WING_F, {}, 24); R.shadow.name = 'cove_wing_shadow'; C.G.add(R.shadow); }
-      const S = R.shadow, h = m ? (m.hover || 0) : 0;
-      const flying = m && m.pos && !m.dead && m.meshRoot && m.meshRoot.visible && h > 1.5 && (st === 'arrive' || st === 'retreat' || st === 'seal');
-      const goalA = flying ? 0.5 * (1 - Math.min(1, Math.max(0, (h - 6) / 26))) : 0;
-      S.material.uniforms.uA.value += (goalA - S.material.uniforms.uA.value) * Math.min(1, dt * 5);
-      S.visible = S.material.uniforms.uA.value > 0.01;
-      if (S.visible && m && m.pos) {
-        const sd = this.sunOffset ? _rv.copy(this.sunOffset).normalize() : _rv.set(0.78, 0.51, 0.37).normalize();
-        const k = h / Math.max(0.2, sd.y);
-        S.material.uniforms.uC.value.set(m.pos.x - sd.x * k, 0, m.pos.z - sd.z * k);
-        S.material.uniforms.uYaw.value = -(m.meshRoot.rotation ? m.meshRoot.rotation.y : 0);
-        S.material.uniforms.uSize.value = 12 + h * 0.15;                // a little wider and softer the higher he is
+
+      // The tutorial and the arena share the prewarmed projection.
+      if (!this._cvFlyby) {
+        const S = C.wing, u = S.material.uniforms, h = m ? (m.hover || 0) : 0;
+        const flying = m && m.pos && !m.dead && m.meshRoot && m.meshRoot.visible && h > 1.5 && (st === 'arrive' || st === 'retreat' || st === 'seal');
+        const goalA = flying ? 0.36 * (1 - THREE.MathUtils.smoothstep(h, 6, 32)) : 0;
+        u.uA.value += (goalA - u.uA.value) * Math.min(1, dt * 5);
+        S.visible = !!u.uAtlas.value.image && u.uA.value > 0.01;
+        if (S.visible && m && m.pos) {
+          const sd = _rv.copy(this.sunOffset || C.sun).normalize();
+          const k = h / Math.max(0.2, sd.y);
+          u.uC.value.set(m.pos.x - sd.x * k, 0, m.pos.z - sd.z * k);
+          u.uYaw.value = m.meshRoot ? m.meshRoot.rotation.y : 0;
+          u.uPhase.value = (u.uPhase.value + dt * 24 / 22) % 1;
+          u.uSize.value = 20;
+        }
       }
       // dust rings
       for (let i = R.rings.length - 1; i >= 0; i--) {
@@ -1732,10 +1846,16 @@ void main() {
       C.G.add(mesh);
       R.rings.push({ mesh, t: 0, dur: size > 12 ? 1.7 : 1.2, a: 0.75 });
     },
+    cvResetEmbers(R) {
+      if (R.mats) for (const mt of R.mats) {
+        if (mt._animeLocal) mt._animeLocal.uWyrmHeat.value = 0;
+      }
+      R.mats = null;
+    },
     cvRevealClear() {
       const C = this._cove, R = this._cvRv; this._cvRv = null;
       if (!C || !R) return;
-      if (R.shadow) { C.G.remove(R.shadow); R.shadow.geometry.dispose(); R.shadow.material.dispose(); }
+      this.cvResetEmbers(R);
       R.rings.forEach((D) => { C.G.remove(D.mesh); D.mesh.geometry.dispose(); D.mesh.material.dispose(); });
       const U = C.skyMesh.material.uniforms; U.uCrack.value = 0; U.uCrackLen.value = 0;
     },
@@ -1778,97 +1898,94 @@ void main() {
         }
       }
     },
-    cvSpawnFlyby() {
-      const C = this._cove, p = this.player; if (!C || !C.on || !p || !p.pos) return;
-      const tpl = this.modelCache && this.modelCache['giant/ignaroth'];
-      if (!tpl) return;
-      if (this._cvFlyby) {
-        if (this._cvFlyby.mixer) this._cvFlyby.mixer.stopAllAction();
-        if (this._cvFlyby.grp) C.G.remove(this._cvFlyby.grp);
-      }
-      const wyrm = (typeof cloneSkinnedModel === 'function') ? cloneSkinnedModel(tpl) : tpl.clone(true);
+    cvPrepareFlyby() {
+      const C = this._cove, tpl = this.modelCache && this.modelCache['giant/ignaroth'];
+      if (!C || C.flight || !tpl || typeof cloneSkinnedModel !== 'function') return;
+      const wyrm = cloneSkinnedModel(tpl);
+      wyrm.name = 'cove_flyby_wyrm';
       wyrm.scale.setScalar(16);
-      wyrm.traverse((o) => {
-        if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; o.frustumCulled = false; }
+      wyrm.visible = false;
+      // Don't bend the airborne dragon with the terrain beneath each wing.
+      const airborne = mt => {
+        const mat = mt.clone();
+        mat.userData.noTerrain = true;
+        if (window.makeAnimeMaterial) window.makeAnimeMaterial(mat);
+        if (mat._animeLocal) mat._animeLocal.uWyrmHeat.value = 0.32;
+        mat.customProgramCacheKey = () => 'cove-airborne';
+        return mat;
+      };
+      wyrm.traverse(o => {
+        if (!o.isMesh) return;
+        o.castShadow = o.receiveShadow = false;
+        o.material = Array.isArray(o.material) ? o.material.map(airborne) : airborne(o.material);
       });
-      const grp = new THREE.Group(); grp.name = 'cove_flyby_wyrm';
-      grp.add(wyrm);
-      C.G.add(grp);
       const mixer = new THREE.AnimationMixer(wyrm);
       const clips = this.modelAnimClips && this.modelAnimClips['giant/ignaroth'];
-      const clip = clips && (clips.Fly || clips.Glide || clips.idle);
-      if (clip) mixer.clipAction(clip).play();
-      // Sweep the real 3D animated dragon across the surf & beach, then climb all the way out of camera & shadow view
-      const a0 = p.pos.clone().add(V(-8, 13, 35));
-      const a1 = p.pos.clone().add(V(96, 46, -82));
-      this.screenShake = Math.max(this.screenShake || 0, 0.22);
-      this._cvFlyby = { grp, wyrm, mixer, a0, a1, t: 0, dur: 7.2, sparkT: 0 };
+      const clip = clips && clips.Fly;
+      C.flight = { wyrm, mixer, action: clip && mixer.clipAction(clip) };
+      C.G.add(wyrm);
+    },
+    cvSpawnFlyby() {
+      const C = this._cove, p = this.player;
+      if (!C || !C.on || !p || !p.pos) return;
+      this.cvEndFlyby();
+      this.cvPrepareFlyby();
+      if (C.flight) {
+        C.flight.wyrm.visible = true;
+        if (C.flight.action) C.flight.action.reset().play();
+      }
+      // Cross the sprint line 12 m ahead after 1.35 s, even on a slow model download.
+      this._cvFlyby = { x: p.pos.x, z: p.pos.z, t: 0, dur: 7.2 };
+      this.cvFlybyTick(0);
+    },
+    cvEndFlyby() {
+      const C = this._cove;
+      if (!C) return;
+      if (C.flight) { C.flight.mixer.stopAllAction(); C.flight.wyrm.visible = false; }
+      C.wing.visible = false;
+      C.wing.material.uniforms.uA.value = 0;
+      this._cvFlyby = null;
     },
     cvFlybyTick(dt) {
-      const F = this._cvFlyby, C = this._cove; if (!F || !C || !C.on) return;
+      const F = this._cvFlyby, C = this._cove;
+      if (!F || !C || !C.on) return;
       F.t += dt;
-      const k = Math.min(1, F.t / F.dur);
-      const x = F.a0.x + (F.a1.x - F.a0.x) * k;
-      const z = F.a0.z + (F.a1.z - F.a0.z) * k;
-      const climb = Math.pow(Math.max(0, (k - 0.35) / 0.65), 1.8);
-      const y = F.a0.y + Math.sin(Math.min(1, k / 0.5) * Math.PI) * 2.5 + (F.a1.y - F.a0.y) * climb;
-      const yaw = Math.atan2(F.a1.x - F.a0.x, F.a1.z - F.a0.z);
-      F.wyrm.position.set(x, y, z);
-      F.wyrm.rotation.y = yaw;
-      if (F.mixer) F.mixer.update(dt);
-      F.sparkT -= dt;
-      if (F.sparkT <= 0 && this.vfxSparks && k < 0.55) {
-        F.sparkT = 0.16;
-        const gy = this.terrainVisualHeight ? this.terrainVisualHeight(x, z) : 0;
-        this.vfxSparks(V(x, gy + y, z), 3, { dir: V(0, -1, 0), cone: 0.7, speed: [2, 5], life: [1.1, 1.8], cols: [0xffbe66, 0xff6229], width: 0.09, drag: 0.5, grav: 1.4 });
+      if (F.t >= F.dur) { this.cvEndFlyby(); return; }
+      const t = F.t - 1.35, climb = Math.max(0, t - 0.65);
+      const sd = C.sun, invY = 1 / Math.max(0.2, sd.y);
+      const x = F.x + 12 + 18 * sd.x * invY + 13 * t + 0.7 * t * t;
+      const z = F.z + 18 * sd.z * invY - 17 * t;
+      const h = 11 + 1.35 * climb * climb;
+      const yaw = Math.atan2(13 + 1.4 * t, -17);
+      const flight = C.flight;
+      if (flight) {
+        flight.mixer.update(dt);
+        flight.wyrm.position.set(x, h, z);
+        flight.wyrm.rotation.set(-Math.atan2(2.7 * climb, 22), yaw, -0.12 * Math.sin(0.8 * t), 'YXZ');
       }
-      if (k >= 1) {
-        if (F.mixer) F.mixer.stopAllAction();
-        C.G.remove(F.grp);
-        this._cvFlyby = null;
-      }
+      const u = C.wing.material.uniforms;
+      const alpha = THREE.MathUtils.smoothstep(F.t, 0, 0.75) * (1 - THREE.MathUtils.smoothstep(t, 0.6, 2.4));
+      C.wing.visible = !!u.uAtlas.value.image && alpha > 0.005;
+      u.uA.value = 0.46 * alpha;
+      u.uC.value.set(x - (h + 7) * sd.x * invY, 0, z - (h + 7) * sd.z * invY);
+      u.uYaw.value = yaw;
+      u.uSize.value = 20;
+      u.uPhase.value = flight && flight.action ? flight.action.time / flight.action.getClip().duration : F.t * 24 / 22;
     },
     cvMotesTick(dt) {
       const C = this._cove, S = this._cvS, p = this.player;
       if (!C || !C.on || !S || !p || !p.pos) return;
       const B = S.beat;
       const targetPt = (S.step === 'tut' && B && B.goalPt && !B.done) ? B.goalPt : (S.step === 'walk' && S.mark ? MEET : null);
-      if (!targetPt || S.step === 'fight' || S.portalTriggered) {
-        if (this._cvMotes) this._cvMotes.visible = false;
-        return;
-      }
-      if (!this._cvMotes) {
-        const g = new THREE.Group(); g.name = 'cove_motes';
-        const mat = new THREE.SpriteMaterial({ map: makeMoteTex(), color: 0xffdf78, transparent: true, opacity: 0.88, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
-        mat.userData.noTerrain = true;
-        for (let i = 0; i < 14; i++) {
-          const sp = new THREE.Sprite(mat);
-          sp.userData.phase = i / 14;
-          sp.renderOrder = 11;
-          g.add(sp);
-        }
-        C.G.add(g);
-        this._cvMotes = g;
-      }
-      const g = this._cvMotes; g.visible = true;
+      const g = C.guides;
+      g.mesh.visible = false;
+      if (!targetPt || S.step === 'fight' || S.portalTriggered) return;
       const dx = targetPt[0] - p.pos.x, dz = targetPt[1] - p.pos.z;
-      const dist = Math.hypot(dx, dz) || 1;
-      const nx = dx / dist, nz = dz / dist, px = -nz, pz = nx;
-      const span = Math.min(dist - 1.2, 24);
-      const tNow = performance.now() / 1000;
-      g.children.forEach((sp, idx) => {
-        if (span < 1.5) { sp.visible = false; return; }
-        sp.visible = true;
-        const u = ((sp.userData.phase + tNow * 0.22) % 1);
-        const along = 1.6 + u * span;
-        const sway = Math.sin(u * Math.PI * 3 + tNow * 2.4 + idx) * 0.65;
-        const mx = p.pos.x + nx * along + px * sway;
-        const mz = p.pos.z + nz * along + pz * sway;
-        const groundY = this.terrainVisualHeight ? this.terrainVisualHeight(mx, mz) : 0;
-        sp.position.set(mx, groundY + 0.5 + Math.sin(u * Math.PI) * 0.65 + Math.sin(tNow * 3 + idx) * 0.14, mz);
-        const sc = 0.55 * (0.65 + 0.45 * Math.sin(u * Math.PI)) * (0.85 + 0.15 * Math.sin(tNow * 4 + idx));
-        sp.scale.set(sc, sc, 1);
-      });
+      const dist = Math.hypot(dx, dz), span = Math.min(dist - 1.2, 24);
+      if (span < 1.5) return;
+      g.path.value.set(p.pos.x, p.pos.z, dx / dist, dz / dist);
+      g.motion.value.set(performance.now() / 1000, span);
+      g.mesh.visible = true;
     },
 
     // the surf's clock (s into the loop's timeline): the audio clock once the loop plays, so the waves stay on
@@ -2022,6 +2139,8 @@ void main() {
       const safe = (f) => { try { return f(); } catch (e) { return null; } };
       const raf = () => new Promise((r) => { let done = false; const to = setTimeout(() => { done = true; r(); }, 120); requestAnimationFrame(() => { if (!done) { clearTimeout(to); r(); } }); });
       const frames = async (n) => { for (let i = 0; i < n; i++) await raf(); };
+      const r = this.renderer;
+      let wy;
       return (async () => {
         // the monsters: each kind the prologue uses (the Brood Mother is an elite whelp), and Ignaroth
         const kinds = [['inferno_imp', 'Ember Imp', 0], ['lava_whelp', 'Ember Whelp', 0], ['lava_whelp', '★ Brood Mother', 1], ['ember_drake', 'Ember Drake', 0], ['ember_wyrm', 'Ignaroth', 0]];
@@ -2069,12 +2188,11 @@ void main() {
         // arrows and fire bolts in flight (visual only)
         safe(() => this.spawnProjectile && this.spawnProjectile(at(1, 0).setY(1.2), fwd.clone(), 18, 0, 0xffd56b, true, true));
         safe(() => this.spawnProjectile && this.spawnProjectile(at(8, 0).setY(1.2), fwd.clone().negate(), 14, 0, 0xff5522, false, true));
-        const wy = made.find((m) => m.typeKey === 'ember_wyrm' || m.type === 'ember_wyrm') || made[made.length - 1];
+        wy = made.find((m) => m.typeKey === 'ember_wyrm' || m.type === 'ember_wyrm') || made[made.length - 1];
         safe(() => this.storySetDome && this.storySetDome(true, 0.5));
         safe(() => wy && this.storyStartWyrmBreath && this.storyStartWyrmBreath(wy, p));
         safe(() => wy && this.epicBarrier && this.epicBarrier(wy, true));          // Ignaroth's arena wall
-        // render until a frame brings nothing new (or ~1.5 s)
-        const r = this.renderer;
+        // Stop once the shader and texture counts have settled.
         let n0 = -1;
         for (let i = 0; i < 24; i++) {
           this.cvPinPrograms(); await frames(2); this.cvPinPrograms();
@@ -2083,7 +2201,8 @@ void main() {
           n0 = n;
           if (performance.now() - T0 > 4000) break;
         }
-        // clear the stage
+      })().finally(async () => {
+        // Restore the player and remove rehearsal objects even if compilation failed.
         safe(() => this.storyStopWyrmBreath && this.storyStopWyrmBreath());
         safe(() => this.storySetDome && this.storySetDome(false, 0));
         safe(() => wy && this.epicBarrier && this.epicBarrier(wy, false));
@@ -2100,9 +2219,9 @@ void main() {
         if (p.cooldowns) Object.keys(p.cooldowns).forEach((k) => { p.cooldowns[k] = st0.cds[k] || 0; });
         this._roll = null; p.dodgeTimer = 0;
         await frames(2);
-        if (A) A.muted = muted0;
         window.CR_COVE_WARM = { ms: Math.round(performance.now() - T0), mobs: made.length, programs: (r.info.programs || []).length };
-      })().catch(() => { if (A) A.muted = muted0; });
+      }).catch(err => console.warn('[cove] rehearsal', err))
+        .finally(() => { if (A) A.muted = muted0; });
     },
 
     // the rift wave by Lyra in the cove: Ignaroth's brood pouring through (not meadow critters)
@@ -2190,8 +2309,8 @@ void main() {
         this.cvRevealTick(rdt);
         this.cvFlybyTick(rdt);
         this.cvMotesTick(rdt);
-        tickGrass(C.grass, this.camera, rdt);
         tickAtmos(C.atmos, this, rdt);
+        tickGrass(C.grass, this.camera, rdt, C.atmos);
         this.cvWakeTick(rdt);
         this.cvStory();
       }
@@ -2234,7 +2353,8 @@ void main() {
         };
         this._cvHeroHide = true; tick();
       });
-      // the hero is placed behind the loading screen; the story starts once the player can see the beach
+      // Start the download now, even if another loading screen is still warming the world.
+      const beach = this.coveBuild();
       try { if (this.crPreloadWyrm) this.crPreloadWyrm(); } catch (e) { /* fetched at the tear instead */ }   // Ignaroth downloads during the tutorial
       // The beach is entered only while the veil still covers it, and the hero wakes only once the
       // rehearsal is done and the veil is gone. A veil that gives up first (25 s cap) or a pack that
@@ -2250,7 +2370,7 @@ void main() {
       const wake = () => { if (prepared && veilDone && built && this.inCove() && !this._cvS) this.cvWake(); };
       const ready = async () => {
         try {
-          const [C] = await Promise.all([this.coveBuild(), models(), heroReady()]);
+          const [C] = await Promise.all([beach, models(), heroReady()]);
           if (!C || gaveUp || !this._cvStarted || !window.CR_COVE) return;
           this.coveEnter(WAKE_B[0], WAKE_B[1]);
           built = C;
@@ -2262,7 +2382,11 @@ void main() {
           if (!built) fallback();
         }
         if (!this.inCove()) return;
-        if (!veilDone || !this.loadVeil) await this.cvRehearse();      // never rehearse the fight in view
+        if (this._lv && !veilDone && this._lvInfo && !this._lvInfo.closing && document.querySelector('#cr-lveil.on')) {
+          this._cvRehearsal = this.cvRehearse();
+          try { await this._cvRehearsal; } finally { this._cvRehearsal = null; }
+        }
+        if (!this.inCove()) return;
         this.cvFaceAhead(); this.cvLieDown();
         prepared = true;
         wake();

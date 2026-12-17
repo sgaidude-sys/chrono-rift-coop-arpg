@@ -169,6 +169,26 @@
       try { this.initPolish(); } catch (e) { console.warn('[Polish] init failed', e); }
     },
 
+    installGradePass() {
+      if (!this.composer || this.gradePass) return;
+      // ---- post: anime grade after bloom + bloom retune ----
+      if (this.composer && THREE.ShaderPass) {
+        if (this.finalPass && this.finalPass.uniforms.uSat) this.finalPass.uniforms.uSat.value = 1.0;   // grading moved to its own pass
+        this.gradePass = new THREE.ShaderPass(AnimeGradeShader);
+        this.composer.addPass(this.gradePass);                  // after bloom + ACES final
+        if (this.finalPass) this.finalPass.renderToScreen = false;
+        this.gradePass.renderToScreen = true;
+      }
+      if (this.bloomPass) {
+        this.bloomPass.threshold = this.hdrPipeline ? 1.1 : 0.92;
+        this.bloomPass.strength = 0.62;
+        this.bloomPass.radius = 0.72;
+        if (this.bloomPass.highPassUniforms && this.bloomPass.highPassUniforms.smoothWidth) {
+          this.bloomPass.highPassUniforms.smoothWidth.value = 0.12;   // narrow soft knee: sunlit armour/steel stays crisp
+        }
+      }
+    },
+
     initPolish() {
       // ---- the GPU dropped the game (out of memory on a phone): save, step down to Low and reload once,
       //      instead of leaving a frozen black screen ----
@@ -229,22 +249,7 @@
       this.scene.add(inst);
       this._shardMesh = inst;
       this._shards = [];
-      // ---- post: anime grade after bloom + bloom retune ----
-      if (this.composer && THREE.ShaderPass) {
-        if (this.finalPass && this.finalPass.uniforms.uSat) this.finalPass.uniforms.uSat.value = 1.0;   // grading moved to its own pass
-        this.gradePass = new THREE.ShaderPass(AnimeGradeShader);
-        this.composer.addPass(this.gradePass);                  // after bloom + ACES final
-        if (this.finalPass) this.finalPass.renderToScreen = false;
-        this.gradePass.renderToScreen = true;
-      }
-      if (this.bloomPass) {
-        this.bloomPass.threshold = this.hdrPipeline ? 1.1 : 0.92;
-        this.bloomPass.strength = 0.62;
-        this.bloomPass.radius = 0.72;
-        if (this.bloomPass.highPassUniforms && this.bloomPass.highPassUniforms.smoothWidth) {
-          this.bloomPass.highPassUniforms.smoothWidth.value = 0.12;   // narrow soft knee: sunlit armour/steel stays crisp
-        }
-      }
+      this.installGradePass();
       // already-compiled programs pick up the new fog chunk
       this.scene.traverse((o) => {
         const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
@@ -397,6 +402,11 @@
         this.disposeHDRPipeline();
       } else if (Q.post && !this.composer && this.setupHDRPipeline) {
         this.setupHDRPipeline(true);
+        this.installGradePass();
+        if (this.composer && this.inCove && this.inCove() && this._cove.saved) {
+          this._cove.saved.post = this.cvPostSave();
+          this.cvPostApply();
+        }
       }
       if (this.composer) {
         if (this.composer.setPixelRatio) this.composer.setPixelRatio(pr);

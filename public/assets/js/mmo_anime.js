@@ -45,6 +45,7 @@
     if (!mat._animeLocal) {
       mat._animeLocal = {
         uHeroRim: { value: 0.0 },
+        uWyrmHeat: { value: 0.0 },
         uHeroCol: { value: new THREE.Color(0xf6ecd6) },
         uTemperLv: { value: 0.0 },
         uTemperColA: { value: new THREE.Color(0x28dcff) },
@@ -71,6 +72,7 @@
     uniform float uAnimeNight;
     uniform float uAnimeTime;
     uniform float uHeroRim;
+    uniform float uWyrmHeat;
     uniform vec3 uHeroCol;
     uniform float uTemperLv;
     uniform vec3 uTemperColA;
@@ -87,9 +89,10 @@
       vec3 vV = normalize(vViewPosition + vec3(1e-5));                // surface -> camera (view space)
       float ndv = clamp(dot(nV, vV), 0.0, 1.0);
       float lit = animeRamp(dot(nV, uAnimeSunV));
-      // painted look: very little PBR sheen
-      reflectedLight.directSpecular *= 0.3;
-      reflectedLight.indirectSpecular *= 0.4;
+      // Keep fabric matte but let the existing roughness maps pick out armour and scales.
+      float polished = 1.0 - smoothstep(0.24, 0.68, roughnessFactor);
+      reflectedLight.directSpecular *= 0.30 + 0.17 * polished;
+      reflectedLight.indirectSpecular *= 0.40 + 0.12 * polished;
       // lit side: subtle warm sunlight; shadow side: cool indigo ambient
       reflectedLight.directDiffuse *= uAnimeWarm;
       reflectedLight.indirectDiffuse *= mix(uAnimeShadow, vec3(1.0), lit);
@@ -105,6 +108,14 @@
       float backlit = clamp(-dot(vV, uAnimeSunV), 0.0, 1.0);
       float rimMask = smoothstep(0.35, 0.75, fres) * (0.35 + 0.65 * awayFromSun) * (0.7 + 0.8 * backlit);
       totalEmissiveRadiance += uAnimeRim * rimMask * uAnimeRimK;
+      // Ignaroth has painted fire but no emissive map. Isolate the warm markings,
+      // preserving dark scales and the separate combat hit flash.
+      if (uWyrmHeat > 0.001) {
+        float fire = smoothstep(0.12, 0.55, diffuseColor.r - diffuseColor.b)
+                   * smoothstep(0.18, 0.72, diffuseColor.r);
+        totalEmissiveRadiance += uWyrmHeat * (diffuseColor.rgb * fire * 1.45
+                               + vec3(0.62, 0.18, 0.035) * rimMask);
+      }
       // Hero Silhouette 360-degree Fresnel Rim-Light (makes heroes pop cleanly day & midnight!)
       if (uHeroRim > 0.01) {
         float hFres = pow(max(1e-4, 1.0 - ndv), 2.15);
@@ -159,6 +170,9 @@
       .replace('#include <aomap_fragment>', POST);
   }
 
+  const detailedMaps = !(window.CR_WEAK && window.CR_WEAK.on) &&
+    !(window.matchMedia && window.matchMedia('(pointer: coarse)').matches) &&
+    !/[?&]fx=low\b/.test(location.search);
   function makeAnime(mat, opts) {
     if (!mat || !mat.isMeshStandardMaterial) return;
     const localU = ensureAnimeLocal(mat);
@@ -166,6 +180,11 @@
     if (opts && opts.heroCol !== undefined) localU.uHeroCol.value.setHex(opts.heroCol);
     if (mat.userData.anime) return;
     mat.userData.anime = true;
+    // Reuse the existing mip chain. Set once per shared texture, before first upload.
+    if (detailedMaps && !window.CR_LOWEND && mat.map && mat.map.anisotropy < 4) {
+      mat.map.anisotropy = 4;
+      mat.map.needsUpdate = true;
+    }
     const prev = mat.onBeforeCompile;
     if (prev && prev !== THREE.Material.prototype.onBeforeCompile) {
       // a custom hook already exists: chain it (separate program, still correct)

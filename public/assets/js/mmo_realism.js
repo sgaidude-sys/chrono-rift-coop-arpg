@@ -55,7 +55,7 @@
     const RAYS = ShaftShader.fragmentShader
       .replace('if (uStrength < 0.001) { gl_FragColor = base; return; }', '')
       .replace('gl_FragColor = vec4(base.rgb + uSunCol * acc * falloff * uStrength, base.a);', 'gl_FragColor = vec4(uSunCol * acc * falloff * uStrength, 1.0);');
-    const rays = new THREE.ShaderMaterial({ uniforms: P.uniforms, defines: P.material.defines, vertexShader: ShaftShader.vertexShader, fragmentShader: RAYS, depthTest: false, depthWrite: false });
+    const rays = new THREE.ShaderMaterial({ uniforms: P.uniforms, defines: { ...P.material.defines }, vertexShader: ShaftShader.vertexShader, fragmentShader: RAYS, depthTest: false, depthWrite: false });
     const comp = new THREE.ShaderMaterial({
       uniforms: { tDiffuse: { value: null }, tRays: { value: null } },
       vertexShader: ShaftShader.vertexShader,
@@ -64,8 +64,20 @@
     });
     const full = P.render.bind(P);
     let rt = null;
+    P.releaseRays = function () {
+      if (rt) rt.dispose();
+      rt = null;
+      comp.uniforms.tDiffuse.value = comp.uniforms.tRays.value = null;
+    };
+    P.dispose = function () {
+      P.releaseRays();
+      rays.dispose(); comp.dispose(); P.material.dispose();
+    };
     P.render = function (renderer, writeBuffer, readBuffer, dt, mask) {
-      if (!P.half || P.uniforms.uStrength.value < 0.001 || !P.fsQuad) return full(renderer, writeBuffer, readBuffer, dt, mask);
+      // EffectComposer checks needsSwap after render. Preserve the input when there are no rays.
+      P.needsSwap = P.renderToScreen || P.uniforms.uStrength.value >= 0.001;
+      if (!P.needsSwap) return;
+      if (!P.half || P.renderToScreen || !P.fsQuad) return full(renderer, writeBuffer, readBuffer, dt, mask);
       const w = Math.max(1, readBuffer.width >> 1), h = Math.max(1, readBuffer.height >> 1);
       if (!rt || rt.width !== w || rt.height !== h) {
         if (rt) rt.dispose();
@@ -143,8 +155,12 @@
         };
         mat.needsUpdate = true;
       }
-      // ---- sun shafts: right after the scene render, before bloom ----
-      if (this.composer && THREE.ShaderPass) {
+      this.installShaftPass();
+    },
+
+    installShaftPass() {
+      // Immediately after the scene render, before bloom.
+      if (this.composer && THREE.ShaderPass && !this.shaftPass) {
         this.shaftPass = new THREE.ShaderPass(ShaftShader);
         halfResShafts(this.shaftPass);
         this.composer.insertPass ? this.composer.insertPass(this.shaftPass, 1) : this.composer.passes.splice(1, 0, this.shaftPass);
@@ -158,6 +174,7 @@
       const cove = !!(this.inCove && this.inCove());
       // Shipwreck Cove: 14 samples at half resolution (rays are soft, so the cost drops ~4x with no visible change)
       const n = cove ? 14 : (q === 'high' ? 24 : 12);
+      if (!cove && this.shaftPass.half) this.shaftPass.releaseRays();
       this.shaftPass.half = cove;
       this.shaftPass.enabled = q !== 'low';
       if (this.shaftPass.material.defines.SAMPLES !== n) {
@@ -168,7 +185,8 @@
 
     setGraphicsQuality(level, silent) {
       const r = orig.setGraphicsQuality ? orig.setGraphicsQuality.call(this, level, silent) : undefined;
-      this.applyShaftQuality();
+      if (this.composer && !this.shaftPass) this.installShaftPass();
+      else this.applyShaftQuality();
       return r;
     },
 

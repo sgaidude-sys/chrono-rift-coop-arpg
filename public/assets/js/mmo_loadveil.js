@@ -189,6 +189,10 @@
             info.smooth2 = await smooth(opts.min || 350, opts.cap || 4000, opts.ok);
           }
         } catch (e) { console.warn('[veil]', e); }
+        // The asset timeout may fire just as the bounded combat warm-up starts.
+        // Block new rehearsals and let any existing one remove its temporary actors.
+        info.closing = true;
+        if (this._cvRehearsal) await this._cvRehearsal;
         info.ms = Math.round(performance.now() - info.t0);
         window.CR_LVEIL = info;
         pEnd();

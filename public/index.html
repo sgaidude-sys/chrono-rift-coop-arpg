@@ -107,6 +107,8 @@
         'models/monsters/qm/blob_greenblob.glb?v=2', 'models/monsters/qm/basic_rat.glb?v=2', chick];
     // a brand-new portal player picks a hero on the loading screen: that hero's model downloads the moment they tap
     window.CR_FIRST = first && !!window.CR_OFFLINE;
+    var firstCove = window.CR_FIRST && !/[?&]cove=0\b/.test(location.search);
+    window.CR_COVE_PACK_URL = A + 'world/cove.crpk?v=2';
     // kept in memory and handed to the model loader (gltf_dequant.js), so nothing downloads twice
     var P = window.CR_PREFETCH = {};
     function pre(u) { try { var abs = new URL(A + u, location.href).href; if (P[abs]) return;
@@ -114,10 +116,19 @@
     // the game's code comes first: trees, rocks and the meadow's third monster wait for it (on a slow line they
     // shared the bandwidth with the 0.7 MB game bundle and held the start back by ~8 s). ?scenerynow=1 = as before
     var later = mob ? [chick] : ['models/env/oak.glb', 'models/env/pines.glb', 'models/env/rocks.glb', 'models/env/bush.glb', chick];
+    // On a new portal run the meadow is hidden for the entire tutorial.
     if (/[?&]scenerynow=1\b/.test(location.search)) later = [];
+    else if (firstCove) { list = ['models/animations_arpg.glb']; later = []; }
     list.filter(function (u) { return later.indexOf(u) < 0; }).forEach(pre);
     if (later.length) document.addEventListener('DOMContentLoaded', function () { later.forEach(pre); });
-    window.CR_PREFETCH_HERO = function (cls) { if (/^(vanguard|ranger|arcanist|berserker)$/.test(cls)) pre('models/heroes/hero_' + cls + '.glb'); };
+    window.CR_PREFETCH_HERO = function (cls) {
+      if (!/^(vanguard|ranger|arcanist|berserker)$/.test(cls)) return;
+      pre('models/heroes/hero_' + cls + '.glb');
+      if (firstCove && !window.CR_COVE_FETCH) {
+        window.CR_COVE_FETCH = fetch(window.CR_COVE_PACK_URL, { priority: 'low' })
+          .then(function (r) { return r.ok ? r : null; }).catch(function () { return null; });
+      }
+    };
   })();</script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>CHRONO-RIFT: Chronicles of Ashenvale — 3D Co-Op ARPG</title>
@@ -11318,7 +11329,7 @@
   <script src="assets/js/mmo_audio.js?v=17"></script>
   <script src="assets/js/mmo_vfx.js?v=18"></script>
   <script src="assets/js/mmo_mobile.js?v=25"></script>
-  <script src="assets/js/mmo_sky.js?v=31"></script>
+  <script src="assets/js/mmo_sky.js?v=32"></script>
   <script src="assets/js/mmo_terrain.js?v=32"></script>
   <script src="assets/js/mmo_foliage.js?v=44"></script>
   <script src="assets/js/mmo_rocks.js?v=5"></script>
@@ -11327,9 +11338,9 @@
   <script src="assets/js/mmo_music.js?v=3"></script>
   <script src="assets/js/mmo_combatfx.js?v=8"></script>
   <script src="assets/js/mmo_grounding.js?v=6"></script>
-  <script src="assets/js/mmo_anime.js?v=9"></script>
-  <script src="assets/js/mmo_polish.js?v=18"></script>
-  <script src="assets/js/mmo_realism.js?v=2"></script>
+  <script src="assets/js/mmo_anime.js?v=10"></script>
+  <script src="assets/js/mmo_polish.js?v=19"></script>
+  <script src="assets/js/mmo_realism.js?v=3"></script>
   <script src="assets/js/mmo_hud.js?v=6"></script>
   <script src="assets/js/mmo_combat.js?v=16"></script>
   <script src="assets/js/mmo_skillvfx.js?v=9"></script>
@@ -11406,9 +11417,9 @@
   <script src="assets/js/mmo_hudfit.js?v=1"></script>
   <script src="assets/js/mmo_frameprofile.js?v=1"></script>
   <script src="assets/js/mmo_quiet.js?v=1"></script>
-  <script src="assets/js/mmo_loadveil.js?v=10"></script>
+  <script src="assets/js/mmo_loadveil.js?v=11"></script>
   <script src="assets/js/mmo_riftvfx.js?v=4"></script>
-  <script src="assets/js/mmo_cove.js?v=51"></script>
+  <script src="assets/js/mmo_cove.js?v=52"></script>
   <script src="assets/js/mmo_meadows.js?v=3"></script>
   <script src="assets/js/mmo_focus.js?v=1"></script>
   <script src="assets/js/mmo_walksurf.js?v=1"></script>

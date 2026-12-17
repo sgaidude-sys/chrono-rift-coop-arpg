@@ -513,6 +513,10 @@
         if (c.renderTarget2 && c.renderTarget2.dispose) c.renderTarget2.dispose();
       }
       if (this.bloomPass && this.bloomPass.dispose) this.bloomPass.dispose();
+      if (this.shaftPass && this.shaftPass.dispose) this.shaftPass.dispose();
+      if (this.gradePass) this.gradePass.material.dispose();
+      if (this.finalPass) this.finalPass.material.dispose();
+      this.shaftPass = this.gradePass = null;
       this.composer = null;
       this.bloomPass = null;
       this.finalPass = null;
