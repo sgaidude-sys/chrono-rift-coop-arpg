@@ -323,6 +323,9 @@
     const modal = document.getElementById('hero-modal'); if (!modal) return;
     const root = modal.querySelector('.hs-root'); if (!root) return;
     root.style.setProperty('--acc', c.accent);
+    for (const card of root.querySelectorAll('.class-card')) {
+      card.setAttribute('aria-pressed', String(card.dataset.class === c.id));
+    }
     const ni = document.getElementById('hero-name-input');
     if (ni && !document.body.classList.contains('cr-lyra-call')) ni.placeholder = `Name your ${c.name}`;
     const cap = modal.querySelector('.hs-cap'); if (cap) cap.textContent = `${c.epithet} answers the call`;

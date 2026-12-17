@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 626 246" role="img" aria-label="Chrono-Rift">
+  <defs>
+    <linearGradient id="ivory" x2="0" y2="1">
+      <stop stop-color="#fff8db"/><stop offset=".32" stop-color="#fffdf4"/><stop offset=".65" stop-color="#e4cd9d"/><stop offset="1" stop-color="#b88749"/>
+    </linearGradient>
+    <linearGradient id="brass" x2="0" y2="1">
+      <stop stop-color="#fff5cd"/><stop offset=".48" stop-color="#e9c484"/><stop offset=".82" stop-color="#bc8549"/><stop offset="1" stop-color="#f7d695"/>
+    </linearGradient>
+    <path id="o" fill-rule="evenodd" d="M50 0C80 0 100 21 100 50S79 100 50 100 0 79 0 50 21 0 50 0M47 6C26 6 16 24 16 47 16 74 30 94 53 94 74 94 84 76 84 53 84 26 70 6 47 6"/>
+    <path id="r" fill-rule="evenodd" d="M0 2H39C61 2 73 11 73 27 73 41 63 49 51 53L74 82Q84 96 95 98V100Q68 101 60 89L37 56H26V87Q26 96 38 96V98H0V96Q12 96 12 87V13Q12 4 0 4ZM26 8V50H36C52 50 58 40 58 28 58 15 51 8 37 8Z"/>
+  </defs>
+  <g transform="translate(5 18)" fill="url(#ivory)">
+    <path d="M87 7 88 31H86Q78 6 52 6C27 6 16 25 16 50S30 94 54 94Q79 94 88 69H90L86 93Q71 100 52 100C19 100 0 80 0 50S22 0 53 0Q70 0 87 7Z"/>
+    <path transform="translate(96)" d="M0 2H38V4Q26 4 26 13V44H73V13Q73 4 61 4V2H99V4Q87 4 87 13V87Q87 96 99 96V98H61V96Q73 96 73 87V51H26V87Q26 96 38 96V98H0V96Q12 96 12 87V13Q12 4 0 4Z"/>
+    <use href="#r" x="199"/>
+    <use href="#o" x="291"/>
+    <path transform="translate(397)" d="M0 2H23L90 76V15Q90 4 76 4V2H110V4Q98 4 98 15V102H96L19 17V85Q19 96 33 96V98H0V96Q11 96 11 85V13Q8 5 0 4Z"/>
+    <use href="#o" x="514"/>
+    <g transform="translate(341 50)" fill="none" stroke="#f6d69b">
+      <circle r="30" stroke-width=".9" stroke-dasharray="36 11.125" transform="rotate(11)"/>
+      <path d="M-24-24l9 9M24-24l-9 9M-24 24l9-9m39 9-9-9M-40 0h20m40 0h20"/>
+      <path stroke="none" fill="#efce89" d="M17-67 4-9l10-1-32 76L-5 7l-10 2Z"/>
+    </g>
+  </g>
+  <g transform="translate(121 137)" fill="url(#brass)">
+    <use href="#r"/>
+    <path d="M119 2H157V4Q145 4 145 13V87Q145 96 157 96V98H119V96Q131 96 131 87V13Q131 4 119 4Z"/>
+    <path d="M189 2H259L260 22H258Q256 8 244 8H215V46H238Q248 46 248 36H250V63H248Q248 52 238 52H215V87Q215 96 230 96V98H189V96Q201 96 201 87V13Q201 4 189 4Z"/>
+    <path d="M292 2H382L383 23H381Q379 9 366 9H344V87Q344 96 358 96V98H316V96Q330 96 330 87V9H308Q295 9 293 23H291Z"/>
+  </g>
+  <path fill="#dcba7d" d="M0 184 91 182 97 184 91 186ZM626 184 535 182 529 184 535 186Z"/>
+</svg>

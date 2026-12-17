@@ -1,0 +1,139 @@
+/* Desktop entry sequence. Keep every screen's native buttons and input handlers. */
+@media (min-width: 901px) and (pointer: fine) {
+  :root {
+    --entry-gold: #ebc78a;
+    --entry-face: 'Cormorant Garamond', Georgia, serif;
+    --entry-label: 600 clamp(11px,.86vw,15px)/1.35 Inter, Arial, sans-serif;
+    --entry-action: linear-gradient(108deg,#bd9156,#fae4af 39%,#e5c381 75%,#d5a568);
+  }
+  body #fe-top {height:clamp(56px,8.5vh,94px);background:linear-gradient(#0408109e,transparent)}
+  body #fe-top nav button {font:var(--entry-label);letter-spacing:.15em;color:#f5ecdb;text-shadow:0 1px 5px #000}
+  body #fe-top nav button:hover {color:var(--entry-gold)}
+  body #fe-top .fe-brand {font:600 clamp(13px,1vw,19px) Georgia,serif;letter-spacing:.24em}
+  body #fe-top .fe-dia {border-radius:50%;box-shadow:none}
+  body #fe-bg::before {filter:saturate(.9) contrast(1.07)}
+  body #cr-title.fe {
+    background:linear-gradient(0deg,#02050de6,transparent 30%),linear-gradient(90deg,#070b15b3,transparent 65%);
+  }
+  body #cr-title.fe .fe-left {
+    top:50%;left:6vw;width:min(43vw,76vh,850px);transform:translateY(-46%);text-align:center;
+  }
+  body #cr-title.fe .fe-kick {justify-content:center;font:var(--entry-label);letter-spacing:.32em;color:var(--entry-gold)}
+  body #cr-title.fe .fe-name {
+    display:block;width:100%;aspect-ratio:626/246;margin:2.7vh auto;
+    background:url("vfx/chrono-rift.svg") center/contain no-repeat;filter:drop-shadow(0 5px 12px #030408);
+  }
+  body #cr-title.fe .fe-name span,body #cr-title.fe .fe-orn {display:none}
+  body #cr-title.fe .fe-name.sheen {animation:entrySheen .95s ease-out}
+  @keyframes entrySheen {35%{filter:brightness(1.23) drop-shadow(0 0 18px #f5c37873)}}
+  body #cr-title.fe .fe-blurb {
+    max-width:none;margin:0 0 4.4vh;font:400 clamp(16px,1.48vw,28px)/1.5 Georgia,serif;color:#f3ead9;
+  }
+  body #cr-title.fe .fe-blurb em {color:#f1d9ae;font-style:italic;text-shadow:none}
+  body #cr-title.fe .fe-cta {justify-content:center;gap:12px;flex-direction:column;margin:0}
+  body #cr-title.fe .fe-enter {font:500 10px Inter,Arial,sans-serif;letter-spacing:.27em;color:#ede2cdad}
+  body #cr-title.fe .fe-foot {color:#e8d7b39c;font:var(--entry-label);letter-spacing:.23em}
+  body #cr-title.fe .fe-foot b {padding:0 .65em;color:var(--entry-gold)}
+  body #cr-title.fe .fe-go,body #hero-modal.hs .hs-bar .hs-go,body #cr-acct .pane .btn.gold {
+    margin:0;padding:0 clamp(22px,2.4vw,50px);height:clamp(46px,6.7vh,68px);font:var(--entry-label);
+    background:var(--entry-action);color:#1b1510;text-shadow:none;letter-spacing:.17em;text-transform:uppercase;
+    border:1px solid #ffebb7;border-image:none;border-radius:0;box-shadow:inset 0 0 0 3px #edcd8b,inset 0 0 0 4px #60401891,0 8px 28px #03050a99;
+    justify-content:center;cursor:pointer;
+  }
+  body #cr-title.fe .fe-go {min-width:min(24vw,380px)}
+  body #cr-title.fe .fe-go .chev,body #hero-modal.hs .hs-go .chev {font:400 24px Georgia,serif;line-height:1}
+  body #cr-title.fe .fe-go::before,body #cr-title.fe .fe-go::after,body #hero-modal.hs .hs-bar :is(.hs-back,.hs-go)::before,
+  body #hero-modal.hs .hs-bar :is(.hs-back,.hs-go)::after {display:none}
+  body #cr-title.fe .fe-go:hover,body #cr-acct .pane .btn.gold:hover,body #hero-modal.hs .hs-bar .hs-go:hover {
+    filter:brightness(1.12);transform:translateY(-2px)
+  }
+  body :is(#cr-title,#fe-top,#cr-acct,#hero-modal.hs) button:focus-visible {outline:2px solid #fff1c8;outline-offset:4px}
+
+  /* Sign-in, guest play and saved characters */
+  body #cr-acct .pane {top:53%;max-height:calc(100dvh - 100px);width:min(36vw,490px);padding:4px 8px;scrollbar-width:thin}
+  body #cr-acct .pane .brand {font:var(--entry-label);letter-spacing:.34em;color:var(--entry-gold)}
+  body #cr-acct .pane .brand small {display:none}
+  body #cr-acct .pane h2 {margin:1.4vh 0 .8vh!important;font:600 clamp(34px,5.5vh,68px)/1 var(--entry-face);letter-spacing:-.02em}
+  body #cr-acct .pane .sub {font:400 14px/1.5 Inter,Arial,sans-serif;color:#dbdce1}
+  body #cr-acct .pane label {font:var(--entry-label);letter-spacing:.19em;color:#ebd1a3}
+  body #cr-acct .pane input {border:1px solid #dbc9a544;border-bottom-color:#e5c58f88;background:#0a101ba6}
+  body #cr-acct .pane input:focus {border-color:#e9c585;box-shadow:0 0 14px #cb955518}
+  body #cr-acct .pane .btn:not(.gold,.danger) {font:var(--entry-label);letter-spacing:.14em;background:#101828a3;color:#ffe3ad;border:1px solid #f5d19088;box-shadow:none}
+  body #cr-acct .pane .btn:not(.gold,.danger):hover {background:#30291e}
+  body #cr-acct .pane .link {color:#ddd7ca}
+  body #cr-acct .pane .msg:empty {display:none}
+  body #cr-acct .pane .or {margin-top:2vh;color:#fff9}
+  body #cr-acct .pane .char {background:linear-gradient(90deg,#282532ce,#0a0e19b8);border-color:#dec49366}
+
+  /* A hand of four. Animate each wrapper on entry so hover never fights the deal. */
+  body.hs-open #hero-modal.hs {background:linear-gradient(0deg,#040811 0%,#070b1566 67%,#080c16a6)!important}
+  body #hero-modal.hs .hs-root {padding:clamp(56px,8.6vh,96px) 4.6vw 2vh;overflow-y:auto}
+  #hero-modal.hs .hs-head {text-align:center}
+  #hero-modal.hs .hs-kick {justify-content:center;color:var(--entry-gold);font:var(--entry-label);letter-spacing:.25em}
+  #hero-modal.hs .hs-h1 {font:600 clamp(34px,min(4.4vw,6.5vh),84px)/1.08 var(--entry-face);letter-spacing:-.015em;
+    color:#fff6df;background:none;filter:none;text-shadow:0 3px 18px #02050c;margin:.65vh 0 0;text-transform:none}
+  #hero-modal.hs .hs-sub,#hero-modal.hs .hs-line {display:none}
+  #hero-modal.hs .hs-cards {width:min(90vw,149vh,1520px);padding:3vh 0;align-items:center;gap:clamp(15px,2vw,40px);min-height:345px}
+  #hero-modal.hs.hs-fly .hs-cw {animation-name:entryDeal;animation-duration:.78s}
+  @keyframes entryDeal {
+    from {opacity:0;transform:perspective(1300px) translate3d(45vw,6vh,-240px) rotateY(-52deg) rotateZ(8deg)}
+    50% {opacity:1}
+    to {opacity:1;transform:none}
+  }
+  #hero-modal.hs .hs-root .class-card {
+    padding:0 0 1.8vh;border:1px solid color-mix(in srgb,var(--c) 55%,#1d202c);
+    background:linear-gradient(155deg,color-mix(in srgb,var(--c) 15%,#090f18),#080c14 79%);
+    isolation:isolate;
+  }
+  #hero-modal.hs .class-card::before {
+    content:'';position:absolute;inset:5px;border:1px solid color-mix(in srgb,var(--c) 35%,transparent);pointer-events:none;z-index:2;
+    clip-path:polygon(0 0,100% 0,100% 100%,0 100%,0 94%,90% 94%,90% 6%,10% 6%,10% 94%,0 94%);
+  }
+  #hero-modal.hs .hs-por {position:relative;margin:0 0 .55vh;width:100%;max-height:none;aspect-ratio:auto;
+    height:clamp(145px,min(22vw,32vh),380px);border:0;background:#0b1018}
+  #hero-modal.hs .hs-por>img {object-position:center 21%}
+  #hero-modal.hs .hs-por::after {content:'';position:absolute;inset:0;background:linear-gradient(0deg,#0b1018,transparent 28%),
+    radial-gradient(ellipse at 50% 40%,transparent 36%,color-mix(in srgb,var(--c) 16%,transparent),#090b14)}
+  #hero-modal.hs .hs-badge {z-index:1;bottom:10%;right:8%;width:clamp(30px,3vw,54px);height:auto;aspect-ratio:1}
+  #hero-modal.hs .hs-call {font:var(--entry-label);letter-spacing:.17em}
+  #hero-modal.hs .hs-cn {font:600 clamp(23px,2.3vw,42px)/1 var(--entry-face);letter-spacing:.01em;text-transform:none;margin:.7vh 0}
+  #hero-modal.hs .hs-wp {font-size:clamp(12px,1vw,17px)}
+  #hero-modal.hs .hs-role {color:#ccc7c1;margin-top:.55vh;font-size:clamp(10px,.78vw,13px)}
+  #hero-modal.hs .class-card .hs-sel {display:flex;align-items:center;justify-content:center;gap:.7em;margin:1.5vh 0 0;
+    font:var(--entry-label);padding:0;clip-path:none;background:none;border:0;box-shadow:none;color:var(--c);letter-spacing:.16em}
+  #hero-modal.hs .class-card .hs-sel::before {content:'';width:.55em;height:.55em;border:1px solid;transform:rotate(45deg)}
+  #hero-modal.hs .class-card.selected .hs-sel::before {background:currentColor;box-shadow:0 0 9px var(--c)}
+  #hero-modal.hs .class-card.selected .hs-sel {font-size:0}
+  #hero-modal.hs .class-card.selected .hs-sel::after {content:'Selected';font:var(--entry-label);letter-spacing:.18em}
+  #hero-modal.hs .class-card.selected .hs-sel::before {font-size:12px;margin-right:10px}
+  body.cr-create #hero-modal.hs .hs-bar .hs-back, body #hero-modal.hs .hs-bar .hs-back {
+    border:1px solid #dec49366;background:#080e17bd;color:#f2d9ae;margin:0;padding:0 2vw;font:var(--entry-label);letter-spacing:.16em;height:clamp(46px,6.7vh,68px)}
+  #hero-modal.hs .hs-cap {color:#d9be8c;letter-spacing:.15em}
+  #hero-modal.hs .hs-keys {text-align:center;margin-top:1.6vh}
+  @media(max-height:665px) {
+    #hero-modal.hs .hs-kick,#hero-modal.hs .hs-role,#hero-modal.hs .hs-cap {display:none}
+    #hero-modal.hs .hs-por {height:clamp(125px,30vh,190px)}
+    #hero-modal.hs .hs-cards {padding:16px 0;min-height:288px}
+    #hero-modal.hs .hs-keys {margin-top:6px}
+    #hero-modal.hs .class-card .hs-sel {margin-top:6px}
+    body #cr-acct .pane :is(input,.btn) {padding-block:7px}
+    body #cr-acct .pane .sub {margin-bottom:6px}
+  }
+  /* Portal build: the lightweight picker is available before the engine initializes. */
+  body.cr-picking #cr-boot {
+    background:linear-gradient(#05091294,#040712d9),url("vfx/bg_title_ashenvale.webp?v=1") center/cover;
+  }
+  body.cr-picking #cr-boot .t {font-size:0;height:17vh;background:url("vfx/chrono-rift.svg") center/contain no-repeat}
+  body.cr-picking #cr-boot .s {display:none}
+  body #cr-pick .cards {width:min(90vw,134vh,1300px);gap:1.5vw}
+  body #cr-pick button {padding:0 0 2vh;background:#080e18ef;border-radius:0;border:1px solid color-mix(in srgb,var(--c) 64%,transparent)}
+  body #cr-pick .ic {width:100%;height:min(19vw,29vh);border:0;border-radius:0;box-shadow:none;mask-image:linear-gradient(black 70%,transparent)}
+  body #cr-pick .ic img {object-position:50% 20%}
+  body #cr-pick .n {font:600 clamp(22px,2vw,36px)/1.1 var(--entry-face);text-transform:none;letter-spacing:0}
+  body #cr-pick .r {color:#f6efdf;font-size:clamp(12px,.95vw,18px)}
+  body #cr-pick button:hover {transform:translateY(-9px)}
+  @media(prefers-reduced-motion:reduce) {
+    #hero-modal.hs.hs-fly .hs-cw,body #cr-title.fe .fe-name.sheen {animation:none}
+    #hero-modal.hs .class-card,#hero-modal.hs .hs-por>img,body #cr-pick button {transition:none!important;transform:none!important}
+  }
+}

@@ -381,15 +381,13 @@
     t.id = 'cr-title'; t.className = 'fe';
     t.innerHTML = `
       <div class="fe-left">
-        <div class="fe-kick"><i></i>A Signal from Beyond the Breach<i></i></div>
-        <div class="fe-name" aria-label="Chrono-Rift"><span class="fe-w" data-t="Chrono">Chrono</span><span class="fe-dash" aria-hidden="true">-</span><span class="fe-w" data-t="Rift">Rift</span></div>
+        <div class="fe-kick"><i></i>Chronicles of Ashenvale<i></i></div>
+        <div class="fe-name" role="img" aria-label="Chrono-Rift"><span class="fe-w" data-t="Chrono">Chrono</span><span class="fe-dash" aria-hidden="true">-</span><span class="fe-w" data-t="Rift">Rift</span></div>
         <div class="fe-orn"><i></i><b></b><i></i></div>
-        <div class="fe-tag">Ashenvale · The Rift Remembers</div>
-        <p class="fe-blurb">A voice beyond the breach calls Lyra by a name she has never heard. <em>The signal is growing stronger.</em> Follow it into Ashenvale.</p>
+        <p class="fe-blurb">You wake on a shore you’ve never seen.<br><em>Beyond the Rift, someone remembers you.</em></p>
         <div class="fe-cta"><button type="button" class="hs-btn fe-go">Follow the signal <span class="chev">›</span></button><span class="fe-enter">[ ENTER ]</span></div>
       </div>
-      <div class="fe-foot">One world out of time · <b>What answers?</b></div>
-      <div class="fe-vert">Ashenvale Bastion · Signal Unknown</div>`;
+      <div class="fe-foot">Ashenvale Bastion <b>·</b> Before the storm</div>`;
     return t;
   }
 

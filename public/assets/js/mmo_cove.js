@@ -24,6 +24,8 @@
   window.CR_COVE = Q.get('cove') !== '0';
   const PACK_URL = window.CR_COVE_PACK_URL || 'assets/world/cove.crpk?v=2';
   const COVE_X = 9000, COVE_Z = 0;                       // game position of the Blender origin
+  // One heading for the dragon, the sand wake and the stereo pass.
+  const PASS = { vx: 17, vz: 5, ahead: 14, offshore: 1.6, rate: 0.70 };
   // Blender (x, y, z) -> game (COVE_X + x, z, COVE_Z - y)
   const g2b = (gx, gz) => [gx - COVE_X, COVE_Z - gz];
   const b2g = (bx, by) => [COVE_X + bx, COVE_Z - by];
@@ -36,6 +38,7 @@
   const STATION = { 1: b2g(-46, 10), 2: b2g(-26, 11), 3: b2g(-17, 9), 4: b2g(-5, 10), 5: b2g(4, 10), 6: b2g(13, 7) };
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   const UI = () => window.CR_OP_UI || { talk() {}, voiced() {}, heroTalk() {}, caption() {}, hideTalk() {}, LYRA: ['Lyra', 'assets/icons/portrait_lyra.webp'] };
+  const frameCove = stage => { if (window.CR_COVE_FRAME) window.CR_COVE_FRAME(stage); };
   const lyra = (t, s) => { const u = UI(); u.talk(u.LYRA[0], u.LYRA[1], t, s || 5); };
   const lyraV = (id, t, s, w) => { const u = UI(); if (u.voiced && game) u.voiced(game, id, u.LYRA[0], u.LYRA[1], t, s, w); else lyra(t, s); };
   // seconds of speech still to come; afterTalk runs fn once nobody is speaking (after minMs, at most capMs)
@@ -168,7 +171,7 @@
         if (bus !== out) {
           // Pan across the screen in the projected direction of the dragon's flight.
           const right = g.camera.matrixWorld.elements;
-          const side = 13 * right[0] - 17 * right[8] >= 0 ? 0.74 : -0.74;
+          const side = PASS.vx * right[0] + PASS.vz * right[8] >= 0 ? 0.74 : -0.74;
           bus.pan.setValueAtTime(-side, now);
           bus.pan.linearRampToValueAtTime(side, now + 0.95);
           bus.connect(out);
@@ -243,7 +246,7 @@
   };
 
   const COVE_MOODS = {
-    dawn:    { sky: 0xfff1dc, fog: 0xbacbda, density: 0.004, sun: 0xffe0ad, key: 2.1,  upper: 0x98c9ff, lower: 0xaa805e, fill: 0.75, exposure: 1.05, glare: 1.0 },
+    dawn:    { sky: 0xffdfc1, fog: 0x9dabb9, density: 0.008, sun: 0xffce94, key: 2.25, upper: 0x85baff, lower: 0x8f6f63, fill: 0.68, exposure: 1.02, glare: 1.24 },
     storm:   { sky: 0xa5a2ce, fog: 0x837fa4, density: 0.008, sun: 0xb9c9ef, key: 1.25, upper: 0x909fef, lower: 0x684963, fill: 0.55, exposure: 0.90, glare: 0.12 },
     wrath:   { sky: 0xda857b, fog: 0x754555, density: 0.010, sun: 0xff9758, key: 1.55, upper: 0xaa91ff, lower: 0x984444, fill: 0.60, exposure: 0.88, glare: 0.08 },
     sunrise: { sky: 0xffeac9, fog: 0xecd1ad, density: 0.0035, sun: 0xffe6bc, key: 2.3, upper: 0xa9d6ff, lower: 0xc39067, fill: 0.85, exposure: 1.10, glare: 1.2 },
@@ -269,6 +272,11 @@
       float d = max(0.0, 1.0 - dot(dir, uSun));
       float halo = 0.25 * exp(-12.0 * d) + 0.55 * exp(-175.0 * d);
       vec3 light = uSunColor * uGlare * (halo + 2.2 * (1.0 - smoothstep(0.00012, 0.00048, d)));
+      // Amber light through the low break in the storm clouds. Sampling this same
+      // lobe with the wave reflection vectors carries the light out to sea.
+      float breakDist = max(0.0, 1.0 - dot(dir, normalize(vec3(0.86, 0.16, 0.48))));
+      float dawn = smoothstep(0.94, 1.22, uGlare);
+      light += vec3(1.0, 0.48, 0.15) * dawn * (0.42 + base.r) / (1.0 + 190.0 * breakDist);
       return mix(uHaze, base + light, smoothstep(-0.035, 0.105, dir.y));
     }`;
   let _moteTex = null;
@@ -729,7 +737,7 @@ cvN += vec3(cvRd.x, 0.0, cvRd.y) * (-cos(cvPh) * 0.07 * cvRipK);`)
         float life = clamp(age / (0.65 + seed.w * 0.84), 0.0, 1.0);
         float reach = life * (2.0 - life);
         float angle = seed.x * 2.0 * PI;
-        vec2 axis = vec2(0.607, -0.795);
+        vec2 axis = normalize(vec2(${PASS.vx.toFixed(1)}, ${PASS.vz.toFixed(1)}));
         vec2 trail = axis * ((seed.z - 0.5) * 9.0 + reach * 7.0)
                    + vec2(-axis.y, axis.x) * (seed.x - 0.5) * (6.0 + reach * 12.0);
         vec2 radial = vec2(cos(angle), sin(angle)) * (1.2 + reach * (5.5 + seed.y * 8.0));
@@ -962,7 +970,7 @@ cvN += vec3(cvRd.x, 0.0, cvRd.y) * (-cos(cvPh) * 0.07 * cvRipK);`)
       float f = fract(uPhase) * 16.0;
       float coverage = mix(wing(floor(f)), wing(mod(floor(f) + 1.0, 16.0)), fract(f));
       if (coverage < 0.01) discard;
-      gl_FragColor = vec4(0.035, 0.043, 0.075, coverage * uA);
+      gl_FragColor = vec4(0.045, 0.035, 0.085, smoothstep(0.045, 0.95, coverage) * uA);
       #include <fog_fragment>
     }`;
   // an expanding, broken ring of sand
@@ -1208,7 +1216,9 @@ void main() {
   vec3 body = mix(shallow, deep, k);
   // light through the thin top of a wave: the turquoise glow of a face about to break
   float lift = clamp(vWP.y / 0.5, 0.0, 1.0);
-  body += vec3(0.04, 0.20, 0.17) * lift * (0.5 + 0.5 * max(0.0, dot(normalize(vec3(-vd.x, 0.0, -vd.z)), normalize(vec3(n0.x, 0.0, n0.z)) * -1.0)));
+  // Flat sea cells have an exactly vertical normal. Avoid normalizing zero at the horizon.
+  float facing = dot(vd.xz, n0.xz) * inversesqrt(max(1e-8, dot(vd.xz, vd.xz) * dot(n0.xz, n0.xz)));
+  body += vec3(0.04, 0.20, 0.17) * lift * (0.5 + 0.5 * max(0.0, facing));
   body += vec3(0.02, 0.09, 0.08) * max(0.0, nn.x * uSun.x + nn.z * uSun.z) * (1.0 - k * 0.5);
   vec3 col = mix(body, refl, fres);
   float spec = pow(max(dot(r, uSun), 0.0), 380.0) * 5.0 + pow(max(dot(r, uSun), 0.0), 40.0) * 0.12;
@@ -1322,7 +1332,7 @@ void main() {
         vec3 rRef = abs(uRiftDir.y) > 0.92 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
         vec3 rRight = normalize(cross(uRiftDir, rRef));
         vec3 rUp = cross(rRight, uRiftDir);
-        vec2 rp = vec2(dot(dir, rRight), dot(dir, rUp)) / (0.34 * max(uRiftScale, 0.08));
+        vec2 rp = vec2(dot(dir, rRight), dot(dir, rUp)) / (0.225 * max(uRiftScale, 0.08));
         float horizonMask = smoothstep(-0.02, 0.14, elev);
         float stormField = exp(-length(rp / vec2(2.8, 1.45)) * 1.05) * horizonMask;
         float riftGoldSide = (1.0 - smoothstep(-0.75, 0.60, rp.x));
@@ -1351,6 +1361,10 @@ void main() {
             );
           #endif
 
+          // Angular fault line, with short splinters along the lip. Keep the noise
+          // anchored in sky coordinates so the fissure holds its shape in motion.
+          float splinter = vnoise(q * vec2(49.0, 28.0)) - 0.5;
+          wq.y += 0.075 * (vnoise(q * vec2(15.0, 8.0)) - 0.5) + 0.036 * splinter;
           float halfH = mix(0.11, 0.30, smoothstep(-1.45, -0.15, wq.x)) + 0.18 * smoothstep(-0.20, 0.65, wq.x);
           halfH *= 1.0 - smoothstep(0.65, 1.45, wq.x) * 0.78;
           halfH *= smoothstep(-1.58, -1.20, wq.x);
@@ -1401,6 +1415,10 @@ void main() {
           vec3 compCol = mix(sky, interior * (1.0 + uRiftBolt * 0.45), tearMask * horizonMask);
           compCol = mix(compCol, vec3(0.020, 0.016, 0.032), overhang * horizonMask * 0.94);
           compCol += rimBacklight * rimLip * horizonMask * (0.45 + 0.55 * tearMask);
+          float seam = abs(distY - 0.83);
+          vec3 rim = mix(vec3(0.53, 0.20, 1.0), vec3(1.0, 0.62, 0.19), riftGoldSide);
+          compCol += rim * endEnv * horizonMask * (0.85 + splinter) *
+                     (1.3 * (1.0 - smoothstep(0.01, 0.07, seam)) + 0.36 / (1.0 + 34.0 * seam * seam));
           compCol = mix(compCol, skyBeforeRift, dayAtmo * 0.18 * (1.0 - coreMask * 0.82));
           sky = compCol;
 
@@ -1743,6 +1761,8 @@ void main() {
     },
     coveLeave() {
       const C = this._cove; if (!C || !C.on) return;
+      frameCove(null);
+      this.cvReleaseShot();
       C.on = false; C.G.visible = false;
       C.hidden.forEach((o) => { o.visible = true; }); C.hidden = [];
       const S = this.scene;
@@ -1864,6 +1884,7 @@ void main() {
       const st = B ? B.state : null;
       if (st !== R.last) {
         const was = R.last; R.last = st;
+        if (st && this._cvS && this._cvS.step === 'fight') frameCove(st);
         if (st === 'tear') R.split = true;                               // split once the camera has turned to the sky
         else if (st === 'seal') { R.crack = Math.max(R.crack, 0.8); if (!calm) R.violet = 0.6; R.emis = 0.8; this.cvDustRing(m, 9); }
         else if (st === 'stand' && was === 'arrive') this.cvDustRing(m, 18);
@@ -2023,9 +2044,9 @@ void main() {
       this.cvPrepareFlyby();
       if (C.flight) {
         C.flight.wyrm.visible = true;
-        if (C.flight.action) C.flight.action.reset().play();
+        if (C.flight.action) C.flight.action.reset().setEffectiveTimeScale(PASS.rate).play();
       }
-      // Cross the sprint line 12 m ahead after 1.35 s, even on a slow model download.
+      // Full extension of the second wingbeat at the 1.35 s crossing.
       this._cvFlyby = { x: p.pos.x, z: p.pos.z, t: 0, dur: 7.2 };
       this.cvFlybyTick(0);
     },
@@ -2049,13 +2070,13 @@ void main() {
       }
       if (!F.gust && t >= -0.08) {
         F.gust = true;
-        sandGust(C.atmos, F.x + 12, F.z, false);
+        sandGust(C.atmos, F.x + PASS.ahead, F.z + PASS.offshore, false);
       }
       const sd = C.sun, invY = 1 / Math.max(0.2, sd.y);
-      const x = F.x + 12 + 18 * sd.x * invY + 13 * t + 0.7 * t * t;
-      const z = F.z + 18 * sd.z * invY - 17 * t;
+      const x = F.x + PASS.ahead + 18 * sd.x * invY + PASS.vx * t + 0.7 * t * t;
+      const z = F.z + PASS.offshore + 18 * sd.z * invY + PASS.vz * t;
       const h = 11 + 1.35 * climb * climb;
-      const yaw = Math.atan2(13 + 1.4 * t, -17);
+      const yaw = Math.atan2(PASS.vx + 1.4 * t, PASS.vz);
       const flight = C.flight;
       if (flight) {
         flight.mixer.update(dt);
@@ -2065,11 +2086,11 @@ void main() {
       const u = C.wing.material.uniforms;
       const alpha = THREE.MathUtils.smoothstep(F.t, 0, 0.75) * (1 - THREE.MathUtils.smoothstep(t, 0.6, 2.4));
       C.wing.visible = !!u.uAtlas.value.image && alpha > 0.005;
-      u.uA.value = 0.46 * alpha;
+      u.uA.value = 0.61 * alpha;
       u.uC.value.set(x - (h + 7) * sd.x * invY, 0, z - (h + 7) * sd.z * invY);
       u.uYaw.value = yaw;
-      u.uSize.value = 20;
-      u.uPhase.value = flight && flight.action ? flight.action.time / flight.action.getClip().duration : F.t * 24 / 22;
+      u.uSize.value = 12.5 * THREE.MathUtils.clamp(this.camera.aspect / 1.45, 0.68, 1);
+      u.uPhase.value = flight && flight.action ? flight.action.time / flight.action.getClip().duration : F.t * PASS.rate * 24 / 22;
     },
     cvMotesTick(dt) {
       const C = this._cove, S = this._cvS, p = this.player;
@@ -2393,7 +2414,8 @@ void main() {
       if (pl && pl.pos.x > COVE_X - 400 && !(C && C.on) && !this._cvStarted) { pl.pos.set(0, 0, 6.5); pl.vy = 0; }
       if (C && C.on) {
         const nowT = performance.now();
-        const rdt = this._cvTickT ? Math.min(0.05, (nowT - this._cvTickT) / 1000) : 0.016;
+        const elapsed = this._cvTickT ? (nowT - this._cvTickT) / 1000 : 0.016;
+        const rdt = Math.min(0.05, elapsed);
         this._cvTickT = nowT;
         C.sea.material.uniforms.uTime.value = nowT / 1000;
         surfEvents(this.coveSurfClock(nowT), C.sea.material.uniforms.uEv.value);
@@ -2407,7 +2429,7 @@ void main() {
         this.cvSkyRiftTick(rdt);
         this.cvMoodTick(rdt);
         this.cvRevealTick(rdt);
-        this.cvFlybyTick(rdt);
+        this.cvFlybyTick(Math.min(0.2, elapsed));
         this.cvMotesTick(rdt);
         tickAtmos(C.atmos, this, rdt);
         tickGrass(C.grass, this.camera, rdt, C.atmos);
@@ -2516,7 +2538,11 @@ void main() {
       if (!p._cvWake) this.cvFaceAhead();
       this._cvS = { step: 'wake', t: 0 };
       const u = UI();
-      setTimeout(() => u.caption && u.caption('PROLOGUE', 'Washed Ashore', 3.4, 'A dragon\'s storm, a wreck, and no memory of either…'), 900);
+      if (u.hints) u.hints([]);
+      frameCove('wake');
+      if (!document.body.dataset.coveShot) setTimeout(() => {
+        if (this._cvS === S && S.step === 'wake' && u.caption) u.caption('PROLOGUE', 'Washed Ashore', 3.4, 'A dragon\'s storm, a wreck, and no memory of either…');
+      }, 900);
       // the marker where Lyra waits (Dimensional Signal Spire powered by BlenderKit runes & shards)
       // logical y 0 like the hero: the shared terrain shader lifts it onto the sand (a real height here lifted it twice)
       let g = this.createLyraBeacon ? this.createLyraBeacon(V(mx, 0, mz)) : null;
@@ -2556,8 +2582,11 @@ void main() {
         const len = (A && A.voiceDuration && A.voiceDuration('cove_lyra_wake')) || 5;
         W.t0 = performance.now(); W.then = begin; W.riseAt = 0.45 + Math.max(2.5, len - 2.2);
         setTimeout(call, 450);
-        // the eyes: dark, Lyra's voice, a flicker of light, shut again, then open as she calls "get up"
-        [[180, 0.28, 420, 1], [920, 0.12, 240], [1340, 0.64, 690, 0.6], [2400, 1.05, 850, 0], [3600, null]]
+        // A single reveal, with the chapter and spoken line readable from the start.
+        const reveal = document.body.dataset.coveShot
+          ? [[0, 1.05, 930, 0], [1050, null]]
+          : [[180, 0.28, 420, 1], [920, 0.12, 240], [1340, 0.64, 690, 0.6], [2400, 1.05, 850, 0], [3600, null]];
+        reveal
           .forEach(([t, o, ms, hz]) => setTimeout(() => {
             if (p._cvWake === W && !W.eyesUp) eyes(o, ms, hz);
           }, t));
@@ -2582,7 +2611,34 @@ void main() {
       this._cvZoom0 = this.cameraZoom; this.cameraZoom = Math.min(this.cameraZoom || 12, 7);   // close on the hero; draws back as they rise
       eyes(0);
       p._cvWake = { a, d, rings, t: 0, t0: 0, up: false, stir: !d, then: null, riseAt: 3.6 };
+      if (!document.body.classList.contains('touch-ui') && !(reducedMotion && reducedMotion.matches)) {
+        this._cvShot = { yaw: this.cameraYaw, pitch: this.cameraPitch, target: V(0, 0, 0) };
+        this.cvFrameWake(p._cvWake);
+      }
       return true;
+    },
+    // Keep the hero on the right third against the wreck, then match the normal orbit
+    // by the end of the get-up animation. No input lock or timer beyond the animation.
+    cvFrameWake(W) {
+      const shot = this._cvShot;
+      if (!shot) return;
+      const p = this.player.pos, ease = THREE.MathUtils.smoothstep;
+      const k = W.up ? ease(W.a.time / W.a.getClip().duration, 0, 0.92) : 0;
+      const drift = ease(W.t, 0, W.riseAt + 1);
+      const yaw = this.cameraYaw = shot.yaw - (1.08 - 0.28 * drift) * (1 - k);
+      this.cameraPitch = shot.pitch * k + (0.19 + 0.06 * drift) * (1 - k);
+      this.cameraZoom = (5.15 + 1.15 * drift) * (1 - k) + k * Math.min(12, this._cvZoom0 || 12);
+      const offset = -this.cameraZoom * 0.17 * Math.min(1, this.camera.aspect / 1.5);
+      const ground = this.terrainVisualHeight(p.x, p.z);
+      this._camLookTarget = shot.target.set(p.x + Math.cos(yaw) * offset, ground + 0.46 + 0.72 * k, p.z - Math.sin(yaw) * offset);
+      this._camLookBlend = 1 - k;
+    },
+    cvReleaseShot() {
+      const shot = this._cvShot;
+      if (!shot) return;
+      this.cameraYaw = shot.yaw; this.cameraPitch = shot.pitch;
+      if (this._camLookTarget === shot.target) { this._camLookBlend = 0; this._camLookTarget = null; }
+      this._cvShot = null;
     },
     cvWakeTick(dt) {
       const p = this.player, W = p && p._cvWake;
@@ -2605,13 +2661,15 @@ void main() {
       }
       if (!W.up && W.stir && (W.t > W.riseAt || (hurry && W.t - (W.stirT || 0) > 0.5))) { W.up = true; W.a.setEffectiveTimeScale(0.8); }
       if (W.up && hurry) W.a.setEffectiveTimeScale(1.6);
-      if (W.up && this._cvZoom0) this.cameraZoom += (this._cvZoom0 - this.cameraZoom) * Math.min(1, dt * 0.9);   // the camera draws back as they rise
+      if (this._cvShot) this.cvFrameWake(W);
+      else if (W.up && this._cvZoom0) this.cameraZoom += (this._cvZoom0 - this.cameraZoom) * Math.min(1, dt * 0.9);
       const dur = W.a.getClip().duration;
       if ((W.up && W.a.time >= dur - 0.03) || W.t > W.riseAt + 8 || !this.inCove()) this.cvWakeEnd();
     },
     cvWakeEnd() {
       const p = this.player, W = p && p._cvWake; if (!W) return;
       p._cvWake = null;
+      this.cvReleaseShot();
       eyes(null);
       this.cutsceneActive = false;
       if (window.CR_PRO_LETTERBOX) window.CR_PRO_LETTERBOX(false);
@@ -2628,6 +2686,7 @@ void main() {
       const B = S.beat = { n, t: 0, mobs: [], done: false, prog: 0, last: p.pos.clone(), checks: {} };
       if (n > 1 && u.dropQueued) u.dropQueued();                         // a line still waiting from the last beat is old news now
       S.step = 'tut';
+      frameCove(String(n));
       const kb = (k) => '<kbd>' + k + '</kbd>';
       const spawn = (type, name, hpMul, dmgMul, side, elite) => {
         // at this beat's own place along the beach (side = across the sand), up onto dry sand if need be
@@ -2647,9 +2706,9 @@ void main() {
       };
       const H = (list) => { if (!touch && u.hints) u.hints(list); };
       B.title = ['', 'FIND YOUR FOOTING', 'BREAK INTO A RUN', 'STRIKE BACK', 'USE YOUR SKILLS', 'COMBO MOVES', 'DODGE & PARRY', 'DRINK AN ELIXIR'][n];
-      B.lore = ['', '', '', 'Ignaroth\'s imps fell with the storm', 'The wyrm\'s own brood', 'Imps keep their distance', 'The brood mother', 'Heal up: the dragon is near'][n];
+      B.lore = ['', '', '', 'Ember Imp', 'Ember Whelps', 'Ember Imps', 'Brood Mother', ''][n];
       if (n === 1 || n === 2) {
-        B.goalPt = STATION[n]; B.d0 = Math.max(3, Math.hypot(p.pos.x - B.goalPt[0], p.pos.z - B.goalPt[1]));
+        B.goalPt = STATION[n]; B.dist = Math.hypot(p.pos.x - B.goalPt[0], p.pos.z - B.goalPt[1]); B.d0 = Math.max(3, B.dist);
         this.cvWaypoint(B.goalPt);
       }
       if (n === 1) {
@@ -2663,7 +2722,7 @@ void main() {
           setTimeout(() => { if (this.inCove() && this.audio && this.audio.playDragonSfx) this.audio.playDragonSfx('dragon_wings', 0.55, 0.98); }, 180);
         }
         lyraV('cove_lyra_sprint', "Faster! Something's tearing through the air over the surf!", 3.5);
-        H([{ k: 'b', html: 'Hold ' + kb('W') + ' to sprint · the gold arc is your stamina' }]);
+        H([{ k: 'b', html: 'Hold ' + kb('W') + ' to sprint · watch the gold arc' }]);
       } else if (n === 3) {
         this.cvSetMood('storm');
         this.cvSetSkyRift(0.65, 0.6);
@@ -2676,7 +2735,7 @@ void main() {
         spawn('lava_whelp', 'Ember Whelp', 1.4, 0.45, 2.5);
         lyraV('cove_lyra_whelps', "Another tear! Whelps—the wyrm's own brood! They're tougher—hit them with a skill!", 4);
         B.want = ['skill'];
-        H([{ k: 'b', html: kb('2') + ' Skill · skills hit harder and break a foe\'s guard' }]);
+        H([{ k: 'b', html: kb('2') + ' Use a skill to break their guard' }]);
       } else if (n === 5) {
         spawn('inferno_imp', 'Ember Imp', 2.6, 0.45, -3);
         spawn('inferno_imp', 'Ember Imp', 2.6, 0.45, 3);
@@ -2690,7 +2749,7 @@ void main() {
         lyraV('cove_lyra_mother', "Watch out—a massive breach! The brood mother! Roll from her jaws, or parry right as she glints gold!", 5.5);
         B.want = ['dodge', 'parry']; B.parries0 = this._parries || 0;
         if (this.screenShake !== undefined) this.screenShake = Math.max(this.screenShake || 0, 0.35);
-        H([{ k: 'b', html: kb('Space') + ' Dodge roll · ' + kb('RMB') + ' as it glints gold = Perfect Parry' }]);
+        H([{ k: 'b', html: kb('Space') + ' Roll · ' + kb('RMB') + ' Parry on the gold flash' }]);
       } else if (n === 7) {
         if (p.hp >= p.maxHp * 0.9) p.hp = Math.round(p.maxHp * 0.6);  // her last bite still burns
         if ((p.potions || 0) < 1) p.potions = 1;
@@ -2831,6 +2890,7 @@ void main() {
             if (this._cvS !== S) return;
             if (B.n < 7) { this.cvBeat(B.n + 1); return; }
             S.step = 'walk'; S.beat = null;
+            frameCove('walk');
             if (u.hints) u.hints([]);
             u.banner && u.banner('FIND LYRA', 'Walk to the light', 0, 'pop');
             lyraV('cove_lyra_hurry', "Where the brood goes, Ignaroth follows. It's close! Hurry to my light!", 5);
@@ -2846,6 +2906,7 @@ void main() {
         const d = Math.hypot(p.pos.x - MEET[0], p.pos.z - MEET[1]);
         if (d < 2.4) {
           S.step = 'fight';
+          frameCove('omen');
           S.mark.parent.remove(S.mark); S.mark = null;
           if (this.playLyraArrivalRift) this.playLyraArrivalRift(V(MEET[0], 0, MEET[1]));
           u.hideBanner && u.hideBanner();
@@ -2884,6 +2945,7 @@ void main() {
       return undefined;
     },
     cvPortalHome() {
+      frameCove('portal');
       const p = this.player, S = this._cvS;
       const u0 = UI(); if (u0.clearSpeech) u0.clearSpeech();
       this.cvSetMood('sunrise');

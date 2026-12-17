@@ -372,7 +372,13 @@
     el.style.setProperty('--dur', dur + 's');
     el.className = sp; void el.offsetWidth; el.classList.add('on', 'speaking');
     clearInterval(typeTimer); clearTimeout(talkTimer); clearTimeout(talkTimer2);
-    let i = 0; typeTimer = setInterval(() => { i += 2; tx.textContent = text.slice(0, i); if (i >= text.length) { clearInterval(typeTimer); tx.classList.remove('typing'); } }, 28);
+    if (document.body.dataset.coveShot) {
+      tx.textContent = text;
+      tx.classList.remove('typing');
+      if (sp === 'sp-lyra') el.querySelector('.nm').textContent = 'Lyra';
+    } else {
+      let i = 0; typeTimer = setInterval(() => { i += 2; tx.textContent = text.slice(0, i); if (i >= text.length) { clearInterval(typeTimer); tx.classList.remove('typing'); } }, 28);
+    }
     talkTimer2 = setTimeout(() => el.classList.remove('speaking'), Math.max(1, dur - 0.8) * 1000);
     talkTimer = setTimeout(() => { el.classList.add('off'); talkTimer = setTimeout(() => el.classList.remove('on', 'off', 'speaking'), 340); }, dur * 1000);
   }
@@ -466,11 +472,12 @@
   function banner(title, count, frac, cls) {
     ensureUi();
     const b = document.getElementById('cr-op-banner');
-    b.querySelector('.t').textContent = title;
+    const cove = document.body.dataset.coveShot;
+    b.querySelector('.t').textContent = cove ? title.replace(/^PROLOGUE \d+\/7 · /, '') : title;
     b.querySelector('.c').textContent = count || '';
     b.querySelector('i').style.width = Math.round(Math.max(0, Math.min(1, frac || 0)) * 100) + '%';
     b.className = 'on' + (cls ? ' ' + cls : '');
-    void b.offsetWidth; if (cls && /pop/.test(cls)) b.classList.add('pop');
+    if (cls && /pop/.test(cls)) { void b.offsetWidth; b.classList.add('pop'); }
   }
   function hideBanner() { const b = document.getElementById('cr-op-banner'); if (b) b.className = ''; }
   function hints(list) {
