@@ -662,6 +662,7 @@
         const dmL = (M.mobDmg ? M.mobDmg(L) : 19 * Math.pow(1.085, L - 1));
         m.maxHp = Math.round(hpL * 70); m.hp = m.maxHp; m.dmg = Math.round(dmL * 2.6);
         m._mqFung = true; m.isAdd = true;
+        if (this.audio && this.audio.playSample) this.audio.playSample('fs_impact_low', 0.75, 0.45);
         m.stunTimer = Math.max(m.stunTimer || 0, 4);                            // he speaks before he strikes
         E.ring.boss = m; E.ring.said50 = false; E.ring.said25 = false;
         E.shot = { at: V(ring.x, gy + 3.4, ring.z), t: 0, max: 9 };

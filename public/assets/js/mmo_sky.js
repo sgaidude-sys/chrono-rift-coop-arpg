@@ -651,7 +651,32 @@
       this.hemiLight.color.copy(C.nightSkyFill).lerp(C.daySkyFill, day);
       this.hemiLight.groundColor.copy(C.nightGroundFill).lerp(C.dayGroundFill, day);
       this.hemiLight.intensity = 0.72 + 0.26 * day;
+      // Use the same two blended weights for land, foliage, fog and the key.
+      // The town shares the meadow light, including the southern highway.
       const G = this.groundUniforms;
+      const field = G && G.uField && G.uField.value;
+      if (field) {
+        const z = this.currentZone;
+        const meadow = z === 'meadows' || z === 'ashenvale_bastion';
+        const ease = dt ? 1 - Math.exp(-dt * 1.8) : 1;
+        field.x += ((meadow ? 1 : 0) - field.x) * ease;
+        field.y += ((z === 'whisperwood' ? 1 : 0) - field.y) * ease;
+        const daylight = Math.min(1, field.x + field.y);
+        if (this.gradePass && !(this.inCove && this.inCove())) {
+          const u = this.gradePass.uniforms;
+          u.uSat.value = 1.06 - 0.08 * daylight;
+          u.uMidSat.value = 0.28 - 0.20 * daylight;
+          u.uContrast.value = 0.18 - 0.06 * daylight;
+        }
+        this.scene.fog.density *= 1 + field.x * 0.22 + field.y * 0.46;
+        this.scene.fog.color.lerp(_c1.setHex(0x8fb4ac), field.y * day * 0.29);
+        U.uFogColor.value.copy(this.scene.fog.color);
+        this.sunLight.color.lerp(_c1.setHex(0xffd097), day * field.x * 0.28);
+        this.sunLight.intensity *= 1 - day * (0.09 * field.x + 0.19 * field.y);
+        this.hemiLight.groundColor.lerp(_c1.setHex(0x5c6543), 0.42 * day * daylight);
+        this.hemiLight.color.lerp(_c1.setHex(0x8fb7be), 0.43 * day * field.y);
+        if (this.grassU && this.grassU.uField) this.grassU.uField.value.copy(field);
+      }
       if (G && G.uRimColor) G.uRimColor.value.copy(C.nightRim).lerp(C.goldenRim, day);
       const exposure = EXPOSURE + night * 0.28;
       if (this.finalPass) this.finalPass.uniforms.uExposure.value = exposure;

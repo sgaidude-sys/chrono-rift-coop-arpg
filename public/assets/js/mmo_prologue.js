@@ -331,6 +331,32 @@
   #cr-op-banner.pop { animation: crOpPop2 .45s cubic-bezier(.2,.9,.25,1.2); }
   @keyframes crOpPop2 { 0% { transform: translateX(-50%) scale(.92); opacity: .4; } 60% { transform: translateX(-50%) scale(1.05); opacity: 1; } 100% { transform: translateX(-50%) scale(1); } }
   /* chapter caption: ornamented, letters settle in */
+  /* Reuse the Cove subtitle layout in the two open-world episodes. Dialogue
+     stays above the hotbar and the story camera never blocks a choice. */
+  body[data-episode]:not(.touch-ui) #cr-op-talk.on {
+    left:50%; bottom:clamp(108px,15vh,162px); width:min(62vw,850px); max-width:none; min-width:0;
+    padding:6px 14px; transform:translateX(-50%); border:0; box-shadow:none; text-align:center;
+    background:radial-gradient(ellipse at center,#050b14a8,transparent 73%); animation:none; transition:opacity .25s }
+  body[data-episode]:not(.touch-ui) #cr-op-talk.on.off { opacity:0 }
+  body[data-episode]:not(.touch-ui) #cr-op-talk::before, body[data-episode]:not(.touch-ui) #cr-op-talk::after,
+  body[data-episode]:not(.touch-ui) #cr-op-talk :is(.pf,.ln,.vo,.tm) { display:none }
+  body[data-episode]:not(.touch-ui) #cr-op-talk .hd { justify-content:center }
+  body[data-episode]:not(.touch-ui) #cr-op-talk .nm { font:700 clamp(11px,.9vw,16px) Inter,sans-serif; letter-spacing:.21em; text-shadow:0 1px 3px #000,0 1px 8px #000 }
+  body[data-episode]:not(.touch-ui) #cr-op-talk .tx { font:500 clamp(15px,1.24vw,25px)/1.4 Inter,sans-serif; text-wrap:balance;
+    color:#fffaf0; text-shadow:0 1px 3px #000,0 1px 7px #000,0 1px 16px #02060c; animation:none }
+  body.cr-ep-shot:not(.touch-ui) :is(#story-tracker,#hud-top,#minimap-wrap,#ui-avatar,#ui-ident,#mmo-xpbar,.zone-pill,
+    #cr-chest,#chat-panel:not(:focus-within),#cr-story-obj,#cr-op-banner,#cr-goal-arrow,#ui-quick,#travel-bar) {
+    visibility:hidden!important; pointer-events:none!important }
+  body[data-episode]:not(.touch-ui):has(#cr-op-talk.on) #cr-tal-nudge,
+  body.cr-ep-shot:not(.touch-ui) #cr-tal-nudge { visibility:hidden; pointer-events:none }
+  body.cr-ep-shot:not(.touch-ui) #cr-op-cap { top:13vh!important; text-wrap:balance }
+  body.cr-ep-shot:not(.touch-ui) #cr-op-cap .big { font-size:clamp(23px,3.25vw,54px)!important; letter-spacing:.055em!important }
+  body.cr-ep-shot:not(.touch-ui) #cr-cine-bars .bar { height:6vh; background:#05070b }
+  body.cr-ep-shot:not(.touch-ui) #cr-ww-prev.on { top:19vh; left:4vw; width:min(35vw,440px);
+    padding:1vh 2vw; border:0; border-left:2px solid #d6b676; border-radius:0; background:linear-gradient(90deg,#090d18dd,transparent);
+    box-shadow:none; text-shadow:0 1px 4px #000,0 2px 12px #000 }
+  body.cr-ep-shot:not(.touch-ui) #cr-ww-prev .t { font-size:clamp(16px,1.6vw,28px); margin:1vh 0 2vh }
+  body.cr-ep-shot:not(.touch-ui) #cr-ww-prev li { font:500 clamp(13px,1.1vw,19px)/1.4 Inter,sans-serif; margin-bottom:1.1vh }
   #cr-op-cap .rule { width: min(60vw, 300px); height: 1px; margin: 10px auto 0; background: linear-gradient(90deg, transparent, rgba(233,196,106,.8), transparent); position: relative; }
   #cr-op-cap .rule::after { content: ''; position: absolute; left: 50%; top: -3px; width: 7px; height: 7px; transform: translateX(-50%) rotate(45deg); background: #e9c46a; box-shadow: 0 0 10px rgba(233,196,106,.8); }
   #cr-op-cap .big { animation: crCapIn 1.1s cubic-bezier(.2,.8,.2,1) both; }
@@ -372,7 +398,7 @@
     el.style.setProperty('--dur', dur + 's');
     el.className = sp; void el.offsetWidth; el.classList.add('on', 'speaking');
     clearInterval(typeTimer); clearTimeout(talkTimer); clearTimeout(talkTimer2);
-    if (document.body.dataset.coveShot) {
+    if (document.body.dataset.coveShot || document.body.dataset.episode) {
       tx.textContent = text;
       tx.classList.remove('typing');
       if (sp === 'sp-lyra') el.querySelector('.nm').textContent = 'Lyra';
@@ -404,8 +430,9 @@
       document.body.appendChild(el);
     }
     el.innerHTML = `<div style="font:700 12px 'Plus Jakarta Sans',Inter,sans-serif;letter-spacing:.42em;color:#ebd396">${small}</div><div class="big" style="font:600 clamp(20px,3vw,34px) 'Cinzel',serif;letter-spacing:.1em;margin-top:8px;text-shadow:0 0 24px rgba(233,196,106,.35),0 2px 16px rgba(0,0,0,.9)">${big}</div><div class="rule"></div>` + (sub ? `<div style="font:600 13px 'Plus Jakarta Sans',Inter,sans-serif;color:#d8c2ff;margin-top:8px;letter-spacing:.02em">${sub}</div>` : '');
-    setTimeout(() => { el.style.opacity = '1'; }, 30);
-    setTimeout(() => { el.style.opacity = '0'; }, (secs || 4) * 1000);
+    clearTimeout(el._show); clearTimeout(el._hide);
+    el._show = setTimeout(() => { el.style.opacity = '1'; }, 30);
+    el._hide = setTimeout(() => { el.style.opacity = '0'; }, (secs || 4) * 1000);
   }
   // voice line + matching typed text; browsers keep audio locked until the first click/key, so a line
   // asked for before that waits for the player's first input (instead of playing silently)
@@ -1170,18 +1197,7 @@
         if (d < bd) { bd = d; best = m; }
       });
       const target = best ? best.pos.clone() : V(40, 0, 120);
-      if (!this._opBeacon) {
-        const g = new THREE.Group();
-        const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.9, 40, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd56b, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-        beam.position.y = 20; g.add(beam);
-        const disc = new THREE.Mesh(new THREE.RingGeometry(2.2, 3.0, 40), new THREE.MeshBasicMaterial({ color: 0xffd56b, transparent: true, opacity: 0.7, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
-        disc.rotation.x = -Math.PI / 2; disc.position.y = 0.08; g.add(disc);
-        this.scene.add(g);
-        this._opBeacon = { g, target };
-      }
-      this._opBeacon.target = target;
-      const hy = this.terrainVisualHeight ? this.terrainVisualHeight(target.x, target.z) : 0;
-      this._opBeacon.g.position.set(target.x, hy, target.z);
+      this.setOpBeacon(target);
     },
 
     updateMissionBanner(fresh) {
@@ -1208,7 +1224,7 @@
       banner('FIRST HUNT COMPLETE', gain ? `Epic gear equipped · Power +${gain} ▲` : 'Epic gear & Free Rift Summon unlocked', 1, 'gold done pop');
       if (this.grantFreeRiftPull) this.grantFreeRiftPull('First Hunt');
       else if (this.sigilAdd) this.sigilAdd(1, 'First Hunt');
-      if (this._opBeacon) { this.scene.remove(this._opBeacon.g); this._opBeacon = null; }
+      this.clearOpBeacon();
       // no lull: the next goal arrives while the reward is still on screen
       setTimeout(() => { if (this.openingState().stage === 4) this.startAlpha(); }, 3800);
     },
@@ -1231,19 +1247,19 @@
     // gold beam + ring over a fixed point (the Alpha, Lyra)
     setOpBeacon(target) {
       if (!this._opBeacon) {
-        const g = new THREE.Group();
-        const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.9, 40, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd56b, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-        beam.position.y = 20; g.add(beam);
-        const disc = new THREE.Mesh(new THREE.RingGeometry(2.2, 3.0, 40), new THREE.MeshBasicMaterial({ color: 0xffd56b, transparent: true, opacity: 0.7, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
-        disc.rotation.x = -Math.PI / 2; disc.position.y = 0.08; g.add(disc);
-        this.scene.add(g);
-        this._opBeacon = { g, target: target.clone() };
+        this._opBeacon = this.makeQuestBeacon(0xffd56b);
+        this._opBeacon.target = target.clone();
       }
       this._opBeacon.target.copy(target);
-      const hy = this.terrainVisualHeight ? this.terrainVisualHeight(target.x, target.z) : 0;
-      this._opBeacon.g.position.set(target.x, hy, target.z);
+      this._opBeacon.g.position.set(target.x, 0, target.z);
     },
-    clearOpBeacon() { if (this._opBeacon) { this.scene.remove(this._opBeacon.g); this._opBeacon = null; } },
+    clearOpBeacon() {
+      if (!this._opBeacon) return;
+      const g = this._opBeacon.g;
+      this.scene.remove(g);
+      for (const part of g.children) { part.geometry.dispose(); part.material.dispose(); }
+      this._opBeacon = null;
+    },
 
     // ---------------------------------------------------------------------------------------------
     // 5. The Rift-Touched Alpha: a mini-boss a short run away, about four minutes in
@@ -1580,6 +1596,24 @@
 
     updateMMOWorld(dt) {
       orig.updateMMOWorld.call(this, dt);
+      const ww = this._ww, mq = this._mq, op = this.mmoState && this.mmoState.opening;
+      let ep = '', shot = false;
+      if (this.isInWorld && !(this.inCove && this.inCove())) {
+        if (ww && this.currentZone === 'whisperwood' && (ww.shot || ww.recap || (this.wwState && this.wwState()))) {
+          ep = 'II'; shot = !!(ww.shot || ww.recap);
+        } else if (mq && (this.currentZone === 'meadows' || this.currentZone === 'ashenvale_bastion') &&
+                   (mq.shot || (op && op.mq && op.mq.s !== 'done'))) {
+          ep = 'I'; shot = !!mq.shot;
+        }
+      }
+      if (this._epDisplay !== ep) {
+        this._epDisplay = ep;
+        if (ep) document.body.dataset.episode = ep; else delete document.body.dataset.episode;
+      }
+      if (this._epShot !== shot) {
+        this._epShot = shot;
+        document.body.classList.toggle('cr-ep-shot', shot);
+      }
       if (this._wbWait !== undefined && this._wbWait !== null) {
         const calm = this.isInWorld && !this.cutsceneActive && !this.isAnyModalOpen && !document.querySelector('#cr-daily.on') && document.visibilityState === 'visible';
         this._wbWait = calm ? this._wbWait + dt : 0;

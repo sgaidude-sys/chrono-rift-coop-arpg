@@ -1444,7 +1444,7 @@
       this._mobModelWaiters[key] = [cb];
       // painted Tripo mobs (qm/tm_*) ship a phone copy: ~3.5k triangles, 512 px textures
       const lite = key.startsWith('qm/tm_') && ((window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || new URLSearchParams(location.search).get('fx') === 'low');
-      this.loader.load(ASSET + 'models/monsters/' + key + (lite ? '_lite' : '') + '.glb?v=2', (gltf) => {
+      this.loader.load(ASSET + 'models/monsters/' + key + (lite ? '_lite.glb?v=2' : '.glb?v=3'), (gltf) => {
         gltf.scene.traverse((c) => {
           c.frustumCulled = false;
           if (c.isMesh) {

@@ -149,6 +149,7 @@ gl_Position = projectionMatrix * mvPosition;`;
     uniform sampler2D uRealRock;
     uniform sampler2D uRealRoad;
     uniform float uRealOn;
+    uniform vec2 uField;
     uniform sampler2D uRealGrass;
     uniform sampler2D uRealMeadow;
     uniform sampler2D uRealDirt;
@@ -213,6 +214,10 @@ gl_Position = projectionMatrix * mvPosition;`;
       trailDet = clamp(pow(texture2D(uRealDirt, gUv * 0.36 + 0.43).rgb, vec3(2.2)) / vec3(0.3178, 0.1853, 0.0832), 0.0, 2.6);
     }
     float wsum = cb.r + cb.g + cb.b + cb.a + 0.0001;
+    // Gold oat stands in the sun and damp banks beneath the forest canopy.
+    float oats = smoothstep(0.48, 0.76, n1 * 0.72 + n2 * 0.28);
+    grassC *= mix(vec3(1.0), mix(vec3(0.84,0.96,0.98),vec3(1.56,1.12,0.81),oats),uField.x);
+    grassC *= mix(vec3(1.0), vec3(0.67,0.88,0.94) + vec3(0.28,0.10,0.03)*oats,uField.y);
     vec3 flatC = (grassC * cb.r + stoneC * cb.g + scifiC * cb.b + sandC * cb.a) / wsum;
     flatC *= mix(vec3(1.0), zoneTint, 0.85);
 
@@ -226,7 +231,7 @@ gl_Position = projectionMatrix * mvPosition;`;
     float roadCore = smoothstep(0.44, 0.76, roadMask + (n3 - 0.5) * 0.13);
     vec3 trailC = mix(vec3(0.62, 0.48, 0.29), vec3(0.79, 0.65, 0.42), clamp(n2 * 0.62 + n3 * 0.38, 0.0, 1.0));
     trailC *= trailDet * (uRealGround > 0.5 ? 0.72 : 1.0);
-    float wheelRut = exp(-pow((roadMask - 0.72) * 8.0, 2.0)) * roadCore;
+    float wheelRut = exp(-64.0 * (roadMask - 0.72) * (roadMask - 0.72)) * roadCore;
     trailC *= 1.0 - wheelRut * 0.16;
     float edgeBevel = clamp(roadShoulder - roadCore, 0.0, 1.0);
     vec3 roadCol = mix(trailC * 0.78, trailC, roadCore);
@@ -291,7 +296,18 @@ gl_Position = projectionMatrix * mvPosition;`;
     float bastionCurb = smoothstep(0.55, 0.08, abs(dPlazaCenter - 12.6)) * 0.65 + smoothstep(0.36, 0.05, abs(dPlazaCenter - 7.4)) * 0.55 + smoothstep(0.5, 0.08, abs(dPlaza - 20.2)) * 0.55;
     if (uRealOn > 0.5) flag = pow(texture2D(uRealPave, gUv * 0.3).rgb, vec3(2.2)) * 1.05;   // mmo_realenv.js
     vec3 townFlag = mix(flag, vec3(0.70, 0.66, 0.58), clamp(bastionCurb, 0.0, 0.78) * (uRealOn > 0.5 ? 0.45 : 1.0));
-    float townW = smoothstep(70.0, 48.0, length(gUv));
+    // Recessed bronze inlays around the rift, cooler worn stones in the shade.
+    float townW = 1.0 - smoothstep(48.0, 70.0, length(gUv));
+    if (townPave > 0.0 && uRealOn > 0.5) {
+      vec2 delta = gUv - vec2(0.0, 8.0);
+      float ring = abs(dPlazaCenter - 7.4);
+      float rim = 1.0 - smoothstep(0.016, 0.052, abs(ring - 0.17));
+      float tick = smoothstep(0.92, 0.998, cos(atan(delta.y, delta.x) * 48.0))
+                 * (1.0 - smoothstep(0.06, 0.15, ring));
+      float edges = smoothstep(13.5,22.0,abs(gUv.x));
+      townFlag *= (0.72 + n1 * 0.32 + n3 * 0.12) * mix(vec3(1.0), vec3(0.64,0.73,0.78),edges);
+      townFlag = mix(townFlag, vec3(0.39,0.225,0.078) * (0.6 + n3), max(tick,rim) * 0.88);
+    }
     col = mix(col, townFlag, smoothstep(0.26, 0.76, townPave) * townW);
 
     // First-60-seconds South Highway Landmarks ground accents: Old Windmill Ruins (-24, 66) & Fungal Fairy Ring (26, 71)
@@ -448,6 +464,7 @@ gl_Position = projectionMatrix * mvPosition;`;
       const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
       geo.rotateX(-Math.PI / 2);
       const U = this.groundUniforms;
+      U.uField = { value: new THREE.Vector2() };
       U.uRimColor = U.uRimColor || { value: new THREE.Color(0xffd9a8) };
       U.uRimStrength = U.uRimStrength || { value: 0.22 };
       U.uAlbedoScale = U.uAlbedoScale || { value: 0.5 };

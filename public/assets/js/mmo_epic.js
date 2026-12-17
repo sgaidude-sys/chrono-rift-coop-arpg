@@ -330,6 +330,7 @@
     epicBossIntro(m) {
       // The cove already has its own arrival, title, slow motion and roar.
       // A second intro freezes combat and covers the objective with another matte.
+      if (m._wwGrim || m._mqFung) return;
       if (m._opWyrm && this.inCove && this.inCove() && window.CR_COVE_FRAME &&
           !document.body.classList.contains('touch-ui')) return;
       const def = m.bossDef, world = !!m.isWorldBoss;

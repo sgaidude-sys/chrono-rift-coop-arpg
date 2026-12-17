@@ -1804,5 +1804,149 @@
   "dur": 5.976,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "It said 'for you'… like it already knew you. Who sent that signal?"
+ },
+ "ww_lyra_prev": {
+  "file": "assets/audio/voice/ww_lyra_prev.mp3",
+  "dur": 11.424,
+  "speaker": "Rift Gatekeeper Lyra",
+  "text": "Previously… Ignaroth woke above the cove. In the Meadows, a fungus tyrant whispered your name. And the Signal keeps calling me Seraph."
+ },
+ "ww_syl_0": {
+  "file": "assets/audio/voice/ww_syl_0.mp3",
+  "dur": 3.072,
+  "speaker": "Ranger Sylwen",
+  "text": "Hold there. Let me see that crest."
+ },
+ "ww_syl_1": {
+  "file": "assets/audio/voice/ww_syl_1.mp3",
+  "dur": 7.032,
+  "speaker": "Ranger Sylwen",
+  "text": "I've seen it before. Four times. Four champions walked into these woods wearing it."
+ },
+ "ww_lyra_four": {
+  "file": "assets/audio/voice/ww_lyra_four.mp3",
+  "dur": 4.68,
+  "speaker": "Rift Gatekeeper Lyra",
+  "text": "Four? I'd remember sending four champions… wouldn't I?"
+ },
+ "ww_syl_2": {
+  "file": "assets/audio/voice/ww_syl_2.mp3",
+  "dur": 9.192,
+  "speaker": "Ranger Sylwen",
+  "text": "None of them came back. Hounds! They followed my trail. Blades up!"
+ },
+ "ww_syl_3": {
+  "file": "assets/audio/voice/ww_syl_3.mp3",
+  "dur": 6.264,
+  "speaker": "Ranger Sylwen",
+  "text": "Their cloaks still hang at the Hollow Oak. See for yourself, once you're strong enough to get there."
+ },
+ "ww_signal_oak": {
+  "file": "assets/audio/voice/ww_signal_oak.mp3",
+  "dur": 4.248,
+  "speaker": "The Signal",
+  "text": "…Anchor-Three… Anchor-Four… Anchor-Five…"
+ },
+ "ww_lyra_oak": {
+  "file": "assets/audio/voice/ww_lyra_oak.mp3",
+  "dur": 6.36,
+  "speaker": "Rift Gatekeeper Lyra",
+  "text": "These are my wardens' cloaks. Every one wears your crest. And I don't remember a single name."
+ },
+ "ww_lyra_webs": {
+  "file": "assets/audio/voice/ww_lyra_webs.mp3",
+  "dur": 2.832,
+  "speaker": "Rift Gatekeeper Lyra",
+  "text": "Above us! Webspinners!"
+ },
+ "ww_lyra_glint": {
+  "file": "assets/audio/voice/ww_lyra_glint.mp3",
+  "dur": 5.16,
+  "speaker": "Rift Gatekeeper Lyra",
+  "text": "Something's glinting in Moonwell Glade. Whatever it is, I need to see it."
+ },
+ "ww_lyra_blade": {
+  "file": "assets/audio/voice/ww_lyra_blade.mp3",
+  "dur": 6.744,
+  "speaker": "Rift Gatekeeper Lyra",
+  "text": "A starter blade. Just like yours. And this writing… that's my hand."
+ },
+ "ww_lyra_show": {
+  "file": "assets/audio/voice/ww_lyra_show.mp3",
+  "dur": 5.28,
+  "speaker": "Rift Gatekeeper Lyra",
+  "text": "Why would I write a warning to myself? What did I forget?"
+ },
+ "ww_lyra_hide": {
+  "file": "assets/audio/voice/ww_lyra_hide.mp3",
+  "dur": 4.824,
+  "speaker": "Rift Gatekeeper Lyra",
+  "text": "Did you find something in the water? …No matter. Stay close."
+ },
+ "ww_lyra_mist": {
+  "file": "assets/audio/voice/ww_lyra_mist.mp3",
+  "dur": 4.2,
+  "speaker": "Rift Gatekeeper Lyra",
+  "text": "The mist is moving. Something big was nesting under it!"
+ },
+ "ww_lyra_drums": {
+  "file": "assets/audio/voice/ww_lyra_drums.mp3",
+  "dur": 3.624,
+  "speaker": "Rift Gatekeeper Lyra",
+  "text": "Drums in the canopy. The Monkroose King knows we're here."
+ },
+ "ww_grim_rise": {
+  "file": "assets/audio/voice/ww_grim_rise.mp3",
+  "dur": 7.752,
+  "speaker": "Grimtooth",
+  "text": "Another one! Another shiny one for Grimtooth's vault!"
+ },
+ "ww_lyra_armor": {
+  "file": "assets/audio/voice/ww_lyra_armor.mp3",
+  "dur": 4.2,
+  "speaker": "Rift Gatekeeper Lyra",
+  "text": "His armour! Those plates came off the champions!"
+ },
+ "ww_lyra_cloak": {
+  "file": "assets/audio/voice/ww_lyra_cloak.mp3",
+  "dur": 5.064,
+  "speaker": "Rift Gatekeeper Lyra",
+  "text": "A fifth cloak… with your name on it. That's my stitching."
+ },
+ "ww_lyra_moss": {
+  "file": "assets/audio/voice/ww_lyra_moss.mp3",
+  "dur": 6.36,
+  "speaker": "Rift Gatekeeper Lyra",
+  "text": "Gravekeeper Moss tends the old tombs. If anyone remembers who I was, it’s him."
+ },
+ "ww_grim_half": {
+  "file": "assets/audio/voice/ww_grim_half.mp3",
+  "dur": 6.624,
+  "speaker": "Grimtooth",
+  "text": "Grimtooth wears all of them! You will fit nicely!"
+ },
+ "ww_oak_vanguard": {
+  "file": "assets/audio/voice/ww_oak_vanguard.mp3",
+  "dur": 4.92,
+  "speaker": "Vanguard Knight",
+  "text": "Same oath-stitching as mine. Same tear across the shoulder."
+ },
+ "ww_oak_ranger": {
+  "file": "assets/audio/voice/ww_oak_ranger.mp3",
+  "dur": 4.2,
+  "speaker": "Shadow Ranger",
+  "text": "The hood's knotted the way I knot mine. Someone taught us both."
+ },
+ "ww_oak_arcanist": {
+  "file": "assets/audio/voice/ww_oak_arcanist.mp3",
+  "dur": 5.664,
+  "speaker": "Astral Arcanist",
+  "text": "There's a ward sewn into the lining. It's my spell. I've never cast it."
+ },
+ "ww_oak_berserker": {
+  "file": "assets/audio/voice/ww_oak_berserker.mp3",
+  "dur": 4.44,
+  "speaker": "Berserker Warlord",
+  "text": "They died facing forward. Not one of them ran."
  }
 }

@@ -1,6 +1,6 @@
 // =============================================================================
 // CHRONO-RIFT STYLIZED FOLIAGE (Three.js r128, zero external assets)
-// 1. Wind grass: one InstancedMesh of 3-blade tufts (18k desktop = 54k blades)
+// 1. Wind grass: one instanced draw of tapered tufts (up to 40k on desktop)
 //    wrapped around the camera in the vertex shader — no CPU rebuilds, one draw
 //    call, no shadow casting. Grows only on flat grassy terrain, sways in gusts,
 //    shrinks away 55-70 m from the camera and matches the ground colour at its base.
@@ -319,7 +319,7 @@
   // ---------------------------------------------------------------------------
   // Wind grass
   // ---------------------------------------------------------------------------
-  // 6 tapered, curved blades x 3 segments (+ a tiny optional wildflower head)
+  // Desktop: 6 arching leaves, 4 short shoots and a pair of crossed seed vanes.
   function buildTuftGeometry() {
     const rng = CW.mulberry32(77031);
     const pos = [], hgt = [], part = [];
@@ -332,20 +332,25 @@
       const ox = Math.cos(a) * r0, oz = Math.sin(a) * r0;
       const lx = Math.cos(a), lz = Math.sin(a);
       const px = Math.cos(a + 1.57 + (rng() - 0.5) * 0.6), pz = Math.sin(a + 1.57 + (rng() - 0.5) * 0.6);
-      const h = b === 0 ? 1.04 : (REALG ? 0.5 + rng() * 0.55 : 0.64 + rng() * 0.40);
-      const w = REALG ? 0.026 + rng() * 0.02 : 0.068 + rng() * 0.036;
+      const short = REALG && b % 2 === 1 && b !== 9;
+      const h = b === 0 ? 1.09 : (REALG ? (short ? 0.30 : 0.58) + rng() * 0.38 : 0.64 + rng() * 0.40);
+      const w = REALG ? (short ? 0.038 : 0.020) + rng() * 0.016 : 0.068 + rng() * 0.036;
       const curve = REALG ? 0.2 + rng() * 0.4 : 0.18 + rng() * 0.24;
       const base = pos.length / 3;
-      const rows = [[0, 1], [0.34, 0.82], [0.68, 0.52]];
+      const rows = short ? [[0, 1], [0.49, 0.63]] : [[0, 1], [0.34, 0.82], [0.68, 0.52]];
       rows.forEach(([t, ws]) => {
         const cx = ox + lx * curve * t * t * h, cz = oz + lz * curve * t * t * h;
-        pos.push(cx - px * w * ws, t * h, cz - pz * w * ws, cx + px * w * ws, t * h, cz + pz * w * ws);
+        // Turn the ribbon toward the tip to break up parallel silhouettes.
+        const twist = REALG ? (b % 3 - 1) * t * 0.66 : 0;
+        const dx = (px - pz * twist) * w * ws, dz = (pz + px * twist) * w * ws;
+        pos.push(cx - dx, t * h, cz - dz, cx + dx, t * h, cz + dz);
         hgt.push(t, t); part.push(0, 0);
       });
       const tx = ox + lx * curve * h, tz = oz + lz * curve * h;
       pos.push(tx, h, tz); hgt.push(1); part.push(0);
       if (b === 0) tip0 = [tx, h, tz];
-      idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2,
+      if (short) idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2, base + 2, base + 3, base + 4);
+      else idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2,
                base + 2, base + 3, base + 4, base + 3, base + 5, base + 4,
                base + 4, base + 5, base + 6);
     }
@@ -353,7 +358,11 @@
     const fs = 0.115;
     [[1, 0], [0, 1]].forEach(([ax, az]) => {
       const base = pos.length / 3;
-      pos.push(tip0[0] - ax * fs, tip0[1] - fs * 0.4, tip0[2] - az * fs, tip0[0] + ax * fs, tip0[1] - fs * 0.4, tip0[2] + az * fs,
+      if (REALG) {
+        const [x, y, z] = tip0;
+        pos.push(x, y - .035, z, x + .04 + ax * .029, y + .065, z + az * .029,
+                 x + .105, y + .24, z, x + .04 - ax * .029, y + .065, z - az * .029);
+      } else pos.push(tip0[0] - ax * fs, tip0[1] - fs * 0.4, tip0[2] - az * fs, tip0[0] + ax * fs, tip0[1] - fs * 0.4, tip0[2] + az * fs,
                tip0[0] + ax * fs, tip0[1] + fs * 1.2, tip0[2] + az * fs, tip0[0] - ax * fs, tip0[1] + fs * 1.2, tip0[2] - az * fs);
       for (let k = 0; k < 4; k++) { hgt.push(1); part.push(1); }
       idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
@@ -390,6 +399,7 @@
     uniform vec4 uVortexCfg;
     uniform vec4 uSlashLine;
     uniform vec4 uSlashCfg;
+    uniform vec2 uField;
     uniform vec4 uBiomeCfg;           // x=altDensity, y=heightScale, z=emissiveTips, w=swayScale
     uniform vec3 uBiomeBase;
     uniform vec3 uBiomeTip;
@@ -467,6 +477,8 @@
       float dist = length(w - uCenter);
       float fade = 1.0 - smoothstep(uFade.x, uFade.y, dist);                              // 45-55 m ring
       float hgt = (0.42 + 0.55 * lush + 0.22 * rnd2) * mix(1.0, uBiomeCfg.y, altBiome);
+      float field = uField.x + uField.y;
+      hgt *= mix(1.0, 0.44 + 0.46 * lush + 0.34 * rnd - 0.16 * uField.y, field);
       float sc = mask * fade;
       if (sc < 0.03) {
         collapse();
@@ -476,7 +488,7 @@
         return;
       }
       float flowerClump = gn(w * 0.11 + 3.1);
-      float fThresh = mix(${REALG ? '2.0' : '0.84'}, 0.87, altBiome);
+      float fThresh = mix(${REALG ? 'mix(1.1, 0.885, uField.x * smoothstep(0.28, 0.74, flowerClump))' : '0.84'}, 0.87, altBiome);
       float flowerOn = step(fThresh, gh(w * 3.7 + 1.3) + (flowerClump - 0.5) * 0.14) * mix(step(0.28, lush), 1.0, altBiome);
       if (aPart > 0.5 && flowerOn < 0.5) {
         collapse();
@@ -489,6 +501,8 @@
       float c = cos(ang), s = sin(ang);
       vec3 p = position;
       p.xz = mat2(c, -s, s, c) * p.xz * (0.85 + rnd * 0.4) * mix(1.0, 1.15, altBiome);
+      // Ease the full silhouette into paths and the far boundary. Anchor the root.
+      ${REALG ? 'p.xz *= 0.40 + 0.60 * sc;' : ''}
       p.y *= hgt * sc;
       // layered wind: broad gust bands sweeping across the field + finer ripples + flutter
       vec2 wd = uWindDir, wp = vec2(-wd.y, wd.x);
@@ -498,9 +512,14 @@
       gust = gust * gust * (3.0 - 2.0 * gust);
       float swayScale = mix(1.0, uBiomeCfg.w, altBiome);
       float flutter = sin(uTime * 5.2 + rnd * 40.0 + aH * 2.0) * 0.04 * swayScale;
-      float bendAmt = (0.12 + 0.75 * gust) * aH * aH * hgt * swayScale;
+      float bendAmt = (0.10 + 0.65 * gust) * (1.0 - field * (0.18 + 0.28 * rnd)) * aH * aH * hgt * swayScale;
       p.xz += wd * bendAmt + vec2(flutter, flutter * 0.7) * aH;
       p.y -= bendAmt * 0.3;
+      ${REALG ? `// Variation per leaf. Both seed vanes follow the leading leaf.
+      float leaf = aPart > 0.5 ? 0.0 : position.z;
+      float ripple = leaf * (band2 * 0.23 + rnd * 0.30 - 0.15);
+      p.xz += wp * ripple * aH * sc;
+      p.y += leaf * aH * 0.22 * rnd2 * sc;` : ''}
       // blades part around the hero's feet
       vec2 dp = (w + p.xz) - uPlayerPos.xz;
       float dl = length(dp);
@@ -562,7 +581,10 @@
       vec3 tipC = mix(lime, dry * 1.15, dryK) * mix(vec3(1.0), ca.rgb * 1.6, 0.6);
       vec3 grassAlbedo = mix(baseC * ${REALG ? 0.5 : 0.78}, tipC, smoothstep(0.12, 1.0, aH)) * uAlbedoScale * 1.1;
       ${REALG ? 'grassAlbedo *= 0.8 + 0.4 * gh(w * 1.7 + 4.2); grassAlbedo.r *= 0.9 + 0.25 * n2; grassAlbedo = mix(vec3(dot(grassAlbedo, vec3(0.3, 0.59, 0.11))), grassAlbedo, 0.78);' : ''}
-      grassAlbedo += vec3(0.05, 0.06, 0.02) * gust * aH;
+      float oat = smoothstep(0.53,0.77,patchN * 0.8 + rnd * 0.19);
+      grassAlbedo *= mix(vec3(1.0), mix(vec3(0.92,1.0,0.9), vec3(1.7,1.1,0.76), oat * aH),uField.x);
+      grassAlbedo *= mix(vec3(1.0), vec3(0.63,0.84,0.98),uField.y);
+      grassAlbedo += vec3(0.05, 0.06, 0.02) * gust * aH * (1.0 - field * 0.55);
       vec3 altBaseC = uBiomeBase * (0.80 + 0.38 * n2);
       vec3 altTipC = uBiomeTip * (0.86 + 0.28 * lush);
       vec3 altAlbedo = mix(altBaseC, altTipC, smoothstep(0.10, 0.96, aH)) * uAlbedoScale * 1.24;
@@ -570,12 +592,19 @@
       if (aPart > 0.5) {
         float fc = gh(w * 9.1);
         vec3 fcol = fc < 0.46 ? vec3(1.0, 0.84, 0.20) : (fc < 0.74 ? vec3(0.98, 0.98, 0.95) : (fc < 0.89 ? vec3(0.42, 0.72, 1.0) : vec3(1.0, 0.56, 0.78)));
+        ${REALG ? 'fcol = mix(vec3(0.39,0.30,0.12), vec3(0.85,0.68,0.34), fc) * uAlbedoScale;' : ''}
         albedo = mix(fcol * 0.92, uBiomeBloom * 0.98, altBiome);
       }
       // normals bent upward: blends with the terrain lighting, no harsh dark backfaces
       vec3 nrm = normalize(tn + vec3(0.0, 0.7, 0.0));
       float ndl = dot(nrm, uSunDir) * 0.5 + 0.5;
       float band = mix(0.3, 0.62, smoothstep(0.38, 0.62, ndl));
+      // Shape the tips against the sun without extra blades or shadow draws.
+      band = mix(band, (0.22 + 0.52 * ndl) * (0.73 + 0.27 * aH + 0.11 * rnd), field);
+      ${REALG ? `// Give each blade its own response to grazing light using the rotated bend.
+      float sideLight = dot(p.xz, uSunDir.xz);
+      band *= clamp(1.0 + sideLight * 0.45, 0.75, 1.28);
+      albedo *= mix(0.63, 1.0, smoothstep(0.0, 0.73, aH));` : ''}
       vSunPart = albedo * uSunCol * band * (0.9 + 0.18 * aH);
       vec3 toCam = normalize(uCamPos - world);
       float backlit = pow(clamp(dot(-toCam, uSunDir), 0.0, 1.0), 3.0) * smoothstep(0.0, 0.25, uSunDir.y + 0.05);
@@ -680,7 +709,7 @@
       // dense meadow: clumps live in a deterministic world grid; lighter radius/count on phones prevents boot & Prologue lag
       const LOW = isTouch || new URLSearchParams(location.search).get('fx') === 'low';
       const COUNT = WEAK ? 6000 : (LOW ? 11000 : 40000);
-      const TILE = WEAK ? 62 : (LOW ? 74 : 110);
+      const TILE = WEAK ? 62 : (LOW ? 74 : (REALG ? 96 : 110));
       const geo = buildTuftGeometry();
       const off = new Float32Array(COUNT * 3);
       const rng = CW.mulberry32(424242);
@@ -702,7 +731,7 @@
         uTile: { value: TILE },
         uTime: this.foliageU.uTime,
         uWindDir: this.foliageU.uWindDir,
-        uFade: { value: new THREE.Vector2(WEAK ? 24 : (LOW ? 30 : 45), WEAK ? 31 : (LOW ? 38 : 55)) },
+        uFade: { value: new THREE.Vector2(WEAK ? 24 : (LOW ? 30 : (REALG ? 36 : 45)), TILE * 0.5) },
         uCamPos: { value: new THREE.Vector3() },
         uPlayerPos: { value: new THREE.Vector3() },
         uCtrlA: G.uCtrlA, uCtrlB: G.uCtrlB, uWorldHalf: G.uWorldHalf,
@@ -716,6 +745,7 @@
         uVortexCfg: VORTEX.uVortexCfg,
         uSlashLine: VORTEX.uSlashLine,
         uSlashCfg: VORTEX.uSlashCfg,
+        uField: G.uField || { value: new THREE.Vector2() },
         uBiomeCfg: { value: new THREE.Vector4(0, 0.7, 0, 1) },
         uBiomeBase: { value: new THREE.Color(0x6b5632) },
         uBiomeTip: { value: new THREE.Color(0xc8a45e) },

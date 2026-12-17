@@ -1206,7 +1206,7 @@
         if (mob && mob.bossDef && !mob.isWorldBoss) {
           const z = ((window.MMO && MMO.ZONES) || []).find((q) => q.boss && (q.boss === mob.bossDef || q.boss.name === mob.bossDef.name));
           const ep = z && STORY_DATA[z.id];
-          if (ep) {
+          if (ep && !mob._wwGrim && !mob._mqFung) {
             const ly = this.aiAllies && this.aiAllies[0];
             if (ep.bossLine) this.storySpeak(ly || this.player, ep.bossLine, { who: ly ? 'Lyra' : 'Lyra · over the rift', dur: 4.5 });
             this.storyCliffhanger(ep.ep, ep.cliff);

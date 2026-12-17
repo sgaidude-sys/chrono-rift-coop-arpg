@@ -15,7 +15,7 @@
   const M = window.MMO;
   const DEFS = {
     'sf/mycelord': {
-      file: 'mycelord.glb', zone: 'meadows', rotY: 0, tint: null,
+      file: 'mycelord.glb?v=2', zone: 'meadows', rotY: 0, tint: null,
       clips: { Idle_Loop: 'Idle', Jog_Fwd_Loop: 'Walk', Walk_Loop: 'Walk', Sword_Attack: 'Attack', Sword_Heavy_Combo: 'Attack', Taunt: 'Attack', Hit_Chest: 'Idle', Death01: 'Die' }
     },
     'sf/frostmaw': {

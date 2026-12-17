@@ -42,7 +42,8 @@
     return cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity || '1') > 0.05 && el.getClientRects().length > 0; };
   function busyNow() {
     const g = window.game;
-    if (g && (g.isAnyModalOpen || g.cutsceneActive || g._opOutro)) return true;
+    if (g && (g.isAnyModalOpen || g.cutsceneActive || g._opOutro || g._epShot ||
+        (g._ww && (g._ww.choiceT || g._ww.wavePending)))) return true;
     if (document.querySelector('.modal-overlay.active, .modal.active')) return true;
     const els = document.querySelectorAll(CARD_SEL);
     for (let i = 0; i < els.length; i++) if (shown(els[i])) return true;

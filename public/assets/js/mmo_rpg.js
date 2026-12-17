@@ -744,6 +744,9 @@
         const s = this.questState(q.id);
         if (!s || s.s !== 'active') return;
         const z = this.worldGen.zoneById[q.zone];
+        // Episode encounters advance their own site quests. Never save a
+        // temporary quest state while another discovery autosaves.
+        if (this.wwHoldsSite && this.wwHoldsSite(q)) return;
         const site = z.sites[q.site];
         if (site && Math.hypot(p.x - site[0], p.z - site[1]) < 18) this.advanceQuest(q, 1, `🧭 Discovered ${M.EXPLORE_SITES[q.zone][q.site]}`);
       });
@@ -1242,6 +1245,29 @@
       });
     },
 
+    // Shared by hunt, story and open-world objectives. Let the existing
+    // terrain shader place the base, even on a hillside.
+    makeQuestBeacon(hex) {
+      const g = new THREE.Group();
+      const geo = new THREE.CylinderGeometry(0.035, 0.34, 24, 12, 6, true);
+      const colors = [];
+      for (let j = 0; j < geo.attributes.position.count; j++) {
+        const h = geo.attributes.position.getY(j) / 24 + 0.5;
+        colors.push(1, 1, 1, (1 - h) ** 2);
+      }
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4));
+      const glow = { color: hex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false };
+      const beamMat = new THREE.MeshBasicMaterial({ ...glow, vertexColors: true, opacity: 0.48 });
+      const beam = new THREE.Mesh(geo, beamMat);
+      beam.position.y = 12; g.add(beam);
+      const ringMat = new THREE.MeshBasicMaterial({ ...glow, opacity: 0.6, side: THREE.DoubleSide });
+      const ring = new THREE.Mesh(new THREE.RingGeometry(1.66, 1.74, 48), ringMat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.1; g.add(ring);
+      this.scene.add(g);
+      return { g, beamMat, ringMat };
+    },
+
     updateQuestGuidance(dt) {
       const p = this.player;
       const hideAll = () => {
@@ -1259,29 +1285,17 @@
       const t = performance.now() * 0.001;
 
       if (!this._qBeacon && typeof THREE !== 'undefined') {
-        const g = new THREE.Group();
-        const beamMat = new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: 0.24, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-        const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.82, 34, 14, 1, true), beamMat);
-        beam.position.y = 17;
-        g.add(beam);
-        const ringMat = new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: 0.62, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
-        const ring = new THREE.Mesh(new THREE.RingGeometry(1.7, 2.35, 32), ringMat);
-        ring.rotation.x = -Math.PI / 2;
-        ring.position.y = 0.1;
-        g.add(ring);
-        this.scene.add(g);
-        this._qBeacon = { g, beamMat, ringMat };
+        this._qBeacon = this.makeQuestBeacon(hex);
       }
       if (this._qBeacon) {
         const B = this._qBeacon;
         B.g.visible = dist >= 4.5 && dist < 420;
         if (B.g.visible) {
-          const hy = this.terrainVisualHeight ? this.terrainVisualHeight(obj.x, obj.z) : 0;
-          B.g.position.set(obj.x, hy, obj.z);
+          B.g.position.set(obj.x, 0, obj.z);
           B.beamMat.color.setHex(hex);
           B.ringMat.color.setHex(hex);
           const pulse = 0.88 + 0.16 * Math.sin(t * 3.0);
-          B.beamMat.opacity = 0.18 + 0.08 * Math.sin(t * 2.4);
+          B.beamMat.opacity = 0.36 + 0.08 * Math.sin(t * 2.4);
           B.ringMat.opacity = 0.45 + 0.22 * Math.sin(t * 3.2);
           B.g.children[1].scale.setScalar(pulse);
         }

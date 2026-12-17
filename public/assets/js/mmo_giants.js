@@ -64,8 +64,8 @@
   //  motion: (unrigged only) how the vertex shader moves it · rotY: turns it to face +z
   const CLIPS = { Idle_Loop: 'Idle', Jog_Fwd_Loop: 'Walk', Walk_Loop: 'Walk', Sprint_Loop: 'Walk', Sword_Attack: 'Attack', Sword_Heavy_Combo: 'Attack2', Taunt: 'Roar', Hit_Chest: 'Hit', Death01: 'Death' };
   const MODELS = {
-    'giant/ignaroth': { file: 'giants/ignaroth' + sfx + '.glb?v=2', rigged: true, wings: true },
-    'giant/thornback': { file: 'giants/thornback' + sfx + '.glb', rigged: true },
+    'giant/ignaroth': { file: 'giants/ignaroth' + (PHONE ? '_lite.glb?v=2' : '.glb?v=3'), rigged: true, wings: true },
+    'giant/thornback': { file: 'giants/thornback' + (PHONE ? '_lite.glb' : '.glb?v=3'), rigged: true },
     'giant/hywirl': { file: 'giants/hywirl' + sfx + '.glb?v=2', rigged: true, rotY: Math.PI / 2, tint: [0x8fcfff, 0.35] },      // pale model: a touch of storm blue under the game's light
     'giant/leviathan': { file: 'giants/leviathan' + sfx + '.glb?v=2', rigged: true },
     // the scythe baked into the model (child of the right-hand bone) was held by the end of its shaft and poked out

@@ -105,6 +105,8 @@
     dlyEligible() {
       if (!this.isInWorld || this.cutsceneActive || this.isAnyModalOpen || this._op || this._opOutro || !this.player || this.player.dead) return false;
       const b = document.body.classList;
+      if (this._epShot || (this._ww && this._ww.choiceT)) return false;
+      if (this.currentZone === 'whisperwood' && this.wwMaybeStart && this.mmoState && !this.mmoState.ww) return false;
       if (b.contains('cr-prologue') || b.contains('cr-lyra-call') || b.contains('cr-acct-on') || b.contains('cr-title-on')) return false;
       if (window.CR_ACCOUNT && CR_ACCOUNT.playing && CR_ACCOUNT.playing.prologue) return false;
       const st = this.mmoState && this.mmoState.opening;

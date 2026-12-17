@@ -33,11 +33,11 @@
   // which real material each architecture material becomes; `lift` brightens the photo colour so the
   // buildings keep their overall value next to the stylised heroes and the toon-lit ground
   const MAP = {
-    stone: { k: 'wall', lift: 1.25, rough: 0.92 },
+    stone: { k: 'wall', lift: 0.97, rough: 0.92 },
     stoneDark: { k: 'wall_dark', lift: 1.1, rough: 0.94 },
-    plaster: { k: 'plaster', lift: 1.05, rough: 0.9 },
+    plaster: { k: 'plaster', lift: 0.86, rough: 0.9 },
     timber: { k: 'timber', lift: 1.1, rough: 0.88 },
-    shingleWarm: { k: 'roof', lift: 1.15, rough: 0.85 },
+    shingleWarm: { k: 'roof', lift: 0.69, rough: 0.85 },
     slate: { k: 'slate', lift: 1.1, rough: 0.8 },
   };
   // start every download now
@@ -55,7 +55,7 @@
       m.map = tex(R.k + '_diff', true);
       if (!LOW) {
         m.normalMap = tex(R.k + '_nor');
-        m.normalScale = new THREE.Vector2(1, 1);
+        m.normalScale = new THREE.Vector2(0.74, 0.74);
         m.roughnessMap = tex(R.k + '_rough');
       }
       m.roughness = R.rough;

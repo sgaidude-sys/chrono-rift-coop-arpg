@@ -171,11 +171,10 @@
     applyShaftQuality() {
       if (!this.shaftPass) return;
       const q = this.gfxQuality || 'high';
-      const cove = !!(this.inCove && this.inCove());
-      // Shipwreck Cove: 14 samples at half resolution (rays are soft, so the cost drops ~4x with no visible change)
-      const n = cove ? 14 : (q === 'high' ? 24 : 12);
-      if (!cove && this.shaftPass.half) this.shaftPass.releaseRays();
-      this.shaftPass.half = cove;
+      // Reuse the cove's soft half-resolution rays across zone changes.
+      const n = q === 'high' ? 14 : 12;
+      if (q === 'low' && this.shaftPass.half) this.shaftPass.releaseRays();
+      this.shaftPass.half = q !== 'low';
       this.shaftPass.enabled = q !== 'low';
       if (this.shaftPass.material.defines.SAMPLES !== n) {
         this.shaftPass.material.defines.SAMPLES = n;

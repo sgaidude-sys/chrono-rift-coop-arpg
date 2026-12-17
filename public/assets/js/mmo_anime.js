@@ -28,6 +28,7 @@
     uAnimeWarm: { value: new THREE.Color(1.08, 1.0, 0.9) },     // warm sunlight multiply
     uAnimeRim: { value: new THREE.Color(1.0, 0.86, 0.66) },
     uAnimeRimK: { value: 0.45 },
+    uNaturalLight: { value: 0 },
     uAnimeNight: { value: 0.0 },
     uAnimeTime: { value: 0.0 }
   };
@@ -70,6 +71,7 @@
     uniform vec3 uAnimeRim;
     uniform float uAnimeRimK;
     uniform float uAnimeNight;
+    uniform float uNaturalLight;
     uniform float uAnimeTime;
     uniform float uHeroRim;
     uniform float uWyrmHeat;
@@ -79,7 +81,7 @@
     uniform vec3 uTemperColB;
     varying vec3 vAnimePos;
     // 2-step cel ramp with a slightly softened terminator
-    float animeRamp(float ndl) { return smoothstep(0.02, 0.10, ndl); }
+    float animeRamp(float ndl) { return mix(smoothstep(0.02, 0.10, ndl), max(0.0, ndl), uNaturalLight); }
   `;
 
   const POST = `
@@ -91,7 +93,7 @@
       float lit = animeRamp(dot(nV, uAnimeSunV));
       // Keep fabric matte but let the existing roughness maps pick out armour and scales.
       float polished = 1.0 - smoothstep(0.24, 0.68, roughnessFactor);
-      reflectedLight.directSpecular *= 0.30 + 0.17 * polished;
+      reflectedLight.directSpecular *= 0.30 + 0.17 * polished + 0.34 * uNaturalLight;
       reflectedLight.indirectSpecular *= 0.40 + 0.12 * polished;
       // lit side: subtle warm sunlight; shadow side: cool indigo ambient
       reflectedLight.directDiffuse *= uAnimeWarm;
@@ -101,13 +103,13 @@
       reflectedLight.indirectDiffuse += diffuseColor.rgb * uAnimeFill * heroFillBoost * (1.0 - 0.45 * lit);
       reflectedLight.indirectDiffuse += vec3(0.032, 0.030, 0.048) * uHeroRim * (1.0 - 0.5 * lit);
       // anime shadow ratio: the shadow side keeps ~42% of the key light, tinted violet
-      reflectedLight.indirectDiffuse += diffuseColor.rgb * uAnimeSunCol * uAnimeShadow * (0.42 + 0.10 * uHeroRim) * (1.0 - lit);
+      reflectedLight.indirectDiffuse += diffuseColor.rgb * uAnimeSunCol * uAnimeShadow * (0.42 + 0.10 * uHeroRim - 0.24 * uNaturalLight) * (1.0 - lit);
       // Standard directional Fresnel rim
       float fres = pow(max(1e-4, 1.0 - ndv), 3.0);
       float awayFromSun = 1.0 - lit;
       float backlit = clamp(-dot(vV, uAnimeSunV), 0.0, 1.0);
       float rimMask = smoothstep(0.35, 0.75, fres) * (0.35 + 0.65 * awayFromSun) * (0.7 + 0.8 * backlit);
-      totalEmissiveRadiance += uAnimeRim * rimMask * uAnimeRimK;
+      totalEmissiveRadiance += uAnimeRim * rimMask * uAnimeRimK * (1.0 - 0.7 * uNaturalLight);
       // Ignaroth has painted fire but no emissive map. Isolate the warm markings,
       // preserving dark scales and the separate combat hit flash.
       if (uWyrmHeat > 0.001) {
@@ -203,7 +205,7 @@
       mat.roughness = Math.max(mat.roughness, 0.38);
       mat.metalness = Math.min(mat.metalness, 0.48);
     } else {
-      mat.roughness = Math.max(mat.roughness, 0.7);
+      mat.roughness = Math.max(mat.roughness, mat.roughnessMap ? 0.38 : 0.7);
       mat.metalness = Math.min(mat.metalness, 0.25);
     }
     mat.needsUpdate = true;
@@ -280,6 +282,9 @@
     },
 
     updateAnimeShading() {
+      const field = this.groundUniforms && this.groundUniforms.uField;
+      AU.uNaturalLight.value = this.inCove && this.inCove() ? 0.85 :
+        (field ? 0.9 * Math.min(1, field.value.x + field.value.y) : 0);
       const sl = this.sunLight;
       if (!sl || !this.camera) return;
       _d.copy(sl.position).sub(sl.target.position);

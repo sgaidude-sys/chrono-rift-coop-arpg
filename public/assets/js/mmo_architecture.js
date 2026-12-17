@@ -894,6 +894,31 @@
       B.box(o.trimMat || 'timber', 0.26, 0.24, ud + 1.24, x, roofY + roofH + (o.snowCap ? 0.12 : 0.04), z, yaw, 0, 0, 0.45, null, false);
     }
 
+    // Timber bents, verge boards and the recessed door surround all join
+    // the existing material batches. These small details have no collision.
+    if (!o.low && !o.flatRoof) {
+      const trim = o.trimMat || 'timber';
+      const beam = (lx, y, lz, width, height, depth, tilt = 0, roll = 0) => {
+        const [bx, bz] = toWorld(lx, lz);
+        B.box(trim, width, height, depth, bx, y, bz, yaw, tilt, roll, 0.46, [0.73, 0.66, 0.62], false);
+      };
+      const front = ud / 2 + 0.06, side = uw / 2, mid = hBase + hUpper / 2;
+      beam(0, roofY, 0, uw + 0.36, 0.22, ud + 0.36);
+      beam(0, 2.53, front + 0.09, 2.24, 0.21, 0.26);
+      for (const s of [-1, 1]) {
+        beam(s * 0.88, 1.33, front + 0.09, 0.16, 2.28, 0.2);
+        beam(s * (side + 0.03), mid, 0, 0.18, hUpper, 0.2);
+        const angle = Math.atan2(roofH, side + 0.58);
+        for (const end of [-1, 1]) {
+          beam(s * side, mid, end * ud / 2, 0.22, hUpper, 0.22);
+          beam(s * (side + 0.58) / 2, roofY + roofH / 2, end * (front + 0.49),
+               Math.hypot(side + 0.58, roofH), 0.17, 0.15, 0, -s * angle);
+          beam(s * side, roofY - 0.51, end * (ud / 2 - 0.5), 0.16, 1.36, 0.14, -end * 0.79);
+          beam(s * (side - 0.42), roofY - 0.42, end * front, 0.14, 1.14, 0.15, 0, s * 0.79);
+          beam(s * 0.79, roofY + roofH * 0.33, end * front, 0.14, roofH * 0.66, 0.14);
+        }
+      }
+    }
     const [dx, dz] = toWorld(0, d * 0.5 + 0.14);
     const [stx, stz] = toWorld(0, d * 0.5 + 0.55);
     const [hdx, hdz] = toWorld(0.45, d * 0.5 + 0.24);
@@ -912,6 +937,10 @@
     if (!o.flatRoof) winSpots.push([0, roofY + roofH * 0.42, ud * 0.5 + 0.04, yaw]);
     winSpots.forEach(([lx, ly, lz, wyaw]) => {
       const [wx, wz] = toWorld(lx, lz);
+      if (!o.low) {
+        B.box(o.trimMat || 'timber', 1.13, 1.25, 0.12, wx, ly, wz, wyaw, 0, 0, 0.42, null, false);
+        B.box(o.trimMat || 'timber', 1.34, 0.1, 0.39, wx, ly + 0.62, wz, wyaw, 0.19, 0, 0.42, null, false);
+      }
       B.panel(winMat, 0.95, 1.05, 0.16, wx, ly, wz, wyaw, 0, 0);
       B.box(o.trimMat || 'timber', 1.12, 0.16, 0.26, wx, ly - 0.56, wz, wyaw, 0, 0, 0.45, null, false);
     });
@@ -1547,7 +1576,26 @@
     B.box('timber', 0.92, 0.82, 0.85, cr1x, 0.41, cr1z, yaw + 0.32, 0, 0, 0.48, [1.05, 0.94, 0.78]);
     B.box('timber', 0.68, 0.62, 0.68, cr1x + 0.35, 1.08, cr1z - 0.15, yaw - 0.22, 0, 0, 0.48, [0.96, 0.86, 0.72], false);
     const [hayX, hayZ] = toW(-4.15, 0.85);
-    B.dome('snow', 1.80, 1.28, 0.76, 1.06, 8, hayX, 0.02, hayZ, yaw + 0.4, 0, 0, [0.92, 0.76, 0.28], true);
+    // Bound sheaves beside the mill, with staggered straw ends.
+    for (let j = 0; j < (low ? 2 : 5); j++) {
+      const a = j * 2.4, x = hayX + Math.cos(a) * 0.62, z = hayZ + Math.sin(a) * 0.55;
+      const h = 0.9 + 0.28 * Math.sin(a);
+      B.cyl('timber', 0.29, 0.45, h, 9, x, h / 2, z, a, 0.09, 0, 1.4, [1.65, 1.36, 0.65]);
+      B.cyl('timber', 0.38, 0.39, 0.065, 9, x, h * 0.56, z, a, 0.09, 0, 0.6, [0.4, 0.32, 0.21], false);
+    }
+    if (!low) {
+      // Gallery struts and rails follow the taper of the stone tower.
+      for (let j = 0; j < 16; j++) {
+        const a = yaw + j * Math.PI / 8, dx = Math.sin(a), dz = Math.cos(a);
+        B.box('timber', 0.13, 1.18, 0.14, cx + dx * 3.47, 5.18, cz + dz * 3.47, a);
+        B.box('timber', 0.16, 1.02, 0.14, cx + dx * 3.32, 4.25, cz + dz * 3.32, a, 0.57);
+      }
+      B.cyl('timber', 3.53, 3.55, 0.13, 16, cx, 4.62, cz, yaw);
+      for (let j = 0; j < 16; j++) {
+        const a = yaw + (j + 0.5) * Math.PI / 8;
+        B.box('timber', 1.4, 0.11, 0.14, cx + Math.sin(a) * 3.4, 5.67, cz + Math.cos(a) * 3.4, a);
+      }
+    }
     // Low mossy broken garden wall curving behind the west side
     for (let w = 0; w < 3; w++) {
       const wa = yaw + 1.85 + w * 0.52;
@@ -1557,7 +1605,7 @@
     if (obs) obs.push({ x: cx, z: cz, r: 4.15 });
 
     // 6. Animated Turning 4-Blade Timber & Latticed-Linen Windmill Sails (1 tiny child group!)
-    const hubPos = toW(0, 2.86);
+    const hubPos = toW(0, low ? 2.86 : 3.52);
     const sailMount = new T.Group();
     sailMount.position.set(hubPos[0] - B.ox, 6.28, hubPos[1] - B.oz);
     sailMount.rotation.y = yaw;
@@ -1583,7 +1631,10 @@
       SB.box('plaster', 1.12, pLen, 0.06, ox, oy, 0.52, 0, 0, a, 0.34, [1.08, 1.00, 0.84], false);
       // Cross wooden batten ribs along the sail
       if (!low) {
-        const ribs = i === 2 ? 2 : 3;
+        const ribs = i === 2 ? 4 : 6;
+        for (const edge of [0.39, 0.79, 1.16]) {
+          SB.box('timber', 0.044, pLen, 0.065, -sa * pMid + ca * edge, ca * pMid + sa * edge, 0.57, 0, 0, a, 0.48, [0.81, 0.66, 0.52], false);
+        }
         for (let rb = 0; rb < ribs; rb++) {
           const rf = 1.35 + (rb / Math.max(1, ribs - 1)) * (pLen - 0.55);
           SB.box('timber', 1.24, 0.10, 0.12, -sa * rf + ca * 0.58, ca * rf + sa * 0.58, 0.57, 0, 0, a, 0.5, [0.82, 0.68, 0.52], false);
@@ -3069,6 +3120,9 @@
       if (U) {
         U.uTime.value += step;
         U.uNight.value = this.nightFactor !== undefined ? this.nightFactor : 0.25;
+      }
+      if (this._archMats && this._archMats.windowGlow) {
+        this._archMats.windowGlow.emissiveIntensity = 0.14 + 0.86 * (this.nightFactor || 0);
       }
       if (this._windmillSails) {
         this._windmillSails.rotation.z -= step * 0.34;
