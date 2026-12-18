@@ -11,7 +11,6 @@
   body #fe-top nav button:hover {color:var(--entry-gold)}
   body #fe-top .fe-brand {font:600 clamp(13px,1vw,19px) Georgia,serif;letter-spacing:.24em}
   body #fe-top .fe-dia {border-radius:50%;box-shadow:none}
-  body #fe-bg::before {filter:saturate(.9) contrast(1.07)}
   body #cr-title.fe {
     background:linear-gradient(0deg,#02050de6,transparent 30%),linear-gradient(90deg,#070b15b3,transparent 65%);
   }
@@ -63,10 +62,9 @@
   body #cr-acct .pane .link {color:#ddd7ca}
   body #cr-acct .pane .msg:empty {display:none}
   body #cr-acct .pane .or {margin-top:2vh;color:#fff9}
-  body #cr-acct .pane .char {background:linear-gradient(90deg,#282532ce,#0a0e19b8);border-color:#dec49366}
 
   /* A hand of four. Animate each wrapper on entry so hover never fights the deal. */
-  body.hs-open #hero-modal.hs {background:linear-gradient(0deg,#040811 0%,#070b1566 67%,#080c16a6)!important}
+  body.hs-open #hero-modal.hs {background:linear-gradient(0deg,#040811 0%,#070b153d 64%,#080c16ba)!important}
   body #hero-modal.hs .hs-root {padding:clamp(56px,8.6vh,96px) 4.6vw 2vh;overflow-y:auto}
   #hero-modal.hs .hs-head {text-align:center}
   #hero-modal.hs .hs-kick {justify-content:center;color:var(--entry-gold);font:var(--entry-label);letter-spacing:.25em}
@@ -139,7 +137,59 @@
 }
 
 /* Shipwreck Cove. The first-visit picker stays interactive while the engine loads. */
-body.cr-title-on #fe-bg::before {background-image:url("vfx/cove-key.webp");background-position:62% 42%;filter:none}
+/* Returning heroes share the class art. Keep the action and account controls
+   in view when the list needs to scroll in a short portal frame. */
+body.cr-acct-on #cr-acct {background:linear-gradient(90deg,#050916b8,transparent 65%),linear-gradient(0deg,#05081588,transparent 25%)}
+body #cr-acct .pane:has(.chars) {
+  box-sizing:border-box;display:flex;flex-direction:column;top:53%;width:min(42vw,620px);
+  max-height:82dvh;bottom:auto;transform:translateY(-50%);padding:4px 8px;scrollbar-width:thin;
+}
+body #cr-acct .pane:has(.chars) > :not(.chars) {flex:none}
+body #cr-acct .pane .who {margin:0;gap:10px;padding-bottom:1vh;color:#ddd8d0}
+body #cr-acct .who span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body #cr-acct .who button {flex:none}
+body #cr-acct .roster-title {display:flex;justify-content:space-between;align-items:center}
+body #cr-acct .roster-title span {font:600 13px Inter,Arial,sans-serif;letter-spacing:.18em;color:#efcd92}
+body #cr-acct .pane .roster-title h2 {margin:1.2vh 0 1.6vh!important;color:#fff4da;font:600 clamp(30px,5.5vh,66px)/1 'Cormorant Garamond',Georgia,serif}
+#cr-acct .chars {display:flex;flex-direction:column;gap:clamp(4px,.75vh,10px);overflow-y:auto;min-height:64px;scrollbar-width:thin;scrollbar-color:#be9b66 #090f1c}
+#cr-acct .ch {
+  display:flex;align-items:center;flex:none;border:1px solid #f2daa842;border-left:2px solid var(--c);
+  background:linear-gradient(105deg,color-mix(in srgb,var(--c) 14%,#0c1423),#09101eee 70%);transition:border-color .2s;
+}
+#cr-acct .resume {
+  all:unset;cursor:pointer;flex:1;min-width:0;display:flex;align-items:center;gap:10px;
+  height:clamp(60px,8.4vh,96px);padding-right:12px;
+}
+#cr-acct .sg {
+  height:100%;aspect-ratio:1.36;flex:none;background:url("vfx/hero-lineup.webp") var(--sheet-x) 22%/400% auto no-repeat;
+  mask-image:linear-gradient(90deg,black 68%,transparent);
+}
+#cr-acct .details {flex:1;min-width:0}
+#cr-acct .ch :is(.nm,.meta) {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cr-acct .ch .nm {font:600 clamp(15px,2vh,21px)/1.25 Cinzel,Georgia,serif;letter-spacing:.06em;color:#fff4df}
+#cr-acct .ch .meta {font-size:clamp(12px,1.42vh,15px);color:#d5d9e4;margin-top:3px}
+#cr-acct .ch .meta b {color:color-mix(in srgb,var(--c) 68%,white)}
+#cr-acct .last-played {color:#b4bdcf;font-size:12px}
+#cr-acct .resume::after {content:"";width:7px;height:7px;transform:rotate(45deg);border:solid #eac589;border-width:1px 1px 0 0;margin:0 5px}
+body #cr-acct .ch .del {width:42px;height:42px;border-left:1px solid #e0d9c929;font-size:14px}
+body #cr-acct .ch button:focus-visible {outline:2px solid #fff1c8;outline-offset:-3px}
+#cr-acct .ch:is(:has(.resume:hover,.resume:focus-visible),.sel) {border-color:var(--c);background:linear-gradient(105deg,color-mix(in srgb,var(--c) 25%,#111626),#111a28)}
+#cr-acct .chars + .row {margin-top:1.6vh}
+@media (prefers-reduced-motion:no-preference) {
+  #cr-acct .details {transition:transform .2s ease}
+  #cr-acct .resume:is(:hover,:focus-visible) .details {transform:translateX(4px)}
+}
+@media (max-width:1100px) {
+  body #cr-acct .pane:has(.chars) {width:min(460px,90vw);left:5vw}
+}
+@media (max-width:540px), (max-height:500px) {
+  #cr-acct .last-played {display:none}
+  #cr-acct .resume {gap:5px;padding-right:6px;height:62px}
+  #cr-acct .sg {aspect-ratio:1}
+  #cr-acct .ch .meta {font-size:11px}
+  #cr-acct .ch .cr-resume {display:block;overflow:hidden;text-overflow:ellipsis}
+  body #cr-acct .ch .del {width:36px}
+}
 body.cr-title-on #cr-title.fe {background:linear-gradient(90deg,#050916c7,transparent 60%),linear-gradient(0deg,#05081599,transparent 23%)}
 body.cr-picking #cr-boot {
   background:linear-gradient(90deg,#030716b8,#0d142465 50%,#16081470),linear-gradient(0deg,#050915ee,transparent 70%),url("vfx/cove-key.webp") center 30%/cover;

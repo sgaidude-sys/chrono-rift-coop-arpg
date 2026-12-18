@@ -27,14 +27,6 @@
     vanguard: { name: 'Vanguard', accent: '#f3c86b' }, ranger: { name: 'Ranger', accent: '#2ee68a' },
     arcanist: { name: 'Arcanist', accent: '#b266ff' }, berserker: { name: 'Berserker', accent: '#ff3b5c' }
   };
-  const ICON_BASE = (typeof ASSET_ROOT !== 'undefined' ? ASSET_ROOT : 'assets/') + 'icons/';
-  const portraitImg = (id) => `<img class="ch-port" src="${ICON_BASE}portrait_${id}.webp?v=4" alt="" decoding="async"/>`;
-  const SIGIL = {
-    vanguard: portraitImg('vanguard'),
-    ranger: portraitImg('ranger'),
-    arcanist: portraitImg('arcanist'),
-    berserker: portraitImg('berserker')
-  };
   const ICON_CHARS = '<svg viewBox="0 0 24 24"><path d="M14 4h5v16h-5"/><path d="M10 8l-4 4 4 4M6 12h10"/></svg>';
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ls = {
@@ -105,17 +97,6 @@
   #cr-acct .msg.err { color: #ff8f9c; } #cr-acct .msg.ok { color: #9ff0c4; }
   #cr-acct .who { display: flex; justify-content: space-between; align-items: center; margin-top: 28px; padding-bottom: 12px; border-bottom: 1px solid rgba(212,175,55,.22); font-size: 12px; color: rgba(245,242,235,.6); }
   #cr-acct .who b { color: #F5F2EB; font-weight: 600; }
-  #cr-acct .chars { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
-  #cr-acct .ch { display: grid; grid-template-columns: 46px 1fr auto; gap: 14px; align-items: center; padding: 12px 14px; border-radius: 2px; cursor: pointer;
-    background: rgba(255,255,255,.035); border: 1px solid rgba(245,242,235,.12); transition: border-color .2s, background .2s; }
-  #cr-acct .ch:hover, #cr-acct .ch.sel { border-color: var(--c); background: color-mix(in srgb, var(--c) 12%, transparent); }
-  #cr-acct .ch .sg { width: 46px; height: 46px; display: grid; place-items: center; position: relative; }
-  #cr-acct .ch .sg::before { content: ''; position: absolute; inset: 2px; border-radius: 50%; border: 1.5px solid var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); box-shadow: 0 0 10px color-mix(in srgb, var(--c) 30%, transparent); }
-  #cr-acct .ch .ch-port { width: 38px; height: 38px; border-radius: 50%; object-fit: cover; display: block; position: relative; z-index: 1; }
-  #cr-acct .ch svg { width: 22px; height: 22px; fill: none; stroke: #fff; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; position: relative; }
-  #cr-acct .ch .nm { font: 600 15.5px 'Cinzel', serif; letter-spacing: .08em; }
-  #cr-acct .ch .meta { font-size: 11.5px; color: rgba(245,242,235,.55); margin-top: 3px; }
-  #cr-acct .ch .meta b { color: var(--c); font-weight: 700; }
   #cr-acct .ch .del { all: unset; cursor: pointer; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 2px; color: rgba(245,242,235,.45); font-size: 16px; }
   #cr-acct .ch .del:hover { color: #ff8f9c; background: rgba(255,80,100,.12); }
   #cr-acct .empty { padding: 18px; border: 1px dashed rgba(245,242,235,.2); border-radius: 2px; font-size: 13px; color: rgba(245,242,235,.6); line-height: 1.55; }
@@ -145,9 +126,6 @@
     #cr-acct h2 { margin: 12px 0 4px; font-size: 16px; }
     #cr-acct .sub { font-size: 11.5px; margin-bottom: 10px; }
     #cr-acct .who { margin-top: 10px; padding-bottom: 8px; }
-    #cr-acct .ch { padding: 8px 10px; gap: 10px; }
-    #cr-acct .ch .sg { width: 34px; height: 34px; }
-    #cr-acct .ch .nm { font-size: 14px; }
     #cr-acct .btn { padding: 9px 12px; font-size: 11.5px; }
   }`;
 
@@ -455,18 +433,23 @@
       if (A.chars[0] && A.chars[0].cls !== this.player.classId) { try { this.selectClassCard(A.chars[0].cls, true); } catch (err) { /* preview only */ } }
       const who = A.mode === 'guest' ? 'Playing as <b>Guest</b>' : `Signed in as <b>${esc(A.user && A.user.email)}</b>`;
       let list = A.chars.map((c, i) => {
-        const k = CLASSES[c.cls] || CLASSES.vanguard;
-        return `<div class="ch" data-a="play" data-i="${i}" style="--c:${k.accent}" tabindex="0">
-          <span class="sg">${SIGIL[c.cls] || SIGIL.vanguard}</span>
-          <span><div class="nm">${esc(c.name)}</div><div class="meta"><b>${k.name}</b> · Level ${c.level || 1} · ${ago(c.updated)}</div></span>
+        const cls = Object.prototype.hasOwnProperty.call(CLASSES, c.cls) ? c.cls : 'vanguard';
+        const k = CLASSES[cls];
+        return `<div class="ch" data-class="${cls}" data-i="${i}" style="--c:${k.accent}">
+          <button class="resume" data-a="play" data-i="${i}">
+            <span class="sg" aria-hidden="true"></span>
+            <span class="details"><span class="nm">${esc(c.name)}</span>
+              <span class="meta"><b>${k.name}</b> · Level ${esc(c.level || 1)}</span>
+            </span>
+            <span class="last-played">${ago(c.updated)}</span>
+          </button>
           <button class="del" data-a="del" data-i="${i}" aria-label="Delete ${esc(c.name)}" title="Delete">✕</button></div>`;
       }).join('');
       if (!A.chars.length) list = `<div class="empty">No heroes yet. Create your first one — pick a class and a name.${legacy ? `<div class="row" style="margin-top:12px"><button class="btn" data-a="import">IMPORT ${esc(legacy.name.toUpperCase())} FROM THIS DEVICE</button></div>` : ''}</div>`;
       const full = A.chars.length >= MAX_CHARS;
       A.pane.innerHTML = `
-        <div class="brand">CHRONO-RIFT<small>CHRONICLES OF ASHENVALE</small></div>
-        <div class="who"><span>${who}</span><button class="link" data-a="signout">${A.mode === 'guest' ? 'Sign in instead' : 'Sign out'}</button></div>
-        <h2 style="margin-top:22px">Your heroes</h2>
+        <div class="who"><span>${who}</span>${window.CR_OFFLINE ? '' : `<button class="link" data-a="signout">${A.mode === 'guest' ? 'Sign in instead' : 'Sign out'}</button>`}</div>
+        <div class="roster-title"><h2>Your heroes</h2><span>${A.chars.length} / ${MAX_CHARS}</span></div>
         <div class="chars">${list}</div>
         <div class="row"><button class="btn gold" data-a="create"${full ? ' disabled' : ''}>CREATE HERO</button></div>
         ${full ? `<p class="note">You have ${MAX_CHARS} heroes, the most allowed. Delete one to make room.</p>` : ''}

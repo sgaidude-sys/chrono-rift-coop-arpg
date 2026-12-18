@@ -138,7 +138,7 @@
   #fe-bg { position: fixed; inset: 0; z-index: 35; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .48s ease, visibility .48s ease; overflow: hidden; background: #070a13; }
   body.cr-title-on #fe-bg, body.cr-acct-on #fe-bg, body.hs-open:not(.cr-lyra-call) #fe-bg { opacity: 1; visibility: visible; }
   body.cr-ingame:not(.cr-acct-on):not(.hs-open) #fe-bg { opacity: 0; visibility: hidden; }
-  #fe-bg::before { content: ''; position: absolute; inset: -3%; background: url('assets/vfx/bg_title_ashenvale.webp?v=1') center 42% / cover no-repeat; animation: feDrift 26s ease-in-out infinite alternate; will-change: transform; }
+  #fe-bg::before { content: ''; position: absolute; inset: -3%; background: url('assets/vfx/cove-key.webp') 62% 42% / cover no-repeat; animation: feDrift 26s ease-in-out infinite alternate; will-change: transform; }
   #fe-bg::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(6,7,14,.74) 0%, rgba(6,7,14,.32) 38%, rgba(6,7,14,0) 62%), linear-gradient(0deg, rgba(6,7,14,.72) 0%, rgba(6,7,14,0) 32%); }
   @keyframes feDrift { 0% { transform: scale(1.0) translate3d(0, 0, 0); } 100% { transform: scale(1.055) translate3d(-1.2%, -0.8%, 0); } }
   @media (prefers-reduced-motion: reduce) { #fe-bg::before { animation: none; } }

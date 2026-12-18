@@ -35,6 +35,10 @@
     async acctStart() {
       if (!this._acct) return orig.acctStart.apply(this, arguments);
       this._acctStarted = true;
+      // Switching characters reloads directly into this screen, skipping title setup.
+      window.CR_TITLE_DISMISSED = true;
+      if (this.feInit) this.feInit();
+      document.body.classList.remove('cr-title-on');
       document.body.classList.add('cr-acct-on', 'cr-booted');
       this._acct.mode = 'guest';
       try { sessionStorage.setItem('cr_mode', 'guest'); localStorage.setItem('cr_last_mode', 'guest'); } catch (e) { /* storage blocked */ }
