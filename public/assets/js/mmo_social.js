@@ -215,6 +215,29 @@
     { id: 'sit', label: 'Sit', icon: '🪑', dur: 0 }       // until you move
   ];
 
+  // A partial CylinderGeometry closes its ends but leaves the long cut open.
+  // Extrude a closed arch so the underside stays solid as the lid swings up.
+  function chestArch(radius, width, lip = 0) {
+    const section = new THREE.Shape();
+    section.absarc(0, 0, radius, 0, Math.PI, false);
+    if (lip) {
+      section.lineTo(-radius, -lip);
+      section.lineTo(radius, -lip);
+    }
+    section.closePath();
+    const geo = new THREE.ExtrudeGeometry(section, { depth: width, bevelEnabled: false, curveSegments: 6 });
+    // Restore the cylinder's smooth highlight and continuous timber grain on
+    // the curved surface. Leave the ends and inner panel flat.
+    const { position, normal, uv } = geo.attributes;
+    for (let i = 0; i < position.count; i++) {
+      if (normal.getY(i) <= 0) continue;
+      const x = position.getX(i), y = position.getY(i);
+      normal.setXYZ(i, x / radius, y / radius, 0);
+      uv.setXY(i, 1 - Math.atan2(y, x) / Math.PI, 1 - position.getZ(i) / width);
+    }
+    return geo.translate(0, 0, -width / 2).rotateY(Math.PI / 2);
+  }
+
   const GP = ChronoRiftCoOpGame.prototype;
   const orig = {
     initMMOWorld: GP.initMMOWorld, updateMMOWorld: GP.updateMMOWorld, spawnItemDrop: GP.spawnItemDrop,
@@ -663,9 +686,10 @@
         S._chestGeos = {
           base: new THREE.BoxGeometry(1.48, 0.74, 0.96),
           band: new THREE.BoxGeometry(1.56, 0.14, 1.02),
-          strap: new THREE.BoxGeometry(0.16, 0.78, 1.02),
-          lid: new THREE.CylinderGeometry(0.48, 0.48, 1.48, 8, 1, false, 0, Math.PI).rotateZ(Math.PI * 0.5),
-          lidBand: new THREE.CylinderGeometry(0.50, 0.50, 0.16, 8, 1, false, 0, Math.PI).rotateZ(Math.PI * 0.5),
+          // Keep straps proud of the rim and bands proud of the wood to avoid z-fighting.
+          strap: new THREE.BoxGeometry(0.16, 0.78, 1.04),
+          lid: chestArch(0.48, 1.48),
+          lidBand: chestArch(0.50, 0.16, 0.015),
           lock: new THREE.BoxGeometry(0.28, 0.34, 0.12),
           gem: new THREE.OctahedronGeometry(0.13, 0)
         };

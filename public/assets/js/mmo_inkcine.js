@@ -239,7 +239,7 @@
         txt('The rift remains. So does the light.', W / 2, 372, 18, ph(t, 3.4, 4.8), P.b, 'italic 18px Georgia, serif');
       } }] },
 
-    ch_whisper: { mood: 'dread', badge: 'EPISODE II · WHISPERWOOD', name: 'Six Before You', shots: [
+    ch_whisper: { mood: 'dread', badge: 'WHISPERWOOD', name: 'Those Before You', shots: [
       { dur: 5, caption: { speaker: 'Ranger Sylwen', text: 'Six heroes bearing your exact crest walked into these woods. None walked out.' }, draw(t, P, tick) {
         path([[0, 390], [W, 388]], ph(t, 0, 0.8), 3, P.ink);
         [160, 320, 480, 640, 800].forEach((px, i) => pine(px, 390, 140 + (i % 2) * 35, ph(t, i * 0.15, 1.0 + i * 0.15), P.ink));

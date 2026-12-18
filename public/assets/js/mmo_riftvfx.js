@@ -549,6 +549,9 @@
     },
 
     // ---- 1. Monster Rift Crack ----------------------------------------------
+    makeShoreSplit() {
+      return new THREE.Mesh(getSharedGeos().plane1, shoreSplit());
+    },
     spawnRiftCrack(pos, opts) {
       if (!this.scene || !pos) return null;
       const S = this._ensureRiftState();
@@ -559,7 +562,7 @@
       const dur = o.dur || (elite ? 7.5 : 5.2);
       const shore = !!(this.inCove && this.inCove());
       if (shore) {
-        const mat = shoreSplit(), split = new THREE.Mesh(getSharedGeos().plane1, mat);
+        const split = this.makeShoreSplit(), mat = split.material;
         split.position.set(pos.x, this.terrainVisualHeight(pos.x, pos.z) + 1.48 * scale, pos.z);
         split.scale.set(2.6 * scale, 3.2 * scale, 1);
         this.scene.add(split);

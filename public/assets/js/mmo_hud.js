@@ -310,7 +310,7 @@
     updateSprintStamina(dt) {
       const p = this.player;
       if (this.stamina === undefined) return;
-      const moving = p.vel && (p.vel.x * p.vel.x + p.vel.z * p.vel.z) > 0.5 && p.attackTimer <= 0.08;
+      const moving = !p._mount && p.vel && (p.vel.x * p.vel.x + p.vel.z * p.vel.z) > 0.5 && p.attackTimer <= 0.08;
       this._moveHeld = moving ? this._moveHeld + dt : 0;
       // jumps and dodges cost stamina (rising edges)
       if (p.dodgeTimer > 0 && !this._wasDodging) this.spendStamina(14);

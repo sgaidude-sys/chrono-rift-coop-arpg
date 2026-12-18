@@ -350,6 +350,7 @@
     visibility:hidden!important; pointer-events:none!important }
   body[data-episode]:not(.touch-ui):has(#cr-op-talk.on) #cr-tal-nudge,
   body.cr-ep-shot:not(.touch-ui) #cr-tal-nudge { visibility:hidden; pointer-events:none }
+  body.cr-ep-shot #combat-tip { visibility:hidden!important; pointer-events:none!important }
   body.cr-ep-shot[data-episode]:not(.touch-ui) :is(#ui-vitals,#hud-bottom,#skill-bar,#cr-op-hints,#dir-moves,#loot-toast-container) {
     visibility:hidden!important; pointer-events:none!important }
   body.cr-boss-hud-on:not(.touch-ui) .cr-nu-line { display:none!important }
@@ -633,7 +634,8 @@
     const openingMob = /models\/monsters\/monster_imp\.glb/;
     L.load = function (url) {
       const u = String(url);
-      if (openingMob.test(u)) return real.apply(null, arguments);
+      // Lyra's companion rig is needed for the first fight, before the town queue drains.
+      if (openingMob.test(u) || (window.CR_FIRST_RUN && /npcs\/npc_ranger\.glb/.test(u))) return real.apply(null, arguments);
       if (window.CR_FIRST_RUN) {
         const hm = /heroes\/hero_(\w+)\.glb/.exec(u);
         const wm = /models\/weapons\/([^/?]+)\.glb/.exec(u);
@@ -1344,7 +1346,8 @@
       } catch (e) { /* bag full or no such slot */ }
       banner('ALPHA SLAIN!', gain ? `Epic armor equipped · Power +${gain} ▲` : 'Epic loot claimed!', 1, 'gold done pop');
       if (window.CR_HAPPY) window.CR_HAPPY();
-      setTimeout(() => { const s = this.openingState(); if (s.stage === 6) (s.v2 ? this.opHandoff() : this.startReturn()); }, 3600);
+      if (st.v2 && st.mq && this.mqHandoff) this.opHandoff();
+      else setTimeout(() => { const s = this.openingState(); if (s.stage === 6) (s.v2 ? this.opHandoff() : this.startReturn()); }, 3600);
     },
 
     // new opening: Lyra calls in over the rift and Elric's first quests arrive in the field (no ~95 m run
@@ -1362,12 +1365,12 @@
       if (!mq) banner('NEW QUESTS FROM WARDEN ELRIC', 'Slay Meadow Slimes and Field Rats · right here in the Meadows', 1, 'gold done pop');
       if (!mq) tip('Quests out here complete on the spot · Ashenvale Bastion south holds Kaelen\'s Forge & Seraphina\'s Shrine', 8);
       this._fieldGuideT = 0;
+      if (mq) { this.mqRing(true); return; }
       this._opOutro = true;                                                  // the daily card waits for this
       setTimeout(() => { this._opOutro = false; }, 20000);
       setTimeout(() => {
         if (this.openingState().stage !== 7) return;
         hideBanner();
-        if (mq) { this._opOutro = false; if (this.mqRing) this.mqRing(true); return; }
         caption('THE NEXT THREAT', 'Mycelord Fungaron stirs in the Meadows', 4.5);
         setTimeout(() => {
           banner('TYRANT OF THE MEADOWS', "Clear Elric's quests to grow strong, then take him down", 1, 'danger');
@@ -1632,7 +1635,7 @@
           ep = 'II'; shot = !!(ww.shot || ww.recap);
         } else if (mq && (this.currentZone === 'meadows' || this.currentZone === 'ashenvale_bastion') &&
                    (mq.shot || mq.road || (op && op.mq && op.mq.s !== 'done'))) {
-          ep = 'I'; shot = !!mq.shot;
+          ep = mq.road || mq.shot?.watch ? 'II' : 'I'; shot = !!mq.shot;
         }
       }
       if (this._epDisplay !== ep) {
@@ -1745,7 +1748,8 @@
         if (this._opRetT > 0.4) { this._opRetT = 0; this.updateReturnBanner(false); }
         if (Math.hypot(B.x - p.pos.x, B.z - p.pos.z) < 7) this.finishReturn();
       }
-      if (!mq?.road && !(this.currentZone === 'whisperwood' && this.wwState?.()) && this.fieldQuestsOn && this.fieldQuestsOn() && (this.player.level || 1) < 8 && !this._opAlpha) {
+      const storyGuiding = mq?.road || mq?.shot || mq?.finale || (op?.mq && op.mq.s !== 'done');
+      if (!storyGuiding && !(this.currentZone === 'whisperwood' && this.wwState?.()) && this.fieldQuestsOn && this.fieldQuestsOn() && (this.player.level || 1) < 8 && !this._opAlpha) {
         this._fieldGuideT = (this._fieldGuideT || 0) - dt;
         if (this._fieldGuideT <= 0) {
           this._fieldGuideT = 1.5;

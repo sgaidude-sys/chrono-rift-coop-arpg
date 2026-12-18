@@ -264,7 +264,8 @@
 
     getMoveSpeedMult() {
       const p = this.player;
-      const travel = (performance.now() - (this._lastCombatTime || 0) > 5000) ? 1.3 : 1.0;
+      const outOfCombat = performance.now() - (this._lastCombatTime || 0) > 5000;
+      const travel = outOfCombat ? (p._mount ? 1.30 : 1.15) : 1;
       return (1 + (p.moveBonus || 0)) * travel;
     },
 
@@ -1262,7 +1263,8 @@
     drawQuestMarkers(dot, full) {
       if (this.inCove?.() && !full) return;
       if (!this.questDefs || !this.worldGen) return;
-      const turn = this._mq?.road?.target;
+      const ring = this._mq?.ring;
+      const turn = this._mq?.road?.target || (ring && !ring.at && ring.target);
       if (turn) dot(turn.x, turn.z, '#ffcf70', 6, '✦');
       const markers = this.getWorldMapQuestMarkers();
       markers.forEach((m) => {
@@ -1299,8 +1301,9 @@
         if (this._qBeacon) this._qBeacon.g.visible = false;
         if (this._qArrow) this._qArrow.g.visible = false;
       };
-      if (!this.isInWorld || !p || p.dead || !this.scene || this._opBeacon) { hideAll(); return; }
-      const turn = this._mq?.road?.target;
+      const ring = this._mq?.ring;
+      const turn = this._mq?.road?.target || (ring && !ring.at && ring.target);
+      if (!this.isInWorld || !p || p.dead || !this.scene || (this._opBeacon && !turn)) { hideAll(); return; }
       const obj = turn || (this.getTrackedObjective && this.getTrackedObjective());
       if (!obj || !isFinite(obj.x) || !isFinite(obj.z)) { hideAll(); return; }
 

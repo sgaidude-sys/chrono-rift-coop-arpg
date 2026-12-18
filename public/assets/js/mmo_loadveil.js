@@ -111,6 +111,7 @@
           const world = Object.create(s);
           world.children = s.children.filter(o => o !== beach);
           r.compile(world, c);
+          this.mqWarmField?.();
         } else r.compile(s, c);
       } catch (e) { /* best effort */ } finally { r.toneMapping = tm0; }
       try {

@@ -340,7 +340,7 @@
     riftStoryBusy(auto = false) {
       if (this.cutsceneActive || this.inCove?.() || this._op || this._mq?.shot) return true;
       const step = this.mmoState?.ww?.s, e = this._ww;
-      if (auto && this._mq?.road && (!step || step === 'meet')) return true;
+      if (this._mq?.road && (auto || this.mmoState?.opening?.mq?.watch==='ambush')) return true;
       if (this.currentZone !== 'whisperwood') return false;
       if (e?.shot || e?.recap || e?.wavePending || e?.scrap || e?.choiceT) return true;
       if (step === 'hounds' || step === 'webs' || step === 'matri' || step === 'fight') return true;

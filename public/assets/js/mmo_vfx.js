@@ -357,7 +357,7 @@
       if (this.player.level > before) this.spawnLightPillar(this.player.pos, 0xffe08a, 3.2);
     },
 
-    spawnLightPillar(pos, color, dur = 2.5, radius = 1.6, height = 26) {
+    makeLightPillar(pos, color, dur = 2.5, radius = 1.6, height = 26) {
       if (!this._pillarBeamGeo) {
         this._pillarBeamGeo = new THREE.CylinderGeometry(1, 1, 1, 28, 10, true);
         this._pillarBeamGeo.translate(0, 0.5, 0);
@@ -406,7 +406,6 @@
       m.position.set(pos.x, 0, pos.z);
       m.scale.set(radius, height, radius);
       m.renderOrder = 12;
-      this.scene.add(m);
 
       const ringMat = new THREE.ShaderMaterial({
         uniforms: { uTime: { value: 0 }, uAlpha: { value: 1 }, uColor: { value: col }, uCore: { value: coreCol } },
@@ -437,9 +436,13 @@
       const ring = new THREE.Mesh(this._pillarRingGeo, ringMat);
       ring.position.set(pos.x, 0.08, pos.z);
       ring.renderOrder = 11;
-      this.scene.add(ring);
-      this._pillars = this._pillars || [];
-      this._pillars.push({ m, ring, t: 0, dur, radius, height });
+      return { m, ring, t: 0, dur, radius, height };
+    },
+
+    spawnLightPillar(...args) {
+      const pillar = this.makeLightPillar(...args);
+      this.scene.add(pillar.m, pillar.ring);
+      (this._pillars || (this._pillars = [])).push(pillar);
     },
 
     updatePillars(dt) {

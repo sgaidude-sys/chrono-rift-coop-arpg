@@ -402,6 +402,8 @@
       const pal = mountPaletteFor(this, ent, id);
       const mt = { id, d, root: new THREE.Group(), mixer: null, actions: {}, cur: '', alt: 0, k: 0, ready: false, animeMats: [] };
       ent._mount = mt;
+      // Cancel foot sprint immediately, before the next movement and camera update.
+      if (ent === this.player) { this._sprinting = false; this._moveHeld = 0; }
       mt.owner = ent;
       (this._trvMounts = this._trvMounts || new Set()).add(mt);
       this.scene.add(mt.root);

@@ -14,7 +14,7 @@
  *   4. Mossbelly Old Mossbelly is the opening's Alpha: an entrance, and a spore cloud to step out of.
  *   5. The Ring  dusk at the Fungal Fairy Ring; Mycelord Fungaron rises (a private story fight,
  *                tuned for Lv 1–6; the roaming Fungaron is untouched). His spores spell the
- *                hero's name; EPISODE I COMPLETE; a column of light rises toward Whisperwood.
+ *                hero's name; EPISODE I COMPLETE. Episode II follows the spores to Meadow Watch.
  *
  *  Only heroes who start the new opening get it (state: openingState().mq). Voice clips are keys
  *  mq_* and bo_signal_1 (tools/prologue_voice_script.json); until they exist the lines show as text.
@@ -419,10 +419,11 @@
     return p;
   }
 
-  // Sample the actual road from Ashenvale to the forest waypoint. No warps,
+  // Sample the main road only as far as the first fortified post. No warps,
   // new colliders, or pathfinding. Keep the spores on a short span near the hero.
   function makeRoad(game) {
-    const wg = game.worldGen, out = wg?.zoneById.whisperwood?.outpost;
+    // meadows.outpost is the Bastion quest giver. The fort is built at zone.center.
+    const wg = game.worldGen, out = wg?.zoneById.meadows?.center;
     if (!out || !wg.segments) return null;
     const path = [game.mqSites().ring.clone()];
     for (const seg of wg.segments) {
@@ -435,7 +436,7 @@
       }
       if (Math.hypot(seg.bx-out[0],seg.bz-out[1]) < .1) break;
     }
-    if (path.length < 2) return null;
+    if (path.length < 2 || Math.hypot(path.at(-1).x-out[0],path.at(-1).z-out[1]) > 1) return null;
     const xyz = [], flows = [], perStep = isTouch() ? 8 : 18;
     for (let i=1;i<path.length;i++) {
       const a=path[i-1], d=path[i].clone().sub(a);
@@ -468,12 +469,59 @@
     });
     const dust=new THREE.Points(geo,mat); dust.frustumCulled=false;
     game.scene.add(dust);
-    return {path,perStep,dust,age,refresh:0};
+    return {path,perStep,dust,age,refresh:0,gate:path[Math.max(0,path.length-10)],post:path.at(-1)};
   }
 
   Object.assign(GP, {
     mqState() { const st = this.openingState && this.openingState(); return st && st.mq ? st : null; },
     mqOn() { return !!this.mqState(); },
+
+    // Compile the field variants with the town's lights, fog and environment.
+    // Retain material references until the boss falls, without spawning actors.
+    mqWarmField() {
+      if (this._mqWarm || !this.renderer || !this.scene) return;
+      const tmp = new THREE.Scene(), proxies = new THREE.Group();
+      tmp.fog = this.scene.fog; tmp.environment = this.scene.environment;
+      this.scene.traverseVisible(o => { if (o.isLight) tmp.children.push(o); });
+      tmp.add(proxies);
+      const origin = V(0,0,0);
+      makeTear(proxies, origin, 0);
+      makePuff(proxies, origin, 0xffffff, 1, 1, 1);
+      makeFire(proxies, 0, 0, 0);
+      makeRootTrail(proxies, [{x:0,y:0,z:0,d:0}], this.propInst?.env_mushroom0);
+      proxies.add(signalThreads(true, false));
+      const boss = M.ZONES.find(z => z.id === 'meadows')?.boss;
+      const held = [];
+      if (this.makeLightPillar) {
+        const pillar=this.makeLightPillar(origin,0xffe08a);
+        for (const mesh of [pillar.m,pillar.ring]) {
+          tmp.add(mesh);
+          held.push(mesh.material);
+        }
+      }
+      for (const key of [M.MOB_TYPES.inferno_imp.model, M.MOB_TYPES.sporecap_brute.model, boss?.model]) {
+        this.modelCache?.[key]?.traverse(o => {
+          if (!o.isMesh) return;
+          for (const mat of Array.isArray(o.material) ? o.material : [o.material]) {
+            const copy = mat.clone();
+            if (o.isSkinnedMesh) copy.skinning = true;
+            window.makeAnimeMaterial?.(copy);
+            this.patchHitRim?.(copy);
+            this.patchMobSurface?.(copy, key);
+            const proxy = Object.create(o);
+            proxy.material = copy; proxy.children = []; proxy.parent = tmp;
+            tmp.children.push(proxy);
+            held.push(copy);
+          }
+        });
+      }
+      this._mqWarm = () => {
+        disposeObj(proxies);
+        for (const material of held) material.dispose();
+        this._mqWarm = null;
+      };
+      this.renderer.compile(tmp, this.camera);
+    },
     mqSave() { this.saveMMOState && this.saveMMOState(); },
     // the Old Windmill Ruins and the Fungal Fairy Ring built on the south road out of the Bastion
     // (mmo_architecture.js), a short walk from the gate (the Meadows quest sites are hundreds of metres out)
@@ -809,7 +857,6 @@
     mqHandoff() {
       const st = this.mqState(); if (!st) return false;
       st.mq.s = 'ring'; this.mqSave();
-      this.mqClearFx('roots');
       say(this, LY, 'mq_lyra_ring', "The roots all run to the Fairy Ring. Whatever's calling, it's there.", 4.2);
       return true;
     },
@@ -819,8 +866,10 @@
       const st = this.mqState(); if (!st || (st.mq.s !== 'ring' && st.mq.s !== 'fung')) return;
       st.mq.s = 'ring'; this.mqSave();
       const E = this._mq = this._mq || {};
-      E.ring = { at: false };
-      this.setOpBeacon && this.setOpBeacon(this.mqSites().ringFront);
+      const front = this.mqSites().ringFront;
+      E.ring = { at: false, target:front };
+      this.mqRoots(this.player.pos, front);
+      this.setOpBeacon?.(front);
       if (this.storyObjective) this.storyObjective('EPISODE I · THE FAIRY RING');
       this.mqRingBanner(fresh);
     },
@@ -832,11 +881,14 @@
         banner('☠ MYCELORD FUNGARON', `Tyrant of the Meadows · ${Math.max(0, Math.ceil(100 * m.hp / m.maxHp))}% HP`, 1 - m.hp / m.maxHp, 'danger' + (fresh ? ' pop' : ''));
         return;
       }
-      const d = Math.round(Math.hypot(ring.x - p.pos.x, ring.z - p.pos.z));
-      banner('EPISODE I · THE FAIRY RING', `Where every root leads · ${d} m`, 0, 'gold' + (fresh ? ' pop' : ''));
+      if (E.ring.at) return;
+      const target = E.ring.target || ring;
+      const d = Math.round(Math.hypot(target.x - p.pos.x, target.z - p.pos.z));
+      banner('EPISODE I · REACH THE FAIRY RING', `Follow the gold arrow to Fungaron · ${d} m`, 0, 'gold' + (fresh ? ' pop' : ''));
     },
     mqRingArrive() {
       const E = this._mq, st = this.mqState(); E.ring.at = true;
+      this.mqClearFx('roots');
       st.mq.s = 'fung'; this.mqSave();
       const ring = this.mqSites().ring, p = this.player, gy = groundY(this, ring.x, ring.z);
       if (this._autoRun && this.stopAutoRun) this.stopAutoRun();
@@ -937,6 +989,7 @@
     mqFinale(m) {
       const st = this.mqState(); if (!st) return;
       st.mq.s = 'done'; st.mq.doneAt = Date.now(); this.mqSave();
+      this._mqWarm?.();
       const E = this._mq || {};
       const p = this.player, at = m ? m.pos.clone() : p.pos.clone();
       this.clearOpBeacon && this.clearOpBeacon();
@@ -996,28 +1049,92 @@
       dust.geometry.setDrawRange(start*perStep,(end-start)*perStep);
       dust.visible=min<75*75;
       road.target=path[Math.min(path.length-1,nearest+(min>35*35 ? 1 : 6))];
-      if (this.currentZone==='whisperwood') { road.label=null; return; }
-      const mount=this.player.level>=5 && !isTouch() ? '  /  B to ride' : '';
-      const label = min>35*35 ? 'Rejoin the old road' : nearest<path.length*.27 ? 'Follow the golden spores' : 'Cross the forest pass';
-      if (!E.finale && road.label!==label+mount) {
-        road.label=label+mount;
-        banner('THE ROAD TO WHISPERWOOD', road.label,0,'gold');
-        if (this.storyObjective) this.storyObjective('FOLLOW THE ROAD TO SYLWEN  /  LV 6');
+      const mq=this.mqState().mq, d=Math.hypot(p.x-road.post.x,p.z-road.post.z);
+      if (E.finale || this.player.dead || this.cutsceneActive || this.isAnyModalOpen) return;
+      const nearGate = Math.hypot(p.x-road.gate.x,p.z-road.gate.z);
+      const close = nearGate < 55 || d < 32;
+      if (!mq.watch && (nearGate < 19 || d < 32)) {
+        mq.watch='ambush'; mq.guardKills=0; this.mqSave();
+        this.stopAutoRun?.();
+        say(this, LY, 'mw_guard', "The same spores as the Fairy Ring. They're sealing the gate!", 4);
       }
+      let label, title='EPISODE II · MEADOW WATCH';
+      if (mq.watch === 'ambush' && close) {
+        const live = this.monsters.filter(m => m._watchGuard && !m.dead && m.hp>0);
+        // Only replace missing guards. A streamed-out or fled enemy isn't a kill.
+        const killed=mq.guardKills || 0;
+        for (let i=killed+live.length;i<2;i++) {
+          const at=road.gate;
+          const mob=this.mqMob('mq_watch_'+i+'_'+Date.now().toString(36),
+            {type:'sporecap', name:'Sporebound Sentinel', level:Math.min(6, this.player.level || 1)},
+            at.x+(i ? 3 : -3),at.z+3);
+          if (mob) { mob._watchGuard=true; mob.isAdd=true; live.push(mob); }
+        }
+        road.target=live[0]?.pos || road.gate;
+        dust.visible=false;
+        title='DEFEND MEADOW WATCH';
+        label='Defeat the Sporebound Sentinels · '+killed+' / 2';
+      } else if (mq.watch === 'journal' && d < 9) {
+        this.mqWatchFinale(road);
+        return;
+      } else {
+        const ride=this.player.level>=5 && !this.player._mount && !isTouch() && d>85 ? '  /  B to ride' : '';
+        label=(mq.watch==='journal' ? 'Find the ledger inside the gate' :
+          min>35*35 ? 'Rejoin the golden trail' : 'Follow the spores to the outpost')+' · '+Math.round(d)+' m'+ride;
+        if (mq.watch==='ambush' && nearGate < 95) road.target=road.gate;
+      }
+      if (road.title!==title) { road.title=title; this.storyObjective?.(title); }
+      if (road.label!==label) {
+        road.label=label;
+        banner(title,label,0,'gold');
+      }
+    },
+    mqWatchPending() {
+      const mq=this.mmoState?.opening?.mq, ww=this.mmoState?.ww;
+      // Keep all active forest encounters and completed saves intact.
+      return mq?.s==='done' && mq.watch!=='done' && (!ww || ww.s==='meet');
+    },
+    mqWatchFinale(road) {
+      const E=this._mq, mq=this.mqState().mq;
+      if (mq.watch!=='journal' || E.road!==road) return;
+      mq.watch='done';
+      disposeObj(road.dust); E.road=null;
+      this.stopAutoRun?.();
+      this.clearOpBeacon?.();
+      this.gainXP?.(450,true);
+      this.mqSave();
+      const desk=this._watchDesk || road.post;
+      const at=V(desk.x,groundY(this,desk.x,desk.z)+.82,desk.z);
+      this.mqGlow(at,true);
+      E.glow[0].position.y=at.y;
+      bars(true);
+      E.shot={at,t:0,max:5.2,pitch:.29,zoom:3,watch:true};
+      const hero=document.createElement('span');
+      hero.textContent=this.player.name || 'Unknown';
+      caption('MEADOW WATCH · FIELD LEDGER','V · '+hero.innerHTML,4.6,'Four names crossed out. The fifth is still wet.');
+      UI().clearSpeech?.();
+      say(this, LY, 'mw_ledger', "Four bearers of your crest. The fifth name is yours. That's my handwriting… I've never been here.", 6.3);
+      banner('EPISODE II COMPLETE','The Fifth Entry · Explore the Meadows',1,'gold done pop');
+      window.CR_HAPPY?.();
+      setTimeout(() => {
+        if (this._mq!==E || this.wwState?.()) return;
+        UI().hideBanner?.();
+        this.storyObjective?.('EXPLORE THE MEADOWS · SYLWEN WAITS IN WHISPERWOOD');
+      }, 10000);
     },
     mqRoadAhead(resume) {
       const E=this._mq;
-      if (!E || E.road || (this.mmoState.ww && this.mmoState.ww.s!=='meet') ||
-          !['meadows','ashenvale_bastion','whisperwood'].includes(this.currentZone)) return;
+      if (!E || E.road || !this.mqWatchPending() ||
+          !['meadows','ashenvale_bastion'].includes(this.currentZone)) return;
       E.road=makeRoad(this);
       if (!E.road) return;
       this.clearOpBeacon?.();
       this.mqRoadGuide();
-      if (resume) return;
+      if (resume || !E.road) return;
       bars(true);
       E.shot={ at:E.road.target.clone(),t:0,max:5.4,pitch:.27,zoom:6 };
-      caption('THE OLD ROAD', 'Whisperwood', 4.6, 'Follow the spores to Ranger Sylwen');
-      say(this, LY, 'mq_lyra_road', "The spores are drifting against the wind. They're following the old road to Whisperwood.", 5.2);
+      caption('EPISODE II · THE FIFTH ENTRY', 'Meadow Watch', 4.6, 'Follow the spores to the first outpost');
+      say(this, LY, 'mw_road', "Look at the spores. They're moving against the wind… toward Meadow Watch.", 5.2);
     },
     mqPuff(at, color, n, speed, life) {
       const E = this._mq = this._mq || {};
@@ -1029,7 +1146,16 @@
       const r = orig.onMobDied ? orig.onMobDied.apply(this, arguments) : undefined;
       const st = this.mqState();
       if (!st || !mob || mob.fromNetwork) return r;
-      if (mob._mqEmber && st.mq.s === 'embers') {
+      if (mob._watchGuard && !mob._mqCounted && st.mq.watch==='ambush') {
+        mob._mqCounted=true;
+        st.mq.guardKills=(st.mq.guardKills || 0)+1;
+        if (st.mq.guardKills>=2) {
+          st.mq.watch='journal';
+          say(this, LY, 'mw_gate', "The spores slipped through the gate. Look for the watch ledger inside.", 4);
+        }
+        this.mqSave();
+        if (this._mq?.road) this._mq.road.refresh=0;
+      } else if (mob._mqEmber && st.mq.s === 'embers') {
         st.mq.k = (st.mq.k || 0) + 1; this.mqSave();
         const E = this._mq;
         if (E && E.fire) E.fire.forEach((f) => { if (Math.hypot(f.position.x - mob.pos.x, f.position.z - mob.pos.z) < 12) f.userData.out = true; });
@@ -1057,13 +1183,13 @@
     // a hero who reloads mid-episode gets the episode banner, not the 'welcome back' card over a story moment
     welcomeBack() {
       const st = this.mqState();
-      if (st && st.mq.s !== 'done') return undefined;
+      if (st && (st.mq.s !== 'done' || this.mqWatchPending())) return undefined;
       return orig.welcomeBack ? orig.welcomeBack.apply(this, arguments) : undefined;
     },
     // the daily supply card waits until Episode I and its ending are over (it opened over Old Mossbelly)
     dlyEligible() {
       const st = this.mqState();
-      if (st && (st.mq.s !== 'done' || (st.mq.doneAt && Date.now() - st.mq.doneAt < 60000))) return false;
+      if (st && (st.mq.s !== 'done' || this._mq?.road || (st.mq.doneAt && Date.now() - st.mq.doneAt < 60000))) return false;
       return orig.dlyEligible ? orig.dlyEligible.apply(this, arguments) : false;
     },
     mqQuiet() { return performance.now() - (this._mqZoneT || 0) > 3600; },
@@ -1075,7 +1201,8 @@
       }
       if (s === 'done' && E.road?.target) {
         const at=E.road.target;
-        return {x:at.x,z:at.z,label:'Whisperwood road',action:'explore'};
+        const fight = st.mq.watch==='ambush' && this.monsters.some(m => m._watchGuard && m.pos===at);
+        return {x:at.x,z:at.z,label:fight ? 'Sporebound Sentinel' : 'Meadow Watch',action:fight ? 'combat' : 'explore'};
       }
       if (st && (s === 'mill' || s === 'ring' || s === 'fung') && this.player) {
         const S = this.mqSites(), p = this.player;
@@ -1097,7 +1224,7 @@
       // resume after a reload: put the right moment back
       if (!E.init) {
         E.init = true;
-        if (st.mq.s === 'ring' || st.mq.s === 'fung') { if ((st.stage || 0) >= 7) setTimeout(() => this.mqRing(true), 1500); }
+        if ((st.mq.s === 'ring' || st.mq.s === 'fung') && st.stage >= 7 && !E.ring) this.mqRing(true);
       }
       // flickering embers, fading once put out
       (E.fire || []).forEach((f) => updateFire(f, dt, t, this.camera));
@@ -1135,14 +1262,12 @@
         });
       }
       if (E.tear) updateTear(E.tear, dt, t, this.camera);
-      const seeking = st.mq.s==='done' && this.isInWorld && (!this.mmoState.ww || this.mmoState.ww.s==='meet');
-      const syl = seeking && this.currentZone==='whisperwood' && this.wwSites?.()?.syl;
-      const onRoad = seeking && (this.currentZone==='meadows' || this.currentZone==='ashenvale_bastion' ||
-        (syl && Math.hypot(p.pos.x-syl.x,p.pos.z-syl.z)>35));
+      const onRoad = this.isInWorld && this.mqWatchPending() &&
+        (this.currentZone==='meadows' || this.currentZone==='ashenvale_bastion');
       if (onRoad && !E.road && !E.finale && !this._lv) this.mqRoadAhead(true);
       if (E.road && !onRoad) {
         disposeObj(E.road.dust); E.road=null;
-        if (!this.mmoState.ww && UI().hideBanner) UI().hideBanner();
+        UI().hideBanner?.();
       } else if (E.road) {
         E.road.age.value+=dt;
         E.road.refresh-=dt;

@@ -1,5 +1,5 @@
 /* =============================================================================
- * Chrono-Rift — Whisperwood (Episode II · Those Before You), engaging quests Phase 2
+ * Chrono-Rift — Whisperwood · Those Before You, the forest chapter after Meadow Watch
  *
  *  Episode I's way of telling a story, carried into Whisperwood. Nothing pauses: lines play while
  *  you move and fight, there is one gold beacon, foes arrive on cue, and every moment plays on
@@ -13,7 +13,7 @@
  *   3. Moonwell  (Lv 10) a gold glint in the water: a broken starter blade engraved in Lyra's hand.
  *                The show/hide choice (storyChoices.note), voiced. The Venomfang Matriarch rises.
  *   4. The Vault (Lv 12) Grimtooth crashes out of the canopy wearing the champions' armour (a
- *                private story fight). A fifth cloak, folded, with your name. EPISODE II COMPLETE,
+ *                private story fight). A fifth cloak, folded, with your name. WHISPERWOOD COMPLETE,
  *                and a column of light toward the Catacombs.
  *
  *  The level marks only gate the beacon: a hero who walks in early still gets the moment, and the
@@ -338,7 +338,11 @@
   }
 
   Object.assign(GP, {
-    wwState() { const s = this.mmoState; return s && s.ww && s.ww.s !== 'done' && s.ww.s !== 'skip' ? s.ww : null; },
+    wwState() {
+      const ww = this.mmoState?.ww;
+      if (!ww || ww.s === 'done' || ww.s === 'skip' || (ww.s === 'meet' && this.mqWatchPending?.())) return null;
+      return ww;
+    },
     wwSave() { this.saveMMOState && this.saveMMOState(); },
     wwZone() { const wg = this.worldGen; return wg && wg.zoneById && wg.zoneById[ZONE]; },
     wwClear(x, z, pad) {
@@ -381,7 +385,7 @@
       const beaten = bossQ && (this.questState(bossQ.id) || {}).s === 'done';
       if ((p.level || 1) > 16 || beaten) { st.ww = { s: 'skip' }; this.wwSave(); return; }
       if (!this.wwSites()) return;
-      if (st.opening?.mq && st.opening.mq.s !== 'done') return;
+      if (st.opening?.mq && (st.opening.mq.s !== 'done' || this.mqWatchPending?.())) return;
       st.ww = { s: 'meet', t0: Date.now() }; this.wwSave();
       const E = this._ww = this._ww || {};
       E.started = performance.now();
@@ -392,8 +396,8 @@
         const card = document.getElementById('cr-ww-prev');
         if (card) card.classList.remove('on');
         if (st !== this.mmoState || !st.ww || st.ww.s !== 'meet' || this.currentZone !== ZONE) return;
-        if (this.storyObjective) this.storyObjective('EPISODE II · MEET RANGER SYLWEN');
-        caption('EPISODE II', 'Those Before You', 4, 'Whisperwood Forest');
+        if (this.storyObjective) this.storyObjective('WHISPERWOOD · MEET RANGER SYLWEN');
+        caption('WHISPERWOOD', 'Those Before You', 4, 'Whisperwood Forest');
         this.wwMeetBanner(true);
       };
       if (!sawEp1) {
@@ -514,7 +518,7 @@
         st.gated = true;
         return;
       }
-      if (st.gated || fresh || !this._opBeacon) { st.gated = false; this.setOpBeacon && this.setOpBeacon(at); if (this.storyObjective) this.storyObjective('EPISODE II · ' + name); }
+      if (st.gated || fresh || !this._opBeacon) { st.gated = false; this.setOpBeacon && this.setOpBeacon(at); if (this.storyObjective) this.storyObjective('WHISPERWOOD · ' + name); }
       const p = this.player, d = Math.round(Math.hypot(at.x - p.pos.x, at.z - p.pos.z));
       const sub = s === 'oak' ? 'Where the cloaks hang' : s === 'well' ? 'A gold glint in the water' : 'Drums in the canopy';
       banner(name, `${sub} · ${d} m`, 0, 'gold' + (fresh ? ' pop' : ''));
@@ -755,7 +759,7 @@
           flash('radial-gradient(circle, rgba(255,190,120,.35), rgba(200,120,60,0) 72%)', 700);
         }});
         E.shot = { at: V(m.pos.x, g2 + 3.6, m.pos.z), t: 0, max: quick ? 2 : 8 };
-        caption('EPISODE II · BOSS', 'Grimtooth', 3.6, 'The Monkroose King');
+        caption('WHISPERWOOD · BOSS', 'Grimtooth', 3.6, 'The Monkroose King');
         const u = UI(); if (u.clearSpeech) u.clearSpeech();
         if (!quick) {
           say(this, GT, 'ww_grim_rise', "Another one! Another shiny one for Grimtooth's vault!", 3.6);
@@ -823,8 +827,8 @@
       } catch (e) { /* bag full */ }
       afterTalk(() => {
         this.wwEndShot();
-        caption('EPISODE II COMPLETE', 'Those Before You', 4.4);
-        banner('EPISODE II COMPLETE', gain ? `Epic armour equipped · Power +${gain} ▲` : 'Epic loot claimed!', 1, 'gold done pop');
+        caption('WHISPERWOOD COMPLETE', 'Those Before You', 4.4);
+        banner('WHISPERWOOD COMPLETE', gain ? `Epic armour equipped · Power +${gain} ▲` : 'Epic loot claimed!', 1, 'gold done pop');
         if (window.CR_HAPPY) window.CR_HAPPY();
         say(this, LY, 'ww_lyra_moss', 'Gravekeeper Moss tends the old tombs. If anyone remembers who I was, it’s him.', 4.6);
         setTimeout(() => this.wwRoadAhead(at), 4800);
@@ -912,7 +916,7 @@
             const live = (this.monsters || []).filter((m) => !m.dead && m[flag]);
             if (live.length) {
               live.sort((a, b) => Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) - Math.hypot(b.pos.x - p.pos.x, b.pos.z - p.pos.z));
-              return { x: live[0].pos.x, z: live[0].pos.z, label: 'Episode II', action: 'combat' };
+              return { x: live[0].pos.x, z: live[0].pos.z, label: 'Whisperwood', action: 'combat' };
             }
           }
           if (st.s==='hounds' || st.s==='webs') {
@@ -924,7 +928,7 @@
             return { x:turn.x, z:turn.z, label:'Forest outpost', action:'explore' };
           }
           const t = st.s === 'meet' ? S.syl : st.s === 'oak' ? S.oak : st.s === 'well' ? S.well : st.s === 'grim' ? S.vault : null;
-          if (t && this.wwGate(st.s)) return { x: t.x, z: t.z, label: st.s === 'meet' ? 'Ranger Sylwen' : 'Episode II', action: st.s === 'meet' ? 'talk' : 'explore' };
+          if (t && this.wwGate(st.s)) return { x: t.x, z: t.z, label: st.s === 'meet' ? 'Ranger Sylwen' : 'Whisperwood', action: st.s === 'meet' ? 'talk' : 'explore' };
         }
       }
       return orig.getMobileObjectiveTarget ? orig.getMobileObjectiveTarget.apply(this, arguments) : null;

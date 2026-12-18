@@ -1417,6 +1417,7 @@
     const [vlx, vlz] = toWorld(1.82, 2.04);
     B.cyl(th.fireMat || 'crystalGlow', 0.05, 0.085, 0.24, 6, vlx, 0.90, vlz, 0, 0, 0, 0.5, null, false);
     if (obstacles) obstacles.push({ x, z, r: 2.55 });
+    return { x:tbx, z:tbz };
   }
 
   function addOutpostTower(B, obstacles, x, z, yaw, game, glowTex, low, theme) {
@@ -2691,7 +2692,8 @@
       // B) Striped Command Tent / War Pavilion
       const tentSlot = pickCampSlot(10.2, 12.6, 2.8, 6.2, lodgeSlot ? lodgeSlot.a + 0.62 : 0.4);
       if (tentSlot) {
-        addOutpostPavilion(B, obs, tentSlot.x, tentSlot.z, Math.atan2(cx - tentSlot.x, cz - tentSlot.z), this, flameTex, th);
+        const dispatch = addOutpostPavilion(B, obs, tentSlot.x, tentSlot.z, Math.atan2(cx - tentSlot.x, cz - tentSlot.z), this, flameTex, th);
+        if (z.id === 'meadows') this._watchDesk = dispatch;
         addPool(tentSlot.x * 0.78 + cx * 0.22, tentSlot.z * 0.78 + cz * 0.22, 4.2, poolWarm);
         placed.push({ x: tentSlot.x, z: tentSlot.z, r: 3.1 });
       }

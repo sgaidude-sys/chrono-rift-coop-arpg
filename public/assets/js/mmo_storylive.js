@@ -170,7 +170,7 @@
       travel: ['Follow the Signal to Whisperwood', 'Fungaron\'s dying spores repeated your name toward Whisperwood. Meet Ranger Sylwen at the forest outpost.']
     },
     whisperwood: {
-      ep: 'EPISODE II · THOSE BEFORE YOU',
+      ep: 'WHISPERWOOD · THOSE BEFORE YOU',
       line: 'Sylwen confesses: champions bearing your exact crest have walked into these woods before. None returned.',
       cliff: 'Under Moonwell Glade lies a shattered weapon identical to yours—carved with Lyra\'s handwriting: "IF I FORGET AGAIN, DO NOT LET ME OPEN THE CITADEL."',
       integrity: 0.90,

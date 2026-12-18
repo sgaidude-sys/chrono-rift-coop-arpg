@@ -1808,7 +1808,9 @@ void main() {
         this.cvWaypointGroup();
         addRoot(this._cove.G);
         addRoot(this.player.meshRoot);
-        addRoot(this.modelCache && this.modelCache.hero_ranger);
+        // Lyra is the NPC rig, not the playable ranger. Her integrity pass
+        // clones the skinned materials, which drops their custom shader hooks.
+        addRoot(this.modelCache?.npc_ranger);
         if (this._super) {
           for (const tex of [this._super.magicTex, this._super.runeTex]) if (tex) textures.add(tex);
           const prefix = 'ult_' + this.player.classId + '_';
@@ -1818,6 +1820,7 @@ void main() {
         for (const a of this.aiAllies || []) addRoot(a.meshRoot || a.mesh);
         // Compile the live material combinations in the beach lighting. These
         // proxies never enter the scene, spawn AI, roll loot or play audio.
+        const firstDraw = [];
         const warmMaterial = (material, source) => {
           combatMaterials.push(material);
           const proxy = Object.create(source || this._cove.sea);
@@ -1825,7 +1828,29 @@ void main() {
           proxy.parent = tmp;
           proxy.children = [];
           holders.push(proxy);
+          return proxy;
         };
+        if (this.makeLightPillar) {
+          const pillar = this.makeLightPillar(this.player.pos, 0xffe08a);
+          for (const mesh of [pillar.m, pillar.ring]) warmMaterial(mesh.material, mesh);
+        }
+        const plain = new THREE.MeshStandardMaterial({side:THREE.DoubleSide});
+        window.makeAnimeMaterial?.(plain);
+        warmMaterial(plain, new THREE.Mesh(this._projCoreGeo, plain));
+        for (const key of ['npc_ranger', 'weapon_Bow_Golden', 'weapon_Dagger_2']) {
+          this.modelCache?.[key]?.traverse(o => {
+            if (!o.isMesh) return;
+            for (const original of Array.isArray(o.material) ? o.material : [o.material]) {
+              if (!original) continue;
+              const copy = original.clone();
+              if (o.isSkinnedMesh) copy.skinning = true;
+              for (const k of keys) if (copy[k]) textures.add(copy[k]);
+              if (key === 'npc_ranger') copy.transparent = false;
+              else window.makeAnimeMaterial?.(copy, { preserveMetal:true });
+              warmMaterial(copy, o);
+            }
+          });
+        }
         const V = this._svx;
         if (V) {
           for (const pool of [V.flashes, V.arcs, V.grings, V.shocks, V.runes, V.pillars, V.ribbons])
@@ -1858,6 +1883,16 @@ void main() {
         if (this.makeLootMaterial) {
           for (const sigil of [false, true]) warmMaterial(this.makeLootMaterial(sigil, new THREE.Color(), new THREE.Color(), 0));
         }
+        // BossFX also warms in an empty scene. Its fog and light keys differ
+        // from this beach, so the first dive and breath would still recompile.
+        for (const pool of [this._bfx?.warns, this._bfx?.scorches, this._bfx?.fires]) addRoot(pool?.[0]?.m);
+        const dust = decal(DUST_F, { uR:{value:.15}, uCol:{value:new THREE.Color(0xcdb38a)} }, 1);
+        warmMaterial(dust.material, dust);
+        dust.geometry.dispose();
+        if (this.player.classId === 'vanguard') {
+          const finisher = new THREE.MeshStandardMaterial({side:THREE.DoubleSide, fog:false});
+          warmMaterial(finisher, new THREE.Mesh(this._projCoreGeo, finisher));
+        }
         // Compile both sides of the first arena warning with beach lighting.
         if (this.makeTelegraphMaterial) warmMaterial(this.makeTelegraphMaterial());
         if (this.makeBarrierMaterial) warmMaterial(this.makeBarrierMaterial(0xffc75a));
@@ -1877,7 +1912,11 @@ void main() {
           warmMaterial(halo, new THREE.Sprite(halo));
           const plate = new THREE.SpriteMaterial({ map, transparent: true, depthTest: false });
           plate.defines = { CR_GROUNDED_SPRITE: 1 };
-          warmMaterial(plate, new THREE.Sprite(plate));
+          firstDraw.push(warmMaterial(plate, new THREE.Sprite(plate)));
+          if (this.makeShoreSplit) {
+            const split = this.makeShoreSplit();
+            firstDraw.push(warmMaterial(split.material, split));
+          }
         }
         // Ignaroth starts loading independently. Never hold the beach for his download.
         for (const id of ['inferno_imp', 'lava_whelp', 'ember_drake', 'ember_wyrm']) {
@@ -1894,7 +1933,8 @@ void main() {
               window.makeAnimeMaterial?.(copy);
               this.patchHitRim?.(copy);
               this.patchMobSurface?.(copy, def.model);
-              warmMaterial(copy, o);
+              const proxy = warmMaterial(copy, o);
+              if (id === 'inferno_imp' || id === 'lava_whelp') firstDraw.push(proxy);
             }
           });
         }
@@ -1932,6 +1972,38 @@ void main() {
           const tm0 = r.toneMapping;
           r.toneMapping = this.composer && this.fxOn ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
           try { r.compile(tmp, cam); } finally { r.toneMapping = tm0; }
+        }
+        // compile() links shaders but leaves vertex uploads and driver pipeline
+        // creation for the first draw. Submit just the two tutorial meshes in a
+        // tiny target, without adding any actors or touching the live shadow map.
+        if (firstDraw.length && !this._ultraLow) {
+          await yieldFrame();
+          if (!this.inCove()) return;
+          const target = new THREE.WebGLRenderTarget(8,8);
+          const previous = r.getRenderTarget(), tm = r.toneMapping;
+          const shadows = r.shadowMap.autoUpdate, dirty = r.shadowMap.needsUpdate;
+          tmp.children.length = lightCount;
+          for (const proxy of firstDraw) {
+            proxy.frustumCulled = false;
+            proxy.visible = true;
+            proxy.matrixWorld = proxy.matrixWorld.clone();
+            Object.defineProperties(proxy,{
+              modelViewMatrix:{value:new THREE.Matrix4()}, normalMatrix:{value:new THREE.Matrix3()}
+            });
+            tmp.children.push(proxy);
+          }
+          try {
+            tmp.autoUpdate = false;
+            r.shadowMap.autoUpdate = r.shadowMap.needsUpdate = false;
+            r.toneMapping = this.composer && this.fxOn ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+            r.setRenderTarget(target);
+            r.render(tmp, cam);
+          } finally {
+            r.setRenderTarget(previous);
+            r.shadowMap.autoUpdate = shadows; r.shadowMap.needsUpdate = dirty;
+            r.toneMapping = tm;
+            target.dispose();
+          }
         }
         // The optional full rehearsal used to be the only path that pinned shaders.
         // Hold transient programs for subsequent hits and release them on every exit.
@@ -3233,6 +3305,13 @@ void main() {
     cvPortalHome() {
       frameCove('portal');
       const townReady = this.cvStreamTown();
+      // Start the episode's two remaining rigs after combat, in parallel with the gate.
+      if (this.mqWarmField) {
+        const boss = window.MMO?.ZONES.find(z => z.id === 'meadows')?.boss;
+        for (const key of [window.MMO?.MOB_TYPES.sporecap_brute.model, boss?.model]) {
+          if (key && !this.modelCache[key]) this.ensureMobModel?.(key, () => {});
+        }
+      }
       const p = this.player, S = this._cvS;
       const u0 = UI(); if (u0.clearSpeech) u0.clearSpeech();
       this.cvSetMood('sunrise');
