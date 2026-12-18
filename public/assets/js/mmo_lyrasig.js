@@ -435,6 +435,8 @@
 
     lyraRevive(fromEnding) {
       const st = this.mmoState; if (!st) return;
+      if (fromEnding && (!st.endingPending || st.endingChoice || this.lyraFragCount() < 7)) return;
+      if (fromEnding) delete st.endingPending;
       st.lyraRevived = true;
       if (fromEnding) {
         st.endingChoice = 'revive';
@@ -450,6 +452,7 @@
       if (ly && this.storyApplyLyraDecay) { if (this._slState) this._slState.fadingApplied = -1; this.storyApplyLyraDecay(ly, 1.0); }
       if (this.vfxPillar && this.player) this.vfxPillar(this.player.pos.clone(), 14, 1.3, 0xffd56b, 0xffffff, 0);
       this.lyraSigRender(true);
+      this.updateStoryTrackerUI?.();
       setTimeout(() => { if (this.storySpeak) this.storySpeak(ly || this.player, "You found every piece of me... I'm home. Let's go see the dawn.", { who: 'Lyra', dur: 5.5 }); }, 1200);
       if (this.addChatMessage) this.addChatMessage('Chronicle', `💛 Lyra restored${fromEnding ? ' · Ending: Keeper of the Signal (+250 Gold, +15 Shards)' : ''}`, 'sys-boss');
     },
@@ -469,8 +472,8 @@
         const b = document.createElement('button');
         b.type = 'button'; b.className = 'opt lyra' + (ok ? '' : ' locked'); b.style.setProperty('--c', '#f3d98a');
         b.innerHTML = ok
-          ? '<b>Pull Lyra Back</b><span>Your seven Signal Fragments burn gold. Rebuild her signal and bring her home, whole. The Rift closes behind her.</span><em>Reward: Dawn Sky · Title "Keeper of the Signal" · +250 🪙 · +15 💠</em>'
-          : `<b>🔒 Pull Lyra Back · ◆ ${n}/7</b><span>Not enough of her signal survives. Each zone hides one Signal Fragment near a scout site. Find all 7 and you can still bring her back after this.</span>`;
+          ? '<b>Pull Lyra Back</b><span>Your seven Signal Fragments burn gold. Rebuild her signal and bring her home, whole. The Rift closes behind her.</span><em>Reward: Dawn Sky · Title "Keeper of the Signal" · 250 gold · 15 shards</em>'
+          : `<b>Pull Lyra Back · ${n}/7</b><span>Not enough of her signal survives. Each land before the Citadel holds one fragment near a scout site. Find all 7 and you can still bring her back after this.</span>`;
         if (ok) b.onclick = () => { box.classList.remove('on'); this.lyraRevive(true); };
         else b.disabled = true;
         opts.appendChild(b);

@@ -166,6 +166,7 @@
       st.town = town;
       this.quests = town;
       this.mmoState = st;
+      this.journeyLoad?.();
       this._mmoClass = classId;
       this._trackedQuestId = st.trackedQuestId || null;
       const p = this.player;
@@ -373,6 +374,8 @@
       this.gainXP(xp, true);
       p.shards += mob.isWorldBoss ? 25 : (mob.isBoss ? 10 : (mob.isElite ? 2 : (Math.random() < 0.06 ? 1 : 0)));
       p.synergy = Math.min(100, p.synergy + 14);
+      // Only nearby co-op victories pass the reward radius above.
+      if (mob.isBoss && mob.bossDef && !mob.isWorldBoss && !mob.isDepth && !mob.isIncursion) this.journeyVictory?.(mob);
       this.questOnKill(mob);
       if (diff <= -6 && !this._grayWarned) {
         this._grayWarned = true;
@@ -699,7 +702,7 @@
       this.mmoState.quests[q.id] = { s: 'active', n: 0 };
       const ep = q.zone === 'meadows' ? this.mmoState.opening?.mq :
         q.zone === 'whisperwood' ? this.mmoState.ww : null;
-      if (ep?.credit?.[q.id]) this.advanceQuest(q, 1);
+      if (ep?.credit?.[q.id] || (q.kind === 'boss' && this.mmoState.chapterWins?.[q.zone])) this.advanceQuest(q, 1);
     },
 
     acceptMMOQuest(id) {
@@ -735,6 +738,10 @@
       if (note) this.showLootToast(note);
       if (s.n >= q.count) {
         s.s = 'ready';
+        if (q.kind === 'explore' && q.zone !== 'meadows' && !(q.zone === 'whisperwood' && this.mmoState.ww?.s !== 'skip')) this.storyDiscovery?.(q);
+        if (q.zone === 'catacombs' && q.kind === 'elite' && q.target === 'Skullwraith Morvane') {
+          this.storyCliffhanger?.('The last roll call', `Morvane reads the final names. “Archon Malakor. Lady Seraph. ${this.player.name}.” Your name is still wet.`);
+        }
         if (this.audio.playQuest) this.audio.playQuest('complete');
         else this.audio.playLootChime();
         this.showLootToast(`✅ Quest complete: ${q.title} — return to ${q.kind === 'travel' ? M.QUEST_GIVERS[q.target].name : q.giver}`);
@@ -811,6 +818,7 @@
 
     openQuestGiver(zoneId) {
       this._qgZone = zoneId;
+      document.getElementById('cr-wb-card')?.remove();
       // arriving at a new giver completes travel quests that point here
       this.questDefs.forEach((q) => {
         if (q.kind === 'travel' && q.target === zoneId) {
@@ -825,6 +833,7 @@
     },
 
     openQuestLog() {
+      document.getElementById('cr-wb-card')?.remove();
       this._questView = 'log';
       this.openModal('mmo-quest-modal');
       this.renderQuestLog();
@@ -833,44 +842,38 @@
     questProgressText(q) {
       const s = this.questState(q.id);
       const n = s ? s.n : 0;
-      if (q.kind === 'kill') return `${q.targetName}s slain: ${n}/${q.count}`;
-      if (q.kind === 'collect') return `${q.item} (${q.targetName}): ${n}/${q.count}`;
-      if (q.kind === 'elite') return `${q.target} slain: ${n}/1`;
-      if (q.kind === 'boss') return `${q.target} defeated: ${n}/1`;
-      if (q.kind === 'explore') return `${M.EXPLORE_SITES[q.zone][q.site]} discovered: ${n}/1`;
+      if (q.kind === 'kill') return `Hunt · ${q.targetName}  ${n}/${q.count}`;
+      if (q.kind === 'collect') return `${q.item}  ${n}/${q.count} · From ${q.targetName}`;
+      if (q.kind === 'elite' || q.kind === 'boss') return `Defeat ${q.target === 'MALAKOR' ? 'Malakor' : q.target}  ${n}/1`;
+      if (q.kind === 'explore') return `Explore · ${M.EXPLORE_SITES[q.zone][q.site]}  ${n}/1`;
       if (q.kind === 'travel') return `Report to ${M.QUEST_GIVERS[q.target].name}`;
       return '';
     },
 
     questCard(q, mode) {
-      const st = this.questStatus(q);
-      const z = this.worldGen.zoneById[q.zone];
-      const lvCol = this.conColor(q.level);
-      let btn = '';
-      if (mode === 'giver') {
-        if (st === 'available') btn = this.player.level >= q.minLevel
-          ? `<button class="cta-btn" style="padding:6px 14px;font-size:12px;" onclick="window.game.acceptMMOQuest('${q.id}')">Accept</button>`
-          : `<span class="room-badge">Requires Lv ${q.minLevel}</span>`;
-        else if (st === 'ready' && (q.kind !== 'travel' || q.target === this._qgZone)) btn = `<button class="cta-btn" style="padding:6px 14px;font-size:12px;background:linear-gradient(90deg,#2ee68a,#1fa866);" onclick="window.game.turnInMMOQuest('${q.id}')">Complete Quest</button>`;
-        else if (st === 'active') btn = `<span class="room-badge">In progress</span>`;
+      const st = this.questStatus(q), board = mode === 'giver';
+      const turnIn = q.kind === 'travel' ? M.QUEST_GIVERS[q.target].name : q.giver;
+      const label = {kill:'Hunt', collect:'Supply', explore:'Discovery', elite:'Bounty', boss:'Zone boss', travel:'Passage'}[q.kind];
+      const button = (fn, text, cls = '') => `<button type="button" class="jq-action ${cls}" onclick="window.game.${fn}('${q.id}')">${text}</button>`;
+      let actions;
+      if (board && st === 'available') {
+        actions = this.player.level >= q.minLevel ? button('acceptMMOQuest','Accept') : `<small>Requires Lv ${q.minLevel}</small>`;
+      } else if (board && st === 'ready' && this._qgZone === (q.kind === 'travel' ? q.target : q.zone)) {
+        actions = button('turnInMMOQuest','Turn in');
       } else {
-        btn = `<button class="mini-btn" onclick="window.game.abandonMMOQuest('${q.id}')">Abandon</button>`;
+        actions = button('onTrackerQuestClick',this._autoRun?.target?.questId === q.id ? 'Stop' : 'Guide me');
+        if (!board && st !== 'ready') actions += button('abandonMMOQuest','Abandon','minor');
       }
-      const reward = `${q.xp} XP • ${q.gold} 🪙${q.reward ? ` • ${RAR[q.reward].name} gear` : ''}`;
-      return `<div class="mmo-quest-card ${st}">
-        <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;">
-          <div>
-            <div style="font-family:'Cinzel',serif;font-weight:700;color:var(--gold-bright);">${st === 'ready' ? '❓' : (st === 'active' ? '📜' : '❗')} ${esc(q.title)}
-              <span style="font-size:11px;color:${lvCol};font-family:Inter,sans-serif;">[${q.level}]</span></div>
-            <div style="font-size:11px;color:var(--text-muted);">${z.icon} ${z.name} • ${esc(q.giver)}</div>
-          </div>${btn}
-        </div>
-        <div style="font-size:12px;color:var(--text-main);margin:6px 0 4px;line-height:1.45;">${esc(q.text)}</div>
-        <div style="display:flex;justify-content:space-between;font-size:11px;flex-wrap:wrap;gap:6px;">
-          <span style="color:#9ef0ff;">${st === 'active' || st === 'ready' ? esc(this.questProgressText(q)) : ''}</span>
-          <span style="color:#ffd56b;">Reward: ${reward}</span>
-        </div>
-      </div>`;
+      const objective = st === 'ready' ? `Report to ${turnIn}` : this.questProgressText(q);
+      const reward = `${q.xp} XP · ${q.gold} gold${q.reward ? ' · '+RAR[q.reward].name+' gear' : ''}${q.kind === 'boss' ? ' · 5 shards' : ''}`;
+      return `<article class="mmo-quest-card ${st}" data-quest="${q.id}">
+        <div class="jq-copy">
+          <div class="jq-meta">${st === 'ready' ? 'Ready · ' : ''}${q.tier < 4 ? 'Step '+(q.tier+1)+' · ' : ''}${label} · Lv ${q.level}${board ? '' : ' · '+esc(this.worldGen.zoneById[q.zone].name)}</div>
+          <h3>${esc(q.title)}</h3>
+          <p>${esc(q.text)}</p>
+          <strong>${esc(objective)}</strong>
+          <small>${esc(reward)}</small>
+        </div><div class="jq-actions">${actions}</div></article>`;
     },
 
     renderQuestGiver() {
@@ -881,20 +884,21 @@
       const sub = document.getElementById('mmo-quest-sub');
       const body = document.getElementById('mmo-quest-body');
       if (!body) return;
-      head.textContent = `📜 ${M.QUEST_GIVERS[zid].name.toUpperCase()}`;
-      sub.textContent = `${z.icon} ${z.name} Quest Board • Levels ${z.lv[0]}–${z.lv[1]}`;
+      head.textContent = `${M.QUEST_GIVERS[zid].name}`;
+      sub.textContent = `${z.name} · Levels ${z.lv[0]}–${z.lv[1]}`;
       const qs = this.questDefs.filter(q => q.zone === zid);
       const incoming = this.questDefs.filter(q => q.kind === 'travel' && q.target === zid && (this.questState(q.id) || {}).s === 'ready');
       const ready = incoming.concat(qs.filter(q => this.questStatus(q) === 'ready' && q.kind !== 'travel'));
-      const avail = qs.filter(q => this.questStatus(q) === 'available');
+      const recommended = this.journeyPlan()?.id;
+      const avail = qs.filter(q => this.questStatus(q) === 'available')
+        .sort((a,b) => Number(b.id === recommended) - Number(a.id === recommended) || b.tier - a.tier);
       const active = qs.filter(q => this.questStatus(q) === 'active' || (q.kind === 'travel' && this.questStatus(q) === 'ready'));
       const done = qs.filter(q => this.questStatus(q) === 'done').length;
       const locked = qs.filter(q => this.questStatus(q) === 'locked').length;
       const sec = (t, list) => list.length ? `<div class="mmo-quest-sec">${t}</div>${list.map(q => this.questCard(q, 'giver')).join('')}` : '';
       body.innerHTML = `
-        <div class="npc-dialogue-box">"${zid === 'meadows'
-          ? `Welcome to Ashenvale, ${esc(this.player.name)}. The Rift has spilled monsters into every corner of the realm. Start here in the Meadows — grow strong, then follow the road.`
-          : `You made it to ${esc(z.name)}, ${esc(this.player.name)}. Monsters here are level ${z.lv[0]} to ${z.lv[1]}. ${this.player.level < z.lv[0] ? 'You look a little green for these parts — be careful.' : 'Let\'s put that blade to use.'}`}"</div>
+        <div class="jq-brief">${esc(this.journeyBrief(zid))}</div>
+        ${this.journeyBoard(zid)}
         ${sec('Ready to turn in', ready)}
         ${sec('Available', avail)}
         ${sec('In progress', active)}
@@ -906,13 +910,13 @@
       const sub = document.getElementById('mmo-quest-sub');
       const body = document.getElementById('mmo-quest-body');
       if (!body) return;
-      head.textContent = '📜 QUEST LOG';
+      head.textContent = 'Quest log';
       const active = this.questDefs.filter(q => ['active', 'ready'].includes(this.questStatus(q)));
       const doneN = this.questDefs.filter(q => this.questStatus(q) === 'done').length;
       sub.textContent = `${active.length} active • ${doneN}/${this.questDefs.length} completed across the realm`;
-      body.innerHTML = active.length
+      body.innerHTML = this.journeyLog() + (active.length
         ? active.map(q => this.questCard(q, 'log')).join('')
-        : `<div class="npc-dialogue-box">No active quests. Visit a quest giver (! on your map) — start with Warden Elric in Ashenvale Bastion.</div>`;
+        : '<div class="jq-brief">No active contracts. Visit an outpost to take a quest.</div>');
     },
 
     // Town side quests (Blacksmith Kaelen & Lorekeeper Aldous) unified into tracker + map
@@ -976,6 +980,7 @@
     },
 
     getQuestObjective(qOrId) {
+      if (qOrId === 'story:forest') return this.journeyForestTarget();
       if (qOrId === 'story:watch') return this.watchObjective();
       if (!qOrId || !this.worldGen || !this.player) return null;
       const wg = this.worldGen, p = this.player;
@@ -1043,7 +1048,7 @@
         id: q.id, x, z: zPos, campX, campZ, areaRadius,
         title: q.title, progress: this.questProgressText(q),
         zoneId: z.id, zoneName: z.name, kind: q.kind, status: 'active', giver: q.giver,
-        level: q.level, action: q.kind === 'travel' ? 'npc' : 'combat', claimable: false
+        level: q.level, action: q.kind === 'travel' ? 'npc' : q.kind === 'explore' ? 'explore' : 'combat', claimable: false
       };
     },
 
@@ -1076,6 +1081,12 @@
       if (activeDef) return this.getQuestObjective(activeDef);
       const activeTown = townQs.find(t => t.status === 'active');
       if (activeTown) return activeTown;
+      // Use the cached HUD recommendation after pinned and accepted quests.
+      // Don't scan the campaign from the per-frame compass update.
+      if (this._guideQuest && this._guideQuest !== 'story:forest') {
+        const guided = this.getQuestObjective(this._guideQuest);
+        if (guided) return guided;
+      }
       const curZ = this.currentMMOZone ? this.currentMMOZone() : null;
       const avail = (curZ && this.questDefs.find(q => q.zone === curZ.id && this.questStatus(q) === 'available' && this.player.level >= q.minLevel))
         || this.questDefs.find(q => q.zone === 'meadows' && this.questStatus(q) === 'available' && this.player.level >= q.minLevel)
@@ -1086,8 +1097,8 @@
     trackQuest(id, autoNavigate = false) {
       if (!id) return;
       // Story navigation is temporary. Keep the player's pinned side quest.
-      if (id !== 'story:watch') this._trackedQuestId = id;
-      if (this.mmoState && id !== 'story:watch') {
+      if (!id.startsWith('story:')) this._trackedQuestId = id;
+      if (this.mmoState && !id.startsWith('story:')) {
         this.mmoState.trackedQuestId = id;
         this.saveMMOState();
       }
@@ -1137,14 +1148,17 @@
       const body = document.getElementById('story-tracker-body');
       if (!body || !this.questDefs || !this.mmoState) return;
       const title = document.querySelector('#story-tracker .story-tracker-title');
-      if (title && title.textContent !== '📜 QUESTS [O]') title.textContent = '📜 QUESTS [O]';
+      if (title && title.textContent !== 'QUESTS [O]') title.textContent = 'QUESTS [O]';
       const p = this.player;
       const need = M.xpToNext(p.level);
+      const plan = this.journeyPlan?.();
+      this._guideQuest = plan?.id;
       const tracked = this.getTrackedObjective();
       const trackedId = tracked ? tracked.id : null;
       const runningId = (this._autoRun && this._autoRun.target && this._autoRun.target.questId) || null;
       const items = [];
       this.questDefs.filter(q => ['active', 'ready'].includes(this.questStatus(q))).slice(0, 5).forEach((q) => {
+        if (plan?.id === q.id && (q.kind === 'boss' || this.questStatus(q) === 'active')) return;
         const o = this.getQuestObjective(q);
         if (o) items.push({
           id: q.id, title: q.title, level: q.level, status: o.status,
@@ -1160,7 +1174,7 @@
       });
       let html = '';
       if (!items.length) {
-        if (tracked && tracked.status === 'available') {
+        if (!plan && tracked && tracked.status === 'available') {
           const dist = Math.round(Math.hypot(tracked.x - p.pos.x, tracked.z - p.pos.z));
           const isRun = runningId === tracked.id;
           html = `<div class="mmo-trk avail tracked" onclick="window.game.onTrackerQuestClick('${esc(tracked.id)}')">
@@ -1170,7 +1184,7 @@
             </div>
             <div class="mmo-trk-p">${esc(tracked.progress)}</div>
           </div>`;
-        } else {
+        } else if (!plan) {
           const z = this.worldGen ? this.currentMMOZone() : null;
           html = `<div class="story-obj-line">No active quests. Talk to a quest giver (❗ on the map)${z ? ` — ${M.QUEST_GIVERS[z.id].name} in ${z.name}` : ''}.</div>`;
         }
@@ -1197,12 +1211,8 @@
           <span class="mmo-trk-go">${running ? 'Stop' : 'Go'}</span></span>
           <span class="mmo-trk-p" id="mw-direction">${esc(tracked.progress)}</span></button>` +
           (items.length ? '<div class="story-obj-line">Optional quests</div>' + html : '');
-      } else if (this.mmoState.opening?.mq?.watch==='done' &&
-                 (!this.mmoState.ww || this.mmoState.ww.s==='meet') &&
-                 (this.currentZone==='meadows' || this.currentZone==='ashenvale_bastion')) {
-        html = '<div class="mw-clue"><b>📖 The fifth entry</b>When ready, ask Sylwen in Whisperwood about the four lost champions.</div>' + html;
       }
-      body.innerHTML = html;
+      body.innerHTML = (plan ? this.journeyCard(plan) : '') + html;
       const xpEl = document.getElementById('mmo-xp-text');
       if (xpEl) xpEl.textContent = p.level >= W.levelCap ? `Level ${p.level} (MAX)` : `Level ${p.level} • ${Math.floor(p.xp)} / ${need} XP`;
     },
@@ -1791,12 +1801,12 @@
         <div class="modal-box" style="max-width: 780px;">
           <div class="modal-hero-banner" style="background: radial-gradient(circle at 80% 30%, rgba(243, 200, 107, 0.15), transparent 55%), linear-gradient(90deg, rgba(16, 18, 34, 0.96), rgba(16, 20, 34, 0.94));">
             <div>
-              <div class="modal-title" id="mmo-quest-title">📜 QUEST LOG</div>
+              <div class="modal-title" id="mmo-quest-title">Quest log</div>
               <div id="mmo-quest-sub" style="font-size: 12px; color: var(--cyan);"></div>
             </div>
             <div style="display:flex;gap:6px;">
-              <button class="mini-btn" onclick="window.game.openQuestLog()">📜 Log [O]</button>
-              <button class="mini-btn" onclick="window.game.closeModals(true)">✕ Close (ESC)</button>
+              <button class="mini-btn" onclick="window.game.openQuestLog()">Log [O]</button>
+              <button class="mini-btn" onclick="window.game.closeModals(true)">Close [Esc]</button>
             </div>
           </div>
           <div id="mmo-quest-body"></div>

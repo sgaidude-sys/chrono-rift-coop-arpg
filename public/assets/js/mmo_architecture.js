@@ -484,10 +484,12 @@
         // Bake damp footings, cool under-eaves and sun-bleaching once as the
         // Bastion and highway batches are assembled. No new materials or passes.
         const meadow = name === 'ashenvale_bastion_arch' || name === 'south_highway_near' || name === 'south_highway_lake';
-        if (meadow && ['stone','stoneDark','plaster','timber','shingleWarm','slate'].includes(k)) {
+        const outpost = name.startsWith('outpost_');
+        if ((meadow || outpost) && ['stone','stoneDark','plaster','timber','shingleWarm','slate'].includes(k)) {
           // Keep the warm masonry distinct from blue-grey slate and red clay.
-          // The per-vertex palette is local to the Bastion and the road to the mill.
-          const [red,green,blue] = {
+          // Outposts already use local stone, roof and timber tints. Keep those and
+          // bake the same footing shadows and directional wear into their vertices.
+          const [red,green,blue] = outpost ? [1,1,1] : {
             stone:[1.04,1.07,1.13], stoneDark:[.77,.89,1.14], plaster:[1.08,1.01,.91],
             slate:[.52,.76,1.16], shingleWarm:[1.33,.85,.74], timber:[.91,.75,.70]
           }[k];
@@ -513,7 +515,7 @@
         const landmark = !isLowTier(window.game) && (meadow || name==='windmill_sails_mesh' || name==='outpost_whisperwood');
         mesh.castShadow = landmark && ['stone','timber','shingleWarm','slate','plaster'].includes(k);
         mesh.receiveShadow = landmark && !this.mats[k].emissiveMap && !/glow|fairy|ringCap/i.test(k);
-        mesh.frustumCulled = landmark;
+        mesh.frustumCulled = landmark || outpost;
         group.add(mesh);
         drawCalls++;
         verts += B.p.length / 3;
@@ -1383,7 +1385,7 @@
     const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
     const toWorld = (lx, lz) => [x + lx * cosY + lz * sinY, z - lx * sinY + lz * cosY];
     const cMat = th.tentMat || 'canvasNavy';
-    const cTint = th.tentTint || null;
+    const cTint = (th.tentTint || [1,1,1]).map(c => c * .56);
     const lMat = th.lanternMat || 'windowGlow';
 
     B.box(th.trimMat || 'timber', 4.5, 0.16, 4.9, x, 0.08, z, yaw, 0, 0, 0.45);

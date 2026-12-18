@@ -443,7 +443,7 @@
     frostpeak: { name: 'Seer Ylva', model: 'npc_cleric' },
     breach: { name: 'Riftwatcher Ozen', model: 'npc_scholar' },
     infernal: { name: 'Flamewarden Ashka', model: 'npc_cleric' },
-    citadel: { name: 'Lyra, Rift Gatekeeper', model: 'npc_ranger' }
+    citadel: { name: 'Lyra’s Echo', model: 'npc_ranger' }
   };
   const COLLECT_ITEMS = {
     meadows: ['Cluckbeast Plume', 'Luminescent Sporecap', 'Gooey Rift Jelly'],

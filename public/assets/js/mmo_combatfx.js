@@ -277,9 +277,9 @@
     varying vec2 vUv;
     void main() {
       float h = vUv.y;                                     // 0 bottom -> 1 top
-      float streak = 0.55 + 0.45 * sin(vUv.x * 37.7 + h * 18.0 - uTime * 3.0);
+      float streak = 0.55 + 0.45 * sin(vUv.x * 37.699112 + h * 18.0 - uTime * 3.0);
       float fade = (1.0 - smoothstep(0.0, 1.0, h)) * smoothstep(0.0, 0.02, h);
-      float a = fade * mix(0.08, 0.5, uOn) * streak + uFlare * fade * 0.9;
+      float a = fade * mix(0.07, 0.29, uOn) * streak + uFlare * fade * 0.55;
       gl_FragColor = vec4(uColor * (1.2 + uFlare * 2.5), a);
     }`;
   const RING_FRAG = `
@@ -966,7 +966,7 @@
       const step = new THREE.Mesh(S.step, S.trim); step.position.y = 0.56; step.castShadow = true;
       group.add(dais, step);
       // floating crystals: one tall core + 3 orbiting shards
-      const crystalMat = new THREE.MeshStandardMaterial({ color: 0x9fefff, emissive: 0x2ad2ff, emissiveIntensity: 0.25, roughness: 0.15, metalness: 0.1, flatShading: true, transparent: true, opacity: 0.9 });
+      const crystalMat = new THREE.MeshStandardMaterial({ color: 0x397498, emissive: cyan.clone().lerp(accent, 0.36), emissiveIntensity: 0.16, roughness: 0.15, metalness: 0.1, flatShading: true, transparent: true, opacity: 0.9 });
       const crystals = [];
       const mkCrystal = (sc) => {
         const g = new THREE.Group();
@@ -1037,7 +1037,7 @@
         s.flareT = Math.max(0, s.flareT - dt);
         s.U.uOn.value = s.on;
         s.U.uFlare.value = Math.min(1, s.flareT);
-        s.crystalMat.emissiveIntensity = 0.25 + s.on * 1.6 + s.U.uFlare.value * 2.5;
+        s.crystalMat.emissiveIntensity = 0.16 + s.on * 0.52 + s.U.uFlare.value * 1.5;
         for (let k = 0; k < s.crystals.length; k++) {
           const c = s.crystals[k];
           const a = c.a + t * (k === 0 ? 0 : 0.6);

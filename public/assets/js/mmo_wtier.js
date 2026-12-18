@@ -535,7 +535,7 @@
       const S = this.wtState(); if (!S || S.seen || (this.player.level || 1) < CAP || this._op) return;
       // let other welcome cards (daily, Lyra, level-up…) close first, up to 40 s
       for (let i = 0; i < 80 && (this.isAnyModalOpen || this.cutsceneActive || document.querySelector('#cr-lyra-intro.on, .cr-eng-card, #cr-daily.on, #cr-wb-card, #cr-lvl-card, #cr-bye, #cr-asc, #cr-fame-up, #cr-wtp')); i++) await new Promise((r) => setTimeout(r, 500));
-      if (S.seen) return;
+      if (S.seen || this.mmoState?.endingPending || this._dp || document.querySelector('#cr-story-ending.on, #cr-dp-inv, #cr-dp-card')) return;
       S.seen = 1;
       if (this.saveMMOState) this.saveMMOState();
       this.wtOpenPicker(S.max, S.max > 2 ? `NEW · YOUR TRIAL RECORD OPENS TIERS 2–${S.max}` : 'NEW · WORLD TIERS UNLOCKED');

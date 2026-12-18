@@ -2014,5 +2014,47 @@
   "dur": 7.704,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "Wait. A note in the margin. Find Sylwen in Whisperwood. Ask her what happened to the other four."
+ },
+ "arc_catacombs": {
+  "file": "assets/audio/voice/arc_catacombs.mp3",
+  "dur": 5.664,
+  "speaker": "Rift Gatekeeper Lyra",
+  "text": "That tomb was empty. I know why now. Seraph was my name."
+ },
+ "arc_badlands": {
+  "file": "assets/audio/voice/arc_badlands.mp3",
+  "dur": 6.168,
+  "speaker": "Rift Gatekeeper Lyra",
+  "text": "I remember the fire. Malakor held my hand, and the whole world stopped."
+ },
+ "arc_frostpeak": {
+  "file": "assets/audio/voice/arc_frostpeak.mp3",
+  "dur": 4.848,
+  "speaker": "Rift Gatekeeper Lyra",
+  "text": "Listen again. That's your voice. How long have you been calling us?"
+ },
+ "arc_breach": {
+  "file": "assets/audio/voice/arc_breach.mp3",
+  "dur": 4.032,
+  "speaker": "Rift Gatekeeper Lyra",
+  "text": "Take my light. When the relic grows warm, you'll know I'm close."
+ },
+ "arc_infernal": {
+  "file": "assets/audio/voice/arc_infernal.mp3",
+  "dur": 5.928,
+  "speaker": "Rift Gatekeeper Lyra",
+  "text": "Last time you killed him, I forgot you. This time, break the throne's hold on us."
+ },
+ "arc_shatter": {
+  "file": "assets/audio/voice/arc_shatter.mp3",
+  "dur": 4.416,
+  "speaker": "Rift Gatekeeper Lyra",
+  "text": "It's over. Look at the sky. Thank you, my friend."
+ },
+ "arc_anchor": {
+  "file": "assets/audio/voice/arc_anchor.mp3",
+  "dur": 5.4,
+  "speaker": "Rift Gatekeeper Lyra",
+  "text": "You took his place. Then let me stay. No one should have to hold time alone."
  }
 }

@@ -127,6 +127,8 @@
       // Paragon
       const P = this.paragonState();
       P.xp += amount;
+      // Report the actual award after rested and World Tier bonuses, including level rollovers.
+      if (this._dp) this._dp.paragonXP = (this._dp.paragonXP || 0) + amount;
       if (showText && this.spawnFloatingText) this.spawnFloatingText(p.pos.clone().add(new THREE.Vector3(0, 0.6, 0)), `+${amount} XP`, '#b48cff', 14);
       let up = 0;
       while (P.xp >= pNeed(P.lv)) { P.xp -= pNeed(P.lv); P.lv++; up++; }
@@ -136,7 +138,7 @@
         if (this.spawnFloatingText) this.spawnFloatingText(p.pos, `PARAGON ${P.lv}!`, '#d7b8ff', 24);
         if (this.audio && this.audio.playLootChime) { try { this.audio.playLootChime(); } catch (e) { /* audio */ } }
         if (this.addChatMessage) this.addChatMessage('Paragon', `✨ ${p.name} reached Paragon ${P.lv}!`, 'sys-loot');
-        if (P.lv === 1 || P.lv % 5 === 0) {
+        if (!this._dp && !S.endingPending && (P.lv === 1 || P.lv % 5 === 0)) {
           card(this, `<div class="k">${P.lv === 1 ? 'PARAGON UNLOCKED' : 'PARAGON MILESTONE'}</div><div class="big">✨</div><div class="h">Paragon ${P.lv}</div>
             <div class="s">${P.lv === 1 ? 'Every Paragon level gives a point for Power, Vitality, Precision or Swiftness. There is no limit!' : 'Your legend keeps growing.'}</div>
             <div class="nx">${this.paragonUnspent()} point${this.paragonUnspent() === 1 ? '' : 's'} to spend</div>`, 8000, 'paragon');

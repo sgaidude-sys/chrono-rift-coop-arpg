@@ -182,6 +182,7 @@
       if (this.audio && this.audio.playSpell) { try { this.audio.playSpell('warp'); } catch (e) { /* audio */ } }
       if (_v && this.vfxShock) this.vfxShock(_v.set(site.x, 0, site.z), ARENA + 3, 4, 0x8affc1, 0xffffff, { r0: 1, dur: 0.9 });
       R.spawnAt = performance.now() + (first ? 1600 : 1100);
+      this.updateStoryTrackerUI?.();
     },
     dpTeleport(x, z) {
       const p = this.player; if (!p) return;
@@ -345,11 +346,13 @@
       c.innerHTML = `<div class="k">RIFT DEPTHS</div><div class="h">${head}</div>
         <div>${cleared >= R.start ? `Floors cleared this run: <b>${R.start}–${cleared}</b>` : `No floor cleared this run (started at Floor ${R.start}).`}<br>
         Deepest ever: <b>Floor ${D ? D.best || 0 : 0}</b> · next run can start at <b>Floor ${cp}</b></div>
-        <div class="acts"><button type="button" data-a="again">Descend again (Floor ${cp})</button><button type="button" class="alt" data-a="close">Close</button></div>`;
+        <div class="s">+${(R.paragonXP || 0).toLocaleString()} Paragon XP · Paragon ${this.paragonState().lv}</div>
+        <div class="acts">${this.paragonUnspent() > 0 ? '<button type="button" data-a="points">Spend points</button>' : ''}<button type="button" data-a="again">Descend again (Floor ${cp})</button><button type="button" class="alt" data-a="close">Close</button></div>`;
       ['pointerdown', 'touchstart', 'mousedown'].forEach((ev) => c.addEventListener(ev, (e) => e.stopPropagation()));
       c.addEventListener('click', (e) => {
         const b = e.target.closest('button'); if (!b) return;
         e.stopPropagation(); c.remove();
+        if (b.dataset.a === 'points') this.openJourney?.('paragon');
         if (b.dataset.a === 'again') setTimeout(() => this.dpRequest(this.dpCheckpoint()), why === 'fell' ? 600 : 50);
       });
       document.body.appendChild(c);
@@ -646,9 +649,11 @@
       const D = this.dpState() || {}, cp = this.dpCheckpoint();
       const inv = why === 'invite' || why === 'unlock';
       const c = document.createElement('div'); c.id = 'cr-dp-inv'; c.className = 'cr-dp-inv';
-      c.innerHTML = `<div class="k">${inv ? 'END-GAME UNLOCKED' : 'RIFT DEPTHS'}</div><div class="big">🕳</div><div class="h">${inv ? 'The Rift Depths' : 'Descend?'}</div>
-        <div class="s">${inv ? 'An endless dungeon sealed beyond the Bastion. Fight floor after floor, each deeper and deadlier, with no timer.' : 'Floor after floor, each deeper and deadlier. No timer: leave by the Exit arch whenever you like.'}</div>
-        <ul><li>💰 Every floor: gold and an item</li><li>☠ Every 5th floor: a Depth Warden, a chest and a checkpoint</li><li>⌛ From Floor 10: Chrono Shards · from Floor 20: Chrono pieces</li><li>🏆 Your deepest floor goes on the Hall of Fame</li></ul>
+      c.innerHTML = `<div class="k">${inv ? 'LEVEL 50 · UNLOCKED' : 'ENDLESS DUNGEON'}</div>
+        <div class="h">Rift Depths</div>
+        <div class="s">Every kill earns Paragon XP. Each new Paragon level gives you a point to spend in Journey. There’s no level limit.</div>
+        <ul><li>Every floor · Gold and gear</li><li>Every fifth floor · Defeat the Warden to save a checkpoint</li><li>Wardens drop Chrono Shards from floor 10 and can drop Chrono gear from floor 20.</li></ul>
+        <div class="s">No timer. Use the exit arch to leave with your spoils.</div>
         ${D.best ? `<div class="s">Deepest so far: <b>Floor ${D.best}</b></div>` : ''}
         <div class="acts"><button type="button" data-a="go">${cp > 1 ? `Descend · Floor ${cp}` : 'Enter the Depths'}</button>${cp > 1 ? '<button type="button" class="alt" data-a="f1">Floor 1</button>' : ''}${inv && !this.dpNearGate() ? '<button type="button" class="alt" data-a="gate">Show me the gate</button>' : ''}<button type="button" class="alt" data-a="close">${inv ? 'Later' : 'Not now'}</button></div>`;
       ['pointerdown', 'touchstart', 'mousedown'].forEach((ev) => c.addEventListener(ev, (e) => e.stopPropagation()));
@@ -681,6 +686,7 @@
       return true;
     },
     dpInviteTick(dt) {
+      if (this.mmoState?.endingPending) return false;
       const D = this.dpState(), p = this.player; if (!D || !p || this._dpInvDone || !this.dpUnlocked() || (D.runs || 0) > 0) return;
       this._dpInvT = (this._dpInvT || 0) + dt;
       if (this._dpInvT < 25) return;
@@ -797,22 +803,23 @@
         if (!box || !D || !this.player || this._op || (this.player.level || 1) < 30) return r;
         ensureCss();
         const wrap = document.createElement('div');
+        if (this.mmoState.endingPending || (!this._dp && this.mmoState.endingChoice && this.dpUnlocked())) return r;
         if (!this.dpUnlocked()) {
-          wrap.innerHTML = `<div class="cr-dp"><button class="go off">🕳 Rift Depths open at Level ${CAP}</button></div>`;
+          wrap.innerHTML = `<div class="cr-dp"><button class="go off">Rift Depths open at Level ${CAP}</button></div>`;
         } else if (this._dp) {
-          wrap.innerHTML = `<div class="cr-dp"><button class="go" data-dp="leave">🕳 Leave the Depths (Floor ${this._dp.floor})</button></div>`;
+          wrap.innerHTML = `<div class="cr-dp"><button class="go" data-dp="leave">Leave the Depths (Floor ${this._dp.floor})</button></div>`;
         } else {
           const cp = this.dpCheckpoint();
           const nw = !(D.runs > 0);
-          wrap.innerHTML = `<div class="cr-dp"><button class="go${nw ? ' new' : ''}" data-dp="${cp}">🕳 ${nw ? 'Enter the Rift Depths' : `Rift Depths — Floor ${cp}`}${nw ? '<span class="nw">NEW</span>' : ''}</button>${cp > 1 ? '<button class="go alt" data-dp="1" title="Start from Floor 1">F1</button>' : ''}</div>` +
-            `<div class="cr-dp-sub">${D.best ? `Deepest <b>Floor ${D.best}</b> · ` : ''}${nw ? 'endless dungeon · gate east of the Bastion' : 'endless floors · checkpoint every 5'}</div>`;
+          wrap.innerHTML = `<div class="cr-dp"><button class="go${nw ? ' new' : ''}" data-dp="${cp}">${nw ? 'Enter the Rift Depths' : `Rift Depths — Floor ${cp}`}${nw ? '<span class="nw">NEW</span>' : ''}</button>${cp > 1 ? '<button class="go alt" data-dp="1" title="Start from Floor 1">F1</button>' : ''}</div>` +
+            `<div class="cr-dp-sub">${D.best ? `Deepest <b>Floor ${D.best}</b> · ` : ''}${nw ? 'endless dungeon · gate east of the Bastion' : 'Paragon XP · checkpoint every 5'}</div>`;
         }
         wrap.addEventListener('click', (e) => {
           const b = e.target.closest('[data-dp]'); if (!b) return;
           e.stopPropagation();
           if (b.dataset.dp === 'leave') this.dpEnd('exit'); else this.dpRequest(+b.dataset.dp);
         });
-        box.appendChild(wrap);
+        if (this._dp) box.prepend(wrap); else box.appendChild(wrap);
       } catch (e) { /* cosmetic */ }
       return r;
     },

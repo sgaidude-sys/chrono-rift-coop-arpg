@@ -2795,7 +2795,8 @@
       const wid = legacy[zoneId] || (zoneId && zoneId.startsWith('wp_') ? zoneId : (zoneId === 'town' ? 'town' : 'wp_' + zoneId));
       wp = (this.waypoints || []).find(w => w.id === wid) || (this.waypoints || [])[0];
       if (!wp) return;
-      const tx = wp.isTown ? 0 : wp.x - 3, tz = wp.isTown ? 10 : wp.z + 3;
+      // Arrive on the courtyard side. The south edge can put the camera inside a market stall.
+      const tx = wp.isTown ? 0 : wp.x - 3.8, tz = wp.isTown ? 10 : wp.z;
       this.player.pos.set(tx, 0, tz);
       this.player.vy = 0; this.player.grounded = true; this.player.jumpTimer = 0; this.player.isJumping = false;
       this.aiAllies.forEach((a) => a.pos.copy(this.player.pos).add(a.offset));
@@ -2803,6 +2804,29 @@
       this.spawnVFXFlipbook('vortex', this.player.pos, 4.0, 0.5, 0x38e8ff);
       if (this.ensureNearbyOutposts) this.ensureNearbyOutposts(true);
       this.updatePropStreaming(true);
+      // Check the actual streamed stalls and walls once, under the warp veil.
+      // Keep the player's heading unless a structure would force a close-up.
+      if (!wp.isTown && this.cameraCollisionT && this.terrainVisualHeight) {
+        const pitch = this.cameraPitch ?? .6454, radius = this.cameraZoom * 1.064 * (this._phoneZoomK || 1);
+        const h = radius * Math.cos(pitch), yaw = this.cameraYaw;
+        this._camTerrY = this.terrainVisualHeight(tx,tz);
+        const end = new THREE.Vector3(0, this._camTerrY + Math.max(.7,radius*Math.sin(pitch)), 0);
+        const clearance = angle => {
+          end.x = tx + Math.sin(angle)*h;
+          end.z = tz + Math.cos(angle)*h;
+          return this.cameraCollisionT(end);
+        };
+        let best = clearance(yaw);
+        if (best < .65) {
+          for (let i=1; i<=12 && best<.94; i++) {
+            const angle = yaw + (i%2 ? 1 : -1)*Math.ceil(i/2)*Math.PI/6;
+            const t = clearance(angle);
+            if (t > best) { best = t; this.cameraYaw = angle; }
+          }
+        }
+        this._rigYaw = this.cameraYaw;
+        this._camColT = best;
+      }
       this.broadcastPlayerState(true);
     },
 

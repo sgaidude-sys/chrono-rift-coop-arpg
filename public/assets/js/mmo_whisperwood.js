@@ -343,7 +343,14 @@
       if (!ww || ww.s === 'done' || ww.s === 'skip' || (ww.s === 'meet' && this.mqWatchPending?.())) return null;
       return ww;
     },
-    wwSave() { this.saveMMOState && this.saveMMOState(); },
+    wwSave() {
+      this.saveMMOState?.();
+      const stage = this.mmoState.ww?.s;
+      if (this._wwHudStage !== stage) {
+        this._wwHudStage = stage;
+        this.updateStoryTrackerUI?.();
+      }
+    },
     wwZone() { const wg = this.worldGen; return wg && wg.zoneById && wg.zoneById[ZONE]; },
     wwClear(x, z, pad) {
       if (groundY(this, x, z) < -0.35) return false;

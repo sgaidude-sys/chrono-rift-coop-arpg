@@ -1584,10 +1584,11 @@
       const qp = document.querySelector('#story-tracker .mmo-trk-p');
       // the game's own next objective (active quest, quest giver, ...): "Let's go" auto-runs there
       let tgt = null; try { tgt = this.getMobileObjectiveTarget ? this.getMobileObjectiveTarget() : null; } catch (e) { tgt = null; }
-      const goal = q ? q.textContent.replace(/^[•✅]\s*/, '').trim() : (tgt && tgt.label) || 'Explore the Meadows and level up';
-      const goalSub = qp ? qp.textContent.trim() : (tgt ? `${Math.round(Math.hypot(tgt.x - p.pos.x, tgt.z - p.pos.z))} m away · tap Let's go to run there` : '');
+      const plan = this.journeyPlan?.();
+      const goal = plan ? plan.head : q ? q.textContent.replace(/^[•✅]\s*/, '').trim() : (tgt && tgt.label) || 'Explore the Meadows and level up';
+      const goalSub = plan ? plan.text : qp ? qp.textContent.trim() : (tgt ? `${Math.round(Math.hypot(tgt.x - p.pos.x, tgt.z - p.pos.z))} m away · tap Let's go to run there` : '');
       const c = document.createElement('div'); c.id = 'cr-wb-card'; c.className = 'cr-pop-card';
-      const coop = !!(this.mpQuick && window.CR_NET);
+      const coop = !window.CR_OFFLINE && !!(this.mpQuick && window.CR_NET);
       c.innerHTML = `<div class="cr-pop-hd">WELCOME BACK, ${esc(p.name || 'Hero').toUpperCase()}</div>
         <div class="cr-pop-sub">Level ${p.level || 1} · Active Objective</div>
         <div class="cr-pop-rule"></div>
@@ -1602,6 +1603,10 @@
         const a = e.target.closest('[data-a]'); if (!a) return;
         c.remove();
         if (a.dataset.a === 'coop') { if (this.mpOpen) this.mpOpen(); if (this.mpQuick) this.mpQuick(); }
+        else if (a.dataset.a === 'go' && plan) {
+          const current = this.journeyPlan();
+          if (current && !this._autoRun) this.journeyGo(current.action, current.id);
+        }
         else if (a.dataset.a === 'go' && tgt && this.startAutoRun && !this._autoRun) { if (this.audio) this.audio.init(); this.startAutoRun(tgt); }
       });
       document.body.appendChild(c);
@@ -1666,7 +1671,8 @@
       if (this._wbWait !== undefined && this._wbWait !== null) {
         const calm = this.isInWorld && !this.cutsceneActive && !this.isAnyModalOpen && !document.querySelector('#cr-daily.on') && document.visibilityState === 'visible';
         this._wbWait = calm ? this._wbWait + dt : 0;
-        if (this._wbWait > 2.5) { this._wbWait = null; this.welcomeBack(); }
+        if (this.mmoState?.endingPending || this._autoRun || this._dp) this._wbWait = null;
+        else if (this._wbWait > 2.5) { this._wbWait = null; this.welcomeBack(); }
       }
       if (this._lvlCardPending && !this._op && !this.isAnyModalOpen && !this.cutsceneActive && !(this.inCove && this.inCove())) {
         let fighting = performance.now() - (this._lastCombatAt || -1e9) < 5000 || performance.now() - (this._lastCombatTime || -1e9) < 5000;
