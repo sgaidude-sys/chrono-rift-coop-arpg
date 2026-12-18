@@ -75,18 +75,24 @@
   .cr-dp .go.off { opacity: .45; cursor: default; }
   .cr-dp-sub { font-size: 10px; color: rgba(223,255,238,.62); margin-top: 3px; text-align: center; }
   .cr-dp-sub b { color: #8affc1; }
-  #cr-dp-card { position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%); z-index: 4100; width: min(92vw, 390px); padding: 18px 20px 16px; border-radius: 3px; text-align: center;
+  #cr-dp-card { position:fixed; inset:0; z-index:4100; display:grid; place-items:center;
+    background:radial-gradient(ellipse at center,#10202cee,#050910f2); }
+  #cr-dp-card .dp-report { box-sizing:border-box; width:min(92vw,470px); max-height:92dvh; overflow:auto; padding: 18px 20px 16px; border-radius: 3px; text-align: center;
     background: radial-gradient(ellipse at 50% 0%, rgba(138,255,193,.16), transparent 60%), linear-gradient(170deg, rgba(10,22,18,.98), rgba(6,9,10,.99));
     border: 1px solid rgba(138,255,193,.35); border-top: 2px solid #8affc1; box-shadow: 0 24px 60px rgba(0,0,0,.78); color: #e2efe8; font: 500 12.5px/1.5 'Plus Jakarta Sans', Inter, sans-serif; }
   #cr-dp-card .k { font: 700 10px 'Plus Jakarta Sans', sans-serif; letter-spacing: .3em; color: #8affc1; }
   #cr-dp-card .h { font: 600 26px/1.15 'Cinzel', serif; color: #effff6; margin: 6px 0 8px; }
   #cr-dp-card b { color: #f3d478; }
+  #cr-dp-card .dp-tally {display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:16px 0;padding:14px 0;border-block:1px solid #8affc13b;color:#b4cec8;font-size:11px}
+  #cr-dp-card .dp-tally b {display:block;font:600 23px/1.45 Cinzel,serif;color:#fff3d6}
+  #cr-dp-card button:is(:hover,:focus-visible), .cr-dp-inv button:is(:hover,:focus-visible) {filter:brightness(1.22);outline:1px solid #8affc1}
   #cr-dp-card .acts { display: flex; gap: 8px; justify-content: center; margin-top: 12px; flex-wrap: wrap; }
   #cr-dp-card button { all: unset; cursor: pointer; padding: 9px 18px; border-radius: 2px; border: 1px solid rgba(138,255,193,.6); background: linear-gradient(180deg,#1e4636,#0c1e18); color: #dfffee; font: 600 11.5px 'Cinzel', serif; letter-spacing: .14em; }
   #cr-dp-card button.alt { border-color: rgba(255,255,255,.2); background: rgba(255,255,255,.04); color: #c9d6cf; }
   .cr-dp-inv { position: fixed; left: 50%; top: 50%; transform: translate(-50%,-46%) scale(.96); opacity: 0; transition: opacity .3s, transform .3s; z-index: 4100; width: min(92vw, 400px); padding: 18px 20px 16px; border-radius: 3px; text-align: center;
     background: radial-gradient(ellipse at 50% 0%, rgba(138,255,193,.2), transparent 62%), linear-gradient(170deg, rgba(10,22,18,.98), rgba(6,9,10,.99));
     border: 1px solid rgba(138,255,193,.4); border-top: 2px solid #8affc1; box-shadow: 0 24px 60px rgba(0,0,0,.8), 0 0 40px rgba(138,255,193,.12); color: #e2efe8; font: 500 12.5px/1.5 'Plus Jakarta Sans', Inter, sans-serif; }
+  .cr-dp-inv {box-sizing:border-box;max-height:92dvh;overflow:auto;box-shadow:0 22px 60px #000c,0 0 0 110vmax #060a10ba}
   .cr-dp-inv.on { opacity: 1; transform: translate(-50%,-50%) scale(1); }
   .cr-dp-inv .k { font: 700 10px 'Plus Jakarta Sans', sans-serif; letter-spacing: .3em; color: #8affc1; }
   .cr-dp-inv .big { font-size: 38px; line-height: 1; margin: 8px 0 2px; filter: drop-shadow(0 0 12px rgba(138,255,193,.6)); }
@@ -186,9 +192,21 @@
     },
     dpTeleport(x, z) {
       const p = this.player; if (!p) return;
+      // Translate the camera spring with the player. Otherwise the first frames
+      // after a long jump look across the unloaded space between the two maps.
+      const origin = p.pos.clone();
       p.pos.set(x, 0, z);
       p.vy = 0; p.grounded = true; p.jumpTimer = 0; p.isJumping = false;
       if (this.resolveObstacleCollisions) this.resolveObstacleCollisions(p.pos, 0.6);
+      if (this.camera && this._camBase) {
+        const height = this.terrainVisualHeight?.(p.pos.x,p.pos.z) || 0;
+        const delta = origin.sub(p.pos);
+        delta.y += (this._camTerrY || 0) - height;
+        this._camTerrY = height;
+        this._camBase.sub(delta);
+        this.camera.position.sub(delta);
+        this._camVel?.set(0,0,0);
+      }
       (this.aiAllies || []).forEach((al) => { if (al.offset) al.pos.copy(p.pos).add(al.offset); });
       if (this.spawnVFXFlipbook) this.spawnVFXFlipbook('vortex', p.pos, 4.0, 0.5, 0x8affc1);
       if (this.ensureNearbyOutposts) this.ensureNearbyOutposts(true);
@@ -341,13 +359,19 @@
       ensureCss();
       document.querySelectorAll('#cr-dp-card').forEach((x) => x.remove());
       const c = document.createElement('div'); c.id = 'cr-dp-card';
-      const head = why === 'fell' ? 'THE DEPTHS CLAIMED YOU' : 'YOU LEFT THE DEPTHS';
+      const count = Math.max(0, cleared - R.start + 1);
+      const head = why === 'fell' ? 'The Depths Claim You' : count ? 'Beyond the Veil' : 'Return to the Bastion';
       const cp = this.dpCheckpoint();
-      c.innerHTML = `<div class="k">RIFT DEPTHS</div><div class="h">${head}</div>
-        <div>${cleared >= R.start ? `Floors cleared this run: <b>${R.start}–${cleared}</b>` : `No floor cleared this run (started at Floor ${R.start}).`}<br>
-        Deepest ever: <b>Floor ${D ? D.best || 0 : 0}</b> · next run can start at <b>Floor ${cp}</b></div>
-        <div class="s">+${(R.paragonXP || 0).toLocaleString()} Paragon XP · Paragon ${this.paragonState().lv}</div>
-        <div class="acts">${this.paragonUnspent() > 0 ? '<button type="button" data-a="points">Spend points</button>' : ''}<button type="button" data-a="again">Descend again (Floor ${cp})</button><button type="button" class="alt" data-a="close">Close</button></div>`;
+      c.innerHTML = `<section class="dp-report" role="dialog" aria-label="Rift Depths results">
+        <div class="k">RIFT DEPTHS · RUN COMPLETE</div><div class="h">${head}</div>
+        <div class="dp-tally">
+          <span><b>${count}</b>Floors cleared</span>
+          <span><b>+${(R.paragonXP || 0).toLocaleString()}</b>Paragon XP</span>
+          <span><b>${this.paragonState().lv}</b>Paragon level</span>
+        </div>
+        <div>Deepest floor <b>${D?.best || 0}</b> · Next run starts at <b>floor ${cp}</b></div>
+        <div class="acts">${this.paragonUnspent() > 0 ? '<button type="button" data-a="points">Spend points</button>' : ''}<button type="button" data-a="again">Descend again</button><button type="button" class="alt" data-a="close">Close</button></div>
+      </section>`;
       ['pointerdown', 'touchstart', 'mousedown'].forEach((ev) => c.addEventListener(ev, (e) => e.stopPropagation()));
       c.addEventListener('click', (e) => {
         const b = e.target.closest('button'); if (!b) return;
