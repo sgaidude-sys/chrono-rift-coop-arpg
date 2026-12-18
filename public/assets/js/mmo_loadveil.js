@@ -93,16 +93,26 @@
 
   Object.assign(GP, {
     // compile every shader the scene needs and upload its textures, so the next frames have nothing new to do
-    lvWarm() {
+    lvWarm(skipBeach = false) {
       // The cove warms its own materials and rehearses the encounter in rendered frames.
       // r128 compile(scene) would also walk every hidden world object on each pass.
       if (this._cvPending || (this.inCove && this.inCove())) return 0;
       const r = this.renderer, s = this.scene, c = this.camera;
       if (!r || !s || !c) return 0;
+      this.patchNewWorldProps?.();
       const t0 = performance.now();
       const tm0 = r.toneMapping;
       r.toneMapping = (this.composer && this.fxOn) ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
-      try { r.compile(s, c); } catch (e) { /* best effort */ } finally { r.toneMapping = tm0; }
+      try {
+        // The next camera turn exposes objects beyond the current view.
+        // Keep the town and surrounding field, but omit the retired beach.
+        const beach = skipBeach && this._cove?.G;
+        if (beach && !beach.visible) {
+          const world = Object.create(s);
+          world.children = s.children.filter(o => o !== beach);
+          r.compile(world, c);
+        } else r.compile(s, c);
+      } catch (e) { /* best effort */ } finally { r.toneMapping = tm0; }
       try {
         const seen = new Set();
         s.traverseVisible((o) => {
@@ -184,10 +194,10 @@
             pPhase(opts.until ? 84 : 60, opts.until ? 90 : 80, 'Compiling shaders');
             await frames(2);
             if (queued()) return 0;
-            info.warm1 = this.lvWarm();
+            info.warm1 = this.lvWarm(opts.skipBeach);
             await frames(3);
             if (queued()) return 0;
-            info.warm2 = this.lvWarm();
+            info.warm2 = this.lvWarm(opts.skipBeach);
             pPhase(P.cur, 99, 'Warming up');
             return smooth(opts.min || 350, opts.cap || 4000, opts.ok, queued);
           };

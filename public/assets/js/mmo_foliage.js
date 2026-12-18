@@ -508,7 +508,7 @@
       }
       if (aPart > 0.5) {
         float flowerClump = gn(w * 0.11 + 3.1);
-        float fThresh = mix(${REALG ? 'mix(1.1, 0.885, uField.x * smoothstep(0.28, 0.74, flowerClump))' : '0.84'}, 0.87, altBiome);
+        float fThresh = mix(${REALG ? 'mix(1.1, 0.83, uField.x * smoothstep(0.28, 0.74, flowerClump))' : '0.84'}, 0.87, altBiome);
         float flowerOn = step(fThresh, gh(w * 3.7 + 1.3) + (flowerClump - 0.5) * 0.14) * mix(step(0.28, lush), 1.0, altBiome);
         if (flowerOn < 0.5) {
           collapse();
@@ -605,9 +605,12 @@
       vec3 grassAlbedo = mix(baseC * ${REALG ? 0.5 : 0.78}, tipC, smoothstep(0.12, 1.0, aH)) * uAlbedoScale * 1.1;
       ${REALG ? 'grassAlbedo *= 0.8 + 0.4 * gh(w * 1.7 + 4.2); grassAlbedo.r *= 0.9 + 0.25 * n2; grassAlbedo = mix(vec3(dot(grassAlbedo, vec3(0.3, 0.59, 0.11))), grassAlbedo, 0.78);' : ''}
       float oat = smoothstep(0.53,0.77,patchN * 0.8 + rnd * 0.19);
-      grassAlbedo *= mix(vec3(1.0), mix(vec3(0.92,1.0,0.9), vec3(1.7,1.1,0.76), oat * aH),uField.x);
+      // Lift the dark thatch and group the gold seed tips into broad stands.
+      vec3 meadowTip = mix(vec3(.21,.45,.096),vec3(.64,.49,.13),oat);
+      vec3 meadowBlade = mix(vec3(.023,.092,.057),meadowTip,smoothstep(.04,.98,aH));
+      grassAlbedo = mix(grassAlbedo, .54*grassAlbedo + .57*meadowBlade*uAlbedoScale, uField.x);
       grassAlbedo *= mix(vec3(1.0), vec3(0.63,0.84,0.98),uField.y);
-      grassAlbedo *= mix(vec3(1.),mix(vec3(.76,.88,1.13),vec3(1.09,1.,.9),
+      grassAlbedo *= mix(vec3(1.),mix(vec3(.73,.99,1.32),vec3(1.07,1.08,.98),
         smoothstep(.15,.9,aH+.28*(patchN-.5))),uField.x);
       grassAlbedo += vec3(0.05, 0.06, 0.02) * gust * aH * (1.0 - field * 0.55);
       vec3 altBaseC = uBiomeBase * (0.80 + 0.38 * n2);
@@ -617,7 +620,7 @@
       if (aPart > 0.5) {
         float fc = gh(w * 9.1);
         vec3 fcol = fc < 0.46 ? vec3(1.0, 0.84, 0.20) : (fc < 0.74 ? vec3(0.98, 0.98, 0.95) : (fc < 0.89 ? vec3(0.42, 0.72, 1.0) : vec3(1.0, 0.56, 0.78)));
-        ${REALG ? 'fcol = mix(vec3(0.39,0.30,0.12), vec3(0.85,0.68,0.34), fc) * uAlbedoScale;' : ''}
+        ${REALG ? 'fcol = mix(vec3(0.39,0.30,0.12), vec3(0.85,0.68,0.34), fc) * uAlbedoScale; fcol = mix(fcol, (fc < .20 ? vec3(.41,.62,1.) : (fc < .40 ? vec3(1.,.95,.78) : vec3(1.,.67,.16))) * uAlbedoScale, uField.x);' : ''}
         albedo = mix(fcol * 0.92, uBiomeBloom * 0.98, altBiome);
       }
       // normals bent upward: blends with the terrain lighting, no harsh dark backfaces

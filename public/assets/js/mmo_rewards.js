@@ -335,9 +335,28 @@
     // ---- rift surge -------------------------------------------------------------------------------------
     riftHost() { return !!(this.isRoomHost || !this.remotePeers || this.remotePeers.size === 0); },
 
+    // Episode II runs its own camera and dialogue timers outside cutsceneActive.
+    // Read the saved step too, so reloading mid-ambush cannot bypass the guard.
+    riftStoryBusy(auto = false) {
+      if (this.cutsceneActive || this.inCove?.() || this._op || this._mq?.shot) return true;
+      const step = this.mmoState?.ww?.s, e = this._ww;
+      if (auto && this._mq?.road && (!step || step === 'meet')) return true;
+      if (this.currentZone !== 'whisperwood') return false;
+      if (e?.shot || e?.recap || e?.wavePending || e?.scrap || e?.choiceT) return true;
+      if (step === 'hounds' || step === 'webs' || step === 'matri' || step === 'fight') return true;
+      if (step && step !== 'meet') return false;
+      // Cover the brief arrival before wwMaybeStart creates the quest record.
+      const syl = this.wwSites?.()?.syl, pos = this.player?.pos;
+      return !!(syl && pos && Math.hypot(syl.x-pos.x, syl.z-pos.z) < 60);
+    },
+
     riftRequest() {
       const p = this.player, R = this.rw();
       if (!p || !R || p.dead || !this.isInWorld) return;
+      if (this.riftStoryBusy()) {
+        this.showLootToast?.('Finish the story encounter before opening a Rift Surge.');
+        return;
+      }
       if (this._rift && this._rift.phase === 'wave') { this.showLootToast && this.showLootToast('🌀 A Rift Surge is already open.'); return; }
       if ((this._riftCdUntil || 0) > performance.now()) { this.showLootToast && this.showLootToast('🌀 The rift is still settling — try again in a moment.'); return; }
       if (this.isInTownSafeZone && this.isInTownSafeZone(p.pos)) { this.showLootToast && this.showLootToast('🌀 Rifts cannot open inside town. Head out into the wilds!'); return; }
@@ -518,6 +537,9 @@
       ch.on('broadcast', { event: 'rift_req' }, ({ payload }) => {
         if (!payload || this.channel !== ch || !this.isRoomHost) return;
         if (this._rift && this._rift.phase === 'wave') return;
+        // Do not let a nearby co-op request drop a wave into a story scene.
+        const pos = this.player?.pos;
+        if (pos && Math.hypot(pos.x-payload.x, pos.z-payload.z) < 80 && this.riftStoryBusy()) return;
         this.riftStart(payload);
       });
       ch.on('broadcast', { event: 'rift_state' }, ({ payload }) => {

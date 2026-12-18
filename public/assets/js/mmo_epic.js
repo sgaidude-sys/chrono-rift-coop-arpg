@@ -455,6 +455,13 @@
     },
 
     // ---- arena barrier ----------------------------------------------------------
+    makeBarrierMaterial(bCol) {
+      return new THREE.ShaderMaterial({
+        uniforms: Object.assign({ uColor: { value: new THREE.Color(bCol) }, uT: { value: 0 }, uA: { value: 0 } }, TU),
+        vertexShader: BARRIER_V, fragmentShader: BARRIER_F, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide
+      });
+    },
+
     epicBarrier(m, on) {
       const E = this._epic; if (!E || !m) return;
       let B = E.barriers.get(m.id);
@@ -464,10 +471,7 @@
       const geo = new THREE.CylinderGeometry(R, R, 9, 128, 1, true);
       geo.translate(0, 4.5, 0);
       const bCol = this.bossTheme ? this.bossTheme(m).main : (m.isWorldBoss ? 0xff2a4a : 0xffc75a);
-      const mat = new THREE.ShaderMaterial({
-        uniforms: Object.assign({ uColor: { value: new THREE.Color(bCol) }, uT: { value: 0 }, uA: { value: 0 } }, TU),
-        vertexShader: BARRIER_V, fragmentShader: BARRIER_F, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide
-      });
+      const mat = this.makeBarrierMaterial(bCol);
       const mesh = new THREE.Mesh(geo, mat);
       mesh.position.set(base.x, 0, base.z); mesh.frustumCulled = false; mesh.renderOrder = 5;
       this.scene.add(mesh);

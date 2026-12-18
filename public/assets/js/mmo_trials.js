@@ -126,6 +126,7 @@
       const p = this.player, T = this.trials();
       if (!p || !T || p.dead || !this.isInWorld) return;
       const say = (t) => { if (this.showLootToast) this.showLootToast(t); };
+      if (this.riftStoryBusy?.()) { say('Finish the story encounter before opening a Trial.'); return; }
       if (!this.trialUnlocked()) { say(`⚔ Rift Trials unlock at Level ${UNLOCK}.`); return; }
       if (this._rift && this._rift.phase === 'wave') { say('🌀 A rift is already open.'); return; }
       if ((this._riftCdUntil || 0) > performance.now()) { say('🌀 The rift is still settling — try again in a moment.'); return; }

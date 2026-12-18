@@ -399,6 +399,7 @@
     // =====================================================================
     setGraphicsQuality(level, silent) {
       const Q = QUALITY[level] || QUALITY.high;
+      if (!silent) this._coveAuto = null;
       if (!silent && this._ultraLow) { this._ultraLow = false; if (this.sunLight) this.sunLight.castShadow = true; if (this._propNear) { this._propNear = 0; if (this.updatePropStreaming) this.updatePropStreaming(true); } }
       this.gfxQuality = level;
       this._bloomScale = Q.bloom || 0.5;
@@ -452,7 +453,7 @@
       const now = performance.now();
       const P = this._perf || (this._perf = { last: now, warm: 0, frames: 0, acc: 0, sumF: 0, sumT: 0, slow: 0, cool: 0, steps: 0, fps: 0 });
       const raw = (now - P.last) / 1000; P.last = now;
-      const live = raw > 0 && raw < 1 && document.visibilityState === 'visible' && this.isInWorld && !this.cutsceneActive && !this.isAnyModalOpen;
+      const live = !this._lv && !this._cvPending && raw > 0 && raw < 1 && document.visibilityState === 'visible' && this.isInWorld && !this.cutsceneActive && !this.isAnyModalOpen;
       if (!live) return;
       if (P.warm < (PHONE ? 2.5 : 4)) { P.warm += raw; return; }                            // skip the first seconds in the world (shader compiles)
       P.sumF++; P.sumT += raw;                                                // the stats average keeps every frame
@@ -471,13 +472,28 @@
       window.CR_FPS = { now: Math.round(P.fps), avg: Math.round(P.sumF / P.sumT), steps: P.steps, hitch: P.hitches || 0 };
       if (P.cool > 0) { P.cool--; return; }                                  // let a change settle (it recompiles shaders)
       // step up once: a phone that started on Low and holds 45+ fps for ~20 s gets Medium (remembered for next time)
-      if (P.fps >= 45) {
+      if (P.fps >= 45 && !this.inCove?.()) {
         P.good = (P.good || 0) + 1;
         if (P.good >= 10 && !P.up && !P.steps && this.gfxQuality === 'low' && !this._ultraLow && this.autoRaiseQuality()) { P.up = true; P.cool = 3; }
       } else P.good = 0;
       if (P.fps >= 22) { P.slow = 0; return; }
       if (++P.slow < 2 && P.fps >= (PHONE ? 18 : 12)) return;              // two slow 2-second windows in a row (one if very slow)
       P.slow = 0;
+      // A change of tone mapping or shadow mode would invalidate the warmed
+      // beach shaders mid-fight. Scale pixels first and change preset under the veil.
+      if (!isTouch && this.inCove?.() && !this._ultraLow) {
+        let manual;
+        try { manual = localStorage.getItem('cr_gfx_quality_v2'); } catch (_) {}
+        if (QUALITY[manual]) return;
+        const r = this.renderer, pr = r.getPixelRatio();
+        if (pr <= .55) return;
+        const next = Math.max(.55, Math.round(pr * (P.fps < 18 ? .75 : .86) * 100) / 100);
+        this._coveAuto = this.gfxQuality;
+        r.setPixelRatio(next);
+        if (this.composer?.setPixelRatio) this.composer.setPixelRatio(next);
+        P.steps++; P.cool = 2; window.CR_FPS.steps = P.steps;
+        return;
+      }
       // phones well under 18 fps: skip the in-between steps and go straight to Ultra Low (a slow first fight loses the player)
       if (PHONE && P.fps < 18 && !this._ultraLow && this.autoUltraNow()) { P.steps++; P.cool = 2; window.CR_FPS.steps = P.steps; return; }
       // computers well under 18 fps: skip Medium and go straight to Low (one step at a time took ~30 s, when new players gave up)

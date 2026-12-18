@@ -236,7 +236,10 @@ gl_Position = projectionMatrix * mvPosition;`;
     float wsum = cb.r + cb.g + cb.b + cb.a + 0.0001;
     // Gold oat stands in the sun and damp banks beneath the forest canopy.
     float oats = smoothstep(0.48, 0.76, n1 * 0.72 + n2 * 0.28);
-    grassC *= mix(vec3(1.0), mix(vec3(0.84,0.96,0.98),vec3(1.56,1.12,0.81),oats),uField.x);
+    // The same clover and oat patches carry the colour beyond the blade fade.
+    vec3 meadow = mix(vec3(.047,.157,.087),vec3(.235,.365,.087),clover);
+    meadow *= mix(vec3(.88,1.02,1.08),vec3(1.36,1.10,.84),oats);
+    grassC = mix(grassC, grassC * .48 + meadow * .62, uField.x);
     grassC *= mix(vec3(1.0), vec3(0.67,0.88,0.94) + vec3(0.28,0.10,0.03)*oats,uField.y);
     vec3 flatC = (grassC * cb.r + stoneC * cb.g + scifiC * cb.b + sandC * cb.a) / wsum;
     flatC *= mix(vec3(1.0), zoneTint, 0.85);
@@ -269,6 +272,7 @@ gl_Position = projectionMatrix * mvPosition;`;
     roadCol = mix(roadCol, cobCol, clamp(cobPresent * (0.48 + kingHwy * 0.36), 0.0, 0.82));
     if (uRealOn > 0.5) {                                          // mmo_realenv.js: photo-scanned cobbles
       vec3 rTex = pow(texture2D(uRealRoad, gUv * 0.2).rgb, vec3(2.2)) * 1.15;
+      rTex = mix(rTex,vec3(.33,.29,.235) * (.84 + .34*n1),.24*uField.x);
       float rW = roadCore * clamp(0.35 + kingHwy * 0.6 + cobPatch * 0.25, 0.0, 0.95);
       roadCol = mix(roadCol, rTex, rW);
     }
@@ -325,6 +329,8 @@ gl_Position = projectionMatrix * mvPosition;`;
       float tick = smoothstep(0.92, 0.998, cos(atan(delta.y, delta.x) * 48.0))
                  * (1.0 - smoothstep(0.06, 0.15, ring));
       float edges = smoothstep(13.5,22.0,abs(gUv.x));
+      townFlag = mix(townFlag, vec3(.30,.31,.35), .18);
+      townFlag *= mix(vec3(.73,.84,1.),vec3(1.12,1.04,.96), smoothstep(.28,.70,n1));
       townFlag *= (0.72 + n1 * 0.32 + n3 * 0.12) * mix(vec3(1.0), vec3(0.64,0.73,0.78),edges);
       townFlag = mix(townFlag, vec3(0.39,0.225,0.078) * (0.6 + n3), max(tick,rim) * 0.88);
     }

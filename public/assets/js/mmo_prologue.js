@@ -113,6 +113,7 @@
   // the new opening: a hero created from the loading-screen pick (no Lyra prologue, no intro cutscene)
   const isOp2 = () => !!(window.CR_ACCOUNT && CR_ACCOUNT.playing && CR_ACCOUNT.playing.op2);
   const mark = (k) => { if (window.CR_TRACK_MARK) { try { window.CR_TRACK_MARK(k); } catch (e) { /* stats only */ } } };
+  const HUNT_TYPES = [['meadow_slime', 1], ['field_rat', 1], ['cluckbeast', 2], ['meadow_slime', 2]];
   const KILLS = 4, MISSION = 6;                                   // prologue kills: short, the hero screen is the goal
 
   const CSS = `
@@ -658,6 +659,9 @@
     try { return loadAll0.apply(this, arguments); } finally { L.load = real; }
   };
   GP.releaseDeferredLoads = function (immediate) {
+    // Repeated safety-net calls must not start a second timer on the same queue.
+    if (!immediate && this._staggerQueue?.length && !this._deferredLoads?.length) return;
+    clearTimeout(this._staggerTimer);
     this._mmoPropsReleased = true;
     if (this._startDeferredEnvModels) this._startDeferredEnvModels();
     const q = this._deferredLoads || [];
@@ -680,7 +684,7 @@
       if (!this._staggerQueue || !this._staggerQueue.length) { this._staggerQueue = null; return; }
       const batch = this._staggerQueue.splice(0, batchN);
       batch.forEach((a) => this.loader.load.apply(this.loader, a));
-      if (this._staggerQueue && this._staggerQueue.length) setTimeout(step, gapMs);
+      if (this._staggerQueue && this._staggerQueue.length) this._staggerTimer = setTimeout(step, gapMs);
       else this._staggerQueue = null;
     };
     step();
@@ -1052,7 +1056,8 @@
         this.saveStoryState && this.saveStoryState(); this.updateStoryTrackerUI && this.updateStoryTrackerUI();
       }
       this.saveMMOState && this.saveMMOState();
-      this.spawnHuntPack(MISSION, true);                                   // the whole hunt, a few steps away (no searching the zone)
+      this.spawnHuntPack(MISSION, true);
+      this._huntRigs = null;
       this.placeMissionBeacon();
       this.updateMissionBanner(true);
       const lyra = this.aiAllies && this.aiAllies[0];
@@ -1146,6 +1151,36 @@
 
     // the first hunt's monsters: just outside the town wall on the road to the Meadows (or near the
     // hero once they are out there), so the first fight is a few seconds' run away
+    // Prepare only the first six actors during the existing transition. No mob
+    // or gameplay event exists until opHuntHere actually creates the pack.
+    async prepareHuntPack() {
+      if (!this.prepareCoveRig || !this.modelCache) return;
+      const pool = this._huntRigs = new Map();
+      let slice = performance.now();
+      for (let i = 0; i < MISSION; i++) {
+        if (pool !== this._huntRigs) return;
+        const key = window.MMO?.MOB_TYPES?.[HUNT_TYPES[i % HUNT_TYPES.length][0]]?.model;
+        if (!key || !this.modelCache[key]) continue;
+        try {
+          if (!pool.has(key)) {
+            pool.set(key, []);
+            this.measureModelTop?.(key);
+            this.modelCache[key].traverse(node => {
+              const m = node.material;
+              if (!m) return;
+              for (const field of ['map','normalMap','roughnessMap','metalnessMap','emissiveMap']) {
+                if (m[field]?.image) this.renderer.initTexture(m[field]);
+              }
+            });
+          }
+          pool.get(key).push(this.prepareCoveRig(key));
+        } catch (err) { console.warn('[opening] using live hunt binding', key, err); }
+        if (i + 1 < MISSION && performance.now() - slice >= 3) {
+          await new Promise(resolve => setTimeout(resolve, 16));
+          slice = performance.now();
+        }
+      }
+    },
     spawnHuntPack(n, nearHero) {
       const W = (window.MMO && MMO.WORLD) || { townRadius: 46 };
       const p = this.player, toward = V(40, 0, 330).normalize();
@@ -1154,7 +1189,7 @@
         const out = V(p.pos.x, 0, p.pos.z).normalize();
         cx = p.pos.x + out.x * 9; cz = p.pos.z + out.z * 9;
       }
-      const types = [['meadow_slime', 1], ['field_rat', 1], ['cluckbeast', 2], ['meadow_slime', 2]];
+      const types = HUNT_TYPES;
       for (let i = 0; i < n; i++) {
         const a = (i / n) * Math.PI * 2 + Math.random() * 0.6, r = 2.5 + Math.random() * 2.5;
         const [type, level] = types[i % types.length];

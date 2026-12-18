@@ -485,14 +485,20 @@
         // Bastion and highway batches are assembled. No new materials or passes.
         const meadow = name === 'ashenvale_bastion_arch' || name === 'south_highway_near' || name === 'south_highway_lake';
         if (meadow && ['stone','stoneDark','plaster','timber','shingleWarm','slate'].includes(k)) {
+          // Keep the warm masonry distinct from blue-grey slate and red clay.
+          // The per-vertex palette is local to the Bastion and the road to the mill.
+          const [red,green,blue] = {
+            stone:[1.04,1.07,1.13], stoneDark:[.77,.89,1.14], plaster:[1.08,1.01,.91],
+            slate:[.52,.76,1.16], shingleWarm:[1.33,.85,.74], timber:[.91,.75,.70]
+          }[k];
           for (let i=0; i<B.p.length; i+=3) {
             const h = Math.max(0,B.p[i+1]), ny = B.n[i+1];
             const damp = Math.max(0,1-h/1.45);
             const shade = 1 + Math.min(0,ny)*.23;
             const bleach = Math.max(0,ny)*Math.min(1,h*.13);
-            B.c[i]   *= shade * (1 - damp*.28 + bleach*.08);
-            B.c[i+1] *= shade * (1 - damp*.13 + bleach*.05);
-            B.c[i+2] *= shade * (1 - damp*.23 + bleach*.02);
+            B.c[i]   *= red * shade * (1 - damp*.39 + bleach*.13);
+            B.c[i+1] *= green * shade * (1 - damp*.22 + bleach*.07);
+            B.c[i+2] *= blue * shade * (1 - damp*.17 + bleach*.01);
           }
         }
         const geo = new T.BufferGeometry();
@@ -1149,23 +1155,49 @@
     const o = opts || {};
     const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
     const toWorld = (lx, lz) => [x + lx * cosY + lz * sinY, z - lx * sinY + lz * cosY];
-    B.box('timber', 3.4, 0.96, 1.55, x, 0.48, z, yaw, 0, 0, 0.45);
-    B.box('stoneDark', 3.52, 0.14, 1.66, x, 0.98, z, yaw, 0, 0, 0.45, null, false);
-    [[-1.58, -0.68], [1.58, -0.68], [-1.58, 0.68], [1.58, 0.68]].forEach(([px, pz]) => {
-      const [wx, wz] = toWorld(px, pz), ph = pz < 0 ? 2.75 : 2.38;
-      B.box('timber', 0.18, ph, 0.18, wx, ph * 0.5, wz, yaw, 0, 0, 0.45);
-    });
-    B.box(matKey || 'canvasNavy', 3.85, 0.14, 2.35, x, 2.66, z, yaw, 0.22, 0, 0.32, null, false);
-    const [vx, vz] = toWorld(0, 1.12);
-    B.box(matKey || 'canvasNavy', 3.85, 0.38, 0.08, vx, 2.26, vz, yaw, 0, 0, 0.32, null, false);
-    // Warm corner hanging stall lantern
-    const [ltx, ltz] = toWorld(1.56, 0.92);
-    B.box('iron', 0.08, 0.24, 0.34, ltx, 2.24, ltz, yaw, 0, 0, 0.5, null, false);
-    B.panel('windowGlow', 0.24, 0.32, 0.24, ltx, 1.98, ltz, yaw, 0, 0);
-    B.cone('iron', 0.22, 0.16, 4, ltx, 2.20, ltz, yaw + Math.PI * 0.25, 0.5);
-    if (o.game && o.game.addFlameGlowSprite && o.glowTex) {
-      o.game.addFlameGlowSprite(ltx, 1.98, ltz, 0.92, o.glowTex, x * 0.17 + z * 0.11);
+    // Open trestle with recessed planks, a framed apron and brass straps.
+    const plank = (key, w,h,d, u,py,v, tilt=0, tint=null) => {
+      const [px,pz] = toWorld(u,v);
+      B.box(key,w,h,d,px,py,pz,yaw,0,tilt,.53,tint,false);
+    };
+    plank('timber',3.21,.75,1.24,0,.54,0,0,[.82,.74,.69]);
+    plank('timber',3.56,.12,1.68,0,.99,0);
+    plank('iron',3.50,.045,1.64,0,.913,0);
+    for (const v of [-.68,.68]) {
+      const ph = v < 0 ? 2.72 : 2.355;
+      plank('timber',3.7,.11,.12,0,ph-.075,v);
+      for (const u of [-1.58,1.58]) {
+        plank('timber',.16,ph,.16,u,ph*.5,v);
+        plank('iron',.21,.19,.21,u,.103,v);
+        plank('gold',.19,.05,.19,u,ph-.21,v);
+        plank('timber',.105,.68,.10,u*.86,ph-.34,v,Math.sign(u)*.78);
+      }
     }
+    for (const u of [-1.46,0,1.46]) plank('timber',.11,.77,.085,u,.54,.66);
+    for (const y of [.20,.84]) plank('timber',3.17,.10,.10,0,y,.67);
+    for (const u of [-.69,.69]) plank('gold',.15,.15,.045,u,.53,.65,.785,[.81,.71,.52]);
+
+    // One continuous piece of striped cloth. Each of the six panels has a
+    // dipped hem and shallow folds between the two tensioned rails.
+    const cloth = new T.PlaneGeometry(3.85,1,24,5);
+    const pos = cloth.attributes.position;
+    for (let i=0; i<pos.count; i++) {
+      const u = i%25, row = Math.floor(i/25), v = Math.min(row,4)/4;
+      const fold = Math.sin(Math.PI*(u%4)/4);
+      const hem = row===5;
+      const y = 3.05 - .58*v - .17*Math.sin(Math.PI*v) - .038*fold
+              - (hem ? .19+.12*fold : 0);
+      pos.setXYZ(i,pos.getX(i),y,-1.17 + 2.34*v + (hem ? .036*fold : 0));
+    }
+    cloth.computeVertexNormals();
+    B.pushGeo(matKey || 'canvasNavy',cloth,x,0,z,yaw,0,0,[.87,.84,.80],false);
+    cloth.dispose();
+    const [ltx,ltz] = toWorld(1.56,.92);
+    plank('iron',.065,.09,.42,1.56,2.24,.87);
+    B.panel('windowGlow',.22,.31,.22,ltx,1.98,ltz,yaw);
+    B.cone('iron',.21,.12,4,ltx,2.18,ltz,yaw+Math.PI*.25);
+    plank('iron',.27,.055,.27,1.56,1.81,.92);
+    plank('gold',.11,.08,.11,1.56,1.76,.92);
 
     const kind = o.kind || 'provisions';
     if (kind === 'apothecary') {
@@ -1240,8 +1272,14 @@
       B.dome('foliage', 0.30, 1.1, 0.65, 0.95, 6, c2x, 1.44, c2z, yaw, 0, 0, [1.12, 0.86, 0.44], false);
       if (!o.low) {
         const [sk1x, sk1z] = toWorld(-1.12, 0.98), [sk2x, sk2z] = toWorld(-0.62, 1.02);
-        B.dome('plaster', 0.32, 0.92, 1.42, 0.86, 7, sk1x, 0.04, sk1z, yaw + 0.2, 0, 0, [0.92, 0.84, 0.70]);
-        B.dome('plaster', 0.26, 0.92, 1.28, 0.86, 7, sk2x, 0.04, sk2z, yaw - 0.2, 0, 0, [0.88, 0.78, 0.64]);
+        // Cinched linen sacks, with a gathered neck above the binding.
+        for (const [sx,sz,s] of [[sk1x,sk1z,1],[sk2x,sk2z,.82]]) {
+          const points = [[.19,0],[.29,.10],[.28,.36],[.21,.51],[.072,.58],[.13,.69],[.05,.67]];
+          const sack = new T.LatheGeometry(points.map(([r,h]) => new T.Vector2(r*s,h*s)),9);
+          B.pushGeo('plaster',sack,sx,0,sz,yaw,0,.09,[1.18,.89,.56]);
+          sack.dispose();
+          B.cyl('timber',.09*s,.10*s,.05,8,sx-.05*s*cosY,.58*s,sz+.05*s*sinY,yaw);
+        }
       }
     }
     if (obstacles) obstacles.push({ x, z, r: 1.85 });
@@ -1249,14 +1287,19 @@
 
   function addStreetLantern(B, game, x, z, glowTex, phase, armYaw = 0) {
     const dx = Math.cos(armYaw), dz = -Math.sin(armYaw);
-    B.box('stoneDark', 0.58, 0.45, 0.58, x, 0.225, z, 0, 0, 0, 0.45);
-    B.box('timber', 0.22, 3.15, 0.22, x, 1.80, z, 0, 0, 0, 0.45);
-    B.box('iron', 0.85, 0.12, 0.14, x + dx * 0.36, 3.30, z + dz * 0.36, armYaw, 0, 0, 0.5, null, false);
-    B.panel('windowGlow', 0.34, 0.46, 0.34, x + dx * 0.68, 2.98, z + dz * 0.68, armYaw, 0, 0);
-    B.cone('iron', 0.32, 0.24, 4, x + dx * 0.68, 3.32, z + dz * 0.68, armYaw + Math.PI * 0.25, 0.5);
-    if (game && game.addFlameGlowSprite && glowTex) {
-      game.addFlameGlowSprite(x + dx * 0.68, 2.98, z + dz * 0.68, 1.15, glowTex, phase || 0);
-    }
+    // The glass itself glows. Keep the tall flame shader for open braziers.
+    const lx = x+dx*.68, lz = z+dz*.68;
+    B.cyl('stoneDark',.24,.40,.38,8,x,.19,z,armYaw);
+    B.cyl('iron',.19,.27,.12,8,x,.44,z,armYaw);
+    B.cyl('timber',.112,.16,2.89,8,x,1.93,z,armYaw);
+    for (const h of [.56,2.91,3.32]) B.cyl('gold',.164,.17,.05,8,x,h,z,armYaw);
+    B.cone('iron',.19,.29,6,x,3.51,z,armYaw);
+    B.box('iron',.94,.09,.11,x+dx*.33,3.30,z+dz*.33,armYaw);
+    B.box('iron',.5,.065,.07,x+dx*.2,3.13,z+dz*.2,armYaw,0,.74);
+    B.panel('windowGlow',.30,.41,.30,lx,2.91,lz,armYaw);
+    B.cone('iron',.33,.20,4,lx,3.21,lz,armYaw+Math.PI*.25);
+    B.cyl('iron',.32,.23,.09,4,lx,2.68,lz,armYaw+Math.PI*.25);
+    B.cyl('gold',.09,.025,.15,6,lx,2.56,lz);
   }
 
   function addCampfireAndBenches(B, game, obstacles, x, z, glowTex, phase, theme) {
@@ -1644,7 +1687,12 @@
     const [lx, lz] = toW(1.22, 3.85);
     B.box('iron', 0.42, 0.10, 0.12, lx, 2.58, lz, yaw, 0, 0, 0.5, null, false);
     B.panel('windowGlow', 0.28, 0.38, 0.28, lx, 2.34, lz, yaw, 0, 0);
-    if (game && game.addFlameGlowSprite && glowTex) game.addFlameGlowSprite(lx, 2.34, lz, 1.25, glowTex, 0.8);
+    B.cone('iron',.27,.18,4,lx,2.67,lz,yaw+Math.PI*.25);
+    B.cyl('iron',.23,.19,.069,4,lx,2.122,lz,yaw+Math.PI*.25);
+    B.cyl('gold',.072,.035,.104,6,lx,2.042,lz);
+    const [knobX,knobZ] = toW(.42,3.96);
+    B.box('iron',.14,.27,.045,knobX,1.32,knobZ,yaw);
+    B.cyl('gold',.058,.072,.11,8,knobX+.065*sinY,1.32,knobZ+.065*cosY,yaw,Math.PI*.5);
     if (addPool) addPool(stx + sinY * 0.6, stz + cosY * 0.6, 5.2, [1.0, 0.62, 0.22], 0.08);
 
     // 3. Warm glowing mill windows (flanking sides)
@@ -1677,8 +1725,18 @@
     const [msx, msz] = toW(3.35, 2.25);
     B.cyl('stoneDark', 1.12, 1.12, 0.36, 10, msx, 1.06, msz, yaw + 0.65, Math.PI * 0.44, 0, 0.42, mossyStone);
     const [cr1x, cr1z] = toW(-2.35, 3.45);
-    B.box('timber', 0.92, 0.82, 0.85, cr1x, 0.41, cr1z, yaw + 0.32, 0, 0, 0.48, [1.05, 0.94, 0.78]);
-    B.box('timber', 0.68, 0.62, 0.68, cr1x + 0.35, 1.08, cr1z - 0.15, yaw - 0.22, 0, 0, 0.48, [0.96, 0.86, 0.72], false);
+    // Framed grain crates with diagonal battens on both exposed faces.
+    for (const [x,y,z,s,a] of [[cr1x,.41,cr1z,1,yaw+.32],[cr1x+.12,1.14,cr1z-.065,.78,yaw-.22]]) {
+      B.box('timber',.89*s,.82*s,.83*s,x,y,z,a,0,0,.48,[.74,.65,.58]);
+      for (const h of [-.35,.35]) B.box('timber',.94*s,.095*s,.89*s,x,y+h*s,z,a);
+      for (const angle of [a,a+Math.PI*.5]) {
+        const cx=x+Math.sin(angle)*.451*s, cz=z+Math.cos(angle)*.451*s;
+        B.box('timber',.96*s,.085*s,.052*s,cx,y,cz,angle,0,.65,.5,[1.24,1.12,.98]);
+        for (const side of [-.38,.38]) {
+          B.box('timber',.085*s,.77*s,.066*s,cx+Math.cos(angle)*side*s,y,cz-Math.sin(angle)*side*s,angle);
+        }
+      }
+    }
     const [hayX, hayZ] = toW(-4.15, 0.85);
     // Bound sheaves beside the mill, with staggered straw ends.
     for (let j = 0; j < (low ? 2 : 5); j++) {
@@ -1900,11 +1958,26 @@
       addStoneCurtainWall(B, obs, -XW + 2.4, ZS, -5.7, ZS, { height: 2.55, thick: 1.55, inwardSign: 1, low });
       addStoneCurtainWall(B, obs, 5.7, ZS, XW - 2.4, ZS, { height: 2.55, thick: 1.55, inwardSign: 1, low });
 
-      if (this.placeBrazierPost) {
-        this.placeBrazierPost(-5.6, ZS + 3.2, 1.18, glowTex, 0.5);
-        this.placeBrazierPost(5.6, ZS + 3.2, 1.18, glowTex, 2.1);
-        this.placeBrazierPost(-4.6, ZN - 2.6, 1.05, glowTex, 1.2);
-        this.placeBrazierPost(4.6, ZN - 2.6, 1.05, glowTex, 3.0);
+      // Six cast braziers share the existing stone, metal and coal batches.
+      // Match the original footprints, flame anchors and obstacle radii.
+      for (const [x,z,s,phase] of [
+        [-5.6,ZS+3.2,1.18,.5],[5.6,ZS+3.2,1.18,2.1],
+        [-4.6,ZN-2.6,1.05,1.2],[4.6,ZN-2.6,1.05,3],
+        [-5.2,2.8,1.05,.4],[5.2,2.8,1.05,1.9]
+      ]) {
+        const tier = (key,rt,rb,y,h) => B.cyl(key,rt*s,rb*s,h*s,10,x,(y+h*.5)*s,z);
+        tier('stoneDark',.46,.53,0,.14);
+        tier('stone',.30,.43,.14,.27);
+        tier('iron',.25,.36,.41,.095);
+        tier('gold',.23,.24,.505,.045);
+        tier('iron',.116,.20,.55,1.01);
+        tier('gold',.19,.15,1.56,.066);
+        tier('iron',.24,.15,1.626,.144);
+        tier('iron',.47,.195,1.77,.28);
+        tier('gold',.49,.48,2.05,.05);
+        tier('emberGlow',.398,.46,2.10,.039);
+        obs.push({x,z,r:.45*s});
+        this.addFlameGlowSprite(x,2.22*s,z,1.45*s,glowTex,phase);
       }
       // Warm ground light pools under South & North Gatehouse braziers + inner portal braziers
       addPool(-5.6, ZS + 3.2, 5.4, FIRE_ORANGE);
@@ -2015,26 +2088,45 @@
       [[-6.2, 25.0, Math.PI * 0.5], [6.2, 25.0, -Math.PI * 0.5]].forEach(([bx, bz, byaw]) => {
         const cB = Math.cos(byaw), sB = Math.sin(byaw);
         const toB = (lx, lz) => [bx + lx * cB + lz * sB, bz - lx * sB + lz * cB];
-        B.box('timber', 2.05, 0.12, 0.52, bx, 0.48, bz, byaw, 0, 0, 0.48, [1.02, 0.92, 0.80], false);
-        const [bkx, bkz] = toB(0, -0.22);
-        B.box('timber', 2.05, 0.34, 0.09, bkx, 0.82, bkz, byaw, -0.16, 0, 0.48, [1.02, 0.92, 0.80], false);
-        [-0.86, 0.86].forEach((sx) => {
-          const [lx, lz] = toB(sx, 0);
-          B.box('iron', 0.12, 0.46, 0.50, lx, 0.23, lz, byaw, 0, 0, 0.5);
-          const [ax, az] = toB(sx, -0.22);
-          B.box('iron', 0.10, 0.52, 0.10, ax, 0.72, az, byaw, -0.16, 0, 0.5, null, false);
-        });
+        for (const v of [-.18,0,.18]) {
+          const [sx,sz] = toB(0,v);
+          B.box('timber',2.06,.083,.166,sx,.48,sz,byaw);
+        }
+        for (const y of [.71,.91]) {
+          const [sx,sz] = toB(0,-.22-(y-.71)*.18);
+          B.box('timber',2.04,.17,.07,sx,y,sz,byaw,-.18);
+        }
+        for (const side of [-.86,.86]) {
+          for (const v of [-.19,.19]) {
+            const [x,z] = toB(side,v);
+            B.cyl('iron',.045,.076,.465,6,x,.232,z);
+            B.cyl('iron',.037,.045,.19,6,x,.615,z);
+          }
+          const [x,z] = toB(side,-.01);
+          B.box('timber',.12,.064,.53,x,.716,z,byaw);
+          B.box('iron',.116,.079,.54,x,.409,z,byaw);
+          const [px,pz] = toB(side,-.28);
+          B.box('iron',.067,.64,.074,px,.735,pz,byaw,-.16);
+          B.cyl('gold',.033,.067,.08,6,px-.05*sB,1.07,pz-.05*cB);
+        }
         obs.push({ x: bx, z: bz, r: 0.95 });
       });
       [[-4.4, 26.8], [4.4, 26.8]].forEach(([ux, uz]) => {
         B.cyl('stoneDark', 0.42, 0.48, 0.24, 8, ux, 0.12, uz, 0, 0, 0, 0.42);
         B.cyl('stone', 0.52, 0.34, 0.56, 8, ux, 0.50, uz, 0, 0, 0, 0.42);
         B.cyl('stoneDark', 0.56, 0.56, 0.08, 8, ux, 0.80, uz, 0, 0, 0, 0.45, null, false);
-        B.dome('foliage', 0.44, 1.05, 0.75, 1.05, 7, ux, 0.82, uz, 0, 0, 0, [0.92, 1.18, 0.82], false);
-        if (!low) {
-          [[-0.18, 0.14, 'gold'], [0.20, 0.10, 'canvasCrimson'], [0.02, -0.16, 'gold'], [-0.14, -0.14, 'canvasCrimson']].forEach(([fx2, fz2, mk]) => {
-            B.dome(mk, 0.12, 1.0, 0.9, 1.0, 5, ux + fx2, 1.10, uz + fz2, 0, 0, 0, mk === 'gold' ? [1.22, 1.08, 0.65] : [1.28, 0.55, 0.55], false);
-          });
+        // Tapered leaves and small clusters of flowers spilling over the rim.
+        B.cyl('gold',.53,.51,.032,10,ux,.735,uz);
+        B.cyl('timber',.49,.48,.042,10,ux,.848,uz);
+        for (let j=0; j<(low ? 8 : 17); j++) {
+          const a = j*2.4, r = .12+.13*(j%3);
+          const x = ux+Math.sin(a)*r, z = uz+Math.cos(a)*r;
+          B.dome('foliage',.18,.76,1.12,1.44,5,x,.87,z,a,-.32,0,
+            j%2 ? [.36,.62,.48] : [.62,.81,.48],false);
+          if (j%3 !== 2) {
+            B.dome('plaster',.082,1.23,.85,1,5,x,1.042,z,a,0,0,
+              j%2 ? [1.57,.56,.38] : [1.82,1.42,.63],false);
+          }
         }
         obs.push({ x: ux, z: uz, r: 0.58 });
       });

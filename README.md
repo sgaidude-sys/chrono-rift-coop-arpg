@@ -1,5 +1,7 @@
 # ⚔️ CHRONO-RIFT: Chronicles of Ashenvale — 3D Co-Op ARPG
 
+For character, environment, lighting and VFX work, follow the [Chrono-Rift art direction and review checklist](ART_DIRECTION.md).
+
 A complete, browser-playable **3D Co-Op Action RPG** built from the workspace's Fantasy, Medieval Village, Bestiary Dungeon Monsters, Modular Sci-Fi, Weapons, VFX, and Foley Audio packs—enhanced via **Blender 5.2** and **Godot 4.7**, and deployed on **free Vercel** + **free Supabase** (Realtime Broadcast, Presence, and Postgres).
 
 ---

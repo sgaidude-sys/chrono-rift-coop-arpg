@@ -47,7 +47,7 @@
   // Dense Sand, Gravel Ground 01); the ground shader multiplies each zone's own colour by the scan's detail
   const GROUND = LOW ? null : { uRealGrass: tex('ground_grass_diff'), uRealMeadow: tex('ground_meadow_diff'), uRealDirt: tex('ground_dirt_diff'), uRealSand: tex('ground_sand_diff'), uRealGravel: tex('ground_gravel_diff') };
 
-  function upgradeArchMats(mats) {
+  function upgradeArchMats(mats, game) {
     if (!mats || mats.__real) return;
     mats.__real = true;
     Object.keys(MAP).forEach((key) => {
@@ -63,10 +63,19 @@
         const prior=m.onBeforeCompile, cache=m.customProgramCacheKey();
         m.onBeforeCompile=function(shader,renderer) {
           prior.call(this,shader,renderer);
+          // Shared outpost materials follow the same zone blend as the terrain.
+          shader.uniforms.uStoneField = game.groundUniforms.uField;
+          shader.fragmentShader = 'uniform vec2 uStoneField;\n' + shader.fragmentShader
+            .replace('#include <map_fragment>', `#include <map_fragment>
+              diffuseColor.rgb = mix(diffuseColor.rgb, .64*diffuseColor.rgb + .095*diffuse,
+                                     uStoneField.x);`)
+            .replace('#include <normal_fragment_maps>', `vec3 masonryN = normal;
+              #include <normal_fragment_maps>
+              normal = normalize(mix(normal, masonryN, .47 * uStoneField.x));`);
           shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',
             '#include <roughnessmap_fragment>\nroughnessFactor = .36 + .64 * roughnessFactor;');
         };
-        m.customProgramCacheKey=()=>cache+'-masonry-3';
+        m.customProgramCacheKey=()=>cache+'-masonry-4';
         m.roughnessMap = tex(R.k + '_rough');
       }
       m.roughness = R.rough;
@@ -114,7 +123,7 @@
   Object.assign(GP, {
     buildAshenvaleBastion() {
       const r = orig.buildAshenvaleBastion ? orig.buildAshenvaleBastion.apply(this, arguments) : undefined;
-      upgradeArchMats(this._archMats);
+      upgradeArchMats(this._archMats, this);
       return r;
     },
     initMMOWorld() {
@@ -131,5 +140,5 @@
     },
   });
   // materials made before this script ran (a hot reload) or by builders other than the bastion
-  setTimeout(() => { const g = window.game; if (g && g._archMats) upgradeArchMats(g._archMats); }, 0);
+  setTimeout(() => { const g = window.game; if (g && g._archMats) upgradeArchMats(g._archMats, g); }, 0);
 })();

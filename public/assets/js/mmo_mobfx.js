@@ -15,6 +15,12 @@
   const mode = new URLSearchParams(location.search).get('mobfx');
   if (mode === 'off') return;
 
+  // The painted rigs use the shared anime shader. Skip the legacy grain,
+  // grade and duplicate program for both warm-up and live materials.
+  function needsMobGrade(key) {
+    return !!key && key.startsWith('qm/') && !key.startsWith('qm/tm_') && !window.hasPaintedCreature?.(key);
+  }
+
   // shared by every mob material: one switch, one zone palette
   const U = {
     uMobFx: { value: 1 },
@@ -115,7 +121,7 @@ float mfxN(vec3 x) {
     try {
       const tmp = new THREE.Scene(), seen = this._mfxSeen || (this._mfxSeen = {});
       Object.keys(this.modelCache).forEach((k) => {
-        if (!k.startsWith('qm/') || k.startsWith('qm/tm_')) return;   // painted Tripo mobs keep their own look
+        if (!needsMobGrade(k)) return;
         this.modelCache[k].traverse((o) => {
           if (!o.isMesh || !o.material || Array.isArray(o.material)) return;
           const mt = o.material, vk = [o.isSkinnedMesh, !!mt.map, !!mt.vertexColors, mt.type].join('|');
@@ -133,7 +139,7 @@ float mfxN(vec3 x) {
 
   const orig = { upgradeEntityToGLB: P.upgradeEntityToGLB, updateMMOWorld: P.updateMMOWorld };
   P.patchMobSurface = function (m, modelKey) {
-    if (!modelKey || !modelKey.startsWith('qm/') || modelKey.startsWith('qm/tm_')) return;
+    if (!needsMobGrade(modelKey)) return;
     const data = this.modelCache[modelKey]?.userData;
     patch(m, data?.minY || 0, data?.rawHeight || 1);
   };

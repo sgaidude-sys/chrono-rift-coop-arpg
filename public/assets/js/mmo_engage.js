@@ -557,6 +557,8 @@
       if (op.mq && op.mq.s && op.mq.s !== 'done') return;                // and after Episode I (mmo_meadows.js): no surge over the story
       if (op.mq && op.mq.doneAt && Date.now() - op.mq.doneAt < 90000) return;   // nor over its ending and ink chapter
       if (this.chestState().t < SURGE_AT) return;
+      // Leave the one-time reward pending through the road, dialogue and ambush.
+      if (this.riftStoryBusy?.(true) || (this._riftCdUntil || 0) > performance.now()) return;
       const p = this.player;
       if (!p || p.dead || this._rift || this._opAlpha || (this.isInTownSafeZone && this.isInTownSafeZone(p.pos))) return;
       if (this.isAnyModalOpen || this.cutsceneActive || document.querySelector('.cr-eng-card, #cr-daily.on, #cr-wb-card, #cr-lvl-card, #cr-asc')) return;

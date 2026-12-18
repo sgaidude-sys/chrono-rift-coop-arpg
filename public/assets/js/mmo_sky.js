@@ -27,9 +27,9 @@
   const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
   const _c1 = new THREE.Color(), _c2 = new THREE.Color();
   const C = {
-    noonHorizon: new THREE.Color(0xbfe0ff), sunsetHot: new THREE.Color(0xff7a3c),
-    nightHorizon: new THREE.Color(0x263868), nightZenith: new THREE.Color(0x0b1434), nightCloud: new THREE.Color(0x7688bd),
-    nightFog: new THREE.Color(0x1f2e54), goldenFog: new THREE.Color(0xf0c090),
+    clearBlue: new THREE.Color(0x2153a3), noonHorizon: new THREE.Color(0xbfe0ff), sunsetHot: new THREE.Color(0xff7a3c),
+    nightHorizon: new THREE.Color(0x253455), nightZenith: new THREE.Color(0x060d21), nightCloud: new THREE.Color(0x7688bd),
+    nightFog: new THREE.Color(0x1d2a43), goldenFog: new THREE.Color(0xf0c090),
     noonSun: new THREE.Color(0xfff3e0), goldenSun: new THREE.Color(0xffb26a), moonLight: new THREE.Color(0xb2ccff),
     daySkyFill: new THREE.Color(0x9cd2ff), nightSkyFill: new THREE.Color(0x5c80c4),
     dayGroundFill: new THREE.Color(0x8a6a48), nightGroundFill: new THREE.Color(0x344362),
@@ -144,11 +144,13 @@
       float h = clamp(elev, 0.0, 1.0);
 
       // golden horizon -> azure zenith
-      vec3 sky = mix(uHorizonColor, uZenithColor, pow(smoothstep(-0.03, 0.42, h), 0.5));
+      vec3 sky = mix(uHorizonColor, uZenithColor, 1.0 - pow(1.0 - h, 3.15));
       // warm haze hugging the horizon, a little deeper below it
       float band = exp(-abs(elev) * 11.0);
       sky = mix(sky, uHorizonColor * 1.1, band * 0.5);
-      if (elev < 0.0) sky = mix(sky, uFogColor, smoothstep(0.0, -0.18, elev));
+      // Carry a little of the actual aerial haze up into the sky.
+      sky = mix(sky, uFogColor, 0.34 * band);
+      if (elev < 0.0) sky = mix(sky, uFogColor, smoothstep(0.0, 0.18, -elev));
       // On Title/Hero Select, deepen sky toward atmospheric twilight dusk so the glowing rift & rooftops pop
       if (uRiftFront > 0.01) {
         vec3 dusk = mix(vec3(0.11, 0.13, 0.21), vec3(0.035, 0.045, 0.095), smoothstep(-0.02, 0.55, h));
@@ -158,24 +160,40 @@
       // sun: broad warm glow + halo + HDR disk (only the disk exceeds 1.0 -> blooms)
       float sd = max(dot(dir, uSunDir), 0.0);
       float sunVis = smoothstep(-0.08, 0.03, uSunDir.y) * (1.0 - uRiftFront * 0.55);
-      sky += vec3(1.0, 0.72, 0.42) * pow(sd, 12.0) * 0.26 * sunVis;
+      float twilight = (1.0 - smoothstep(0.0, 0.34, abs(uSunDir.y))) * (1.0 - uRiftFront);
+      sky += vec3(0.85, 0.235, 0.075) * twilight * exp(-abs(elev) * 5.5) * (0.07 + 0.82 * sd * sd);
+      sky += mix(vec3(1.0, 0.94, 0.82), vec3(1.0, 0.52, 0.21), twilight) * pow(sd, 12.0) * 0.24 * sunVis;
       sky += vec3(1.0, 0.86, 0.62) * pow(sd, 90.0) * 0.5 * sunVis;
       // luminous sun-side horizon: crosses the bloom threshold for a soft dreamy halo
       sky += vec3(1.0, 0.84, 0.6) * band * pow(sd, 3.0) * 0.55 * sunVis;
       sky += vec3(1.0, 0.95, 0.82) * smoothstep(0.99935, 0.99965, sd) * 5.0 * sunVis * step(-0.02, elev);
 
-      // night: twinkling stars + moon
+      // A continuous stereographic projection avoids the square facets of
+      // 3D grid stars. Each point fades to zero before reaching its cell edge.
+      vec2 stars = dir.xz * (105.0 / (1.0 + h));
+      #if __VERSION__ >= 300
+        float pixel = clamp(fwidth(stars.x) * 0.52, 0.025, 0.16);
+      #else
+        float pixel = 0.095;
+      #endif
       if ((uNight > 0.01 || uRiftFront > 0.01) && elev > 0.0) {
-        vec3 sp = floor(dir * 260.0);
-        float st = hash12(sp.xy + sp.z * 17.3);
-        float star = smoothstep(0.9972, 1.0, st) * smoothstep(0.05, 0.35, elev);
-        star *= 0.6 + 0.4 * sin(uTime * (1.3 + st * 5.0) + st * 50.0);
-        sky += vec3(0.85, 0.92, 1.0) * star * 1.8 * max(uNight, uRiftFront * 0.55);
+        vec2 cell = floor(stars);
+        float seed = hash12(cell);
+        if (seed > 0.965) {
+          vec2 offset = fract(vec2(seed * 987.0, seed * 4651.0)) * 0.46 + 0.27;
+          float d = length(fract(stars) - offset);
+          float mag = smoothstep(0.965, 1.0, seed);
+          float radius = mix(0.035, 0.115, mag);
+          float star = 1.0 - smoothstep(0.0, radius + pixel, d);
+          star *= (0.12 + 1.65 * mag * mag) * (0.91 + 0.09 * sin(uTime * 1.7 + seed * 700.0));
+          sky += mix(vec3(0.7,0.83,1.0),vec3(1.0,0.88,0.73),offset.x) * star
+               * smoothstep(0.045, 0.38, elev) * max(uNight, uRiftFront * 0.55);
+        }
       }
       float md = max(dot(dir, uMoonDir), 0.0);
-      float moonVis = uNight * step(-0.02, elev);
-      sky += vec3(0.55, 0.68, 1.0) * pow(md, 40.0) * 0.22 * moonVis;
-      sky += vec3(0.92, 0.95, 1.0) * smoothstep(0.99905, 0.99935, md) * 2.4 * moonVis;
+      float moonVis = uNight * smoothstep(-0.02, 0.05, elev);
+      sky += vec3(0.55, 0.68, 1.0) * (pow(md, 25.0) * 0.058 + pow(md, 240.0) * 0.19) * moonVis;
+      sky += vec3(0.92, 0.95, 1.0) * smoothstep(0.99957, 0.99968, md) * 2.4 * moonVis;
 
       // =========================================================================
       // Chiaroscuro Organic Sky Rift (permanently fixed in Northern Sky BEFORE clouds)
@@ -205,7 +223,13 @@
         vec3 broodCol = mix(vec3(0.016, 0.014, 0.036), uZenithColor * 0.28 + vec3(0.05, 0.07, 0.14), dayAtmo);
         sky = mix(sky, sky * mix(0.36, 0.56, dayAtmo) + broodCol, stormField * mix(0.80, 0.46, dayAtmo) * (1.0 - min(uRiftMode, 1.0) * 0.65));
 
-        if (dot(rp, rp) < 14.0) {
+        // Match the shaded hemisphere to untouched sky at the tangent.
+        // Feather the expensive detail pass independently of the cloud bank.
+        float forwardFade = smoothstep(0.0, 0.43, rDot);
+        float radiusSq = dot(rp, rp);
+        if (radiusSq < 14.0) {
+          vec3 bank = sky;
+          float edge = 1.0 - smoothstep(8.0, 14.0, radiusSq);
           float t = uTime;
           // Diagonal sweep + natural crescent arch
           float ca = 0.94, sa = -0.34;
@@ -321,7 +345,14 @@
             }
             sky += (whiteHot * 1.75 + deepViolet * 0.95) * boltLight * uRiftBolt * horizonMask;
           }
+          sky = mix(bank, sky, edge);
+          riftCoreMask *= edge;
+          riftGlowScatter *= edge;
         }
+        sky = mix(skyBeforeRift, sky, forwardFade);
+        stormField *= forwardFade;
+        riftCoreMask *= forwardFade;
+        riftGlowScatter *= forwardFade;
       }
 
       // soft wispy storm-fed clouds on a virtual cloud plane (drawn AFTER the sky rift)
@@ -362,6 +393,12 @@
           cover = mix(cover, smoothstep(0.62 - stormField * 0.24, 0.76, d) * smoothstep(0.02, 0.2, elev), uDay * 0.85);
         }
         #endif
+        // Moonlit cloud edges and cooler shadowed bases. Reuse density
+        // and light terms from above without a second night noise pass.
+        vec3 lunar = mix(uZenithColor * 1.18, uHorizonColor * 0.78, 0.66 - thick * 0.45);
+        lunar += vec3(0.24,0.32,0.46) * pow(md, 7.0) * (0.95 - thick * 0.68);
+        cloud = mix(cloud, lunar, (1.0 - uDay) * (1.0 - uRiftFront));
+        cloud += vec3(0.48,0.135,0.03) * twilight * (0.15 + sd * sd) * (1.0 - thick);
         // Darken storm clouds gathering around the tear into sunlit silver-slate thunderheads during daytime
         vec3 stormCloudCol = mix(vec3(0.042, 0.046, 0.082), mix(uHorizonColor, uZenithColor, 0.55) * 0.42 + vec3(0.06, 0.08, 0.14), dayAtmo * 0.78);
         cloud = mix(cloud, stormCloudCol, stormField * mix(0.68, 0.54, dayAtmo) * (1.0 - min(uRiftMode, 1.0) * 0.65));
@@ -630,9 +667,11 @@
       const U = this.skyUniforms;
       // horizon: noon pale-blue -> golden-hour zone colour -> deep twilight
       _c1.copy(zs.horizon).lerp(C.noonHorizon, 0.55 * (1 - golden)).lerp(C.sunsetHot, golden * 0.28 * (t > 0.5 ? 1 : 0.5));
-      _c2.copy(C.nightHorizon).lerp(zs.horizon, 0.12);
+      _c2.copy(C.nightHorizon).lerp(zs.horizon, 0.045);
       U.uHorizonColor.value.copy(_c2).lerp(_c1, day);
       _c1.copy(zs.zenith).multiplyScalar(1.04);
+      if (this.currentZone === 'ashenvale_bastion' || this.currentZone === 'meadows' || this.currentZone === 'whisperwood')
+        _c1.lerp(C.clearBlue, 0.49 * (1 - golden));
       U.uZenithColor.value.copy(C.nightZenith).lerp(_c1, day);
       U.uNebulaColor.value.copy(C.nightCloud).lerp(zs.nebula, day);
       U.uSunDir.value.copy(sun);
@@ -682,17 +721,18 @@
         const daylight = Math.min(1, field.x + field.y);
         if (this.gradePass && !(this.inCove && this.inCove())) {
           const u = this.gradePass.uniforms;
-          u.uSat.value = 1.06 - 0.12 * daylight;
+          u.uSat.value = 1.06 - 0.12 * daylight + .065 * field.x;
           u.uMidSat.value = 0.28 - 0.20 * daylight;
-          u.uContrast.value = 0.18 - 0.025 * daylight;
+          u.uContrast.value = 0.18 - 0.025 * daylight - .023 * field.x;
         }
-        this.scene.fog.density *= 1 + field.x * 0.22 + field.y * 0.46;
+        this.scene.fog.density *= 1 + field.x * 0.54 + field.y * 0.46;
+        this.scene.fog.color.lerp(_c1.setHex(0x8fbddd), field.x * day * .36);
         this.scene.fog.color.lerp(_c1.setHex(0x8fb4ac), field.y * day * 0.29);
         U.uFogColor.value.copy(this.scene.fog.color);
-        this.sunLight.color.lerp(_c1.setHex(0xffd097), day * field.x * 0.28);
+        this.sunLight.color.lerp(_c1.setHex(0xffcd8c), day * field.x * 0.39);
         this.sunLight.intensity *= 1 - day * (0.09 * field.x + 0.19 * field.y);
-        this.hemiLight.color.lerp(_c1.setHex(0xbbd5ee),.55*day*field.x);
-        this.hemiLight.intensity *= 1-.085*day*field.x;
+        this.hemiLight.color.lerp(_c1.setHex(0x97c9ff),.68*day*field.x);
+        this.hemiLight.intensity *= 1+.075*day*field.x;
         this.hemiLight.groundColor.lerp(_c1.setHex(0x5c6543), 0.42 * day * daylight);
         this.hemiLight.color.lerp(_c1.setHex(0x8fb7be), 0.43 * day * field.y);
         if (this.grassU && this.grassU.uField) this.grassU.uField.value.copy(field);

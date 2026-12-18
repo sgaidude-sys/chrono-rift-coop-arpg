@@ -269,6 +269,55 @@
   window.setTemperWeaponMaterial = setTemperWeaponMaterial;
   window.CR_CLASS_RIM = CLASS_RIM;
 
+  // Keep the baked material, cel ramp, rim and hit flash in one program.
+  // Profiles follow the rig, even when an elite or quest reuses it in another zone.
+  const creatureFinish = new Map();
+  function finish(keys, heroRim, heroCol, heat = 0, detail = 1) {
+    const profile = { heroRim, heroCol, heat, detail };
+    for (const key of keys.split(' ')) creatureFinish.set(key, profile);
+  }
+  finish('monster_imp', .36, 0xffb45e, .065);
+  finish('qm/fly_dragon', .32, 0xffcb75, .14);
+  finish('qm/more_dragon qm/fly_dragon_evolved', .28, 0xffc481);
+  finish('qm/big_demon qm/fly_alpaking_evolved', .33, 0xff9759, .085);
+  finish('qm/big_bluedemon', .33, 0x80d6ff);
+  finish('qm/basic_frog qm/blob_greenblob qm/basic_snake', .24, 0xbce796);
+  finish('qm/blob_pinkblob qm/basic_snake_angry', .29, 0xffb49f);
+  finish('qm/basic_wasp qm/blob_birb qm/basic_spider', .28, 0xffcf84);
+  finish('qm/tm_rift_rat qm/tm_cluckbeast qm/tm_glade_pecker', .3, 0xf2c785, 0, .53);
+  finish('qm/tm_prowler qm/tm_thicket_hound qm/tm_thumper qm/tm_monkroose', .31, 0x8ae4c6, 0, .53);
+  finish('qm/tm_sporecap sf/mycelord', .28, 0x89f5df, 0, .65);
+  finish('qm/more_skeleton qm/fly_ghost qm/fly_ghost_skull qm/more_slime', .34, 0x79efcc);
+  finish('qm/more_bat monster_puglin monster_puglin_chieftain', .31, 0xffcb9c, 0, .68);
+  finish('qm/big_cactoro qm/blob_cactoro qm/big_dino qm/big_tribal qm/big_orc qm/big_orc_skull', .27, 0xffbb69);
+  finish('qm/fly_armabee qm/fly_armabee_evolved', .3, 0xffd68c);
+  finish('qm/blob_yeti qm/big_yeti qm/blob_fish qm/fly_glub qm/fly_goleling qm/fly_goleling_evolved qm/fly_hywirl', .29, 0xa5eaff);
+  finish('monster_imp_frost', .36, 0x90eeff);
+  finish('monster_alien_cyclop monster_alien_oculichrysalis monster_alien_scolitex qm/blob_alien qm/big_alien qm/fly_squidle', .35, 0x82efd9);
+  finish('qm/big_ninja qm/blob_ninja qm/blob_wizard boss_chrono_archon', .32, 0xc0a3ff);
+  // Boss reveals own their heat animation. Preserve the high-detail skins.
+  finish('sf/frostmaw giant/hywirl', .19, 0x97dcff, 0, .74);
+  finish('giant/ignaroth', .21, 0xffad64, 0, .78);
+  finish('giant/thornback', .22, 0xc8f599, 0, .72);
+  finish('giant/leviathan', .22, 0xc897ff, 0, .74);
+  finish('giant/malakor_knight giant/malakor_titan', .2, 0xfbdd91, 0, .79);
+
+  // The old surface pass remains available for unpainted, imported rigs.
+  window.hasPaintedCreature = key => creatureFinish.has(key);
+
+  function finishCreature(mat, profile, key, elite) {
+    if (!profile || !mat.isMeshStandardMaterial || mat.userData.creatureFinished) return;
+    mat.userData.creatureFinished = true;
+    const local = ensureAnimeLocal(mat);
+    local.uWyrmHeat.value = profile.heat;
+    if (mat.normalMap && mat.normalScale) mat.normalScale.multiplyScalar(profile.detail);
+    if (key === 'qm/more_dragon' && mat.name === 'Volcanic hide') {
+      // Whelp and Brood Mother share the skin. Keep an extra highlight on the crown bearer.
+      local.uWyrmHeat.value = elite ? .34 : .16;
+      mat.color.multiplyScalar(1.22);
+    }
+  }
+
   function heroRimOptsFor(game, entity, modelKey) {
     if (!entity) return null;
     if (entity === game.player) {
@@ -287,7 +336,8 @@
   Object.assign(GP, {
     upgradeEntityToGLB(entity, modelKey, scale) {
       const r = orig.upgradeEntityToGLB.apply(this, arguments);
-      const hOpts = heroRimOptsFor(this, entity, modelKey);
+      const profile = creatureFinish.get(modelKey);
+      const hOpts = heroRimOptsFor(this, entity, modelKey) || profile;
       if (entity && entity === this.player) {
         const rig = entity.glbNode;
         entity._contactFeet = rig ? [rig.getObjectByName('foot_l'), rig.getObjectByName('foot_r')].filter(Boolean) : null;
@@ -297,11 +347,7 @@
           (entity.typeKey === 'sporecap_brute' || entity.typeKey === 'sporecap') ? .65 : 0;
         entity.materials.forEach(m => {
           makeAnime(m,hOpts);
-          if (modelKey === 'qm/more_dragon' && m.name === 'Volcanic hide') {
-            // Reuse the wyrm's rim response to keep the membranes readable against the surf.
-            ensureAnimeLocal(m).uWyrmHeat.value = entity.isElite ? .50 : .24;
-            m.color.multiplyScalar(1.48);
-          }
+          finishCreature(m, profile, modelKey, entity.isElite);
           if (fungi && m.isMeshStandardMaterial) ensureAnimeLocal(m).uMycelium.value = fungi;
         });
       }
@@ -373,8 +419,12 @@
     const all = [this.player].concat(this.townNPCs || [], this.monsters || [], this.aiAllies || []);
     all.forEach((e) => {
       if (!e) return;
-      const hOpts = heroRimOptsFor(this, e, e.modelKey);
-      if (e.materials) e.materials.forEach((m) => makeAnime(m, hOpts));
+      const profile = creatureFinish.get(e.modelKey);
+      const hOpts = heroRimOptsFor(this, e, e.modelKey) || profile;
+      if (e.materials) e.materials.forEach((m) => {
+        makeAnime(m, hOpts);
+        finishCreature(m, profile, e.modelKey, e.isElite);
+      });
       if (e.meshRoot && this.contactShadowMat && this.charAO) {
         for (let i = e.meshRoot.children.length - 1; i >= 0; i--) {
           if (e.meshRoot.children[i].material === this.contactShadowMat) e.meshRoot.remove(e.meshRoot.children[i]);

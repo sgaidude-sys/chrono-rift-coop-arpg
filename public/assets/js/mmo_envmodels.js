@@ -161,7 +161,7 @@
     }, undefined, () => console.warn('[EnvModels] Distant tree indices unavailable, using full trees'));
   }
 
-  function makeMaterial(src, cfg, key, hasCard) {
+  function makeMaterial(src, cfg, field, hasCard) {
     const mat = new THREE.MeshStandardMaterial({
       map: src.map || null, color: src.color ? src.color.clone() : new THREE.Color(0xffffff),
       vertexColors: !!src.vertexColors, roughness: cfg.real ? 0.81 : 0.89, metalness: 0, side: src.side || THREE.FrontSide,
@@ -172,8 +172,20 @@
     // light passing through real leaves: lift the shadowed / backlit side so trees never go black against the sun
     if (cfg.glow && mat.map) { mat.emissive = new THREE.Color(cfg.glow, cfg.glow, cfg.glow); mat.emissiveMap = mat.map; }
     const tintMix = { value: cfg.tint }, sway = { value: cfg.sway };
+    const tree = cfg === SET.oak || cfg === SET.pine;
     mat.onBeforeCompile = (shader) => {
       if (window.injectTerrain) window.injectTerrain(shader, mat);
+      if (tree) {
+        shader.uniforms.uCanopyField = field;
+        shader.vertexShader = 'uniform vec2 uCanopyField; varying vec3 vLeafLight;\n' +
+          shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+            float crown = smoothstep(1.4,7.5,position.y);
+            vec3 leafLight = mix(vec3(.72,1.02,1.27),vec3(1.17,1.13,.94),crown);
+            vLeafLight = mix(vec3(1.),leafLight,uCanopyField.x);`);
+        shader.fragmentShader = 'varying vec3 vLeafLight;\n' +
+          shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+            diffuseColor.rgb *= vLeafLight;`);
+      }
       shader.uniforms.uWindT = U.uWindT; shader.uniforms.uTintMix = tintMix; shader.uniforms.uSway = sway;
       shader.uniforms.uVortexPos = U.uVortexPos; shader.uniforms.uVortexCfg = U.uVortexCfg;
       shader.vertexShader = shader.vertexShader
@@ -252,7 +264,9 @@
         if (hasCard) shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vCardF;');
       }
     };
-    mat.customProgramCacheKey = () => 'envmodel-' + key;
+    // Variants with the same shader can share a program. Three handles texture
+    // and alpha defines, and each material retains its own sway/tint uniforms.
+    mat.customProgramCacheKey = () => 'envmodel-' + tree + '-' + hasCard;
     return mat;
   }
 
@@ -341,7 +355,7 @@
           for (let i = 0; i < arr.length; i += 3) { const y = arr[i + 1]; arr[i + 1] = arr[i + 2]; arr[i + 2] = -y; }
           geo.setAttribute('cardN', cn); geo.deleteAttribute('_cardn');
         }
-        const mat = makeMaterial(m.material, cfg, key, hasCard);
+        const mat = makeMaterial(m.material, cfg, this.groundUniforms.uField, hasCard);
         const inst = new THREE.InstancedMesh(geo, mat, cfg.cap);
         inst.setColorAt(0, new THREE.Color(1, 1, 1));
         inst.count = 0;

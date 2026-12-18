@@ -543,6 +543,20 @@
       mat.needsUpdate = true;
     },
 
+    // The world builders append complete prop roots. Apply the camera cutout
+    // before their first draw, not on a timer after materials were compiled.
+    patchNewWorldProps() {
+      const props = this.worldProps;
+      if (!props) return;
+      if (this._occProps !== props || this._occNext > props.length) {
+        this._occProps = props;
+        this._occNext = 0;
+      }
+      if (this._occNext === props.length) return;
+      const patch = n => { if (n.isMesh) this.patchOccluderMaterial(n.material); };
+      while (this._occNext < props.length) props[this._occNext++].traverse(patch);
+    },
+
     updateOccluders() {
       if (!this._occU) this._occU = { uOccA: { value: new THREE.Vector3() }, uOccB: { value: new THREE.Vector3() } };
       this._occU.uOccA.value.set(this.player.pos.x, this.player.pos.y + 1.2, this.player.pos.z);
@@ -552,11 +566,7 @@
         this._occInit = true;
         Object.values(this.propInst).forEach(inst => this.patchOccluderMaterial(inst.material));
       }
-      // buildings / outpost props stream in over time
-      this._occScan = (this._occScan || 0) + 1;
-      if (this._occScan % 90 === 0) {
-        (this.worldProps || []).forEach((o) => o.traverse((n) => { if (n.isMesh) this.patchOccluderMaterial(n.material); }));
-      }
+      this.patchNewWorldProps();
     },
 
     updateMMOWorld(dt) {

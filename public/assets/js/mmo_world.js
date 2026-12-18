@@ -7,6 +7,22 @@
   'use strict';
   const M = window.MMO;
   const W = M.WORLD;
+  const mobModelV5 = new Set([
+    'qm/more_dragon', 'qm/fly_dragon', 'qm/blob_greenblob',
+    'qm/blob_pinkblob', 'qm/basic_frog', 'qm/basic_wasp',
+    'qm/blob_birb', 'qm/basic_spider', 'qm/basic_snake',
+    'qm/basic_snake_angry', 'qm/more_skeleton', 'qm/more_bat',
+    'qm/more_slime', 'qm/fly_ghost', 'qm/fly_ghost_skull',
+    'qm/big_cactoro', 'qm/blob_cactoro', 'qm/big_dino',
+    'qm/big_tribal', 'qm/big_orc', 'qm/fly_armabee',
+    'qm/fly_armabee_evolved', 'qm/big_orc_skull', 'qm/blob_yeti',
+    'qm/fly_glub', 'qm/fly_goleling', 'qm/fly_goleling_evolved',
+    'qm/blob_fish', 'qm/big_yeti', 'qm/fly_hywirl',
+    'qm/blob_alien', 'qm/big_alien', 'qm/fly_squidle',
+    'qm/big_demon', 'qm/fly_alpaking_evolved', 'qm/big_bluedemon',
+    'qm/big_ninja', 'qm/blob_wizard', 'qm/blob_ninja',
+    'qm/fly_dragon_evolved'
+  ]);
   const ASSET = (typeof ASSET_ROOT !== 'undefined') ? ASSET_ROOT : 'assets/';
 
   // Seeded layout, noise and terrain math live in world_core.js (shared with any server)
@@ -1469,7 +1485,7 @@
       this._mobModelWaiters[key] = [cb];
       // painted Tripo mobs (qm/tm_*) ship a phone copy: ~3.5k triangles, 512 px textures
       const lite = key.startsWith('qm/tm_') && ((window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || new URLSearchParams(location.search).get('fx') === 'low');
-      const suffix = lite ? '_lite.glb?v=2' : key === 'qm/more_dragon' ? '.glb?v=4' : '.glb?v=3';
+      const suffix = lite ? '_lite.glb?v=2' : mobModelV5.has(key) ? '.glb?v=5' : '.glb?v=3';
       this.loader.load(ASSET + 'models/monsters/' + key + suffix, (gltf) => {
         gltf.scene.traverse((c) => {
           c.frustumCulled = false;
@@ -1530,7 +1546,8 @@
       if (entity.tint && entity.materials) {
         const tc = new THREE.Color(entity.tint);
         entity.materials.forEach((mat) => {
-          if (mat.color) mat.color.lerp(tc, 0.45);
+          // Preserve the imp's cool steel and gold against its red skin.
+          if (mat.color) mat.color.lerp(tc, modelKey === 'monster_imp' ? 0.12 : 0.45);
           if (mat.emissive) { mat.emissive.copy(tc).multiplyScalar(0.18); mat.userData.origEmissive = mat.emissive.clone(); }
         });
       }
@@ -2308,19 +2325,9 @@
     },
 
     // ---- telegraph meshes --------------------------------------------------------
-    spawnBossTelegraph(shape, o, duration, color, onDone) {
-      if (!this._teleGeo) {
-        const disc = new THREE.PlaneGeometry(2, 2, 18, 18); disc.rotateX(-Math.PI / 2); disc.userData.shared = true;
-        const line = new THREE.PlaneGeometry(1, 1, 6, 20); line.rotateX(-Math.PI / 2); line.translate(0, 0, 0.5); line.userData.shared = true;
-        const ray = new THREE.PlaneGeometry(1, 1, 2, 16); ray.rotateX(-Math.PI / 2); ray.translate(0, 0, 0.5); ray.userData.shared = true;
-        this._teleGeo = { disc, line, ray };
-      }
-      const shapeIdx = shape === 'donut' ? 1 : shape === 'cone' ? 2 : shape === 'line' ? 3 : shape === 'rays' ? 4 : 0;
-      // The same shader serves every shape. Retain a bounded set between
-      // casts to avoid compiling the warning again after the last one fades.
-      const pool = this._teleMaterials || (this._teleMaterials = []);
-      const makeTeleMat = () => {
-        const material = pool.pop() || new THREE.ShaderMaterial({
+    // Shared by the load-screen shader pass and live warning pool.
+    makeTelegraphMaterial() {
+      return new THREE.ShaderMaterial({
           uniforms: {
             uProgress: { value: 0 },
             uFlash: { value: 0 },
@@ -2431,6 +2438,21 @@
             }`,
           transparent: true, depthWrite: false, side: THREE.DoubleSide
         });
+    },
+
+    spawnBossTelegraph(shape, o, duration, color, onDone) {
+      if (!this._teleGeo) {
+        const disc = new THREE.PlaneGeometry(2, 2, 18, 18); disc.rotateX(-Math.PI / 2); disc.userData.shared = true;
+        const line = new THREE.PlaneGeometry(1, 1, 6, 20); line.rotateX(-Math.PI / 2); line.translate(0, 0, 0.5); line.userData.shared = true;
+        const ray = new THREE.PlaneGeometry(1, 1, 2, 16); ray.rotateX(-Math.PI / 2); ray.translate(0, 0, 0.5); ray.userData.shared = true;
+        this._teleGeo = { disc, line, ray };
+      }
+      const shapeIdx = shape === 'donut' ? 1 : shape === 'cone' ? 2 : shape === 'line' ? 3 : shape === 'rays' ? 4 : 0;
+      // The same shader serves every shape. Retain a bounded set between
+      // casts to avoid compiling the warning again after the last one fades.
+      const pool = this._teleMaterials || (this._teleMaterials = []);
+      const makeTeleMat = () => {
+        const material = pool.pop() || this.makeTelegraphMaterial();
         const u = material.uniforms;
         u.uProgress.value = u.uFlash.value = u.uAlpha.value = u.uTime.value = 0;
         u.uShape.value = shapeIdx;

@@ -246,7 +246,7 @@
   };
 
   const COVE_MOODS = {
-    dawn:    { sky: 0xffdfc1, fog: 0x9dabb9, density: 0.008, sun: 0xffce94, key: 2.25, upper: 0x85baff, lower: 0x8f6f63, fill: 0.68, exposure: 1.02, glare: 1.24 },
+    dawn:    { sky: 0xffecdd, fog: 0x7695ac, density: 0.0076, sun: 0xffcd91, key: 2.36, upper: 0x78baff, lower: 0x9e7784, fill: 0.76, exposure: 1.02, glare: 1.24 },
     storm:   { sky: 0xa5a2ce, fog: 0x837fa4, density: 0.008, sun: 0xb9c9ef, key: 1.25, upper: 0x909fef, lower: 0x684963, fill: 0.55, exposure: 0.90, glare: 0.12 },
     wrath:   { sky: 0xda857b, fog: 0x754555, density: 0.010, sun: 0xff9758, key: 1.55, upper: 0xaa91ff, lower: 0x984444, fill: 0.60, exposure: 0.88, glare: 0.08 },
     sunrise: { sky: 0xffeac9, fog: 0xecd1ad, density: 0.0035, sun: 0xffe6bc, key: 2.3, upper: 0xa9d6ff, lower: 0xc39067, fill: 0.85, exposure: 1.10, glare: 1.2 },
@@ -277,7 +277,11 @@
       float breakDist = max(0.0, 1.0 - dot(dir, normalize(vec3(0.86, 0.16, 0.48))));
       float dawn = smoothstep(0.94, 1.22, uGlare);
       light += vec3(1.0, 0.48, 0.15) * dawn * (0.42 + base.r) / (1.0 + 190.0 * breakDist);
-      return mix(uHaze, base + light, smoothstep(-0.035, 0.105, dir.y));
+      // Warm cloud edges below a cooler ceiling. The reflected sky uses the same gradient.
+      float blue = dawn * smoothstep(.035,.41,dir.y);
+      base *= mix(vec3(1.),vec3(.39,.69,1.14),blue);
+      light += vec3(.48,.16,.046) * dawn / (1.0 + 28.0 * breakDist);
+      return mix(uHaze, base + light, smoothstep(-0.048, 0.078, dir.y));
     }`;
   let _moteTex = null;
   function makeMoteTex() {
@@ -431,7 +435,7 @@
       Object.assign(sh.uniforms, {
         tC0: { value: tx.sand_color }, tC1: { value: tx.wet_color }, tC2: { value: tx.rock_color }, tC3: { value: tx.grass_color },
         tN0: { value: tx.sand_normal }, tN1: { value: tx.wet_normal }, tN2: { value: tx.rock_normal }, tN3: { value: tx.grass_normal },
-        tR0: { value: tx.sand_rough }, tR1: { value: tx.wet_rough }, tR3: { value: tx.grass_rough },
+        tR1: { value: tx.wet_rough },
         tile: { value: new THREE.Vector4(3.0, 3.5, 7.0, 4.0) },
       });
       sh.vertexShader = sh.vertexShader
@@ -439,7 +443,7 @@
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSplat = splat;\nvWP = (modelMatrix * vec4(position, 1.0)).xyz;\nvWN = normalize(mat3(modelMatrix) * normal);');
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>
-uniform sampler2D tC0, tC1, tC2, tC3, tN0, tN1, tN2, tN3, tR0, tR1, tR3;
+uniform sampler2D tC0, tC1, tC2, tC3, tN0, tN1, tN2, tN3, tR1;
 uniform vec4 tile;
 varying vec4 vSplat; varying vec3 vWP; varying vec3 vWN;
 vec4 cvW;
@@ -468,35 +472,37 @@ vec3 cR = sRGBToLinear(cvTri(tC2, tile.z)).rgb * vec3(0.62, 0.55, 0.47);
 vec3 cG = sRGBToLinear(cvPlanar(tC3, tile.w)).rgb;
 // wet sand darkens toward the waterline
 float film = 1.0 - smoothstep(.04, .97, vWP.y);
-cW *= mix(vec3(1.), vec3(.54,.62,.66), film);
-cS *= vec3(1.02,.97,.92);
+cW *= mix(vec3(.94,.96,1.04), vec3(.37,.53,.60), film);
+// Broad, wind-swept stripes share the sand read used to bend the ripple crests.
+float wash = texture2D(tC0, vWP.xz * vec2(.026,.069) + .17).g;
+float dune = smoothstep(.42,.69,wash);
+cS = mix(cS,vec3(.62,.46,.29),.34) * mix(vec3(.91,.90,.99),vec3(1.18,1.10,1.02),dune);
+cR = mix(cR,vec3(.12,.125,.16),.27);
+cG *= vec3(.83,1.12,1.07);
 diffuseColor.rgb *= cS * cvW.x + cW * cvW.y + cR * cvW.z + cG * cvW.w;
-// broad colour variation from the sand map itself, sampled very large: breaks up the tiling far away
-float cvMacro = dot(texture2D(tC0, vWP.xz / 61.0 + 0.17).rgb - texture2D(tC0, vWP.xz / 23.0 + 0.53).rgb, vec3(0.3333));
-diffuseColor.rgb *= 1.0 + clamp(cvMacro, -0.25, 0.25) * 0.5 * (cvW.x + cvW.y);
 // wind ripples on dry sand (faint on wet), only near the camera (20-45 m fade, no shimmer far out)
 float cvNear = 1.0 - smoothstep(20.0, 45.0, length(vWP - cameraPosition));
 vec2 cvRd = vec2(0.82, 0.57);
-float cvPh = dot(vWP.xz, cvRd) * 11.42 + texture2D(tC0, vWP.xz / 17.0).g * 9.0;   // ~0.55 m wavelength, warped
+float cvPh = dot(vWP.xz, cvRd) * 11.42 + wash * 7.0;   // ~0.55 m wavelength, warped
 // patches: ripples come and go across the beach instead of covering it evenly
-float cvPatch = smoothstep(0.35, 0.75, texture2D(tC0, vWP.xz / 41.0 + 0.71).r);
+float cvPatch = smoothstep(.15,.8,dune);
 float cvRipK = cvNear * cvPatch * (cvW.x + cvW.y * 0.3) * (1.0 - cvW.z) * (1.0 - cvW.w);
-diffuseColor.rgb *= 1.0 - 0.025 * cvRipK * (0.5 - 0.5 * sin(cvPh));
+diffuseColor.rgb *= 1.0 - 0.058 * cvRipK * (0.5 - 0.5 * sin(cvPh));
 // the seam where rock meets sand sits in its own shade
 float cvBase = smoothstep(0.03, 0.38, cvW.z) * (1.0 - smoothstep(0.55, 0.95, cvW.z));
 diffuseColor.rgb *= 1.0 - .39 * cvBase;
-vec2 nDry = cvPlanar(tN0,tile.x).xy;
-vec2 nWet = cvPlanar(tN1,tile.y).xy;
-vec2 nTurf = cvPlanar(tN3,tile.w).xy;
+vec2 nDry = texture2D(tN0,vWP.xz/tile.x).xy;
+vec2 nWet = texture2D(tN1,vWP.xz/tile.y).xy;
+vec2 nTurf = texture2D(tN3,vWP.xz/tile.w).xy;
 vec3 n0 = normalize(vWN);
-cvN = (vec3(nDry.x,0.,nDry.y) * 2.0 - vec3(1.0, 0.0, 1.0)) * cvW.x * 0.8
-    + (vec3(nWet.x,0.,nWet.y) * 2.0 - vec3(1.0, 0.0, 1.0)) * cvW.y * mix(.60,.28,film)
-    + cvTriN(tN2, tile.z) * cvW.z
-    + (vec3(nTurf.x,0.,nTurf.y) * 2.0 - vec3(1.0, 0.0, 1.0)) * cvW.w * 0.8;
+cvN = (vec3(nDry.x,0.,nDry.y) * 2.0 - vec3(1.0, 0.0, 1.0)) * cvW.x * (.16 + .25*cvNear)
+    + (vec3(nWet.x,0.,nWet.y) * 2.0 - vec3(1.0, 0.0, 1.0)) * cvW.y * mix(.36,.14,film)
+    + cvTriN(tN2, tile.z) * cvW.z * .57
+    + (vec3(nTurf.x,0.,nTurf.y) * 2.0 - vec3(1.0, 0.0, 1.0)) * cvW.w * .44;
 cvN += vec3(cvRd.x, 0.0, cvRd.y) * (-cos(cvPh) * 0.07 * cvRipK);`)
-        .replace('#include <roughnessmap_fragment>', `float roughnessFactor = mix(0.85, 0.95, cvPlanar(tR0, tile.x).g) * cvW.x   // dry sand
-    + mix(.25,.47,cvPlanar(tR1,tile.y).g) * (1.-.42*film) * cvW.y                                                   // wet sand
-    + 0.88 * cvW.z + cvPlanar(tR3, tile.w).g * cvW.w;`)
+        .replace('#include <roughnessmap_fragment>', `float roughnessFactor = .91 * cvW.x   // dry sand
+    + mix(.25,.47,texture2D(tR1,vWP.xz/tile.y).g) * (1.-.42*film) * cvW.y                                                   // wet sand
+    + 0.88 * cvW.z + .86 * cvW.w;`)
         .replace('#include <normal_fragment_maps>', `normal = normalize((viewMatrix * vec4(normalize(normalize(vWN) + cvN), 0.0)).xyz);`);
     };
     return m;
@@ -514,7 +520,7 @@ cvN += vec3(cvRd.x, 0.0, cvRd.y) * (-cos(cvPh) * 0.07 * cvRipK);`)
     if (/Boat|ship|Circle/i.test(name)) return 0.35;
     return 0.4;
   }
-  function buildContactShade(P, T) {
+  function buildContactShade(P, T, grass) {
     const pos = [], aoP = [], aoH = [], idx = [];
     const v = new THREE.Vector3();
     P.traverse((o) => {
@@ -573,6 +579,15 @@ cvN += vec3(cvRd.x, 0.0, cvRd.y) * (-cos(cvPh) * 0.07 * cvRipK);`)
         idx.push(a, c, b, b, c, d);
       }
     }
+    // Reuse the contact pass for the new rye. Keep these decals off the high cliffs.
+    if (grass) for (const cell of grass.cells) {
+      for (let i = 0; i < cell.pos.length; i++) {
+        const p = cell.pos[i];
+        if (p.y > 5) continue;
+        const s = cell.base[i].getMaxScaleOnAxis();
+        addDecal(p.x, p.z, 1, 0, .12*s, .11*s, .22*s, .39);
+      }
+    }
     if (!idx.length) return null;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -618,26 +633,63 @@ cvN += vec3(cvRd.x, 0.0, cvRd.y) * (-cos(cvPh) * 0.07 * cvRipK);`)
   }
 
   // ---------------------------------------------------------------------------------------------
-  // the 43 copies of one grass cluster become a few instanced meshes, one per 48 m cell. Each cell is
-  // culled as a whole; clusters shrink away between 95 and 120 m (the haze has them by then).
-  // ---------------------------------------------------------------------------------------------
+  // Beach rye. Bake colour into bent blades, then share the geometry across
+  // the authored placements and smaller pockets under the lee of the cliffs.
   const GRASS_CELL = 48, GRASS_FADE = [95, 120];
-  function buildGrass(P, G) {
+  function buildGrass(P, G, T, topAt) {
     const src = [];
     P.traverse((o) => { if (o.isMesh && /Grass_cluster/i.test(o.name)) src.push(o); });
     if (src.length < 4 || src.some((o) => o.geometry !== src[0].geometry || o.material !== src[0].material)) return null;
-    if (!src[0].geometry.boundingSphere) src[0].geometry.computeBoundingSphere();
-    const gs = src[0].geometry.boundingSphere, cells = new Map();
-    for (const o of src) {
-      const k = Math.floor(o.matrixWorld.elements[12] / GRASS_CELL) + ',' + Math.floor(o.matrixWorld.elements[14] / GRASS_CELL);
+    let seed = 6729;
+    const rand = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296;
+    const xyz = [], colors = [], idx = [];
+    for (let i = 0; i < 39; i++) {
+      const angle = i * 2.4, dx = Math.cos(angle), dz = Math.sin(angle);
+      const r = .23 * Math.sqrt(rand()), x = r * dx, z = r * dz;
+      const h = .19 + rand() * .20 - r * .4, w = .014 + rand() * .013;
+      const gold = rand() < .26;
+      const j = xyz.length / 3;
+      for (const f of [0, .6, 1]) {
+        const bend = f*f * (.05+r*.6);
+        const side = w * (1 - f * .6);
+        for (const s of (f === 1 ? [0] : [-side, side])) {
+          xyz.push(x + dx*bend + dz*s, h*f - .028, z + dz*bend - dx*s);
+          colors.push(.027 + f*f*(gold ? .76 : .31), .043 + f*(gold ? .48 : .39), .043 + f*.086);
+        }
+      }
+      idx.push(j,j+1,j+2, j+2,j+1,j+3, j+2,j+3,j+4);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(xyz, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geo.setIndex(idx); geo.computeVertexNormals(); geo.computeBoundingSphere();
+    const gs = geo.boundingSphere, cells = new Map();
+    function add(matrix) {
+      const k = Math.floor(matrix.elements[12] / GRASS_CELL) + ',' + Math.floor(matrix.elements[14] / GRASS_CELL);
       if (!cells.has(k)) cells.set(k, []);
-      cells.get(k).push(o);
+      cells.get(k).push(matrix);
+    }
+    for (const o of src) add(o.matrixWorld.clone());
+    // Work in cove metres. Only dress dry ledges outside the tutorial corridor.
+    for (let x = -65; x < 48; x += 2.2 + rand()*4) {
+      let d = 16;
+      while (d < 36 && topAt(COVE_X+x, -d) < T.at(x,d) + 1.3) d++;
+      if (d === 36) continue;
+      const count = SEA_LOW ? 4 : 9;
+      for (let i = 0; i < count; i++) {
+        const bx = x + rand()*4 - 2, by = d - .6 - rand()*3.5, y = T.at(bx,by);
+        if (by < 14 || y < .9 || topAt(COVE_X+bx,-by) > y + .28) continue;
+        const s = .8 + rand()*1.4;
+        const m = new THREE.Matrix4().makeRotationY(rand()*6.28);
+        m.scale(V(s, s*1.18, s)).setPosition(COVE_X+bx, y-.025, -by);
+        add(m);
+      }
     }
     const out = [], breeze = { value: new THREE.Vector2() };
-    const mat = src[0].material.clone();
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     mat.userData.noTerrain = true;
     if (!SEA_LOW && !(reducedMotion && reducedMotion.matches)) {
-      // The cluster's local Y spans -0.024 to 0.328. Pin the roots and bend tips
+      // Pin the roots and bend tips
       // downwind in world space, independent of each tuft's random rotation.
       mat.onBeforeCompile = sh => {
         sh.uniforms.uBreeze = breeze;
@@ -652,10 +704,10 @@ cvN += vec3(cvRd.x, 0.0, cvRd.y) * (-cos(cvPh) * 0.07 * cvRipK);`)
       };
     }
     for (const list of cells.values()) {
-      const im = new THREE.InstancedMesh(list[0].geometry, mat, list.length);
-      im.name = 'cove_grass'; im.receiveShadow = true; im.castShadow = list[0].castShadow;
+      const im = new THREE.InstancedMesh(geo, mat, list.length);
+      im.name = 'cove_grass'; im.receiveShadow = true; im.castShadow = false;
       im.frustumCulled = false;                                      // r128 culls instances by the source sphere: done per cell below
-      const base = list.map((o) => o.matrixWorld.clone()), pos = base.map((m) => new THREE.Vector3().setFromMatrixPosition(m));
+      const base = list, pos = base.map((m) => new THREE.Vector3().setFromMatrixPosition(m));
       const sphere = new THREE.Sphere().setFromPoints(pos);
       let maxS = 1;
       base.forEach((m, i) => { im.setMatrixAt(i, m); maxS = Math.max(maxS, m.getMaxScaleOnAxis()); });
@@ -903,6 +955,7 @@ cvN += vec3(cvRd.x, 0.0, cvRd.y) * (-cos(cvPh) * 0.07 * cvRipK);`)
           m.needsUpdate = true;
         } else if (/cliff|rock|mnt_/i.test(nm) && !/ground/i.test(nm)) {
           done.add(m);
+          if (m.normalMap && m.normalScale) m.normalScale.multiplyScalar(.56);
           const prev = m.onBeforeCompile;
           m.onBeforeCompile = function (sh, rr) {
             if (prev) prev.call(this, sh, rr);
@@ -913,7 +966,11 @@ cvN += vec3(cvRd.x, 0.0, cvRd.y) * (-cos(cvPh) * 0.07 * cvRipK);`)
               .replace('#include <common>', '#include <common>\nvarying vec3 vCvWP;')
               .replace('#include <map_fragment>', `#include <map_fragment>
                 float cvVar = 0.5 + 0.5 * sin(vCvWP.x * 0.11 + vCvWP.z * 0.07) * cos(vCvWP.z * 0.05 - vCvWP.x * 0.03);
-                diffuseColor.rgb *= mix(vec3(0.9, 0.88, 0.86), vec3(1.05, 1.03, 0.99), cvVar);
+                // Blue shale in the recesses, lichen and sunlit ochre higher up.
+                float shelf = smoothstep(1.2,8.0,vCvWP.y + 2.7 * cvVar);
+                vec3 shale = mix(vec3(.061,.080,.123),vec3(.17,.164,.135),shelf);
+                diffuseColor.rgb = mix(diffuseColor.rgb * vec3(.85,.93,1.04), shale, .37);
+                diffuseColor.rgb *= mix(vec3(.82,.91,.99),vec3(1.14,1.07,.94),cvVar);
                 diffuseColor.rgb *= 1.0 + 0.05 * sin(vCvWP.y * 2.3 + cvVar * 4.0);             // faint strata
                 float cvWet = 1.0 - smoothstep(0.25, 1.1, vCvWP.y);
                 diffuseColor.rgb *= 1.0 - 0.32 * cvWet;`)
@@ -1216,7 +1273,7 @@ void main() {
   vec3 r = reflect(-vd, nn); r.y = abs(r.y);
   float fres = 0.02 + 0.98 * pow(1.0 - max(dot(nn, vd), 0.0), 5.0);
   vec3 refl = coveSky(uSky, r) + cvRiftRefl(r);
-  vec3 deep = vec3(0.012, 0.075, 0.105), shallow = vec3(0.10, 0.34, 0.33);
+  vec3 deep = vec3(.009,.065,.135), shallow = vec3(.032,.43,.415);
   float k = 1.0 - exp(-dep * 0.32);
   vec3 body = mix(shallow, deep, k);
   // light through the thin top of a wave: the turquoise glow of a face about to break
@@ -1225,7 +1282,8 @@ void main() {
   float facing = dot(vd.xz, n0.xz) * inversesqrt(max(1e-8, dot(vd.xz, vd.xz) * dot(n0.xz, n0.xz)));
   body += vec3(0.04, 0.20, 0.17) * lift * (0.5 + 0.5 * max(0.0, facing));
   body += vec3(0.02, 0.09, 0.08) * max(0.0, nn.x * uSun.x + nn.z * uSun.z) * (1.0 - k * 0.5);
-  vec3 col = mix(body, refl, fres);
+  // Retain the wave colour between white caps at the low gameplay angle.
+  vec3 col = mix(body, refl, fres * (.72 + .28*k));
   float spec = pow(max(dot(r, uSun), 0.0), 380.0) * 5.0 + pow(max(dot(r, uSun), 0.0), 40.0) * 0.12;
   col += uSunColor * uGlare * spec;
   // foam: the whitewater sheet (thresholded by how much there is), the spilling crest, the lacy edge of the run-up
@@ -1234,12 +1292,12 @@ void main() {
   float lace = fA.r * 0.6 + fB.r * 0.55;
   float cover = clamp(vF.x * mix(0.5, 1.3, fA.g), 0.0, 1.3);           // patchy: thick streaks and thin lace
   float white = smoothstep(1.15 - cover, 1.35 - cover, lace);
-  float crestF = smoothstep(0.15, 0.9, vF.y) * (0.55 + 0.6 * fB.r);
-  float edge = (1.0 - smoothstep(0.0, 0.035, thick)) * step(dep, 0.35) * smoothstep(0.25, 0.7, fA.r + fB.b * 0.5);
+  float crestF = smoothstep(.09, .72, vF.y) * (0.55 + 0.6 * fB.r);
+  float edge = (1.0 - smoothstep(0.0, 0.069, thick)) * step(dep, 0.35) * smoothstep(0.25, 0.7, fA.r + fB.b * 0.5);
   float fo = clamp(max(max(white, crestF), edge * 0.9), 0.0, 1.0);
   vec3 foamC = vec3(0.86, 0.89, 0.9) * (0.7 + 0.3 * max(dot(nn, uSun), 0.0)) * (0.82 + 0.18 * fB.r) + refl * 0.06;
   col = mix(col, foamC, fo * 0.92);
-  float a = mix(0.22, 0.96, smoothstep(0.0, 2.2, dep));
+  float a = mix(.32, .98, smoothstep(0.0, 1.6, dep));
   a = max(a, fres * 0.9);
   a *= smoothstep(0.0, 0.03, thick);                                   // a thin film over the sand
   a = max(a, fo * 0.95 * smoothstep(0.0, 0.01, thick));
@@ -1528,7 +1586,10 @@ void main() {
       atlas.flipY = false;
       this._coveP = loadPack().then((pack) => {
         if (this.lvProgress) this.lvProgress(0.75, 'Building the beach');
-        const names = Object.keys(pack.index).filter((n) => n.startsWith('tex/'));
+        // Matte sand and grass use constants. Leave the unused roughness
+        // images compressed inside the pack, even on the high preset.
+        const names = Object.keys(pack.index).filter(n =>
+          n.startsWith('tex/') && (!n.endsWith('_rough.webp') || n === 'tex/wet_rough.webp'));
         const tx = {};
         return Promise.all([
           ...names.map((n) => { const k = n.slice(4, -5); return texFrom(pack, n, /_color$/.test(k), true).then((t) => { tx[k] = t; }); }),
@@ -1603,8 +1664,8 @@ void main() {
         };
         // contact shade and instanced grass (after the top grid and blockers, which still saw every prop)
         let contact = null, grass = null;
-        try { contact = buildContactShade(P, T); if (contact) G.add(contact); } catch (e) { console.warn('[cove] contact shade', e); }
-        try { grass = buildGrass(P, G); } catch (e) { console.warn('[cove] grass instancing', e); }
+        try { grass = buildGrass(P, G, T, topAt); } catch (e) { console.warn('[cove] grass instancing', e); }
+        try { contact = buildContactShade(P, T, grass); if (contact) G.add(contact); } catch (e) { console.warn('[cove] contact shade', e); }
         const far = (this.camera && this.camera.far) || 1000;
         const skyMesh = buildSky(tx.sky, Math.min(1400, far * 0.85), light); G.add(skyMesh);
         ['uRiftDir', 'uRiftScale', 'uRiftBolt'].forEach((k) => { sea.material.uniforms[k] = skyMesh.material.uniforms[k]; });
@@ -1797,6 +1858,9 @@ void main() {
         if (this.makeLootMaterial) {
           for (const sigil of [false, true]) warmMaterial(this.makeLootMaterial(sigil, new THREE.Color(), new THREE.Color(), 0));
         }
+        // Compile both sides of the first arena warning with beach lighting.
+        if (this.makeTelegraphMaterial) warmMaterial(this.makeTelegraphMaterial());
+        if (this.makeBarrierMaterial) warmMaterial(this.makeBarrierMaterial(0xffc75a));
         if (this.makeBossAuraMaterial) warmMaterial(this.makeBossAuraMaterial(0xffc34a, 0, false));
         if (this.makeFlipbookMaterial)
           warmMaterial(this.makeFlipbookMaterial(null, { frames: [0], cols: 1, rows: 1 }, 0xffffff, true));
@@ -1815,7 +1879,8 @@ void main() {
           plate.defines = { CR_GROUNDED_SPRITE: 1 };
           warmMaterial(plate, new THREE.Sprite(plate));
         }
-        for (const id of ['inferno_imp', 'lava_whelp', 'ember_drake']) {
+        // Ignaroth starts loading independently. Never hold the beach for his download.
+        for (const id of ['inferno_imp', 'lava_whelp', 'ember_drake', 'ember_wyrm']) {
           const def = window.MMO && MMO.MOB_TYPES && MMO.MOB_TYPES[id];
           const model = def && this.modelCache && this.modelCache[def.model];
           if (model && this.measureModelTop) this.measureModelTop(def.model);
@@ -3134,8 +3199,40 @@ void main() {
       afterTalk(() => this.cvPortalHome(), 600, 2500);
       return undefined;
     },
+    // Only release the Bastion's held requests after the fight. Loading a
+    // town NPC on the beach puts its rig into townQueue, drained one per frame
+    // on return. Never wait indefinitely for a missing file or a slow network.
+    cvStreamTown() {
+      const requests = [];
+      for (const q of [this._deferredLoads, this._staggerQueue]) {
+        if (!q) continue;
+        for (let i = q.length - 1; i >= 0; i--) {
+          if (/models\/(?:npcs\/npc_|props\/prop_)/.test(String(q[i][0]))) requests.push(q.splice(i, 1)[0]);
+        }
+      }
+      const priority = url => /npc_|portal|shrine/.test(url) ? 0 : 1;
+      requests.sort((a,b) => priority(a[0]) - priority(b[0]));
+      let pending = requests.length;
+      const next = () => {
+        const args = requests.shift();
+        if (!args) return;
+        for (const k of [1,3]) {
+          const done = args[k];
+          args[k] = (...values) => {
+            pending--;
+            if (done) return done(...values);
+          };
+        }
+        try { this.loader.load(...args); }
+        catch (e) { console.warn('[cove] town asset', args[0], e); pending--; }
+        if (requests.length) setTimeout(next, 85);
+      };
+      next();
+      return () => !pending && !this._cove?.townQueue?.length;
+    },
     cvPortalHome() {
       frameCove('portal');
+      const townReady = this.cvStreamTown();
       const p = this.player, S = this._cvS;
       const u0 = UI(); if (u0.clearSpeech) u0.clearSpeech();
       this.cvSetMood('sunrise');
@@ -3152,10 +3249,25 @@ void main() {
           this._cvS = null;
           p.pos.set(0, 0, 6.5); p.vy = 0; p.yaw = Math.PI;               // the Rift Gate in town
           if (this.aiAllies) this.aiAllies.forEach((a) => a.pos.copy(p.pos).add(a.offset || V(1.5, 0, 1.5)));
+          // Apply any remaining automatic preset change before warming town.
+          // Manual choices cancel the pending change in setGraphicsQuality.
+          const adaptive = this._coveAuto;
+          this._coveAuto = null;
+          if (adaptive && adaptive === this.gfxQuality && this._perf?.fps < 22) {
+            if (adaptive !== 'low' && this._perf.fps < 18) this.autoLowNow?.();
+            else this.autoLowerQuality?.();
+          }
           if (this.updatePropStreaming) this.updatePropStreaming(true);
         };
         const after = () => { orig.opHuntHere.call(this); setTimeout(() => this.cvFlushRewards(), 6000); };
-        if (this.loadVeil) this.loadVeil('Ashenvale', 'Through Lyra\'s rift', go, { cap: 6000, min: 600 }).then(after);
+        // Eight frames under 40 ms is unattainable on slower devices.
+        // After warming, bound the remaining settle period to three seconds.
+        const deadline = performance.now() + 2600;
+        if (this.loadVeil) this.loadVeil('Ashenvale', 'Through Lyra\'s rift', go, {
+          cap: 3000, min: 600, skipBeach: true, zone: 'meadows',
+          until: () => this.prepareHuntPack?.(), untilCap: 1200,
+          ok: () => townReady() || performance.now() > deadline,
+        }).then(after);
         else { go(); after(); }
       };
       if (S) S._enterAshenvale = enterAshenvale;
