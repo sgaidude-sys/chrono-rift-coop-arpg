@@ -106,12 +106,12 @@
       try {
         // The next camera turn exposes objects beyond the current view.
         // Keep the town and surrounding field, but omit the retired beach.
-        const beach = skipBeach && this._cove?.G;
+        const beach = this._cove?.G;
         if (beach && !beach.visible) {
           const world = Object.create(s);
           world.children = s.children.filter(o => o !== beach);
           r.compile(world, c);
-          this.mqWarmField?.();
+          if (skipBeach) this.mqWarmField?.();
         } else r.compile(s, c);
       } catch (e) { /* best effort */ } finally { r.toneMapping = tm0; }
       try {

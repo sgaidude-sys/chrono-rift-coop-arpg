@@ -61,6 +61,12 @@
 
   const orig = { updateMMOWorld: GP.updateMMOWorld, acctShowChars: GP.acctShowChars };
   Object.assign(GP, {
+    rememberWaypoint(wp) {
+      if (!wp || this.mmoState.resumeWp === wp.id) return;
+      this.mmoState.resumeWp = wp.id; info.tracked = wp.id;
+      const cid = charId();
+      if (cid) { try { localStorage.setItem(HINT + cid, wp.name); } catch (e) { /* storage blocked */ } }
+    },
     updateMMOWorld(dt) {
       const r = orig.updateMMOWorld ? orig.updateMMOWorld.apply(this, arguments) : undefined;
       if (!this.isInWorld || !this.mmoState) return r;
@@ -81,11 +87,7 @@
       try {
         if (this._op || this.cutsceneActive || !this.player || this.player.hp <= 0) return r;
         const wp = nearestWp(this); if (!wp) return r;
-        if (this.mmoState.resumeWp !== wp.id) {
-          this.mmoState.resumeWp = wp.id; info.tracked = wp.id;
-          const cid = charId();
-          if (cid) { try { localStorage.setItem(HINT + cid, wp.name); } catch (e) { /* storage blocked */ } }
-        }
+        this.rememberWaypoint(wp);
       } catch (e) { /* tracking is best effort */ }
       return r;
     },

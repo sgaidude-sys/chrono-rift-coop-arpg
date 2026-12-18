@@ -976,6 +976,7 @@
     },
 
     getQuestObjective(qOrId) {
+      if (qOrId === 'story:watch') return this.watchObjective();
       if (!qOrId || !this.worldGen || !this.player) return null;
       const wg = this.worldGen, p = this.player;
       if (typeof qOrId === 'string' && qOrId.startsWith('town:')) {
@@ -1046,14 +1047,19 @@
       };
     },
 
-    getTrackedObjective() {
-      if (!this.worldGen || !this.player || !this.questDefs) return null;
+    watchObjective() {
       const road = this._mq?.road;
       if (road?.target && this.mqWatchPending?.()) {
-        return {id:'story:watch', title:'Meadow Watch', progress:road.label || 'Follow the golden spores',
+        return {id:'story:watch', title:road.book ? 'Field ledger' : 'Meadow Watch', progress:road.label || 'Follow the golden spores',
           status:'active', zoneId:'meadows', x:road.target.x, z:road.target.z,
           action:this.mmoState.opening.mq.watch === 'ambush' ? 'combat' : 'explore'};
       }
+      return null;
+    },
+    getTrackedObjective() {
+      if (!this.worldGen || !this.player || !this.questDefs) return null;
+      const story=this.watchObjective();
+      if (story) return story;
       const pinnedId = this._trackedQuestId || (this.mmoState && this.mmoState.trackedQuestId);
       if (pinnedId) {
         const pinned = this.getQuestObjective(pinnedId);
@@ -1079,8 +1085,9 @@
 
     trackQuest(id, autoNavigate = false) {
       if (!id) return;
-      this._trackedQuestId = id;
-      if (this.mmoState) {
+      // Story navigation is temporary. Keep the player's pinned side quest.
+      if (id !== 'story:watch') this._trackedQuestId = id;
+      if (this.mmoState && id !== 'story:watch') {
         this.mmoState.trackedQuestId = id;
         this.saveMMOState();
       }
@@ -1130,7 +1137,7 @@
       const body = document.getElementById('story-tracker-body');
       if (!body || !this.questDefs || !this.mmoState) return;
       const title = document.querySelector('#story-tracker .story-tracker-title');
-      if (title) title.textContent = '📜 QUESTS [O]';
+      if (title && title.textContent !== '📜 QUESTS [O]') title.textContent = '📜 QUESTS [O]';
       const p = this.player;
       const need = M.xpToNext(p.level);
       const tracked = this.getTrackedObjective();
@@ -1184,9 +1191,16 @@
         }).join('');
       }
       if (trackedId === 'story:watch') {
-        html = `<div class="mmo-trk tracked" style="cursor:default"><div class="mmo-trk-t">★ Episode II · Meadow Watch</div>
-          <div class="mmo-trk-p" id="mw-direction">${esc(tracked.progress)}</div></div>
-          <div class="story-obj-line">Optional quests</div>` + html;
+        const running = runningId === trackedId;
+        html = `<button type="button" class="mmo-trk tracked mw-track" onclick="window.game.onTrackerQuestClick('story:watch')" aria-pressed="${running}">
+          <span class="mmo-trk-top"><span class="mmo-trk-t">Episode II · Meadow Watch</span>
+          <span class="mmo-trk-go">${running ? 'Stop' : 'Go'}</span></span>
+          <span class="mmo-trk-p" id="mw-direction">${esc(tracked.progress)}</span></button>` +
+          (items.length ? '<div class="story-obj-line">Optional quests</div>' + html : '');
+      } else if (this.mmoState.opening?.mq?.watch==='done' &&
+                 (!this.mmoState.ww || this.mmoState.ww.s==='meet') &&
+                 (this.currentZone==='meadows' || this.currentZone==='ashenvale_bastion')) {
+        html = '<div class="mw-clue"><b>📖 The fifth entry</b>When ready, ask Sylwen in Whisperwood about the four lost champions.</div>' + html;
       }
       body.innerHTML = html;
       const xpEl = document.getElementById('mmo-xp-text');
@@ -1200,6 +1214,11 @@
       const tracked = this.getTrackedObjective();
       const trackedId = tracked ? tracked.id : null;
 
+      if (trackedId === 'story:watch') {
+        out.push({...tracked, kind:'objective', glyph: this._mq.road.book ? '📖' : '✦',
+          color:'#ffd56b', areaRadius:0, zoneName:'Ashenvale Meadows', kicker:'EPISODE II',
+          sub:tracked.progress, isTracked:true});
+      }
       // Zone quest givers (! / ?)
       wg.zones.forEach((z) => {
         const pos = z.id === 'meadows' ? [4.5, 15.5] : [z.outpost[0] - 3, z.outpost[1] + 2];
@@ -1275,7 +1294,7 @@
       if (this.inCove?.() && !full) return;
       if (!this.questDefs || !this.worldGen) return;
       const ring = this._mq?.ring;
-      const turn = this._mq?.road?.target || (ring && !ring.at && ring.target);
+      const turn = ring && !ring.at && ring.target;
       if (turn) dot(turn.x, turn.z, '#ffcf70', 6, '✦');
       const markers = this.getWorldMapQuestMarkers();
       markers.forEach((m) => {
@@ -1714,6 +1733,12 @@
         .mmo-trk-go.run { background: rgba(94,231,255,0.22); border-color: #5ee7ff; color: #9ef0ff; }
         .mmo-trk-claim { background: linear-gradient(90deg, #2ee68a, #1fa866); border: none; color: #06130d; border-radius: 3px; font-size: 9.5px; font-weight: 800; padding: 2px 6px; cursor: pointer; }
         .mmo-trk-p { font-size: 10.5px; color: #9ef0ff; padding-left: 10px; margin-top: 1px; }
+        #story-tracker button.mw-track {display:block;width:100%;text-align:left;font:inherit;color:#fff2ce;
+          background:linear-gradient(105deg,#4d3825aa,#111521);border:1px solid #b89354aa;border-left:2px solid #edc17e;padding:8px;cursor:pointer}
+        #story-tracker .mw-track:is(:hover,:focus-visible) {border-color:#ffdc97}
+        #story-tracker .mw-track #mw-direction {display:block;white-space:normal;line-height:1.45;color:#f8e1b8;padding:3px 0 0}
+        #story-tracker .mw-clue {margin:0 0 7px;padding:4px 6px 7px;border-bottom:1px solid #dbb7754d;color:#dfdace;font:500 11px/1.45 Inter,sans-serif}
+        #story-tracker .mw-clue b {display:block;color:#f5d69a;font:600 12px Cinzel,serif;margin-bottom:3px}
         .mmo-quest-card { border: 1px solid rgba(255,255,255,0.09); border-left: 2px solid #c9a452; border-radius: 3px; padding: 11px 13px; margin-bottom: 9px; background: rgba(8,11,18,0.78); box-shadow: inset 0 1px 0 rgba(255,255,255,0.04); }
         .mmo-quest-card.ready { border-color: rgba(46,230,138,0.65); box-shadow: 0 0 14px rgba(46,230,138,0.14); }
         .mmo-quest-sec { font-family: 'Cinzel', serif; font-weight: 900; font-size: 12px; color: var(--cyan); margin: 12px 0 6px; letter-spacing: 1px; text-transform: uppercase; }

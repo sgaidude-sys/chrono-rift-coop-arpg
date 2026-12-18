@@ -358,6 +358,11 @@
   body.cr-boss-hud-on:not(.touch-ui) .cr-nu-line { display:none!important }
   body.cr-boss-hud-on[data-episode="I"]:not(.cr-ep-shot) #cr-op-cap { opacity:0!important }
   body.cr-ep-shot:not(.touch-ui) #cr-op-cap { top:13vh!important; text-wrap:balance }
+  body.cr-ep-shot #cr-op-cap {padding:2.1vh 3vw;box-sizing:border-box;
+    background:radial-gradient(ellipse closest-side,#050814ee 35%,#060a16a8 79%,transparent 130%);
+    mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);
+    text-shadow:0 2px 3px #02030a,0 0 12px #000!important}
+  body.cr-ep-shot #cr-op-cap > div:last-child:not(.rule) {color:#fff0cd!important;line-height:1.4!important}
   body.cr-ep-shot:not(.touch-ui) #cr-op-cap .big { font-size:clamp(23px,3.25vw,54px)!important; letter-spacing:.055em!important }
   body.cr-ep-shot:not(.touch-ui) #cr-cine-bars .bar { height:6vh; background:#05070b }
   body.cr-ep-shot:not(.touch-ui) #cr-ww-prev.on { top:19vh; left:4vw; width:min(35vw,440px);
@@ -514,8 +519,10 @@
     ensureUi();
     const b = document.getElementById('cr-op-banner');
     const cove = document.body.dataset.coveShot;
-    b.querySelector('.t').textContent = cove ? title.replace(/^PROLOGUE \d+\/7 · /, '') : title;
-    b.querySelector('.c').textContent = count || '';
+    const head = b.querySelector('.t'), detail = b.querySelector('.c');
+    const name = cove ? title.replace(/^PROLOGUE \d+\/7 · /, '') : title;
+    if (head.textContent !== name) head.textContent = name;
+    if (detail.textContent !== (count || '')) detail.textContent = count || '';
     b.querySelector('i').style.width = Math.round(Math.max(0, Math.min(1, frac || 0)) * 100) + '%';
     b.className = 'on' + (cls ? ' ' + cls : '');
   }

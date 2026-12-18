@@ -442,5 +442,41 @@
     "dur": 5.3,
     "speaker": "Rift Gatekeeper Lyra",
     "text": "The spores are drifting against the wind. They're following the old road to Whisperwood."
+  },
+  "mw_road": {
+    "file": "assets/audio/voice/mw_road.mp3",
+    "dur": 4.5,
+    "speaker": "Rift Gatekeeper Lyra",
+    "text": "Look. The spores are moving against the wind. They're heading for Meadow Watch."
+  },
+  "mw_trail": {
+    "file": "assets/audio/voice/mw_trail.mp3",
+    "dur": 4.5,
+    "speaker": "Rift Gatekeeper Lyra",
+    "text": "There it is again. Five heartbeats... and the last one matches yours."
+  },
+  "mw_guard": {
+    "file": "assets/audio/voice/mw_guard.mp3",
+    "dur": 4.5,
+    "speaker": "Rift Gatekeeper Lyra",
+    "text": "The spores have taken the sentries! Keep them away from the gate!"
+  },
+  "mw_gate": {
+    "file": "assets/audio/voice/mw_gate.mp3",
+    "dur": 4.5,
+    "speaker": "Rift Gatekeeper Lyra",
+    "text": "The trail ends here. Look inside the gate. That ledger is still glowing."
+  },
+  "mw_ledger": {
+    "file": "assets/audio/voice/mw_ledger.mp3",
+    "dur": 4.5,
+    "speaker": "Rift Gatekeeper Lyra",
+    "text": "Four names crossed out. Yours is the fifth. That's my handwriting... I've never been here."
+  },
+  "mw_sylwen": {
+    "file": "assets/audio/voice/mw_sylwen.mp3",
+    "dur": 4.5,
+    "speaker": "Rift Gatekeeper Lyra",
+    "text": "Wait. A note in the margin. Find Sylwen in Whisperwood. Ask her what happened to the other four."
   }
 }

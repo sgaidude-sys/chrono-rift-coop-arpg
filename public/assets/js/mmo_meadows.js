@@ -489,8 +489,16 @@
       makeTear(proxies, origin, 0);
       makePuff(proxies, origin, 0xffffff, 1, 1, 1);
       makeFire(proxies, 0, 0, 0);
-      makeRootTrail(proxies, [{x:0,y:0,z:0,d:0}], this.propInst?.env_mushroom0);
-      proxies.add(signalThreads(true, false));
+      const roots=makeRootTrail(proxies, [{x:0,y:0,z:0,d:0}], this.propInst?.env_mushroom0);
+      const threads=signalThreads(true, false);
+      proxies.add(threads);
+      // compile() alone misses ANGLE's first render to the multisampled target.
+      // Draw the actual instanced trail and signal vertex formats offscreen too.
+      for (const obj of [...roots.children,threads]) {
+        const proxy=Object.create(obj);
+        proxy.children=[]; proxy.parent=tmp;
+        actors.push(proxy);
+      }
       const boss = M.ZONES.find(z => z.id === 'meadows')?.boss;
       const held = [];
       if (this.makeLightPillar) {
@@ -913,6 +921,7 @@
       const E = this._mq, st = this.mqState(); E.ring.at = true;
       this.mqClearFx('roots');
       st.mq.s = 'fung'; this.mqSave();
+      this.audio?.preloadVoice?.(['mq_lyra_after','mw_road']);
       const ring = this.mqSites().ring, p = this.player, gy = groundY(this, ring.x, ring.z);
       if (this._autoRun && this.stopAutoRun) this.stopAutoRun();
       this.clearOpBeacon && this.clearOpBeacon();
@@ -1074,13 +1083,21 @@
       dust.visible=min<75*75;
       road.target=path[Math.min(path.length-1,nearest+(min>35*35 ? 1 : 6))];
       const mq=this.mqState().mq, d=Math.hypot(p.x-road.post.x,p.z-road.post.z);
-      if (E.finale || this.player.dead || this.cutsceneActive || this.isAnyModalOpen) return;
+      if (E.finale || this.player.dead || this.cutsceneActive || this.isAnyModalOpen || this._lv) return;
       const nearGate = Math.hypot(p.x-road.gate.x,p.z-road.gate.z);
-      const close = nearGate < 55 || d < 32;
-      if (!mq.watch && (nearGate < 19 || d < 32)) {
+      const close = nearGate < 55 || d < 45;
+      if (!mq.watch && (nearGate < 24 || d < 45)) {
         mq.watch='ambush'; mq.guardKills=0; this.mqSave();
         this.stopAutoRun?.();
-        say(this, LY, 'mw_guard', "The same spores as the Fairy Ring. They're sealing the gate!", 4);
+        caption('EPISODE II · MEADOW WATCH', 'The fallen sentries', 2.8);
+        say(this, LY, 'mw_guard', "The spores have taken the sentries! Keep them away from the gate!", 4);
+      } else if (!mq.watch && !road.heard && d<165 && d>110 && !talkLeft()) {
+        road.heard=true;
+        say(this, LY, 'mw_trail', 'There it is again. Five heartbeats... and the last one matches yours.', 5);
+      }
+      // A saved second kill must not leave a zero-enemy encounter on reload.
+      if (mq.watch==='ambush' && mq.guardKills>=2) {
+        mq.watch='journal'; this.mqSave();
       }
       let label, title='EPISODE II · MEADOW WATCH';
       if (mq.watch === 'ambush' && close) {
@@ -1097,11 +1114,33 @@
         road.target=live[0]?.pos || road.gate;
         dust.visible=false;
         title='DEFEND MEADOW WATCH';
-        label='Defeat the Sporebound Sentinels · '+killed+' / 2';
-      } else if (mq.watch === 'journal' && d < 9) {
-        this.mqWatchFinale(road);
-        return;
+        label=(d<32 ? 'Outside the gate · ' : '')+'Sporebound Sentinels · '+killed+' / 2';
+      } else if (mq.watch === 'journal' && d<55) {
+        // The command tent sits off the road. Point to its book, including
+        // when the pavilion streams in after the player reaches the fort.
+        const desk=this._watchDesk || road.post;
+        if (road.desk!==desk) {
+          road.desk=desk;
+          road.book=V(desk.x,groundY(this,desk.x,desk.z)+.88,desk.z);
+          this.setOpBeacon?.(road.book);
+        }
+        road.target=road.book;
+        dust.visible=false;
+        const distance=Math.hypot(p.x-desk.x,p.z-desk.z);
+        title='MEADOW WATCH · THE FIFTH ENTRY';
+        label='Approach the field ledger · '+Math.ceil(distance)+' m';
+        if (distance<5.5) {
+          // Give the gate line time to finish, without letting ambient speech
+          // keep a player who has reached the book waiting indefinitely.
+          if (!road.waitUntil) road.waitUntil=performance.now()+9000;
+          if (!talkLeft() || performance.now() >= road.waitUntil) {
+            this.mqWatchFinale(road);
+            return;
+          }
+          label='Read the fifth entry';
+        }
       } else {
+        if (road.book) { this.clearOpBeacon?.(); road.book=road.desk=null; }
         const ride=this.player.level>=5 && !this.player._mount && !isTouch() && d>85 ? '  /  B to ride' : '';
         label=(mq.watch==='journal' ? 'Find the ledger inside the gate' :
           min>35*35 ? 'Rejoin the golden trail' : 'Follow the spores to the outpost')+' · '+Math.round(d)+' m'+ride;
@@ -1119,12 +1158,19 @@
     mqWatchPending() {
       const mq=this.mmoState?.opening?.mq, ww=this.mmoState?.ww;
       // Keep all active forest encounters and completed saves intact.
-      return mq?.s==='done' && mq.watch!=='done' && (!ww || ww.s==='meet');
+      return mq?.s==='done' && mq.watch!=='done' && (!ww || ww.s==='meet' || ww.s==='skip');
     },
     mqWatchFinale(road) {
       const E=this._mq, mq=this.mqState().mq;
       if (mq.watch!=='journal' || E.road!==road) return;
       mq.watch='done';
+      mq.watchDoneAt=Date.now();
+      // The ledger is on the opposite side of the fort from the shrine. A
+      // hero who leaves here should be able to resume here on the next visit.
+      const wp=this.waypoints?.find(w=>w.id==='wp_meadows');
+      const unlock=wp && !this.mmoState.waypoints.has(wp.id);
+      if (unlock) this.mmoState.waypoints.add(wp.id);
+      if (wp) this.rememberWaypoint?.(wp);
       disposeObj(road.dust); E.road=null;
       this.updateStoryTrackerUI?.();
       this.stopAutoRun?.();
@@ -1137,19 +1183,28 @@
       E.glow[0].position.y=at.y;
       bars(true);
       this.vfxLight?.(at,5.8,0xffba55,1.15,4.5);
-      E.shot={at,t:0,max:5.2,pitch:.48,zoom:-4,watch:true};
+      E.shot={at,t:0,max:6.8,pitch:.48,zoom:-4,watch:true};
       const hero=document.createElement('span');
       hero.textContent=this.player.name || 'Unknown';
-      caption('MEADOW WATCH · FIELD LEDGER','V · '+hero.innerHTML,4.6,'Four names crossed out. The fifth is still wet.');
-      UI().clearSpeech?.();
-      say(this, LY, 'mw_ledger', "Four bearers of your crest. The fifth name is yours. That's my handwriting… I've never been here.", 6.3);
-      banner('EPISODE II COMPLETE','The Fifth Entry · Explore the Meadows',1,'gold done pop');
-      window.CR_HAPPY?.();
-      setTimeout(() => {
-        if (this._mq!==E || this.wwState?.()) return;
-        UI().hideBanner?.();
-        this.storyObjective?.('EXPLORE THE MEADOWS · SYLWEN WAITS IN WHISPERWOOD');
-      }, 10000);
+      caption('MEADOW WATCH · FIELD LEDGER','V · '+hero.innerHTML,5.5,'Four names crossed out. The ink on yours is still wet.');
+      this.storyObjective?.('THE FIFTH ENTRY');
+      UI().hideBanner?.();
+      say(this, LY, 'mw_ledger', "Four names crossed out. Yours is the fifth. That's my handwriting... I've never been here.", 6.3);
+      afterTalk(() => {
+        if (this._mq!==E || this.currentZone!=='meadows' || this.player.dead) return;
+        if (unlock) this.onShrineUnlocked?.(wp);
+        banner('EPISODE II COMPLETE',unlock ? 'Meadow Watch waypoint unlocked · +450 XP' : 'The Fifth Entry · +450 XP',1,'gold done pop');
+        this.storyObjective?.('EXPLORE THE MEADOWS');
+        window.CR_HAPPY?.();
+        if (!this.mmoState.ww || this.mmoState.ww.s==='meet') {
+          say(this, LY, 'mw_sylwen', 'Wait. A note in the margin. Find Sylwen in Whisperwood. Ask her what happened to the other four.', 7);
+        }
+        setTimeout(() => {
+          if (this._mq!==E || this.currentZone!=='meadows') return;
+          UI().hideBanner?.();
+          this.storyObjective?.(this.mmoState.ww?.s==='skip' ? 'EXPLORE THE MEADOWS' : 'SYLWEN WAITS IN WHISPERWOOD · WHEN READY');
+        }, 9000);
+      }, 4700, 12000);
     },
     mqRoadAhead(resume) {
       const E=this._mq;
@@ -1157,13 +1212,14 @@
           !['meadows','ashenvale_bastion'].includes(this.currentZone)) return;
       E.road=makeRoad(this);
       if (!E.road) return;
+      this.audio?.preloadVoice?.(['mw_trail','mw_guard','mw_gate','mw_ledger','mw_sylwen']);
       this.clearOpBeacon?.();
       this.mqRoadGuide();
       if (resume || !E.road) return;
       bars(true);
       E.shot={ at:E.road.target.clone(),t:0,max:5.4,pitch:.27,zoom:6 };
       caption('EPISODE II · THE FIFTH ENTRY', 'Meadow Watch', 4.6, 'Follow the spores to the first outpost');
-      say(this, LY, 'mw_road', "Look at the spores. They're moving against the wind… toward Meadow Watch.", 5.2);
+      say(this, LY, 'mw_road', "Look. The spores are moving against the wind. They're heading for Meadow Watch.", 5.2);
     },
     mqPuff(at, color, n, speed, life) {
       const E = this._mq = this._mq || {};
@@ -1184,7 +1240,7 @@
         st.mq.guardKills=(st.mq.guardKills || 0)+1;
         if (st.mq.guardKills>=2) {
           st.mq.watch='journal';
-          say(this, LY, 'mw_gate', "The spores slipped through the gate. Look for the watch ledger inside.", 4);
+          say(this, LY, 'mw_gate', "The trail ends here. Look inside the gate. That ledger is still glowing.", 5);
         }
         this.mqSave();
         if (this._mq?.road) this._mq.road.refresh=0;
@@ -1219,10 +1275,11 @@
       if (st && (st.mq.s !== 'done' || this.mqWatchPending())) return undefined;
       return orig.welcomeBack ? orig.welcomeBack.apply(this, arguments) : undefined;
     },
-    // the daily supply card waits until Episode I and its ending are over (it opened over Old Mossbelly)
+    // Progress persists while the transient trail is rebuilt on travel/reload.
     dlyEligible() {
       const st = this.mqState();
-      if (st && (st.mq.s !== 'done' || this._mq?.road || (st.mq.doneAt && Date.now() - st.mq.doneAt < 60000))) return false;
+      if (this._lv || this._mq?.finale || this.mqWatchPending()) return false;
+      if (st && (st.mq.s !== 'done' || Date.now() - (st.mq.watchDoneAt || st.mq.doneAt || 0) < 60000)) return false;
       return orig.dlyEligible ? orig.dlyEligible.apply(this, arguments) : false;
     },
     mqQuiet() { return performance.now() - (this._mqZoneT || 0) > 3600; },
@@ -1235,7 +1292,7 @@
       if (s === 'done' && E.road?.target) {
         const at=E.road.target;
         const fight = st.mq.watch==='ambush' && this.monsters.some(m => m._watchGuard && m.pos===at);
-        return {x:at.x,z:at.z,label:fight ? 'Sporebound Sentinel' : 'Meadow Watch',action:fight ? 'combat' : 'explore'};
+        return {x:at.x,z:at.z,label:fight ? 'Sporebound Sentinel' : E.road.book ? 'Field ledger' : 'Meadow Watch',action:fight ? 'combat' : 'explore'};
       }
       if (st && (s === 'mill' || s === 'ring' || s === 'fung') && this.player) {
         const S = this.mqSites(), p = this.player;
@@ -1299,6 +1356,7 @@
         (this.currentZone==='meadows' || this.currentZone==='ashenvale_bastion');
       if (onRoad && !E.road && !E.finale && !this._lv) this.mqRoadAhead(true);
       if (E.road && !onRoad) {
+        if (E.road.book) this.clearOpBeacon?.();
         disposeObj(E.road.dust); E.road=null;
         this.updateStoryTrackerUI?.();
         UI().hideBanner?.();

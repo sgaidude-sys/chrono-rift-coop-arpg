@@ -156,6 +156,9 @@
     },
 
     dlyOpen(opts) {
+      // Recheck after the card queue releases an automatic offer. A player may
+      // have entered combat or a story scene while the offer was waiting.
+      if (opts?.auto && !this.dlyEligible()) return;
       this._dlyAfter = (opts && opts.after) || null;
       const S = this.dlyState(); S.shown = dayKey(); this.dlySave();
       this.dlyRender();
@@ -240,7 +243,7 @@
       if (S.shown === dayKey() || !this.dlyClaimable()) { this._dlyCalm = 0; return; }
       if (!this.dlyEligible()) { this._dlyCalm = 0; return; }
       this._dlyCalm = (this._dlyCalm || 0) + 1;
-      if (this._dlyCalm >= 3) this.dlyOpen();                             // a few calm seconds in the world first
+      if (this._dlyCalm >= 3) this.dlyOpen({auto:true});
     }
   });
 

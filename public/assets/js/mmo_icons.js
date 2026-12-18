@@ -124,8 +124,42 @@
     dot_purple: C(12, 12, 6.5, '#a66bff'), dot_orange: C(12, 12, 6.5, '#ff9a3a'), rune: C(12, 12, 8, GOLD)
   };
 
+  // At HUD scale a silhouette survives where a miniature painting loses detail.
+  // Share these paths between the DOM sprite and map canvases. Equipment and
+  // ability art still use the full-size inventory illustrations.
+  const ink = (d, color='#f3d59a') => '<path d="'+d+'" fill="none" stroke="'+color+'" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>';
+  const lineArt = {
+    pin: ink('M12 22C9 18 4 13 4 9a8 8 0 1 1 16 0c0 4-5 9-8 13Z') + F('M12 5l3 4-3 4-3-4Z',GOLD),
+    anchor: ink('M12 7v14M7 10h10M3 14q2 6 9 7 7-1 9-7M3 18v-4l3 1m15 3v-4l-3 1M9.5 4.5a2.5 2.5 0 1 1 5 0 2.5 2.5 0 1 1-5 0'),
+    signal: ink('M5 5q-6 7 0 14M19 5q6 7 0 14M8 8q-3 4 0 8M16 8q3 4 0 8') + F('M12 8l2 4-2 4-2-4Z',GOLD),
+    horse: ink('M5 21h15c-2-4 1-9-3-14l-4-5-1 4-4 1-6 8 3 2 5-3 3-1c-1 4-6 3-8 8ZM9 10h1M17 7l4 2-2 1 3 4'),
+    scroll: ink('M7 3h12a3 3 0 0 1 3 3v2h-5M7 3a3 3 0 0 1 3 3v12a3 3 0 1 1-6 0v-2h6M7 21h10a3 3 0 0 0 3-3V8M7 3a3 3 0 0 0-3 3v1h6M13 11h4M13 15h3'),
+    book: ink('M12 6Q8 3 2 4v15q6-1 10 2 4-3 10-2V4q-6-1-10 2v15M6 9l3 1m6 0 3-1'),
+    skull: ink('M8 21v-4l-4-2V9a8 7 0 0 1 16 0v6l-4 2v4ZM12 18v3M7.5 10l2 1-1 1.5ZM16.5 10l-2 1 1 1.5Z','#ffd3bf'),
+    castle: ink('M3 21V7h3v3h3V4l3-2 3 2v6h3V7h3v14Zm7 0v-5a2 2 0 1 1 4 0v5'),
+    swords: ink('M3 2l4 1 12 13-3 3L3 6ZM15 20l5-5m-2 3 4 4M14 8l5-5 3-1-1 4-5 5M9 14l-4 4m-2-3 6 6m-3-3-4 4'),
+    shield: ink('M12 2l9 4v5q0 6-9 11-9-5-9-11V6Z')+F('M12 6l3 5-3 6-3-6Z',GOLD),
+    portal: ink('M19 19a8 10 0 1 0-14 0M9 18c-6-11 10-15 8-5-1 5-6 4-5 0M4 21h16','#c8afff'),
+    sparkle: ink('M11 2l2.5 7L21 12l-7.5 3L11 22l-3-7-6-3 6-3ZM19 2v5m-2.5-2.5h5'),
+    people: ink('M3 20v-2a6 5 0 0 1 12 0v2M5.5 7.5a3.5 3.5 0 1 1 7 0 3.5 3.5 0 1 1-7 0M16 5a3 3 0 0 1 0 6m1 3q5 1 4 6'),
+    globe: ink('M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0Zm0 0h18M12 3q-8 9 0 18 8-9 0-18Z'),
+    target: ink('M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0ZM12 1v6m0 10v6M1 12h6m10 0h6','#ffd3bf')+C(12,12,2,RED),
+    trophy: ink('M6 3h12v5q0 8-6 8T6 8ZM6 6H2q0 6 5 6m11-6h4q0 6-5 6m-5 4v5m-5 0h10'),
+    gift: ink('M3 10h18v11H3ZM2 7h20v4H2ZM12 7C3 8 4-3 12 7c8-10 9 1 0 0v14'),
+    coin: ink('M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0Z')+F('M12 5l5 7-5 7-5-7Z',GOLD),
+    rune: ink('M12 2l9 10-9 10-9-10Z')+C(12,12,2.8,GOLD)
+  };
+  for (const [key,path] of Object.entries(lineArt)) {
+    ICONS[key]=path;
+    delete IMG_FILES[key];
+  }
+
   // emoji -> icon name (variation selectors stripped before lookup)
   const MAP = {
+    '📍':'pin','📡':'signal','🌍':'globe','⚓':'anchor','🐎':'horse','🌑':'moon','🌕':'moon',
+    '🌋':'fire','🔩':'forge','⭐':'sparkle','💥':'fire','🧥':'shield','🕊':'wing','🪶':'wing','🍄':'leaf',
+    '⚜':'crown','😈':'skull','🧊':'snow','🔶':'rune','🟧':'dot_orange','💛':'heart','😀':'chat',
+    '🥇':'medal','🥈':'medal','🥉':'medal','🏁':'pin','🌿':'leaf','⏫':'comet','🐜':'skull',
     '🪙': 'coin', '💰': 'bag', '🌀': 'portal', '🌌': 'stars', '🛸': 'portal', '🕳': 'portal',
     '💠': 'shard', '💎': 'gem',
     '⚔': 'swords', '📜': 'scroll', '⚒': 'forge', '🔨': 'hammer', '✨': 'sparkle', '🌟': 'sparkle', '💫': 'sparkle', '🎉': 'sparkle',

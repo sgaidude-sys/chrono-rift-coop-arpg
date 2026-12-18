@@ -656,5 +656,47 @@
     "pacing": "Slow, uneven.",
     "delivery": "Quiet, unsettled, the question trailing up.",
     "transcript": "[hushed] It said 'for you'… [short pause] like it already knew you. Who sent that signal?"
+  },
+  "mw_road": {
+    "scene": "Meadow Watch. Young fantasy gatekeeper Lyra speaks directly to the champion.",
+    "emotion": "Alert discovery after defeating Fungaron. Emphasize against the wind.",
+    "pacing": "Natural, keep it concise.",
+    "delivery": "Clear and present over a battle soundtrack. Speak only the words.",
+    "transcript": "Look. The spores are moving against the wind. They're heading for Meadow Watch."
+  },
+  "mw_trail": {
+    "scene": "Meadow Watch. Young fantasy gatekeeper Lyra speaks directly to the champion.",
+    "emotion": "Listening to the signal along a deserted road. Unsettled, intimate, audible.",
+    "pacing": "Natural, keep it concise.",
+    "delivery": "Clear and present over a battle soundtrack. Speak only the words.",
+    "transcript": "There it is again. Five heartbeats... and the last one matches yours."
+  },
+  "mw_guard": {
+    "scene": "Meadow Watch. Young fantasy gatekeeper Lyra speaks directly to the champion.",
+    "emotion": "Immediate danger as two corrupted sentries emerge. Urgent battle cry.",
+    "pacing": "Natural, keep it concise.",
+    "delivery": "Clear and present over a battle soundtrack. Speak only the words.",
+    "transcript": "The spores have taken the sentries! Keep them away from the gate!"
+  },
+  "mw_gate": {
+    "scene": "Meadow Watch. Young fantasy gatekeeper Lyra speaks directly to the champion.",
+    "emotion": "Breathless after a battle, drawn toward a glowing book.",
+    "pacing": "Natural, keep it concise.",
+    "delivery": "Clear and present over a battle soundtrack. Speak only the words.",
+    "transcript": "The trail ends here. Look inside the gate. That ledger is still glowing."
+  },
+  "mw_ledger": {
+    "scene": "Meadow Watch. Young fantasy gatekeeper Lyra speaks directly to the champion.",
+    "emotion": "She discovers her own impossible handwriting. Shock, then quiet dread.",
+    "pacing": "Natural, keep it concise.",
+    "delivery": "Clear and present over a battle soundtrack. Speak only the words.",
+    "transcript": "Four names crossed out. Yours is the fifth. That's my handwriting... I've never been here."
+  },
+  "mw_sylwen": {
+    "scene": "Meadow Watch. Young fantasy gatekeeper Lyra speaks directly to the champion.",
+    "emotion": "Reading a clue left by herself. Deliberate, curious, quietly hopeful.",
+    "pacing": "Natural, keep it concise.",
+    "delivery": "Clear and present over a battle soundtrack. Speak only the words.",
+    "transcript": "Wait. A note in the margin. Find Sylwen in Whisperwood. Ask her what happened to the other four."
   }
 }

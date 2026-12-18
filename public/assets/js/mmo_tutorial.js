@@ -256,6 +256,9 @@
         if (this._tutWait > 0) {
           this._tutWait -= dt;
           if (this._tutWait <= 0) {
+            // The saved hero can finish loading after initTutorial. Do not
+            // spawn the training dummy during an existing story encounter.
+            if (this.mmoState?.opening?.mq || this.mmoState?.ww) return;
             const s = this.loadTut();
             if (!s || s.state === 'active') this.startTutorial(s ? Math.min(s.step || 0, STEPS.length - 1) : 0);
           }
