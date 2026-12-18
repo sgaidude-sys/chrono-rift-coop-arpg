@@ -1413,7 +1413,20 @@
       const [lgx, lgz] = toWorld(1.56 + dx, 1.98 + dz);
       B.box('timber', 0.08, 0.72, 0.08, lgx, 0.36, lgz, yaw - 0.12, 0, 0, 0.5);
     });
-    B.box('plaster', 0.44, 0.03, 0.32, tbx, 0.80, tbz, yaw - 0.04, 0, 0, 0.5, [1.04, 0.98, 0.88], false);
+    // Open field ledger, brass spine, wax seal and a hooded reading lamp.
+    B.box('timber', .52, .038, .37, tbx, .808, tbz, yaw, 0, 0, .5, [.52,.32,.22], false);
+    for (const side of [-1,1]) {
+      const [px,pz] = toWorld(1.56+side*.118,1.98);
+      B.box('plaster', .226,.035,.334,px,.844,pz,yaw,0,-side*.056,.5,[1.12,1.02,.78],false);
+    }
+    B.box('gold',.014,.025,.37,tbx,.845,tbz,yaw,0,0,.5,null,false);
+    const [sx,sz] = toWorld(1.72,2.07);
+    B.cyl('banner',.035,.036,.012,8,sx,.873,sz,yaw,0,0,.5,[.95,.16,.1],false);
+    const [lampX,lampZ] = toWorld(1.21,1.89);
+    B.cyl('iron',.084,.102,.06,8,lampX,.82,lampZ,0,0,0,.5,null,false);
+    B.cyl('windowGlow',.063,.072,.17,8,lampX,.93,lampZ,0,0,0,.5,null,false);
+    B.cone('iron',.115,.104,8,lampX,1.065,lampZ,0,.5);
+    game.addFlameGlowSprite?.(lampX,.93,lampZ,.62,glowTex,0);
     const [vlx, vlz] = toWorld(1.82, 2.04);
     B.cyl(th.fireMat || 'crystalGlow', 0.05, 0.085, 0.24, 6, vlx, 0.90, vlz, 0, 0, 0, 0.5, null, false);
     if (obstacles) obstacles.push({ x, z, r: 2.55 });
@@ -2330,9 +2343,23 @@
           const rec = list[i];
           if (rec.built) continue;
           const dx = rec.z.center[0] - px, dz = rec.z.center[1] - pz;
-          if (dx * dx + dz * dz <= 185 * 185) {
-            rec.built = true;
-            this.buildZoneOutpost(rec.z, rec.glowTex, rec.blueTex);
+          const d2 = dx*dx + dz*dz;
+          if (d2 > 235*235) continue;
+          // Stream before the 110 m visibility radius. Teleports must have
+          // the full set of collisions and props before the next world tick.
+          if (!rec.job) {
+            const job = rec.job = this.outpostSteps(rec.z, rec.glowTex, rec.blueTex);
+            const scene = this.scene;
+            const pump = () => {
+              if (rec.built || rec.job !== job || this.scene !== scene || this._lazyOutposts !== list) return;
+              if (job.next().done) { rec.built = true; rec.job = null; }
+              else requestAnimationFrame(pump);
+            };
+            if (d2 > 140*140) requestAnimationFrame(pump);
+          }
+          if (d2 <= 140*140) {
+            while (!rec.job.next().done) { /* finish an interrupted approach */ }
+            rec.built = true; rec.job = null;
           }
         }
       }
@@ -2379,6 +2406,13 @@
     },
 
     buildZoneOutpost(z, glowTex, blueTex) {
+      const job = this.outpostSteps(z, glowTex, blueTex);
+      let step;
+      do { step = job.next(); } while (!step.done);
+      return step.value;
+    },
+
+    *outpostSteps(z, glowTex, blueTex) {
       if (!z || !this.scene || !this.worldGen) return false;
       const th = OUTPOST_THEMES[z.id] || OUTPOST_THEMES.meadows;
       const wg = this.worldGen;
@@ -2440,6 +2474,7 @@
         }
       }
 
+      yield;
       // 2) Biome-Themed Gatehouses framing every road entrance
       gates.forEach((g) => {
         const a0 = g.start * dA, a1 = (g.start + g.count) * dA;
@@ -2509,6 +2544,7 @@
         }
       });
 
+      yield;
       // 3) Pick 2 balanced perimeter corners for Watchtowers / Spires
       const closedBays = [];
       for (let i = 0; i < BAYS; i++) {
@@ -2530,6 +2566,7 @@
       // 4) Continuous Biome-Matched Perimeter Wall on all closed bays!
       const logSegs = low ? 5 : 7;
       for (let i = 0; i < BAYS; i++) {
+        if (i % 3 === 0) yield;
         if (bayOpen[i]) continue;
         const a0 = i * dA, a1 = (i + 1) * dA;
         const x0 = cx + Math.cos(a0) * R, z0 = cz + Math.sin(a0) * R;
@@ -2630,6 +2667,7 @@
         obs.push({ x: x0 + dx * 0.72, z: z0 + dz * 0.72, r: 1.35 });
       }
 
+      yield;
       // 5) Place the 2 Themed Perimeter Watchtowers / Spires
       towerBays.forEach((bi) => {
         const a = (bi + 0.5) * dA;
@@ -2681,6 +2719,7 @@
         return null;
       };
 
+      yield;
       // A) Themed Garrison Lodge / Sanctum / Command Bunker
       const lodgeSlot = pickCampSlot(10.6, 12.8, 3.8, 7.0, -Math.PI * 0.5);
       if (lodgeSlot) {
@@ -2689,6 +2728,7 @@
         placed.push({ x: lodgeSlot.x, z: lodgeSlot.z, r: 4.0 });
       }
 
+      yield;
       // B) Striped Command Tent / War Pavilion
       const tentSlot = pickCampSlot(10.2, 12.6, 2.8, 6.2, lodgeSlot ? lodgeSlot.a + 0.62 : 0.4);
       if (tentSlot) {
@@ -2707,6 +2747,7 @@
         placed.push({ x: fireSlot.x, z: fireSlot.z, r: 3.0 });
       }
 
+      yield;
       // D) Field Forge Hearth / Resonance Relay Console + Sculpted Anvil, Quenching Barrel & Weapon Rack
       const forgeSlot = pickCampSlot(10.8, 13.8, 2.1, 5.2, tentSlot ? tentSlot.a + 0.55 : -1.2);
       const outSparks = [];
@@ -2789,6 +2830,7 @@
         }
       }
 
+      yield;
       const grp = B.buildGroup('outpost_' + z.id);
       const poolMesh = buildLightPoolMesh(this, cx, cz, pools);
       if (poolMesh) grp.add(poolMesh);

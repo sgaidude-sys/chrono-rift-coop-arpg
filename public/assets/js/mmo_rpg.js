@@ -1048,6 +1048,12 @@
 
     getTrackedObjective() {
       if (!this.worldGen || !this.player || !this.questDefs) return null;
+      const road = this._mq?.road;
+      if (road?.target && this.mqWatchPending?.()) {
+        return {id:'story:watch', title:'Meadow Watch', progress:road.label || 'Follow the golden spores',
+          status:'active', zoneId:'meadows', x:road.target.x, z:road.target.z,
+          action:this.mmoState.opening.mq.watch === 'ambush' ? 'combat' : 'explore'};
+      }
       const pinnedId = this._trackedQuestId || (this.mmoState && this.mmoState.trackedQuestId);
       if (pinnedId) {
         const pinned = this.getQuestObjective(pinnedId);
@@ -1176,6 +1182,11 @@
             <div class="mmo-trk-p">${esc(it.sub)}</div>
           </div>`;
         }).join('');
+      }
+      if (trackedId === 'story:watch') {
+        html = `<div class="mmo-trk tracked" style="cursor:default"><div class="mmo-trk-t">★ Episode II · Meadow Watch</div>
+          <div class="mmo-trk-p" id="mw-direction">${esc(tracked.progress)}</div></div>
+          <div class="story-obj-line">Optional quests</div>` + html;
       }
       body.innerHTML = html;
       const xpEl = document.getElementById('mmo-xp-text');

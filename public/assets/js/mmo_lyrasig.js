@@ -350,14 +350,29 @@
       const st = this.mmoState; if (!st || st.lyraFragIntro || st.lyraRevived) return;
       // phones: wait until the first hunt is done; right after the opening fight the hunt banner, Lyra's line and this
       // card all landed on top of each other on a narrow screen
-      const ready = () => { const op = this.openingState && this.openingState(); return !document.body.classList.contains('touch-ui') || !op || !op.v2 || (op.stage || 0) >= 4; };
+      const ready = () => {
+        const op = this.openingState?.();
+        if (this.mmoState !== st || !this.isInWorld || this.isAnyModalOpen || this.holdEpisodeNotices?.()) return false;
+        if (op?.mq && (op.mq.s !== 'done' || this.mqWatchPending?.())) return false;
+        return !document.body.classList.contains('touch-ui') || !op?.v2 || (op.stage || 0) >= 4;
+      };
       if (!ready()) {
-        if (!this._fragWait) this._fragWait = setInterval(() => { if (ready()) { clearInterval(this._fragWait); this._fragWait = null; this.lyraFragIntro(); } }, 2000);
+        if (!this._fragWait) this._fragWait = setInterval(() => {
+          if (this.mmoState === st && !ready()) return;
+          clearInterval(this._fragWait); this._fragWait = null;
+          if (this.isInWorld) this.lyraFragIntro();
+        }, 2000);
         return;
       }
-      st.lyraFragIntro = 1;
-      if (this.saveMMOState) this.saveMMOState();
+      if (this._fragPending === st) return;
+      this._fragPending = st;
       setTimeout(() => {
+        if (this._fragPending !== st) return;
+        this._fragPending = null;
+        if (this.mmoState !== st || st.lyraRevived) return;
+        if (!ready()) { this.lyraFragIntro(); return; }
+        st.lyraFragIntro = 1;
+        this.saveMMOState?.();
         if (this.storySpeak) this.storySpeak(this.player, "As I fade, pieces of my signal will scatter, one in every land. Find the violet light. Bring me back.", { who: 'Lyra · over the rift', dur: 6 });
         let el = document.getElementById('cr-lyra-intro');
         if (!el) { el = document.createElement('div'); el.id = 'cr-lyra-intro'; document.body.appendChild(el); }

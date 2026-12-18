@@ -483,6 +483,7 @@
       const tmp = new THREE.Scene(), proxies = new THREE.Group();
       tmp.fog = this.scene.fog; tmp.environment = this.scene.environment;
       this.scene.traverseVisible(o => { if (o.isLight) tmp.children.push(o); });
+      const lightCount = tmp.children.length, actors = [];
       tmp.add(proxies);
       const origin = V(0,0,0);
       makeTear(proxies, origin, 0);
@@ -499,7 +500,8 @@
           held.push(mesh.material);
         }
       }
-      for (const key of [M.MOB_TYPES.inferno_imp.model, M.MOB_TYPES.sporecap_brute.model, boss?.model]) {
+      for (const key of [M.MOB_TYPES.inferno_imp.model, M.MOB_TYPES.sporecap_brute.model, boss?.model,
+        M.MOB_TYPES.meadow_slime.model, M.MOB_TYPES.field_rat.model, M.MOB_TYPES.cluckbeast.model]) {
         this.modelCache?.[key]?.traverse(o => {
           if (!o.isMesh) return;
           for (const mat of Array.isArray(o.material) ? o.material : [o.material]) {
@@ -511,6 +513,7 @@
             const proxy = Object.create(o);
             proxy.material = copy; proxy.children = []; proxy.parent = tmp;
             tmp.children.push(proxy);
+            actors.push(proxy);
             held.push(copy);
           }
         });
@@ -521,6 +524,26 @@
         this._mqWarm = null;
       };
       this.renderer.compile(tmp, this.camera);
+      if (!this._ultraLow && actors.length) this.warmStoryDraw?.(tmp,actors,lightCount);
+    },
+    // Only defer presentation. XP, inventory and quest saves happen at the kill.
+    holdEpisodeNotices() {
+      return !!(this._epShot || this._mq?.shot || this._mq?.finale || this._mqKillingBoss);
+    },
+    flushEpisodeNotices() {
+      if (this.holdEpisodeNotices()) return;
+      const notices = this._episodeNotices;
+      this._episodeNotices = null;
+      if (notices?.owner === this.player) {
+        for (const entry of notices.feed) this.feedEntry(...entry);
+        if (notices.rank) this.fameBanner(...notices.rank);
+      }
+      if (!this._equipActive && this._equipQueue?.length) this.showNextEquipCard?.();
+    },
+    episodeNotices() {
+      if (this._episodeNotices?.owner !== this.player)
+        this._episodeNotices = { owner:this.player, feed:[] };
+      return this._episodeNotices;
     },
     mqSave() { this.saveMMOState && this.saveMMOState(); },
     // the Old Windmill Ruins and the Fungal Fairy Ring built on the south road out of the Bastion
@@ -882,8 +905,8 @@
         return;
       }
       if (E.ring.at) return;
-      const target = E.ring.target || ring;
-      const d = Math.round(Math.hypot(target.x - p.pos.x, target.z - p.pos.z));
+      // The cutscene starts at the ring boundary, not at the beacon inside.
+      const d = Math.max(1,Math.ceil(Math.hypot(ring.x - p.pos.x, ring.z - p.pos.z)-20));
       banner('EPISODE I · REACH THE FAIRY RING', `Follow the gold arrow to Fungaron · ${d} m`, 0, 'gold' + (fresh ? ' pop' : ''));
     },
     mqRingArrive() {
@@ -1026,6 +1049,7 @@
           this.mqEndShot();
           if (E.dusk) { E.dusk = false; if (this.setTimeOfDay) this.setTimeOfDay(null); }
           if (E.road) this.mqRoadGuide();
+          this.flushEpisodeNotices();
           E.ring = null;
         }, 10200);
       }, 5600, 11000);
@@ -1086,6 +1110,9 @@
       if (road.title!==title) { road.title=title; this.storyObjective?.(title); }
       if (road.label!==label) {
         road.label=label;
+        const direction = document.getElementById('mw-direction');
+        if (direction) direction.textContent=label;
+        else this.updateStoryTrackerUI?.();
         banner(title,label,0,'gold');
       }
     },
@@ -1099,6 +1126,7 @@
       if (mq.watch!=='journal' || E.road!==road) return;
       mq.watch='done';
       disposeObj(road.dust); E.road=null;
+      this.updateStoryTrackerUI?.();
       this.stopAutoRun?.();
       this.clearOpBeacon?.();
       this.gainXP?.(450,true);
@@ -1108,7 +1136,8 @@
       this.mqGlow(at,true);
       E.glow[0].position.y=at.y;
       bars(true);
-      E.shot={at,t:0,max:5.2,pitch:.29,zoom:3,watch:true};
+      this.vfxLight?.(at,5.8,0xffba55,1.15,4.5);
+      E.shot={at,t:0,max:5.2,pitch:.48,zoom:-4,watch:true};
       const hero=document.createElement('span');
       hero.textContent=this.player.name || 'Unknown';
       caption('MEADOW WATCH · FIELD LEDGER','V · '+hero.innerHTML,4.6,'Four names crossed out. The fifth is still wet.');
@@ -1143,7 +1172,11 @@
 
     // ---- kills ---------------------------------------------------------------------------------
     onMobDied(mob) {
-      const r = orig.onMobDied ? orig.onMobDied.apply(this, arguments) : undefined;
+      const hold = mob?._mqFung && !mob.fromNetwork && this.mmoState?.opening?.mq?.s === 'fung';
+      if (hold) this._mqKillingBoss = true;
+      let r;
+      try { r = orig.onMobDied?.apply(this, arguments); }
+      finally { if (hold) this._mqKillingBoss = false; }
       const st = this.mqState();
       if (!st || !mob || mob.fromNetwork) return r;
       if (mob._watchGuard && !mob._mqCounted && st.mq.watch==='ambush') {
@@ -1267,6 +1300,7 @@
       if (onRoad && !E.road && !E.finale && !this._lv) this.mqRoadAhead(true);
       if (E.road && !onRoad) {
         disposeObj(E.road.dust); E.road=null;
+        this.updateStoryTrackerUI?.();
         UI().hideBanner?.();
       } else if (E.road) {
         E.road.age.value+=dt;

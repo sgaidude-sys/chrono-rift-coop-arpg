@@ -276,6 +276,10 @@
     },
 
     fameBanner(t, r, s, lost) {
+      if (this.holdEpisodeNotices?.()) {
+        this.episodeNotices().rank = [t, r, s, lost];
+        return;
+      }
       if (this._op || this.cutsceneActive) return;
       document.querySelectorAll('#cr-fame-up').forEach((x) => x.remove());
       // another card is up (daily, welcome back, level-up…): just light up the button instead

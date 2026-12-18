@@ -3,6 +3,7 @@
 <head>
   <script>/* the world's edge for movement; none while the hero is on a map of its own outside it (the prologue cove, mmo_cove.js) */ window.crWLim = function () { return window.CR_IN_COVE ? 1e6 : window.MMO.WORLD.half - 10; };</script>
   <meta charset="UTF-8" />
+  <link rel="icon" href="icon-192.png" type="image/png">
   <script>(function () { try { var q = new URLSearchParams(location.search); if (q.get('portal') === '1' || q.get('offline') === '1') window.CR_OFFLINE = true; if (q.get('fresh') === '1') { ['cr_char', 'cr_goto', 'cr_after_lyra'].forEach(function (k) { sessionStorage.removeItem(k); }); ['cr_guest_chars', 'arpg_player_token', 'cr_hud_mode', 'cr_tips_seen'].forEach(function (k) { localStorage.removeItem(k); }); q.delete('fresh'); var qs = q.toString(); history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash); } } catch (e) {} })();</script>
   <!-- start-up timing: window.CR_PERF.marks (ms since page start) and main-thread stalls over 50 ms -->
   <!-- Lite start for weak devices (a half-and-half test), decided first, before anything downloads or draws.
@@ -1299,7 +1300,7 @@
     /* boot splash: nothing else shows until the title / login screen takes over */
     body:not(.cr-booted):not(.cr-title-on) > :not(#cr-boot):not(script):not(style):not(link) { visibility: hidden !important; }
     #cr-boot { position: fixed; inset: 0; z-index: 2147483000; display: grid; place-items: center;
-      background: linear-gradient(180deg, rgba(6,8,15,0.58) 0%, rgba(6,8,15,0.72) 100%), url('assets/vfx/bg_title_ashenvale.webp?v=1') center 42% / cover no-repeat, #070a13;
+      background: linear-gradient(180deg, rgba(6,8,15,0.58) 0%, rgba(6,8,15,0.72) 100%), url('assets/vfx/cove-key.webp') center 42% / cover no-repeat, #070a13;
       transition: opacity .6s ease, visibility 0s linear .6s; font-family: 'Cinzel', Georgia, serif; color: #F5F2EB; }
     body.cr-booted #cr-boot, body.cr-title-on #cr-boot { opacity: 0; visibility: hidden; pointer-events: none; }
     #cr-boot .w { text-align: center; }
@@ -1356,7 +1357,7 @@
       body.cr-picking #cr-boot .m { margin-top: 8px; }
     }
   </style>
-  <link rel="stylesheet" href="assets/entry.css?v=1">
+  <link rel="stylesheet" href="assets/entry.css?v=2">
 </head>
 <body>
   <div id="cr-boot"><div class="w"><div class="t">CHRONO-RIFT</div><div class="s">CHRONICLES OF ASHENVALE</div>
@@ -1396,7 +1397,7 @@
   })();</script>
   <!-- Three.js, GLTFLoader & Supabase JS: after the hero picker so it paints first; the browser's
        preload scanner still starts these downloads straight away (see the splash above) -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="assets/js/three-r128.js?v=1"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
   <script src="assets/js/gltf_dequant.js?v=2"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
@@ -11402,12 +11403,12 @@
   <script src="assets/js/mmo_icons.js?v=4"></script>
   <script src="assets/js/mmo_data.js?v=25"></script>
   <script src="assets/js/world_core.js?v=25"></script>
-  <script src="assets/js/mmo_architecture.js?v=19"></script>
-  <script src="assets/js/mmo_world.js?v=71"></script>
-  <script src="assets/js/mmo_rpg.js?v=34"></script>
+  <script src="assets/js/mmo_architecture.js?v=20"></script>
+  <script src="assets/js/mmo_world.js?v=72"></script>
+  <script src="assets/js/mmo_rpg.js?v=35"></script>
   <script src="assets/js/mmo_audio.js?v=17"></script>
   <script src="assets/js/mmo_vfx.js?v=21"></script>
-  <script src="assets/js/mmo_mobile.js?v=25"></script>
+  <script src="assets/js/mmo_mobile.js?v=26"></script>
   <script src="assets/js/mmo_sky.js?v=38"></script>
   <script src="assets/js/mmo_terrain.js?v=38"></script>
   <script src="assets/js/mmo_foliage.js?v=51"></script>
@@ -11426,7 +11427,7 @@
   <script src="assets/js/mmo_talents.js?v=8"></script>
   <script src="assets/js/mmo_ui.js?v=18"></script>
   <script src="assets/js/mmo_tutorial.js?v=9"></script>
-  <script src="assets/js/mmo_social.js?v=18"></script>
+  <script src="assets/js/mmo_social.js?v=19"></script>
   <script src="assets/js/mmo_epic.js?v=9"></script>
   <script src="assets/js/mmo_travel.js?v=14"></script>
   <script src="assets/js/mmo_party.js?v=8"></script>
@@ -11460,20 +11461,20 @@
   <script src="assets/js/mmo_frontend.js?v=11"></script>
   <script src="assets/js/mmo_offline.js?v=3"></script>
   <script src="assets/js/mmo_daily.js?v=6"></script>
-  <script src="assets/js/mmo_prologue.js?v=63"></script>
+  <script src="assets/js/mmo_prologue.js?v=64"></script>
   <script src="assets/js/mmo_friends.js?v=16"></script>
   <script src="assets/js/mmo_engage.js?v=19"></script>
   <script src="assets/js/mmo_sets.js?v=16"></script>
   <script src="assets/js/mmo_paragon.js?v=7"></script>
   <script src="assets/js/mmo_wander.js?v=2"></script>
-  <script src="assets/js/mmo_fame.js?v=19"></script>
+  <script src="assets/js/mmo_fame.js?v=20"></script>
   <script src="assets/js/mmo_ascend.js?v=4"></script>
   <script src="assets/js/mmo_bossfx.js?v=16"></script>
   <script src="assets/js/mmo_giants.js?v=21"></script>
   <script src="assets/js/mmo_mobfx.js?v=7"></script>
-  <script src="assets/js/mmo_bossopen.js?v=45"></script>
+  <script src="assets/js/mmo_bossopen.js?v=46"></script>
   <script src="assets/js/mmo_storylive.js?v=20"></script>
-  <script src="assets/js/mmo_lyrasig.js?v=10"></script>
+  <script src="assets/js/mmo_lyrasig.js?v=11"></script>
   <script src="assets/js/mmo_perf.js?v=6"></script>
   <script src="assets/js/mmo_perfcull.js?v=1"></script>
   <script src="assets/js/mmo_phoneui.js?v=2"></script>
@@ -11488,7 +11489,7 @@
   <script src="assets/js/mmo_hook.js?v=3"></script>
   <script src="assets/js/mmo_calm.js?v=1"></script>
   <script src="assets/js/mmo_track.js?v=15"></script>
-  <script src="assets/js/mmo_crazy.js?v=8"></script>
+  <script src="assets/js/mmo_crazy.js?v=9"></script>
   <script src="assets/js/mmo_chat.js?v=4"></script>
   <script src="assets/js/mmo_wbhunt.js?v=1"></script>
   <script src="assets/js/mmo_wtier.js?v=9"></script>
@@ -11499,8 +11500,8 @@
   <script src="assets/js/mmo_loadveil.js?v=14"></script>
   <script src="assets/js/mmo_riftvfx.js?v=8"></script>
   <script src="assets/js/mmo_cove_ui.js?v=2"></script>
-  <script src="assets/js/mmo_cove.js?v=62"></script>
-  <script src="assets/js/mmo_meadows.js?v=8"></script>
+  <script src="assets/js/mmo_cove.js?v=63"></script>
+  <script src="assets/js/mmo_meadows.js?v=9"></script>
   <script src="assets/js/mmo_whisperwood.js?v=5"></script>
   <script src="assets/js/mmo_focus.js?v=1"></script>
   <script src="assets/js/mmo_walksurf.js?v=1"></script>

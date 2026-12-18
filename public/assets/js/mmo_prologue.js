@@ -350,7 +350,9 @@
     visibility:hidden!important; pointer-events:none!important }
   body[data-episode]:not(.touch-ui):has(#cr-op-talk.on) #cr-tal-nudge,
   body.cr-ep-shot:not(.touch-ui) #cr-tal-nudge { visibility:hidden; pointer-events:none }
-  body.cr-ep-shot #combat-tip { visibility:hidden!important; pointer-events:none!important }
+  body.cr-ep-shot :is(#combat-tip,#interact-prompt,#cr-equip-card,#cr-fame-up,#loot-feed,#loot-toast-container,
+    #style-rank,#cr-lyra-intro,#epic-combo,#epic-call,#cr-loot-labels,#floating-combat-text,#cr-pulse) { visibility:hidden!important; pointer-events:none!important }
+  @media(max-height:800px) { body[data-episode]:not(.touch-ui) #cr-pulse { display:none!important } }
   body.cr-ep-shot[data-episode]:not(.touch-ui) :is(#ui-vitals,#hud-bottom,#skill-bar,#cr-op-hints,#dir-moves,#loot-toast-container) {
     visibility:hidden!important; pointer-events:none!important }
   body.cr-boss-hud-on:not(.touch-ui) .cr-nu-line { display:none!important }
@@ -1044,7 +1046,10 @@
         const gain = this.opAutoEquip(it);
         waveBanner('RARE RELIC FOUND', gain ? `${it.name || 'Rare weapon'} equipped · Power +${gain} ▲` : `${it.name || 'Rare weapon'}`, O.kills / KILLS, 'gold pop');
         mark('tl');
-        setTimeout(() => { if (this._op === O && !O.done) waveBanner('REPEL THE RIFT SPAWN', `${Math.min(O.kills, KILLS)} / ${KILLS} defeated`, O.kills / KILLS); }, 2400);
+        setTimeout(() => {
+          if (this._op === O && !O.done && O.kills < KILLS && (!O.boss || O.boss.state === 'omen'))
+            waveBanner('REPEL THE RIFT SPAWN', `${O.kills} / ${KILLS} defeated`, O.kills / KILLS);
+        }, 2400);
       } catch (e) { /* bag not ready */ }
     },
 
@@ -1485,7 +1490,11 @@
         O.kills++;
         if (O.kills === 1) mark('tk');
         if (O.kills > KILLS) { /* the dragon fight's own adds: the breach is long held, no banner, no second finish */ }
-        else if (O.kills >= KILLS) { waveBanner('HOLD THE RIFT BREACH', `${Math.min(O.kills, KILLS)} / ${KILLS} defeated`, 1, 'gold pop'); this.finishPrologue(); }
+        else if (O.kills >= KILLS) {
+          if (O.boss?.state === 'omen') waveBanner('THE BREACH TREMBLES', 'Look to the sky · Something is coming', 1, 'gold pop');
+          else if (!O.boss) waveBanner('HOLD THE RIFT BREACH', `${KILLS} / ${KILLS} defeated`, 1, 'gold pop');
+          this.finishPrologue();
+        }
         else if (O.wave === 1 && O.kills >= 2) {                            // no lull: wave 2 comes while wave 1 is still up
           O.wave = 2;
           waveBanner('MORE ARE COMING THROUGH!', `${Math.min(O.kills, KILLS)} / ${KILLS} defeated`, O.kills / KILLS, 'pop');
@@ -1645,6 +1654,7 @@
       if (this._epShot !== shot) {
         this._epShot = shot;
         document.body.classList.toggle('cr-ep-shot', shot);
+        if (!shot) this.flushEpisodeNotices();
       }
       if (this._wbWait !== undefined && this._wbWait !== null) {
         const calm = this.isInWorld && !this.cutsceneActive && !this.isAnyModalOpen && !document.querySelector('#cr-daily.on') && document.visibilityState === 'visible';

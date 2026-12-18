@@ -1625,7 +1625,9 @@
       sp.scale.set(w, w * 56 / 256, 1);
       sp.position.y = (m.desiredHeight || 2) + (m.hover || 0) + 0.55;
       sp.renderOrder = 11;
-      sp.userData = { canvas, ctx: canvas.getContext('2d'), tex, lastKey: '' };
+      // Small, frequently redrawn labels are uploaded into WebGL. Keeping
+      // the source in CPU memory avoids a canvas-to-WebGL GPU fence per spawn.
+      sp.userData = { canvas, ctx: canvas.getContext('2d', { willReadFrequently:true }), tex, lastKey: '' };
       this.drawMobNameplate(m, sp);
       return sp;
     },

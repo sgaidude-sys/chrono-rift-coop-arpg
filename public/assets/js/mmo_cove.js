@@ -1769,6 +1769,38 @@ void main() {
       if (this.audio && this.audio.requestMusic) this.audio.requestMusic(null);
       return true;
     },
+    warmStoryDraw(tmp, firstDraw, lightCount) {
+      const r = this.renderer, cam = this.camera;
+      // ANGLE specializes pipelines by framebuffer format and sample count.
+      // A plain RGBA8 target misses the actual HDR + MSAA first draw.
+      const live = this.fxOn && this.composer?.readBuffer;
+      const target = live ? live.clone() : new THREE.WebGLRenderTarget(16,16);
+      if (live) { target.setSize(16,16); target.samples = live.samples; }
+      const previous = r.getRenderTarget(), tm = r.toneMapping;
+      const shadows = r.shadowMap.autoUpdate, dirty = r.shadowMap.needsUpdate;
+      tmp.children.length = lightCount;
+      for (const proxy of firstDraw) {
+        proxy.frustumCulled = false;
+        proxy.visible = true;
+        proxy.matrixWorld = cam.matrixWorld.clone().multiply(new THREE.Matrix4().makeTranslation(0,0,-5));
+        Object.defineProperties(proxy,{
+          modelViewMatrix:{value:new THREE.Matrix4()}, normalMatrix:{value:new THREE.Matrix3()}
+        });
+        tmp.children.push(proxy);
+      }
+      try {
+        tmp.autoUpdate = false;
+        r.shadowMap.autoUpdate = r.shadowMap.needsUpdate = false;
+        r.toneMapping = this.composer && this.fxOn ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+        r.setRenderTarget(target);
+        r.render(tmp, cam);
+      } finally {
+        r.setRenderTarget(previous);
+        r.shadowMap.autoUpdate = shadows; r.shadowMap.needsUpdate = dirty;
+        r.toneMapping = tm;
+        target.dispose();
+      }
+    },
     async coveWarmDynamic() {
       const r = this.renderer, sc = this.scene, cam = this.camera;
       if (this._cvWarmedDyn || !r || !sc || !cam || !r.compile) return;
@@ -1847,7 +1879,7 @@ void main() {
               for (const k of keys) if (copy[k]) textures.add(copy[k]);
               if (key === 'npc_ranger') copy.transparent = false;
               else window.makeAnimeMaterial?.(copy, { preserveMetal:true });
-              warmMaterial(copy, o);
+              firstDraw.push(warmMaterial(copy, o));
             }
           });
         }
@@ -1893,6 +1925,8 @@ void main() {
           const finisher = new THREE.MeshStandardMaterial({side:THREE.DoubleSide, fog:false});
           warmMaterial(finisher, new THREE.Mesh(this._projCoreGeo, finisher));
         }
+        const dome = this.storyEnsureDome?.();
+        if (dome?.material) firstDraw.push(warmMaterial(dome.material.clone(),dome));
         // Compile both sides of the first arena warning with beach lighting.
         if (this.makeTelegraphMaterial) warmMaterial(this.makeTelegraphMaterial());
         if (this.makeBarrierMaterial) warmMaterial(this.makeBarrierMaterial(0xffc75a));
@@ -1934,7 +1968,7 @@ void main() {
               this.patchHitRim?.(copy);
               this.patchMobSurface?.(copy, def.model);
               const proxy = warmMaterial(copy, o);
-              if (id === 'inferno_imp' || id === 'lava_whelp') firstDraw.push(proxy);
+              firstDraw.push(proxy);
             }
           });
         }
@@ -1964,6 +1998,19 @@ void main() {
           if (performance.now() - start >= 4) { await yieldFrame(); start = performance.now(); }
         }
         const lightCount = tmp.children.length;
+        // Submit independent links before r128 waits for the first uniform.
+        if (r.prelink && !Q.has('shaderdebug')) {
+          const held = new Map(), old = r.toneMapping;
+          try {
+            r.toneMapping = this.composer && this.fxOn ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+            r.prelink(tmp,cam,holders,held);
+            this.cvPinPrograms();
+          } finally {
+            r.toneMapping = old;
+            for (const release of held.values()) release();
+          }
+          await yieldFrame();
+        }
         for (let i = 0; i < holders.length;) {
           if (performance.now() - start >= 5) { await yieldFrame(); start = performance.now(); }
           if (!this.inCove()) return;
@@ -1974,36 +2021,12 @@ void main() {
           try { r.compile(tmp, cam); } finally { r.toneMapping = tm0; }
         }
         // compile() links shaders but leaves vertex uploads and driver pipeline
-        // creation for the first draw. Submit just the two tutorial meshes in a
+        // creation for the first draw. Submit encounter materials in a
         // tiny target, without adding any actors or touching the live shadow map.
         if (firstDraw.length && !this._ultraLow) {
           await yieldFrame();
           if (!this.inCove()) return;
-          const target = new THREE.WebGLRenderTarget(8,8);
-          const previous = r.getRenderTarget(), tm = r.toneMapping;
-          const shadows = r.shadowMap.autoUpdate, dirty = r.shadowMap.needsUpdate;
-          tmp.children.length = lightCount;
-          for (const proxy of firstDraw) {
-            proxy.frustumCulled = false;
-            proxy.visible = true;
-            proxy.matrixWorld = proxy.matrixWorld.clone();
-            Object.defineProperties(proxy,{
-              modelViewMatrix:{value:new THREE.Matrix4()}, normalMatrix:{value:new THREE.Matrix3()}
-            });
-            tmp.children.push(proxy);
-          }
-          try {
-            tmp.autoUpdate = false;
-            r.shadowMap.autoUpdate = r.shadowMap.needsUpdate = false;
-            r.toneMapping = this.composer && this.fxOn ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
-            r.setRenderTarget(target);
-            r.render(tmp, cam);
-          } finally {
-            r.setRenderTarget(previous);
-            r.shadowMap.autoUpdate = shadows; r.shadowMap.needsUpdate = dirty;
-            r.toneMapping = tm;
-            target.dispose();
-          }
+          this.warmStoryDraw(tmp,firstDraw,lightCount);
         }
         // The optional full rehearsal used to be the only path that pinned shaders.
         // Hold transient programs for subsequent hits and release them on every exit.
@@ -2489,12 +2512,16 @@ void main() {
     releaseDeferredLoads(immediate) {
       const q = this._deferredLoads;
       if (!this.inCove() || !q || !orig.releaseDeferredLoads) return orig.releaseDeferredLoads ? orig.releaseDeferredLoads.apply(this, arguments) : undefined;
-      const need = /heroes\/|weapons\/|npcs\/npc_ranger/;
+      // Solo needs just the selected hero before the first gameplay event.
+      const need = window.CR_OFFLINE ? /weapons\/|npcs\/npc_ranger/ : /heroes\/|weapons\/|npcs\/npc_ranger/;
       // The safety check runs each frame. Once only town assets remain,
       // avoid building two new arrays for every frame of the fight.
       if (q === this._cvTownLoads && q.length === this._cvTownLoadCount) return;
       const now = [], later = [];
-      for (const a of q) (need.test(String(a[0])) ? now : later).push(a);
+      for (const a of q) {
+        const url = String(a[0]);
+        (need.test(url) || url.includes('heroes/hero_' + this.player?.classId + '.glb') ? now : later).push(a);
+      }
       this._cvTownLoads = now.length ? later : q;
       this._cvTownLoadCount = later.length;
       if (!now.length) return;
@@ -3279,7 +3306,7 @@ void main() {
       for (const q of [this._deferredLoads, this._staggerQueue]) {
         if (!q) continue;
         for (let i = q.length - 1; i >= 0; i--) {
-          if (/models\/(?:npcs\/npc_|props\/prop_)/.test(String(q[i][0]))) requests.push(q.splice(i, 1)[0]);
+          if (/models\/(?:npcs\/npc_|props\/prop_|heroes\/hero_)/.test(String(q[i][0]))) requests.push(q.splice(i, 1)[0]);
         }
       }
       const priority = url => /npc_|portal|shrine/.test(url) ? 0 : 1;
@@ -3302,9 +3329,70 @@ void main() {
       next();
       return () => !pending && !this._cove?.townQueue?.length;
     },
+    // Submit town programs before the gate opens. r128's ordinary compile
+    // reflects uniforms immediately, waiting for each link to finish in turn.
+    cvStageTown() {
+      const C = this._cove, r = this.renderer;
+      if (!C?.on || !r?.prelink || C.stage || this._ultraLow || Q.has('shaderdebug')) return;
+      const lights = new THREE.Scene(), held = new Map(), seen = new Set();
+      lights.environment = C.saved.env;
+      lights.fog = C.saved.fog;
+      const objects = [], textures = new Set();
+      const collect = o => {
+        if (o.isLight) { lights.children.push(o); return; }
+        if (!o.material) return;
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        if (mats.every(m => seen.has(m))) return;
+        objects.push(o);
+        for (const m of mats) {
+          seen.add(m);
+          for (const k of ['map','normalMap','aoMap','roughnessMap','metalnessMap','emissiveMap','alphaMap']) {
+            const t = m?.[k];
+            if (t?.isTexture && t.image?.width && !t.isCubeTexture && !t.isRenderTargetTexture) textures.add(t);
+          }
+        }
+      };
+      const stage = C.stage = { release: () => {
+        if (C.stage !== stage) return;
+        C.stage = null;
+        for (const release of held.values()) release();
+        held.clear();
+      }};
+      const roots = C.hidden.slice();
+      let cursor = 0, index = 0, uploads;
+      const step = () => {
+        if (!C.on || C.stage !== stage) return;
+        const start = performance.now();
+        const old = r.toneMapping;
+        try {
+          if (!cursor) this.scene.traverseVisible(o => { if (o.isLight) collect(o); });
+          while (cursor < roots.length && performance.now()-start < 2) roots[cursor++].traverse(collect);
+          if (cursor === roots.length) {
+            r.toneMapping = this.composer && this.fxOn ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+            if (index < objects.length) {
+              const batch = objects.slice(index,index+2);
+              index += batch.length;
+              r.prelink(lights,this.camera,batch,held);
+            } else {
+              uploads ||= textures.values();
+              let next;
+              do {
+                next = uploads.next();
+                if (next.done) return;
+                r.initTexture(next.value);
+              } while (performance.now()-start < 2);
+            }
+          }
+        } catch (e) { console.warn('[cove] town preparation deferred',e); return; }
+        finally { r.toneMapping = old; }
+        requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    },
     cvPortalHome() {
       frameCove('portal');
       const townReady = this.cvStreamTown();
+      this.cvStageTown();
       // Start the episode's two remaining rigs after combat, in parallel with the gate.
       if (this.mqWarmField) {
         const boss = window.MMO?.ZONES.find(z => z.id === 'meadows')?.boss;
@@ -3338,7 +3426,11 @@ void main() {
           }
           if (this.updatePropStreaming) this.updatePropStreaming(true);
         };
-        const after = () => { orig.opHuntHere.call(this); setTimeout(() => this.cvFlushRewards(), 6000); };
+        const after = () => {
+          this._cove?.stage?.release();
+          orig.opHuntHere.call(this);
+          setTimeout(() => this.cvFlushRewards(), 6000);
+        };
         // Eight frames under 40 ms is unattainable on slower devices.
         // After warming, bound the remaining settle period to three seconds.
         const deadline = performance.now() + 2600;

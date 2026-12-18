@@ -517,7 +517,7 @@
         }
       }
       // keep a couple of ember spawn around (something quick to kill), except during the cinematic
-      if (B.state === 'stand' || B.state === 'omen') {
+      if (B.state === 'stand' || (B.state === 'omen' && !B.cleared)) {
         B.waveT = (B.waveT == null ? 4 : B.waveT) - dt;
         if (B.waveT <= 0 && O.mobs.filter((x) => !x.dead).length < 2 && this.prologueWave) { B.waveT = 7; O.wave = (O.wave || 2) + 1; this.prologueWave([['meadow_slime', 1], ['field_rat', 1]], 1.0); }
       }
@@ -853,7 +853,7 @@
         const near = Math.hypot(p.pos.x - m.pos.x, p.pos.z - m.pos.z) <= 13 || ['ranger', 'arcanist'].includes(p.classId || '');
         B.exT = (first ? 0 : (B.exT || 0)) + dt * (near ? 1 : 0.25);
         if (!near && !B.said.run) { B.said.run = true; lyraV(this, 'bo_lyra_close', 'Get in close! Hit the wing before it lifts off!', 3, 1500); }
-        if (S) { const w = S.parts.filter((q) => q.effect === 'wing'); const best = Math.max(...w.map((q) => 1 - q.hp / q.max)); banner('STRIKE THE EXPOSED WING', `Wing ${Math.round(best * 100)}% · ${near ? `lifts off in ${Math.max(0, Math.ceil(5 - B.exT))}s` : 'run in close!'}`, best, 'gold'); }
+        if (S) { const w = S.parts.filter((q) => q.effect === 'wing'); const best = Math.max(...w.map((q) => 1 - q.hp / q.max)); banner('STRIKE THE EXPOSED WING', `Wing break ${Math.round(best * 100)}% · ${near ? `lifts off in ${Math.max(0, Math.ceil(5 - B.exT))}s` : 'run in close!'}`, best, 'gold'); }
         if (B.exT > 5 || B.st > 12) go('stomp');
       } else if (step === 'stomp') {
         if (first) {
@@ -873,7 +873,7 @@
       if (B.step !== 'exposed' && S) {
         const w = S.parts.filter((q) => q.effect === 'wing'), best = w.length ? Math.max(...w.map((q) => 1 - q.hp / q.max)) : 0;
         const what = (B.step === 'takeoff' || B.step === 'aim' || B.step === 'dive') ? 'dodge the red line' : 'strike when it lands';
-        banner('BREAK ITS WING', `Wing ${Math.round(best * 100)}% · ${what}`, best, 'gold');
+        banner('BREAK ITS WING', `Wing break ${Math.round(best * 100)}% · ${what}`, best, 'gold');
       }
     }
   });

@@ -161,7 +161,7 @@
       });
     } catch (e) { end(false, 'other'); }
   }
-  const adsAllowed = () => S.ready && performance.now() - S.t0 > NO_ADS_MS;
+  const adsAllowed = () => !window.CR_BASIC && S.ready && performance.now() - S.t0 > NO_ADS_MS;
   const midgame = () => { if (adsAllowed()) requestAd('midgame'); };
 
   // ---------------------------------------------------------------------------------------------
@@ -234,7 +234,8 @@
     if (!g || !S.ready) return;
     if (!loadingDone && isBootReady()) stopLoading();
     const b = document.body.classList;
-    setPlaying(!!(g.isInWorld && !g.isAnyModalOpen && !g.cutsceneActive && !S.adOn && !b.contains('cr-acct-on') && !b.contains('cr-create')
+    setPlaying(!!(g.isInWorld && !document.hidden && !g._lv && !g._cvPending && !g._epShot && !g.isAnyModalOpen && !g.cutsceneActive && !S.adOn &&
+      !b.contains('cr-veiled') && !b.contains('cr-title-on') && !b.contains('cr-acct-on') && !b.contains('cr-create')
       && !document.querySelector('#gacha-stage.on')));
   }
   setInterval(tick, 400);
@@ -322,7 +323,7 @@
     // Rift Cache: optional "watch an ad for a sigil"
     gcRender() {
       const r = orig.gcRender.apply(this, arguments);
-      if (!S.ready || S.adblock || this._gcTab !== 'banner') return r;
+      if (window.CR_BASIC || !S.ready || S.adblock || this._gcTab !== 'banner') return r;
       const row = document.querySelector('#gacha-modal .gc-pulls'); const G = this.gc && this.gc();
       if (!row || !G) return r;
       const A = G.cgAd && G.cgAd.d === today() ? G.cgAd : (G.cgAd = { d: today(), n: 0, at: 0 });

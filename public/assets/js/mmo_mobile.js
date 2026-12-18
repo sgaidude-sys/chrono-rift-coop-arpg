@@ -618,6 +618,7 @@
     },
 
     showNextEquipCard() {
+      if (this.holdEpisodeNotices?.()) return;
       const card = document.getElementById('cr-equip-card');
       if (!card) return;
       clearTimeout(this._equipTimer);

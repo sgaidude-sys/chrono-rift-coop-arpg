@@ -998,6 +998,12 @@
     },
 
     feedEntry(html, color, hi) {
+      if (this.holdEpisodeNotices?.()) {
+        const queue = this.episodeNotices().feed;
+        if (queue.length >= 6) queue.shift();
+        queue.push([html, color, hi]);
+        return;
+      }
       const f = this._soc && this._soc.feed; if (!f) return;
       const el = document.createElement('div');
       el.className = 'lf' + (hi ? ' hi' : '');

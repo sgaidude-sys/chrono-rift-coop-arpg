@@ -121,7 +121,7 @@
   }
   /* Portal build: the lightweight picker is available before the engine initializes. */
   body.cr-picking #cr-boot {
-    background:linear-gradient(#05091294,#040712d9),url("vfx/bg_title_ashenvale.webp?v=1") center/cover;
+    background:linear-gradient(#05091255,#040712de),url("vfx/cove-key.webp") center/cover;
   }
   body.cr-picking #cr-boot .t {font-size:0;height:17vh;background:url("vfx/chrono-rift.svg") center/contain no-repeat}
   body.cr-picking #cr-boot .s {display:none}
@@ -136,4 +136,63 @@
     #hero-modal.hs.hs-fly .hs-cw,body #cr-title.fe .fe-name.sheen {animation:none}
     #hero-modal.hs .class-card,#hero-modal.hs .hs-por>img,body #cr-pick button {transition:none!important;transform:none!important}
   }
+}
+
+/* Shipwreck Cove. The first-visit picker stays interactive while the engine loads. */
+body.cr-title-on #fe-bg::before {background-image:url("vfx/cove-key.webp");background-position:62% 42%;filter:none}
+body.cr-title-on #cr-title.fe {background:linear-gradient(90deg,#050916c7,transparent 60%),linear-gradient(0deg,#05081599,transparent 23%)}
+body.cr-picking #cr-boot {
+  background:linear-gradient(90deg,#030716b8,#0d142465 50%,#16081470),linear-gradient(0deg,#050915ee,transparent 70%),url("vfx/cove-key.webp") center 30%/cover;
+}
+body #cr-boot .s {display:none}
+body #cr-boot .t,body.cr-picking #cr-boot .t {font-size:0;height:min(17vh,25vw);background:url("vfx/chrono-rift.svg") center/contain no-repeat;filter:drop-shadow(0 2px 6px #000)}
+body.cr-picking #cr-pick {margin-top:1.6vh}
+body.cr-picking #cr-pick .pt {color:#ffedc5;letter-spacing:.26em;text-shadow:0 1px 6px #000}
+body.cr-picking #cr-pick .pt::before,body.cr-picking #cr-pick .pt::after {content:"";display:inline-block;width:min(10vw,110px);height:1px;margin:0 16px;vertical-align:middle;background:linear-gradient(90deg,transparent,#ffdf90)}
+body.cr-picking #cr-pick .pt::after {transform:scaleX(-1)}
+body.cr-picking #cr-pick .cards {gap:clamp(9px,1.5vw,32px);margin-top:3vh;width:min(92vw,118vh,1460px);perspective:1100px}
+body.cr-picking #cr-pick button {
+  position:relative;isolation:isolate;overflow:hidden;padding:0 0 1.6vh;
+  border:1px solid var(--c);border-radius:2px;background:linear-gradient(175deg,#1b1c26,#090d18 85%);
+  box-shadow:0 12px 24px #03040aba;transition:transform .28s ease,box-shadow .3s ease,opacity .3s ease;
+}
+body.cr-picking #cr-pick button::after {content:"";position:absolute;inset:4px;border:1px solid color-mix(in srgb,var(--c) 44%,transparent);pointer-events:none}
+body.cr-picking #cr-pick .ic {position:relative;display:block;margin:0 auto .5vh;width:100%;height:min(29vw,36vh);border:0;border-radius:0;overflow:hidden;mask-image:linear-gradient(#000 74%,transparent)}
+:is([data-c="vanguard"],[data-class="vanguard"]) {--sheet-x:0%;--deal:-58vw;--tilt:-2.5deg;--delay:0s}
+:is([data-c="ranger"],[data-class="ranger"]) {--sheet-x:33.3333%;--deal:-44vw;--tilt:-.8deg;--delay:.10s}
+:is([data-c="arcanist"],[data-class="arcanist"]) {--sheet-x:66.6667%;--deal:44vw;--tilt:.8deg;--delay:.16s}
+:is([data-c="berserker"],[data-class="berserker"]) {--sheet-x:100%;--deal:58vw;--tilt:2.5deg;--delay:.06s}
+body #cr-pick .ic::before,body #hero-modal.hs .hs-por::before {
+  content:"";position:absolute;inset:0;z-index:1;background:url("vfx/hero-lineup.webp") var(--sheet-x) 16%/400% auto no-repeat;
+  transition:transform .46s ease;pointer-events:none;
+}
+body #hero-modal.hs .hs-por::after {z-index:2}
+body #hero-modal.hs .hs-por .hs-badge {z-index:3}
+body #cr-pick button:is(:hover,:focus-visible,.on) .ic::before,body #hero-modal.hs .class-card:is(:hover,:focus-visible,.selected) .hs-por::before {transform:scale(1.055)}
+body.cr-picking #cr-pick .n {color:var(--c);font:600 clamp(15px,min(2vw,3vh),36px)/1.2 Cinzel,Georgia,serif;letter-spacing:.04em}
+body.cr-picking #cr-pick .r {font-size:clamp(11px,1.6vh,16px);line-height:1.44;color:#f3ece2}
+body.cr-picking #cr-pick .k {z-index:3}
+body.cr-picking #cr-pick button:focus-visible {outline:2px solid white;outline-offset:4px}
+@media (min-width:641px) and (prefers-reduced-motion:no-preference) {
+  body.cr-picking #cr-pick button {transform:rotate(var(--tilt));animation:coveDeal .64s cubic-bezier(.22,.8,.24,1) var(--delay) backwards}
+  body.cr-picking #cr-pick.nudge button {animation:none}
+  body.cr-picking #cr-pick:not(.done) button:is(:hover,:focus-visible),body.cr-picking #cr-pick.done button.on {
+    transform:translateY(-1.4vh) scale(1.035);box-shadow:0 0 20px color-mix(in srgb,var(--c) 48%,transparent),0 16px 36px #050810;
+  }
+  @keyframes coveDeal {from {opacity:0;transform:translateX(var(--deal)) rotateY(48deg) rotate(var(--tilt))}to {opacity:1;transform:rotate(var(--tilt))}}
+}
+@media(max-width:640px) and (orientation:portrait) {
+  body.cr-picking #cr-boot .t {height:11vh}
+  body.cr-picking #cr-pick .cards {width:min(86vw,50vh);margin-top:1.5vh}
+  body.cr-picking #cr-pick .ic {height:18vh}
+  body.cr-picking #cr-pick .r {font-size:11px}
+}
+@media(max-height:500px) and (orientation:landscape) {
+  body.cr-picking #cr-boot .t {height:11vh}
+  body.cr-picking #cr-pick .ic {height:30vh}
+  body.cr-picking #cr-pick .r {font-size:10px}
+  body.cr-picking #cr-pick .cards {width:min(94vw,150vh)}
+}
+@media(prefers-reduced-motion:reduce) {
+  body #cr-pick .ic::before,body #hero-modal.hs .hs-por::before {transition:none;transform:none!important}
 }

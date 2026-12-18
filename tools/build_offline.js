@@ -22,11 +22,12 @@ const fs = require('fs'), path = require('path'), vm = require('vm');
 const BUILD = (() => { try { return require('child_process').execSync('git rev-parse --short=7 HEAD', { cwd: path.join(__dirname, '..') }).toString().trim(); } catch (e) { return ''; } })();
 const CRAZY = process.argv.includes('--crazygames');
 const CG_SDK = 'https://sdk.crazygames.com/crazygames-sdk-v3.js';
-const ROOT = path.join(__dirname, '..'), SRC = path.join(ROOT, 'public'), OUT = path.join(ROOT, 'dist', CRAZY ? 'chrono-rift-crazygames' : 'chrono-rift-offline');
+const ROOT = path.join(__dirname, '..'), SRC = path.join(ROOT, 'public');
+const OUT = path.join(ROOT, 'dist', CRAZY ? (process.argv.includes('--candidate') ? 'chrono-rift-crazygames-rc' : 'chrono-rift-crazygames') : 'chrono-rift-offline');
 const CACHE = path.join(__dirname, 'vendor_cache');
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36';
 // Kept as standalone files alongside game.bundle.js: head loader + ground_worker.js (which uses importScripts)
-const KEEP_JS = new Set(['game.bundle.js', 'gltf_dequant.js', 'ground_worker.js', 'mmo_data.js', 'world_core.js']);
+const KEEP_JS = new Set(['three-r128.js', 'game.bundle.js', 'gltf_dequant.js', 'ground_worker.js', 'mmo_data.js', 'world_core.js']);
 
 const REGEX_KW = new Set(['return', 'throw', 'case', 'default', 'delete', 'void', 'typeof', 'in', 'instanceof', 'new', 'else', 'do', 'yield', 'await', 'of']);
 const REGEX_PREV = new Set(['', '(', '[', '{', ',', ';', ':', '?', '=', '!', '&', '|', '^', '~', '+', '-', '*', '/', '%', '<', '>', '=>', 'KW_REGEX']);
@@ -189,7 +190,7 @@ function minifyJS(src) {
 }
 
 const SCRIPTS = {
-  'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js': 'three.min.js',
+  // The prelink-enabled r128 build is included in public/assets/js.
   'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js': 'GLTFLoader.js',
   'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js': 'EffectComposer.js',
   'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js': 'RenderPass.js',
@@ -221,6 +222,8 @@ async function cached(url, name, binary) {
   fs.mkdirSync(OUT, { recursive: true });
   fs.cpSync(SRC, OUT, { recursive: true });
   fs.rmSync(path.join(OUT, 'mockups'), { recursive: true, force: true });
+  fs.rmSync(path.join(OUT, 'voice_audition.html'), { force:true });
+  fs.rmSync(path.join(OUT, 'assets/audio/voice_audition'), { recursive:true, force:true });
   const V = path.join(OUT, 'vendor');
   fs.mkdirSync(path.join(V, 'fonts'), { recursive: true });
 
@@ -257,17 +260,19 @@ async function cached(url, name, binary) {
   html = html.replace(/<link rel="preconnect" href="https:\/\/fonts\.(googleapis|gstatic)\.com"[^>]*>\s*/g, '');
   // any Google Fonts stylesheet link -> the vendored copy (the page's font list can change without the build knowing)
   html = html.replace(/href="https:\/\/fonts\.googleapis\.com\/css2\?[^"]*"/g, 'href="vendor/fonts.css"');
-  html = html.replace('<head>', '<head>\n  <script>window.CR_OFFLINE = true; window.CR_VENDOR_FONTS = true;' + (BUILD ? ` window.CR_BUILD = '${BUILD}';` : '') + '</script>' + (CRAZY ? `\n  <script src="${CG_SDK}"></script>\n  <script>/* SDK init at page open, so it runs while the game downloads (mmo_crazy.js awaits it) */ try { window.CR_CG_INIT = window.CrazyGames && CrazyGames.SDK && !/[?&]cginit=late\\b/.test(location.search) ? CrazyGames.SDK.init() : null; if (window.CR_CG_INIT) window.CR_CG_INIT.catch(function () {}); } catch (e) { window.CR_CG_INIT = null; }</script>` : ''));
+  html = html.replace('<head>', '<head>\n  <script>window.CR_OFFLINE = true; window.CR_VENDOR_FONTS = true; window.CR_BASIC = ' + CRAZY + ';' + (BUILD ? ` window.CR_BUILD = '${BUILD}';` : '') + '</script>' + (CRAZY ? `\n  <script src="${CG_SDK}"></script>` : ''));
   // the offline edition never talks to Supabase: don't ship the project address or key
   html = html.replace(/const SUPABASE_URL = "[^"]*";/, 'const SUPABASE_URL = "";').replace(/const SUPABASE_KEY = "[^"]*";/, 'const SUPABASE_KEY = "";');
 
+  // SDK v3 mounts UI on document.body. Calling init in the head races the parser.
+  if (CRAZY) html = html.replace('<body>', '<body>\n  <script>try { window.CR_CG_INIT = window.CrazyGames?.SDK?.init(); window.CR_CG_INIT?.catch(() => {}); } catch (_) {}</script>');
   // bundle & minify the 55 game scripts into a single game.bundle.js (eliminates 54 sequential requests)
   const jsDir = path.join(OUT, 'assets', 'js');
   const scriptRe = /[ \t]*<script src="assets\/js\/([^"?]+)(?:\?[^"]*)?"><\/script>[ \t]*\r?\n?/g;
   const bundled = [];
   let rawBytes = 0, firstIdx = -1;
   html = html.replace(scriptRe, (tag, file, offset) => {
-    if (file === 'gltf_dequant.js') return tag;
+    if (file === 'gltf_dequant.js' || file === 'three-r128.js') return tag;
     if (firstIdx < 0) firstIdx = offset;
     const p = path.join(jsDir, file);
     const code = fs.readFileSync(p, 'utf8');
@@ -279,6 +284,11 @@ async function cached(url, name, binary) {
     const bundleCode = bundled.map((b) => b.min).join('\n;\n');
     new vm.Script(bundleCode, { filename: 'game.bundle.js' });
     fs.writeFileSync(path.join(jsDir, 'game.bundle.js'), bundleCode);
+    // Distinguish local release candidates from the last pushed build in analytics.
+    if (BUILD && CRAZY && process.argv.includes('--candidate')) {
+      const hash = require('crypto').createHash('sha256').update(bundleCode).update(html).digest('hex').slice(0,7);
+      html = html.replace("window.CR_BUILD = '" + BUILD + "'", "window.CR_BUILD = 'rc-" + hash + "'");
+    }
     let replaced = false;
     html = html.replace(/__CR_BUNDLE_PLACEHOLDER__/g, () => {
       if (replaced) return '';
