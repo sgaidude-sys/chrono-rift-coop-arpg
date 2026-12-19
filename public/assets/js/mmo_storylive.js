@@ -67,6 +67,8 @@
     border: 1px solid rgba(235,196,108,.88); box-shadow: 0 0 28px rgba(255,210,110,.45), inset 0 0 0 2px rgba(9,11,17,.88);
     text-shadow: 0 1px 4px #000; white-space: nowrap; animation: stSuperPulse 1.1s ease-in-out infinite; }
   #cr-story-super.on { display: block; }
+  body.cr-in-cove:not(.touch-ui) #cr-story-super {bottom:clamp(86px,10vh,114px);padding:8px 20px}
+  body.cr-in-cove:not(.touch-ui):has(#cr-story-super.on) #cr-op-talk.on {bottom:max(152px,16vh)}
   #cr-story-super b { display: inline-block; margin-right: 10px; padding: 2px 8px; border: 1px solid rgba(255,224,150,.75);
     background: rgba(255,214,120,.15); color: #ffe7a3; font: 700 12px 'JetBrains Mono', monospace; }
   @keyframes stSuperPulse { 0%,100% { box-shadow: 0 0 20px rgba(255,204,102,.38), inset 0 0 0 2px rgba(9,11,17,.88); }
@@ -466,13 +468,13 @@
   // Volumetric dragonfire torrent (z: 0 = Ignaroth's jaws -> z: uLen = Lyra's dome face)
   const BREATH_V = `
     uniform float uTime; uniform float uLen; uniform float uScale; uniform float uFlare;
-    varying float vT; varying float vAng; varying vec3 vNorm; varying vec3 vView;
+    varying float vT; varying vec2 vRing; varying vec3 vNorm; varying vec3 vView;
     void main() {
       float t = clamp(position.z, 0.0, 1.0);
       vT = t;
       vec2 xy = position.xy;
       float ang = atan(xy.y, xy.x);
-      vAng = ang;
+      vRing = xy;
       vec2 radDir = length(xy) > 1e-4 ? normalize(xy) : vec2(1.0, 0.0);
 
       // Organic pressurized flame plume: tight jet at jaws, turbulent billowing body, wide flare at dome
@@ -504,12 +506,14 @@
   const BREATH_BODY_F = `
     ${SL_NOISE}
     uniform float uTime; uniform float uLen; uniform float uAlpha;
-    varying float vT; varying float vAng; varying vec3 vNorm; varying vec3 vView;
+    varying float vT; varying vec2 vRing; varying vec3 vNorm; varying vec3 vView;
     void main() {
       float ndotv = clamp(abs(dot(normalize(vNorm), normalize(vView))), 0.0, 1.0);
-      float ca = cos(vAng), sa = sin(vAng);
+      // Interpolate a direction across the seam, never the wrapped angle.
+      vec2 ring = normalize(vRing);
+      float ca = ring.x, sa = ring.y;
       // Seamless 360-degree domain-warped FBM rushing rapidly from Ignaroth's jaws -> Lyra's dome
-      float swirlAng = vAng + vT * 2.6 - uTime * 2.4;
+      float swirlAng = atan(sa, ca) + vT * 2.6 - uTime * 2.4;
       float cs = cos(swirlAng), ss = sin(swirlAng);
       vec2 p1 = vec2(vT * uLen * 0.48 - uTime * 9.5, cs * 1.65 + ss * 0.85);
       float n1 = fbm(p1);
@@ -519,7 +523,7 @@
 
       // Aggressive silhouette carving: outer silhouette breaks into choppy licking flame tongues
       float edge = smoothstep(0.18, 0.72, ndotv * 0.88 + (flame - 0.46) * 0.92);
-      float ends = smoothstep(0.0, 0.06, vT) * smoothstep(1.0, 0.78, vT);
+      float ends = smoothstep(0.0, 0.06, vT) * (1.0-smoothstep(.83,1.0,vT));
       float tongues = smoothstep(0.26, 0.68, flame + ndotv * 0.22);
       float alpha = clamp(edge * ends * tongues * 0.94 * uAlpha, 0.0, 0.94);
       if (alpha < 0.03) discard;
@@ -533,40 +537,85 @@
       gl_FragColor = vec4(c, alpha);
     }`;
 
-  // Outer wispy ember-flame halo sheath (breaks up the outer silhouette even further with ragged fire licks)
+  // A single skin reads as a sheet at grazing angles. Instead, sweep
+  // overlapping lobes through the jet. Each seed is constant across an
+  // entire closed surface. No per-frame geometry updates or extra passes.
+  function breathPlume() {
+    const ball = new THREE.SphereGeometry(1,7,5);
+    const pos = ball.attributes.position, index = ball.index.array, count = 48;
+    const xyz = new Float32Array(pos.array.length*count);
+    const seed = new Float32Array(pos.count*count*2);
+    const faces = new Uint16Array(index.length*count);
+    for (let i=0;i<count;i++) {
+      xyz.set(pos.array,i*pos.array.length);
+      for (let j=0;j<pos.count;j++) {
+        const n = 2*(i*pos.count+j);
+        seed[n] = i/count;
+        seed[n+1] = (i*.618033989)%1;
+      }
+      for (let j=0;j<index.length;j++) faces[i*index.length+j] = i*pos.count + index[j];
+    }
+    ball.dispose();
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.BufferAttribute(xyz,3));
+    geo.setAttribute('uv',new THREE.BufferAttribute(seed,2));
+    geo.setIndex(new THREE.BufferAttribute(faces,1));
+    return geo;
+  }
+  const BREATH_LOBE_V = `
+    uniform float uTime, uLen;
+    varying vec3 vBall;
+    varying vec3 vFlow;
+    void main(){
+      float seed = uv.y;
+      float t = fract(uv.x + uTime*(1.22 + seed*.66));
+      float theta = seed*6.283185 + (1.8+seed)*t + sin(uv.x*51.0+t*8.0)*.52;
+      vec2 outward = vec2(cos(theta),sin(theta));
+      float end = smoothstep(.68,1.,t);
+      float life = smoothstep(.0,.16,t)*(1.-smoothstep(.86,1.,t));
+      float r = (.24 + .61*t + .48*end)*(.65+.6*seed)*life;
+      float spread = .18 + .98*t + end*.75;
+      vec2 center = outward*spread*(.62 + .52*seed) + vec2(.0,.23*t);
+      vec2 xy = center + (position.xy + .55*position.z*outward)*r;
+      vec3 local = vec3(xy, t*uLen + position.z*min(.11*uLen,r*1.85));
+      vec4 mv = modelViewMatrix*vec4(local,1.);
+      vBall = position;
+      vFlow = vec3(t,seed, dot(normalMatrix*position,normalize(-mv.xyz)));
+      gl_Position = projectionMatrix*mv;
+    }`;
   const BREATH_WISP_F = `
     ${SL_NOISE}
-    uniform float uTime; uniform float uLen; uniform float uAlpha;
-    varying float vT; varying float vAng; varying vec3 vNorm; varying vec3 vView;
-    void main() {
-      float ndotv = clamp(abs(dot(normalize(vNorm), normalize(vView))), 0.0, 1.0);
-      float tw = vAng - vT * 3.8 + uTime * 3.2;
-      float n1 = fbm(vec2(vT * uLen * 0.62 - uTime * 11.2, cos(tw) * 1.9 + sin(tw) * 1.1));
-      float n2 = vn(vec2(vT * uLen * 1.45 - uTime * 18.0 + n1 * 2.0, -sin(tw) * 2.4 + cos(tw) * 1.4));
-      float wisp = smoothstep(0.56, 0.86, n1 * 0.55 + n2 * 0.45);
-      float rimBias = smoothstep(0.04, 0.42, ndotv) * smoothstep(0.95, 0.38, ndotv);
-      float ends = smoothstep(0.02, 0.14, vT) * smoothstep(1.0, 0.74, vT);
-      float a = clamp(wisp * rimBias * ends * 0.78 * uAlpha, 0.0, 0.78);
-      if (a < 0.03) discard;
-      vec3 c = mix(vec3(0.42, 0.04, 0.01), vec3(1.0, 0.34, 0.03), smoothstep(0.45, 0.88, n2));
-      gl_FragColor = vec4(c, a);
+    uniform float uTime, uAlpha;
+    varying vec3 vBall;
+    varying vec3 vFlow;
+    void main(){
+      if(!gl_FrontFacing) discard;
+      float t=vFlow.x;
+      vec2 p = vBall.xy*1.8 + vec2(vBall.z*1.25 - uTime*2.,vFlow.y*47.);
+      float n=vn(p)*.68+vn(p*2.1)*.32;
+      float heat=clamp(n+.32-.32*t-.15*vBall.z,0.,1.);
+      float density = smoothstep(.12,.86, vFlow.z + (n-.5)*.89);
+      float alpha = density*smoothstep(.14,.62,n)*uAlpha*.8;
+      vec3 c = mix(vec3(.36,.026,.006),vec3(1.,.23,.012),smoothstep(.26,.62,heat));
+      c = mix(c,vec3(1.,.83,.25),smoothstep(.56,.97,heat));
+      gl_FragColor = vec4(c,alpha);
     }`;
 
   // Inner twisted incandescent plasma core (restrained AdditiveBlending, braided blazing heart)
   const BREATH_CORE_F = `
     ${SL_NOISE}
     uniform float uTime; uniform float uLen; uniform float uAlpha;
-    varying float vT; varying float vAng; varying vec3 vNorm; varying vec3 vView;
+    varying float vT; varying vec2 vRing; varying vec3 vNorm; varying vec3 vView;
     void main() {
       float ndotv = clamp(abs(dot(normalize(vNorm), normalize(vView))), 0.0, 1.0);
-      float twist = vAng * 2.0 + vT * 7.5 - uTime * 10.5;
+      float twist = atan(vRing.y,vRing.x) * 2.0 + vT * 7.5 - uTime * 10.5;
       float streak = fbm(vec2(vT * uLen * 0.65 - uTime * 17.5, cos(twist) * 1.25 + sin(twist) * 0.90));
       float coreEdge = pow(ndotv, 2.35);
-      float ends = smoothstep(0.0, 0.05, vT) * smoothstep(1.0, 0.74, vT);
-      float inten = coreEdge * ends * smoothstep(0.32, 0.82, streak) * uAlpha;
+      float ends = smoothstep(0.0, 0.05, vT) * (1.0-smoothstep(.87,1.0,vT));
+      float inten = coreEdge * ends * (.42 + .58 * smoothstep(.21,.76,streak)) * uAlpha;
       if (inten < 0.02) discard;
       vec3 c = mix(vec3(1.00, 0.44, 0.04), vec3(1.00, 0.88, 0.44), smoothstep(0.38, 0.88, streak));
-      gl_FragColor = vec4(c * 0.58 * inten, clamp(inten * 0.60, 0.0, 0.64));
+      gl_FragColor = vec4(c * .94, inten * .88);
     }`;
 
   // Curved barrier-deflection splash cap wrapping around Lyra's dome (+Z pole faces Ignaroth)
@@ -599,8 +648,8 @@
       float swirl = (nA * wA + nB * wB) / max(wA + wB, 0.001);
 
       // Fiery ragged tongues curling back off the curved dome — crisp & translucent!
-      float rim = smoothstep(0.94, 0.22, phi + (0.50 - swirl) * 0.68);
-      float centerBurst = smoothstep(0.44, 0.0, phi);
+      float rim = 1.0-smoothstep(.22,.94,phi + (.5-swirl)*.68);
+      float centerBurst = 1.0-smoothstep(.0,.44,phi);
       float splash = rim * smoothstep(0.28, 0.70, swirl + centerBurst * 0.42);
 
       // Crisp concentric golden-violet clash shock-rings radiating outward from impact
@@ -636,8 +685,8 @@
       if (r > 1.0) discard;
       float ang = atan(vUv.y, vUv.x);
       float n = fbm(vec2(r * 3.4 - uTime * 9.5, cos(ang) * 1.6 + sin(ang) * 1.1));
-      float mask = smoothstep(0.98, 0.14, r + (0.46 - n) * 0.42);
-      float core = smoothstep(0.46, 0.0, r);
+      float mask = 1.0-smoothstep(.14,.98,r + (.46-n)*.42);
+      float core = 1.0-smoothstep(.0,.46,r);
       float a = clamp((mask * 0.78 + core * 0.35) * uAlpha, 0.0, 0.88);
       if (a < 0.02) discard;
       vec3 c = mix(vec3(0.85, 0.16, 0.02), vec3(1.0, 0.52, 0.06), smoothstep(0.15, 0.65, n + core * 0.4));
@@ -855,12 +904,12 @@
               uTime: { value: 0 }, uLen: { value: 10 }, uScale: { value: 1.30 },
               uFlare: { value: 1.35 }, uAlpha: { value: 0 }
             },
-            vertexShader: BREATH_V, fragmentShader: BREATH_WISP_F,
+            vertexShader: BREATH_LOBE_V, fragmentShader: BREATH_WISP_F,
             transparent: true, depthWrite: false, side: THREE.DoubleSide,
             blending: THREE.NormalBlending
           });
           wispMat.userData.noTerrain = true;
-          wisp = new THREE.Mesh(tubeGeo.clone(), wispMat);
+          wisp = new THREE.Mesh(breathPlume(), wispMat);
           wisp.frustumCulled = false; wisp.renderOrder = 15;
         }
 
@@ -1305,18 +1354,23 @@
         if (tgt) {
           B.age += stepDt;
           const ramp = Math.min(1.0, B.age / 0.28);
-          const reach = Math.min(1.0, B.age / 0.20);
+          const reach = Math.min(1.0, B.age / 0.27);
 
           // Resolve Ignaroth's live animated jaw/head bone when rigged GLB is ready
           if (!B.jawScanned && w.glbNode) {
             B.jawScanned = true;
-            let best = null, fallback = null;
+            let best = null, fallback = null, skull = null;
             w.glbNode.traverse((o) => {
               if (!o.name) return;
-              if (/head_3|jaw|mouth|snout/i.test(o.name)) best = o;
+              if (/head_2$/i.test(o.name)) skull = o;
+              if (/jaw|mouth|snout/i.test(o.name)) best = o;
               else if (!fallback && /head_2|head/i.test(o.name)) fallback = o;
             });
-            B.jawBone = best || fallback;
+            B.jawBone = best || skull || fallback;
+            // In both Ignaroth GLBs Head_3 weights the right horn. The
+            // opening between the teeth is (0,.355,.350) in bind space.
+            // Cache its Head_2-local position so it follows the animated roar.
+            B.jawSocket = !best && !!skull?.children.some(c => /head_3$/i.test(c.name));
           }
 
           const domeTh = this.terrainVisualHeight ? this.terrainVisualHeight(tgt.x, tgt.z) : 0;
@@ -1324,11 +1378,14 @@
 
           let sx, sy, sz;
           if (B.jawBone && w.meshRoot) {
-            w.meshRoot.updateMatrixWorld(true);
-            B.jawBone.getWorldPosition(B.tmpJaw);
+            // Update just the head's parent chain, never the entire rig.
+            if (B.jawSocket) {
+              B.jawBone.updateWorldMatrix(true, false);
+              B.tmpJaw.set(-.03467, .08140, -.00648).applyMatrix4(B.jawBone.matrixWorld);
+            } else B.jawBone.getWorldPosition(B.tmpJaw);
             const jawTh = this.terrainVisualHeight ? this.terrainVisualHeight(B.tmpJaw.x, B.tmpJaw.z) : 0;
             sx = B.tmpJaw.x;
-            sy = B.tmpJaw.y + jawTh - 0.18;
+            sy = B.tmpJaw.y + jawTh - (B.jawSocket ? 0 : 0.18);
             sz = B.tmpJaw.z;
           } else {
             const wyTh = this.terrainVisualHeight ? this.terrainVisualHeight(w.pos.x, w.pos.z) : 0;
@@ -1340,7 +1397,7 @@
 
           // Direction from dome center -> Ignaroth's jaws
           B.tmpDir.set(sx - dxCenter, sy - dyCenter, sz - dzCenter);
-          const fullDist = Math.max(4.5, B.tmpDir.length());
+          const fullDist = Math.max(.001, B.tmpDir.length());
           B.tmpDir.divideScalar(fullDist);
           if (S.domeImpactDir) S.domeImpactDir.copy(B.tmpDir);
 
@@ -1349,7 +1406,7 @@
           const ix = dxCenter + B.tmpDir.x * domeR;
           const iy = dyCenter + B.tmpDir.y * domeR;
           const iz = dzCenter + B.tmpDir.z * domeR;
-          const streamLen = Math.max(2.2, (fullDist - domeR + 0.45) * reach);
+          const streamLen = Math.max(.05, (fullDist - domeR + 0.5) * reach);
 
           B.grp.position.set(sx, sy, sz);
           B.grp.lookAt(ix, iy, iz);
@@ -1374,7 +1431,7 @@
           B.muzzleMat.uniforms.uAlpha.value = ramp;
 
           // Curved deflection splash cap hugs Lyra's dome and faces Ignaroth
-          const impactAlpha = Math.max(0, Math.min(1, (B.age - 0.14) / 0.22));
+          const impactAlpha = Math.max(0, Math.min(1, (B.age - 0.23) / 0.18));
           B.deflect.position.set(dxCenter, dyCenter, dzCenter);
           B.deflect.lookAt(sx, sy, sz);
           B.deflectMat.uniforms.uTime.value += stepDt;
@@ -1712,7 +1769,7 @@
         [DEFLECT_V, DEFLECT_F, { uTime: { value: 0 }, uAlpha: { value: 0 } }, THREE.NormalBlending],
       ];
       if (!lowFx) {
-        specs.push([BREATH_V, BREATH_WISP_F, { uTime: { value: 0 }, uLen: { value: 10 }, uScale: { value: 1.3 }, uFlare: { value: 1.35 }, uAlpha: { value: 0 } }, THREE.NormalBlending]);
+        specs.push([BREATH_LOBE_V, BREATH_WISP_F, { uTime: { value: 0 }, uLen: { value: 10 }, uScale: { value: 1.3 }, uFlare: { value: 1.35 }, uAlpha: { value: 0 } }, THREE.NormalBlending]);
       }
       const keepers = this._slKeepers = [geo];
       const tmp = new THREE.Scene();

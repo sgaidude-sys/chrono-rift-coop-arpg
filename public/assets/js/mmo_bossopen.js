@@ -329,6 +329,7 @@
       const rk = B.state === 'retreat' ? Math.min(1, B.st / 3.4) : 0;
       const tearLook = B.state === 'tear' && B.st > 1.0;
       const sky = tearLook || (B.state === 'arrive' && ak < 0.55) || (B.state === 'retreat' && rk < 0.58) || B.state === 'seal';
+      const clash = B.state === 'broken' || B.state === 'climax' || B.state === 'seal';
       const fight = B.state === 'stand' || B.state === 'broken' || B.state === 'omen' || (B.state === 'tear' && !tearLook) || (B.state === 'arrive' && ak >= 0.55) || (B.state === 'retreat' && rk >= 0.58);
       if ((sky || fight) && B.cam0 == null) B.cam0 = { zoom: this.cameraZoom, pitch: this.cameraPitch == null ? 0.6454 : this.cameraPitch, fov: this._baseFov || (this.camera && this.camera.fov) || 44 };
       if (B.cam0 == null) return;
@@ -346,6 +347,28 @@
       }
       const k = 1 - Math.exp(-dt * 1.85);
       const m = B.m;
+      if (clash && m?.pos && this.player?.pos) {
+        // Frame the clash from the sea, clear of the inland cliff, leaving
+        // both the shield and the moving jaw in frame. Respect manual orbit.
+        const p = this.player.pos;
+        const target = this.aiAllies?.[0]?.pos || p;
+        const dx = m.pos.x - target.x, dz = m.pos.z - target.z;
+        if (B.fireSide == null && Math.abs(dx) > .05) B.fireSide = dx >= 0 ? 1 : -1;
+        // The orbit pivots on the player, who can chase the staggered wyrm.
+        // Cancel their travel along the breath axis so the near wing cannot
+        // eclipse the jet. Keep a slight view into the open jaw.
+        const along = ((p.x - target.x)*dx + (p.z - target.z)*dz) / Math.max(1, Math.hypot(dx,dz));
+        const angle = Math.acos(THREE.MathUtils.clamp((along + 3) / Math.max(24, this.cameraZoom), -.3, .72));
+        this.opCamFace(m, dt, (B.fireSide || 1) * angle, target);
+        const h = this.terrainVisualHeight?.(target.x,target.z) || 0;
+        (this._camLookTarget ||= V(0,0,0)).set(target.x + dx*.43, h+7.35, target.z + dz*.43);
+        this._camLookBlend = Math.min(1, (this._camLookBlend || 0) + dt*1.9);
+        const tight = Math.max(0, 1.65 - (this.camera?.aspect || 1.78));
+        this.cameraZoom += (32 + Math.min(9,tight*11) - this.cameraZoom) * k;
+        this.cameraPitch += (.32 - this.cameraPitch) * k;
+        this._baseFov = THREE.MathUtils.lerp(this._baseFov || B.cam0.fov, B.cam0.fov + 6, k);
+        return;
+      }
       if (B.state === 'tear' && B.riftPos) this.opCamFace({ pos: B.riftPos }, dt);
       else if (B.state === 'arrive' && m?.pos) {
         // Facing the passing dragon would spin the view 180 degrees twice.
@@ -421,31 +444,49 @@
       if (!B || B.climaxFired || !ly || !ly.pos || !p || !p.pos || !this.scene) { this.opClearTether(B); return; }
       const lyY = (this.terrainVisualHeight ? this.terrainVisualHeight(ly.pos.x, ly.pos.z) : 0) + 1.45;
       const pY = (this.terrainVisualHeight ? this.terrainVisualHeight(p.pos.x, p.pos.z) : 0) + 1.2;
-      const a = V(ly.pos.x, lyY, ly.pos.z), b = V(p.pos.x, pY, p.pos.z);
-      const mid = V((a.x + b.x) * 0.5, Math.max(a.y, b.y) + 1.35 + Math.sin(B.st * 5) * 0.2, (a.z + b.z) * 0.5);
-      const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
-      if (B.tether) {
-        this.scene.remove(B.tether.grp);
-        B.tether.outer.geometry.dispose();
-        B.tether.core.geometry.dispose();
-      } else {
-        const grp = new THREE.Group();
-        const outerMat = new THREE.MeshBasicMaterial({ color: 0xffc84d, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
-        outerMat.userData.noTerrain = true;
-        const coreMat = new THREE.MeshBasicMaterial({ color: 0xfff5c8, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
-        coreMat.userData.noTerrain = true;
-        B.tether = { grp, outerMat, coreMat, outer: null, core: null, sparkT: 0 };
+      // Write the two six-sided tubes in place. Their topology and the
+      // horizontal normal of this quadratic arc never change during a pulse.
+      if (!B.tether) {
+        const grp = new THREE.Group(), ring = [];
+        for (let j=0; j<=6; j++) ring.push([Math.cos(j*Math.PI/3),Math.sin(j*Math.PI/3)]);
+        const tube = (color,opacity,order) => {
+          const material = new THREE.MeshBasicMaterial({color,opacity,transparent:true,
+            blending:THREE.AdditiveBlending,depthWrite:false,fog:false});
+          material.userData.noTerrain = true;
+          const geometry = new THREE.CylinderGeometry(1,1,1,6,14,true);
+          geometry.attributes.position.setUsage(THREE.DynamicDrawUsage);
+          const mesh = new THREE.Mesh(geometry,material);
+          mesh.frustumCulled = false;
+          mesh.userData.noTerrain = true;
+          mesh.renderOrder = order;
+          grp.add(mesh);
+          return mesh;
+        };
+        B.tether = {grp,ring,outer:tube(0xffc84d,.42,16),core:tube(0xfff5c8,.92,17),
+          curve:new THREE.QuadraticBezierCurve3(), sparkT:0};
+        this.scene.add(grp);
       }
-      const pulse = 0.08 + 0.03 * Math.sin(B.st * 14);
-      const outer = new THREE.Mesh(new THREE.TubeGeometry(curve, 14, pulse * 2.2, 6, false), B.tether.outerMat);
-      const core = new THREE.Mesh(new THREE.TubeGeometry(curve, 14, pulse * 0.7, 6, false), B.tether.coreMat);
-      outer.userData.noTerrain = core.userData.noTerrain = true;
-      outer.frustumCulled = core.frustumCulled = false;
-      outer.renderOrder = 16; core.renderOrder = 17;
-      B.tether.outer = outer; B.tether.core = core;
-      B.tether.grp.children.length = 0;
-      B.tether.grp.add(outer, core);
-      this.scene.add(B.tether.grp);
+      const {outer,core,curve,ring} = B.tether;
+      curve.v0.set(ly.pos.x,lyY,ly.pos.z);
+      curve.v1.lerpVectors(ly.pos,p.pos,.5).setY(Math.max(lyY,pY)+1.35+Math.sin(B.st*5)*.2);
+      curve.v2.set(p.pos.x,pY,p.pos.z);
+      const dx=p.pos.x-ly.pos.x, dz=p.pos.z-ly.pos.z, len=Math.hypot(dx,dz);
+      const nx=len ? -dz/len : 1, nz=len ? dx/len : 0;
+      const pulse=.08+.03*Math.sin(B.st*14);
+      const a=outer.geometry.attributes.position, b=core.geometry.attributes.position;
+      for (let i=0; i<=14; i++) {
+        const t=i/14, x=ly.pos.x+dx*t, z=ly.pos.z+dz*t;
+        const y=(1-t)*(1-t)*lyY+2*t*(1-t)*curve.v1.y+t*t*pY;
+        const dy=2*((1-t)*(curve.v1.y-lyY)+t*(pY-curve.v1.y));
+        const inv=1/(Math.hypot(len,dy)||1);
+        for (let j=0;j<=6;j++) {
+          const u=ring[j][0]*pulse, v=ring[j][1]*pulse*inv;
+          const rx=nx*u-nz*dy*v, ry=len*v, rz=nz*u+nx*dy*v;
+          a.setXYZ(i*7+j,x+2.2*rx,y+2.2*ry,z+2.2*rz);
+          b.setXYZ(i*7+j,x+.7*rx,y+.7*ry,z+.7*rz);
+        }
+      }
+      a.needsUpdate=b.needsUpdate=true;
       B.tether.sparkT -= dt;
       if (B.tether.sparkT <= 0 && this.vfxSparks) {
         B.tether.sparkT = 0.14;
@@ -464,13 +505,14 @@
     // the camera swings round behind the hero to face the wyrm (?opcam=0 = off). The dive line runs from the wyrm
     // THROUGH the hero, so it often landed right where the camera was: the screen filled with wing and the exposed
     // wing was off-screen. A player turning the camera themselves wins for a few seconds.
-    opCamFace(m, dt, angle = 0) {
+    opCamFace(m, dt, angle = 0, anchor = null) {
       if (/[?&]opcam=0\b/.test(location.search) || !m || !m.pos || typeof this.cameraYaw !== 'number') return;
       const p = this.player; if (!p || !p.pos) return;
       const now = performance.now();
       if (typeof this._opCamSet === 'number' && Math.abs(this.cameraYaw - this._opCamSet) > 1e-4) this._opCamHold = now + 2500;
       if (now < (this._opCamHold || 0)) { this._opCamSet = this.cameraYaw; return; }
-      const dx = m.pos.x - p.pos.x, dz = m.pos.z - p.pos.z;
+      const from = anchor || p.pos;
+      const dx = m.pos.x - from.x, dz = m.pos.z - from.z;
       if (dx * dx + dz * dz < 1) return;
       const want = Math.atan2(-dx, -dz) + angle;                                   // camera offset points away from the wyrm
       let d = want - this.cameraYaw; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
@@ -674,6 +716,30 @@
           if (this.slowMo) this.slowMo(0.35, 0.8);
           banner('WING SHATTERED', 'Ignaroth unleashes its fury!', 1, 'gold done pop');
         }
+        // A melee finisher can leave the dragon directly on top of Lyra.
+        // Let the broken wing knock him back before he breathes fire.
+        if (m?.pos && B.arrived) {
+          const shield = this.aiAllies?.[0]?.pos || p.pos;
+          if (!B.recoil) {
+            const axis = m.pos.clone().sub(shield).setY(0);
+            const dist = axis.length();
+            if (dist < 4) axis.copy(B.toward);
+            if (this.inCove?.()) {
+              // An early wing break happens against the inland cliff. Bank
+              // along the sand instead of pushing the model through the rock.
+              const side = Math.abs(axis.x) > .5 ? Math.sign(axis.x) : shield.x > O.P.x ? -1 : 1;
+              B.fireSide = side;
+              const x = shield.x + side * Math.max(18, Math.abs(axis.x));
+              const z = THREE.MathUtils.clamp(m.pos.z, O.C.z - 2, O.P.z);
+              axis.set(x - m.pos.x, 0, z - m.pos.z);
+            } else axis.normalize().multiplyScalar(Math.max(0, 18-dist));
+            B.recoil = { start:m.pos.clone(), delta:axis };
+          }
+          const bank = THREE.MathUtils.smootherstep(B.st,0,1.13);
+          m.pos.copy(B.recoil.start).addScaledVector(B.recoil.delta, bank);
+          m.hover = Math.sin(bank*Math.PI)*Math.min(1.7, B.recoil.delta.length()*.12);
+          this.opFace(m,shield.x,shield.z,dt,5);
+        }
         if (B.st > 1.2) this.opSetState('climax');
         return;
       }
@@ -719,7 +785,8 @@
           if (this.storyShowSuperPrompt) this.storyShowSuperPrompt(triggerFinisher);
           banner('TAKE MY LIGHT!', 'Unleash your Super Spell to shatter Ignaroth!', 1, 'gold pop');
         }
-        if (m) this.opFace(m, p.pos.x, p.pos.z, dt, 4);
+        const shield = this.aiAllies?.[0]?.pos || p.pos;
+        if (m) this.opFace(m, shield.x, shield.z, dt, 4);
         this.opUpdateTether(B, dt);
         if (this.storySetDome && !B.climaxFired) this.storySetDome(true, Math.min(0.75, 0.28 + B.st * 0.08));
         if (!B.climaxFired && B.st > (document.body.classList.contains('touch-ui') || (window.CR_WEAK && CR_WEAK.on) ? 5.0 : 8.0) && B._fireFinisher) B._fireFinisher();

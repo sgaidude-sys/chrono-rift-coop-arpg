@@ -37,8 +37,23 @@ def check(browser, url):
     assert page.evaluate("()=>!!window.CR_STORY_DATA && typeof game.journeyVoice === 'function'")
     for stem in ["core_game", "game"]:
         assert sum(bool(re.fullmatch(rf"/assets/js/{stem}\.[a-f0-9]{{16}}\.js", f)) for f in files) == 1, stem
+    # A fresh web hero used to bypass the veil and eagerly compile
+    # the entire town before the prologue claimed the scene.
+    page.evaluate('''() => {
+        const r = game.renderer, draw = r.render;
+        window.beforeCove = 0;
+        r.render = function(scene,...args) {
+            if (scene === game.scene && !game.inCove()) window.beforeCove++;
+            return draw.call(this,scene,...args);
+        };
+    }''')
+    page.locator('[data-a="guest"]').click()
+    page.locator("#hero-name-input").fill("Ash")
+    page.locator("#hero-modal .hs-go").click()
+    page.wait_for_function("()=>!!game.player._cvWake?.t0", timeout=60000)
+    assert page.evaluate("()=>game.inCove() && !window.beforeCove")
     assert not errors, errors
-    print("PASS web title, engine startup, journey and two hashed scripts")
+    print("PASS web guest to beach without town draws, journey and two hashed scripts")
     page.close()
 
 

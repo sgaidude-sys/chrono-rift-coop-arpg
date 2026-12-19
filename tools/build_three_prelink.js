@@ -46,5 +46,12 @@ function prelink(scene, camera, objects, held) {
     else if (mat) submit(object, mat);
   }
 }
+// r128's WebGLObjects owns attribute versions and dispose listeners.
+// Reuse that path for the town's first vertex uploads, without drawing or
+// binding an index buffer on the current VAO. Draws still validate versions.
+if (!code.includes("tt=new Ei(pt,$,K,Y)") || !code.includes("tt.update(t)")) throw Error("WebGLObjects signature changed");
+function stageGeometry(object) {
+  if (object.geometry && object.geometry.isBufferGeometry) tt.update(object);
+}
 fs.writeFileSync(path.join(__dirname,'../public/assets/js/three-r128.js'),
-  code.replace(marker, () => '\n/* Chrono-Rift r128 extension. Source in tools/build_three_prelink.js */\nthis.prelink=' + prelink.toString() + ';\n' + marker));
+  code.replace(marker, () => '\n/* Chrono-Rift r128 extension. Source in tools/build_three_prelink.js */\nthis.prelink=' + prelink.toString() + ';\nthis.stageGeometry=' + stageGeometry.toString() + ';\n' + marker));

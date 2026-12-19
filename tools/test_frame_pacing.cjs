@@ -137,3 +137,44 @@ for (const mode of ['ready','unsupported','cancel','timeout','lost']) {
   assert.equal(released,1);
 }
 console.log('PASS shader readiness, fallback, cancellation, timeout, context loss and reference release');
+
+// Several unresolved links should slow the queue without stopping the gate.
+// One geometry shared by multiple materials must only upload once.
+{
+  let now=0, uploads=0, released=0;
+  const frames=[], links=[];
+  const game=vm.runInNewContext('({' + between('cvStageTown() {','cvGatePosition(p) {',cove) + '})',{
+    Q:new Set(), THREE, performance:{now:()=>now}, requestAnimationFrame:f=>frames.push(f),
+    console:{warn(...args){assert.fail(args.join(' '));}}
+  });
+  game.scene = new THREE.Scene();
+  const geo=new THREE.SphereGeometry(1,48,32);
+  const hidden=Array.from({length:6},()=>new THREE.Mesh(geo,new THREE.MeshStandardMaterial()));
+  game.scene.add(...hidden);
+  game._cove={on:true,hidden,saved:{}};
+  game.renderer={
+    toneMapping:7, info:{programs:[]},
+    getContext:()=>({getExtension:()=>({COMPLETION_STATUS_KHR:123}),isContextLost:()=>false,getProgramParameter:()=>false}),
+    prelink(s,cam,batch,held){
+      assert.equal(batch.length,1);
+      links.push(now);
+      const cacheKey=batch[0].material.uuid;
+      this.info.programs.push({cacheKey,program:{}});
+      held.set(cacheKey,()=>released++);
+    },
+    stageGeometry(o){assert.equal(o.geometry,geo);uploads++;}
+  };
+  game.cvStageTown();
+  while(frames.length){
+    now+=16;
+    assert.ok(now<3000,'driver never reported ready');
+    frames.shift()();
+    assert.equal(game.renderer.toneMapping,7);
+  }
+  assert.equal(links.length,6);
+  assert.ok(links[3]-links[2]>16);
+  assert.equal(uploads,1);
+  game._cove.stage.release();
+  assert.equal(released,6);
+}
+console.log('PASS bounded town links, stalled driver recovery and shared geometry upload');

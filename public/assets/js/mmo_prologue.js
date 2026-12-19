@@ -358,7 +358,9 @@
   /* Keep the tracker and compact top panels painted independently. Avoid
      allocating one translucent surface across the full width of the HUD. */
   body.cr-finale-hud:not(.touch-ui) :is(#hud-top > *,#story-tracker),
-  body[data-episode]:not(.touch-ui) :is(#hud-bottom,#ui-avatar,#ui-ident,#ui-quick,#minimap-wrap,#cr-op-banner) {will-change:opacity}
+  /* Compact HUD layers animate in free play too. Keep them composited
+     across the ledger handoff instead of flattening every icon at once. */
+  body:is(.cr-ingame,[data-episode]):not(.touch-ui) :is(#hud-bottom,#ui-avatar,#ui-ident,#ui-quick,#minimap-wrap,#cr-op-banner) {will-change:opacity}
   body.cr-ep-shot.cr-finale-hud:not(.touch-ui) :is(#hud-top > *,#story-tracker) {
     opacity:.004!important;pointer-events:none!important }
   body.cr-ep-shot:not(.touch-ui) :is(#hud-top,#story-tracker) * {pointer-events:none!important}
@@ -671,7 +673,7 @@
     L.load = function (url) {
       const u = String(url);
       // Lyra's companion rig is needed for the first fight, before the town queue drains.
-      if (openingMob.test(u) || (window.CR_FIRST_RUN && /npcs\/npc_ranger\.glb/.test(u))) return real.apply(null, arguments);
+      if (openingMob.test(u) || ((window.CR_FIRST_RUN || window.CR_TITLE_DISMISSED) && /npcs\/npc_ranger\.glb/.test(u))) return real.apply(null, arguments);
       if (window.CR_FIRST_RUN) {
         const hm = /heroes\/hero_(\w+)\.glb/.exec(u);
         const wm = /models\/weapons\/([^/?]+)\.glb/.exec(u);

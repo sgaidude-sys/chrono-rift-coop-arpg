@@ -608,7 +608,9 @@
       document.body.classList.add('cr-booted');
       const hm = document.getElementById('hero-modal'); if (hm) hm.classList.remove('active');
       const tt = document.getElementById('cr-title'); if (tt) tt.remove();
-      orig.startOrResumeGame.call(this);
+      // Hero creation has finished. Enter through the current loading and
+      // input wrappers, including the ones installed after the account module.
+      this.startOrResumeGame();
       setTimeout(() => { this.acctSaveNow && this.acctSaveNow(false); }, 600);
     },
 

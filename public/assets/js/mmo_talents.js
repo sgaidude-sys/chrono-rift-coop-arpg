@@ -403,7 +403,10 @@
     talentsRemoteOff() {
       if (this._talentsNoColumn) return true;
       try { if (localStorage.getItem('cr_talents_nocol') === '1') { this._talentsNoColumn = true; return true; } } catch (e) { /* storage blocked */ }
-      return !!(window.CR_ACCOUNT && window.CR_ACCOUNT.playing);
+      // Before the picker resolves, a fresh guest has only a newly minted
+      // placeholder. It cannot have legacy talents. Preserve old device saves.
+      return !!(window.CR_ACCOUNT && (window.CR_ACCOUNT.playing || this._newHeroToken ||
+        /^(?:g_|char_)/.test(this.heroSaveToken || '')));
     },
 
     talentsMarkNoColumn() {

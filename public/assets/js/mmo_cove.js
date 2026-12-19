@@ -2973,7 +2973,10 @@ void main() {
     },
     renderFrame() {
       // The opaque entry screen is already painted. Don't compile or draw the town for a beach start.
-      if (this._cvPending && (this._lv || !document.body.classList.contains('cr-booted'))) return;
+      // During the two paint frames between the web picker closing and
+      // world entry, _cvPending isn't known yet. Drawing here compiles
+      // the entire Bastion in a single task behind the opaque veil.
+      if (this._lvEntering || this._cvPending) return;
       if (this._lvOffscreen && this._lv) return;
       const wake = this.player?._cvWake;
       if (!wake?.chest || !wake.t0 || wake.up || wake.stir) return orig.renderFrame.apply(this, arguments);
@@ -3055,6 +3058,12 @@ void main() {
       const asLyra = !!(window.CR_ACCOUNT && CR_ACCOUNT.playing && CR_ACCOUNT.playing.prologue);
       if (!window.CR_COVE || asLyra || this._cvStarted) return orig.startPrologue.apply(this, arguments);
       this._cvStarted = true;
+      // Apply the beach layout while the picker still covers the HUD.
+      // Otherwise the browser paints all the town panels for a single frame.
+      if (!document.body.classList.contains('touch-ui')) {
+        UI().hints?.([{ k:'b', html:walkHint }]);
+        frameCove('prepare');
+      }
       let built = null;
       const models = () => {
         const T = (window.MMO && MMO.MOB_TYPES) || {};
@@ -3094,6 +3103,7 @@ void main() {
         if (fellBack || built || (this._cove && this._cove.on)) return;
         fellBack = true;
         this._cvPending = this._cvStarted = false; window.CR_COVE = false;
+        frameCove(null);
         orig.startPrologue.apply(this, args);
       };
       const wake = () => { if (prepared && veilDone && built && this.inCove() && !this._cvS) this.cvWake(); };
@@ -3103,12 +3113,6 @@ void main() {
           if (!C || gaveUp || !this._cvStarted || !window.CR_COVE) return;
           this.coveEnter(WAKE_B[0], WAKE_B[1]);
           built = C;
-          // Set the beach layout before the picker fades. Otherwise Chrome
-          // rasterizes the entire town HUD, then discards it at the reveal.
-          if (this._lv && !veilDone && !document.body.classList.contains('touch-ui')) {
-            UI().hints?.([{ k:'b', html:walkHint }]);
-            frameCove('prepare');
-          }
           await this.coveWarmDynamic();
         } catch (e) {
           console.warn('[cove] could not open the beach', e);
@@ -3702,6 +3706,18 @@ void main() {
       lights.environment = C.saved.env;
       lights.fog = C.saved.fog;
       const objects = [], shadows = [], textures = new Set();
+      // Pre-upload large static town buffers during the seal animation.
+      // Skip dynamic actors, proxy meshes and the dormant world beyond town.
+      const geometryQueue = [], geometrySeen = new Set();
+      const queueGeometry = o => {
+        const g = o.geometry;
+        if (!r.stageGeometry || !o.isMesh || o.isSkinnedMesh || !g?.isBufferGeometry) return;
+        if (!o.isInstancedMesh && (geometrySeen.has(g) || !o.parent)) return;
+        if (o.isInstancedMesh && (!o.count || !o.parent || geometrySeen.has(o))) return;
+        if ((g.attributes.position?.count || 0) < 1400 && (o.instanceMatrix?.count || 0) < 256) return;
+        geometrySeen.add(o.isInstancedMesh ? o : g);
+        geometryQueue.push(o);
+      };
       // Scanned ground maps live on uniforms, outside the material map slots.
       for (const [key,u] of Object.entries(this.groundUniforms || {})) {
         if (key.startsWith('uReal') && u.value?.isTexture && u.value.image?.width) textures.add(u.value);
@@ -3774,7 +3790,8 @@ void main() {
       const roots = C.hidden.slice();
       // A number of prop batches start invisible, so C.hidden alone misses them.
       for (const o of Object.values(this.propInst || {})) if (o) roots.push(o);
-      let cursor = 0, index = 0, uploads, late = false, uploadAfter = 0;
+      let cursor = 0, index = 0, uploads, late = false, uploadAfter = 0, linkWaits = 0;
+      const collectTown = o => { collect(o); if (!late) queueGeometry(o); };
       const step = () => {
         if (!C.on || C.stage !== stage) return;
         const start = performance.now();
@@ -3782,25 +3799,39 @@ void main() {
         try {
           if (!cursor) this.scene.traverseVisible(o => { if (o.isLight) collect(o); });
           if (held.size && performance.now() - start < 1) prepareBindings();
-          while (cursor < roots.length && performance.now()-start < 2) roots[cursor++].traverse(collect);
+          while (cursor < roots.length && performance.now()-start < 2) roots[cursor++].traverse(collectTown);
           if (cursor === roots.length) {
             r.toneMapping = this.composer && this.fxOn ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+            // Don't queue several fresh links in front of the flight's next
+            // draw. Keep polling while the driver catches up. The late gate
+            // pass can always proceed, even on an unreliable KHR driver.
+            if (!late && pending.length >= 3 && linkWaits++ < 24) {
+              requestAnimationFrame(step);
+              return;
+            }
             if (shadows.length) {
               // r128 draws its shadow pass against an empty scene (no fog).
               lights.fog = null;
-              try { r.prelink(lights,this.camera,shadows.splice(0,2),held); }
+              try { r.prelink(lights,this.camera,shadows.splice(0,late ? 2 : 1),held); }
               finally { lights.fog = C.saved.fog; }
             } else if (index < objects.length) {
               // Pace driver work during the seal. Keep the faster catch-up
               // pass for the last few models when the gate is opening.
-              const end = Math.min(objects.length, index + (late ? 8 : 2));
+              const end = Math.min(objects.length, index + (late ? 8 : 1));
               do {
-                const batch = objects.slice(index,index+2);
+                const batch = objects.slice(index,Math.min(end,index+2));
                 index += batch.length;
                 r.prelink(lights,this.camera,batch,held);
               } while (index < end && performance.now()-start < 1.5);
               // A texture upload can block on queued program links.
               if (!late) uploadAfter = performance.now() + 350;
+            } else if (geometryQueue.length && (late || start >= uploadAfter)) {
+              // Bound bursts even when driver submission looks instantaneous.
+              for (let n=0; n<4 && geometryQueue.length; n++) {
+                const o = geometryQueue.pop();
+                if (o.parent) r.stageGeometry(o);
+                if (performance.now()-start >= 1.5) break;
+              }
             } else if (late || start >= uploadAfter) {
               uploads ||= textures.values();
               let next;

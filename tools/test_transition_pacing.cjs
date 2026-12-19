@@ -465,6 +465,67 @@ function castBarTests(){
   assert.equal(wrap.style.opacity,'0');
 }
 
+function dragonTests() {
+  const game=vm.runInNewContext('({'+section('bossopen','opClearTether(B) {','// face a point')+'})',
+    {THREE,V:(...coords)=>new THREE.Vector3(...coords)});
+  game.scene=new THREE.Scene();
+  game.player={pos:new THREE.Vector3(10,0,0)};
+  game.aiAllies=[{pos:new THREE.Vector3(4,0,-2)}];
+  const B={st:0};
+  game.opUpdateTether(B,.016);
+  const outer=B.tether.outer, core=B.tether.core;
+  const positions=outer.geometry.attributes.position;
+  let disposed=0;
+  for(const o of [outer,core])for(const item of [o.material,o.geometry])
+    item.addEventListener('dispose',()=>disposed++);
+  for(let n=0;n<120;n++){
+    B.st+=.016;
+    game.player.pos.set(4+Math.sin(n*.1)*7,0,-2);
+    game.opUpdateTether(B,.016);
+    assert.equal(B.tether.outer,outer);
+    assert.equal(B.tether.core,core);
+    assert.equal(game.scene.children.length,1);
+    assert.equal(outer.geometry.attributes.position,positions);
+    assert.ok(positions.array.every(Number.isFinite));
+  }
+  assert.equal(disposed,0);
+  assert.ok(positions.version>=120);
+  B.climaxFired=true;
+  game.opUpdateTether(B,.016);
+  game.opClearTether(B);
+  assert.equal(game.scene.children.length,0);
+  assert.equal(disposed,4);
+  const plume=vm.runInNewContext('('+section('storylive','function breathPlume() {','const BREATH_LOBE_V')+')()',{THREE});
+  assert.ok(plume.index.array.every(i=>i<plume.attributes.position.count));
+  assert.equal(plume.attributes.position.count,plume.attributes.uv.count);
+  assert.equal(new Set(Array.from(plume.attributes.uv.array).filter((_,i)=>i%2===0)).size,48);
+  plume.dispose();
+  // Check the animated socket on both actual rigs. Head_3 is a horn.
+  for (const file of ['ignaroth.glb','ignaroth_lite.glb']) {
+    const glb=fs.readFileSync(path.join(__dirname,'../public/assets/models/bosses/giants',file));
+    const end=20+glb.readUInt32LE(12);
+    const {nodes,skins,accessors,bufferViews}=JSON.parse(glb.toString('utf8',20,end));
+    const skin=skins[0], head=nodes.findIndex(n=>/head_2$/i.test(n.name));
+    const joint=skin.joints.indexOf(head);
+    assert.ok(joint>=0 && nodes[head].children.some(i=>/head_3$/i.test(nodes[i].name)));
+    const acc=accessors[skin.inverseBindMatrices], view=bufferViews[acc.bufferView];
+    const at=end+8+(view.byteOffset||0)+(acc.byteOffset||0)+joint*(view.byteStride||64);
+    const inverse=new THREE.Matrix4().fromArray(Array.from({length:16},(_,i)=>glb.readFloatLE(at+4*i)));
+    const skull=new THREE.Bone(),horn=new THREE.Bone();
+    skull.name='tripoHead_2'; horn.name='tripoHead_3'; skull.add(horn);
+    skull.matrixAutoUpdate=false; skull.matrix.copy(inverse).invert();
+    const B={tmpJaw:new THREE.Vector3()}, w={glbNode:skull,meshRoot:skull};
+    const run=vm.runInNewContext('(function(){'+
+      section('storylive','if (!B.jawScanned && w.glbNode)', 'const domeTh =')+
+      section('storylive','let sx, sy, sz;\n          if (B.jawBone', 'const jawTh =')+
+      '}})',{B,w});
+    run();
+    assert.equal(B.jawBone,skull);
+    assert.ok(B.tmpJaw.distanceTo(new THREE.Vector3(0,.355,.35))<.0001,file+' muzzle');
+  }
+  console.log('PASS 120 tether frames, finisher cleanup and 48-lobe plume geometry');
+}
+
 function townDrawTests(){
   const game=vm.runInNewContext('({'+section('loadveil','lvTownDraws() {','lvWarm(skipBeach')+'})',{THREE});
   const scene=game.scene=new THREE.Scene(), camera=game.camera=new THREE.PerspectiveCamera();
@@ -474,7 +535,7 @@ function townDrawTests(){
   visible[1].layers.enable(2);
   scene.add(...visible,hidden,light);
   const before=scene.children.map(o=>o.layers.mask), seen=[];
-  const screen={}, buffer={};
+  const screen={}, buffer={scissor:new THREE.Vector4(10,20,1920,1080),scissorTest:false};
   let target=screen;
   game.fxOn=true;
   game.composer={readBuffer:buffer};
@@ -483,6 +544,8 @@ function townDrawTests(){
     getRenderTarget:()=>target,setRenderTarget:t=>target=t,toneMapping:THREE.ACESFilmicToneMapping,
     render(){
       assert.equal(target,buffer);
+      assert.deepEqual(buffer.scissor.toArray(),[0,0,8,8]);
+      assert.equal(buffer.scissorTest,true);
       assert.equal(r.toneMapping,THREE.NoToneMapping);
       assert.ok(camera.layers.test(light.layers));
       assert.ok(!camera.layers.test(hidden.layers));
@@ -491,6 +554,8 @@ function townDrawTests(){
   };
   const check=()=>{
     assert.equal(target,screen);
+    assert.deepEqual(buffer.scissor.toArray(),[10,20,1920,1080]);
+    assert.equal(buffer.scissorTest,false);
     assert.equal(r.toneMapping,THREE.ACESFilmicToneMapping);
     assert.deepEqual(scene.children.map(o=>o.layers.mask),before);
   };
@@ -638,6 +703,7 @@ shaderTests().then(veilTests).then(patrolTests).then(()=>{
   rewardQueueTests();
   coveFlightTests();
   castBarTests();
+  dragonTests();
   townDrawTests();
   potionTests();
   arrivalTests();
@@ -650,3 +716,21 @@ shaderTests().then(veilTests).then(patrolTests).then(()=>{
   signalTests();
   console.log('PASS gull flight and replay, boss cast text and interrupts, town batches, potion cleanup, loading veil success and recovery, level-up pacing, deferred reward cards, Fairy Ring trail reuse, minimap and world markers, live water depth, boss patrol equivalence, finale rewards and stale callbacks, rig visibility and re-entry, shader overlap and fallbacks, shadow belt, 240 camera frames identical to full repacks, minimap, spore reuse, warm and fresh road equivalence');
 }).catch(e=>{console.error(e);process.exitCode=1});
+
+// The account wrapper is present while a guest is still choosing a hero.
+{
+  const context={window:{CR_ACCOUNT:{playing:null}},localStorage:{getItem:()=>null}};
+  const saves=vm.runInNewContext('({'+section('talents','talentsRemoteOff() {','talentsMarkNoColumn() {')+'})',context);
+  saves.heroSaveToken='hero_legacy';
+  assert.equal(saves.talentsRemoteOff(),false);
+  saves._newHeroToken=true;
+  assert.equal(saves.talentsRemoteOff(),true);
+  saves._newHeroToken=false;
+  for (const token of ['char_123','g_123']){
+    saves.heroSaveToken=token;
+    assert.equal(saves.talentsRemoteOff(),true);
+  }
+  context.window.CR_ACCOUNT.playing={mode:'guest'};
+  saves.heroSaveToken='hero_legacy';
+  assert.equal(saves.talentsRemoteOff(),true);
+}

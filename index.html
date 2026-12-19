@@ -1412,7 +1412,7 @@
   </script>
   <!-- Three.js, GLTFLoader & Supabase JS: after the hero picker so it paints first; the browser's
        preload scanner still starts these downloads straight away (see the splash above) -->
-  <script src="assets/js/three-r128.js?v=1"></script>
+  <script src="assets/js/three-r128.js?v=2"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
   <script src="assets/js/gltf_dequant.js?v=2"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
@@ -2667,7 +2667,9 @@
         this.audio = new ChronoAudioEngine();
         this.loader = new THREE.GLTFLoader();
 
-        this.heroSaveToken = localStorage.getItem('arpg_player_token') || ('hero_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36));
+        const priorHeroToken = localStorage.getItem('arpg_player_token');
+        this._newHeroToken = !priorHeroToken;
+        this.heroSaveToken = priorHeroToken || ('hero_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36));
         localStorage.setItem('arpg_player_token', this.heroSaveToken);
 
         // Unique per-tab session peer ID so two tabs/browsers NEVER collide on Presence/Broadcast
@@ -10470,6 +10472,14 @@
           if (ally.mixer) this.updateEntityPose(ally, dt);
           ally.attackCd = Math.max(0, ally.attackCd - dt);
 
+          // Lyra holds the barrier where it was cast. Pursuing the wyrm
+          // as he recoils puts the dome inside his chest and hides the jet.
+          const opening = i === 0 && this._op?.boss;
+          if (opening?.m?.pos && (opening.state === 'broken' || opening.state === 'climax')) {
+            ally.yaw = Math.atan2(opening.m.pos.x-ally.pos.x, opening.m.pos.z-ally.pos.z);
+            this.playEntityAnim(ally, this.getEntityIdleAnim(ally));
+            continue;
+          }
           let nearestMob = null;
           let nearestDistSq = 14.0 * 14.0;
           for (let j = 0; j < this.monsters.length; j++) {
@@ -11640,17 +11650,20 @@
             setTimeout(resolve, 0);
           });
         });
-        const layout = window.CR_HUNT?.prepareWorld?.(window.CR_PICKING ? paint : undefined).catch(() => null);
+        // The web title uses the same expensive renderer and scene setup
+        // as the portal picker. Keep its progress animation responsive too.
+        const staged = !!(window.CR_PICKING || window.CR_TITLE_DISMISSED);
+        const layout = window.CR_HUNT?.prepareWorld?.(staged ? paint : undefined).catch(() => null);
         // Let the driver prepare the picker's live context during the
         // independent patrol work before querying GPU extensions.
-        if (window.CR_PICKING) {
+        if (staged) {
           await layout;
           await paint();
         }
         window.crMark?.('renderer_start');
         const renderer = createGameRenderer(document.getElementById('game-canvas'));
         window.crMark?.('renderer_ready');
-        if (window.CR_PICKING) {
+        if (staged) {
           await paint();
           // Three caches this capability. Query it before the synchronous
           // scene builder requests it for the biome floor textures.
@@ -11669,11 +11682,10 @@
           } catch (e) { /* bake inline */ }
         }
         const bootWorld = await layout;
-        if (window.CR_PICKING) await paint();
+        if (staged) await paint();
         window.crMark && crMark('build_start');
         // Keep the first-visit picker responsive between scene setup, world
         // construction and the Bastion geometry. Publish only a complete game.
-        const staged = !!window.CR_PICKING;
         const instance = new ChronoRiftCoOpGame(bootWorld, renderer, staged);
         if (staged) {
           await paint();
@@ -11724,7 +11736,7 @@
   <script src="assets/js/mmo_hud.js?v=7"></script>
   <script src="assets/js/mmo_combat.js?v=19"></script>
   <script src="assets/js/mmo_skillvfx.js?v=13"></script>
-  <script src="assets/js/mmo_talents.js?v=9"></script>
+  <script src="assets/js/mmo_talents.js?v=10"></script>
   <script src="assets/js/mmo_ui.js?v=24"></script>
   <script src="assets/js/mmo_tutorial.js?v=10"></script>
   <script src="assets/js/mmo_social.js?v=20"></script>
@@ -11756,12 +11768,12 @@
   <script src="assets/js/mmo_flair.js?v=21"></script>
   <script src="assets/js/mmo_gacha.js?v=13"></script>
   <script src="assets/js/mmo_inkcine.js?v=13"></script>
-  <script src="assets/js/mmo_account.js?v=31"></script>
+  <script src="assets/js/mmo_account.js?v=32"></script>
   <script src="assets/js/mmo_heroselect.js?v=18"></script>
   <script src="assets/js/mmo_frontend.js?v=12"></script>
   <script src="assets/js/mmo_offline.js?v=4"></script>
   <script src="assets/js/mmo_daily.js?v=8"></script>
-  <script src="assets/js/mmo_prologue.js?v=80"></script>
+  <script src="assets/js/mmo_prologue.js?v=81"></script>
   <script src="assets/js/mmo_friends.js?v=17"></script>
   <script src="assets/js/mmo_engage.js?v=20"></script>
   <script src="assets/js/mmo_sets.js?v=17"></script>
@@ -11769,11 +11781,11 @@
   <script src="assets/js/mmo_wander.js?v=2"></script>
   <script src="assets/js/mmo_fame.js?v=21"></script>
   <script src="assets/js/mmo_ascend.js?v=4"></script>
-  <script src="assets/js/mmo_bossfx.js?v=17"></script>
+  <script src="assets/js/mmo_bossfx.js?v=18"></script>
   <script src="assets/js/mmo_giants.js?v=21"></script>
   <script src="assets/js/mmo_mobfx.js?v=7"></script>
-  <script src="assets/js/mmo_bossopen.js?v=54"></script>
-  <script src="assets/js/mmo_storylive.js?v=26"></script>
+  <script src="assets/js/mmo_bossopen.js?v=55"></script>
+  <script src="assets/js/mmo_storylive.js?v=27"></script>
   <script src="assets/js/mmo_lyrasig.js?v=17"></script>
   <script src="assets/js/mmo_perf.js?v=6"></script>
   <script src="assets/js/mmo_perfcull.js?v=1"></script>
@@ -11797,10 +11809,10 @@
   <script src="assets/js/mmo_hudfit.js?v=2"></script>
   <script src="assets/js/mmo_frameprofile.js?v=1"></script>
   <script src="assets/js/mmo_quiet.js?v=3"></script>
-  <script src="assets/js/mmo_loadveil.js?v=21"></script>
+  <script src="assets/js/mmo_loadveil.js?v=22"></script>
   <script src="assets/js/mmo_riftvfx.js?v=10"></script>
-  <script src="assets/js/mmo_cove_ui.js?v=7"></script>
-  <script src="assets/js/mmo_cove.js?v=81"></script>
+  <script src="assets/js/mmo_cove_ui.js?v=8"></script>
+  <script src="assets/js/mmo_cove.js?v=82"></script>
   <script src="assets/js/mmo_meadows.js?v=23"></script>
   <script src="assets/js/mmo_whisperwood.js?v=8"></script>
   <script src="assets/js/mmo_journey.js?v=5"></script>

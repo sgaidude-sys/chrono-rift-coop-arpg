@@ -10,7 +10,7 @@
     <path d="M39 12 20 38l12-3-4 21 20-27-12 4z" fill="currentColor" stroke="none"/>
     <path d="M22 44a16 16 0 0 1 6-25M46 24a16 16 0 0 1-6 25" opacity=".7"/>
   </svg>`;
-  const D = 'body.cr-in-cove[data-cove-shot]:not(.touch-ui)';
+  const D = 'body:is(.cr-in-cove,[data-cove-shot="prepare"])[data-cove-shot]:not(.touch-ui)';
   const css = `
   ${D} { --cv-gold:#f5d595; --cv-text:#fff8e8; --cv-edge:clamp(24px,3.5vw,80px);
     --cv-shadow:0 1px 3px #02060b,0 2px 14px #02060bc9; --cv-gap:clamp(18px,4.8vh,72px); }

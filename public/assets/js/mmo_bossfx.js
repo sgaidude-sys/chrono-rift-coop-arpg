@@ -5,7 +5,7 @@
  *  aftermath. They are built from the skill-VFX kit (mmo_skillvfx.js: flash, shock, sparks,
  *  ground lights, camera kick) plus three boss-scale pieces made here:
  *    • warning decal  — red line / circle on the ground that fills toward the moment of impact
- *    • fire sheet     — a flame curtain + burning ground strip whose front sweeps along a line
+ *    • Dive Burn      — three rows of rolling flames over a moving bed of hot coals
  *    • scorch         — charred strip with glowing cracks that cools over a few seconds
  *  Everything is pooled, follows the terrain, and has a lighter phone tier (fewer embers,
  *  one ground light, no shockwave).
@@ -87,69 +87,131 @@
     }`;
   const SCORCH_F = `
     ${NOISE}
-    uniform float uAge; uniform float uAlpha; uniform vec2 uSize; uniform float uSeed;
+    uniform float uAge, uAlpha, uSeed, uFront; uniform vec2 uSize;
     varying vec2 vL; varying vec2 vW;
     void main() {
+      float behind = (uFront-vL.y)*uSize.y;
+      if (behind <= 0.) discard;
       float across = abs(vL.x) * 2.0;
       float n = fbm(vW * 0.35 + uSeed);
-      float shape = smoothstep(1.0, 0.55, across + (n - 0.5) * 0.7) * smoothstep(0.0, 0.04, vL.y) * smoothstep(1.0, 0.96, vL.y);
+      float shape = (1.-smoothstep(.55,1.,across+(n-.5)*.7)) *
+        smoothstep(0.,1.,min(vL.y*uSize.y,behind));
       if (shape < 0.01) discard;
-      float cracks = smoothstep(0.035, 0.0, abs(fbm(vW * 0.9 + uSeed * 3.0) - 0.5));
+      float cracks = 1. - smoothstep(0.0, 0.035, abs(fbm(vW * 0.9 + uSeed * 3.0) - 0.5));
       float heat = exp(-uAge * 0.52);                       // the glow cools first, the char stays
       vec3 glow = mix(vec3(1.0, 0.28, 0.04), vec3(1.0, 0.82, 0.34), cracks) * (cracks * 1.9 + 0.3) * heat;
       vec3 c = vec3(0.07, 0.04, 0.03) + glow;
       gl_FragColor = vec4(min(c, vec3(2.8)), clamp(shape * uAlpha * (0.88 + 0.12 * heat), 0.0, 1.0));
     }`;
 
-  // ---- fire sheet: vertical curtain (aG = 0) + burning ground strip (aG = 1) ----
+  // One pooled draw. The bed is laid down first, then staggered clusters
+  // of tapering flames. aRoot stores a fixed XZ anchor in the lane and a
+  // per-flame phase. Ring vertices stay in local flame space for the noise.
   const FIRE_V = `
     ${TERR}
-    uniform float uTime; uniform float uH;
-    attribute vec2 aUV; attribute float aG;
-    varying vec2 vUV; varying float vG; varying vec2 vW;
+    uniform float uTime, uLen, uWidth, uFront, uFade, uSeed;
+    attribute vec3 aRoot;
+    varying vec3 vLocal;
+    varying vec2 vLane;
+    varying vec3 vFire;
     void main() {
-      vUV = aUV; vG = aG;
+      vLocal = position;
       vec3 p = position;
-      // the curtain sways and licks upward
-      float sway = sin(aUV.x * 23.0 + uTime * 5.0) * 0.35 + sin(aUV.x * 61.0 - uTime * 8.0) * 0.15;
-      p.x += sway * aUV.y * (1.0 - aG) * 0.08;
-      vec4 w = modelMatrix * vec4(p, 1.0);
-      w.y += terrainHeightAt(w.xz) + aG * 0.12;
-      vW = w.xz;
-      gl_Position = projectionMatrix * viewMatrix * w;
+      vFire = vec3(aRoot.z, 1., 1.);
+      if (aRoot.z >= 1.) {
+        // Cinders share this draw. Stagger liftoff behind the moving front.
+        float seed = aRoot.z - 1.;
+        float age = fract(uTime*(.82+seed*.63)+seed*57.);
+        float advance = (uFront-aRoot.y)*uLen;
+        float rise = age * smoothstep(0.,4.,advance);
+        vLane = aRoot.xy + vec2(sin(seed*92.+age*3.)*.12,.036)*rise;
+        vec4 w = modelMatrix * vec4(vLane.x,0.,vLane.y,1.);
+        w.y += terrainHeightAt(w.xz) + rise*(3.4+seed*3.2);
+        vec4 mv = viewMatrix*w;
+        float size = (.65+.65*seed)*sin(age*3.14159)*smoothstep(0.,.8,advance);
+        mv.xy += vec2(position.x*.056+position.y*.056*sin(32.*seed),position.y*.125)*size;
+        vFire.y = 1.-age;
+        gl_Position = projectionMatrix*mv;
+        return;
+      }
+      if (aRoot.z >= 0.) {
+        float behind = (uFront-aRoot.y)*uLen;
+        float phase = aRoot.z*6.283185 + uSeed;
+        float edge = abs(aRoot.x)*2.;
+        float fresh = exp(-max(0.,behind)*.088);
+        float ignite = smoothstep(-.22,1.3,behind);
+        float wave = uTime*(6.7+2.*aRoot.z)-phase;
+        float flicker = sin(wave)*.17 + sin(1.72*wave+phase)*.12;
+        float vigor = (.58+.42*fresh)*(.9+.1*sin(phase*3.7))*(1.-edge*.68);
+        float h = position.y;
+        float rise = ignite * mix(.12,1.,uFade);
+        float height = rise * vigor * (1.22 + flicker + .28*sin(phase*5.));
+        float curl = phase + h*4.2 - uTime*4.6;
+        float radius = (1.18+.34*fresh+.24*cos(phase*4.))*(1.-.31*edge)*rise;
+        vec2 wind = vec2(.44*sin(curl)+.32*sin(phase), .36*cos(curl)+.44-.96*fresh);
+        vec2 xz = position.xz*radius + wind*h*height*1.96;
+        p.xz = aRoot.xy + xz / vec2(uWidth,uLen);
+        p.y = h*height;
+        vec3 n = vec3(position.x, h*.56-.1, position.z);
+        vec3 axis = modelMatrix[0].xyz*(n.x/uWidth) + modelMatrix[2].xyz*(n.z/uLen);
+        axis.y += n.y;
+        vec3 eye = cameraPosition - (modelMatrix*vec4(p,1.)).xyz;
+        vFire.y = dot(normalize(axis),normalize(eye));
+        vFire.z = vigor;
+      }
+      vLane = p.xz;
+      vec4 w = modelMatrix*vec4(p,1.);
+      w.y += terrainHeightAt(w.xz) + (aRoot.z < 0. ? .09 : .015);
+      gl_Position = projectionMatrix*viewMatrix*w;
     }`;
-  // solid flame tongues (normal blending): additive fire washes out on bright daytime grass
   const FIRE_F = `
     ${NOISE}
-    uniform float uTime; uniform float uFront; uniform float uFade; uniform float uLen; uniform float uSeed; uniform float uBoost;
-    varying vec2 vUV; varying float vG; varying vec2 vW;
+    uniform float uTime, uFront, uFade, uLen, uWidth, uSeed, uBoost;
+    varying vec3 vLocal;
+    varying vec2 vLane;
+    varying vec3 vFire;
     void main() {
-      float u = vUV.x;
-      if (u > uFront) discard;
-      float behind = (uFront - u) * uLen;                 // metres behind the advancing front
-      float fresh = exp(-behind * 0.05);
-      float heat, a;
-      if (vG < 0.5) {
-        float v = vUV.y;
-        float n = fbm(vec2(u * uLen * 0.55 + uSeed, v * 2.6 - uTime * 3.4));
-        float n2 = vn(vec2(u * uLen * 1.7 + uSeed * 2.0, v * 5.0 - uTime * 6.0));
-        float tall = 0.35 + 0.6 * fresh;                  // tallest right behind the front, sinking as it burns
-        float body = tall - v + (n - 0.5) * 0.75 + (n2 - 0.5) * 0.2;
-        a = smoothstep(0.0, 0.12, body) * smoothstep(0.0, 0.05, v);
-        heat = clamp(body * 2.2, 0.0, 1.0);
-      } else {
-        float across = abs(vUV.y - 0.5) * 2.0;
-        float n = fbm(vW * 0.6 + vec2(0.0, -uTime * 1.6) + uSeed);
-        float body = 1.0 - across + (n - 0.5) * 0.9;
-        a = smoothstep(0.1, 0.4, body) * 0.85;
-        heat = clamp(body * 0.9, 0.0, 1.0) * (0.6 + 0.4 * n);
+      float behind = (uFront-vLane.y)*uLen;
+      float edge = (.5-abs(vLane.x))*uWidth;
+      float mask = smoothstep(0.,.48,min(edge,min(behind,vLane.y*uLen)));
+      if (mask < .01) discard;
+      if (vFire.x >= 1.) {
+        vec2 uv = (vLocal.xy-vec2(0.,-.25))*vec2(2.05,1.38);
+        float ember = 1.-smoothstep(.1,1.,dot(uv,uv));
+        gl_FragColor = vec4(2.4, .62+vFire.y, .12+.43*vFire.y, uFade*mask*ember);
+        return;
       }
-      a *= smoothstep(0.0, 0.015, u) * uFade;
-      heat = clamp(heat + smoothstep(2.5, 0.0, behind) * 0.5 * uBoost, 0.0, 1.0);   // hotter lip at the front
-      if (a < 0.02) discard;
-      vec3 c = mix(vec3(0.55, 0.05, 0.02), vec3(1.0, 0.36, 0.05), smoothstep(0.0, 0.55, heat));
-      c = mix(c, vec3(1.25, 0.95, 0.5), smoothstep(0.55, 1.0, heat));       // yellow-white core just catches the bloom
-      gl_FragColor = vec4(c, a);
+      float lip = 1.-smoothstep(0.,2.6,behind);
+      float heat, a;
+      if (vFire.x < 0.) {
+        // The moving contact flash breaks up into hot coals between tufts.
+        vec2 metres = vLane*vec2(uWidth,uLen);
+        float n = fbm(metres*.87 + vec2(uSeed,-uTime*.8));
+        float coal = vn(metres*3.7 + n*3.);
+        float fuel = 1.-abs(vLane.x)*1.92 + (n-.5)*1.44;
+        a = smoothstep(.02,.45,fuel)*(.52+.52*n+.32*lip);
+        heat = .08+.65*fuel+.42*coal+.38*lip*uBoost;
+      } else {
+        if (vFire.y <= .05) discard;
+        float h = vLocal.y;
+        // Vortices break up the silhouettes. Fade the mesh at the sand
+        // and at grazing angles so overlapping lobes share one bright base.
+        vec2 q = vec2(dot(vLocal.xz,vec2(1.95,1.37))+vFire.x*67., h*1.66-uTime*2.28);
+        q.x += .27*sin(h*7. - uTime*5.4 + vFire.x*11.);
+        float eddy = vn(q+uSeed);
+        float n = fbm(q*1.58+vec2(eddy*2.38+vLocal.z,eddy*.74-uTime));
+        float soft = smoothstep(.05,.87,vFire.y);
+        float fuel = .78 - h*.95 + 1.72*(n-.48) + .46*(soft-.8);
+        a = smoothstep(.02,.56,fuel) * soft * smoothstep(0.,.24,h);
+        a *= .91*(1.-smoothstep(.62,.99,h));
+        heat = fuel*1.16 + .29*vFire.z + .15*lip*uBoost - .17;
+      }
+      a *= mask*uFade;
+      if (a < .015) discard;
+      vec3 c = mix(vec3(.36,.015,.004),vec3(1.,.175,.005),smoothstep(.0,.46,heat));
+      c = mix(c,vec3(1.27,.53,.042),smoothstep(.42,.84,heat));
+      c = mix(c,vec3(1.55,1.18,.56),smoothstep(.81,1.2,heat));
+      gl_FragColor = vec4(c,min(1.,a));
     }`;
 
   function stripGeo(segs) {                               // flat strip in xz: x -0.5..0.5, z 0..1
@@ -157,31 +219,57 @@
     g.rotateX(-Math.PI / 2); g.translate(0, 0, 0.5);
     return g;
   }
-  function fireGeo(segs) {
-    const P = [], UV = [], G = [], I = [];
-    const add = (x, y, z, u, v, g) => { P.push(x, y, z); UV.push(u, v); G.push(g); return P.length / 3 - 1; };
-    // curtain: x = 0, y 0..1, z 0..1 (2 rows)
-    const rows = 3, base0 = 0;
-    for (let i = 0; i <= segs; i++) for (let r = 0; r <= rows; r++) add(0, r / rows, i / segs, i / segs, r / rows, 0);
-    for (let i = 0; i < segs; i++) for (let r = 0; r < rows; r++) {
-      const a = base0 + i * (rows + 1) + r, b = a + rows + 1;
-      I.push(a, b, a + 1, a + 1, b, b + 1);
+  function fireGeo(lite) {
+    const pos = [], roots = [], indices = [];
+    const segs = lite ? 32 : 64, across = 4;
+    for (let i=0; i<=segs; i++) for (let j=0; j<=across; j++) {
+      const a = pos.length/3, b = a+across+1;
+      pos.push(j/across-.5, 0, i/segs);
+      roots.push(0,0,-1);
+      if (i<segs && j<across) indices.push(a,b,a+1,a+1,b,b+1);
     }
-    // ground strip: y = 0, x -0.5..0.5 (stored in position.x, height handled in the shader)
-    const base1 = P.length / 3;
-    for (let i = 0; i <= segs; i++) for (let k = 0; k <= 2; k++) add(k / 2 - 0.5, 0, i / segs, i / segs, k / 2, 1);
-    for (let i = 0; i < segs; i++) for (let k = 0; k < 2; k++) {
-      const a = base1 + i * 3 + k, b = a + 3;
-      I.push(a, b, a + 1, a + 1, b, b + 1);
+    // Broad rolling bases, pinched and swept tips. The last ring closes
+    // at a single vertex. Only the outward faces need to be shaded.
+    const count = lite ? 19 : 31, sides = lite ? 5 : 7;
+    const rings = lite ? [[0,.75],[.31,1],[.65,.55]] :
+      [[0,.79],[.21,1],[.46,.88],[.69,.57],[.86,.3]];
+    const lanes = [0,-.23,.23];
+    const tau = Math.PI*2;
+    for (let i=0; i<count; i++) for (let j=0; j<lanes.length; j++) {
+      const k = i*lanes.length+j+1, seed = (k*.61803399)%1;
+      const x = lanes[j]+.075*Math.sin(k*14.9);
+      const z = (i+.5+.39*Math.sin(k*9.01))/count;
+      for (let r=0; r<rings.length; r++) {
+        const start = pos.length/3, next = start+sides;
+        const [y,radius] = rings[r];
+        for (let n=0; n<sides; n++) {
+          const theta = tau*(n/sides+seed);
+          pos.push(radius*Math.cos(theta),y,radius*Math.sin(theta));
+          roots.push(x,z,seed);
+          const m = (n+1)%sides;
+          if (r+1===rings.length) indices.push(start+n,next,start+m);
+          else indices.push(start+n,next+n,start+m,start+m,next+n,next+m);
+        }
+      }
+      pos.push(0,1,0);
+      roots.push(x,z,seed);
+    }
+    // Two small rising streaks per flame on desktop. No particle objects.
+    if (!lite) for (let i=0; i<count*lanes.length*2; i++) {
+      const seed = (i*.75487766)%1, x = (seed-.5)*.76, z = (i+.5)/(count*lanes.length*2);
+      const a = pos.length/3;
+      pos.push(-1,-1,0, 1,-1,0, 0,1,0);
+      for (let j=0; j<3; j++) roots.push(x,z,1+seed);
+      indices.push(a,a+1,a+2);
     }
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-    g.setAttribute('aUV', new THREE.Float32BufferAttribute(UV, 2));
-    g.setAttribute('aG', new THREE.Float32BufferAttribute(G, 1));
-    g.setIndex(I);
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos,3));
+    g.setAttribute('aRoot', new THREE.Float32BufferAttribute(roots,3));
+    g.setIndex(indices);
     return g;
   }
-  // one mesh: scale.y = curtain height, scale.x = ground strip width (the curtain sits at x = 0)
+
+  const diveFront = (age,sweep) => 1 - Math.pow(1 - Math.min(1, age/sweep), 1.6);
 
   // stand-in dragon (until the Tripo model is ready): body, neck, head, two wings, tail
   function proxyWyrm() {
@@ -225,15 +313,19 @@
         B.warns.push({ m, line, disc, t: 0, dur: 1, hold: 0 });
       }
       for (let i = 0; i < 3; i++) {
-        const u = { uAge: { value: 0 }, uAlpha: { value: 0 }, uSize: { value: new THREE.Vector2(1, 1) }, uSeed: { value: 0 }, uLift: { value: 0.42 } };
+        const u = { uFront: { value: 0 }, uAge: { value: 0 }, uAlpha: { value: 0 }, uSize: { value: new THREE.Vector2(1, 1) }, uSeed: { value: 0 }, uLift: { value: 0.42 } };
         const m = new THREE.Mesh(line, mat(DECAL_V, SCORCH_F, u, 'scorch'));
         m.frustumCulled = false; m.visible = false; m.renderOrder = 10; S.add(m);
         B.scorches.push({ m, t: 0, life: 7 });
       }
-      const fg = fireGeo(64);
+      // Shared by both fire slots. Both sizes use the same shader.
+      B.smallFire = fireGeo(true);
+      B.fullFire = LITE && !LAB ? B.smallFire : fireGeo(false);
+      const fg = this.bfxLite() ? B.smallFire : B.fullFire;
       for (let i = 0; i < 2; i++) {
-        const u = { uTime: { value: 0 }, uFront: { value: 0 }, uFade: { value: 1 }, uLen: { value: 30 }, uSeed: { value: 0 }, uH: { value: 5 }, uBoost: { value: 1 } };
+        const u = { uTime: { value: 0 }, uFront: { value: 0 }, uFade: { value: 1 }, uLen: { value: 30 }, uSeed: { value: 0 }, uWidth: { value: 7 }, uBoost: { value: 1 } };
         const m = new THREE.Mesh(fg, mat(FIRE_V, FIRE_F, u, 'fire'));
+        m.material.side = THREE.FrontSide;
         m.frustumCulled = false; m.visible = false; m.renderOrder = 14; S.add(m);
         B.fires.push({ m, t: 0, sweep: 1, linger: 1.2, fade: 0.6 });
       }
@@ -286,21 +378,24 @@
       return w;
     },
 
-    bfxScorch(from, dir, len, width) {
+    bfxScorch(from, dir, len, width, sweep = 0, age = 0) {
       const B = this._bfx; if (!B) return;
       const s = B.scorches.find((x) => !x.m.visible) || B.scorches.reduce((a, b) => (a.t > b.t ? a : b));
       s.m.position.set(from.x, 0, from.z); s.m.rotation.set(0, Math.atan2(dir.x, dir.z), 0); s.m.scale.set(width, 1, len);
       const u = s.m.material.uniforms; u.uSize.value.set(width, len); u.uSeed.value = Math.random() * 50; u.uAge.value = 0; u.uAlpha.value = 1;
-      s.t = 0; s.m.visible = true;
+      u.uLift.value = this.inCove?.() ? .05 : .42;
+      u.uFront.value = sweep ? diveFront(age,sweep) : 1;
+      s.t = age; s.sweep = sweep; s.m.visible = true;
     },
 
-    bfxFire(from, dir, len, width, height, sweep) {
+    bfxFire(from, dir, len, width, height, sweep, age = 0) {
       const B = this._bfx; if (!B) return null;
       const f = B.fires.find((x) => !x.m.visible) || B.fires[0];
+      f.m.geometry = this.bfxLite() ? B.smallFire : B.fullFire;
       f.m.position.set(from.x, 0, from.z); f.m.rotation.set(0, Math.atan2(dir.x, dir.z), 0); f.m.scale.set(width, height, len);
-      const u = f.m.material.uniforms; u.uLen.value = len; u.uH.value = height; u.uFront.value = 0; u.uFade.value = 1; u.uSeed.value = Math.random() * 40;
+      const u = f.m.material.uniforms; u.uLen.value = len; u.uWidth.value = width; u.uTime.value = age; u.uFront.value = diveFront(age,sweep); u.uFade.value = 1; u.uSeed.value = Math.random() * 40;
       u.uBoost.value = this.bfxLite() ? 0.6 : 1;
-      f.t = 0; f.sweep = sweep; f.m.visible = true;
+      f.t = age; f.sweep = sweep; f.m.visible = true;
       return f;
     },
 
@@ -324,8 +419,11 @@
       // impact at the start of the line
       later(warn, () => {
         mv.fired = true;
-        self.bfxFire(from, dir, len, width, opts.height || 5, sweep);
-        self.bfxScorch(from, dir, len, width * 0.95);
+        // Preserve the fraction of the frame after the warning expires.
+        // The flame bed, ash and damage front must cross the hero together.
+        const age = mv.t-warn;
+        self.bfxFire(from, dir, len, width, opts.height || 5, sweep, age);
+        self.bfxScorch(from, dir, len, width * 0.95, sweep, age);
         if (self.vfxFlash) self.vfxFlash(_b.set(from.x, 2.5, from.z), 6, 0xff6a1a, 0xffd890, 0.3);
         if (!lite && self.vfxShock) self.vfxShock(_b.set(from.x, 0.2, from.z), width * 1.3, 2.2, 0xff6a2a, 0xffe2a0, { dur: 0.5 });
         if (self.cameraKick) self.cameraKick(from, 3.2);
@@ -351,14 +449,14 @@
       B.scorches.forEach((s) => {
         if (!s.m.visible) return;
         s.t += dt; const u = s.m.material.uniforms; u.uAge.value = s.t;
+        if (s.sweep && u.uFront.value < 1) u.uFront.value = diveFront(s.t,s.sweep);
         u.uAlpha.value = s.t < s.life - 1.5 ? 1 : Math.max(0, (s.life - s.t) / 1.5);
         if (s.t >= s.life) s.m.visible = false;
       });
       B.fires.forEach((f) => {
         if (!f.m.visible) return;
-        f.t += dt; const u = f.m.material.uniforms; u.uTime.value = T;
-        const k = f.t / f.sweep;
-        u.uFront.value = Math.min(1, 1 - Math.pow(1 - Math.min(1, k), 1.6));
+        f.t += dt; const u = f.m.material.uniforms; u.uTime.value = f.t;
+        u.uFront.value = diveFront(f.t,f.sweep);
         const after = f.t - f.sweep;
         u.uFade.value = after < f.linger ? 1 : Math.max(0, 1 - (after - f.linger) / f.fade);
         if (after > f.linger + f.fade) f.m.visible = false;
@@ -370,7 +468,7 @@
         for (let k = mv.ev.length - 1; k >= 0; k--) if (mv.t >= mv.ev[k].at) { const e = mv.ev.splice(k, 1)[0]; try { e.fn(); } catch (err) { console.warn('[BossFX] beat', err); } }
         const tf = mv.t - mv.warn;                                     // time since impact
         if (mv.fired && tf <= mv.sweep) {
-          const u = Math.min(1, 1 - Math.pow(1 - Math.min(1, tf / mv.sweep), 1.6));
+          const u = diveFront(tf,mv.sweep);
           const p = _a.set(mv.from.x + mv.dir.x * mv.len * u, 0.3, mv.from.z + mv.dir.z * mv.len * u);
           mv.nextEmb -= dt;
           if (mv.nextEmb <= 0) {

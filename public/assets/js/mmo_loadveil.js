@@ -141,6 +141,9 @@
       });
       return groups.map((_,i) => () => {
         const target = r.getRenderTarget(), tone = r.toneMapping;
+        const buffer = this.fxOn && this.composer?.readBuffer;
+        const clip = buffer?.scissor?.clone();
+        const clipped = buffer?.scissorTest;
         const masked = [], masks = [];
         try {
           for (let j=0;j<groups.length;j++) {
@@ -151,12 +154,22 @@
               o.layers.mask = 0;
             }
           }
-          if (this.fxOn && this.composer?.readBuffer) {
+          if (buffer) {
+            // Compile the actual MSAA pipelines and bind the real attributes.
+            // Only the hidden staging draws need a tiny raster region.
+            if (clip) {
+              buffer.scissor.set(0,0,8,8);
+              buffer.scissorTest = true;
+            }
             r.toneMapping = THREE.NoToneMapping;
-            r.setRenderTarget(this.composer.readBuffer);
+            r.setRenderTarget(buffer);
           }
           r.render(scene,cam);
         } finally {
+          if (clip) {
+            buffer.scissor.copy(clip);
+            buffer.scissorTest = clipped;
+          }
           for (let j=masked.length-1;j>=0;j--) masked[j].mask = masks[j];
           r.toneMapping = tone;
           r.setRenderTarget(target);
@@ -378,6 +391,9 @@
   // a new hero entering the world: cover the first frames (they compiled for ~0.5 s with the picture frozen)
   if (orig.startOrResumeGame) {
     GP.startOrResumeGame = function () {
+      // The account form validates and persists the hero asynchronously.
+      // Only acctEnterFreshInPlace should start the world transition.
+      if (this._acctCreate) return orig.startOrResumeGame.apply(this, arguments);
       // the world already runs behind the hero picker, so 'entering' = the picker (or the title / account screen) is up
       const picking = !this.isInWorld || !!document.querySelector('#hero-modal.active') || document.body.classList.contains('cr-acct-on');
       if (!picking || this._lv || this._lvEntering) return orig.startOrResumeGame.apply(this, arguments);
