@@ -8,6 +8,10 @@ const source = name => fs.readFileSync(path.join(__dirname, '../public/assets/js
 const writes = [];
 let now = 1000;
 class Game {
+  useSkill(pack) {
+    for(const mob of pack)this.handleMonsterDeath(mob);
+    return pack.length;
+  }
   mmoKey(cls) { return 'hero-' + cls; }
   handleMonsterDeath(mob) {
     if (mob.dead) return;
@@ -61,6 +65,23 @@ assert.equal(writes.at(-1).xp, 40);
 g.player.potions--;
 g.saveMMOState();
 assert.equal(writes.at(-1).potions, 2);
+
+// A pack killed synchronously by one skill should serialize only once.
+g.mmoState.opening={stage:3};
+let count=writes.length;
+assert.equal(g.useSkill(Array.from({length:6},()=>({}))),6);
+assert.equal(writes.length,count+1);
+assert.equal(writes.at(-1).xp,100);
+assert.equal(writes.at(-1).gold,g.player.gold);
+g.useSkill([{onQuest(){g.saveMMOState(true);}},{}]);
+assert.equal(writes.length,count+3);
+assert.throws(()=>g.useSkill([{onQuest(){throw Error('skill interrupted');}}]),/skill interrupted/);
+assert.equal(g._deathSave,null);
+assert.equal(writes.at(-1).xp,g.player.xp);
+g.mmoState.opening.stage=4;
+count=writes.length;
+g.useSkill([{},{}]);
+assert.equal(writes.length,count+2);
 
 // Simultaneous timestamps and a recycled pool slot used to move the
 // wrong number. Positions must be final before the first paint.

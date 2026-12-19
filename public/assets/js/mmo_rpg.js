@@ -88,7 +88,8 @@
       add({ tier: 2, kind: 'kill', target: mb(mobs.length - 1).type, targetName: mb(mobs.length - 1).name, count: 14, title: `Apex Predators`, text: `The ${mb(mobs.length - 1).name}s are the most dangerous creatures here. Slay 14 to prove yourself.` });
       add({ tier: 3, kind: 'elite', target: z.elites[1].name, count: 1, title: `Bounty: ${z.elites[1].name}`, text: `${z.elites[1].name} must fall. This one is worth a fortune.` });
       add({ tier: 3, kind: 'collect', target: src(2, mobs.length - 2).type, targetName: src(2, mobs.length - 2).name, item: items[2], count: 10, chance: 0.4, title: `${items[2]}`, text: `Ten ${items[2]} — the final ingredient for the ward I'm building against ${z.boss.name}.` });
-      add({ tier: 4, kind: 'boss', target: z.boss.name, count: 1, title: `☠ ${z.boss.name}, ${z.boss.title}`, text: `It's time. ${z.boss.name} roams the zone; the ☠ on your map marks where it was last seen. Hunt it down, then learn its rotation — every ability has a tell. Watch the cast bar and move.` });
+      // Retain the original target key for episode credit and existing saves.
+      add({ tier: 4, kind: 'boss', target: z.boss.name, fieldTarget: M.fieldBoss(z).name, count: 1, title: `☠ ${z.boss.name}, ${z.boss.title}`, text: `It's time. ${z.boss.name} roams the zone; the ☠ on your map marks where it was last seen. Hunt it down, then learn its rotation — every ability has a tell. Watch the cast bar and move.` });
       const next = M.ZONES[zi + 1];
       if (next) {
         add({ tier: 5, kind: 'travel', target: next.id, count: 1, title: `Onward to ${next.name}`, text: `You've outgrown these lands. Follow the road through the mountain pass to ${next.name} and report to ${M.QUEST_GIVERS[next.id].name}. (Recommended level ${next.lv[0]})` });
@@ -405,14 +406,27 @@
         this.recalcPlayerStats(true);
         if (this.audio.playLevelUp) this.audio.playLevelUp();
         else this.audio.playLootChime();
-        this.spawnVFXFlipbook('eldenring', p.pos, 4.5, 0.7, 0xf3c86b);
-        this.spawnFloatingText(p.pos, `LEVEL UP! Lv.${p.level}`, '#ffe599', 24);
+        // Fungaron's killing blow already starts the camera, spores and
+        // pillar. Let the gold ring follow the impact and letterbox. Only
+        // presentation moves off this tick, never XP or the save.
+        const finale = this._deathSave && this._mq?.finale ? this._mq : null;
+        const level = p.level;
+        const showLevel = () => {
+          this.spawnVFXFlipbook('eldenring', p.pos, 4.5, 0.7, 0xf3c86b);
+          this.spawnFloatingText(p.pos, `LEVEL UP! Lv.${level}`, '#ffe599', 24);
+        };
+        if (!finale) showLevel();
         this.audio.playVoice(`hero_${p.classId}_levelup`, 1);
         this.addChatMessage('Level Up', `🎉 ${p.name} reached level ${p.level}! (Max HP ${p.maxHp})`, 'sys-loot');
         this.aiAllies.forEach((a) => { a.maxHp = M.heroHp(480, p.level); a.hp = a.maxHp; });
         (this.monsters || []).forEach(m => { if (m.nameplateSprite) m.nameplateSprite.userData.lastKey = ''; });
         this.saveHeroToSupabase();
-        this.updateStoryTrackerUI();
+        if (!finale) this.updateStoryTrackerUI();
+        else setTimeout(() => {
+          if (this.player !== p || this._mq !== finale) return;
+          if (finale.finale && !p.dead && p.level === level) showLevel();
+          this.updateStoryTrackerUI();
+        }, 160);
       }
     },
 
@@ -771,7 +785,7 @@
         if (!s || s.s !== 'active') return;
         if (q.kind === 'kill' && mob.typeKey === q.target && !mob.isElite && !mob.isBoss) this.advanceQuest(q, 1);
         else if (q.kind === 'elite' && mob.isElite && mob.name.includes(q.target)) this.advanceQuest(q, 1);
-        else if (q.kind === 'boss' && mob.isBoss && mob.name === q.target) this.advanceQuest(q, 1);
+        else if (q.kind === 'boss' && mob.isBoss && (mob.bossDef?.storyName || mob.name) === q.target) this.advanceQuest(q, 1);
         else if (q.kind === 'collect' && mob.typeKey === q.target && Math.random() < q.chance) {
           this.advanceQuest(q, 1, `📦 ${q.item} (${Math.min(q.count, s.n + 1)}/${q.count})`);
         }
@@ -858,7 +872,7 @@
       const n = s ? s.n : 0;
       if (q.kind === 'kill') return `Hunt · ${q.targetName}  ${n}/${q.count}`;
       if (q.kind === 'collect') return `${q.item}  ${n}/${q.count} · From ${q.targetName}`;
-      if (q.kind === 'elite' || q.kind === 'boss') return `Defeat ${q.target === 'MALAKOR' ? 'Malakor' : q.target}  ${n}/1`;
+      if (q.kind === 'elite' || q.kind === 'boss') return `Defeat ${q.target === 'MALAKOR' ? 'Malakor' : (q.fieldTarget || q.target)}  ${n}/1`;
       if (q.kind === 'explore') return `Explore · ${M.EXPLORE_SITES[q.zone][q.site]}  ${n}/1`;
       if (q.kind === 'travel') return `Report to ${M.QUEST_GIVERS[q.target].name}`;
       return '';

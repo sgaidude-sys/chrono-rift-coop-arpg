@@ -36,10 +36,11 @@
 
   GP.journeyVoice = function (key, line) {
     const id = 'arc_' + key, secs = (this.audio?.voiceDuration?.(id) || 5) + .45;
+    const who = key === 'infernal' ? 'Relic · Lyra’s recording' : key === 'citadel' ? 'Throne · Lyra’s echo' : 'Lyra · Signal';
     if (window.CR_OP_UI?.voiced) {
-      window.CR_OP_UI.voiced(this,id,'Lyra · Signal','assets/icons/portrait_lyra.webp',line,secs);
+      window.CR_OP_UI.voiced(this,id,who,'assets/icons/portrait_lyra.webp',line,secs);
     } else {
-      this.storySpeak(this.aiAllies?.[0] || this.player,line,{who:'Lyra · Signal',dur:secs});
+      this.storySpeak(this.aiAllies?.[0] || this.player,line,{who,dur:secs});
       this.audio?.playVoice?.(id,3);
     }
   };
@@ -111,7 +112,7 @@
       const done = qs.filter(q => q.tier === tier && this.questStatus(q) === 'done').length;
       tip = 'Step '+(tier+1)+' of 4 · '+done+'/2 contracts turned in';
     } else if (state === 'available' && this.player.level < boss.minLevel) tip = 'Boss contract opens at Lv '+boss.minLevel;
-    return '<div class="jq-step">'+safe(tip)+' · Boss hunt · '+safe(boss.target)+'</div>';
+    return '<div class="jq-step">'+safe(tip)+' · Boss hunt · '+safe(boss.fieldTarget || boss.target)+'</div>';
   };
 
   GP.journeyPlan = function () {

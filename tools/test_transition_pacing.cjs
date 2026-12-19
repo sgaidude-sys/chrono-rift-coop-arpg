@@ -50,6 +50,12 @@ async function shaderTests(){
         now+=10;
       },()=>true,50,1);
       assert.equal(now,30);
+      const ready=new Set();
+      const barrier=()=>game.cvAwaitLinks(new Set(['next']),async()=>{now+=10},()=>true,50,0,ready);
+      await barrier();
+      const complete=polls;
+      await barrier();
+      assert.equal(polls,complete,'do not keep polling completed programs');
       now=0;
     }
     await game.cvAwaitLinks(new Set(['next']),async()=>{now+=10;assert.ok(now<=50)},
@@ -378,6 +384,215 @@ function waterTests(){
   assert.deepEqual(seen.at(-1),[0,'hydro']);
 }
 
+function rewardQueueTests(){
+  let clock=20000, pump, built=0, attached=0, opened, click;
+  const game={_mq:{shot:{}},_cardTab:'track',openJourney:tab=>opened=tab};
+  const ctx=vm.createContext({
+    window:{game},performance:{now:()=>clock},
+    setInterval:fn=>{pump=fn;return 1;},clearInterval:()=>{},setTimeout:()=>{},
+    document:{
+      querySelector:()=>null,querySelectorAll:()=>[],
+      createElement:()=>{built++;return {
+        addEventListener(name,fn){if(name==='click')click=fn;},remove(){}
+      };},body:{appendChild:()=>attached++}
+    }
+  });
+  vm.runInContext(section('quiet','const CARD_SEL =','// the player')+
+    section('sets','function card(g, html, ms)', 'const _c ='),ctx);
+  ctx.card(game,'Level 5',7000);
+  assert.equal(ctx.window.crCardQ.size(),1);
+  game._cardTab='sets';
+  game._mq={finale:true};clock+=15000;pump();
+  assert.equal(built,0);
+  game._mq={};clock+=6100;pump();pump();
+  assert.equal(built,1);
+  assert.equal(attached,1);
+  click({target:{closest:()=>({dataset:{a:'j'}})}});
+  assert.equal(opened,'track');
+  assert.equal(ctx.window.crCardQ.size(),0);
+}
+
+function coveFlightTests(){
+  const flight=vm.runInNewContext(section('cove','function buildGulls() {','function buildSky(')+
+    ';({buildGulls,flyGulls})',{THREE,COVE_X:9000,COVE_Z:0});
+  const mesh=flight.buildGulls(), pos=mesh.geometry.attributes.position;
+  const coords=pos.array;
+  assert.ok(Math.max(...mesh.geometry.index.array)<pos.count);
+  flight.flyGulls(mesh,0);
+  const start=pos.getX(0);
+  for(let f=1;f<660;f++){
+    flight.flyGulls(mesh,f/60);
+    assert.ok(mesh.visible && coords.every(Number.isFinite));
+  }
+  assert.equal(pos.array,coords);
+  assert.ok(pos.getX(0)<start-30 && pos.getZ(0)>70);
+  flight.flyGulls(mesh,11);
+  assert.equal(mesh.visible,false);
+  flight.flyGulls(mesh,0);
+  assert.equal(mesh.visible,true);
+  assert.equal(pos.getX(0),start);
+}
+
+function castBarTests(){
+  let now=2000, paints=0;
+  const labels={}, classes=new Set();
+  const wrap={style:{},classList:{add:(...keys)=>keys.forEach(k=>classes.add(k)),
+    remove:(...keys)=>keys.forEach(k=>classes.delete(k)),contains:k=>classes.has(k),
+    toggle:(k,on)=>on?classes.add(k):classes.delete(k)},
+    querySelector:key=>labels[key]||=( {style:{},get textContent(){return this.value;},
+      set textContent(t){this.value=t;paints++;}})};
+  const game=vm.runInNewContext('({'+section('world','setCastLabel(el, text) {','// ---- legacy hooks replaced')+'})',{
+    document:{getElementById:id=>id==='boss-cast'?wrap:null,querySelector:()=>null},
+    performance:{now:()=>now}
+  });
+  game._bossCast={name:'Spore Volley',hint:'Move',mob:{},start:1000,dur:2,interruptible:true};
+  game.updateBossCastBar();
+  assert.equal(labels['.bc-fill'].style.transform,'scaleX(0.5)');
+  assert.equal(labels['.bc-time'].textContent,'1.0s');
+  assert.equal(paints,3);
+  const refs=game._castUI;
+  now+=16;game.updateBossCastBar();
+  assert.equal(game._castUI,refs);
+  assert.equal(paints,3);
+  now+=350;game.updateBossCastBar();
+  assert.ok(classes.has('urgent'));
+  assert.equal(paints,4);
+  game._bossCast.interruptedAt=now;
+  game.updateBossCastBar();
+  assert.ok(classes.has('interrupted'));
+  now+=700;game.updateBossCastBar();
+  assert.equal(game._bossCast,null);
+  assert.equal(wrap.style.opacity,'0');
+}
+
+function townDrawTests(){
+  const game=vm.runInNewContext('({'+section('loadveil','lvTownDraws() {','lvWarm(skipBeach')+'})',{THREE});
+  const scene=game.scene=new THREE.Scene(), camera=game.camera=new THREE.PerspectiveCamera();
+  const visible=[new THREE.Points(),...Array.from({length:4},()=>new THREE.Mesh())];
+  const hidden=new THREE.Mesh(), light=new THREE.DirectionalLight();
+  hidden.layers.set(1);
+  visible[1].layers.enable(2);
+  scene.add(...visible,hidden,light);
+  const before=scene.children.map(o=>o.layers.mask), seen=[];
+  const screen={}, buffer={};
+  let target=screen;
+  game.fxOn=true;
+  game.composer={readBuffer:buffer};
+  const r=game.renderer={
+    getContext:()=>({fenceSync(){}}),properties:{get:m=>({currentProgram:m})},
+    getRenderTarget:()=>target,setRenderTarget:t=>target=t,toneMapping:THREE.ACESFilmicToneMapping,
+    render(){
+      assert.equal(target,buffer);
+      assert.equal(r.toneMapping,THREE.NoToneMapping);
+      assert.ok(camera.layers.test(light.layers));
+      assert.ok(!camera.layers.test(hidden.layers));
+      for(const o of visible)if(camera.layers.test(o.layers))seen.push(o);
+    }
+  };
+  const check=()=>{
+    assert.equal(target,screen);
+    assert.equal(r.toneMapping,THREE.ACESFilmicToneMapping);
+    assert.deepEqual(scene.children.map(o=>o.layers.mask),before);
+  };
+  const passes=game.lvTownDraws();
+  assert.equal(passes.length,3);
+  for(const draw of passes){draw();check();}
+  assert.equal(seen.length,visible.length);
+  assert.ok(visible.every(o=>seen.includes(o)));
+  r.render=()=>{throw Error('interrupted');};
+  assert.throws(passes[1],/interrupted/); check();
+  game._ultraLow=true;
+  assert.equal(game.lvTownDraws().length,0);
+  game._ultraLow=false; r.getContext=()=>({});
+  assert.equal(game.lvTownDraws().length,0);
+}
+
+function potionTests(){
+  let now=0;
+  const game=vm.runInNewContext(section('riftvfx','function makePotionMend()', 'function makeWarpVortexMat(')+
+    ';({'+section('riftvfx','playPotionMend() {','_ensureRiftState() {')+'})',{THREE,performance:{now:()=>now}});
+  game.scene=new THREE.Scene();
+  game.player={pos:new THREE.Vector3(2,0,3)};
+  game.terrainVisualHeight=()=>1.5;
+  assert.ok(game.playPotionMend());
+  const mesh=game._potionMend;
+  game.player.pos.x=4;
+  now=575;game.tickPotionMend();
+  assert.deepEqual(mesh.position.toArray(),[4,1.5,3]);
+  assert.equal(mesh.material.uniforms.life.value,.5);
+  now=1150;game.tickPotionMend();
+  assert.equal(mesh.parent,null);
+  game.playPotionMend();
+  assert.equal(game._potionMend,mesh);
+  game._lv={};game.tickPotionMend();
+  assert.equal(mesh.parent,null);
+  assert.equal(game._mendOwner,null);
+}
+
+function arrivalTests(){
+  const game=vm.runInNewContext('({'+section('meadows','mqFaceRoad() {','mqArrive() {')+'})',{M:{WORLD:{townRadius:46}}});
+  const p=game.player={pos:new THREE.Vector3(0,0,6.5)};
+  game.cameraPitch=.7;
+  game.cameraZoom=20;
+  game.mqArrive=()=>{};
+  game.mqFaceRoad();
+  assert.ok(Math.abs(Math.cos(game.cameraYaw-p.yaw)+1)<1e-6);
+  assert.ok(Math.cos(p.yaw)>.95);
+  const yaw=game.cameraYaw;
+  for(const input of ['idle','move','orbit','wheel','attack']){
+    let end=0;
+    game.cameraYaw=yaw;game.cameraZoom=20;game.mouseDownLeft=false;
+    const E={shot:{t:0,blend:1,max:2.65,yaw,pitch0:.7,zoom0:20,x:0,z:6.5}};
+    game.mqEndShot=()=>{end++;};
+    p.pos.x=input==='move'?1:0;
+    if(input==='orbit')game.cameraYaw+=.1;
+    if(input==='wheel')game.cameraZoom++;
+    if(input==='attack')game.mouseDownLeft=true;
+    const current=[game.cameraYaw,game.cameraZoom,game.cameraPitch];
+    let i=0;
+    while(!end&&i++<180){
+      const old=E.shot.blend;
+      game.mqEntryTick(E,p,1/60);
+      assert.ok(E.shot.blend<=old);
+    }
+    assert.equal(end,1);
+    assert.equal(E.shot.blend,0);
+    assert.ok(input==='idle'?i>=158:i<=41);
+    assert.deepEqual([game.cameraYaw,game.cameraZoom,game.cameraPitch],current);
+  }
+}
+
+function levelTests(){
+  for(const mode of ['regular','finale','changed hero','changed quest','level advanced']){
+    const jobs=[], events=[];
+    const game=vm.runInNewContext('({'+section('rpg','gainXP(amount, showText) {','rollRarity(bonus')+'})',{
+      W:{levelCap:50},M:{xpToNext:()=>100},setTimeout:(fn,ms)=>jobs.push({fn,ms})
+    });
+    const record=event=>()=>events.push(event);
+    Object.assign(game,{_deathSave:{},_mq:{finale:mode!=='regular'},aiAllies:[],
+      player:{level:4,xp:90,pos:{}},audio:{playLevelUp:record('sound'),playVoice:record('voice')},
+      recalcPlayerStats:record('stats'),spawnVFXFlipbook:record('ring'),spawnFloatingText:record('text'),
+      addChatMessage:record('chat'),saveHeroToSupabase:record('save'),updateStoryTrackerUI:record('tracker')});
+    game.gainXP(125,false);
+    assert.equal(game.player.level,6);
+    assert.equal(game.player.xp,15);
+    assert.ok(events.includes('save')&&events.includes('stats'));
+    if(mode==='regular'){
+      assert.equal(jobs.length,0);
+      assert.ok(events.includes('ring')&&events.includes('tracker'));
+      continue;
+    }
+    assert.deepEqual(events,['stats','sound','voice','chat','save']);
+    assert.equal(jobs.length,1);
+    assert.equal(jobs[0].ms,160);
+    if(mode==='changed hero')game.player={};
+    if(mode==='changed quest')game._mq={};
+    if(mode==='level advanced')game.player.level++;
+    jobs[0].fn();
+    assert.deepEqual(events.slice(5), mode==='finale'?['ring','text','tracker']:mode==='level advanced'?['tracker']:[]);
+  }
+}
+
 function finaleTests(){
   const run=(stale=false)=>{
     const queue=[],events=[];
@@ -420,11 +635,18 @@ shaderTests().then(veilTests).then(patrolTests).then(()=>{
   ringTests();
   markerTests();
   waterTests();
+  rewardQueueTests();
+  coveFlightTests();
+  castBarTests();
+  townDrawTests();
+  potionTests();
+  arrivalTests();
+  levelTests();
   finaleTests();
   actorTests();
   glyphTests();
   roadTests();
   cullingTests();
   signalTests();
-  console.log('PASS loading veil success and recovery, Fairy Ring trail reuse, minimap and world markers, live water depth, boss patrol equivalence, finale rewards and stale callbacks, rig visibility and re-entry, shader overlap and fallbacks, shadow belt, 240 camera frames identical to full repacks, minimap, spore reuse, warm and fresh road equivalence');
+  console.log('PASS gull flight and replay, boss cast text and interrupts, town batches, potion cleanup, loading veil success and recovery, level-up pacing, deferred reward cards, Fairy Ring trail reuse, minimap and world markers, live water depth, boss patrol equivalence, finale rewards and stale callbacks, rig visibility and re-entry, shader overlap and fallbacks, shadow belt, 240 camera frames identical to full repacks, minimap, spore reuse, warm and fresh road equivalence');
 }).catch(e=>{console.error(e);process.exitCode=1});

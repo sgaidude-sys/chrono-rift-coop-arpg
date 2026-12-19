@@ -252,7 +252,7 @@
   };
 
   const COVE_MOODS = {
-    dawn:    { sky: 0xffecdd, fog: 0x7695ac, density: 0.0076, sun: 0xffcd91, key: 2.36, upper: 0x78baff, lower: 0x9e7784, fill: 0.76, exposure: 1.02, glare: 1.24 },
+    dawn:    { sky: 0xffecdd, fog: 0xa79c9c, density: 0.0067, sun: 0xffbb78, key: 2.52, upper: 0x67acff, lower: 0x71516c, fill: 0.72, exposure: 1.02, glare: 1.24 },
     storm:   { sky: 0xa5a2ce, fog: 0x837fa4, density: 0.008, sun: 0xb9c9ef, key: 1.25, upper: 0x909fef, lower: 0x684963, fill: 0.55, exposure: 0.90, glare: 0.12 },
     wrath:   { sky: 0xda857b, fog: 0x754555, density: 0.010, sun: 0xff9758, key: 1.55, upper: 0xaa91ff, lower: 0x984444, fill: 0.60, exposure: 0.88, glare: 0.08 },
     sunrise: { sky: 0xffeac9, fog: 0xecd1ad, density: 0.0035, sun: 0xffe6bc, key: 2.3, upper: 0xa9d6ff, lower: 0xc39067, fill: 0.85, exposure: 1.10, glare: 1.2 },
@@ -287,7 +287,19 @@
       float blue = dawn * smoothstep(.035,.41,dir.y);
       base *= mix(vec3(1.),vec3(.39,.69,1.14),blue);
       light += vec3(.48,.16,.046) * dawn / (1.0 + 28.0 * breakDist);
-      return mix(uHaze, base + light, smoothstep(-0.048, 0.078, dir.y));
+      // A break in the cloud bank behind the wreck. Both the sea and
+      // sky sample this radiance, so the reflection follows the view.
+      vec3 dawnDir = normalize(vec3(.14,.098,1.));
+      float sunD = max(0.,1.-dot(dir,dawnDir));
+      float nearSun = dawn / (1. + 32.*sunD);
+      vec3 bronze = vec3(1.,.37,.095);
+      float skyBand = 1. - smoothstep(.04,.27,abs(dir.y-.08));
+      base *= mix(vec3(1.), vec3(.58,.52,.69),dawn);
+      light += bronze * nearSun * (.39 + 1.32*skyBand*base.r);
+      light += vec3(1.,.65,.28) * dawn * (2.8/(1.+1500.*sunD)
+             + 4.8*(1.-smoothstep(.00012,.00019,sunD)));
+      // Meet the sea's far fog exactly at the horizon, even at low pitch.
+      return mix(uHaze, base + light, smoothstep(.0, .077, dir.y));
     }`;
   let _moteTex = null;
   function makeMoteTex() {
@@ -485,9 +497,14 @@ float wash = texture2D(tC0, vWP.xz * vec2(.026,.069) + .17).g;
 vec2 castaway = vWP.xz - vec2(${WAKE[0].toFixed(1)}, ${WAKE[1].toFixed(1)});
 vec2 fan = vec2(castaway.x * .49, (castaway.y + .23 * castaway.x) * .84);
 float damp = (1. - smoothstep(.24, 1.28, dot(fan,fan) + (wash-.5)*.81)) * cvW.x;
+// Shell streaks and cool pockets in the damp sand. Break up the
+// shoreline with the same grain used by the shallow-water highlights.
+float tide = 1.-smoothstep(.14,.87,vWP.y+(wash-.53)*.95);
+damp = max(damp, tide * cvW.x);
 float dune = smoothstep(.42,.69,wash);
 cS = mix(cS,vec3(.62,.46,.29),.34) * mix(vec3(.91,.90,.99),vec3(1.18,1.10,1.02),dune);
-cS = mix(cS, cW * vec3(.76,.82,.91), .66 * damp);
+cS *= mix(vec3(.66,.68,.75),vec3(1.07,1.01,.91),smoothstep(.28,.74,wash));
+cS = mix(cS, cW * vec3(.57,.66,.85), .78 * damp);
 cR = mix(cR,vec3(.12,.125,.16),.27);
 cG *= vec3(.83,1.12,1.07);
 diffuseColor.rgb *= cS * cvW.x + cW * cvW.y + cR * cvW.z + cG * cvW.w;
@@ -514,7 +531,7 @@ cvN += vec3(cvRd.x, 0.0, cvRd.y) * (-cos(cvPh) * 0.07 * cvRipK);`)
         .replace('#include <roughnessmap_fragment>', `float roughnessFactor = .91 * cvW.x   // dry sand
     + mix(.25,.47,texture2D(tR1,vWP.xz/tile.y).g) * (1.-.42*film) * cvW.y                                                   // wet sand
     + 0.88 * cvW.z + .86 * cvW.w;
-roughnessFactor = mix(roughnessFactor, .36 + .16*wash, damp);`)
+roughnessFactor = mix(roughnessFactor, .22 + .18*wash, damp);`)
         .replace('#include <normal_fragment_maps>', `normal = normalize((viewMatrix * vec4(normalize(normalize(vWN) + cvN), 0.0)).xyz);`);
     };
     return m;
@@ -901,7 +918,7 @@ roughnessFactor = mix(roughnessFactor, .36 + .16*wash, damp);`)
   }
   // per-mood strength of each layer (opacity) and the wind (m/s, blowing off the sea)
   const AIR = {
-    dawn:    { sand: 0.32, ash: 0.0,  spray: 0.30, mist: 0.07, wind: 1.6 },
+    dawn:    { sand: 0.36, ash: 0.0,  spray: 0.44, mist: 0.09, wind: 1.6 },
     storm:   { sand: 0.55, ash: 0.35, spray: 0.45, mist: 0.10, wind: 3.4 },
     wrath:   { sand: 0.35, ash: 0.85, spray: 0.30, mist: 0.06, wind: 2.4 },
     sunrise: { sand: 0.25, ash: 0.0,  spray: 0.30, mist: 0.05, wind: 1.2 },
@@ -1273,7 +1290,7 @@ void main() {
     vec3 rr = reflect(-vd, vec3(0.0, 1.0, 0.0));
     float fr = 0.02 + 0.98 * pow(1.0 - max(vd.y, 0.0), 5.0);
     vec3 sheen = coveSky(uSky, rr) * fr * 0.6;
-    gl_FragColor = linearToOutputTexel(vec4(sheen, wet * (0.32 + fr * 0.3)));
+    gl_FragColor = linearToOutputTexel(vec4(sheen, wet * (0.32 + fr * 0.3) * smoothstep(.0,.12,hl)));
     return;
   }
   vec3 n1 = texture2D(uN, p / 23.0 + vec2(uTime * 0.011, uTime * 0.017)).xyz * 2.0 - 1.0;
@@ -1309,10 +1326,13 @@ void main() {
   float fo = clamp(max(max(white, crestF), edge * 0.9), 0.0, 1.0);
   vec3 foamC = vec3(0.86, 0.89, 0.9) * (0.7 + 0.3 * max(dot(nn, uSun), 0.0)) * (0.82 + 0.18 * fB.r) + refl * 0.06;
   col = mix(col, foamC, fo * 0.92);
+  // The run-up thins across individual fingers of foam instead of
+  // revealing a straight edge along each triangle of the surf grid.
+  float fingers = smoothstep(.0,.047,thick + .046*(lace-.66));
   float a = mix(.32, .98, smoothstep(0.0, 1.6, dep));
   a = max(a, fres * 0.9);
   a *= smoothstep(0.0, 0.03, thick);                                   // a thin film over the sand
-  a = max(a, fo * 0.95 * smoothstep(0.0, 0.01, thick));
+  a = max(a, fo * 0.95 * smoothstep(.004, .039, thick)) * fingers;
   // fade into the haze far out
   vec3 delta = vWP - cameraPosition;
   col = mix(uHaze, col, exp(-uDensity * uDensity * dot(delta, delta)));
@@ -1405,6 +1425,15 @@ void main() {
       vec3 dir = normalize(vDir);
       float elev = dir.y;
       vec3 sky = coveSky(uMap, dir);
+      #ifndef SKY_LOW
+      // Fan of light below the cloud shelf, attenuated by the panorama.
+      vec2 shaft = dir.xy - vec2(.14,.245);
+      float angle = atan(shaft.x, max(.04,-shaft.y));
+      float band = .5+.24*sin(angle*15.+.16*uTime)+.15*sin(angle*32.-.22*uTime)+.11*sin(angle*71.);
+      float veil = smoothstep(-.02,.055,elev)*(1.-smoothstep(.13,.28,elev));
+      sky += vec3(.67,.32,.105) * band * band * veil * smoothstep(.78,.995,dir.z)
+           * smoothstep(.94,1.22,uGlare);
+      #endif
       vec3 skyBeforeRift = sky;
       float rDot = dot(dir, uRiftDir);
       if (uRiftScale > 0.05 && rDot > -0.15 && elev > -0.05) {
@@ -1557,6 +1586,53 @@ void main() {
       gl_FragColor = linearToOutputTexel(vec4(sky, 1.0));
     }`;
 
+  // The flock lifts from the wreck and clears the bay before the flyby.
+  // One indexed silhouette mesh. Wing joints fold independently on the
+  // upstroke, then hold a glide. No textures, mixers or per-frame buffers.
+  function buildGulls() {
+    const count = 9, indices = [], pos = new THREE.BufferAttribute(new Float32Array(count*14*3),3);
+    pos.setUsage(THREE.DynamicDrawUsage);
+    for (let i=0;i<count;i++) {
+      const b=i*14;
+      indices.push(b,b+1,b+2,b+2,b+1,b+3);
+      for (const j of [b+4,b+9]) indices.push(j,j+1,j+2,j+2,j+1,j+3,j+2,j+3,j+4);
+    }
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',pos); geo.setIndex(indices);
+    const mat=new THREE.MeshBasicMaterial({color:0x292232,side:THREE.DoubleSide});
+    mat.userData.noTerrain=true;
+    const flock=new THREE.Mesh(geo,mat);
+    flock.frustumCulled=false;
+    flock.position.set(COVE_X-46,0,COVE_Z+42);
+    flock.name='cove_gulls';
+    return flock;
+  }
+  function flyGulls(flock,t) {
+    if (!flock) return;
+    flock.visible=t<11;
+    if (!flock.visible) return;
+    const pos=flock.geometry.attributes.position;
+    for(let i=0;i<9;i++){
+      const b=i*14, phase=i*2.4, glide=Math.max(0,Math.sin(t*1.8+phase));
+      const beat=Math.sin(t*(13+i*.17)+phase);
+      const x=i*1.72-3.15*t, z=5*Math.sin(phase)+t*6.9;
+      const y=4.85+1.6*Math.cos(phase)+t*.57+.22*Math.sin(t*2+phase)-.06*beat;
+      const lift=(1-glide)*beat*.37+.07, tip=lift*1.37+.14*Math.cos(t*13+phase)*(1-glide);
+      // Local forward (-.417, .909) and span (.909, .417).
+      pos.setXYZ(b,x-.16,y,z+.35); pos.setXYZ(b+1,x-.065,y+.07,z-.03);
+      pos.setXYZ(b+2,x+.065,y+.07,z+.03); pos.setXYZ(b+3,x+.14,y-.04,z-.31);
+      for(let sign=-1;sign<=1;sign+=2){
+        const j=b+(sign<0?4:9), bank=sign*.09*Math.sin(phase+t);
+        const reach=sign*(.98-.35*Math.abs(tip));
+        pos.setXYZ(j,x-.05,y,z+.11); pos.setXYZ(j+1,x+.08,y,z-.18);
+        pos.setXYZ(j+2,x-.07+sign*.40,y+lift+bank,z+.15+sign*.18);
+        pos.setXYZ(j+3,x+.05+sign*.40,y+lift+bank,z-.10+sign*.18);
+        pos.setXYZ(j+4,x+.09+reach*.909,y+tip+bank*2,z-.19+reach*.417);
+      }
+    }
+    pos.needsUpdate=true;
+  }
+
   function buildSky(sky, radius, light) {
     const m = new THREE.ShaderMaterial({
       defines: SEA_LOW ? { SKY_LOW: 1 } : {},
@@ -1592,12 +1668,14 @@ void main() {
     },
     // A link is only a submission. Do not force the browser to finish every
     // queued shader on the next uniform query. Bound waiting on broken drivers.
-    async cvAwaitLinks(held, nextFrame, valid, limit = 3500, overlap = 0) {
+    async cvAwaitLinks(held, nextFrame, valid, limit = 3500, overlap = 0, ready = null) {
       const r = this.renderer, gl = r.getContext();
       const ext = gl.getExtension('KHR_parallel_shader_compile');
       if (!ext) { await nextFrame(); return; }
       const end = performance.now() + limit;
-      const pending = r.info.programs.filter(p => held.has(p.cacheKey) && p.program);
+      // held accumulates every batch. Only poll a completed WebGLProgram
+      // once per warm-up. A timed-out link stays eligible for the final wait.
+      const pending = r.info.programs.filter(p => held.has(p.cacheKey) && p.program && !ready?.has(p.program));
       // An immediate status read can stall ANGLE in the same task that
       // submitted the links. Allow a paint within the existing batch budget.
       if (overlap && pending.length > overlap && valid() && !gl.isContextLost()) {
@@ -1609,6 +1687,7 @@ void main() {
         for (let i=pending.length-1; i>=0; i--) {
           const p = pending[i];
           if (!p.program || gl.getProgramParameter(p.program, ext.COMPLETION_STATUS_KHR)) {
+            if (p.program) ready?.add(p.program);
             pending.splice(i,1);
           }
           if (performance.now()-start > 3) break;
@@ -1746,6 +1825,8 @@ void main() {
         try { grass = buildGrass(P, G, T, topAt); } catch (e) { console.warn('[cove] grass instancing', e); }
         try { contact = buildContactShade(P, T, grass); if (contact) G.add(contact); } catch (e) { console.warn('[cove] contact shade', e); }
         const far = (this.camera && this.camera.far) || 1000;
+        const gulls = SEA_LOW || reducedMotion?.matches ? null : buildGulls();
+        if (gulls) { flyGulls(gulls,0); G.add(gulls); }
         const skyMesh = buildSky(tx.sky, Math.min(1400, far * 0.85), light); G.add(skyMesh);
         ['uRiftDir', 'uRiftScale', 'uRiftBolt'].forEach((k) => { sea.material.uniforms[k] = skyMesh.material.uniforms[k]; });
         let atmos = null;
@@ -1775,7 +1856,10 @@ void main() {
         try { guides = buildGuides(); G.add(guides.mesh); }
         catch (e) { console.warn('[cove] guide lights unavailable', e); }
         packP = null;  // decoded geometry and textures now own their data
-        this._cove = { G, wing, guides, T, sea, skyMesh, env, sun, blockers, altTex, altRect, top: topAt, contact, grass, atmos, on: false, ms: Math.round(performance.now() - t0) };
+        // Uniform-only maps aren't visible to the standard material scan.
+        const shoreMaps = [tx.sand_color, tx.wet_color, tx.rock_color, tx.grass_color,
+          tx.sand_normal, tx.wet_normal, tx.rock_normal, tx.grass_normal, tx.wet_rough, tx.water, tx.foam];
+        this._cove = { G, wing, guides, T, sea, skyMesh, gulls, shoreMaps, env, sun, blockers, altTex, altRect, top: topAt, contact, grass, atmos, on: false, ms: Math.round(performance.now() - t0) };
         return this._cove;
       }).catch((e) => {
         if (skyPrep) { skyPrep.release(); skyPrep.pm.dispose(); }
@@ -1798,7 +1882,7 @@ void main() {
         // coveLeave detaches the entire retired graph. Reuse its resources
         // on a second hero without drawing or recompiling a duplicate beach.
         if (C.G.parent !== S) S.add(C.G);
-        C.on = true; C.G.visible = true;
+        C.on = true; C.G.visible = true; C.flightTime = 0; flyGulls(C.gulls,0);
         const keep = new Set([this.charAO, this._svx?.sparkMesh, p && p.meshRoot, ...(this.aiAllies || []).map((a) => a.meshRoot || a.mesh)].filter(Boolean));
         // Particle batches live at world origin even while their instances are on the beach.
         if (this._super) for (const fx of [this._super.debInst, this._super.runeInst, this._super.streamInst])
@@ -1944,6 +2028,7 @@ void main() {
         tmp.fog = sc.fog; tmp.environment = sc.environment;
         this.cvPrepareFlyby();
         textures.add(this._cove.wing.material.uniforms.uAtlas.value);
+        for (const tex of this._cove.shoreMaps) if (tex) textures.add(tex);
         sc.traverseVisible(o => { if (o.isLight) tmp.children.push(o); });
         const keys = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap'];
         const addRoot = root => root && root.traverse(ch => {
@@ -2131,7 +2216,7 @@ void main() {
         const lightCount = tmp.children.length;
         let links;
         if (r.prelink && !Q.has('shaderdebug')) {
-          const held = new Map(), old = r.toneMapping;
+          const held = new Map(), ready = new Set(), old = r.toneMapping;
           try {
             r.toneMapping = this.composer && this.fxOn ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
             // Preview spell stand-ins have no instanceColor until a real
@@ -2152,7 +2237,7 @@ void main() {
                 // Keep the final link barrier. Shorter intermediate waits
                 // balance the extra cold batches without removing variants.
                 await this.cvAwaitLinks(held, yieldFrame, () => this.inCove() && rigs === this._cvRigs,
-                  this._ultraLow ? 480 : cold ? 140 : 225, this._ultraLow ? 0 : 3);
+                  this._ultraLow ? 480 : cold ? 140 : 225, this._ultraLow ? 0 : 3, ready);
                 if (!this.inCove() || rigs !== this._cvRigs) return;
                 r.toneMapping = this.composer && this.fxOn ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
                 count = held.size;
@@ -2160,7 +2245,7 @@ void main() {
             }
             this.cvPrelinkPasses(held);
             this.cvPinPrograms();
-            links = this.cvAwaitLinks(held, yieldFrame, () => this.inCove() && rigs === this._cvRigs);
+            links = this.cvAwaitLinks(held, yieldFrame, () => this.inCove() && rigs === this._cvRigs, 3500, 0, ready);
           } finally {
             r.toneMapping = old;
             for (const release of held.values()) release();
@@ -2210,13 +2295,13 @@ void main() {
           if (!this.inCove()) return;
           // Keep the driver's first-draw queue short. Waiting on a fence
           // lets the compositor present the loader between material groups.
-          const size = Math.ceil(firstDraw.length / 3);
+          const size = Math.ceil(firstDraw.length / (r.getContext?.()?.fenceSync ? 7 : 3));
           const deadline = performance.now() + 1200;
           for (let i=0; i<firstDraw.length; i+=size) {
             if (!this.inCove() || this._cvRigs !== rigs) return;
             this.warmStoryDraw(tmp,firstDraw.slice(i,i+size),lightCount);
             const left = deadline - performance.now();
-            if (left > 0) await this.lvDrainUploads?.(Math.min(400, left));
+            if (left > 0) await this.lvDrainUploads?.(Math.min(225, left));
           }
         }
         // The optional full rehearsal used to be the only path that pinned shaders.
@@ -2888,7 +2973,8 @@ void main() {
     },
     renderFrame() {
       // The opaque entry screen is already painted. Don't compile or draw the town for a beach start.
-      if ((this._cvPending || this._lvOffscreen) && this._lv) return;
+      if (this._cvPending && (this._lv || !document.body.classList.contains('cr-booted'))) return;
+      if (this._lvOffscreen && this._lv) return;
       const wake = this.player?._cvWake;
       if (!wake?.chest || !wake.t0 || wake.up || wake.stir) return orig.renderFrame.apply(this, arguments);
       // Render-only breath on the held pose. Never accumulate bone transforms
@@ -2909,15 +2995,16 @@ void main() {
       return orig.climateTick ? orig.climateTick.apply(this, arguments) : undefined;
     },
     updateFoliage(dt) {
-      if (this.inCove()) return undefined;                          // no meadow grass on the beach
+      if (this.inCove()) return undefined; // no meadow grass on the beach
       return orig.updateFoliage ? orig.updateFoliage.apply(this, arguments) : undefined;
     },
     updatePropStreaming(force) {
-      if (this.inCove()) return undefined;                          // no hidden meadow chunks streamed while on the beach
+      if (this.inCove()) return undefined; // retain the initial town cache for the portal crossing
       return orig.updatePropStreaming ? orig.updatePropStreaming.apply(this, arguments) : undefined;
     },
     animate() {
       game = this;
+      if (this._mendOwner) this.tickPotionMend();
       const C = this._cove;
       // never stranded at the cove's coordinates without the cove (a resumed position, a reload mid-opening)
       const pl = this.player;
@@ -2941,6 +3028,7 @@ void main() {
         this.cvRevealTick(rdt);
         this.cvFlybyTick(Math.min(0.2, elapsed));
         this.cvMotesTick(rdt);
+        if (C.gulls?.visible && this._cvS) flyGulls(C.gulls, C.flightTime += rdt);
         tickAtmos(C.atmos, this, rdt);
         tickGrass(C.grass, this.camera, rdt, C.atmos);
         this.cvWakeTick(rdt);
@@ -3015,6 +3103,12 @@ void main() {
           if (!C || gaveUp || !this._cvStarted || !window.CR_COVE) return;
           this.coveEnter(WAKE_B[0], WAKE_B[1]);
           built = C;
+          // Set the beach layout before the picker fades. Otherwise Chrome
+          // rasterizes the entire town HUD, then discards it at the reveal.
+          if (this._lv && !veilDone && !document.body.classList.contains('touch-ui')) {
+            UI().hints?.([{ k:'b', html:walkHint }]);
+            frameCove('prepare');
+          }
           await this.coveWarmDynamic();
         } catch (e) {
           console.warn('[cove] could not open the beach', e);
@@ -3034,8 +3128,10 @@ void main() {
         // opaque loading veil is still up. Never cover the waking shot.
         if (this._lv && !veilDone && !document.body.classList.contains('touch-ui')) {
           const u = UI();
-          u.hints?.([{ k:'b', html:walkHint }]);
-          frameCove('prepare');
+          if (document.body.dataset.coveShot !== 'prepare') {
+            u.hints?.([{ k:'b', html:walkHint }]);
+            frameCove('prepare');
+          }
           this.warmDamageDigits?.();
           u.banner?.(footing, 'Walk to the glowing marker', .1, 'pop');
         }
@@ -3178,11 +3274,11 @@ void main() {
       const lift = ease(rise, 0, .72);
       const drift = ease(W.t, 0, W.riseAt + 1);
       const yaw = this.cameraYaw = shot.yaw - (1.23 - 0.29 * drift) * (1 - k);
-      this.cameraPitch = shot.pitch * lift + (0.215 - 0.035 * drift) * (1 - lift);
+      this.cameraPitch = shot.pitch * lift + (0.178 - 0.024 * drift) * (1 - lift);
       this.cameraZoom = (4.95 - 0.82 * drift) * (1 - k) + k * Math.min(12, this._cvZoom0 || 12);
       const offset = -this.cameraZoom * 0.17 * Math.min(1, this.camera.aspect / 1.5);
       const ground = this.terrainVisualHeight(p.x, p.z);
-      this._camLookTarget = shot.target.set(p.x + Math.cos(yaw) * offset, ground + 0.39 + 0.94 * lift, p.z - Math.sin(yaw) * offset);
+      this._camLookTarget = shot.target.set(p.x + Math.cos(yaw) * offset, ground + 0.56 + 0.77 * lift, p.z - Math.sin(yaw) * offset);
       this._camLookBlend = 1 - k;
     },
     cvReleaseShot() {
@@ -3762,8 +3858,11 @@ void main() {
         }
         return true;
       };
+      // A killing blow can leave the hero facing the camera or a cliff.
+      // Prefer the open lane in front of the camera for Lyra's gate.
+      const forward = Number.isFinite(this.cameraYaw) ? this.cameraYaw + Math.PI : p.yaw;
       for (const turn of [0,1,-1,2,-2,3,-3,4,-4,5,-5,6]) {
-        const a = p.yaw + turn * Math.PI / 6;
+        const a = forward + turn * Math.PI / 6;
         const dx = Math.sin(a), dz = Math.cos(a);
         for (let i = 1; i <= 9; i++) {
           const x = p.pos.x + dx*i*.5, z = p.pos.z + dz*i*.5;
@@ -3801,6 +3900,10 @@ void main() {
           this.coveLeave();
           this._cvS = null;
           p.pos.set(0, 0, 6.5); p.vy = 0; p.yaw = Math.PI;               // the Rift Gate in town
+          this.mqFaceRoad?.();
+          // The instruction to enter the gate belongs on the beach. Let
+          // its voice finish, without carrying that subtitle into town.
+          u0.hideTalk?.();
           if (this.aiAllies) this.aiAllies.forEach((a) => a.pos.copy(p.pos).add(a.offset || V(1.5, 0, 1.5)));
           // Apply any remaining automatic preset change before warming town.
           // Manual choices cancel the pending change in setGraphicsQuality.

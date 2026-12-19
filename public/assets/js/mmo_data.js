@@ -480,7 +480,29 @@
   // spread the zones out to fill the larger world
   ZONES.forEach((z) => { z.center = [Math.round(z.center[0] * WORLD.scale), Math.round(z.center[1] * WORLD.scale)]; });
 
+  // Field encounters reuse the rig and combat kit. The first two chapters
+  // have private story spawns. Later chapters use the actual camp on the
+  // first clear. Resolve locally per hero, never mutate the shared camp.
+  const successors = {
+    meadows: ['Mirecap', 'Keeper of the Sporebeds'],
+    whisperwood: ['Briarjaw', 'Hunter of the Hollow Oak'],
+    catacombs: ['Krag the Gaoler', 'Keeper of the Bone Pits'],
+    badlands: ['Varkesh', 'Scourge of the Salt Flats'],
+    frostpeak: ['Rimehorn', 'The Glacier Stalker'],
+    breach: ['The Hourglass Sentinel', 'Warden of the Broken Hour'],
+    infernal: ['Veyrax', 'Keeper of the Cinder Vault'],
+    citadel: ['The Hollow Regent', 'Echo of the Chrono-Throne']
+  };
+  function fieldBoss(zone, state, def = zone.boss) {
+    const id = zone.id, next = successors[id];
+    const privateStory = id === 'meadows' || id === 'whisperwood';
+    const cleared = state?.chapterWins?.[id] || (id === 'citadel' && state?.endingChoice);
+    if (!next || !def || (!privateStory && !cleared)) return def;
+    return {...def, name:next[0], title:next[1], storyName:def.name, voice:null};
+  }
+
   const MMO_EXPORT = {
+    fieldBoss,
     BAG_SIZE: 80,
     WORLD, MOB_TYPES, ABILITIES, ZONES, RARITIES, EQUIP_SLOTS, WEAPON_BASES, ARMOR_BASES,
     CLASS_ARMOR, ARMOR_TYPE_MULT, AFFIXES, PREFIXES, SUFFIXES, QUEST_GIVERS, COLLECT_ITEMS, COLLECT_FROM, EXPLORE_SITES,

@@ -429,7 +429,7 @@
   CH_ORDER.forEach((id) => { const z = zoneOf(id); UNLOCK[id] = z && z.boss ? `Defeat ${z.boss.name} in ${z.name}` : 'Defeat the zone boss'; });
   const chapterForBoss = (def) => {
     if (!def) return [];
-    const z = ((window.MMO && MMO.ZONES) || []).find((q) => q.boss && (q.boss === def || q.boss.name === def.name));
+    const z = ((window.MMO && MMO.ZONES) || []).find((q) => q.boss && (q.boss === def || q.boss.name === (def.storyName || def.name)));
     if (!z) return [];
     return CH_ORDER.filter((id) => CH_ZONE[id] === z.id);
   };

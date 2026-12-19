@@ -4,6 +4,14 @@ For character, environment, lighting and VFX work, follow the [Chrono-Rift art d
 
 A complete, browser-playable **3D Co-Op Action RPG** built from the workspace's Fantasy, Medieval Village, Bestiary Dungeon Monsters, Modular Sci-Fi, Weapons, VFX, and Foley Audio packs—enhanced via **Blender 5.2** and **Godot 4.7**, and deployed on **free Vercel** + **free Supabase** (Realtime Broadcast, Presence, and Postgres).
 
+## Browser builds
+
+Edit `public/index.html` and keep the root `index.html` in sync. The web build checks that they match. For unbundled local development, use `npm start`.
+
+- `npm run build` produces `dist/chrono-rift-web` for Vercel. The engine and game modules use separate content hashes for caching. Workers keep their standalone imports.
+- `node tools/build_offline.js --crazygames --preview` produces a separate test folder at `dist/chrono-rift-crazygames-preview`. It leaves the release candidate alone.
+- After both builds, run `python tools/test_web_build.py` and `python tools/test_beach_opening.py` with Playwright Chromium installed. The web smoke test uses local copies of the Three.js extras and skips external account services.
+
 ---
 
 ## 🌟 Highlights & Creative Architecture

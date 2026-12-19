@@ -3,6 +3,7 @@
 <head>
   <script>/* the world's edge for movement; none while the hero is on a map of its own outside it (the prologue cove, mmo_cove.js) */ window.crWLim = function () { return window.CR_IN_COVE ? 1e6 : window.MMO.WORLD.half - 10; };</script>
   <meta charset="UTF-8" />
+  <link rel="icon" href="icon-192.png" type="image/png">
   <script>(function () { try { var q = new URLSearchParams(location.search); if (q.get('portal') === '1' || q.get('offline') === '1') window.CR_OFFLINE = true; if (q.get('fresh') === '1') { ['cr_char', 'cr_goto', 'cr_after_lyra'].forEach(function (k) { sessionStorage.removeItem(k); }); ['cr_guest_chars', 'arpg_player_token', 'cr_hud_mode', 'cr_tips_seen'].forEach(function (k) { localStorage.removeItem(k); }); q.delete('fresh'); var qs = q.toString(); history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash); } } catch (e) {} })();</script>
   <!-- start-up timing: window.CR_PERF.marks (ms since page start) and main-thread stalls over 50 ms -->
   <!-- Lite start for weak devices (a half-and-half test), decided first, before anything downloads or draws.
@@ -1299,7 +1300,7 @@
     /* boot splash: nothing else shows until the title / login screen takes over */
     body:not(.cr-booted):not(.cr-title-on) > :not(#cr-boot):not(script):not(style):not(link) { visibility: hidden !important; }
     #cr-boot { position: fixed; inset: 0; z-index: 2147483000; display: grid; place-items: center;
-      background: linear-gradient(180deg, rgba(6,8,15,0.58) 0%, rgba(6,8,15,0.72) 100%), url('assets/vfx/bg_title_ashenvale.webp?v=1') center 42% / cover no-repeat, #070a13;
+      background: linear-gradient(180deg, rgba(6,8,15,0.58) 0%, rgba(6,8,15,0.72) 100%), url('assets/vfx/cove-key.webp') center 42% / cover no-repeat, #070a13;
       transition: opacity .6s ease, visibility 0s linear .6s; font-family: 'Cinzel', Georgia, serif; color: #F5F2EB; }
     body.cr-booted #cr-boot, body.cr-title-on #cr-boot { opacity: 0; visibility: hidden; pointer-events: none; }
     #cr-boot .w { text-align: center; }
@@ -1311,6 +1312,9 @@
     @keyframes crBoot { from { transform: translateX(-110%); } to { transform: translateX(260%); } }
     /* first visit: pick a hero while the game loads (the pick costs no time, the download runs behind it) */
     #cr-pick { display: none; margin-top: 22px; }
+    /* Keep the painted key art and portraits for the crossfade. Compositing
+       the entire picker for the first time during shader warmup stalls ANGLE. */
+    body.cr-picking:not(.cr-booted) #cr-boot { will-change:opacity; contain:paint }
     body.cr-picking #cr-pick { display: block; }
     body.cr-picking #cr-boot .t { font-size: clamp(22px, 4.4vw, 44px); }
     body.cr-picking #cr-boot .s { margin-top: 6px; }
@@ -1336,11 +1340,7 @@
     @keyframes crPickNudge { 0%, 70%, 100% { transform: none; border-color: rgba(154,164,184,.24); } 35% { transform: translateY(-4px); border-color: var(--c); box-shadow: 0 10px 26px rgba(0,0,0,.6), 0 0 16px color-mix(in srgb, var(--c) 30%, transparent); } }
     #cr-boot-msg.nudge { color: #ffd56b; font-weight: 700; }
     @media (prefers-reduced-motion: reduce) { #cr-pick.nudge:not(.done) button { animation: none; border-color: var(--c); } }
-    /* auto-start countdown (mmo_account.js): the card it will start with glows and shows the seconds left */
     #cr-pick button { position: relative; }
-    #cr-pick:not(.done) button.auto { border-color: var(--c); box-shadow: 0 0 0 1px var(--c), 0 0 20px color-mix(in srgb, var(--c) 35%, transparent); }
-    #cr-pick .cd { position: absolute; top: 6px; right: 6px; min-width: 22px; height: 22px; border-radius: 11px; display: grid; place-items: center; font: 800 12px 'Plus Jakarta Sans', 'Inter', sans-serif; color: #0b0e16; background: var(--c); }
-    #cr-pick.done .cd { display: none; }
     #cr-pick.done button.on { opacity: 1; border-color: var(--c); background: rgba(255,255,255,.1); transform: scale(1.04); }
     body.cr-picking #cr-boot .bar { margin-top: 18px; }
     @media (max-width: 640px) and (orientation: portrait) { #cr-pick .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } }
@@ -1356,7 +1356,7 @@
       body.cr-picking #cr-boot .m { margin-top: 8px; }
     }
   </style>
-  <link rel="stylesheet" href="assets/entry.css?v=1">
+  <link rel="stylesheet" href="assets/entry.css?v=3">
 </head>
 <body>
   <div id="cr-boot"><div class="w"><div class="t">CHRONO-RIFT</div><div class="s">CHRONICLES OF ASHENVALE</div>
@@ -1387,16 +1387,32 @@
         window.removeEventListener('keydown', key, true);
         done(cls);
       };
-      var key = function (e) { var i = ['1', '2', '3', '4'].indexOf(e.key); if (i >= 0) { e.preventDefault(); pick(['vanguard', 'ranger', 'arcanist', 'berserker'][i]); } };
+      var key = function (e) { var i = ['1', '2', '3', '4'].indexOf(e.key); if (i >= 0 && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); e.stopImmediatePropagation(); pick(['vanguard', 'ranger', 'arcanist', 'berserker'][i]); } };
       root.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-c]'); if (b) pick(b.dataset.c); });
       window.addEventListener('keydown', key, true);
     }
     // safety net: never keep the splash up for good (a hero still to pick keeps it)
     (function boot() { setTimeout(function () { if (window.CR_PICKING && !window.CR_PICK_CLS) return boot(); B.classList.add('cr-booted'); }, 20000); })();
   })();</script>
+  <canvas id="game-canvas"></canvas>
+  <script>
+    // Start GPU setup independently of the Three.js extension queries. The
+    // renderer reuses this canvas and context, with the same r128 attributes.
+    function gameContextOptions() {
+      return { alpha:false, depth:true, stencil:true, antialias:!window.CR_WEAK?.on,
+        premultipliedAlpha:true, preserveDrawingBuffer:false, powerPreference:'high-performance',
+        failIfMajorPerformanceCaveat:false };
+    }
+    if (window.CR_PICKING) {
+      try {
+        document.getElementById('game-canvas').getContext('webgl2', gameContextOptions())?.flush();
+        window.crMark?.('context_requested');
+      } catch (_) { /* Three will retry with its standard WebGL fallback. */ }
+    }
+  </script>
   <!-- Three.js, GLTFLoader & Supabase JS: after the hero picker so it paints first; the browser's
        preload scanner still starts these downloads straight away (see the splash above) -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="assets/js/three-r128.js?v=1"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
   <script src="assets/js/gltf_dequant.js?v=2"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
@@ -1406,7 +1422,6 @@
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <canvas id="game-canvas"></canvas>
   <div id="screen-fx"></div>
   <div id="floating-combat-text"></div>
   <div id="loot-toast-container"></div>
@@ -1594,7 +1609,7 @@
         <span class="skill-name">Parry</span>
       </div>
       <div class="skill-slot" id="slot-potion" data-slot="potion" onclick="window.game.usePotion()">
-        <span class="skill-key">H</span>
+        <span class="skill-key">C</span>
         <span class="skill-icon">🧪</span>
         <span class="skill-name">Elixir (<span id="potion-count">3</span>)</span>
         <div class="skill-cd-overlay" id="cd-potion"></div>
@@ -1817,6 +1832,29 @@
     // =========================================================================
     // 2. THREE.SKELETONUTILS CLONE (Preserves SkinnedMesh & Bone Bindings)
     // =========================================================================
+    // Three r128 visits every bone of every hidden actor during the scene
+    // update. Keep actor transforms, explicit queries and manual forced updates
+    // intact. Skip only the invisible rig in the renderer's automatic walk.
+    function actorRigUpdates(scene) {
+      const updateScene = scene.updateMatrixWorld;
+      let walking = false;
+      scene.updateMatrixWorld = function(force) {
+        const prior = walking;
+        walking = this === scene && force === undefined;
+        try { return updateScene.call(this,force); }
+        finally { walking = prior; }
+      };
+      const updateRig = THREE.Object3D.prototype.updateMatrixWorld;
+      function updateVisibleRig(force) {
+        if (walking && this.parent?.visible === false && this.parent.parent === scene) return;
+        return updateRig.call(this,force);
+      }
+      return rig => {
+        // Respect any specialized matrix handling supplied by the model.
+        if (rig.updateMatrixWorld === updateRig) rig.updateMatrixWorld = updateVisibleRig;
+      };
+    }
+
     function cloneSkinnedModel(source) {
       const sourceLookup = new Map();
       const cloneLookup = new Map();
@@ -2216,7 +2254,7 @@
         this._barkCooldownUntil = 0;
         this._lastStepIdx = {};
         this.voiceManifest = {};
-        this.voiceVer = 'v=14';  // bump when voice clips are regenerated (busts browser caches)
+        this.voiceVer = 'v=17';  // bump when voice clips are regenerated (busts browser caches)
         this.manifestReady = fetch(this.base + 'voice/manifest.json?' + this.voiceVer)
           .then(r => r.ok ? r.json() : {})
           .then(m => { this.voiceManifest = m || {}; })
@@ -2612,8 +2650,19 @@
     // =========================================================================
     // 5. MAIN 3D CO-OP ARPG ENGINE
     // =========================================================================
+    function createGameRenderer(canvas) {
+      const renderer = new THREE.WebGLRenderer({canvas, ...gameContextOptions()});
+      // Allocate the canvas while the terrain workers are busy. Setting the
+      // pixel ratio, even to the existing value, resizes the canvas in r128.
+      if (window.CR_WEAK?.on) renderer.setPixelRatio(0.7);
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      return renderer;
+    }
+
     class ChronoRiftCoOpGame {
-      constructor() {
+      constructor(bootWorld, renderer, staged = false) {
+        this.renderer = renderer;
+        this._bootWorld = bootWorld;
         this.canvas = document.getElementById('game-canvas');
         this.audio = new ChronoAudioEngine();
         this.loader = new THREE.GLTFLoader();
@@ -2660,6 +2709,7 @@
         this.currentZone = 'ashenvale_bastion';
         this.riftWave = 1;
         this.hitStopTimer = 0;
+        this._recoilAxis = new THREE.Vector3();
         this.screenShake = 0;
         this.cameraYaw = 0;
         this.cameraPitch = 0.6454; // elevation angle of the orbit camera (radians)
@@ -2855,8 +2905,18 @@
         this.initSkyDomeAndHorizonScenery();
         this.initEnvironmentAndZones();
         this.spawnTownNPCs();
+        if (!staged) {
+          this.initGameSystems();
+          this.startGameLoop();
+        }
+      }
+
+      initGameSystems() {
         if (this.initMMOWorld) this.initMMOWorld();
         if (this.initMMORpg) this.initMMORpg();
+      }
+
+      startGameLoop() {
         this.initInputHandlers();
         this.loadAllAssets();
         this.initSupabaseCoOp();
@@ -2874,19 +2934,17 @@
       // -----------------------------------------------------------------------
       initThreeScene() {
         this.scene = new THREE.Scene();
+        this.trackActorRig = actorRigUpdates(this.scene);
         this.scene.background = new THREE.Color(0x1b243e);
         this.scene.fog = new THREE.FogExp2(0x1b233b, 0.0052);
 
         this.camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.5, 320);
 
         const LITE = !!(window.CR_WEAK && CR_WEAK.on);   // weak device, Lite half (head script)
-        this.renderer = new THREE.WebGLRenderer({
-          canvas: this.canvas,
-          antialias: !LITE,
-          powerPreference: 'high-performance'
-        });
-        this.renderer.setSize(window.innerWidth, window.innerHeight);
-        this.renderer.setPixelRatio(LITE ? 0.7 : 1);
+        if (!this.renderer) this.renderer = createGameRenderer(this.canvas);
+        const size = this.renderer.getSize(new THREE.Vector2());
+        if (size.x !== window.innerWidth || size.y !== window.innerHeight)
+          this.renderer.setSize(window.innerWidth, window.innerHeight);
         this.renderer.shadowMap.enabled = true;
         this.renderer.shadowMap.autoUpdate = true;
         this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -3270,7 +3328,7 @@
           if (Math.abs(z - 9.5) < 5 + pad) return true;           // east-west road
           const CWd = window.ChronoWorld;
           if (CWd && CWd.sharedWorld) {
-            try { if (CWd.sharedWorld().roadDist(x, z) < 8 + pad) return true; } catch (e) { /* layout not ready */ }
+            try { if ((this._bootWorld || CWd.sharedWorld()).roadDist(x, z) < 8 + pad) return true; } catch (e) { /* layout not ready */ }
           }
           return false;
         };
@@ -4323,6 +4381,7 @@
 
         entity.meshRoot.add(cloned);
         entity.glbNode = cloned;
+        if (entity.typeKey || modelKey.startsWith('npc_')) this.trackActorRig(cloned);
         if (entity.nameplateSprite) {
           entity.meshRoot.add(entity.nameplateSprite);
         }
@@ -4471,10 +4530,12 @@
         entity.mixer = binding.mixer;
         entity.actions = binding.actions;
         entity.activeAction = null;
+        entity._fadingClips = [];
         const defaultIdle = this.getEntityIdleAnim(entity);
 
-        entity.mixer.addEventListener('finished', () => {
-          if (entity.dead || entity.animState === 'Death01') return;
+        entity.mixer.addEventListener('finished', ({action}) => {
+          // A fading attack can finish during the next attack's wind-up.
+          if (action !== entity.activeAction || entity.dead || entity.animState === 'Death01') return;
           if (entity === this.player && !entity.grounded) {
             if (entity.actions && entity.actions['Jump_Loop']) {
               this.playEntityAnim(entity, 'Jump_Loop', true);
@@ -4489,6 +4550,51 @@
         } else {
           this.playEntityAnim(entity, defaultIdle, true);
         }
+      }
+
+      updateEntityPose(entity, dt) {
+        entity.mixer.update(dt);
+        // Three r128 disables faded actions but keeps their bindings active.
+        // Retire only completed fades, outside the mixer's own update loop.
+        const list = entity._fadingClips;
+        if (!list?.length) return;
+        for (let i = list.length - 1; i >= 0; --i) {
+          const clip = list[i];
+          if (clip !== entity.activeAction && clip.isScheduled()) {
+            if (clip.enabled) continue;
+            clip.stop();
+          }
+          list[i] = list[list.length - 1];
+          list.pop();
+        }
+      }
+
+      // Local presentation only. Movement, attacks and replication keep the true yaw.
+      poseHeroMotion(p, dt, moving, airTilt, spin) {
+        const s = p._stride || (p._stride = { yaw:p.yaw, pace:0, bank:0 });
+        const locked = this._roll || p.dodgeTimer > 0 || p.attackTimer > 0 ||
+          p.spinTimer > 0 || p.leapTimer > 0 || this._blocking || this._guardBrokenT > 0 ||
+          this._parryAnimUntil > performance.now() || p.dead || p._swim || p._mount ||
+          this._epShot || this._mq?.shot || this._mq?.finale;
+        const delta = p.yaw - s.yaw;
+        const turn = locked ? 0 : Math.atan2(Math.sin(delta), Math.cos(delta));
+        const lag = Math.max(-1.35, Math.min(1.35, turn)) * Math.exp(-22*dt);
+        s.yaw = p.yaw - lag;
+        const drive = moving && p.grounded ? 1 : 0;
+        s.pace = locked ? 0 : drive + (s.pace-drive)*Math.exp(-15*dt);
+        const lean = -Math.max(-.085, Math.min(.085, lag*.18))*s.pace;
+        s.bank = locked ? 0 : lean + (s.bank-lean)*Math.exp(-18*dt);
+        let pitch = airTilt + .035*s.pace;
+        if (!locked && p.grounded) pitch += .065*(drive-s.pace);
+        if (p._landTime > 0) {
+          p._landTime = Math.max(0, p._landTime-dt);
+          if (!locked) pitch += .067*Math.sin(Math.PI*p._landTime/.18);
+        }
+        if (this._guardShieldImpact > 0 && !this._roll && !p.dead && !p.attackTimer && !p._mount && !p._swim) {
+          const k = this._guardShieldImpact;
+          pitch -= .11*k*Math.sin((1-k)*Math.PI*2);
+        }
+        p.meshRoot.rotation.set(pitch, s.yaw + spin, s.bank, 'YXZ');
       }
 
       playEntityAnim(entity, animName, force = false) {
@@ -4535,10 +4641,22 @@
         if (entity.activeAction === target && !force) return;
 
         const basic = entity === this.player && /^(Sword_Regular_[ABC]|Spell_Simple_Shoot)$/.test(animName);
-        const fadeDur = isDeath ? .06 : basic ? .065 : .14;
+        const flinch = animName === 'Hit_Chest' || animName === 'Hit_Knockback';
+        // Missing hit clips used to restart Idle in the middle of a running
+        // stride. The directional response below also works on these rigs.
+        if (flinch && !isDeath && entity.typeKey &&
+            (target === entity.actions[mk+'_Idle_Loop'] || target === entity.actions.Idle_Loop ||
+             target === entity.actions[mk+'_idle'])) return;
+        const hero = entity === this.player;
+        const fadeDur = isDeath ? .06 : flinch ? .042 : basic ? .065 : !hero ? .14 :
+          /Roll|Parry|Block/.test(animName) ? .045 :
+          /Sword|Spell|Roll|Dash/.test(entity.animState) ? .095 :
+          /Jog|Walk|Sprint/.test(animName) ? .105 : /Idle/.test(animName) ? .16 : .14;
         const prev = entity.activeAction;
         if (prev && prev !== target) {
           prev.fadeOut(fadeDur);
+          const fading = entity._fadingClips;
+          if (fading && !fading.includes(prev)) fading.push(prev);
         }
         target.reset();
         target.paused = false;
@@ -4633,6 +4751,8 @@
 
         attachToBone(entity.handRightBone, rightW, false);
         attachToBone(entity.handLeftBone, leftW, true);
+        // A change of equipment invalidates the snapshot hierarchy, even on the same rig.
+        if (entity === this.player) this.clearHeroSnapshots();
         entity._trailHolder = null;
         entity._trailHolderAt = 0;
         entity._prevTipPos = null;
@@ -4756,8 +4876,9 @@
         this.aiCompanionTargetCount = count;
         document.getElementById('hud-ai-count').textContent = count;
 
+        const echo = !this._op?.boss && !this.mmoState?.lyraRevived;
         const companionSpecs = [
-          { name: 'Lyra [AI Ranger]', classId: 'ranger', modelKey: 'npc_ranger', weaponId: 'Bow_Golden', offhandId: 'Dagger_2', offset: new THREE.Vector3(-3.2, 0, 2.2) },
+          { name: echo ? 'Lyra’s Echo' : 'Lyra', classId: 'ranger', modelKey: 'npc_ranger', weaponId: 'Bow_Golden', offhandId: 'Dagger_2', offset: new THREE.Vector3(-3.2, 0, 2.2) },
           { name: 'Vespera [AI Arcanist]', classId: 'arcanist', weaponId: 'Staff_Arcane', offhandId: '', offset: new THREE.Vector3(3.2, 0, 2.2) },
           { name: 'Thane [AI Berserker]', classId: 'berserker', weaponId: 'Axe_Double', offhandId: 'Hammer_Double', offset: new THREE.Vector3(0, 0, 3.6) }
         ];
@@ -4770,6 +4891,7 @@
 
           const ally = {
             id: 'ai_ally_' + i,
+            isLyraEcho: i === 0 && echo,
             name: spec.name,
             classId: spec.classId,
             modelKey: spec.modelKey || ('hero_' + spec.classId),
@@ -4798,14 +4920,24 @@
       }
 
       toggleAICompanions() {
+        if (this._op || this._cvS) return;
         const nextCount = (this.aiCompanionTargetCount + 1) % 4;
         this.spawnAICompanions(nextCount);
-        this.addChatMessage('System', `Co-Op AI Wingman Squad set to ${nextCount} allied heroes.`, 'sys-synergy');
+        this.addChatMessage('System', nextCount ? 'Squad · ' + this.aiAllies.map(a => a.name).join(', ') : 'Squad dismissed.', 'sys-synergy');
       }
 
       // -----------------------------------------------------------------------
       // VFX SPRITE FLIPBOOK & 3D SLASH / TELEGRAPH EFFECTS
       // -----------------------------------------------------------------------
+      // Keep detached effects bounded, without capping live particles.
+      // The geometry and atlas belong to the game, never the pool entry.
+      recycleCombatMesh(mesh, pool) {
+        if (!pool || pool.length >= 16) { mesh.material.dispose(); return; }
+        const map = mesh.material.uniforms.uMap;
+        if (map) map.value = null;
+        pool.push(mesh);
+      }
+
       makeFlipbookMaterial(tex, meta, colorHex, useDepthTest) {
         const f0 = meta.frames[0];
         const col0 = f0 % meta.cols;
@@ -4857,7 +4989,7 @@
           this.spawnHitSparks(pos, new THREE.Vector3(0, 1, 0), colorHex, 12);
           return;
         }
-        const VFX_META = {
+        const VFX_META = this._flipbookMeta ||= {
           anima:     { cols: 6, rows: 5, frames: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29] },
           bighit:    { cols: 6, rows: 5, frames: [1,2,3,4,5,6,7,8,9] },
           charged:   { cols: 7, rows: 6, frames: [0,1,2,3,4,5,6,7,8,9,10,11,26,27,28,29,30,31,32,33,34,35,36,37,38,39] },
@@ -4867,7 +4999,7 @@
           smallhit:  { cols: 6, rows: 5, frames: [1,2,3,4,5,6,7,8,9,10] },
           vortex:    { cols: 6, rows: 5, frames: [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24] }
         };
-        const meta = VFX_META[vfxKey] || { cols: 6, rows: 5, frames: [1,2,3,4,5,6,7,8,9,10] };
+        const meta = VFX_META[vfxKey] || VFX_META.impact;
         if (!this._vfxPlaneGeo) {
           this._vfxPlaneGeo = new THREE.PlaneGeometry(1, 1);
         }
@@ -4876,8 +5008,20 @@
         }
         const isGroundRune = groundFlat || vfxKey === 'eldenring' || vfxKey === 'vortex';
         const useDepthTest = isGroundRune ? true : (opts.depthTest !== undefined ? opts.depthTest : true);
-        const mat = this.makeFlipbookMaterial(tex, meta, colorHex, useDepthTest);
-        const mesh = new THREE.Mesh(isGroundRune ? this._vfxGroundGeo : this._vfxPlaneGeo, mat);
+        const pool = isGroundRune ? (this._freeRunes ||= []) : (this._freeBillboards ||= []);
+        let mesh = pool.pop();
+        if (mesh) {
+          const u = mesh.material.uniforms, f = meta.frames[0];
+          u.uMap.value = tex;
+          u.uOpacity.value = 1;
+          u.uColor.value.set(colorHex);
+          u.uUvRect.value.set((f % meta.cols) / meta.cols, 1 - (Math.floor(f / meta.cols) + 1) / meta.rows, 1 / meta.cols, 1 / meta.rows);
+          mesh.rotation.set(0, 0, 0);
+          mesh.material.depthTest = useDepthTest;
+        } else {
+          mesh = new THREE.Mesh(isGroundRune ? this._vfxGroundGeo : this._vfxPlaneGeo,
+            this.makeFlipbookMaterial(tex, meta, colorHex, useDepthTest));
+        }
         mesh.position.copy(pos);
         if (isGroundRune) {
           mesh.position.y = 0.08;
@@ -5056,16 +5200,19 @@
 
       spawnShockPillars(center, count = 6, radius = 2.8, colorHex = 0xf3c86b, emissiveHex = 0xff9922) {
         if (!this._pillarGeo) this._pillarGeo = this.buildJaggedSpireGeo();
-        const cBase = new THREE.Color(colorHex);
-        const cEm = new THREE.Color(emissiveHex);
+        const pool = this._freePillars ||= [];
         const touchScale = (this.gfxQuality === 'low') ? Math.max(3, Math.ceil(count * 0.6)) : count;
         for (let i = 0; i < touchScale; i++) {
           const ang = (i / touchScale) * Math.PI * 2 + (Math.random() - 0.5) * 0.28;
           const dist = radius * (0.70 + Math.random() * 0.36);
           const px = center.x + Math.cos(ang) * dist;
           const pz = center.z + Math.sin(ang) * dist;
-          const mat = this.makeShockPillarMaterial(cBase, cEm);
-          const mesh = new THREE.Mesh(this._pillarGeo, mat);
+          const mesh = pool.pop() || new THREE.Mesh(this._pillarGeo,
+            this.makeShockPillarMaterial(new THREE.Color(), new THREE.Color()));
+          const u = mesh.material.uniforms;
+          u.uColor.value.set(colorHex);
+          u.uEmissive.value.set(emissiveHex);
+          u.uOpacity.value = 1;
           mesh.position.set(px, -1.2, pz);
           mesh.rotation.set((Math.random() - 0.5) * 0.22, ang, (Math.random() - 0.5) * 0.22);
           const s = 0.85 + Math.random() * 0.48;
@@ -5151,7 +5298,69 @@
         return { node: clone, uniforms, mats: [skinnedMat, staticMat], skeletons };
       }
 
+      releaseHeroSnapshot(v) {
+        if (v.pool && v.pool === this._heroSnapshots && v.pool.free.length < 3) {
+          v.pool.free.push(v);
+          return;
+        }
+        for (const mat of v.mats) mat.dispose();
+        for (const sk of v.skeletons) sk.dispose?.();
+      }
+
+      clearHeroSnapshots() {
+        const old = this._heroSnapshots;
+        this._heroSnapshots = null;
+        if (old) for (const v of old.free) this.releaseHeroSnapshot(v);
+      }
+
       spawnHeroAfterimage(ent, pos, yaw, colorHex = 0xf3c86b, duration = 0.46) {
+        // Only cache local ghosts. Remote heroes and decoys have independent lifetimes.
+        let pool = null;
+        if (ent === this.player && ent?.glbNode) {
+          if (this._heroSnapshots?.root !== ent.glbNode) {
+            this.clearHeroSnapshots();
+            this._heroSnapshots = { root:ent.glbNode, free:[] };
+          }
+          pool = this._heroSnapshots;
+        }
+        let v = pool?.free.pop();
+        if (v) {
+          // Traverse in clone order. Reject structural changes (e.g. a cosmetic
+          // attached mid-roll) instead of writing into an unrelated bone.
+          let i = 0, matches = true;
+          pool.root.traverse(src => {
+            if (v.sources[i++] !== src) matches = false;
+          });
+          if (!matches || i !== v.sources.length) {
+            v.pool = null;
+            this.releaseHeroSnapshot(v);
+            v = null;
+          }
+        }
+        if (v) {
+          for (let i = 0; i < v.sources.length; i++) {
+            const src = v.sources[i], dst = v.targets[i];
+            dst.position.copy(src.position);
+            dst.quaternion.copy(src.quaternion);
+            dst.scale.copy(src.scale);
+            if (!src.matrixAutoUpdate) dst.matrix.copy(src.matrix);
+            if (dst.morphTargetInfluences && src.morphTargetInfluences) {
+              for (let j=0; j<src.morphTargetInfluences.length; j++)
+                dst.morphTargetInfluences[j] = src.morphTargetInfluences[j];
+            }
+            if (!dst.isSprite && !(dst.geometry && (dst.geometry === this.contactShadowGeo || dst.geometry.type === 'RingGeometry')))
+              dst.visible = src.visible;
+          }
+          v.uniforms.uColor.value.setHex(colorHex);
+          v.uniforms.uFade.value = .85;
+          v.uniforms.uTime.value = v.elapsed = 0;
+          v.duration = duration;
+          v.mesh.position.copy(pos);
+          v.mesh.rotation.y = yaw;
+          this.scene.add(v.mesh);
+          this.vfxSprites.push(v);
+          return;
+        }
         const ghost = this.cloneHeroGhost(ent, colorHex, 0.85);
         if (!ghost) {
           if (this.vfxSparks) this.vfxSparks(new THREE.Vector3(pos.x, 1.0, pos.z), 10, { cols: [colorHex, 0xffffff], speed: [3, 7], life: [0.2, 0.4], width: 0.045 });
@@ -5162,16 +5371,15 @@
         g.rotation.y = yaw;
         g.add(ghost.node);
         this.scene.add(g);
-        this.vfxSprites.push({
-          mesh: g,
-          isMesh: true,
-          isAfterimage: true,
-          uniforms: ghost.uniforms,
-          mats: ghost.mats,
-          skeletons: ghost.skeletons,
-          elapsed: 0,
-          duration
-        });
+        v = { mesh:g, isMesh:true, isAfterimage:true, pool, uniforms:ghost.uniforms,
+          mats:ghost.mats, skeletons:[...new Set(ghost.skeletons)], elapsed:0, duration };
+        if (pool) {
+          v.sources = [];
+          v.targets = [];
+          pool.root.traverse(o => v.sources.push(o));
+          ghost.node.traverse(o => v.targets.push(o));
+        }
+        this.vfxSprites.push(v);
       }
 
       spawnPhalanxBannerZone(pos, owner, duration = 8.0) {
@@ -5197,6 +5405,30 @@
           group.add(cloth);
         }
 
+        const {ring,dome,orbitGroup,arcGeo,ringMat,domeMat,orbitMat} = this.makePhalanxEffects(group);
+        this.scene.add(group);
+        this.deployedZones.push({
+          type: 'phalanx_banner',
+          group,
+          ring,
+          dome,
+          orbitGroup,
+          arcGeo,
+          ringMat,
+          domeMat,
+          orbitMat,
+          pos: group.position.clone(),
+          radius: 6.0,
+          owner,
+          tickAccum: 0.25,
+          sparkAccum: 0,
+          elapsed: 0,
+          duration
+        });
+      }
+
+      // Shared by gameplay and the small offscreen first draw at the town gate.
+      makePhalanxEffects(group) {
         const ringGeo = new THREE.PlaneGeometry(12.2, 12.2, 16, 16);
         ringGeo.rotateX(-Math.PI / 2);
         const ringMat = new THREE.ShaderMaterial({
@@ -5313,25 +5545,7 @@
         }
         group.add(orbitGroup);
 
-        this.scene.add(group);
-        this.deployedZones.push({
-          type: 'phalanx_banner',
-          group,
-          ring,
-          dome,
-          orbitGroup,
-          arcGeo,
-          ringMat,
-          domeMat,
-          orbitMat,
-          pos: group.position.clone(),
-          radius: 6.0,
-          owner,
-          tickAccum: 0.25,
-          sparkAccum: 0,
-          elapsed: 0,
-          duration
-        });
+        return {ring,dome,orbitGroup,arcGeo,ringMat,domeMat,orbitMat};
       }
 
       spawnShadowDecoy(pos, yaw, dmg, owner, canDealLocalDamage) {
@@ -6140,6 +6354,7 @@
           this.broadcastCombatAction(slot);
         }
 
+        this.beginSwingTrail?.(ent, slot);
         if (slot >= 2 && slot <= 4) this.audio.playSkillSfx(ent.classId, slot);
         if (slot === 4 && ent === this.player && Math.random() < 0.65) {
           this.audio.playVoice(`hero_${ent.classId}_sig_${Math.random() < 0.5 ? 0 : 1}`, 1);
@@ -6548,7 +6763,7 @@
         this.player.mp = this.player.maxMp;
         if (this.audio.playPotion) this.audio.playPotion();
         else this.audio.playLootChime();
-        this.spawnVFXFlipbook('anima', this.player.pos, 3.0, 0.45, 0x2ee68a);
+        if (!this.playPotionMend?.()) this.spawnVFXFlipbook('anima', this.player.pos, 3.0, 0.45, 0x2ee68a);
         this.spawnFloatingText(this.player.pos, `+${heal} HP`, '#2ee68a', 18);
         document.getElementById('potion-count').textContent = this.player.potions;
         if (document.getElementById('inventory-modal')?.classList.contains('active')) {
@@ -6964,8 +7179,8 @@
         }
 
         if (!fromNetwork && (isCrit || isHeavy)) {
-          // 40 ms hit-stop + subtle shake (heavier for heavy attacks); throttled in triggerImpact
-          if (this.triggerImpact) this.triggerImpact(isHeavy ? 0.36 : 0.24, 0.04);
+          // Short contact beat, throttled across multi-target strikes.
+          if (this.triggerImpact) this.triggerImpact(isHeavy ? 0.36 : 0.24, isHeavy ? .025 : .015);
           else { this.hitStopTimer = 0.04; this.screenShake = Math.max(this.screenShake, 0.22); }
         }
         if (!mob.isBoss && !opts.noKnockback && mob.hp > 0) {
@@ -7048,6 +7263,7 @@
         mob.deathDuration = mob.isBoss ? 2.85 : (isAlien ? 1.95 : 2.35);
         mob.deathTimer = mob.deathDuration;
         mob.deathElapsed = 0.03;
+        mob._recoilAt = null;
         mob.deathToppleDir = (Math.random() < 0.5 ? 1 : -1);
         if (mob.glbNode && isAlien) {
           mob.glbNode.rotation.x = -0.14;
@@ -9184,6 +9400,9 @@
           this.renderer.setSize(window.innerWidth, window.innerHeight);
         });
 
+        // A held action key can keep repeating after the beach shot ends.
+        // Require a new press for combat, while movement can still hasten the rise.
+        const wakeKeys = new Set();
         window.addEventListener('keydown', (e) => {
           if (document.activeElement && document.activeElement.tagName === 'INPUT') {
             if (e.key === 'Escape') {
@@ -9203,6 +9422,10 @@
             }
           }
           const k = e.key.toLowerCase();
+          const code = e.code || k;
+          if (!e.repeat) wakeKeys.delete(code);
+          if (this.player?._cvWake && /^(?:[1-5jklvrcfg]|shift|alt| )$/.test(k)) wakeKeys.add(code);
+          if (wakeKeys.has(code)) return;
           this.keys[k] = true;
           if (e.key === 'Escape') {
             if (this.cutsceneActive) {
@@ -9229,6 +9452,7 @@
         });
 
         window.addEventListener('keyup', (e) => {
+          wakeKeys.delete(e.code || e.key.toLowerCase());
           this.keys[e.key.toLowerCase()] = false;
         });
 
@@ -9253,6 +9477,7 @@
         window.addEventListener('touchstart', () => { this._lastTouchAt = performance.now(); }, { passive: true, capture: true });
 
         this.canvas.addEventListener('mousedown', (e) => {
+          if (this.player?._cvWake) return;
           if (performance.now() - (this._lastTouchAt || 0) < 800) return;
           if (this.isAnyModalOpen) return;
           this.mouseNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
@@ -9415,9 +9640,15 @@
         }
 
         if (this.hitStopTimer > 0) {
-          this.hitStopTimer -= dt;
-          if (this.renderFrame) this.renderFrame(); else this.renderer.render(this.scene, this.camera);
-          return;
+          // Consume only the actual pause. Rounding 35 ms up to a
+          // whole third frame felt like a hitch, especially at low FPS.
+          const held = Math.min(dt, this.hitStopTimer);
+          this.hitStopTimer -= held;
+          dt -= held;
+          if (dt <= 0) {
+            if (this.renderFrame) this.renderFrame(); else this.renderer.render(this.scene, this.camera);
+            return;
+          }
         }
         // Static front-end covers Title / Account / Hero Select: skip 3D scene draw calls & shader compilation until entering the world
         if (this.feFrontOn && this.feFrontOn()) {
@@ -9518,7 +9749,7 @@
             npc.talking = isNear;
             this.playEntityAnim(npc, this.getEntityIdleAnim(npc));
           }
-          if (npc.mixer) npc.mixer.update(dt);
+          if (npc.mixer) this.updateEntityPose(npc, dt);
         }
 
         // Remote Co-Op Peers: Velocity Dead-Reckoning + Smooth Interpolation + Auto Walk Animation
@@ -9569,7 +9800,7 @@
             }
             peer.meshRoot.rotation.set(peerAirborne ? THREE.MathUtils.clamp(-(peer.vy || 0) * 0.016, -0.16, 0.16) : 0, peer.yaw, 0);
           }
-          if (peer.mixer) peer.mixer.update(dt);
+          if (peer.mixer) this.updateEntityPose(peer, dt);
         });
 
         this.updateMonsters(dt);
@@ -9583,11 +9814,17 @@
         } else {
           // While Hero Selection Modal is open, gently orbit the camera so the 3D Village & Sky Dome shine behind the UI!
           const heroModalOpen = this.ui.heroModal ? this.ui.heroModal.classList.contains('active') : false;
-          const activeYaw = heroModalOpen ? Math.sin(elapsed * 0.28) * 0.55 : this.cameraYaw;
+          const arrival = heroModalOpen ? 0 : this._mq?.shot?.entry ? this._mq.shot.blend
+            : this._lv && this._lvInfo?.hunt && this.mqArrive && !this._mq?.arrival ? 1 : 0;
+          const activeYaw = heroModalOpen ? Math.sin(elapsed * 0.28) * 0.55 : this.cameraYaw + .38 * arrival;
           let activeZoom = heroModalOpen ? 14.5 : this.cameraZoom;
           // Spherical orbit: pitch 0.645 rad reproduces the classic ARPG angle; lower values swing
           // the camera down toward the horizon so the sky comes into view.
           let pitch = heroModalOpen ? 0.532 : (this.cameraPitch === undefined ? 0.6454 : this.cameraPitch);
+          if (arrival) {
+            pitch += (.39 - pitch) * arrival;
+            activeZoom += (9.2 - activeZoom) * arrival;
+          }
           if (!heroModalOpen && (this._superCamBlend || 0) > 0.001) {
             const sb = Math.min(1, Math.max(0, this._superCamBlend));
             if (typeof this._superCamPitch === 'number') pitch += (this._superCamPitch - pitch) * sb;
@@ -9621,7 +9858,12 @@
             this.camera.position.copy(this._camBase);
           }
           // when tilted low, aim above the hero so the horizon and sky fill the upper screen
-          const lookUp = heroModalOpen ? 0 : Math.max(0, 0.5 - pitch) * 9.0;
+          // Travel raises the camera over water. Aim near the swimmer's
+          // shoulders even at low pitch, where land orbit looks at the sky.
+          const landAim = Math.max(0, 0.5 - pitch) * 9.0;
+          const waterAim = this.player._swim ? 1 : 0;
+          this._waterAim = (this._waterAim || 0) + (waterAim - (this._waterAim || 0)) * (1 - Math.exp(-9 * dt));
+          const lookUp = heroModalOpen ? 0 : landAim - (landAim + .91) * this._waterAim;
           const lx = this.player.pos.x, ly = this.player.pos.y + (heroModalOpen ? 2.2 : 1.3) + lookUp + (heroModalOpen ? 0 : this._camTerrY), lz = this.player.pos.z - (heroModalOpen ? 4.0 : 0);
           if (!heroModalOpen && this._camLookTarget && (this._camLookBlend || 0) > 0.001) {
             const b = Math.min(1, Math.max(0, this._camLookBlend));
@@ -10050,7 +10292,8 @@
         }
 
         if (this.cutsceneActive) {
-          if (p.mixer) p.mixer.update(dt);
+          p._stride = null; p._landTime = 0;
+          if (p.mixer) this.updateEntityPose(p, dt);
           return;
         }
 
@@ -10071,6 +10314,7 @@
             p.isJumping = false;
             p.jumpTimer = 0;
             if (hadAirTime) {
+              p._landTime = .18;
               if (p.actions && p.actions['Jump_Land']) {
                 this.playEntityAnim(p, 'Jump_Land', true);
               } else {
@@ -10078,7 +10322,7 @@
               }
               this.spawnShockwaveRing(new THREE.Vector3(p.pos.x, 0.04, p.pos.z), 1.65, 0xd8c8a8, 0.26);
               this.spawnVFXFlipbook('smallhit', new THREE.Vector3(p.pos.x, 0.14, p.pos.z), 1.8, 0.24, 0xffe599, true);
-              this.audio.playFootstep(this.footstepSurface || this.currentZone);
+              if (!p._swim) this.audio.playFootstep(this.footstepSurface || this.currentZone);
               this.broadcastPlayerState(false);
             }
           } else if (p.vy < 1.5 && p.actions && p.actions['Jump_Loop'] && p.animState !== 'Jump_Loop') {
@@ -10125,7 +10369,7 @@
             p.stepAccum += dt * cls.speed;
             if (p.stepAccum > 2.6) {
               p.stepAccum = 0;
-              this.audio.playFootstep(this.footstepSurface || this.currentZone);
+              if (!p._swim) this.audio.playFootstep(this.footstepSurface || this.currentZone);
             }
           }
         } else if (p.leapTimer <= 0) {
@@ -10159,7 +10403,7 @@
           const airTilt = !p.grounded && !(p.actions && p.actions['Jump_Loop'])
             ? THREE.MathUtils.clamp(-p.vy * 0.018, -0.18, 0.18)
             : 0;
-          p.meshRoot.rotation.set(airTilt, p.yaw + spinOffset, 0);
+          this.poseHeroMotion(p, dt, isMoving, airTilt, spinOffset);
           // Procedural locomotion/combat fallback when skeletal clip has not loaded yet
           if (!p.activeAction) {
             if (p.attackTimer > 0) {
@@ -10172,7 +10416,7 @@
             }
           }
         }
-        if (p.mixer) p.mixer.update(dt);
+        if (p.mixer) this.updateEntityPose(p, dt);
 
         const isLow = p.hp < p.maxHp * 0.28;
         if (this.uiState.isLowHp !== isLow) {
@@ -10223,7 +10467,7 @@
       updateAICompanions(dt) {
         for (let i = 0; i < this.aiAllies.length; i++) {
           const ally = this.aiAllies[i];
-          if (ally.mixer) ally.mixer.update(dt);
+          if (ally.mixer) this.updateEntityPose(ally, dt);
           ally.attackCd = Math.max(0, ally.attackCd - dt);
 
           let nearestMob = null;
@@ -10296,7 +10540,7 @@
 
           if (m.dead) {
             if (m.meshRoot && m.meshRoot.visible) {
-              if (m.mixer) m.mixer.update(dt);
+              if (m.mixer) this.updateEntityPose(m, dt);
               m.deathElapsed = (m.deathElapsed || 0) + dt;
               const totalDur = m.deathDuration || 2.35;
               const phase = Math.min(1, m.deathElapsed / totalDur);
@@ -10315,8 +10559,10 @@
               const isAlien = (m.modelKey || '').includes('alien');
               if (m.glbNode && (isAlien || !m.hasDeathClip)) {
                 const collapseP = Math.min(1, m.deathElapsed / 0.65);
-                const easeOut = 1 - Math.pow(1 - collapseP, 3);
-                const bounce = collapseP > 0.72 ? Math.sin(((collapseP - 0.72) / 0.28) * Math.PI) * 0.08 : 0;
+                // Accelerate into ground contact, then settle with one small rebound.
+                const fall = Math.min(1, collapseP/.78);
+                const easeOut = fall*fall*(3-2*fall);
+                const bounce = collapseP > .78 ? Math.sin((collapseP-.78)*Math.PI/.22)*.045 : 0;
                 const dirSign = m.deathToppleDir || 1;
                 m.glbNode.rotation.x = -easeOut * (m.isBoss ? 1.15 : 1.32);
                 m.glbNode.rotation.z = dirSign * easeOut * 0.34;
@@ -10327,15 +10573,15 @@
               const fadeStart = 0.58;
               if (phase > fadeStart) {
                 const fadeT = Math.min(1, (phase - fadeStart) / (1 - fadeStart));
-                const alpha = Math.max(0, 1 - fadeT);
-                const dissolveHex = m.isBoss ? 0xf3c86b : (isAlien ? 0x38e8ff : 0xff3b5c);
+                const alpha = 1 - fadeT * fadeT * (3 - 2 * fadeT);
+                const dissolveHex = m._mqFung ? 0x84ffc6 : m.isBoss ? 0xf3c86b : (isAlien ? 0x38e8ff : 0xff8745);
                 if (m.materials) {
                   m.materials.forEach((mat) => {
                     mat.transparent = true;
                     mat.opacity = alpha;
                     if (mat.emissive) {
                       mat.emissive.setHex(dissolveHex);
-                      mat.emissiveIntensity = 0.8 + fadeT * 2.2;
+                      mat.emissiveIntensity = .18 + fadeT * fadeT * 1.9;
                     }
                   });
                 }
@@ -10356,7 +10602,7 @@
 
           if (!isHostSim) {
             if (m.meshRoot) m.meshRoot.visible = visibleToLocal;
-            if (visibleToLocal && m.mixer) m.mixer.update(dt);
+            if (visibleToLocal && m.mixer) this.updateEntityPose(m, dt);
 
             if (m.aggroTimer > 0) m.aggroTimer = Math.max(0, m.aggroTimer - dt);
             if (m.attackAnimTimer > 0) m.attackAnimTimer = Math.max(0, m.attackAnimTimer - dt);
@@ -10425,7 +10671,7 @@
           }
           if (m.meshRoot) m.meshRoot.visible = visibleToLocal;
 
-          if (visibleToLocal && m.mixer) m.mixer.update(dt);
+          if (visibleToLocal && m.mixer) this.updateEntityPose(m, dt);
 
           if (m.kbVel && m.kbVel.lengthSq() > 0.01) {
             m.pos.addScaledVector(m.kbVel, dt);
@@ -10605,7 +10851,6 @@
           m.meshRoot.position.z = m.pos.z;
           m.meshRoot.position.y = 0;
           m.meshRoot.rotation.set(0, m.yaw, 0);
-
           if (!m.activeAction) {
             const targetBob = m.windupTimer > 0
               ? Math.abs(Math.sin(m.windupTimer * 6.0)) * 0.16
@@ -10615,6 +10860,22 @@
             m.procTiltX += (targetTilt - (m.procTiltX || 0)) * Math.min(1, dt * 14);
             m.meshRoot.position.y = m.procBobY;
             m.meshRoot.rotation.x = m.procTiltX;
+          }
+          // Yield to the stagger, hold the riposte opening, then recover before AI resumes.
+          if (m.staggerTimer > 0 && m._staggerSpan > 1 && !m.cc?.st && !(m.windupTimer > 0)) {
+            const k = Math.min(1, (m._staggerSpan-m.staggerTimer)/.15, m.staggerTimer/.26);
+            m.meshRoot.rotateX((m.isBoss ? .06 : .155)*k*k*(3-2*k));
+          }
+          // Rebuild from this frame's base pose. A fast deflection and
+          // one smaller counter-swing settle without moving the hitbox.
+          if (m._recoilAt != null && this._svx) {
+            const u = (this._svx.t - m._recoilAt) / m._recoilDuration;
+            if (u >= 1 || m.windupTimer > 0 || m.staggerTimer > 0 || m.cc?.st) m._recoilAt = null;
+            else {
+              const a = Math.sin(u * 6.2831853) * (1-u)*(1-u)*1.65;
+              m.meshRoot.rotateOnWorldAxis(this._recoilAxis.set(m._recoilX,0,m._recoilZ).normalize(),
+                a * m._recoilForce);
+            }
           }
         }
 
@@ -10688,9 +10949,10 @@
             this.uiState.bossName = activeBoss.name;
             if (this.ui.bossNameLabel) this.ui.bossNameLabel.textContent = activeBoss.name;
           }
-          if (this.uiState.bossHp !== activeBoss.hp) {
+          if (this.uiState.bossHp !== activeBoss.hp || this.uiState.bossMax !== activeBoss.maxHp) {
+            this.uiState.bossMax = activeBoss.maxHp;
             this.uiState.bossHp = activeBoss.hp;
-            if (this.ui.bossHpLabel) this.ui.bossHpLabel.textContent = `${activeBoss.hp} / ${activeBoss.maxHp}`;
+            if (!this._aaa && this.ui.bossHpLabel) this.ui.bossHpLabel.textContent = `${activeBoss.hp} / ${activeBoss.maxHp}`;
             if (this.ui.bossHpFill) this.ui.bossHpFill.style.width = `${(activeBoss.hp / activeBoss.maxHp) * 100}%`;
           }
         } else if (this.uiState.bossVisible) {
@@ -10939,7 +11201,7 @@
             v.mesh.scale.setScalar(v.maxScale * (0.72 + Math.sin(t * Math.PI * 0.85) * 0.35));
             if (t >= 1) {
               this.scene.remove(v.mesh);
-              v.mesh.material.dispose();
+              this.recycleCombatMesh(v.mesh, v.isGroundRune ? this._freeRunes : this._freeBillboards);
               this.vfxSprites.splice(i, 1);
             }
           } else if (v.isSlash) {
@@ -11001,7 +11263,7 @@
             }
             if (t >= 1) {
               this.scene.remove(v.mesh);
-              v.mesh.material.dispose();
+              this.recycleCombatMesh(v.mesh, this._freePillars);
               this.vfxSprites.splice(i, 1);
             }
           } else if (v.isAfterimage) {
@@ -11011,8 +11273,7 @@
             }
             if (t >= 1) {
               this.scene.remove(v.mesh);
-              if (v.mats) v.mats.forEach(m => m.dispose());
-              if (v.skeletons) v.skeletons.forEach(sk => sk.dispose && sk.dispose());
+              this.releaseHeroSnapshot(v);
               this.vfxSprites.splice(i, 1);
             }
           } else if (v.isDecoy) {
@@ -11368,6 +11629,34 @@
     window.CR_START_ENGINE = function () {
       if (window._crEngineP) return window._crEngineP;
       window._crEngineP = (async () => {
+        // Overlap deterministic CPU work with the worker bake. The engine
+        // itself stays synchronous so callbacks never see a partial game.
+        // Give the picker a chance to paint between script evaluation, GPU
+        // capability queries and the world build. Hidden frames have a deadline.
+        const paint = () => new Promise(resolve => {
+          const timer = setTimeout(resolve, 80);
+          requestAnimationFrame(() => {
+            clearTimeout(timer);
+            setTimeout(resolve, 0);
+          });
+        });
+        const layout = window.CR_HUNT?.prepareWorld?.(window.CR_PICKING ? paint : undefined).catch(() => null);
+        // Let the driver prepare the picker's live context during the
+        // independent patrol work before querying GPU extensions.
+        if (window.CR_PICKING) {
+          await layout;
+          await paint();
+        }
+        window.crMark?.('renderer_start');
+        const renderer = createGameRenderer(document.getElementById('game-canvas'));
+        window.crMark?.('renderer_ready');
+        if (window.CR_PICKING) {
+          await paint();
+          // Three caches this capability. Query it before the synchronous
+          // scene builder requests it for the biome floor textures.
+          renderer.capabilities.getMaxAnisotropy();
+          window.crMark?.('aniso_ready');
+        }
         if (window.CR_GROUND_P) {
           try {
             let gb = await Promise.race([window.CR_GROUND_P, new Promise(r => setTimeout(() => r(null), 20000))]);
@@ -11379,8 +11668,20 @@
             window.CR_GROUND_BAKE = gb;
           } catch (e) { /* bake inline */ }
         }
+        const bootWorld = await layout;
+        if (window.CR_PICKING) await paint();
         window.crMark && crMark('build_start');
-        window.game = new ChronoRiftCoOpGame();
+        // Keep the first-visit picker responsive between scene setup, world
+        // construction and the Bastion geometry. Publish only a complete game.
+        const staged = !!window.CR_PICKING;
+        const instance = new ChronoRiftCoOpGame(bootWorld, renderer, staged);
+        if (staged) {
+          await paint();
+          instance.initGameSystems();
+          await paint();
+          instance.startGameLoop();
+        }
+        window.game = instance;
         window.crMark && crMark('build_end');
         return window.game;
       })();
@@ -11399,85 +11700,85 @@
       await window.CR_START_ENGINE();
     });
   </script>
-  <script src="assets/js/mmo_icons.js?v=4"></script>
-  <script src="assets/js/mmo_data.js?v=25"></script>
+  <script src="assets/js/mmo_icons.js?v=5"></script>
+  <script src="assets/js/mmo_data.js?v=27"></script>
   <script src="assets/js/world_core.js?v=25"></script>
-  <script src="assets/js/mmo_architecture.js?v=19"></script>
-  <script src="assets/js/mmo_world.js?v=71"></script>
-  <script src="assets/js/mmo_rpg.js?v=34"></script>
+  <script src="assets/js/mmo_architecture.js?v=22"></script>
+  <script src="assets/js/mmo_world.js?v=82"></script>
+  <script src="assets/js/mmo_rpg.js?v=43"></script>
   <script src="assets/js/mmo_audio.js?v=17"></script>
   <script src="assets/js/mmo_vfx.js?v=21"></script>
-  <script src="assets/js/mmo_mobile.js?v=25"></script>
-  <script src="assets/js/mmo_sky.js?v=38"></script>
-  <script src="assets/js/mmo_terrain.js?v=38"></script>
-  <script src="assets/js/mmo_foliage.js?v=51"></script>
+  <script src="assets/js/mmo_mobile.js?v=27"></script>
+  <script src="assets/js/mmo_sky.js?v=39"></script>
+  <script src="assets/js/mmo_terrain.js?v=39"></script>
+  <script src="assets/js/mmo_foliage.js?v=52"></script>
   <script src="assets/js/mmo_rocks.js?v=5"></script>
   <script src="assets/js/mmo_props.js?v=6"></script>
-  <script src="assets/js/mmo_water.js?v=9"></script>
+  <script src="assets/js/mmo_water.js?v=10"></script>
   <script src="assets/js/mmo_music.js?v=3"></script>
-  <script src="assets/js/mmo_combatfx.js?v=10"></script>
-  <script src="assets/js/mmo_grounding.js?v=9"></script>
-  <script src="assets/js/mmo_anime.js?v=16"></script>
-  <script src="assets/js/mmo_polish.js?v=21"></script>
-  <script src="assets/js/mmo_realism.js?v=4"></script>
+  <script src="assets/js/mmo_combatfx.js?v=16"></script>
+  <script src="assets/js/mmo_grounding.js?v=11"></script>
+  <script src="assets/js/mmo_anime.js?v=17"></script>
+  <script src="assets/js/mmo_polish.js?v=23"></script>
+  <script src="assets/js/mmo_realism.js?v=5"></script>
   <script src="assets/js/mmo_hud.js?v=7"></script>
-  <script src="assets/js/mmo_combat.js?v=17"></script>
-  <script src="assets/js/mmo_skillvfx.js?v=11"></script>
-  <script src="assets/js/mmo_talents.js?v=8"></script>
-  <script src="assets/js/mmo_ui.js?v=18"></script>
-  <script src="assets/js/mmo_tutorial.js?v=9"></script>
-  <script src="assets/js/mmo_social.js?v=18"></script>
-  <script src="assets/js/mmo_epic.js?v=9"></script>
-  <script src="assets/js/mmo_travel.js?v=14"></script>
+  <script src="assets/js/mmo_combat.js?v=19"></script>
+  <script src="assets/js/mmo_skillvfx.js?v=13"></script>
+  <script src="assets/js/mmo_talents.js?v=9"></script>
+  <script src="assets/js/mmo_ui.js?v=24"></script>
+  <script src="assets/js/mmo_tutorial.js?v=10"></script>
+  <script src="assets/js/mmo_social.js?v=20"></script>
+  <script src="assets/js/mmo_epic.js?v=11"></script>
+  <script src="assets/js/mmo_travel.js?v=16"></script>
   <script src="assets/js/mmo_party.js?v=8"></script>
-  <script src="assets/js/mmo_envmodels.js?v=27"></script>
+  <script src="assets/js/mmo_envmodels.js?v=28"></script>
   <script src="assets/js/mmo_bossmodels.js?v=5"></script>
   <script src="assets/js/mmo_sfx.js?v=8"></script>
   <script src="assets/js/mmo_roles.js?v=2"></script>
-  <script src="assets/js/mmo_hunt.js?v=3"></script>
+  <script src="assets/js/mmo_hunt.js?v=5"></script>
   <script src="assets/js/mmo_cc.js?v=3"></script>
-  <script src="assets/js/mmo_style.js?v=4"></script>
+  <script src="assets/js/mmo_style.js?v=5"></script>
   <script src="assets/js/mmo_flow.js?v=1"></script>
-  <script src="assets/js/mmo_moves.js?v=8"></script>
+  <script src="assets/js/mmo_moves.js?v=9"></script>
   <script src="assets/js/mmo_kits.js?v=2"></script>
   <script src="assets/js/mmo_overdrive.js?v=7"></script>
-  <script src="assets/js/mmo_superspells.js?v=15"></script>
+  <script src="assets/js/mmo_superspells.js?v=16"></script>
   <script src="assets/js/mmo_phonebatch.js?v=1"></script>
   <script src="assets/js/mmo_finishers.js?v=3"></script>
-  <script src="assets/js/mmo_feel.js?v=2"></script>
+  <script src="assets/js/mmo_feel.js?v=5"></script>
   <script src="assets/js/mmo_mobilehud.js?v=8"></script>
   <script src="assets/js/mmo_net.js?v=14"></script>
   <script src="assets/js/mmo_netbatch.js?v=6"></script>
   <script src="assets/js/mmo_teach.js?v=12"></script>
   <script src="assets/js/mmo_foes.js?v=3"></script>
   <script src="assets/js/mmo_legend.js?v=3"></script>
-  <script src="assets/js/mmo_rewards.js?v=17"></script>
+  <script src="assets/js/mmo_rewards.js?v=18"></script>
   <script src="assets/js/mmo_flair.js?v=21"></script>
   <script src="assets/js/mmo_gacha.js?v=13"></script>
-  <script src="assets/js/mmo_inkcine.js?v=11"></script>
-  <script src="assets/js/mmo_account.js?v=27"></script>
+  <script src="assets/js/mmo_inkcine.js?v=13"></script>
+  <script src="assets/js/mmo_account.js?v=31"></script>
   <script src="assets/js/mmo_heroselect.js?v=18"></script>
-  <script src="assets/js/mmo_frontend.js?v=11"></script>
-  <script src="assets/js/mmo_offline.js?v=3"></script>
-  <script src="assets/js/mmo_daily.js?v=6"></script>
-  <script src="assets/js/mmo_prologue.js?v=63"></script>
-  <script src="assets/js/mmo_friends.js?v=16"></script>
-  <script src="assets/js/mmo_engage.js?v=19"></script>
-  <script src="assets/js/mmo_sets.js?v=16"></script>
-  <script src="assets/js/mmo_paragon.js?v=7"></script>
+  <script src="assets/js/mmo_frontend.js?v=12"></script>
+  <script src="assets/js/mmo_offline.js?v=4"></script>
+  <script src="assets/js/mmo_daily.js?v=8"></script>
+  <script src="assets/js/mmo_prologue.js?v=80"></script>
+  <script src="assets/js/mmo_friends.js?v=17"></script>
+  <script src="assets/js/mmo_engage.js?v=20"></script>
+  <script src="assets/js/mmo_sets.js?v=17"></script>
+  <script src="assets/js/mmo_paragon.js?v=8"></script>
   <script src="assets/js/mmo_wander.js?v=2"></script>
-  <script src="assets/js/mmo_fame.js?v=19"></script>
+  <script src="assets/js/mmo_fame.js?v=21"></script>
   <script src="assets/js/mmo_ascend.js?v=4"></script>
-  <script src="assets/js/mmo_bossfx.js?v=16"></script>
+  <script src="assets/js/mmo_bossfx.js?v=17"></script>
   <script src="assets/js/mmo_giants.js?v=21"></script>
   <script src="assets/js/mmo_mobfx.js?v=7"></script>
-  <script src="assets/js/mmo_bossopen.js?v=45"></script>
-  <script src="assets/js/mmo_storylive.js?v=20"></script>
-  <script src="assets/js/mmo_lyrasig.js?v=10"></script>
+  <script src="assets/js/mmo_bossopen.js?v=54"></script>
+  <script src="assets/js/mmo_storylive.js?v=26"></script>
+  <script src="assets/js/mmo_lyrasig.js?v=17"></script>
   <script src="assets/js/mmo_perf.js?v=6"></script>
   <script src="assets/js/mmo_perfcull.js?v=1"></script>
   <script src="assets/js/mmo_phoneui.js?v=2"></script>
-  <script src="assets/js/mmo_resume.js?v=1"></script>
+  <script src="assets/js/mmo_resume.js?v=2"></script>
   <script src="assets/js/mmo_autopath.js?v=1"></script>
   <script src="assets/js/mmo_weekly.js?v=3"></script>
   <script src="assets/js/mmo_trials.js?v=2"></script>
@@ -11487,23 +11788,24 @@
   <script src="assets/js/mmo_return.js?v=4"></script>
   <script src="assets/js/mmo_hook.js?v=3"></script>
   <script src="assets/js/mmo_calm.js?v=1"></script>
-  <script src="assets/js/mmo_track.js?v=15"></script>
-  <script src="assets/js/mmo_crazy.js?v=8"></script>
+  <script src="assets/js/mmo_track.js?v=16"></script>
+  <script src="assets/js/mmo_crazy.js?v=9"></script>
   <script src="assets/js/mmo_chat.js?v=4"></script>
   <script src="assets/js/mmo_wbhunt.js?v=1"></script>
-  <script src="assets/js/mmo_wtier.js?v=9"></script>
-  <script src="assets/js/mmo_depths.js?v=2"></script>
-  <script src="assets/js/mmo_hudfit.js?v=1"></script>
+  <script src="assets/js/mmo_wtier.js?v=10"></script>
+  <script src="assets/js/mmo_depths.js?v=4"></script>
+  <script src="assets/js/mmo_hudfit.js?v=2"></script>
   <script src="assets/js/mmo_frameprofile.js?v=1"></script>
-  <script src="assets/js/mmo_quiet.js?v=2"></script>
-  <script src="assets/js/mmo_loadveil.js?v=14"></script>
-  <script src="assets/js/mmo_riftvfx.js?v=8"></script>
-  <script src="assets/js/mmo_cove_ui.js?v=2"></script>
-  <script src="assets/js/mmo_cove.js?v=62"></script>
-  <script src="assets/js/mmo_meadows.js?v=8"></script>
-  <script src="assets/js/mmo_whisperwood.js?v=5"></script>
-  <script src="assets/js/mmo_focus.js?v=1"></script>
+  <script src="assets/js/mmo_quiet.js?v=3"></script>
+  <script src="assets/js/mmo_loadveil.js?v=21"></script>
+  <script src="assets/js/mmo_riftvfx.js?v=10"></script>
+  <script src="assets/js/mmo_cove_ui.js?v=7"></script>
+  <script src="assets/js/mmo_cove.js?v=81"></script>
+  <script src="assets/js/mmo_meadows.js?v=23"></script>
+  <script src="assets/js/mmo_whisperwood.js?v=8"></script>
+  <script src="assets/js/mmo_journey.js?v=5"></script>
+  <script src="assets/js/mmo_focus.js?v=2"></script>
   <script src="assets/js/mmo_walksurf.js?v=1"></script>
-  <script src="assets/js/mmo_realenv.js?v=8"></script>
+  <script src="assets/js/mmo_realenv.js?v=9"></script>
 </body>
 </html>

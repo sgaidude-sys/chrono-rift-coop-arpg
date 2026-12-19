@@ -1185,7 +1185,7 @@
       if (prevKey !== undefined) this.showZoneBanner(inTown ? 'Ashenvale Bastion' : zone.name, inTown ? 'Sanctuary — you are safe here' : this.zoneLvText(zone));
       if (this.mmoState && !inTown && !this.mmoState.zonesSeen.has(zone.id)) {
         this.mmoState.zonesSeen.add(zone.id);
-        this.addChatMessage('World', `${zone.icon} Discovered ${zone.name} (Lv ${zone.lv[0]}–${zone.lv[1]}). Zone boss: ${zone.boss.name}.`, 'sys-synergy');
+        this.addChatMessage('World', `${zone.icon} Discovered ${zone.name} (Lv ${zone.lv[0]}–${zone.lv[1]}). Zone boss: ${M.fieldBoss(zone,this.mmoState).name}.`, 'sys-synergy');
         if (zone.lv[0] > this.player.level + 4) {
           this.addChatMessage('World', `⚠️ ${zone.name} is dangerous for a level ${this.player.level} hero. Turn back!`, 'sys-boss');
         }
@@ -1331,7 +1331,8 @@
       const rad = c.count > 1 ? 3 + rng() * (2 + c.count * 0.6) : 0;     // bigger packs spread a little wider
       const x = c.x + Math.cos(ang) * rad, z = c.z + Math.sin(ang) * rad;
       if (c.kind === 'boss' || c.kind === 'worldboss') {
-        spec = { type: c.boss.type, name: c.boss.name, level: c.boss.lv, bossDef: c.boss, worldBoss: c.kind === 'worldboss' };
+        const def = c.kind === 'boss' ? M.fieldBoss(zone,this.mmoState,c.boss) : c.boss;
+        spec = { type: def.type, name: def.name, level: def.lv, bossDef: def, worldBoss: c.kind === 'worldboss' };
       } else if (c.elite && slotIdx === 0) {
         spec = { type: c.elite.type, name: '★ ' + c.elite.name, level: c.elite.lv, elite: true };
       } else {
@@ -2677,9 +2678,21 @@
       this._bossCast = { name, hint, dur, start: performance.now(), mob: m, interruptible, interruptedAt: 0 };
     },
 
+    // Preserve text nodes between cast ticks. Replacing them at 60Hz
+    // invalidates layout even while the displayed tenth stays the same.
+    setCastLabel(el, text) {
+      if (el && el.textContent !== text) el.textContent = text;
+    },
+
     updateBossCastBar() {
-      const wrap = document.getElementById('boss-cast');
-      if (!wrap) return;
+      let ui = this._castUI;
+      if (!ui || ui.wrap.isConnected === false || ui.nm?.isConnected === false) {
+        const wrap = document.getElementById('boss-cast');
+        if (!wrap) return;
+        ui = this._castUI = { wrap, nm: wrap.querySelector('.bc-name'), tm: wrap.querySelector('.bc-time'),
+          ht: wrap.querySelector('.bc-hint'), fl: wrap.querySelector('.bc-fill') };
+      }
+      const { wrap, nm, tm, ht, fl } = ui;
       const c = this._bossCast;
       if (!c && wrap.style.opacity === '0' && !wrap.classList.contains('on')) return;
       const brkChip = document.querySelector('#dir-moves .mv[data-mv="mv_break"]');
@@ -2701,9 +2714,9 @@
         wrap.style.opacity = '1';
         wrap.classList.add('on', 'interrupted');
         wrap.classList.remove('interruptible', 'urgent');
-        const nm = wrap.querySelector('.bc-name'); if (nm) nm.textContent = `${c.name} — BROKEN!`;
-        const tm = wrap.querySelector('.bc-time'); if (tm) tm.textContent = '✓';
-        const ht = wrap.querySelector('.bc-hint'); if (ht) ht.textContent = '✦ CAST INTERRUPTED · +65 POSTURE!';
+        this.setCastLabel(nm, `${c.name} — BROKEN!`);
+        this.setCastLabel(tm, '✓');
+        this.setCastLabel(ht, '✦ CAST INTERRUPTED · +65 POSTURE!');
         if (brkChip) brkChip.classList.remove('break-now');
         return;
       }
@@ -2723,12 +2736,12 @@
       wrap.classList.remove('interrupted');
       wrap.classList.toggle('interruptible', canBreak);
       wrap.classList.toggle('urgent', k >= 0.65);
-      const nm = wrap.querySelector('.bc-name'); if (nm) nm.textContent = c.name;
-      const tm = wrap.querySelector('.bc-time'); if (tm) tm.textContent = rem > 0.05 ? `${rem.toFixed(1)}s` : 'NOW!';
-      const ht = wrap.querySelector('.bc-hint'); if (ht) ht.textContent = c.hint || '';
-      const fl = wrap.querySelector('.bc-fill'); if (fl) fl.style.width = `${Math.min(100, k * 100)}%`;
+      this.setCastLabel(nm, c.name);
+      this.setCastLabel(tm, rem > 0.05 ? `${rem.toFixed(1)}s` : 'NOW!');
+      this.setCastLabel(ht, c.hint || '');
+      if (fl) fl.style.transform = `scaleX(${Math.min(1,k)})`;
       const ph = document.getElementById('boss-phase-label');
-      if (ph && c.mob.bossState) ph.textContent = `PHASE ${(c.mob.bossState.phase || 0) + 1}${c.mob.enraged ? ' • ENRAGED' : ''}`;
+      if (ph && c.mob.bossState) this.setCastLabel(ph, `PHASE ${(c.mob.bossState.phase || 0) + 1}${c.mob.enraged ? ' • ENRAGED' : ''}`);
       if (brkChip) {
         const ready = !(this._moves && this._moves.cd && this._moves.cd.mv_break > 0.05);
         brkChip.classList.toggle('break-now', canBreak && ready);
@@ -2757,7 +2770,7 @@
           this.saveStoryState();
         }
       }
-      if (!mob.bossDef) return;
+      if (!mob.bossDef || mob.bossDef.storyName) return;
       const story = mob.bossDef.story;
       if (story === 'ch2' && !this.storyState.completed.has('ch2')) {
         this.storyState.completed.add('ch2');
@@ -2778,7 +2791,7 @@
       const where = this.worldGen.zones[this.worldGen.zoneAt(mob.pos.x, mob.pos.z).i].name;
       this.addChatMessage(mob.isWorldBoss ? 'World Boss' : 'Boss Slain', `🏆 ${mob.name}, ${def.title.split(' — ')[0]}, has fallen in ${where}!`, 'sys-boss');
       if (!fromNetwork && (def.isFinal || mob.isWorldBoss) && this.recordLeaderboardVictory) this.recordLeaderboardVictory();
-      if (def.isFinal) this.triggerStoryChapter('ch5');
+      if (def.isFinal && !def.storyName) this.triggerStoryChapter('ch5');
       if (this._bossEngagedAt) delete this._bossEngagedAt[mob.id];
       this._bossCast = null;
     },
@@ -3314,12 +3327,12 @@
         if (bp.r) this.drawSightingRing(ctx, bx, bz, bp.r / (2 * W.half) * S, 'rgba(255,106,106,');
         this._drawAtlasBadge(ctx, bx, bz, 11, 'ui_skull.webp', '#ff647c', '#240b12', 'rgba(255,70,96,0.55)');
         if (known) {
-          this._drawAtlasLabel(ctx, bx, bz + 20, z.boss.name, `Boss Lv ${this.shownLv(z.boss.lv)}${bp.r ? ' · Last seen' : ''}`, '#ffb3bd', '#d49a9a');
+          this._drawAtlasLabel(ctx, bx, bz + 20, M.fieldBoss(z,this.mmoState).name, `Boss Lv ${this.shownLv(z.boss.lv)}${bp.r ? ' · Last seen' : ''}`, '#ffb3bd', '#d49a9a');
         }
         this._mapHotspots.push({
           x: bx, y: bz, r: 16,
           kicker: 'ZONE BOSS',
-          title: known ? z.boss.name : 'Unidentified Warden',
+          title: known ? M.fieldBoss(z,this.mmoState).name : 'Unidentified Warden',
           sub: `Level ${this.shownLv(z.boss.lv)} encounter in ${known ? z.name : 'uncharted wilds'}.`
         });
 
@@ -3500,8 +3513,9 @@
         #hud-zone-level { display:block; font-size: 10.5px; color: var(--text-muted); letter-spacing: 1px; margin-top: 2px; text-align:center; }
         #boss-cast { margin-top: 6px; opacity: 0; transition: opacity 0.2s; }
         #boss-cast .bc-row { display:flex; justify-content:space-between; font-size: 12px; font-weight: 700; color: #ffd56b; letter-spacing: 0.5px; }
+        #boss-cast.interrupted .bc-fill { transform:scaleX(1)!important }
         #boss-cast .bc-track { height: 8px; background: rgba(0,0,0,0.6); border-radius: 4px; overflow: hidden; margin-top: 3px; border: 1px solid rgba(255,213,107,0.4); }
-        #boss-cast .bc-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #ff9a2e, #ffd56b); }
+        #boss-cast .bc-fill { height: 100%; width: 100%; transform-origin:left; transform:scaleX(0); background: linear-gradient(90deg, #ff9a2e, #ffd56b); }
         #boss-cast .bc-hint { font-size: 11px; color: #9ef0ff; margin-top: 2px; text-align: center; letter-spacing: 0.5px; }
         #boss-phase-label { font-size: 10px; color: #ff99a8; letter-spacing: 1px; }
         .mmo-wp-btn { display:block; width:100%; text-align:left; margin-bottom:4px; }

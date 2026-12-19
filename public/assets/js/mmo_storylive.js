@@ -165,7 +165,7 @@
         ['Kill 4', "A Wind of Spores", "Sporecaps are opening against the wind. Thin them before the next gust reaches town."],
         ['Elite 2', "Thumper the Unruly", "Our last patrol saw Thumper tearing up the marker posts on the road to the Watch."],
         ['Collect 3', "Jelly for the Seals", "Ooze jelly sets like glass. We can use it to seal the grain bins."],
-        ['Boss', "Mycelord Fungaron", "Every spore in the field pulses with one heartbeat. Find its source and silence it."]
+        ['Boss', "The Spore Crown", "Hunt Mirecap in the Meadows. If you broke Fungaron’s hold at the Fairy Ring, the wardens will honor that victory."]
       ],
       travel: ["The Fifth Entry", "The trail runs from Meadow Watch into Whisperwood. Ask Ranger Sylwen whose names came before yours."]
     },
@@ -191,7 +191,7 @@
         ['Kill 4', "The Broken Stockade", "Brutes are pulling the palisade apart one timber at a time. Hold the line."],
         ['Elite 2', "Banana Bandit Kroo", "Kroo stole the pouch with our patrol seals. Take him off the road."],
         ['Collect 3', "A Bitter Antidote", "One bite can stop a ranger’s heart. The apothecary needs fresh fangs for the antidote."],
-        ['Boss', "Grimtooth", "The king of the wood guards the last trail the missing champions took."]
+        ['Boss', "Fangs of the Hollow", "Track Briarjaw through Whisperwood. Sylwen also accepts proof that you defeated Grimtooth at the vault."]
       ],
       travel: ["The Keeper Below", "Gravekeeper Moss still keeps the old burial rolls. Ask him why the forest remembers your crest."]
     },
@@ -229,7 +229,7 @@
       integrity: 0.64,
       explore: [
         'Bleached Titan Bones wear forged sunsteel armor—identical to Bastion royal guard.',
-        'At Mirage Oasis, reflections in the water show Ashenvale Bastion intact... and on fire.'
+        'Two suns burn in the oasis. Ignaroth passes beneath the first. The second is the Bastion, ablaze.'
       ],
       taunt: 'Bastion scrap makes a fine throne! Yours will too!',
       bossLine: "I remember the fire. Malakor held my hand, and the whole world stopped.",
@@ -284,7 +284,7 @@
     },
     breach: {
       ep: 'EPISODE VI · THE FADING SUMMIT',
-      line: 'Lyra\'s golden seal is tearing apart from the inside. She keeps walking anyway—even as her form fades into violet ash.',
+      line: 'Lyra\'s golden seal is coming apart. With every word she sends from the Bastion, another piece falls away.',
       cliff: "The light in Lyra’s shield goes out. Her relic warms in your hand, pulling you towards the Gate of Cinders.",
       integrity: 0.18,
       explore: [
@@ -311,12 +311,12 @@
     },
     infernal: {
       ep: 'EPISODE VII · ASHES OF THE OATH',
-      line: 'At the Gate of Cinders, every wiped memory returns to Lyra—and you learn the terrible cost of defeating Malakor.',
-      cliff: "Across the ash, Lyra’s echo runs towards the Citadel. Six times she has watched you climb those stairs. This is the first time she remembers.",
+      line: 'Lyra’s signal has gone silent. At the Gate of Cinders her relic begins to play back the last moments of another life.',
+      cliff: "Six sets of footsteps climb the Citadel stairs, each in your boots. The recording ends with Lyra counting. “Seven.”",
       integrity: 0.0,
       explore: [
         'Brimstone Caldera still holds the charred fragments of a broken wedding-oath ring bearing two crests.',
-        'At the Gate of Cinders, the sky tears overhead like a wound spilling molten gold.'
+        'The gate repeats a sentence in Lyra’s voice. You turn the relic over. The same words are cut into its rim.'
       ],
       bossLine: "Last time you killed him, I forgot you. This time, break the throne's hold on us.",
       quests: [
@@ -331,7 +331,7 @@
         ['Kill 4', "A Trail of Sparks", "Every step the herd takes starts another fire. Protect the supply train."],
         ['Elite 2', "Scorchmane", "The herd turns when Scorchmane calls. Silence the call."],
         ['Collect 3', "Horns of the Watch", "The sentries answer a fiend’s horn by instinct. We can use that to draw them away."],
-        ['Boss', "Azhazel, the Azure Tyrant", "Azhazel bars the road to the throne. Break through while Lyra can still remember you."]
+        ['Boss', "Azhazel, the Azure Tyrant", "Azhazel bars the road to the throne. Break through and find the throne in Lyra’s recording."]
       ],
       travel: ["The Last Ascent", "A trace of Lyra waits at the Citadel outpost. Follow her voice to the foot of the Spire."]
     },
@@ -1014,7 +1014,10 @@
       if (!ally || !ally.meshRoot) return;
       this.storyEnsureUI();
       const S = this._slState;
-      if (Math.abs((S.fadingApplied || -1) - integrity) < 0.03) return;
+      // Zero is a valid lost signal. Reapplying it used to mark every
+      // mesh material dirty on every frame while an echo was present.
+      if (S.fadingRootId === ally.meshRoot.id && Math.abs((S.fadingApplied ?? -1) - integrity) < 0.03) return;
+      S.fadingRootId = ally.meshRoot.id;
       S.fadingApplied = integrity;
       const critical = integrity <= 0.35;
       const worn = integrity <= 0.65;
@@ -1468,7 +1471,7 @@
       if (this.isInWorld && this.monsters) {
         for (let i = 0; i < this.monsters.length; i++) {
           const m = this.monsters[i];
-          if (!m.dead && m.bossDef && m.bossDef.isFinal && m.maxHp > 0) {
+          if (!m.dead && m.bossDef && m.bossDef.isFinal && !m.bossDef.storyName && m.maxHp > 0) {
             const frac = m.hp / m.maxHp;
             if (frac < 0.78 && !S.malakorBeats[75]) {
               S.malakorBeats[75] = true;
@@ -1526,7 +1529,14 @@
 
   GP.storyDiscovery = function (q) {
     const ep = STORY_DATA[q.zone];
-    const clue = ep && ep.explore && ep.explore[q.site];
+    let clue = ep && ep.explore && ep.explore[q.site];
+    if (q.zone === 'catacombs' && q.site === 1) {
+      const note = this.mmoState?.storyChoices?.note;
+      if (note === 'hide' || note === 'confront') {
+        const reply = note === 'hide' ? '“You carried my warning all this way?”' : '“I know why I wrote it now.”';
+        clue = 'An empty tomb. Lyra’s face above the name LADY SERAPH. ' + reply;
+      }
+    }
     if (clue) this.storySpeak(this.aiAllies && this.aiAllies[0] || this.player, clue, { who: 'Discovery', dur: 5.5 });
     if (ep && ep.choiceAtExplore === q.site) {
       if (q.zone === 'whisperwood') {

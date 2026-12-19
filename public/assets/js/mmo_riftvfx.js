@@ -28,11 +28,35 @@
   }
 
   let _sharedGeos = null, _sharedGeoSet = null;
+  // Four staircases lead into the same gate. Batch the arch faces so a
+  // player approaching from the side sees the same opening as from the front.
+  function gateApertures() {
+    const position=[], uv=[], indices=[];
+    for (let face=0;face<4;face++) {
+      const a=face*Math.PI/2, x=Math.sin(a), z=Math.cos(a);
+      const center=position.length/3;
+      position.push(1.7*x,0,1.7*z);
+      uv.push(.5,.5);
+      for (let i=0;i<=48;i++) {
+        const t=i*Math.PI/24, dx=Math.cos(t), dy=Math.sin(t);
+        position.push(1.7*x+1.44*dx*z,1.44*dy,1.7*z-1.44*dx*x);
+        uv.push(.5+.5*dx,.5+.5*dy);
+        if(i)indices.push(center,center+i,center+i+1);
+      }
+    }
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(position,3));
+    geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+    geo.setIndex(indices);
+    return geo;
+  }
+
   function getSharedGeos() {
     if (_sharedGeos) return _sharedGeos;
     _sharedGeos = {
       plane1: new THREE.PlaneGeometry(1, 1),
       circle1: new THREE.CircleGeometry(1, 44),
+      gate: gateApertures(),
       ring1: new THREE.RingGeometry(0.65, 1.0, 40),
       cylBeam: new THREE.CylinderGeometry(0.28, 1.05, 18, 20, 1, true),
       cylCore: new THREE.CylinderGeometry(0.12, 0.38, 18, 14, 1, true),
@@ -213,11 +237,8 @@
         varying vec2 vUv;
         void main() {
           vUv = uv;
-          vec4 crW = modelMatrix * vec4(position, 1.0);
-          #ifdef TERRAIN_DISPLACE
-          crW.y += terrainHeightAt(crW.xz);   // onto the ground like every other mesh (mmo_terrain.js)
-          #endif
-          gl_Position = projectionMatrix * viewMatrix * crW;
+          vec3 transformed = position;
+          #include <project_vertex>
         }
       `,
       fragmentShader: `
@@ -255,11 +276,82 @@
     });
   }
 
+  // A single reusable draw for both rising streams, the ground ripple and
+  // camera-facing glints. The vertex data encodes distance, side and strand.
+  function makePotionMend() {
+    const coords = [], indices = [];
+    for (let k=0; k<29; k++) {
+      const n = k<3 ? 64 : 1;
+      for (let i=0; i<=n; i++) {
+        const v = coords.length / 3;
+        coords.push(i/n,-1,k, i/n,1,k);
+        if (i<n) indices.push(v,v+1,v+2, v+2,v+1,v+3);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(coords,3));
+    geo.setIndex(indices);
+    const mat = new THREE.ShaderMaterial({
+      uniforms:{life:{value:0}},
+      transparent:true, depthWrite:false, side:THREE.DoubleSide, blending:THREE.AdditiveBlending,
+      vertexShader:`
+        uniform float life;
+        varying vec2 tex;
+        varying vec3 tint;
+        void main(){
+          float k=position.z, s=position.x, edge=position.y;
+          float u=life;
+          vec3 offset;
+          vec2 billboard=vec2(0.);
+          tex=vec2(0.,edge);
+          if(k<1.5){
+            float f=clamp(u*1.65-.42*(1.-s),0.,1.);
+            float a=k*3.141593+f*8.6+u*2.;
+            float r=1.12-.74*f+.15*sin(6.28*f);
+            float fade=sin(3.141593*s)*smoothstep(0.,.1,f)*(1.-smoothstep(.78,1.,f));
+            offset=vec3(cos(a)*r,.14+2.58*f+.145*edge,sin(a)*r);
+            tint=mix(vec3(.025,1.45,.56),vec3(.66,1.45,1.15),s)*fade;
+          } else if(k<2.5){
+            float r=.32+1.52*(1.-pow(1.-u,4.))+.16*edge;
+            offset=vec3(sin(6.283185*s)*r,.12,cos(6.283185*s)*r);
+            tint=vec3(.15,1.3,.66)*(1.-smoothstep(.03,.47,u));
+          } else {
+            float seed=fract(k*.618034);
+            float f=clamp((u-.26*seed)*1.36,0.,1.);
+            float a=k*2.4+f*1.6;
+            float r=(.32+.83*fract(k*.373))*(1.-.45*f);
+            offset=vec3(r*cos(a),.18+f*(1.6+1.65*seed),r*sin(a));
+            tex=vec2(2.*s-1.,edge);
+            billboard=tex*vec2(.105,.16)*(.57+seed)*sin(f*3.141593);
+            tint=mix(vec3(.12,1.75,.86),vec3(1.6,1.15,.4),step(.72,seed))*sin(f*3.141593);
+          }
+          vec4 view=modelViewMatrix*vec4(offset,1.);
+          view.xy+=billboard;
+          gl_Position=projectionMatrix*view;
+        }`,
+      fragmentShader:`
+        varying vec2 tex;
+        varying vec3 tint;
+        void main(){
+          vec2 d=abs(tex);
+          float falloff=max(0.,1.-length(tex));
+          float glint=pow(max(0.,1.-min(d.x,d.y)),9.);
+          float v=falloff*falloff*(.55+glint)+.6*pow(falloff,10.);
+          gl_FragColor=vec4(tint*v,1.);
+        }`
+    });
+    const mesh = new THREE.Mesh(geo,mat);
+    mesh.frustumCulled = false;
+    mesh.name = 'Potion • lifebloom';
+    return mesh;
+  }
+
   function makeWarpVortexMat(cA, cB, cGold) {
     return new THREE.ShaderMaterial({
       uniforms: {
         uTime: { value: 0 },
         uAlpha: { value: 1 },
+        uArrival: { value: -1 },
         uColA: { value: new THREE.Color(cA || 0x4b1fa8) },
         uColB: { value: new THREE.Color(cB || 0x38d8ff) },
         uColG: { value: new THREE.Color(cGold || 0xffd269) },
@@ -269,14 +361,12 @@
         varying vec2 vUv;
         void main() {
           vUv = uv;
-          vec4 crW = modelMatrix * vec4(position, 1.0);
-          #ifdef TERRAIN_DISPLACE
-          crW.y += terrainHeightAt(crW.xz);   // onto the ground like every other mesh (mmo_terrain.js)
-          #endif
-          gl_Position = projectionMatrix * viewMatrix * crW;
+          vec3 transformed = position;
+          #include <project_vertex>
         }
       `,
       fragmentShader: `
+        uniform float uArrival;
         uniform float uTime;
         uniform float uAlpha;
         uniform vec3 uColA;
@@ -289,6 +379,37 @@
           float r = length(p);
           if (r > 1.0) discard;
           float ang = atan(p.y, p.x);
+          // Lyra's gate opens from a single golden point. The moving veins
+          // use Cartesian noise so there is no seam along the angular wrap.
+          if (uArrival >= 0.) {
+            if (!gl_FrontFacing) discard;
+            float t = uArrival;
+            float openK = smoothstep(.0,.50,t);
+            float front = .05 + .91*openK;
+            float lens = max(.065,r);
+            float spiral = ang + 1.84*log(lens) - .76*t;
+            vec2 ray = vec2(cos(spiral),sin(spiral));
+            float mist = fbm(ray*(1.82+r)+p*1.6+vec2(t*.2,-.36*t));
+            float silk = vnoise(ray*9.+vec2(7.*mist,t*.82));
+            float arc = 1.-smoothstep(.012,.085,abs(r-.79-.08*(mist-.5)));
+            float veins = pow(smoothstep(.23,.96,silk),3.);
+            float haze = smoothstep(.15,.83,r);
+            vec3 col = mix(vec3(.008,.024,.11),uColA,mist*.82);
+            col += uColB*(.14+veins*1.6+arc*.8)*haze*(.24+mist);
+            col += vec3(.26,.45,1.)*pow(1.-r,3.)*(.6+mist);
+            // A distant star, with its reflection pulled into the opening.
+            float star = .024/(.022+length(p*vec2(1.,3.6))) + .012/(.018+length(p*vec2(4.,1.)));
+            float wake = 1.-smoothstep(.004,.046,abs(r-front));
+            float dial = 1.-smoothstep(.004,.013,abs(r-.872));
+            float hands = smoothstep(.78,.99,cos(ang*36.-t*2.))*(1.-smoothstep(.016,.039,abs(r-.917)));
+            float sunrise = exp(-8.*abs(t-.64));
+            col += uColG*(dial*.94+hands*.82+wake*(1.7-openK)+.35*veins);
+            col += vec3(1.7,1.45,.86)*star*(.75+sunrise*3.);
+            col += vec3(.26,.86,1.)*arc*(.55+.55*sin(ang*3.-t*3.));
+            float cover = 1.-smoothstep(front-.02,front+.06,r);
+            gl_FragColor=vec4(col,cover*uAlpha);
+            return;
+          }
           // A dark aperture, two moving currents and a separate gold minute track.
           float neb = fbm(3.5 * p + vec2(0.18, -0.23) * uTime);
           float phase = 3.0 * ang - 13.0 * r + 4.8 * neb + 2.7 * uTime;
@@ -324,11 +445,8 @@
         varying vec2 vUv;
         void main() {
           vUv = uv;
-          vec4 crW = modelMatrix * vec4(position, 1.0);
-          #ifdef TERRAIN_DISPLACE
-          crW.y += terrainHeightAt(crW.xz);   // onto the ground like every other mesh (mmo_terrain.js)
-          #endif
-          gl_Position = projectionMatrix * viewMatrix * crW;
+          vec3 transformed = position;
+          #include <project_vertex>
         }
       `,
       fragmentShader: `
@@ -541,6 +659,29 @@
         disposeNode(S.portal.group, geoms);
         S.portal = null;
       }
+    },
+
+    playPotionMend() {
+      if (!this.scene || !this.player) return false;
+      const mesh = this._potionMend ||= makePotionMend();
+      this._mendOwner = this.player;
+      this._mendStart = performance.now();
+      this.scene.add(mesh);
+      this.tickPotionMend();
+      return true;
+    },
+
+    tickPotionMend() {
+      const mesh = this._potionMend, p = this.player;
+      const t = (performance.now()-this._mendStart)/1150;
+      if (t>=1 || this._mendOwner!==p || p.dead || this._lv) {
+        mesh.parent?.remove(mesh);
+        this._mendOwner = null;
+        return;
+      }
+      mesh.position.copy(p.pos);
+      mesh.position.y += this.terrainVisualHeight?.(p.pos.x,p.pos.z) || 0;
+      mesh.material.uniforms.life.value = t;
     },
 
     _ensureRiftState() {
@@ -873,7 +1014,18 @@
           }
           if (ring2) ring2.rotation.y -= dt * 1.1;
           vortexMat.uniforms.uTime.value = S.time;
-          vortexMat.uniforms.uAlpha.value = fade;
+          // The first wave appears at 0.9 s. Fold the opaque disc away
+          // then, leaving only ground light and sparks over the fight.
+          const close = Math.min(1, Math.max(0, (inst.age-.68)/.55));
+          const size = 1 - close*close*(3-2*close);
+          vortexMat.uniforms.uAlpha.value = fade * size;
+          vortexMat.uniforms.uArrival.value = inst.age;
+          vortex.visible = size > .01;
+          vortex.scale.setScalar(2.15 * size);
+          if (ring1) {
+            ring1.visible = vortex.visible;
+            ring1.scale.setScalar(.85 * size);
+          }
           gMat.uniforms.uTime.value = S.time;
           gMat.uniforms.uAlpha.value = fade;
 
@@ -944,10 +1096,10 @@
       // Arch center height in Blender was Z ~ 3.38m -> scaled by 0.72 - 0.28 = 2.15m
       const coreH = 3.38 * archScale - 0.28;
       const vortexMatA = makeWarpVortexMat(0x3a148c, 0x5be3ff, 0xffd970);
-      const vortexA = new THREE.Mesh(SG.circle1, vortexMatA);
-      // The forward ring is on the near face of the four-sided pedestal.
-      vortexA.scale.setScalar(1.44);
-      vortexA.position.set(0, coreH, arch ? 1.7 : 0);
+      vortexMatA.uniforms.uArrival.value = 0;
+      const vortexA = new THREE.Mesh(arch ? SG.gate : SG.circle1, vortexMatA);
+      if (!arch) vortexA.scale.setScalar(1.44);
+      vortexA.position.y = coreH;
       shrine.add(vortexA);
 
       // 4) Counter-rotating rings and orbiting quartz.
@@ -977,7 +1129,7 @@
       shock.position.y = 0.14;
       root.add(shock);
 
-      const sparks = makeSparkCloud(85, 3.6, 7.5, 0xffdf7a, 0x8f66ff, 0.34);
+      const sparks = makeSparkCloud(85, 3.6, 7.5, 0xffdf7a, 0x8aeaff, 0.26);
       root.add(sparks);
 
       let age = 0;
@@ -985,14 +1137,15 @@
         group: root,
         update: (dt) => {
           age += dt;
-          const riseK = Math.min(1, age / 0.85);
+          const riseK = Math.min(1, age / 0.62);
           const ease = 1 - Math.pow(1 - riseK, 3);
           shrine.position.y = -4.2 * (1 - ease);
 
           gMat.uniforms.uTime.value = S.time;
           gMat.uniforms.uAlpha.value = Math.min(1, age / 0.35);
           vortexMatA.uniforms.uTime.value = S.time;
-          vortexMatA.uniforms.uAlpha.value = riseK;
+          vortexMatA.uniforms.uAlpha.value = Math.min(1,age/.35);
+          vortexMatA.uniforms.uArrival.value = age;
 
           if (halo1) halo1.rotation.z += dt * 0.85;
           if (halo2) { halo2.rotation.x += dt * 1.05; halo2.rotation.y += dt * 0.65; }
@@ -1009,7 +1162,21 @@
           shockMat.opacity = (1 - sk) * 0.48;
           shock.visible = sk < 0.99;
 
-          updateSparkCloud(sparks, dt, 1.6);
+          // Pull motes in front of the arch through the aperture. Reuse
+          // the existing cloud and keep the centre clear for the player.
+          const pos = sparks.geometry.attributes.position;
+          const mouth = shrine.position.y + coreH;
+          for (let i=0;i<pos.count;i++) {
+            const f = (i*.618034 + age*(.36+.035*(i%7)))%1;
+            const a = i*2.4 - f*2.3 + age*.5;
+            const radius = .54+2.05*(1-f)*(1-f);
+            const side = arch ? (i%4)*Math.PI*.5 : 0;
+            const across = Math.cos(a)*radius, depth = (arch ? 1.78 : .08)+1.25*(1-f);
+            pos.setXYZ(i,across*Math.cos(side)+depth*Math.sin(side),mouth+Math.sin(a)*radius,
+              depth*Math.cos(side)-across*Math.sin(side));
+          }
+          pos.needsUpdate = true;
+          sparks.material.opacity = ease*(.62+.3*Math.exp(-6*Math.abs(age-.65)));
         },
       };
       return root;
@@ -1054,6 +1221,8 @@
         addKeeperMesh(SG.plane1, makeTearPlasmaMat());
         addKeeperMesh(SG.plane1, makeCrackGroundMat(A.crackAlb, A.crackEmis));
         addKeeperMesh(SG.circle1, makeWarpVortexMat());
+        const mend = this._potionMend ||= makePotionMend();
+        addKeeperMesh(mend.geometry, mend.material);
         addKeeperMesh(SG.plane1, makeGlowDiscMat());
         addKeeperMesh(SG.ring1, new THREE.MeshBasicMaterial({ color: 0xffd56b, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
 

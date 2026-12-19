@@ -350,7 +350,11 @@
       else if (B.state === 'arrive' && m?.pos) {
         // Facing the passing dragon would spin the view 180 degrees twice.
         if (ak < .35) this.opCamFace(m, dt);
-        else if (B.land) this.opCamFace(B.landingFocus ||= { pos: B.land }, dt);
+        else if (B.land) {
+          // A three-quarter view separates the hero and wing silhouettes.
+          // Keep the player's aim unchanged once combat starts.
+          this.opCamFace(B.landingFocus ||= { pos: B.land }, dt, -.79*THREE.MathUtils.smoothstep(ak,.42,.86));
+        }
       }
       // Keep the wings framed on narrower windows. Ease out of the
       // overhead track before the pass, then settle on the landing site.
@@ -369,12 +373,14 @@
       B.closeFrame = (B.closeFrame || 0) + (close - (B.closeFrame || 0)) * (1 - Math.exp(-dt * 4));
       const tz = tearLook ? Math.min(30, B.cam0.zoom + 12) : (sky ? Math.min(30, B.cam0.zoom + 11) : (B.state === 'omen' ? Math.min(30, B.cam0.zoom + 3) : (fight ? Math.min(30, B.cam0.zoom + 8) : B.cam0.zoom)));
       const tp = tearLook ? 0.16 : (B.state === 'arrive' && ak < 0.55 ? 0.18 : (sky ? 0.22 : (B.state === 'omen' ? Math.max(0.4, B.cam0.pitch - 0.2) : (fight ? Math.max(0.42, B.cam0.pitch - 0.12) : B.cam0.pitch))));
-      this.cameraZoom += (Math.min(30, tz + (fight || sky ? extra : 0) + B.closeFrame * 8) - this.cameraZoom) * k;
-      this.cameraPitch += (tp - this.cameraPitch) * k;
+      this.cameraZoom += (Math.min(30 + 4*B.closeFrame, tz + (fight || sky ? extra : 0) + B.closeFrame * 11) - this.cameraZoom) * k;
+      // A higher sight line brings the head and the player into the
+      // same frame on landing. The dive still uses its low warning angle.
+      this.cameraPitch += (tp + .13 * B.closeFrame - this.cameraPitch) * k;
       const baseFov = B.cam0.fov || 44;
       const tgtFov = (tearLook || (B.state === 'arrive' && ak < 0.55)) ? baseFov + 5 : baseFov;
       if (typeof this._baseFov !== 'number') this._baseFov = baseFov;
-      this._baseFov += (tgtFov + approach * 3.5 + B.closeFrame * 9 - this._baseFov) * (1 - Math.exp(-dt * 2.2));
+      this._baseFov += (tgtFov + approach * 3.5 + B.closeFrame * 14 - this._baseFov) * (1 - Math.exp(-dt * 2.2));
       // Aim camera genuinely upward into the splitting sky rift & track Ignaroth live during early burst/retreat only
       if (tearLook && B.riftPos) {
         this._camLookTarget = (this._camLookTarget || V(0, 0, 0)).copy(B.riftPos);
@@ -392,7 +398,7 @@
         const p = this.player.pos;
         const y = this.terrainVisualHeight?.(p.x,p.z) || 0;
         this._camLookTarget = (this._camLookTarget || V(0,0,0)).set(p.x,y+9.15,p.z);
-        this._camLookBlend = .62 * B.closeFrame;
+        this._camLookBlend = .71 * B.closeFrame;
       } else if (B.state === 'retreat' && rk < 0.58 && m && m.pos) {
         const ty = this.terrainVisualHeight ? this.terrainVisualHeight(m.pos.x, m.pos.z) : 0;
         this._camLookTarget = (this._camLookTarget || V(0, 0, 0)).set(m.pos.x, (m.hover || 0) + 5 + ty, m.pos.z);
@@ -458,7 +464,7 @@
     // the camera swings round behind the hero to face the wyrm (?opcam=0 = off). The dive line runs from the wyrm
     // THROUGH the hero, so it often landed right where the camera was: the screen filled with wing and the exposed
     // wing was off-screen. A player turning the camera themselves wins for a few seconds.
-    opCamFace(m, dt) {
+    opCamFace(m, dt, angle = 0) {
       if (/[?&]opcam=0\b/.test(location.search) || !m || !m.pos || typeof this.cameraYaw !== 'number') return;
       const p = this.player; if (!p || !p.pos) return;
       const now = performance.now();
@@ -466,7 +472,7 @@
       if (now < (this._opCamHold || 0)) { this._opCamSet = this.cameraYaw; return; }
       const dx = m.pos.x - p.pos.x, dz = m.pos.z - p.pos.z;
       if (dx * dx + dz * dz < 1) return;
-      const want = Math.atan2(-dx, -dz);                                   // camera offset points away from the wyrm
+      const want = Math.atan2(-dx, -dz) + angle;                                   // camera offset points away from the wyrm
       let d = want - this.cameraYaw; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
       this.cameraYaw += d * Math.min(1, dt * 3.2);
       this._opCamSet = this.cameraYaw;

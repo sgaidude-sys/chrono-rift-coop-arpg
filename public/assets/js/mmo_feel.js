@@ -12,7 +12,7 @@
 (function () {
   'use strict';
   const GP = ChronoRiftCoOpGame.prototype;
-  const orig = { applyDamageToMonster: GP.applyDamageToMonster, handleMonsterDeath: GP.handleMonsterDeath };
+  const orig = { useSkill: GP.useSkill, applyDamageToMonster: GP.applyDamageToMonster, handleMonsterDeath: GP.handleMonsterDeath };
 
   Object.assign(GP, {
     applyDamageToMonster(mob, baseDmg, isHeavy, attacker, fromNetwork) {
@@ -38,6 +38,20 @@
         try { this.spawnVFXFlipbook('bighit', mob.pos, big ? 3.2 : 2.3, big ? 0.42 : 0.34, big ? 0xffd56b : 0xfff1c9); } catch (e) { /* effect sheet not loaded yet */ }
       }
       return r;
+    },
+
+    // A single area attack can clear all six First Hunt enemies. Share the
+    // existing synchronous save batch across that attack, including nested
+    // kills. Explicit flushes and unrelated heroes still save immediately.
+    useSkill(slot, isRemoteOrAI, actor) {
+      if (isRemoteOrAI || this._deathSave || this.mmoState?.opening?.stage !== 3)
+        return orig.useSkill.apply(this, arguments);
+      const batch = this._deathSave = {owner:this.mmoState, dirty:false};
+      try { return orig.useSkill.apply(this, arguments); }
+      finally {
+        this._deathSave = null;
+        if (batch.dirty && batch.owner === this.mmoState) this.saveMMOState();
+      }
     },
 
     handleMonsterDeath(mob, fromNetwork, hitDir) {

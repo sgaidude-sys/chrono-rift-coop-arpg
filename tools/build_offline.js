@@ -20,7 +20,7 @@
  */
 const fs = require('fs'), path = require('path'), vm = require('vm');
 // the commit this build was made from, so the stats dashboard can tell builds apart (mmo_track.js 'ver')
-const BUILD = (() => { try { return require('child_process').execSync('git rev-parse --short=7 HEAD', { cwd: path.join(__dirname, '..') }).toString().trim(); } catch (e) { return ''; } })();
+const BUILD = require.main !== module ? '' : (() => { try { return require('child_process').execSync('git rev-parse --short=7 HEAD', { cwd: path.join(__dirname, '..') }).toString().trim(); } catch (e) { return ''; } })();
 const CRAZY = process.argv.includes('--crazygames');
 const CG_SDK = 'https://sdk.crazygames.com/crazygames-sdk-v3.js';
 const ROOT = path.join(__dirname, '..'), SRC = path.join(ROOT, 'public');
@@ -218,7 +218,7 @@ async function cached(url, name, binary) {
   return buf;
 }
 
-(async () => {
+if (require.main === module) (async () => {
   // Windows (OneDrive, an open Explorer window) can lock the folder itself: empty it instead
   try { fs.rmSync(OUT, { recursive: true, force: true }); } catch (e) {
     if (e.code !== 'EPERM' && e.code !== 'EBUSY') throw e;
@@ -271,7 +271,7 @@ async function cached(url, name, binary) {
 
   // SDK v3 mounts UI on document.body. Calling init in the head races the parser.
   if (CRAZY) html = html.replace('<body>', '<body>\n  <script>try { window.CR_CG_INIT = window.CrazyGames?.SDK?.init(); window.CR_CG_INIT?.catch(() => {}); } catch (_) {}</script>');
-  // bundle & minify the 55 game scripts into a single game.bundle.js (eliminates 54 sequential requests)
+  // Bundle the game scripts in document order, excluding the head loaders.
   const jsDir = path.join(OUT, 'assets', 'js');
   const scriptRe = /[ \t]*<script src="assets\/js\/([^"?]+)(?:\?[^"]*)?"><\/script>[ \t]*\r?\n?/g;
   const bundled = [];
@@ -318,3 +318,5 @@ async function cached(url, name, binary) {
   console.log(`index.html ${before} -> ${html.length} bytes; fonts kept: ${kept}`);
   console.log(ext.length ? 'still external: ' + ext.join(', ') : 'no external URLs left in index.html');
 })().catch((e) => { console.error(e); process.exit(1); });
+
+module.exports = { minifyJS };

@@ -334,16 +334,16 @@
   /* chapter caption: ornamented, letters settle in */
   /* Reuse the Cove subtitle layout in the two open-world episodes. Dialogue
      stays above the hotbar and the story camera never blocks a choice. */
-  body[data-episode]:not(.touch-ui) #cr-op-talk.on {
+  body:not(.touch-ui) #cr-op-talk.ep-caption.on {
     left:50%; bottom:clamp(108px,15vh,162px); width:min(62vw,850px); max-width:none; min-width:0;
     padding:6px 14px; transform:translateX(-50%); border:0; box-shadow:none; text-align:center;
     background:radial-gradient(ellipse at center,#050b14a8,transparent 73%); animation:none; transition:opacity .25s }
-  body[data-episode]:not(.touch-ui) #cr-op-talk.on.off { opacity:0 }
-  body[data-episode]:not(.touch-ui) #cr-op-talk::before, body[data-episode]:not(.touch-ui) #cr-op-talk::after,
-  body[data-episode]:not(.touch-ui) #cr-op-talk :is(.pf,.ln,.vo,.tm) { display:none }
-  body[data-episode]:not(.touch-ui) #cr-op-talk .hd { justify-content:center }
-  body[data-episode]:not(.touch-ui) #cr-op-talk .nm { font:700 clamp(11px,.9vw,16px) Inter,sans-serif; letter-spacing:.21em; text-shadow:0 1px 3px #000,0 1px 8px #000 }
-  body[data-episode]:not(.touch-ui) #cr-op-talk .tx { font:500 clamp(15px,1.24vw,25px)/1.4 Inter,sans-serif; text-wrap:balance;
+  body:not(.touch-ui) #cr-op-talk.ep-caption.on.off { opacity:0 }
+  body:not(.touch-ui) #cr-op-talk.ep-caption::before, body:not(.touch-ui) #cr-op-talk.ep-caption::after,
+  body:not(.touch-ui) #cr-op-talk.ep-caption :is(.pf,.ln,.vo,.tm) { display:none }
+  body:not(.touch-ui) #cr-op-talk.ep-caption .hd { justify-content:center }
+  body:not(.touch-ui) #cr-op-talk.ep-caption .nm { font:700 clamp(11px,.9vw,16px) Inter,sans-serif; letter-spacing:.21em; text-shadow:0 1px 3px #000,0 1px 8px #000 }
+  body:not(.touch-ui) #cr-op-talk.ep-caption .tx { font:500 clamp(15px,1.24vw,25px)/1.4 Inter,sans-serif; text-wrap:balance;
     color:#fffaf0; text-shadow:0 1px 3px #000,0 1px 7px #000,0 1px 16px #02060c; animation:none }
   body.cr-ep-shot:not(.touch-ui):not(.cr-finale-hud) :is(#hud-top,#story-tracker),
   body.cr-ep-shot:not(.touch-ui) :is(#mmo-xpbar,.zone-pill,
@@ -425,7 +425,9 @@
     const sp = /signal/i.test(who) ? 'sp-sig' : (who === LYRA[0] ? 'sp-lyra' : (/fungaron|mossbelly|ignaroth/i.test(who) ? 'sp-foe' : 'sp-hero'));
     const dur = secs || 5;
     el.style.setProperty('--dur', dur + 's');
-    el.className = sp + ' on speaking';
+    // Keep the active line in the same layout when the ledger camera
+    // releases. The next speaker gets the current scene's normal layout.
+    el.className = sp + ' on speaking' + (document.body.dataset.episode ? ' ep-caption' : '');
     // Restart only the visible timer, without flushing layout for the HUD.
     if (document.body.classList.contains('touch-ui') || !(document.body.dataset.coveShot || document.body.dataset.episode)) {
       const bar = el.querySelector('.tm i');
@@ -1104,7 +1106,6 @@
       }
       this.saveMMOState && this.saveMMOState();
       this.spawnHuntPack(MISSION, true);
-      this._huntRigs = null;
       this.placeMissionBeacon();
       this.updateMissionBanner(true);
       const lyra = this.aiAllies && this.aiAllies[0];
@@ -1208,9 +1209,12 @@
       if (!this.prepareCoveRig || !this.modelCache) return;
       const pool = this._huntRigs = new Map();
       let slice = performance.now();
-      for (let i = 0; i < MISSION; i++) {
+      // One spare trio for the reinforcements requested on the fifth
+      // kill. Keep model binding out of the area attack that triggers it.
+      const total = MISSION + (this._ultraLow ? 0 : 3);
+      for (let i = 0; i < total; i++) {
         if (pool !== this._huntRigs) return;
-        const key = window.MMO?.MOB_TYPES?.[HUNT_TYPES[i % HUNT_TYPES.length][0]]?.model;
+        const key = window.MMO?.MOB_TYPES?.[HUNT_TYPES[(i % MISSION) % HUNT_TYPES.length][0]]?.model;
         if (!key || !this.modelCache[key]) continue;
         try {
           if (!pool.has(key)) {
@@ -1226,7 +1230,7 @@
           }
           pool.get(key).push(this.prepareCoveRig(key));
         } catch (err) { console.warn('[opening] using live hunt binding', key, err); }
-        if (i + 1 < MISSION && performance.now() - slice >= 3) {
+        if (i + 1 < total && performance.now() - slice >= 3) {
           await new Promise(resolve => setTimeout(resolve, 16));
           slice = performance.now();
         }
@@ -1292,6 +1296,7 @@
     },
 
     finishFirstMission() {
+      this._huntRigs = null;
       const st = this.openingState(); st.stage = 4; this.saveMMOState && this.saveMMOState();
       const p = this.player;
       let gain = 0;
@@ -1706,12 +1711,20 @@
           ep = mq.road || mq.shot?.watch ? 'II' : 'I'; shot = !!mq.shot;
         }
       }
+      // Finish the tracker fade first. Retire the skill and minimap
+      // layers separately so Chrome needn't repaint both HUD rows together.
+      const watchShot = mq?.shot?.watch;
+      const hudNow = watchShot || this._watchHudUntil ? performance.now() : 0;
+      if (watchShot) this._watchHudUntil = hudNow + 1600;
+      const watchReturn = this._watchHudUntil && hudNow < this._watchHudUntil;
+      const watchTop = watchReturn && hudNow < this._watchHudUntil - 1050;
+      if (!watchReturn) this._watchHudUntil = 0;
+      if (watchReturn && !ep && this.isInWorld && this.currentZone === 'meadows') ep = 'II';
       if (this._epDisplay !== ep) {
         this._epDisplay = ep;
         if (ep) document.body.dataset.episode = ep; else delete document.body.dataset.episode;
       }
-      // Keep the extra layers only for the finale handoff.
-      const finaleHUD = !!(ep && mq?.finale);
+      const finaleHUD = !!(ep && (mq?.finale || mq?.shot?.entry || mq?.ring?.boss || watchTop || (this._lv && this._lvInfo?.hunt)));
       if (!!this._finaleHUD !== finaleHUD) {
         this._finaleHUD = finaleHUD;
         document.body.classList.toggle('cr-finale-hud', finaleHUD);

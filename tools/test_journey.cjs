@@ -27,6 +27,66 @@ function hero(level = 50) {
   g.journeyLoad();
   return g;
 }
+// Story spawns, natural respawns and co-op camp reconstruction must all
+// agree on combat data. Display names must never change contract IDs.
+const world=fs.readFileSync('public/assets/js/mmo_world.js','utf8');
+const camps=vm.runInNewContext('({'+world.slice(world.indexOf('spawnCampMob(c, slotIdx, gen) {'),world.indexOf('addDisplayName(type) {'))+'})',{
+  M:MMO,W:MMO.WORLD,mulberry32:()=>()=>.5,dist2:()=>0
+});
+function reconstruct(zone,save,kind='boss'){
+  const camp={zone:0,id:0,x:0,z:0,count:1,kind,boss:zone.boss};
+  const state={slots:[{}]};
+  const peer={...camps,mmoState:save,player:{pos:{x:0,z:0}},monsters:[],remotePeers:new Set([1]),
+    worldGen:{zones:[zone],camps:[camp]},getCampState:()=>state,createWorldMob:(id,spec)=>({id,...spec})};
+  return peer.getMobById('c0s0g3');
+}
+const aliasNames=new Set();
+for(const [i,zone] of MMO.ZONES.entries()){
+  const story=zone.boss;
+  const h=hero();
+  const quest=h.questDefs.find(q=>q.zone===zone.id&&q.kind==='boss');
+  const first=MMO.fieldBoss(zone,h.mmoState);
+  assert.equal(first.name,quest.fieldTarget);
+  assert.equal(story.name,quest.target);
+  if(i<2){
+    assert.notEqual(first.name,story.name);
+    assert.ok(quest.text.includes(first.name)&&quest.text.includes(story.name.split(' ').pop()));
+    h.episodeCredit(zone.id,'boss',story.name);
+    const ep=i===0?h.mmoState.opening.mq:h.mmoState.ww;
+    assert.ok(ep.credit[quest.id]);
+    assert.ok(h.journeyBoard(zone.id).includes(first.name));
+  }else{
+    assert.equal(first,story);
+    h.journeyVictory({bossDef:story});
+  }
+  const restored=JSON.parse(JSON.stringify(h.mmoState));
+  const repeat=MMO.fieldBoss(zone,restored);
+  assert.notEqual(repeat.name,story.name);
+  assert.equal(repeat.model,story.model);
+  assert.equal(repeat.type,story.type);
+  assert.equal(repeat.phases,story.phases);
+  assert.equal(repeat.storyName,story.name);
+  assert.equal(repeat.voice,null);
+  assert.equal(MMO.fieldBoss(zone,{}).name,first.name);
+  const freshPeer=reconstruct(zone,{}), veteranPeer=reconstruct(zone,restored);
+  assert.equal(freshPeer.name,first.name);
+  assert.equal(veteranPeer.name,repeat.name);
+  assert.equal(veteranPeer.id,freshPeer.id);
+  assert.equal(veteranPeer.type,freshPeer.type);
+  assert.equal(reconstruct(zone,restored,'worldboss').bossDef,story);
+  aliasNames.add(repeat.name);
+  const mob={name:repeat.name,bossDef:repeat,isBoss:true};
+  h.mmoState.quests[quest.id]={s:'active',n:0};
+  let hits=0;
+  h.advanceQuest=q=>{assert.equal(q.id,quest.id);hits++;h.mmoState.quests[q.id].s='ready';};
+  h.questOnKill(mob);h.questOnKill(mob);
+  assert.equal(hits,1);
+  h.journeyVictory(mob);
+  assert.equal(mob._chapterCleared,undefined);
+  assert.equal(zone.boss.name,quest.target);
+}
+assert.equal(aliasNames.size,8);
+console.log('PASS distinct field identities, story credit, hero-local rematches and duplicate kills in all eight regions');
 const g = hero();
 assert.equal(g.questDefs.length,103);
 for (const q of g.questDefs) {
@@ -90,3 +150,41 @@ for (const pick of ['anchor','shatter','revive']) {
   assert.equal(game.journeyPlan(),null);
 }
 console.log('PASS 103 contracts, Whisperwood level gates, six regions, legacy saves, three single-award endings and level-50 handoff');
+
+// Check lost-signal dialogue and quick returns through waypoints.
+{
+  const g=hero(), lines=[], notices=[], tasks=[];
+  g.storySpeak=(_,line,o)=>lines.push([line,o.who]);
+  for (const note of ['hide','confront']) {
+    g.mmoState.storyChoices={note};
+    g.storyDiscovery({zone:'catacombs',site:1});
+  }
+  assert.notEqual(lines[0][0],lines[1][0]);
+  for (const [text] of lines) assert.match(text,/LADY SERAPH/);
+  Game.prototype.journeyVoice.call(g,'infernal','test');
+  assert.match(lines.at(-1)[1],/recording/);
+  const old=context.setTimeout;
+  context.setTimeout=fn=>tasks.push(fn);
+  g.showLootToast=t=>notices.push(t);
+  g.isInWorld=true;
+  g.lyraSigAdvance(g.currentZone='infernal');
+  assert.equal(g.lyraSigValue(),0);
+  g.currentZone='meadows';
+  assert.equal(g.storyLyraIntegrity(),0);
+  assert.equal(g.storyLyraIntegrity('meadows'),1);
+  let passes=0;
+  const root={id:1,traverse(){passes++;}};
+  g.storyEnsureUI=()=>{};
+  g._slState={};
+  for(let i=0;i<60;i++)g.storyApplyLyraDecay({meshRoot:root},0);
+  assert.equal(passes,1);
+  g.storyApplyLyraDecay({meshRoot:{...root,id:2}},0);
+  assert.equal(passes,2);
+  g.lyraSigAdvance(g.currentZone='citadel');
+  tasks.forEach(fn=>fn());
+  context.setTimeout=old;
+  assert.equal(notices.length,1);
+  assert.match(notices[0],/echo/);
+  assert.match(lines.at(-1)[1],/echo/);
+}
+console.log('PASS tomb discovery branches, relic recording, stale signal and Citadel echo');

@@ -30,6 +30,7 @@
   #cr-lveil.on { opacity: 1; visibility: visible; pointer-events: auto; transition: none; }
   #cr-lveil.on.priming {opacity:.996;will-change:opacity}
   #cr-lveil .w { text-align: center; }
+  #cr-lveil.on.priming .w { opacity:0; transition:opacity .16s ease-out }
   #cr-lveil .t { font-family: 'Cinzel', serif; font-weight: 700; font-size: clamp(26px, 3.4vw, 46px); letter-spacing: .14em; color: #ffe599;
     text-shadow: 0 3px 18px rgba(0,0,0,.9), 0 0 24px rgba(243,200,107,.35); }
   #cr-lveil .s { margin-top: 10px; font: 600 11px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .42em; text-transform: uppercase; color: #D4AF37; }
@@ -119,6 +120,48 @@
           await wait(12);
         }
       } finally { gl.deleteSync(fence); }
+    },
+
+    // The first real town draw includes shadows, skinning, instancing and
+    // environment shaders. Use the live vertex layouts and MSAA target
+    // while covered, spreading first use across three smaller draws.
+    lvTownDraws() {
+      const r = this.renderer, scene = this.scene, cam = this.camera;
+      if (this._ultraLow || !r?.properties?.get || !r.getContext?.()?.fenceSync) return [];
+      const groups = [[],[],[]], programs = new Map();
+      scene.traverseVisible(o => {
+        if (!o.material || !o.layers.test(cam.layers)) return;
+        let group = 0;
+        if (o.isMesh && !o.isSkinnedMesh && !Array.isArray(o.material)) {
+          const program = r.properties.get(o.material).currentProgram;
+          if (program && !programs.has(program)) programs.set(program,1+programs.size%2);
+          group = programs.get(program) || 0;
+        }
+        groups[group].push(o);
+      });
+      return groups.map((_,i) => () => {
+        const target = r.getRenderTarget(), tone = r.toneMapping;
+        const masked = [], masks = [];
+        try {
+          for (let j=0;j<groups.length;j++) {
+            if (j===i) continue;
+            for (const o of groups[j]) {
+              masked.push(o.layers);
+              masks.push(o.layers.mask);
+              o.layers.mask = 0;
+            }
+          }
+          if (this.fxOn && this.composer?.readBuffer) {
+            r.toneMapping = THREE.NoToneMapping;
+            r.setRenderTarget(this.composer.readBuffer);
+          }
+          r.render(scene,cam);
+        } finally {
+          for (let j=masked.length-1;j>=0;j--) masked[j].mask = masks[j];
+          r.toneMapping = tone;
+          r.setRenderTarget(target);
+        }
+      });
     },
 
     lvWarm(skipBeach = false, batches) {
@@ -256,7 +299,26 @@
             if (queued()) return 0;
             info.warm2 = this.lvWarm(opts.skipBeach);
             pPhase(P.cur, 99, 'Warming up');
-            return smooth(opts.min || 350, opts.cap || 4000, opts.ok, queued);
+            let used = 0;
+            const min = opts.min || 350, cap = opts.cap || 4000;
+            if (info.hunt && this.lvTownDraws) {
+              const start = performance.now();
+              this._lvOffscreen = true;
+              try {
+                const budget = Math.min(460, min, cap);
+                for (const draw of this.lvTownDraws()) {
+                  if (queued() || performance.now()-start >= budget) break;
+                  draw();
+                  await this.lvDrainUploads(Math.max(0,Math.min(170,budget-(performance.now()-start))));
+                  await frames(1);
+                }
+              } catch (e) { console.warn('[veil] town warm-up skipped',e); }
+              finally { this._lvOffscreen = false; }
+              if (queued()) return 0;
+              info.townWarm = used = Math.round(performance.now()-start);
+            }
+            // Only count visible full-resolution renders towards stability.
+            return used + await smooth(Math.max(0,min-used), Math.max(0,cap-used), opts.ok, queued);
           };
           info.smooth = await settle();
           // waits added while the veil was already up (a new place built behind the entry screen)

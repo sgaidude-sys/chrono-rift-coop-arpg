@@ -146,7 +146,7 @@
       const L = this.lyraSigEnsure(), el = L.el, z = this.lyraSigZone(), v = this.lyraSigValue();
       const rev = !!(this.mmoState && this.mmoState.lyraRevived);
       const lost = !rev && z === 'infernal' && v === 0, echo = !rev && z === 'citadel' && v < 100;
-      el.title = rev ? 'Lyra can join your squad.' : lost ? 'The signal from the Bastion has gone silent.' : 'Lyra guards the Bastion. Use AI Squad to summon her echo.';
+      el.title = rev ? 'Lyra can join your squad.' : lost ? 'The signal from the Bastion has gone silent.' : echo ? 'A memory of Lyra echoes through the throne.' : 'Lyra guards the Bastion. Use AI Squad to summon her echo.';
       el.classList.toggle('revived', rev);
       const fr = el.querySelector('.tx .fr');
       if (fr) { const t = this.lyraFragLine(); fr.textContent = t.text; fr.classList.toggle('got', t.got); L.frText = t.text; }
@@ -190,12 +190,14 @@
       const v = this.lyraSigValue();
       const line = LINES[zoneId];
       setTimeout(() => {
+        if (this.mmoState !== st || !this.isInWorld || this.currentZone !== zoneId ||
+            this.lyraSigZone() !== zoneId || st.lyraRevived || st.endingChoice) return;
         if (zoneId === 'infernal') {
-          if (this.showLootToast) this.showLootToast("📡 Lyra's signal is gone.");
+          if (this.showLootToast) this.showLootToast("Lyra's signal is gone.");
           if (this.addChatMessage) this.addChatMessage('Story', "Lyra's signal is gone. Only a gold mote follows you now.", 'sys-loot');
         } else {
-          if (this.showLootToast) this.showLootToast(zoneId === 'citadel' ? "📡 Lyra's signal returns, changed." : `📡 Lyra's signal weakens · ${v}%`);
-          if (line && this.storySpeak) this.storySpeak(this.player, line, { who: 'Lyra · over the rift', dur: 4.6 });
+          if (this.showLootToast) this.showLootToast(zoneId === 'citadel' ? "The throne carries an echo of Lyra." : `Lyra's signal weakens · ${v}%`);
+          if (line && this.storySpeak) this.storySpeak(this.player, line, { who: zoneId === 'citadel' ? 'Throne · Lyra’s echo' : 'Lyra · over the rift', dur: 4.6 });
         }
         if (this.audio && this.audio.playSample) this.audio.playSample('ui_open', 0.6, 0.35);
       }, 2600);
@@ -305,7 +307,7 @@
         L.hinted = L.hinted || {};
         if (L.fragPos && !L.hinted[zid]) {
           L.hinted[zid] = true;
-          setTimeout(() => { if (this.addChatMessage && this.currentZone === zid) this.addChatMessage('Story', '📡 Something in this zone hums on Lyra\'s frequency. Look for a violet light near a scout site.', 'sys-loot'); }, 5200);
+          setTimeout(() => { if (this.addChatMessage && this.currentZone === zid) this.addChatMessage('Story', 'Something in this zone hums on Lyra\'s frequency. Look for a violet light near a scout site.', 'sys-loot'); }, 5200);
         }
       }
       if (!L.fragPos) return;
@@ -467,6 +469,9 @@
 
     storyLyraIntegrity(zoneId) {
       if (this.mmoState && this.mmoState.lyraRevived) return 1.0;
+      // Backtracking must not restore the companion while her HUD still
+      // reads SIGNAL LOST. Preserve explicit zone and scene previews.
+      if (!zoneId && !this._storyZoneOverride && this.mmoState?.lyraStage) return this.lyraSigValue() / 100;
       return orig.storyLyraIntegrity ? orig.storyLyraIntegrity.apply(this, arguments) : 1.0;
     },
 
@@ -498,8 +503,8 @@
     updateMMOWorld(dt) {
       const r = orig.updateMMOWorld ? orig.updateMMOWorld.apply(this, arguments) : undefined;
       try {
-        const ob = document.getElementById('cr-op-banner');
-        const opb = !!(ob && ob.classList.contains('on') && document.body.classList.contains('touch-ui'));
+        const ob = document.body.classList.contains('touch-ui') && document.getElementById('cr-op-banner');
+        const opb = !!(ob && ob.classList.contains('on'));
         if (opb !== !!this._lsigOpb) { this._lsigOpb = opb; document.body.classList.toggle('cr-opb-on', opb); }
         const op = this.openingState ? this.openingState() : null;
         const met = !!(op && (op.lyraMet || op.met)) && !(this._op && !this._op.done);

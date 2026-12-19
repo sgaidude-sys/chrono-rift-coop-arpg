@@ -728,18 +728,44 @@
     },
 
     // ---- 1. arrival ----------------------------------------------------------------------
+    mqFaceRoad() {
+      // While the gate is opaque, face the road used by spawnHuntPack.
+      // Start with the hero in frame, never a pan across from the Cove.
+      const p = this.player;
+      if (!p || !this.mqArrive || this._mq?.arrival) return;
+      const radius = (M.WORLD?.townRadius || 46) + 14;
+      const distance = radius / Math.hypot(40,330);
+      const dx = 40*distance-p.pos.x, dz = 330*distance-p.pos.z;
+      this.cameraYaw = Math.atan2(-dx,-dz);
+      p.yaw = Math.atan2(dx,dz);
+      this._camLookBlend = 0;
+      this._camLookTarget = null;
+    },
+    mqEntryTick(E, p, dt) {
+      const shot = E.shot;
+      // The framing is a render-only offset. Input always owns the real
+      // orbit, including wheel changes during the reveal.
+      if (Math.hypot(p.pos.x-shot.x,p.pos.z-shot.z) > .15 ||
+          Math.abs(this.cameraYaw-shot.yaw) > .01 ||
+          Math.abs(this.cameraPitch-shot.pitch0) > .01 ||
+          Math.abs(this.cameraZoom-shot.zoom0) > .01 || this.mouseDownLeft) shot.release = true;
+      shot.t += dt * (shot.release ? 4 : 1);
+      const u = Math.min(1, shot.t / shot.max);
+      shot.blend = 1 - u*u*(3-2*u);
+      if (u === 1 || p.dead) this.mqEndShot();
+    },
     mqArrive() {
       const st = this.openingState && this.openingState(); if (!st) return false;
       if (!st.mq) { st.mq = { s: 'hunt' }; this.mqSave(); }
       const E = this._mq = this._mq || {};
       if (this.player && !E.arrival) {
         E.arrival = true;
-        const dest = this.mqSites().mill;
-        E.shot = { at:V(dest.x,6,dest.z), pitch:.34, zoom:4, max:4.2, t:0 };
+        E.shot = { entry:true, t:0, max:2.65, blend:1, x:this.player.pos.x, z:this.player.pos.z,
+          yaw:this.cameraYaw, pitch0:this.cameraPitch, zoom0:this.cameraZoom };
         bars(true);
         // This chapter card already names the region.
         this._regionBanner?.classList.remove('play');
-        caption('EPISODE I','The First Signal',3.8,'Ashenvale Bastion');
+        caption('EPISODE I','The First Signal',2.65,'Ashenvale Bastion');
       }
       this.audio?.preloadVoice?.(['arc_tether']);
       say(this, EL, 'mq_elric_0', 'Lyra! You opened the gate from the cove? Then that roar was—', 3.2);
@@ -1074,7 +1100,7 @@
       const E = this._mq, st = this.mqState(); E.ring.at = true;
       this.mqClearFx('roots');
       st.mq.s = 'fung'; this.mqSave();
-      this.audio?.preloadVoice?.(['mq_lyra_after','mw_road']);
+      this.audio?.preloadVoice?.(['mq_lyra_glow','mq_fung_wait','mq_lyra_after','mw_road']);
       const ring = this.mqSites().ring, p = this.player, gy = groundY(this, ring.x, ring.z);
       if (this._autoRun && this.stopAutoRun) this.stopAutoRun();
       this.clearOpBeacon && this.clearOpBeacon();
@@ -1584,7 +1610,8 @@
         this.cameraPitch += (tp - this.cameraPitch) * k; this.cameraZoom += (tz - this.cameraZoom) * k;
         if (!wide && Math.abs(this.cameraPitch - E.cam0.pitch) < 0.01 && Math.abs(this.cameraZoom - E.cam0.zoom) < 0.1) { this.cameraPitch = E.cam0.pitch; this.cameraZoom = E.cam0.zoom; E.cam0 = null; }
       }
-      if (E.shot) {
+      if (E.shot?.entry) this.mqEntryTick(E,p,dt);
+      else if (E.shot) {
         E.shot.t += dt;
         if (this.opCamFace) {
           const target = E.cameraTarget || (E.cameraTarget = {});

@@ -1,6 +1,7 @@
 {
   "version": 2,
-  "outputDirectory": "public",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist/chrono-rift-web",
   "cleanUrls": true,
   "headers": [
     {

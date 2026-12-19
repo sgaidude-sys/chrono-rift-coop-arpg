@@ -121,10 +121,10 @@
   }
   /* Restoring many independent backdrop blurs on the same frame as the
      chapter camera returns can block composition. Use the Cove's tinted glass. */
-  body[data-episode]:not(.touch-ui) :is(#ui-quick button,#story-tracker,#skill-bar .skill-slot,#skill-bar .skill-key,#ui-avatar .ring) {
+  body:is(.cr-ingame,[data-episode]):not(.touch-ui) :is(#ui-quick button,#story-tracker,#skill-bar .skill-slot,#skill-bar .skill-key,#ui-avatar .ring) {
     -webkit-backdrop-filter:none!important;backdrop-filter:none!important
   }
-  body[data-episode]:not(.touch-ui) #ui-quick button {background-color:#0c141cba!important}
+  body:is(.cr-ingame,[data-episode]):not(.touch-ui) #ui-quick button {background-color:#0c141cba!important}
   /* Keep the primary attack's image and cooldown in one small layer before
      the first press. Don't animate a blurred box shadow on every swing. */
   body:not(.touch-ui) #skill-bar #slot-1 {will-change:transform;transition-property:transform!important}
@@ -231,7 +231,7 @@
   @keyframes crBreakPulse { from { transform: scale(0.98); filter: brightness(0.96); } to { transform: scale(1.06); filter: brightness(1.22); } }
   #boss-cast .bc-track { position: relative; height: 7px !important; background: rgba(0, 0, 0, 0.65) !important; border-radius: 2px !important;
     overflow: hidden; margin-top: 4px !important; border: 1px solid rgba(255, 213, 107, 0.35) !important; }
-  #boss-cast .bc-fill { position: relative; height: 100%; width: 0%; background: linear-gradient(90deg, #e86c1a, #ffb938 68%, #fff3be) !important; }
+  #boss-cast .bc-fill { position: relative; height: 100%; width: 100%; background: linear-gradient(90deg, #e86c1a, #ffb938 68%, #fff3be) !important; }
   #boss-cast.urgent .bc-fill { background: linear-gradient(90deg, #d82238, #ff5f38 65%, #ffe699) !important; }
   #boss-cast.interrupted .bc-fill { background: linear-gradient(90deg, #1ea878, #68ffbd) !important; width: 100% !important; }
   #boss-cast .bc-hint { font: 600 10.5px var(--ui-num) !important; color: #9ef0ff !important; margin-top: 3px !important; text-align: center; letter-spacing: .3px; }

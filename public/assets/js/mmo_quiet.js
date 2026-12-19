@@ -42,7 +42,10 @@
     return cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity || '1') > 0.05 && el.getClientRects().length > 0; };
   function busyNow() {
     const g = window.game;
-    if (g && (g.isAnyModalOpen || g.cutsceneActive || g._opOutro || g._epShot ||
+    // Episode shots use their own camera flag. No layout reads or reward
+    // overlays while the player is watching the kill and Lyra's reply.
+    if (g && (g._mqKillingBoss || g._mq?.shot || g._mq?.finale ||
+        g.isAnyModalOpen || g.cutsceneActive || g._opOutro || g._epShot ||
         (g._ww && (g._ww.choiceT || g._ww.wavePending)))) return true;
     if (document.querySelector('.modal-overlay.active, .modal.active')) return true;
     const els = document.querySelectorAll(CARD_SEL);
