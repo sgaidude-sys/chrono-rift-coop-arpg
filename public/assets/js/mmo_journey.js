@@ -37,9 +37,9 @@
   GP.journeyVoice = function (key, line) {
     const id = 'arc_' + key, secs = (this.audio?.voiceDuration?.(id) || 5) + .45;
     if (window.CR_OP_UI?.voiced) {
-      window.CR_OP_UI.voiced(this,id,'Lyra','assets/icons/portrait_lyra.webp',line,secs);
+      window.CR_OP_UI.voiced(this,id,'Lyra · Signal','assets/icons/portrait_lyra.webp',line,secs);
     } else {
-      this.storySpeak(this.aiAllies?.[0] || this.player,line,{who:'Lyra',dur:secs});
+      this.storySpeak(this.aiAllies?.[0] || this.player,line,{who:'Lyra · Signal',dur:secs});
       this.audio?.playVoice?.(id,3);
     }
   };
@@ -50,6 +50,7 @@
     if (!z || !st || won(this,z.id) || st.endingChoice && z.id === 'citadel') return;
     (st.chapterWins ||= {})[z.id] = true;
     mob._chapterCleared = true;
+    window.CR_PROGRESS?.(z.id);
     if (z.id === 'citadel') {
       st.endingPending = true;
       setTimeout(() => {
@@ -68,12 +69,12 @@
     switch (id) {
       case 'meadows': return 'The mill has stopped, yet I can hear it turning from here. When you’re ready, take a patrol. Every road out of the Bastion starts here.';
       case 'whisperwood': return 'Four champions walked into my forest wearing your crest. I kept their names. I’d like to keep the fifth one off that list.';
-      case 'catacombs': return '“My lady.” Moss bows to Lyra, then catches himself. “Forgive me. There’s a face on an old tomb…” ' +
-        (note === 'hide' ? 'For the first time, you show Lyra the warning on the blade.' : note === 'confront' ? 'Lyra turns to you. “He knows who wrote that warning.”' : 'He turns the burial roll towards you.');
+      case 'catacombs': return '“My lady.” Moss bows at the sound of Lyra’s voice, then catches himself. “Forgive me. There’s a face on an old tomb…” ' +
+        (note === 'hide' ? 'For the first time, you tell Lyra about the warning on the blade.' : note === 'confront' ? 'Lyra whispers through the signal. “He knows who wrote that warning.”' : 'He turns the burial roll towards you.');
       case 'badlands': return 'Your seal was stamped into the sand below a layer of glass. Only Ignaroth burned hot enough to leave that mark.';
       case 'frostpeak': return 'I heard you calling from the glacier long before I saw you on the pass. Come closer. Tell me if you hear it too.';
       case 'breach': return 'The instruments keep picking up a second heartbeat inside that relic. Every time the sky opens, it grows fainter.';
-      case 'infernal': return 'A woman walked through the cinders without leaving a single print. At the gate she turned and asked if you still remembered her.';
+      case 'infernal': return 'An echo of a woman crossed the cinders without leaving a single print. At the gate she turned and asked if you still remembered her.';
       case 'citadel': return 'I left this echo here in case I forgot again. Find the clock that runs backwards. At the last stroke, you’ll see the way to Malakor.';
     }
   };

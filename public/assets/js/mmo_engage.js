@@ -12,7 +12,7 @@
  *  • NEW SKILLS DURING THE OPENING: a brand-new hero starts with the basic attack and one skill.
  *    Skill 3 unlocks when the first hunt is done, skill 4 when the Alpha falls, each with a card.
  *    Heroes made before this (or past the opening) are never locked.
- *  • A COMPANION: around 9 minutes in (opening done), Lyra joins the hero as an AI ally.
+ *  • A COMPANION: AI Squad summons Lyra’s echo on demand.
  *    Kept with the hero's save (mmoState.squad) and changed by the AI Squad button as before.
  *  window.CR_ENG.bits feeds the dashboard: 1/2/4 chests opened, 8 auto-hunt used, 16 companion,
  *  32 skill 3 unlocked, 64 skill 4 unlocked, 128 found a set piece (mmo_sets.js), 256 first Rift Surge opened,
@@ -473,47 +473,31 @@
     },
 
     // ---------------------------------------------------------------------------------------------
-    // companion: Lyra joins around minute 9 (opening done), kept with the hero
+    // Squad size is a per-hero choice. Ignaroth borrows Lyra for that encounter only.
     // ---------------------------------------------------------------------------------------------
     spawnAICompanions(count) {
       const r = orig.spawnAICompanions.apply(this, arguments);
-      if (this._engSquadReady && this.mmoState && this.isInWorld) this.mmoState.squad = count | 0;
+      if (!this._op && !this._cvS && this.mmoState && this.isInWorld && this._engSquadFor === this.mmoState) {
+        this.mmoState.squad = count | 0;
+        if (count) mark(16);
+      }
       return r;
     },
 
     updateCompanion(dt) {
-      const S = this.mmoState, p = this.player;
-      if (!S || !p || !this.isInWorld || lyraGuest()) return;
-      if (this._engSquadFor !== S) { this._engSquadFor = S; this._engSquadReady = false; this._squadWait = 0; }   // another hero loaded
-      // restore the squad saved with this hero, once its model can load
-      if (!this._engSquadReady) {
-        this._squadWait = (this._squadWait || 0) + dt;
-        const want = S.squad | 0;
-        if (!want) { this._engSquadReady = true; return; }
-        if ((this.modelCache && (this.modelCache.npc_ranger || this.modelCache.hero_ranger)) || this._squadWait > 25) {
-          if (!this.aiAllies || this.aiAllies.length < want) orig.spawnAICompanions.call(this, Math.min(3, want));
-          this._engSquadReady = true;
-        }
-        return;
+      const S = this.mmoState;
+      if (!S || !this.player || !this.isInWorld || this._op || this._cvS || lyraGuest()) return;
+      if (this._engSquadFor !== S) {
+        this._engSquadFor = S;
+        this._engSquadReady = false;
+        this._squadWait = 0;
       }
-      if (S.compGiven) return;
-      const st = S.opening;
-      if (!st || st.stage < 7) return;
-      if (this.aiAllies && this.aiAllies.length) { S.compGiven = 1; return; }
-      if (this.chestState().t < 520) return;                             // ~9 minutes played today
-      // a calm moment: no fight, menu, card or daily panel
-      if (this.cutsceneActive || this.isAnyModalOpen || document.querySelector('#cr-daily.on, .cr-eng-card, #cr-lvl-card, #cr-wb-card')) return;
-      const near = (this.monsters || []).some((m) => !m.dead && Math.hypot(m.pos.x - p.pos.x, m.pos.z - p.pos.z) < 14);
-      if (near) return;
-      S.compGiven = 1;
-      this.spawnAICompanions(1);
-      if (this.saveMMOState) this.saveMMOState();
-      mark(16);
-      const a = this.aiAllies && this.aiAllies[0];
-      if (a && this.spawnVFXFlipbook) this.spawnVFXFlipbook('eldenring', a.pos, 4, 0.7, 0x2ee68a);
-      card(this, `<div class="k">A COMPANION JOINS YOU</div><div class="big">🏹</div><div class="h">Lyra joins your hunt!</div>
-        <div class="s">"The gate is holding. Let's clear these fields together, champion."</div>
-        <div class="nx">AI Squad button: change your companions any time</div>`, 7000);
+      if (this._engSquadReady) return;
+      const want = Math.max(0, Math.min(3, S.squad | 0));
+      this._squadWait += dt;
+      if (want && !this.modelCache?.npc_ranger && !this.modelCache?.hero_ranger && this._squadWait < 25) return;
+      if ((this.aiAllies?.length || 0) !== want) orig.spawnAICompanions.call(this, want);
+      this._engSquadReady = true;
     },
 
     // only one Lyra: while she walks with the hero (the companion, or the hero playing as her), the NPC copies
@@ -521,7 +505,7 @@
     // prompt at the same spot now reads "Talk to Lyra", and she is right beside the hero. ?onelyra=0: as before
     updateLyraOne() {
       if (ONE_LYRA_OFF) return;
-      const withHer = lyraGuest() || !!(this.aiAllies && this.aiAllies.some((a) => String(a.name || '').indexOf('Lyra') === 0));
+      const withHer = lyraGuest() || !!(this.aiAllies && this.aiAllies.some((a) => !a.isLyraEcho && String(a.name || '').indexOf('Lyra') === 0));
       const ids = { gatekeeper: 'npc_gatekeeper', qg_citadel: 'qg_citadel' };
       (this.townNPCs || []).forEach((n) => {
         if (!(n.id in ids) || !n.meshRoot) return;

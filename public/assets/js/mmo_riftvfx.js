@@ -1015,7 +1015,7 @@
       return root;
     },
 
-    riftVfxPrewarm() {
+    riftVfxPrewarm(collect) {
       const r = this.renderer, sc = this.scene, cam = this.camera;
       if (this._riftPrewarmed || !r || !r.compile || !sc || !cam) return;
       this._riftPrewarmed = true;
@@ -1083,6 +1083,7 @@
           tmp.add(c);
         });
 
+        if (collect) { collect(tmp); return; }
         const tm0 = r.toneMapping;
         r.toneMapping = (this.composer && this.fxOn) ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
         try { r.compile(tmp, cam); } finally { r.toneMapping = tm0; }

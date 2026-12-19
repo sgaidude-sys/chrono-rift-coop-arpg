@@ -230,10 +230,12 @@
       // a brand-new hero waits for the loading-screen pick (index.html #cr-pick, mmo_prologue.js)
       if (c.fresh && window.CR_PICKED) {
         document.body.classList.add('cr-pick-ready');
+        // The bundle is here. All four classes use the same beach, so share
+        // the low-priority fetch with the click instead of waiting for it.
+        if (!window.CR_PICK_CLS && !window.matchMedia?.('(pointer: coarse)').matches)
+          this.cvPrefetchPack?.();
         // fetch the opening's monster and dragon models while the player chooses (mmo_bossopen.js)
         try { if (this.crPreloadOpening) this.crPreloadOpening(); } catch (e) { /* they load in the fight instead */ }
-        // and the Vanguard's model (the countdown's default) right away, any other hero as soon as it is pointed at
-        try { if (this.preloadHeroPick) this.preloadHeroPick('vanguard'); } catch (e) { /* it loads after the pick instead */ }
         const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
         if (msg) msg.textContent = window.CR_PICK_CLS ? 'Entering Ashenvale…' : (coarse ? 'Ready! Tap a hero to start' : 'Ready! Click a hero to start (or press 1–4)');
         // nobody has picked after a few seconds (desktop players often sat here and left): make the cards call for a click
@@ -242,33 +244,15 @@
           const pk = document.getElementById('cr-pick'); if (pk) pk.classList.add('nudge');
           if (msg) msg.classList.add('nudge');
         }, 5000);
-        // still no pick: count down and start as the hovered hero (or the Vanguard), so nobody sits here and leaves.
-        // Players left this screen after 2-16 s without picking. ?autopick=0 turns it off.
+        // Hover and keyboard focus may warm a model, never commit a choice.
         const pk = document.getElementById('cr-pick');
-        if (!window.CR_PICK_CLS && pk && !/[?&]autopick=0/.test(location.search)) {
-          const NAMES = { vanguard: 'Vanguard', ranger: 'Ranger', arcanist: 'Arcanist', berserker: 'Berserker' };
-          let left = /[?&]pickwait=7\b/.test(location.search) ? 7 : 4, target = 'vanguard', badge = null;   // was 7 s: every second here lost players
-          const mark = () => {
-            pk.querySelectorAll('[data-c]').forEach((b) => b.classList.toggle('auto', b.dataset.c === target));
-            const b = pk.querySelector(`[data-c="${target}"]`);
-            if (!badge) { badge = document.createElement('span'); badge.className = 'cd'; }
-            if (b && badge.parentNode !== b) b.appendChild(badge);
-            badge.textContent = left;
-            if (msg) msg.textContent = `Starting as ${NAMES[target]} in ${left}… or ${coarse ? 'tap' : 'click'} any hero`;
-          };
-          pk.querySelectorAll('[data-c]').forEach((b) => b.addEventListener('mouseenter', () => { if (!window.CR_PICK_CLS) { target = b.dataset.c; mark(); try { if (this.preloadHeroPick) this.preloadHeroPick(target); } catch (e) { /* loads after the pick */ } } }));
-          mark(); if (msg) msg.classList.add('nudge');
-          const t = setInterval(() => {
-            if (window.CR_PICK_CLS) { clearInterval(t); if (badge) badge.remove(); return; }
-            if (--left <= 0) {
-              clearInterval(t); if (badge) badge.remove();
-              window.CR_PICK_AUTO = 1; if (window.crMark) crMark('pick_auto');
-              const b = pk.querySelector(`[data-c="${target}"]`); if (b) b.click();
-              return;
-            }
-            mark();
-          }, 1000);
-        }
+        const preview = e => {
+          if (!window.CR_PICK_CLS) this.preloadHeroPick?.(e.currentTarget.dataset.c);
+        };
+        pk?.querySelectorAll('[data-c]').forEach(card => {
+          card.addEventListener('mouseenter', preview, { once: true });
+          card.addEventListener('focus', preview, { once: true });
+        });
         window.CR_PICKED.then((cls) => {
           if (this.applyHeroPick) this.applyHeroPick(cls);
           this._lockedClass = c.cls;
@@ -729,7 +713,7 @@
     // ======================================================================
     acctCollectSave() {
       const c = PLAY; if (!c) return null;
-      if (this.saveMMOState) { try { this.saveMMOState(); } catch (e) { /* ignore */ } }
+      if (this.saveMMOState) { try { this.saveMMOState(true); } catch (e) { /* ignore */ } }
       const mmo = ls.get(`arpg_mmo_v1_${c.tok}_${c.cls}`);
       return {
         mmo: mmo || undefined,

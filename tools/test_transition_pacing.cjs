@@ -1,0 +1,430 @@
+// Exercise the production helpers, including cancellation, on the pinned Three r128.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const THREE = require('../public/assets/js/three-r128.js');
+function section(name, a, b) {
+  const src = fs.readFileSync(path.join(__dirname,'../public/assets/js/mmo_'+name+'.js'),'utf8');
+  const i = src.indexOf(a), j = src.indexOf(b, i);
+  assert.ok(i>=0 && j>i, a);
+  return src.slice(i,j);
+}
+
+async function shaderTests(){
+  for (const mode of ['normal','unsupported','cancelled','stalled','lost','failed']) {
+    let now=0, polls=0, deletes=0;
+    const gl = {
+      getExtension:()=>mode==='unsupported' ? null : {COMPLETION_STATUS_KHR: 23},
+      isContextLost:()=>mode==='lost',
+      getProgramParameter(p,k) {
+        assert.equal(k,23);
+        assert.equal(p,'new');
+        polls++;
+        return mode!=='stalled' && now>=30;
+      },
+      fenceSync:mode==='unsupported' ? undefined : ()=>({}),
+      TIMEOUT_EXPIRED:1, flush(){}, deleteSync(){deletes++;},
+      clientWaitSync(sync,flags,timeout){
+        assert.equal(timeout,0);
+        if(mode==='failed')return 2;
+        return mode==='stalled'||now<65 ? 1 : 0;
+      }
+    };
+    const game = vm.runInNewContext(`({
+      ${section('cove','async cvAwaitLinks(', "// r128's PMREM")}
+      ${section('loadveil','async lvDrainUploads(', 'lvWarm(skipBeach')}
+    })`, {performance:{now:()=>now},wait:async ms=>{now+=ms;assert.ok(now<150)}});
+    game.renderer = {getContext:()=>gl,info:{programs:[
+      {program:'unrelated',cacheKey:'old'},{program:'new',cacheKey:'next'}
+    ]}};
+    if(mode==='normal'){
+      // An intermediate batch can yield to the next submission while one
+      // link is pending. The subsequent final barrier must still wait for it.
+      await game.cvAwaitLinks(new Set(['next']),async()=>{now+=10},()=>true,50,1);
+      assert.equal(now,0);
+      assert.equal(polls,1);
+      game.renderer.info.programs.push({program:'new',cacheKey:'other'});
+      await game.cvAwaitLinks(new Set(['next','other']),async()=>{
+        if(!now)assert.equal(polls,1,'must yield before probing the new batch');
+        now+=10;
+      },()=>true,50,1);
+      assert.equal(now,30);
+      now=0;
+    }
+    await game.cvAwaitLinks(new Set(['next']),async()=>{now+=10;assert.ok(now<=50)},
+      ()=>mode!=='cancelled',50);
+    if(mode==='stalled')assert.equal(now,50);
+    if(mode==='normal')assert.equal(now,30);
+    if(['unsupported','lost','cancelled'].includes(mode))assert.equal(polls,0);
+    await game.lvDrainUploads(45);
+    assert.equal(deletes,['unsupported','lost'].includes(mode)?0:1);
+  }
+}
+
+function actorTests(){
+  const html=fs.readFileSync(path.join(__dirname,'../public/index.html'),'utf8');
+  const track=vm.runInNewContext('('+html.slice(html.indexOf('function actorRigUpdates('),
+    html.indexOf('function cloneSkinnedModel('))+')',{THREE});
+  const scene=new THREE.Scene(), actor=new THREE.Group(), rig=new THREE.Group(), bone=new THREE.Bone();
+  scene.add(actor); actor.add(rig); rig.add(bone);
+  track(scene)(rig);
+  const x=()=>bone.matrixWorld.elements[12];
+  actor.position.x=2; scene.updateMatrixWorld();
+  assert.equal(x(),2);
+  actor.visible=false; actor.position.x=5; scene.updateMatrixWorld();
+  assert.equal(x(),2);
+  assert.equal(bone.getWorldPosition(new THREE.Vector3()).x,5);
+  actor.position.x=7; scene.updateMatrixWorld(true);
+  assert.equal(x(),7);
+  actor.position.x=9; scene.updateMatrixWorld();
+  assert.equal(x(),7);
+  actor.visible=true; scene.updateMatrixWorld();
+  assert.equal(x(),9);
+}
+
+function cullingTests(){
+  const build = () => vm.runInNewContext(`
+    const W={chunk:16}, SHADOW_KEEP=56;
+    const _pm=new THREE.Matrix4(), _frustum=new THREE.Frustum();
+    ${section('grounding','function treeLevel(', '// The visible ground')}
+    ({${section('grounding','cullPropChunks() {',"// ---- characters' contact shadows")}})
+  `, {THREE});
+  const g=build(), full=build();
+  const camera=new THREE.PerspectiveCamera(65,16/9,.1,500);
+  const props=()=>Object.fromEntries(['rock','grass','flower'].map(key=>{
+    const mesh=new THREE.InstancedMesh(new THREE.BoxGeometry(),new THREE.MeshBasicMaterial(),32);
+    mesh.setColorAt(0,new THREE.Color());
+    return [key,mesh];
+  }));
+  const list=Array.from({length:20},(_,i)=>{
+    const center=new THREE.Vector3(Math.sin(i*.32)*120,0,Math.cos(i*.32)*120);
+    if(i===0)center.set(0,0,2);
+    const type=i===0?'flower':i%2?'grass':'rock';
+    return {mid:new THREE.Vector2(center.x,center.z),
+      box:new THREE.Box3().setFromCenterAndSize(center,new THREE.Vector3(10,8,10)),
+      blocks:{[type]:{n:1,m:new THREE.Matrix4().setPosition(center).elements,c:[i,1,1]}}};
+  });
+  for(const game of [g,full]) Object.assign(game,{player:{pos:new THREE.Vector3()},camera,propInst:props(),_propChunks:list});
+  for(let frame=0;frame<240;frame++) {
+    camera.rotation.y=frame*.036;
+    g.cullPropChunks();
+    full._propVisSig=null;
+    full.cullPropChunks();
+    for(const [key,a] of Object.entries(g.propInst)){
+      const b=full.propInst[key];
+      assert.equal(a.count,b.count);
+      for(const k of ['instanceMatrix','instanceColor']) {
+        const len=a.count*a[k].itemSize;
+        assert.deepEqual(a[k].array.subarray(0,len),b[k].array.subarray(0,len));
+      }
+    }
+  }
+  assert.equal(g.propInst.flower.instanceMatrix.version,1);
+  assert.equal(full.propInst.flower.instanceMatrix.version,240);
+  // Same nearby chunk, entirely behind the camera. Preserve shadow casters
+  // and props which can start casting again after a quality switch.
+  const b=list[0];
+  b.box.setFromCenterAndSize(new THREE.Vector3(0,0,20),new THREE.Vector3(10,8,10));
+  b.mid.y=20;
+  b.blocks.bush=b.blocks.env_mushroom0=b.blocks.flower;
+  g.propInst.bush=props().flower;
+  g.propInst.env_mushroom0=props().flower;
+  g.propInst.bush.castShadow=true;
+  g.propInst.env_mushroom0.userData.envShadow=true;
+  g._propChunks=[b];
+  camera.rotation.y=0;
+  g.cullPropChunks();
+  assert.equal(g.propInst.flower.count,0);
+  assert.equal(g.propInst.bush.count,1);
+  assert.equal(g.propInst.env_mushroom0.count,1);
+  camera.rotation.y=Math.PI;
+  g.cullPropChunks();
+  assert.equal(g.propInst.flower.count,1);
+  camera.rotation.y=0;
+  g.cullPropChunks();
+  assert.equal(g.propInst.flower.count,0);
+}
+
+function signalTests(){
+  const game = vm.runInNewContext(`
+    const V=(...a)=>new THREE.Vector3(...a), groundY=()=>0, isTouch=()=>false;
+    ${section('meadows','function disposeObj(o)', 'const addMat')}
+    ${section('meadows','function signalThreads(', '// One cloud per event')}
+    ({${section('meadows','mqGlow(at, returning=false) {','mqRiseTick(dt) {')}
+      ${section('meadows','mqClearFx(kind) {','mqRoadGuide() {')}
+      signalThreads})
+  `,{THREE});
+  const threads=game.signalThreads(false,false), proxies=new THREE.Group();
+  game._mqSignal={threads,proxies};
+  proxies.add(threads);
+  game.scene=new THREE.Scene();
+  game._mq={};
+  const point=new THREE.Vector3(1,0,7);
+  let disposed=0;
+  threads.geometry.addEventListener('dispose',()=>disposed++);
+  game.mqGlow(point);
+  threads.material.uniforms.age.value=6;
+  game.mqClearFx('glow');
+  assert.equal(threads.parent,proxies);
+  game.mqGlow(point,true);
+  assert.equal(threads.parent,game.scene);
+  assert.equal(threads.material.uniforms.returning.value,1);
+  assert.equal(threads.material.uniforms.age.value,0);
+  assert.equal(disposed,0);
+  game._mqSignal=null;
+  game.mqClearFx('glow');
+  assert.equal(disposed,1);
+}
+
+function roadTests(){
+  const {makeRoad,roadMaterial} = vm.runInNewContext(`
+    const isTouch=()=>false,groundY=()=>1,V=(...a)=>new THREE.Vector3(...a);
+    ${section('meadows','function roadMaterial() {','Object.assign(GP, {')}
+    ({makeRoad,roadMaterial})
+  `,{THREE});
+  const game = {scene:new THREE.Scene(),mqSites:()=>({ring:new THREE.Vector3(26,0,71)}),
+    worldGen:{zoneById:{meadows:{center:[30,200]}},segments:[{bx:30,bz:200}]}};
+  const prepared = game._mqRoadMaterial = roadMaterial();
+  assert.equal(game.scene.children.length,0);
+  const first=makeRoad(game);
+  assert.equal(first.dust.material,prepared);
+  assert.equal(first.age,prepared.uniforms.age);
+  assert.equal(game._mqRoadMaterial,null);
+  const fresh=makeRoad(game);
+  assert.notEqual(fresh.dust.material,prepared);
+  assert.equal(first.dust.geometry.attributes.flow.count,fresh.dust.geometry.attributes.flow.count);
+  assert.equal(first.dust.geometry.attributes.flow.itemSize,4);
+  assert.deepEqual(first.path,fresh.path);
+  assert.equal(first.dust.material.vertexShader,fresh.dust.material.vertexShader);
+  assert.equal(first.dust.material.fragmentShader,fresh.dust.material.fragmentShader);
+}
+
+function glyphTests(){
+  let allocations=0, refresh;
+  const ink={scale(){},strokeText(){},fillText(){}};
+  const document={fonts:{addEventListener(name,cb){refresh=cb;}},
+    createElement(){allocations++;return {getContext:()=>ink};}};
+  const game=vm.runInNewContext(`({
+    ${section('world','drawMapGlyph(ctx,glyph,','openWorldMap(travelMode')}
+  })`,{document,W:{half:5000}});
+  const seen=[];
+  const noop=()=>{};
+  const ctx=new Proxy({
+    createRadialGradient:()=>({addColorStop:noop}),
+    drawImage(tile,x,y){if(tile.width===64)seen.push({tile,x,y});}
+  },{get:(o,k)=>o[k]||noop});
+  const p={x:0,z:0};
+  Object.assign(game,{player:{pos:p,yaw:0},aiAllies:[],remotePeers:new Map(),monsters:[],
+    worldMapCanvas:{width:2000},worldMapRes:2000,worldToMap:()=>[1000,1000],
+    drawQuestMarkers:draw=>draw(0,4,'#fff',5,'!')});
+  game.drawMinimap(ctx);
+  p.x=2;
+  game.drawMinimap(ctx);
+  assert.equal(allocations,2);
+  assert.equal(seen[0].tile,seen[2].tile);
+  assert.notEqual(seen[0].x,seen[2].x);
+  refresh();
+  game.drawMinimap(ctx);
+  assert.equal(allocations,4,'refresh the cache when fonts load');
+  for(let i=0;i<55;i++){
+    game.drawQuestMarkers=draw=>draw(0,4,'#fff',5,String(i));
+    game.drawMinimap(ctx);
+  }
+  assert.ok(game._mapGlyphs.size<=48);
+}
+
+async function veilTests(){
+  for(const mode of ['gate','zone','model failure','GPU failure']){
+    let now=0, warnings=0;
+    const hits=[], fences=[];
+    const noop=()=>{};
+    const v={classList:{contains:()=>false,add:noop,remove:noop},querySelector:()=>({})};
+    const game=vm.runInNewContext(`({${section('loadveil','loadVeil(title, sub, work, opts) {','lvZoneName(id) {')}})`,{
+      el:()=>v, document:{body:v},window:{},P:{cur:0},pPhase:noop,pReset:noop,pEnd:noop,
+      performance:{now:()=>now},console:{warn:()=>warnings++},frames:async()=>{},wait:async()=>{},
+      smooth:async()=>{hits.push('visible:'+game._lvOffscreen);}
+    });
+    const gate=mode!=='zone';
+    game.lvPreloadZone=async()=>{
+      hits.push('preload:'+!!game._lvOffscreen);
+      if(mode==='model failure')throw Error('model unavailable');
+    };
+    game.lvWarm=(skip,draws)=>{
+      if(draws&&skip)for(let i=0;i<3;i++)draws.push(()=>hits.push('draw:'+game._lvOffscreen));
+      return 0;
+    };
+    game.lvDrainUploads=async limit=>{
+      if(mode==='GPU failure')throw Error('context lost');
+      fences.push(limit);now+=limit;
+    };
+    await game.loadVeil('test','',()=>hits.push('start:'+!!game._lvOffscreen),{zone:'meadows',skipBeach:gate});
+    assert.equal(game._lv,null);
+    assert.equal(game._lvOffscreen,false);
+    assert.equal(warnings,mode.includes('failure')?1:0);
+    assert.deepEqual(hits.slice(0,2),['start:'+gate,'preload:'+gate]);
+    if(!warnings)assert.equal(hits.at(-1),'visible:false');
+    if(mode==='gate'){
+      assert.deepEqual(fences,[100,100,250]);
+      assert.equal(hits.filter(h=>h==='draw:true').length,3);
+    }
+    if(mode==='zone')assert.deepEqual(fences,[]);
+  }
+}
+
+async function patrolTests(){
+  const CW=require('../public/assets/js/world_core.js');
+  const MMO=require('../public/assets/js/mmo_data.js');
+  let yields=0;
+  const window={ChronoWorld:CW,MMO,scheduler:{yield:async()=>{yields++;}}};
+  class Game {
+    initMMOWorld(){}
+  }
+  const source=fs.readFileSync(path.join(__dirname,'../public/assets/js/mmo_hunt.js'),'utf8');
+  vm.runInNewContext(source,{window,ChronoRiftCoOpGame:Game});
+  const game=new Game();
+  const wg=game.worldGen=await window.CR_HUNT.prepareWorld();
+  const bosses=wg.camps.filter(c=>['boss','worldboss'].includes(c.kind)&&!c.boss?.isFinal);
+  assert.ok(bosses.length>0);
+  assert.equal(yields,bosses.length+1);
+  // Compare every waypoint and timing to a synchronous build, then ensure
+  // taking a prepared route never samples the terrain again.
+  const expected=bosses.map(c=>window.CR_HUNT.buildRoute(wg,c));
+  assert.ok(bosses.every(c=>!c.route));
+  wg.terrainSlope=()=>assert.fail('unexpected route rebuild');
+  game.updateRoamCamps=()=>{};
+  game.initMMOWorld();
+  assert.deepEqual(bosses.map(c=>c.route),expected);
+  assert.ok(!wg.camps.some(c=>c.boss?.isFinal&&c.route));
+}
+
+function ringTests(){
+  const game=vm.runInNewContext(`
+    ${section('meadows','function disposeObj(o)', 'const addMat')}
+    ${section('meadows','function makeRootTrail(', '// a soft burst')}
+    const V=(...a)=>new THREE.Vector3(...a), groundY=()=>0;
+    ({${section('meadows','mqRoots(from, to) {','// ---- 4. Old Mossbelly')}
+      ${section('meadows','mqClearFx(kind) {','mqRoadGuide() {')}
+    })`,{THREE});
+  game.mqClear=()=>true;
+  game.scene=new THREE.Scene();
+  const point=x=>new THREE.Vector3(x,0,0);
+  game.mqRoots(point(0),point(39));
+  const group=game._mq.roots[0], [caps,mist]=group.children;
+  const first=caps.count;
+  group.userData.age.value=5;
+  const version=caps.instanceMatrix.version;
+  game.mqRoots(point(50),point(70));
+  assert.equal(game._mq.roots[0],group);
+  assert.equal(group.userData.age.value,0);
+  assert.ok(caps.count<first && caps.count>0);
+  assert.ok(caps.instanceMatrix.version>version);
+  assert.equal(caps.count,mist.geometry.drawRange.count);
+  assert.ok(mist.geometry.boundingSphere.center.x>50);
+  for(let i=0;i<caps.count;i++) {
+    assert.equal(mist.geometry.attributes.distanceAlong.getX(i),caps.geometry.attributes.distanceAlong.getX(i));
+    assert.equal(caps.instanceMatrix.array[16*i+12],mist.geometry.attributes.position.getX(i));
+  }
+  let disposed=0;
+  caps.geometry.addEventListener('dispose',()=>disposed++);
+  game.mqRoots(point(0),point(200));
+  assert.equal(disposed,1);
+  assert.ok(game._mq.roots[0].children[0].count>48);
+  game.mqRoots(point(1),point(1));
+  assert.equal(game.scene.children.length,0);
+}
+
+function markerTests(){
+  const g=vm.runInNewContext(`({${section('rpg','getWorldMapQuestMarkers(view) {','// Shared by hunt')}})`,{M:{QUEST_GIVERS:{}}});
+  const tracked={id:'travel'};
+  let lookups=0;
+  Object.assign(g,{
+    player:{level:7},worldGen:{zones:[{id:'meadows'},{id:'forest',outpost:[500,100]}]},
+    questDefs:[{id:'travel',kind:'travel',zone:'forest',target:'meadows',title:'Return'},
+      {id:'local',kind:'boss',zone:'forest'},{id:'far',zone:'forest',minLevel:1}],
+    getTrackedObjective(){lookups++;return tracked;},getTownSideQuests:()=>[],
+    questStatus:q=>q.id==='travel'?'ready':'available',
+    questState:id=>id==='local'?{s:'active'}:null,
+    getQuestObjective:()=>({x:10,z:5})
+  });
+  const all=g.getWorldMapQuestMarkers();
+  assert.equal(all.length,3);
+  const nearby=g.getWorldMapQuestMarkers({x:0,z:0,reach:99,tracked});
+  assert.equal(lookups,1);
+  assert.deepEqual(nearby,all.filter(m=>m.x<100));
+  assert.equal(nearby[0].glyph,'?');
+  assert.equal(nearby[1].glyph,'☠');
+}
+
+function waterTests(){
+  const window={ChronoWorld:{getWaterDepth(){assert.fail('created a second world');}}};
+  const game=vm.runInNewContext(`({
+    ${section('combatfx','updateElements(dt) {','// 3) Weapon trails')}
+  })`,{window,performance});
+  const seen=[];
+  Object.assign(game,{
+    _arcs:[],_elemTick:0,player:{pos:{x:0,z:0}},
+    monsters:[0,1,2,70].map(x=>({pos:{x,z:0}})),
+    worldGen:{level:.15,waterDepth(x){return this.level+x;}},
+    setMobAura:(m,el)=>seen.push([m.pos.x,el])
+  });
+  game.updateElements(.1);
+  assert.equal(seen.length,0);
+  game.updateElements(.45);
+  assert.deepEqual(seen,[[1,'hydro'],[2,'hydro']]);
+  game.worldGen=null;
+  window.ChronoWorld.getWaterDepth=x=>x===0?1:0;
+  game.updateElements(.6);
+  assert.deepEqual(seen.at(-1),[0,'hydro']);
+}
+
+function finaleTests(){
+  const run=(stale=false)=>{
+    const queue=[],events=[];
+    let clock=0,after;
+    const record=name=>events.push([name,clock]);
+    const ctx={
+      window:{CR_HAPPY:()=>record('happy')},
+      document:{createElement:()=>({})},
+      setTimeout:(fn,ms)=>queue.push({fn,at:clock+ms}),
+      afterTalk:fn=>{after=fn;},UI:()=>({}),LY:'Lyra',V:()=>({}),groundY:()=>0,
+      banner:()=>record('reward'),caption:name=>record(name),
+      say:()=>record('voice'),bars:()=>record('bars')
+    };
+    const game=vm.runInNewContext('({'+section('meadows','mqFinale(m) {','mqClearFx(kind) {')+'})',ctx);
+    const state={mq:{s:'fung'}};
+    Object.assign(game,{player:{name:'Hero',pos:new THREE.Vector3()},_mq:{},
+      mqState:()=>state,mqSave:()=>record('save'),mqGlow(){},generateItem:()=>({}),
+      pickupItem:()=>record('item'),mqEndShot(){this._mq.shot=null;},
+      mqRoadAhead:()=>record('guide'),flushEpisodeNotices:()=>record('flush')});
+    game.mqFinale();
+    assert.equal(state.mq.s,'done');
+    assert.deepEqual(events,[['save',0],['item',0]]);
+    if(stale)game._mq={};
+    ctx.setTimeout(after,6000);
+    while(queue.length){
+      queue.sort((a,b)=>a.at-b.at);
+      const job=queue.shift();clock=job.at;job.fn();
+    }
+    if(stale)assert.equal(events.length,2);
+    else {
+      assert.deepEqual(events.map(e=>e[0]),['save','item','bars','voice','THE SPORES WHISPER','EPISODE I COMPLETE','reward','happy','guide','flush']);
+      assert.equal(events.at(-2)[1],10800);
+      assert.ok(!game._mq.finale);
+    }
+  };
+  run();run(true);
+}
+
+shaderTests().then(veilTests).then(patrolTests).then(()=>{
+  ringTests();
+  markerTests();
+  waterTests();
+  finaleTests();
+  actorTests();
+  glyphTests();
+  roadTests();
+  cullingTests();
+  signalTests();
+  console.log('PASS loading veil success and recovery, Fairy Ring trail reuse, minimap and world markers, live water depth, boss patrol equivalence, finale rewards and stale callbacks, rig visibility and re-entry, shader overlap and fallbacks, shadow belt, 240 camera frames identical to full repacks, minimap, spore reuse, warm and fresh road equivalence');
+}).catch(e=>{console.error(e);process.exitCode=1});

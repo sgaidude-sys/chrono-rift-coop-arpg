@@ -526,7 +526,7 @@
       ${REALG ? 'p.xz *= 0.40 + 0.60 * sc;' : ''}
       p.y *= hgt * sc;
       // Break up the straight cut line between high seed heads and trampled turf.
-      p.y *= mix(1.,.69+.47*smoothstep(.21,.79,patchN*.65+rnd*.35),uField.x);
+      p.y *= mix(1.,.69+.47*smoothstep(.21,.79,patchN*.65+rnd*.35),max(uField.x,altBiome));
       // layered wind: broad gust bands sweeping across the field + finer ripples + flutter
       vec2 wd = uWindDir, wp = vec2(-wd.y, wd.x);
       float band1 = sin(dot(w, wd) * 0.075 - uTime * 1.6 + gn(w * 0.03) * 4.0);
@@ -613,8 +613,9 @@
       grassAlbedo *= mix(vec3(1.),mix(vec3(.73,.99,1.32),vec3(1.07,1.08,.98),
         smoothstep(.15,.9,aH+.28*(patchN-.5))),uField.x);
       grassAlbedo += vec3(0.05, 0.06, 0.02) * gust * aH * (1.0 - field * 0.55);
-      vec3 altBaseC = uBiomeBase * (0.80 + 0.38 * n2);
-      vec3 altTipC = uBiomeTip * (0.86 + 0.28 * lush);
+      vec3 altBaseC = uBiomeBase * (0.62 + 0.36 * n2 + 0.18 * patchN);
+      vec3 altTipC = uBiomeTip * mix(vec3(.76,.85,.97),vec3(1.14,1.08,.94),oat)
+        * (0.78 + 0.23 * lush + .14*rnd);
       vec3 altAlbedo = mix(altBaseC, altTipC, smoothstep(0.10, 0.96, aH)) * uAlbedoScale * 1.24;
       vec3 albedo = mix(grassAlbedo, altAlbedo, altBiome);
       if (aPart > 0.5) {
@@ -628,7 +629,7 @@
       float ndl = dot(nrm, uSunDir) * 0.5 + 0.5;
       float band = mix(0.3, 0.62, smoothstep(0.38, 0.62, ndl));
       // Shape the tips against the sun without extra blades or shadow draws.
-      band = mix(band, (0.22 + 0.52 * ndl) * (0.73 + 0.27 * aH + 0.11 * rnd), field);
+      band = mix(band, (0.22 + 0.52 * ndl) * (0.73 + 0.27 * aH + 0.11 * rnd), max(field,altBiome));
       ${REALG ? `// Give each blade its own response to grazing light using the rotated bend.
       float sideLight = dot(p.xz, uSunDir.xz);
       band *= clamp(1.0 + sideLight * 0.45, 0.75, 1.28);
@@ -663,6 +664,17 @@
   // ---------------------------------------------------------------------------
   // Game integration
   // ---------------------------------------------------------------------------
+  // Wave 2 Phase 3: Biome-native ground cover for all 6 non-grass biomes (0 extra draw calls!)
+  const BIOME_FLORA = {
+    meadows:     { cfg: [0.00, 1.00, 0.00, 1.00], base: 0x1e6e2b, tip: 0x98d844, bloom: 0xffd633 },
+    whisperwood: { cfg: [0.00, 1.00, 0.00, 1.00], base: 0x1b6634, tip: 0x62d67a, bloom: 0x4ef4cc },
+    catacombs:   { cfg: [0.54, 0.92, 0.46, 0.78], base: 0x1a283c, tip: 0x467c8c, bloom: 0x52f6ee },
+    badlands:    { cfg: [0.56, 0.96, 0.08, 1.08], base: 0x544a22, tip: 0xd0a24c, bloom: 0xffb838 },
+    frostpeak:   { cfg: [0.54, 0.88, 0.44, 0.58], base: 0x245270, tip: 0x9ce6ff, bloom: 0x74f8ff },
+    breach:      { cfg: [0.46, 0.88, 0.68, 0.42], base: 0x24265c, tip: 0x6278f2, bloom: 0x50f8ff },
+    infernal:    { cfg: [0.52, 0.92, 0.92, 0.68], base: 0x261412, tip: 0xd84e14, bloom: 0xff9a28 },
+    citadel:     { cfg: [0.46, 0.84, 0.56, 0.48], base: 0x5c5038, tip: 0xf0cc6a, bloom: 0x60f6ff }
+  };
   const GP = ChronoRiftCoOpGame.prototype;
   const orig = { initMMOWorld: GP.initMMOWorld, updateMMOWorld: GP.updateMMOWorld };
 
@@ -915,21 +927,11 @@
         this.grassU.uSunCol.value.copy(sl.color).multiplyScalar(sl.intensity);
         this.grassU.uAmbCol.value.copy(this.hemiLight.color).multiplyScalar(this.hemiLight.intensity * 0.85);
 
-        // Wave 2 Phase 3: Biome-native ground cover for all 6 non-grass biomes (0 extra draw calls!)
-        const BIOME_FLORA = {
-          meadows:     { cfg: [0.00, 1.00, 0.00, 1.00], base: 0x1e6e2b, tip: 0x98d844, bloom: 0xffd633 },
-          whisperwood: { cfg: [0.00, 1.00, 0.00, 1.00], base: 0x1b6634, tip: 0x62d67a, bloom: 0x4ef4cc },
-          catacombs:   { cfg: [0.54, 0.92, 0.46, 0.78], base: 0x1a283c, tip: 0x467c8c, bloom: 0x52f6ee },
-          badlands:    { cfg: [0.56, 0.96, 0.08, 1.08], base: 0x544a22, tip: 0xd0a24c, bloom: 0xffb838 },
-          frostpeak:   { cfg: [0.54, 0.88, 0.44, 0.58], base: 0x245270, tip: 0x9ce6ff, bloom: 0x74f8ff },
-          breach:      { cfg: [0.46, 0.88, 0.68, 0.42], base: 0x24265c, tip: 0x6278f2, bloom: 0x50f8ff },
-          infernal:    { cfg: [0.52, 0.92, 0.92, 0.68], base: 0x261412, tip: 0xd84e14, bloom: 0xff9a28 },
-          citadel:     { cfg: [0.46, 0.84, 0.56, 0.48], base: 0x5c5038, tip: 0xf0cc6a, bloom: 0x60f6ff }
-        };
         const zid = (this.worldGen && this.worldGen.zoneIdAt) ? this.worldGen.zoneIdAt(px, pz) : (this.currentZone || 'meadows');
         const prof = BIOME_FLORA[zid] || BIOME_FLORA.meadows;
         const jumped = !this._folLastP || Math.hypot(px - this._folLastP[0], pz - this._folLastP[1]) > 40;
-        this._folLastP = [px, pz];
+        if (!this._folLastP) this._folLastP = [px, pz];
+        else { this._folLastP[0] = px; this._folLastP[1] = pz; }
         const kLerp = jumped ? 1.0 : Math.min(1.0, (dt || 0.016) * 2.8);
         const bc = this.grassU.uBiomeCfg.value;
         bc.x += (prof.cfg[0] - bc.x) * kLerp;

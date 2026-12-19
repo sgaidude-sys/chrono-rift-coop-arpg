@@ -263,6 +263,8 @@
       this.scene.add(inst);
       this._shardMesh = inst;
       this._shards = [];
+      this._freeShards = [];
+      this._shardWhite = new THREE.Color(0xffffff);
       this.installGradePass();
       // already-compiled programs pick up the new fog chunk
       this.scene.traverse((o) => {
@@ -305,18 +307,18 @@
       const n = Math.round((mob.isBoss ? 36 : (mob.isElite ? 22 : 13)));
       const base = new THREE.Color(color);
       for (let i = 0; i < n; i++) {
-        if (this._shards.length >= 320) this._shards.shift();
-        const a = Math.random() * Math.PI * 2;
+        const s = (this._shards.length >= 320 ? this._shards.shift() : this._freeShards.pop())
+            || { ax: new THREE.Vector3(), col: new THREE.Color() };
+        const a = Math.random() * Math.PI * 2, x = Math.cos(a), z = Math.sin(a);
         const out = (2.6 + Math.random() * 3.4) * Math.sqrt(big);
-        const s = {
-          x: mob.pos.x + Math.cos(a) * h * 0.18, y: h * (0.25 + Math.random() * 0.55), z: mob.pos.z + Math.sin(a) * h * 0.18,
-          vx: Math.cos(a) * out, vy: 3.2 + Math.random() * 4.2, vz: Math.sin(a) * out,
-          ax: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(),
-          rot: Math.random() * 6.28, spin: (Math.random() - 0.5) * 18,
-          size: (0.1 + Math.random() * 0.14) * Math.min(2.2, 0.6 + h * 0.25) * big,
-          t: 0, life: 0.85 + Math.random() * 0.45,
-          col: new THREE.Color().copy(base).lerp(new THREE.Color(1, 1, 1), Math.random() * 0.3).multiplyScalar(1.15 + Math.random() * 0.55) // just over the bloom knee
-        };
+        s.x = mob.pos.x + x * h * .18; s.z = mob.pos.z + z * h * .18;
+        s.y = h * (.25 + Math.random() * .55);
+        s.vx = x * out; s.vy = 3.2 + Math.random() * 4.2; s.vz = z * out;
+        s.ax.set(Math.random() - .5, Math.random() - .5, Math.random() - .5).normalize();
+        s.rot = Math.random() * 6.28; s.spin = (Math.random() - .5) * 18;
+        s.size = (.1 + Math.random() * .14) * Math.min(2.2, .6 + h * .25) * big;
+        s.t = 0; s.life = .85 + Math.random() * .45;
+        s.col.copy(base).lerp(this._shardWhite, Math.random() * .3).multiplyScalar(1.15 + Math.random() * .55);
         this._shards.push(s);
       }
       if ((mob.isBoss || mob.isElite) && this.spawnLightPillar) this.spawnLightPillar(mob.pos, color, mob.isBoss ? 1.6 : 0.9, mob.isBoss ? 1.2 : 0.6, mob.isBoss ? 22 : 12);
@@ -347,7 +349,7 @@
       for (let i = S.length - 1; i >= 0; i--) {
         const s = S[i];
         s.t += dt;
-        if (s.t >= s.life) { S.splice(i, 1); continue; }
+        if (s.t >= s.life) { this._freeShards.push(s); S.splice(i, 1); continue; }
         s.vy -= 15 * dt;
         s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
         if (s.y < s.size * 0.6) { s.y = s.size * 0.6; s.vy = Math.abs(s.vy) * 0.32; s.vx *= 0.6; s.vz *= 0.6; s.spin *= 0.5; }
@@ -454,6 +456,7 @@
       const P = this._perf || (this._perf = { last: now, warm: 0, frames: 0, acc: 0, sumF: 0, sumT: 0, slow: 0, cool: 0, steps: 0, fps: 0 });
       const raw = (now - P.last) / 1000; P.last = now;
       const live = !this._lv && !this._cvPending && raw > 0 && raw < 1 && document.visibilityState === 'visible' && this.isInWorld && !this.cutsceneActive && !this.isAnyModalOpen;
+      window.CR_TRACK_FRAME?.(this,raw,live);
       if (!live) return;
       if (P.warm < (PHONE ? 2.5 : 4)) { P.warm += raw; return; }                            // skip the first seconds in the world (shader compiles)
       P.sumF++; P.sumT += raw;                                                // the stats average keeps every frame

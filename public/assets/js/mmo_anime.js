@@ -378,9 +378,9 @@
     },
 
     updateAnimeShading() {
-      const field = this.groundUniforms && this.groundUniforms.uField;
+      const exterior = this.groundUniforms?.uExterior;
       AU.uNaturalLight.value = this.inCove && this.inCove() ? 0.85 :
-        (field ? 0.9 * Math.min(1, field.value.x + field.value.y) : 0);
+        0.9 * (exterior?.value || 0);
       const sl = this.sunLight;
       if (!sl || !this.camera) return;
       _d.copy(sl.position).sub(sl.target.position);

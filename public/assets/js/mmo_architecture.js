@@ -485,11 +485,13 @@
         // Bastion and highway batches are assembled. No new materials or passes.
         const meadow = name === 'ashenvale_bastion_arch' || name === 'south_highway_near' || name === 'south_highway_lake';
         const outpost = name.startsWith('outpost_');
-        if ((meadow || outpost) && ['stone','stoneDark','plaster','timber','shingleWarm','slate'].includes(k)) {
+        // Apply footing wear to arenas and roadside landmarks too. Rotating gears
+        // and windmill sails have no ground contact in their local space.
+        if (!/gear|sails/.test(name) && ['stone','stoneDark','plaster','timber','shingleWarm','slate'].includes(k)) {
           // Keep the warm masonry distinct from blue-grey slate and red clay.
           // Outposts already use local stone, roof and timber tints. Keep those and
           // bake the same footing shadows and directional wear into their vertices.
-          const [red,green,blue] = outpost ? [1,1,1] : {
+          const [red,green,blue] = !meadow ? [1,1,1] : {
             stone:[1.04,1.07,1.13], stoneDark:[.77,.89,1.14], plaster:[1.08,1.01,.91],
             slate:[.52,.76,1.16], shingleWarm:[1.33,.85,.74], timber:[.91,.75,.70]
           }[k];
@@ -1395,6 +1397,18 @@
     B.box(th.trimMat || 'timber', 0.18, 0.18, 5.4, x, 3.50, z, yaw, 0, 0, 0.45, null, false);
     const [ex, ez] = toWorld(0, 2.28);
     B.box('iron', 1.42, 1.95, 0.12, ex, 1.05, ez, yaw, 0, 0, 0.5, [0.5, 0.42, 0.35], false);
+    // Paired weather flaps and brass clasps frame the recessed entrance.
+    // All pieces are batched with the existing canvas, trim and fittings.
+    for (const side of [-1,1]) {
+      const [fx,fz] = toWorld(.68*side,2.39);
+      B.box(cMat,.34,1.98,.1,fx,1.1,fz,yaw,0,.12*side,.36,cTint,false);
+      B.box('gold',.38,.075,.14,fx,1.04,fz,yaw,0,0,.45,null,false);
+      for (const end of [-1,1]) {
+        const [px,pz] = toWorld(side*2,end*2.17);
+        B.cyl(th.trimMat || 'timber',.055,.077,1.62,7,px,.81,pz,0,0,0,.48);
+        B.cyl('iron',.089,.089,.14,7,px,1.43,pz,0,0,0,.48);
+      }
+    }
     const [lx, lz] = toWorld(1.12, 2.48);
     B.box(th.trimMat || 'timber', 0.16, 2.1, 0.16, lx, 1.05, lz, yaw, 0, 0, 0.45);
     B.panel(lMat, 0.32, 0.42, 0.32, lx, 1.92, lz, yaw, 0, 0);

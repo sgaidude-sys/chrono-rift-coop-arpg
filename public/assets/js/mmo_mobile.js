@@ -260,7 +260,7 @@
       let atkPid = null;
       if (atk) {
         atk.addEventListener('pointerdown', (e) => {
-          if (!this.touchUI) return;
+          if (!this.touchUI || this.player?._cvWake) return;
           e.preventDefault();
           e.stopPropagation();
           if (this.audio) this.audio.init();

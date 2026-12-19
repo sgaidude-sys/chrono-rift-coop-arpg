@@ -2056,5 +2056,11 @@
   "dur": 5.4,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "You took his place. Then let me stay. No one should have to hold time alone."
+ },
+ "arc_tether": {
+  "file": "assets/audio/voice/arc_tether.mp3",
+  "dur": 4.968,
+  "speaker": "Rift Gatekeeper Lyra",
+  "text": "I have to hold the gate here in the Bastion. Follow my signal. You'll hear me, wherever you go."
  }
 }

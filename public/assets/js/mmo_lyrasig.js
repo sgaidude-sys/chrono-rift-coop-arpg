@@ -146,6 +146,7 @@
       const L = this.lyraSigEnsure(), el = L.el, z = this.lyraSigZone(), v = this.lyraSigValue();
       const rev = !!(this.mmoState && this.mmoState.lyraRevived);
       const lost = !rev && z === 'infernal' && v === 0, echo = !rev && z === 'citadel' && v < 100;
+      el.title = rev ? 'Lyra can join your squad.' : lost ? 'The signal from the Bastion has gone silent.' : 'Lyra guards the Bastion. Use AI Squad to summon her echo.';
       el.classList.toggle('revived', rev);
       const fr = el.querySelector('.tx .fr');
       if (fr) { const t = this.lyraFragLine(); fr.textContent = t.text; fr.classList.toggle('got', t.got); L.frText = t.text; }
@@ -155,7 +156,10 @@
       el.querySelector('.tx small').textContent = lost ? 'SIGNAL LOST' : `SIGNAL ${v}%`;
       const cracks = lost ? 0 : Math.max(0, Math.min(6, Math.round((100 - v) / 14)));
       el.querySelector('.ck').innerHTML = cracks ? crackSvg(cracks) : '';
-      if (drop) { el.classList.remove('drop'); void el.offsetWidth; el.classList.add('drop'); }
+      if (drop) { if (!el.classList.contains('drop')) {
+          el.classList.add('drop');
+          setTimeout(() => el.classList.remove('drop'), 925);
+        } }
     },
 
     // place the frame under whatever sits top-left (minimap / tutorial pill), measured once it is on screen
@@ -353,6 +357,8 @@
       const ready = () => {
         const op = this.openingState?.();
         if (this.mmoState !== st || !this.isInWorld || this.isAnyModalOpen || this.holdEpisodeNotices?.()) return false;
+        if (this._wbWait != null || this._lv || this._cvS || window.crCardQ?.busy?.() ||
+            document.querySelector('#cr-wb-card, body.cr-boss-hud-on')) return false;
         if (op?.mq && (op.mq.s !== 'done' || this.mqWatchPending?.())) return false;
         return !document.body.classList.contains('touch-ui') || !op?.v2 || (op.stage || 0) >= 4;
       };
@@ -422,7 +428,7 @@
         <h2>Every Piece of Her</h2>
         <p>The seven fragments hum together in your hand. Through the Rift, faint but whole, Lyra is listening.</p>
         <div class="opts one">
-          <button type="button" class="opt" data-l="pull" style="--c:#f3d98a"><b>Pull Lyra Back</b><span>Spend the fragments to rebuild her signal. She walks beside you again, fully herself.</span><em>Title "Keeper of the Signal"</em></button>
+          <button type="button" class="opt" data-l="pull" style="--c:#f3d98a"><b>Pull Lyra Back</b><span>Spend the fragments to rebuild her signal. She can join your squad again, fully herself.</span><em>Title "Keeper of the Signal"</em></button>
           <button type="button" class="opt" data-l="rest" style="--c:#8fa3c8"><b>Let Her Rest</b><span>Keep the Rift sealed. Her last words stay with you.</span><em>Your ending stays as it is</em></button>
         </div></div>`;
       box.classList.add('on');
@@ -440,6 +446,7 @@
       st.lyraRevived = true;
       if (fromEnding) {
         st.endingChoice = 'revive';
+        window.CR_PROGRESS?.('ending');
         st.title = 'Keeper of the Signal';
         if (this.player) { this.player.gold = (this.player.gold || 0) + 250; this.player.shards = (this.player.shards || 0) + 15; }
       } else if (!st.title) st.title = 'Keeper of the Signal';
@@ -449,6 +456,7 @@
       if (this.triggerSkyRiftStrike) this.triggerSkyRiftStrike(1.2);
       if (this.storySetDome) this.storySetDome(false, 0);
       const ly = this.aiAllies && this.aiAllies[0];
+      if (ly?.isLyraEcho) { ly.name = 'Lyra'; ly.isLyraEcho = false; this.updatePartyRosterUI?.(); }
       if (ly && this.storyApplyLyraDecay) { if (this._slState) this._slState.fadingApplied = -1; this.storyApplyLyraDecay(ly, 1.0); }
       if (this.vfxPillar && this.player) this.vfxPillar(this.player.pos.clone(), 14, 1.3, 0xffd56b, 0xffffff, 0);
       this.lyraSigRender(true);

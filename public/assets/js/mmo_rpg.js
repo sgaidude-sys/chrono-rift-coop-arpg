@@ -143,10 +143,16 @@
 
     mmoKey(classId) { return `arpg_mmo_v1_${this.heroSaveToken}_${classId}`; },
 
-    saveMMOState() {
+    saveMMOState(flush = false) {
       if (!this.mmoState) return;
       const s = this.mmoState;
       s.level = this.player.level; s.xp = this.player.xp; s.gold = this.player.gold; s.shards = this.player.shards; s.potions = this.player.potions;
+      // Kill rewards, level-ups and quest hooks can all request a save
+      // synchronously. Keep live stats current, serialize once per death.
+      if (this._deathSave?.owner === s && !flush) {
+        this._deathSave.dirty = true;
+        return;
+      }
       const out = Object.assign({}, s, { waypoints: [...s.waypoints], zonesSeen: [...s.zonesSeen] });
       try { localStorage.setItem(this.mmoKey(this._mmoClass || this.player.classId), JSON.stringify(out)); } catch (e) {}
     },
@@ -487,28 +493,36 @@
     itemTooltipHtml(it, compare = true) {
       if (!it) return '';
       const R = RAR[it.rarity];
+      const equipped = this.mmoState.equip[it.slot];
+      const cur = compare && equipped && equipped.uid !== it.uid ? equipped : null;
       const lines = [];
-      lines.push(`<div style="font-family:'Cinzel',serif;font-weight:700;color:${R.color};font-size:14px;">${esc(it.icon || '')} ${esc(it.name)}${it.temper ? ` +${it.temper}` : ''}</div>`);
-      lines.push(`<div style="font-size:11px;color:var(--text-muted);">${R.name} ${SLOT[it.slot].name}${it.armorType && it.armorType !== 'any' ? ' • ' + it.armorType : ''} • Item Level ${it.ilvl}</div>`);
-      if (it.dmg) lines.push(`<div>⚔️ <b>${Math.round(it.dmg * (1 + (it.temper || 0) * 0.06))}</b> Damage • ${Math.round((it.crit || 0) * 100)}% Crit</div>`);
-      if (it.armor) lines.push(`<div>🛡️ <b>${it.armor}</b> Armor</div>`);
-      Object.entries(it.affixes || {}).forEach(([k, v]) => {
-        const a = M.AFFIXES.find(x => x.id === k);
-        if (a) lines.push(`<div style="color:#2ee68a;">${esc(a.label(v))}</div>`);
-      });
-      const reqOk = this.player.level >= it.req;
-      lines.push(`<div style="font-size:11px;color:${reqOk ? 'var(--text-muted)' : '#ff6a6a'};">Requires Level ${it.req}</div>`);
-      if (it.clsList && !it.clsList.includes(this.player.classId)) {
-        lines.push(`<div style="font-size:11px;color:#ff6a6a;">Usable by: ${it.clsList.map(c => HERO_CLASSES[c].title).join(', ')}</div>`);
+      const title = item => esc(item.name) + (item.temper ? ' +' + item.temper : '');
+      const power = item => this.itemScore(item);
+      const damage = item => Math.round((item.dmg || 0) * (1 + (item.temper || 0) * .06));
+      const fmt = v => Number(v.toFixed(2));
+      const row = (name, value, prior, suffix = '') => {
+        const delta = fmt(value - prior);
+        const change = cur && delta ? `<em class="${delta > 0 ? 'gain' : 'loss'}">${delta > 0 ? '+' : ''}${delta}${suffix}</em>` : '';
+        lines.push(`<div class="gear-stat"><span>${name}</span><b>${fmt(value)}${suffix}</b>${change}</div>`);
+      };
+      lines.push(`<div class="gear-title" style="color:${R.color}"><img width="38" height="38" src="${iconSrc(itemIconFile(it))}" alt=""><div>${title(it)}<small>${R.name} · ${SLOT[it.slot].name}${it.armorType && it.armorType !== 'any' ? ' · ' + esc(it.armorType) : ''} · iLvl ${it.ilvl}</small></div></div>`);
+      if (cur) lines.push(`<div class="gear-vs">Compared with <b>${title(cur)}</b></div>`);
+      else if (equipped?.uid === it.uid) lines.push('<div class="gear-vs">Equipped</div>');
+      row('Item power', power(it), cur ? power(cur) : 0);
+      if (it.dmg || cur?.dmg) {
+        row('Weapon damage', damage(it), cur ? damage(cur) : 0);
+        row('Base critical chance', (it.crit || 0)*100, (cur?.crit || 0)*100, '%');
       }
-      lines.push(`<div style="font-size:11px;color:#ffd56b;">Sells for ${it.value} 🪙</div>`);
-      if (compare) {
-        const cur = this.mmoState.equip[it.slot];
-        if (cur && cur.uid !== it.uid) {
-          const delta = Math.round(this.itemScore(it) - this.itemScore(cur));
-          lines.push(`<div style="margin-top:4px;font-size:11px;color:${delta >= 0 ? '#2ee68a' : '#ff6a6a'};">${delta >= 0 ? '▲' : '▼'} ${Math.abs(delta)} item power vs equipped ${esc(cur.name)}</div>`);
-        }
+      if (it.armor || cur?.armor) row('Armor', it.armor || 0, cur?.armor || 0);
+      for (const a of M.AFFIXES) {
+        const v = it.affixes?.[a.id] || 0, old = cur?.affixes?.[a.id] || 0;
+        if (!v && !old) continue;
+        const label = a.label(v || old);
+        row(esc(label.replace(/[+]?[-0-9.,]+%?/, '').trim()), v, old, label.includes('%') ? '%' : '');
       }
+      if (it.clsList && !it.clsList.includes(this.player.classId))
+        lines.push(`<div class="loss">For ${it.clsList.map(c => HERO_CLASSES[c].title).join(', ')}</div>`);
+      lines.push(`<div class="gear-foot"><span class="${this.player.level < it.req ? 'loss' : ''}">Requires level ${it.req}</span><b>${it.value} gold</b></div>`);
       return lines.join('');
     },
 
@@ -526,7 +540,7 @@
       this.recalcPlayerStats(false);
       if (this.audio.playEquip) this.audio.playEquip(it.slot);
       else this.audio.playLootChime();
-      this.renderInventoryModal();
+      if (document.getElementById('inventory-modal')?.classList.contains('active')) this.renderInventoryModal();
       this.broadcastPlayerState(true);
       this.saveMMOState();
     },
@@ -594,7 +608,7 @@
       st.bag.push(it);
       const R = RAR[it.rarity];
       const up = this.isUpgrade(it);
-      this.spawnFloatingText(this.player.pos, `${it.name}${up ? ' ▲' : ''}`, R.color, R.idx >= 3 ? 20 : 16);
+      if (!this._cvS && !this.holdEpisodeNotices?.()) this.spawnFloatingText(this.player.pos, `${it.name}${up ? ' ▲' : ''}`, R.color, R.idx >= 3 ? 20 : 16);
       this.showLootToast(`${it.icon || '🎁'} Looted [${it.name}] — ${R.name} ${SLOT[it.slot].name} (iLvl ${it.ilvl})${up ? ' ▲ UPGRADE' : ''}`);
       if (R.idx >= 3) {
         this.addChatMessage(this.player.name, `🌟 Looted ${R.name.toUpperCase()} [${it.name}]!`, 'sys-loot');
@@ -1179,8 +1193,8 @@
           const isRun = runningId === tracked.id;
           html = `<div class="mmo-trk avail tracked" onclick="window.game.onTrackerQuestClick('${esc(tracked.id)}')">
             <div class="mmo-trk-top">
-              <div class="mmo-trk-t">❗ ${esc(tracked.giver)}</div>
-              <div class="mmo-trk-acts"><span class="mmo-trk-dist" data-qid="${esc(tracked.id)}">${dist}m</span><button type="button" class="mmo-trk-go${isRun ? ' run' : ''}">${isRun ? '■ Stop' : '➤ Go'}</button></div>
+              <div class="mmo-trk-t"><span class="quest-seal" aria-hidden="true">!</span> ${esc(tracked.giver)}</div>
+              <div class="mmo-trk-acts"><span class="mmo-trk-dist" data-qid="${esc(tracked.id)}">${dist}m</span><button type="button" class="mmo-trk-go${isRun ? ' run' : ''}">${isRun ? 'Stop' : 'Go'}</button></div>
             </div>
             <div class="mmo-trk-p">${esc(tracked.progress)}</div>
           </div>`;
@@ -1193,12 +1207,13 @@
           const dist = Math.round(Math.hypot(it.x - p.pos.x, it.z - p.pos.z));
           const isTrk = trackedId === it.id;
           const isRun = runningId === it.id;
-          const badge = it.status === 'ready' ? '✅' : (isTrk ? '★' : '•');
+          const badge = it.status === 'ready' ? '<span class="quest-seal" aria-label="Ready">✓</span>' :
+            (isTrk ? '<span class="quest-seal" aria-label="Tracked"></span>' : '');
           const claimBtn = it.claimable ? `<button type="button" class="mmo-trk-claim" onclick="window.game.claimFieldQuest('${esc(it.id)}', event)">Claim</button>` : '';
           return `<div class="mmo-trk ${it.status}${isTrk ? ' tracked' : ''}" onclick="window.game.onTrackerQuestClick('${esc(it.id)}')" title="Click to Track & Auto-Navigate">
             <div class="mmo-trk-top">
               <div class="mmo-trk-t">${badge} ${esc(it.title)} <span style="color:${this.conColor(it.level)}">[${it.level}]</span></div>
-              <div class="mmo-trk-acts">${claimBtn}<span class="mmo-trk-dist" data-qid="${esc(it.id)}">${dist}m</span><button type="button" class="mmo-trk-go${isRun ? ' run' : ''}">${isRun ? '■' : '➤'}</button></div>
+              <div class="mmo-trk-acts">${claimBtn}<span class="mmo-trk-dist" data-qid="${esc(it.id)}">${dist}m</span><button type="button" class="mmo-trk-go${isRun ? ' run' : ''}">${isRun ? 'Stop' : 'Go'}</button></div>
             </div>
             <div class="mmo-trk-p">${esc(it.sub)}</div>
           </div>`;
@@ -1217,11 +1232,11 @@
       if (xpEl) xpEl.textContent = p.level >= W.levelCap ? `Level ${p.level} (MAX)` : `Level ${p.level} • ${Math.floor(p.xp)} / ${need} XP`;
     },
 
-    getWorldMapQuestMarkers() {
+    getWorldMapQuestMarkers(view) {
       const out = [];
       if (!this.questDefs || !this.worldGen) return out;
       const wg = this.worldGen, p = this.player;
-      const tracked = this.getTrackedObjective();
+      const tracked = view ? view.tracked : this.getTrackedObjective();
       const trackedId = tracked ? tracked.id : null;
 
       if (trackedId === 'story:watch') {
@@ -1232,6 +1247,9 @@
       // Zone quest givers (! / ?)
       wg.zones.forEach((z) => {
         const pos = z.id === 'meadows' ? [4.5, 15.5] : [z.outpost[0] - 3, z.outpost[1] + 2];
+        // Cull only fixed giver locations. Active quests and travel turn-ins
+        // may be close to the player even if their origin is far away.
+        if (view && (Math.abs(pos[0]-view.x)>view.reach || Math.abs(pos[1]-view.z)>view.reach)) return;
         const qs = this.questDefs.filter(q => q.zone === z.id);
         const readyQs = qs.filter(q => this.questStatus(q) === 'ready' && q.kind !== 'travel')
           .concat(this.questDefs.filter(q => q.kind === 'travel' && q.target === z.id && this.questStatus(q) === 'ready'));
@@ -1300,13 +1318,13 @@
       return out;
     },
 
-    drawQuestMarkers(dot, full) {
+    drawQuestMarkers(dot, full, view) {
       if (this.inCove?.() && !full) return;
       if (!this.questDefs || !this.worldGen) return;
       const ring = this._mq?.ring;
       const turn = ring && !ring.at && ring.target;
       if (turn) dot(turn.x, turn.z, '#ffcf70', 6, '✦');
-      const markers = this.getWorldMapQuestMarkers();
+      const markers = this.getWorldMapQuestMarkers(view);
       markers.forEach((m) => {
         dot(m.x, m.z, m.color, m.isTracked ? 6 : 5, m.glyph);
       });
@@ -1412,6 +1430,7 @@
     // INVENTORY UI
     // =========================================================================
     renderInventoryModal() {
+      this.hideItemTip();
       const summaryEl = document.getElementById('inv-hero-summary');
       const slotsEl = document.getElementById('inv-equipped-slots');
       const gridEl = document.getElementById('inv-backpack-grid');
@@ -1430,14 +1449,14 @@
         <div class="inv-stat-row"><span>Max HP</span><b style="color:var(--emerald);">${Math.round(p.hp)} / ${p.maxHp}</b></div>
         <div class="inv-stat-row"><span>Armor</span><b style="color:#9ef0ff;">${p.armor || 0} <span style="color:var(--text-muted);font-weight:400;">(${Math.round(this.mitigation(p.level) * 100)}% vs Lv ${p.level})</span></b></div>
         <div class="inv-stat-row"><span>Haste • Lifesteal • Speed</span><b>${Math.round((p.haste || 0) * 100)}% • ${Math.round((p.leech || 0) * 100)}% • +${Math.round((p.moveBonus || 0) * 100)}%</b></div>
-        <div class="inv-stat-row"><span>Currency</span><span><b style="color:#ffd56b;">${p.gold} 🪙</b> • <b style="color:var(--cyan);">${p.shards} 💠</b> • 🧪 ${p.potions}</span></div>`;
+        <div class="inv-stat-row"><span>Currency</span><span><b style="color:#ffd56b;">${p.gold} gold</b> · <b style="color:var(--cyan);">${p.shards} shards</b> · ${p.potions} elixirs</span></div>`;
       slotsEl.innerHTML = `<div class="mmo-equip-grid">${M.EQUIP_SLOTS.map((s) => {
         const it = st.equip[s.id];
         const ph = SLOT_ICON_FILE[s.id] || 'gear_sword';
         if (!it) return `<div class="mmo-eq empty"><div class="mmo-eq-row"><div class="mmo-item-ic empty"><img src="${iconSrc(ph)}" alt="" decoding="async"/></div><div class="mmo-eq-meta"><div class="mmo-eq-slot">${s.name}</div><div class="mmo-eq-name" style="color:var(--text-muted);">Empty</div></div></div></div>`;
         const R = RAR[it.rarity];
         const icFile = itemIconFile(it);
-        return `<div class="mmo-eq" style="border-color:${R.color}66;" onmouseenter="window.game.showItemTip('${it.uid}', event)" onmouseleave="window.game.hideItemTip()" ${s.id !== 'weapon' ? `ondblclick="window.game.unequipItem('${s.id}')"` : ''}>
+        return `<div class="mmo-eq" style="border-color:${R.color}66;" onmouseenter="window.game.showItemTip('${it.uid}', event)" onmouseleave="window.game.hideItemTip()" tabindex="0" onfocus="window.game.showItemTip('${it.uid}', event)" onblur="window.game.hideItemTip()" ${s.id !== 'weapon' ? `ondblclick="window.game.unequipItem('${s.id}')"` : ''}>
           <div class="mmo-eq-row">
             <div class="mmo-item-ic" style="border-color:${R.color};box-shadow:0 0 10px ${R.color}33;"><img src="${iconSrc(icFile)}" alt="" decoding="async"/></div>
             <div class="mmo-eq-meta">
@@ -1462,7 +1481,7 @@
       if (countEl) countEl.textContent = `${st.bag.length}/${M.BAG_SIZE}`;
       const tabs = INV_CATS.map((c) => {
         const n = st.bag.filter(it => c.test(it, this)).length;
-        return `<button class="inv-cat${c.id === cat.id ? ' on' : ''}" onclick="window.game.setInvCategory('${c.id}')">${c.icon} ${c.name} <b>${n}</b></button>`;
+        return `<button class="inv-cat${c.id === cat.id ? ' on' : ''}" onclick="window.game.setInvCategory('${c.id}')">${c.name} <b>${n}</b></button>`;
       }).join('');
       const full = st.bag.length / M.BAG_SIZE;
       gridEl.innerHTML = `<div class="inv-cat-bar">${tabs}</div>
@@ -1477,7 +1496,7 @@
         const R = RAR[it.rarity];
         const up = this.isUpgrade(it);
         const usable = this.canEquip(it);
-        return `<div class="mmo-bag-item ${usable ? '' : 'unusable'}" style="border-color:${R.color}88;" onmouseenter="window.game.showItemTip('${it.uid}', event)" onmouseleave="window.game.hideItemTip()">
+        return `<div class="mmo-bag-item ${usable ? '' : 'unusable'}" style="border-color:${R.color}88;" onmouseenter="window.game.showItemTip('${it.uid}', event)" onmouseleave="window.game.hideItemTip()" tabindex="0" onfocus="window.game.showItemTip('${it.uid}', event)" onblur="window.game.hideItemTip()">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:4px;">
             <div class="mmo-item-ic lg" style="border-color:${R.color};box-shadow:0 0 12px ${R.color}38;"><img src="${iconSrc(itemIconFile(it))}" alt="" decoding="async"/></div>
             ${up ? '<span class="mmo-up">▲</span>' : ''}
@@ -1486,7 +1505,7 @@
           <div style="font-size:10px;color:var(--text-muted);">${SLOT[it.slot].name} • iLvl ${it.ilvl}</div>
           <div style="display:flex;gap:4px;margin-top:4px;">
             <button class="mini-btn" style="flex:1;padding:3px;font-size:10.5px;" ${usable ? '' : 'disabled'} onclick="window.game.equipItem('${it.uid}')">Equip</button>
-            <button class="mini-btn" style="padding:3px 6px;font-size:10.5px;" onclick="window.game.sellItem('${it.uid}')">${it.value}🪙</button>
+            <button class="mini-btn" style="padding:3px 6px;font-size:10.5px;" onclick="window.game.sellItem('${it.uid}')">Sell · ${it.value}g</button>
           </div>
         </div>`;
       }).join('') : `<div style="color:var(--text-muted);font-size:12px;grid-column:1/-1;">${st.bag.length ? `No ${cat.name.toLowerCase()} in your bag.` : 'Your bag is empty. Monsters, elites, bosses and quests drop gear.'}</div>`);
@@ -1519,10 +1538,15 @@
       if (!it || !tip) return;
       tip.innerHTML = this.itemTooltipHtml(it, true);
       tip.style.display = 'block';
-      const x = Math.min(window.innerWidth - 300, (ev.clientX || 0) + 16);
-      const y = Math.min(window.innerHeight - 220, (ev.clientY || 0) + 10);
-      tip.style.left = x + 'px';
-      tip.style.top = y + 'px';
+      if (document.body.classList.contains('touch-ui')) return;
+      // Measure once per hover, including affixes and any set or relic extensions.
+      const rect = ev.currentTarget?.getBoundingClientRect?.();
+      const px = ev.clientX ?? rect?.right ?? 0, py = ev.clientY ?? rect?.top ?? 0;
+      const {width, height} = tip.getBoundingClientRect();
+      const right = (rect?.right ?? px) + 10;
+      const left = (rect?.left ?? px) - width - 10;
+      tip.style.left = Math.max(8, right + width < innerWidth - 8 ? right : left) + 'px';
+      tip.style.top = Math.max(8, Math.min(innerHeight - height - 8, py - 16)) + 'px';
     },
 
     hideItemTip() {
@@ -1707,17 +1731,23 @@
         const xt = document.getElementById('mmo-xp-text');
         if (xt) xt.textContent = p.level >= W.levelCap ? `Level ${p.level} (MAX)` : `Level ${p.level} • ${Math.floor(p.xp)} / ${need} XP (${pct.toFixed(1)}%)`;
       }
-      if (this.minimapCtx && this.worldMapCanvas) this.drawMinimap(this.minimapCtx);
+      // The desktop episode camera fully covers the map and tracker. Keep
+      // regen and exploration ticks running, including the frame the shot ends.
+      const covered = this._epShot && !document.body.classList.contains('touch-ui');
+      if (!covered && this.minimapCtx && this.worldMapCanvas) this.drawMinimap(this.minimapCtx);
       const z = this.worldGen ? this.currentMMOZone() : null;
       this.setUI('minimapCoords', ui.minimapCoords, `${this.timeLabel ? this.timeLabel + ' • ' : ''}${z ? (this._mmoZoneKey === 'town' ? 'BASTION' : z.name.toUpperCase()) : ''} • (${Math.round(p.pos.x)}, ${Math.round(p.pos.z)})`);
       this.updateRegen(0.1);
       this.updateQuestExplore();
+      if (covered) return;
       // Live refresh distance counters inside #story-tracker-body
       const distEls = document.querySelectorAll('#story-tracker-body .mmo-trk-dist[data-qid]');
       if (distEls.length) {
         distEls.forEach((el) => {
           const obj = this.getQuestObjective && this.getQuestObjective(el.dataset.qid);
-          if (obj) el.textContent = Math.round(Math.hypot(obj.x - p.pos.x, obj.z - p.pos.z)) + 'm';
+          if (!obj) return;
+          const distance = Math.round(Math.hypot(obj.x - p.pos.x, obj.z - p.pos.z)) + 'm';
+          if (el.textContent !== distance) el.textContent = distance;
         });
       }
     },
@@ -1734,6 +1764,13 @@
         .mmo-trk.tracked { background: rgba(201,164,82,0.11); border-left-color: #ffd56b; }
         .mmo-trk.ready.tracked, .mmo-trk.ready { border-left-color: #2ee68a; }
         .mmo-trk.avail { border-left-color: #ffe599; }
+        .quest-seal {display:inline-grid;place-items:center;width:13px;height:13px;color:#f1cd86;vertical-align:middle}
+        .quest-seal:empty::before {content:'';width:7px;height:7px;border:1px solid #f1cd86;transform:rotate(45deg);background:#aa8039;box-shadow:inset 0 0 0 1px #141522}
+        .ready .quest-seal {color:#84e7b6}
+        body:not(.touch-ui) #story-tracker .mmo-trk-t {white-space:normal;text-wrap:balance;line-height:1.3}
+        body:not(.touch-ui) #story-tracker .mmo-trk-p {padding-left:0;line-height:1.4;color:#c4cddd!important;font:500 11.5px/1.45 Inter,sans-serif}
+        body:not(.touch-ui) #story-tracker .mmo-trk-go {padding:4px 8px;color:#ffe6ae;background:#d8b66a1a;font:700 11px Inter,sans-serif}
+        body:not(.touch-ui) #story-tracker .mmo-trk-go.run {color:#a5f4ff;border-color:#82babc}
         .mmo-trk-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
         .mmo-trk-t { font-size: 11.5px; font-weight: 700; color: var(--gold-bright); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .mmo-trk.ready .mmo-trk-t { color: #2ee68a; }
@@ -1781,6 +1818,25 @@
         .inv-sort select { background: rgba(0,0,0,0.45); color: #e8eefc; border: 1px solid rgba(255,255,255,0.14); border-radius: 3px; font-size: 11px; padding: 3px 4px; }
         .mmo-bag-item button:disabled { opacity: 0.4; cursor: not-allowed; }
         .mmo-up { color: #2ee68a; font-weight: 900; font-size: 14px; text-shadow: 0 0 6px rgba(46,230,138,0.7); }
+        #mmo-item-tip .gear-title {display:flex;gap:10px;align-items:center;font:700 15px/1.2 Cinzel,serif;margin-bottom:9px}
+        #mmo-item-tip .gear-title img {background:#111a29;outline:1px solid currentColor;flex-shrink:0}
+        #mmo-item-tip .gear-title small {display:block;font:500 11px/1.4 Inter,sans-serif;margin-top:3px;color:#c1c9d7}
+        #mmo-item-tip .gear-vs {color:#b9c5d7;font-size:11px;border-top:1px solid #eac98945;padding:6px 0}
+        #mmo-item-tip .gear-vs b {color:#f3ddb8}
+        #mmo-item-tip .gear-stat {display:grid;grid-template-columns:1fr auto 64px;font-variant-numeric:tabular-nums;gap:4px}
+        #mmo-item-tip .gear-stat em {font-style:normal;text-align:right;font-weight:700}
+        #mmo-item-tip .gain {color:#7ae5bb}
+        #mmo-item-tip .loss {color:#ff9384}
+        #mmo-item-tip .gear-foot {display:flex;justify-content:space-between;border-top:1px solid #eac98945;margin-top:7px;padding-top:6px;color:#c1c9d7;font-size:11px}
+        #mmo-item-tip .gear-foot b {color:#f2cc83}
+        body:not(.touch-ui) #mmo-item-tip {width:306px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);
+          overflow:auto;box-sizing:border-box;font:500 12px/1.6 Inter,sans-serif;padding:14px 16px;z-index:10001}
+        body:not(.touch-ui) #inventory-modal .inv-panel {border:1px solid #dabb8236;background:linear-gradient(145deg,#141e2ae6,#090d17e8);border-radius:2px}
+        body:not(.touch-ui) #inventory-modal .inv-cat {font:600 11px Inter,sans-serif;padding:6px 8px;border:0;border-radius:0;border-bottom:1px solid #ceb98030}
+        body:not(.touch-ui) #inventory-modal .inv-cat.on {color:#ffe2a3;background:#ce9d4524;border-bottom-color:#ebbf79}
+        body:not(.touch-ui) #inventory-modal :is(.mmo-bag-item,.mmo-eq) {transition:background-color .16s,box-shadow .16s}
+        body:not(.touch-ui) #inventory-modal :is(.mmo-bag-item,.mmo-eq):is(:hover,:focus-visible) {
+          background:#202a38;outline:1px solid #e5c489;outline-offset:1px;box-shadow:0 3px 10px #04060a70;opacity:1}
         #mmo-item-tip { position: fixed; z-index: 220; display: none; max-width: 290px; background: rgba(10,13,20,0.98); border: 1px solid rgba(154,164,184,0.28); border-top: 2px solid #c9a452; border-radius: 3px; padding: 10px 12px; font-size: 12px; color: var(--text-main); line-height: 1.5; pointer-events: none; box-shadow: 0 0 0 1px rgba(4,5,9,0.9), 0 14px 36px rgba(0,0,0,0.78); }
         @media (max-width: 640px) { .mmo-equip-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
       `;

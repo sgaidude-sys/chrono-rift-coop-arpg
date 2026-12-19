@@ -184,6 +184,9 @@
     // Stops once the hero is in the world. ?warm=0 turns it off.
     crWarmWorld() {
       const r = this.renderer, sc = this.scene, cam = this.camera;
+      // The first playable scene has its own light rig and fog. Preparing the
+      // hidden town here blocks card input and warms different shader variants.
+      if (window.CR_COVE && window.CR_PICKING) return;
       if (this._warmW || !r || !r.compile || !r.properties || !sc || !cam || this.isInWorld) return;
       const tmp = new THREE.Scene();
       tmp.fog = sc.fog; tmp.environment = sc.environment || null;
@@ -329,26 +332,67 @@
       const fight = B.state === 'stand' || B.state === 'broken' || B.state === 'omen' || (B.state === 'tear' && !tearLook) || (B.state === 'arrive' && ak >= 0.55) || (B.state === 'retreat' && rk >= 0.58);
       if ((sky || fight) && B.cam0 == null) B.cam0 = { zoom: this.cameraZoom, pitch: this.cameraPitch == null ? 0.6454 : this.cameraPitch, fov: this._baseFov || (this.camera && this.camera.fov) || 44 };
       if (B.cam0 == null) return;
-      const k = Math.min(1, dt * 1.8);
+      // Hold the exit arc until the wyrm has cleared the player. Ease the
+      // last part of the same shot all the way back to the saved orbit.
+      if (rk >= .58) {
+        const from = B.returnView ||= {zoom:this.cameraZoom, pitch:this.cameraPitch,
+          fov:this._baseFov || B.cam0.fov, look:this._camLookBlend || 0};
+        const t = THREE.MathUtils.smootherstep(rk, .58, 1);
+        this.cameraZoom = THREE.MathUtils.lerp(from.zoom, B.cam0.zoom, t);
+        this.cameraPitch = THREE.MathUtils.lerp(from.pitch, B.cam0.pitch, t);
+        this._baseFov = THREE.MathUtils.lerp(from.fov, B.cam0.fov, t);
+        this._camLookBlend = from.look * (1 - THREE.MathUtils.smoothstep(rk,.58,.82));
+        return;
+      }
+      const k = 1 - Math.exp(-dt * 1.85);
       const m = B.m;
       if (B.state === 'tear' && B.riftPos) this.opCamFace({ pos: B.riftPos }, dt);
-      else if (B.state === 'arrive' && m && m.pos) this.opCamFace(m, dt);
+      else if (B.state === 'arrive' && m?.pos) {
+        // Facing the passing dragon would spin the view 180 degrees twice.
+        if (ak < .35) this.opCamFace(m, dt);
+        else if (B.land) this.opCamFace(B.landingFocus ||= { pos: B.land }, dt);
+      }
+      // Keep the wings framed on narrower windows. Ease out of the
+      // overhead track before the pass, then settle on the landing site.
+      const aspect = this.camera?.aspect || 1.78;
+      const extra = Math.min(3.5, Math.max(0, (1.65 - aspect) * 6));
+      const approach = B.state === 'arrive' ? sm(Math.min(1, ak / .36)) * (1 - sm(Math.max(0, (ak - .43) / .57))) : 0;
+      // A 17 m wyrm can fill the entire vertical orbit when the player
+      // closes to melee range. Make room before the landing and ease out
+      // again for the dive, keeping the red line and player in frame.
+      let close = 0;
+      if (B.state === 'arrive') close = THREE.MathUtils.smoothstep(ak, .58, .93);
+      else if (B.state === 'stand' && m?.pos && this.player?.pos) {
+        close = 1 - THREE.MathUtils.smoothstep(m.pos.distanceToSquared(this.player.pos), 100, 400);
+        if (B.step === 'aim' || B.step === 'dive') close = 0;
+      }
+      B.closeFrame = (B.closeFrame || 0) + (close - (B.closeFrame || 0)) * (1 - Math.exp(-dt * 4));
       const tz = tearLook ? Math.min(30, B.cam0.zoom + 12) : (sky ? Math.min(30, B.cam0.zoom + 11) : (B.state === 'omen' ? Math.min(30, B.cam0.zoom + 3) : (fight ? Math.min(30, B.cam0.zoom + 8) : B.cam0.zoom)));
       const tp = tearLook ? 0.16 : (B.state === 'arrive' && ak < 0.55 ? 0.18 : (sky ? 0.22 : (B.state === 'omen' ? Math.max(0.4, B.cam0.pitch - 0.2) : (fight ? Math.max(0.42, B.cam0.pitch - 0.12) : B.cam0.pitch))));
-      this.cameraZoom += (tz - this.cameraZoom) * k;
+      this.cameraZoom += (Math.min(30, tz + (fight || sky ? extra : 0) + B.closeFrame * 8) - this.cameraZoom) * k;
       this.cameraPitch += (tp - this.cameraPitch) * k;
       const baseFov = B.cam0.fov || 44;
       const tgtFov = (tearLook || (B.state === 'arrive' && ak < 0.55)) ? baseFov + 5 : baseFov;
       if (typeof this._baseFov !== 'number') this._baseFov = baseFov;
-      this._baseFov += (tgtFov - this._baseFov) * Math.min(1, dt * 2.2);
+      this._baseFov += (tgtFov + approach * 3.5 + B.closeFrame * 9 - this._baseFov) * (1 - Math.exp(-dt * 2.2));
       // Aim camera genuinely upward into the splitting sky rift & track Ignaroth live during early burst/retreat only
       if (tearLook && B.riftPos) {
         this._camLookTarget = (this._camLookTarget || V(0, 0, 0)).copy(B.riftPos);
         this._camLookBlend = Math.min(0.68, (this._camLookBlend || 0) + dt * 2.2);
-      } else if (B.state === 'arrive' && ak < 0.55 && m && m.pos) {
+      } else if (B.state === 'arrive' && m?.pos && B.land) {
         const ty = this.terrainVisualHeight ? this.terrainVisualHeight(m.pos.x, m.pos.z) : 0;
-        this._camLookTarget = (this._camLookTarget || V(0, 0, 0)).set(m.pos.x, (m.hover || 0) + 6 + ty, m.pos.z);
-        this._camLookBlend = Math.min(0.76, (this._camLookBlend || 0) + dt * 2.4);
+        const pass = THREE.MathUtils.smoothstep(ak, .35, .73);
+        const look = this._camLookTarget || (this._camLookTarget = V(0,0,0));
+        look.set(m.pos.x, (m.hover || 0) + 5 + ty, m.pos.z);
+        look.x += (B.land.x - look.x) * pass;
+        look.z += (B.land.z - look.z) * pass;
+        look.y -= pass * ((m.hover || 0) * .68 + 1.8);
+        this._camLookBlend = .68 - .46 * pass;
+      } else if (B.state === 'stand' && B.closeFrame > .015 && this.player?.pos) {
+        const p = this.player.pos;
+        const y = this.terrainVisualHeight?.(p.x,p.z) || 0;
+        this._camLookTarget = (this._camLookTarget || V(0,0,0)).set(p.x,y+9.15,p.z);
+        this._camLookBlend = .62 * B.closeFrame;
       } else if (B.state === 'retreat' && rk < 0.58 && m && m.pos) {
         const ty = this.terrainVisualHeight ? this.terrainVisualHeight(m.pos.x, m.pos.z) : 0;
         this._camLookTarget = (this._camLookTarget || V(0, 0, 0)).set(m.pos.x, (m.hover || 0) + 5 + ty, m.pos.z);
@@ -678,6 +722,8 @@
       if (B.state === 'seal') {
         if (!B.sealDone) {
           B.sealDone = true;
+          // Start bounded town shader/texture batches once combat has ended.
+          this.cvStageTown?.();
           this.opClearTether(B);
           if (this.cvSetMood) this.cvSetMood('sunrise');
           if (this.cvSetSkyRift) this.cvSetSkyRift(2.55, 1.25);

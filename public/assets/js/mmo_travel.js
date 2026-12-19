@@ -3,9 +3,8 @@
  *
  *  Swimming
  *   • In water deeper than ~1.3 m the hero floats at the surface instead of
- *     walking on the lake bed: body pitches forward while moving (upright and
- *     bobbing while treading water), slower movement, splashes and a splash
- *     sound on entry. No attacks, dodges or jumps while swimming. The camera
+ *     walking on the lake bed: a full-body breaststroke blends into a standing scull,
+ *     with spray and a filtered splash timed to each pull. No attacks, dodges or jumps while swimming. The camera
  *     stays above the surface. Remote heroes swim too (derived from position).
  *
  *  Mounts (two per player, unlocked by level)
@@ -65,6 +64,34 @@
     handleRemotePlayerState: GP.handleRemotePlayerState, gainXP: GP.gainXP, attachWeaponsToEntity: GP.attachWeaponsToEntity
   };
   const _v = new THREE.Vector3();
+  const swimEuler = new THREE.Euler(), swimQ = new THREE.Quaternion();
+  const swimDir = new THREE.Vector3(), swimAxis = new THREE.Vector3(0,1,0);
+  const swimParent = new THREE.Quaternion(), swimDelta = new THREE.Quaternion();
+  const swimNoise = new WeakMap();
+  const swimDrops = { cols:[0xe6fbff,0xbfeaff,0x92cfe2], speed:[.56,1.58], life:[.17,.36], grav:8, width:.014, upBias:.72 };
+  const entryDrops = { ...swimDrops, speed:[1.6,4.1], life:[.26,.53], grav:10, width:.027 };
+
+  // Override locomotion from the bind pose. The rig's local +Y follows
+  // each bone. Aim in hero space so left and right rest rotations can differ.
+  function aimSwim(b, rest, root, x,y,z) {
+    if (!b || !rest) return;
+    swimParent.identity();
+    for (let p=b.parent; p && p!==root; p=p.parent) swimParent.premultiply(p.quaternion);
+    swimDir.set(x,y,z).normalize().applyQuaternion(swimParent.invert()).applyQuaternion(swimQ.copy(rest.q).invert());
+    b.quaternion.copy(rest.q).multiply(swimDelta.setFromUnitVectors(swimAxis,swimDir));
+  }
+  function swimJoint(b, rest, x=0, y=0, z=0) {
+    if (b && rest) b.quaternion.copy(rest.q).multiply(swimQ.setFromEuler(swimEuler.set(x,y,z)));
+  }
+  const swimSides = ['l','r'];
+  const wetWeapons = (hand, wet) => {
+    if (!hand) return;
+    for (const child of hand.children) {
+      if (!child.userData.isAttachedWeapon) continue;
+      if (wet && child.visible) { child.visible=false; child.userData.swimHidden=true; }
+      if (!wet && child.userData.swimHidden) { child.visible=true; delete child.userData.swimHidden; }
+    }
+  };
   const _r0 = new THREE.Vector3(), _r1 = new THREE.Vector3(), _rSide = new THREE.Vector3(), _rPt = new THREE.Vector3();
   const depthAt = (g, x, z) => WL - (g.terrainVisualHeight ? g.terrainVisualHeight(x, z) : 0);
 
@@ -345,7 +372,7 @@
       bar.innerHTML = Object.values(MOUNTS).map(d => `<button type="button" data-m="${d.id}" aria-label="${d.name}">${ICON[d.id]}<kbd>${d.key}</kbd><span class="lv"></span></button>`).join('');
       document.body.appendChild(bar);
       bar.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) this.toggleMount(b.dataset.m); });
-      this._trv = { bar, camLift: 0, camLiftApplied: 0, splashT: 0, lastHitAt: -1e9, unlockedSeen: {} };
+      this._trv = { bar, camLift: 0, camLiftApplied: 0, lastHitAt: -1e9, unlockedSeen: {} };
       try { this._trv.unlockedSeen = JSON.parse(localStorage.getItem('cr_mounts_seen') || '{}'); } catch (e) { /* storage blocked */ }
       window.addEventListener('keydown', (e) => {
         if (e.repeat || (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName))) return;
@@ -459,7 +486,7 @@
       ent._mount = null;
       if (fx && this.near(ent, 60)) this.mountPuff(ent, mt.d, false);
       this.disposeMount(mt);
-      if (ent.glbNode) { ent.glbNode.position.z = 0; }
+      if (ent.glbNode) { ent.glbNode.position.z = ent.glbNode.rotation.x = ent.glbNode.rotation.z = 0; }
       if (ent.meshRoot) ent.meshRoot.position.y = ent.pos.y || 0;
       this.stowWeapons(ent, false);
     },
@@ -594,9 +621,9 @@
       return r;
     },
 
-    // hold a calm idle on the hero while riding / treading water; locomotion clip while swimming
+    // Keep a stable base clip beneath the swim and riding poses.
     playEntityAnim(entity, name, force) {
-      if (entity && entity._mount && /^(Jog|Walk|Sprint|Idle|Sword_Idle|Jump)/.test(name)) name = 'Idle_Loop';
+      if (entity && (entity._mount || entity._swim) && /^(Jog|Walk|Sprint|Idle|Sword_Idle|Jump)/.test(name)) name = 'Idle_Loop';
       return orig.playEntityAnim.call(this, entity, name, force);
     },
 
@@ -630,10 +657,11 @@
     updateTravelEntity(ent, dt, local) {
       if (!ent || !ent.meshRoot || !ent.pos) return;
       const depth = depthAt(this, ent.pos.x, ent.pos.z);
-      const mt = ent._mount;
+      let mt = ent._mount;
       // land mount walking into deep water -> dismount and swim
       if (mt && mt.id === 'land' && depth > SWIM_IN + 0.2) {
         if (local) { this.dismount(true); this.travelToast('Too deep to ride'); } else this.unmountEntity(ent, true);
+        mt = ent._mount;
       }
       const was = !!ent._swim;
       ent._swim = !ent._mount && (was ? depth > SWIM_OUT : depth > SWIM_IN);
@@ -648,24 +676,45 @@
       const node = ent.glbNode;
       this.travelGroundDecor(ent, !(ent._mount || ent._swim));
       if (ent._swim) {
-        if (!was && this.near(ent, 40)) this.splash(ent, 1);
-        const sw = ent._swimK = Math.min(1, (ent._swimK || 0) + dt * 3);
-        const pitch = (moving ? 1.0 : 0.22) * sw;
-        ent._swimPitch = (ent._swimPitch === undefined ? pitch : ent._swimPitch + (pitch - ent._swimPitch) * Math.min(1, dt * 5));
-        const p = ent._swimPitch;
-        const bob = Math.sin(T * (moving ? 5.5 : 2.4)) * (moving ? 0.05 : 0.07);
-        ent.meshRoot.position.y = Math.max(0, depth - 1.5 * Math.cos(p) + 0.04) + bob;
-        if (node) node.rotation.x = p;
-        if (ent.activeAction) ent.activeAction.timeScale = moving ? 0.75 : 0.6;
-        this.swimArms(ent, T, moving, sw);
-        if (moving && local) {
-          this._trv.splashT -= dt;
-          if (this._trv.splashT <= 0) { this._trv.splashT = 0.22; this.splash(ent, 0); }
+        if (!was) {
+          ent._swimPhase = 0;
+          ent._swimMove = 0;
+          if (this.near(ent,40)) this.splash(ent, true, depth);
         }
+        wetWeapons(ent.handLeftBone,true); wetWeapons(ent.handRightBone,true);
+        const blend = ent._swimMove += ((moving ? 1 : 0)-ent._swimMove)*(1-Math.exp(-6*dt));
+        const sw = ent._swimK = Math.min(1,(ent._swimK || 0)+dt*3.6);
+        const prev = ent._swimPhase;
+        const phase = ent._swimPhase = (prev + dt*(2.15 + 2.32*blend)) % (Math.PI*2);
+        // Lift for the breath at the end of the pull, lengthen into the glide.
+        const lift = .5-.5*Math.cos(phase);
+        const reach = sw*sw*(3-2*sw);
+        const pitch = reach*(.14+blend*(1.01-.21*lift));
+        const bob = .04*Math.sin(phase)+.055*blend*lift;
+        const height = 1.39*(node?.scale.y || 1);
+        ent.meshRoot.position.y = Math.max(0, depth-height*Math.cos(pitch)+.16-.13*blend+bob);
+        if (node) {
+          node.rotation.x = pitch;
+          node.rotation.z = .038*reach*blend*Math.sin(phase);
+          // Pivot about the upper chest. The head stays near the actual player.
+          node.position.z = -height*.84*Math.sin(pitch);
+          this.swimPose(ent,phase,blend);
+        }
+        if (local && prev < 1.65 && phase >= 1.65) this.splash(ent,false,depth);
       } else if (ent._swimK) {
-        ent._swimK = 0; ent._swimPitch = 0;
-        if (node) node.rotation.x = 0;
-        if (this.near(ent, 40)) this.splash(ent, 1);
+        if (was) {
+          wetWeapons(ent.handLeftBone,false); wetWeapons(ent.handRightBone,false);
+          if (this.near(ent,40)) this.splash(ent,true,depth);
+        }
+        const prior = ent._swimK;
+        ent._swimMove = 0;
+        ent._swimK = mt || ent.dead || ent.attackTimer > 0 || this.cutsceneActive ? 0 : Math.max(0, prior-dt*6);
+        if (node) {
+          const ease = ent._swimK/prior;
+          node.rotation.x *= ease;
+          node.rotation.z *= ease;
+          node.position.z *= ease;
+        }
       }
       if (mt) {
         const d = mt.d;
@@ -680,22 +729,34 @@
         mt.alt += (alt - mt.alt) * Math.min(1, dt * 2.5);
         mt.root.position.set(ent.pos.x, mt.alt, ent.pos.z);
         const yaw = ent.meshRoot.rotation.y;
-        mt.root.rotation.set(d.alt ? (moving ? 0.12 : 0) : 0, yaw, 0);
-        const qaMove = !!(local && this._qaMountMove);
-        const animMoving = moving || qaMove;
+        const animMoving = moving || !!(local && this._qaMountMove);
+        const pace = mt.pace = (mt.pace || 0) + ((animMoving ? 1 : 0)-(mt.pace || 0))*(1-Math.exp(-8*dt));
+        const delta = yaw - (mt.lastYaw ?? yaw);
+        mt.lastYaw = yaw;
+        const turn = Math.atan2(Math.sin(delta),Math.cos(delta));
+        const bank = mt.bank = Math.max(-.13, Math.min(.13,
+          (mt.bank || 0)*Math.exp(-7*dt) - .16*turn*pace));
+        mt.root.rotation.set(d.alt ? .12*pace : 0, yaw, d.alt ? bank : 0, 'YXZ');
         if (mt.ready) {
           const want = animMoving ? 'move' : 'idle';
           const a = mt.actions[want] || mt.actions.idle;
-          if (a && mt.cur !== want) {
-            Object.values(mt.actions).forEach(x => { if (x !== a) x.fadeOut(0.2); });
-            a.reset().fadeIn(0.2).play(); mt.cur = want;
+          if (a && a !== mt.active) {
+            if (mt.active) mt.active.fadeOut(.2);
+            a.reset().fadeIn(.2).play();
+            mt.active = a;
           }
-          mt.mixer.update(dt * (animMoving ? 1.25 : (d.idleRate || 1)));
+          mt.cur = want;
+          const idleRate = d.idleRate || 1;
+          mt.mixer.update(dt * (idleRate + (1.25-idleRate)*pace));
         }
         // hero on the saddle, riding the mount's own body motion (gallop bob / wingbeat heave)
         const bob = this.mountBob(ent, mt);
         ent.meshRoot.position.y = mt.alt + (d.seat + bob) * mt.k;
-        if (node) { node.rotation.x = d.alt && animMoving ? 0.1 : 0; node.position.z = d.seatZ; }
+        if (node) {
+          node.rotation.x = (d.alt ? .1 : .065)*pace;
+          node.rotation.z = bank;
+          node.position.z = d.seatZ;
+        }
         this.ridePose(ent);
         updateMountReins(this, mt, ent, bob);
         this.stowWeapons(ent, true);
@@ -865,21 +926,43 @@
       return r;
     },
 
-    swimArms(ent, T, moving, k) {
-      const B = this.travelBones(ent); if (!B.upperarm_l) return;
-      if (moving) {
-        const a = T * 6.2;
-        B.upperarm_l.rotation.x += Math.sin(a) * 1.3 * k;
-        B.upperarm_r.rotation.x += Math.sin(a + Math.PI) * 1.3 * k;
-        if (B.thigh_l) { B.thigh_l.rotation.x += Math.sin(a * 1.6) * 0.35 * k; B.thigh_r.rotation.x -= Math.sin(a * 1.6) * 0.35 * k; }
-      } else {
-        const a = T * 2.6;
-        B.upperarm_l.rotation.z += (0.55 + Math.sin(a) * 0.25) * k;
-        B.upperarm_r.rotation.z -= (0.55 + Math.sin(a) * 0.25) * k;
+    swimPose(ent, a, move) {
+      const b = this.travelBones(ent), r = this.travelRestPose(ent);
+      if (!r || !b.pelvis || !r.pelvis) return;
+      const reach = Math.cos(a), sweep = Math.max(0,Math.sin(a));
+      const fold = .5-.5*reach, kick = .5-.5*Math.cos(a-.92);
+      const idle = 1-move, paddle = Math.sin(a);
+      b.pelvis.position.copy(r.pelvis.p);
+      swimJoint(b.pelvis,r.pelvis,0,.055*idle*paddle);
+      swimJoint(b.spine_01,r.spine_01,-.06*move);
+      swimJoint(b.spine_02,r.spine_02,-.07*move);
+      swimJoint(b.spine_03,r.spine_03,-.10*move);
+      swimJoint(b.neck_01,r.neck_01,-.1-.29*move);
+      swimJoint(b.Head,r.Head,-.22*move+.045*reach);
+      for (const side of swimSides) {
+        const sign = side==='l' ? 1 : -1;
+        const scull = sign*paddle;
+        const upper = 'upperarm_'+side, lower = 'lowerarm_'+side, hand='hand_'+side;
+        const clav = 'clavicle_'+side, thigh='thigh_'+side, calf='calf_'+side, foot='foot_'+side;
+        swimJoint(b[clav],r[clav]);
+        // Breaststroke: open outwards, tuck elbows under the chest, then
+        // recover with the hands together. Treading uses a shallow scull.
+        aimSwim(b[upper],r[upper],ent.glbNode,
+          sign*(idle*.77 + move*(.14+.85*sweep+.32*fold)),
+          idle*(-.23+.09*reach)+move*(.88-1.37*fold),
+          idle*(.18+.33*paddle)+move*(.32+.13*fold));
+        aimSwim(b[lower],r[lower],ent.glbNode,
+          sign*(idle*(.38-.26*paddle) + move*(-.36-.38*fold+.9*sweep)),
+          idle*(.18+.18*reach)+move*(.88-.64*sweep),
+          idle*.82+move*(.44-.44*fold+.29*sweep));
+        swimJoint(b[hand],r[hand],.09*reach);
+        swimJoint(b[thigh],r[thigh],idle*(-.38-.29*scull)+move*(-.04-.51*kick),0,sign*(-.16-.31*kick));
+        swimJoint(b[calf],r[calf],idle*(.81+.38*scull)+move*(.18+1.18*kick*kick),0,sign*.17*kick);
+        swimJoint(b[foot],r[foot],-.32+.21*kick);
       }
     },
 
-    // the hero's ground ring / contact shadow live on meshRoot: hide them while lifted
+    // ground decals belong on land
     travelGroundDecor(ent, show) {
       if (ent._trvDecorShown === show) return;
       ent._trvDecorShown = show;
@@ -896,24 +979,63 @@
       return ent._trvBones;
     },
 
-    splash(ent, big) {
-      const s = depthAt(this, ent.pos.x, ent.pos.z) > 0 ? 0 : 0;
-      _v.set(ent.pos.x, Math.max(0, depthAt(this, ent.pos.x, ent.pos.z)) + 0.1 + s, ent.pos.z);
-      if (this.vfxSparks) this.vfxSparks(_v, big ? 34 : 6, { cols: [0xffffff, 0xbfeaff, 0x7fd0ff], speed: big ? [3, 7] : [1.5, 3.5], life: [0.3, 0.6], grav: 12, width: 0.045, upBias: 1.2 });
-      if (big && ent === this.player) this.splashSound();
+    splash(ent, big, depth) {
+      const power = big ? 1 : ent._swimMove || 0;
+      const yaw = ent.meshRoot.rotation.y, dx = Math.sin(yaw), dz = Math.cos(yaw);
+      const y = Math.max(0,depth)+.03;
+      if (big) this.vfxSparks?.(_v.set(ent.pos.x,y,ent.pos.z),23,entryDrops);
+      else if (power>.28) {
+        for (let side=-1; side<=1; side+=2) {
+          const x = ent.pos.x+.25*dx+.48*side*dz, z = ent.pos.z+.25*dz-.48*side*dx;
+          this.vfxSparks?.(_v.set(x,y,z),4,swimDrops);
+        }
+      }
+      if (ent===this.player) this.splashSound(big,power);
     },
 
-    splashSound() {
-      const A = this.audio; if (!A || !A.ctx || A.muted) return;
-      try {
-        const ctx = A.ctx, t0 = ctx.currentTime, out = A.sfxGain || A.masterGain || ctx.destination;
-        const n = ctx.createBufferSource(), buf = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate), d = buf.getChannelData(0);
-        for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 2.2);
-        n.buffer = buf;
-        const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.setValueAtTime(1800, t0); bp.frequency.exponentialRampToValueAtTime(500, t0 + 0.4); bp.Q.value = 0.8;
-        const g = ctx.createGain(); g.gain.value = 0.35;
-        n.connect(bp); bp.connect(g); g.connect(out); n.start(t0);
-      } catch (e) { /* audio is optional */ }
+    // A low displacement sound followed by the higher, shorter wash. One
+    // reusable noise bed per audio context. All sources end on their own.
+    splashSound(big, power) {
+      const A=this.audio, ctx=A?.ctx;
+      if (!ctx || A.muted || ctx.state!=='running') return;
+      const out=A.sfxGain || A.masterGain || ctx.destination, t=ctx.currentTime;
+      let bed=swimNoise.get(ctx);
+      if (!bed) {
+        bed=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);
+        const d=bed.getChannelData(0);
+        for (let i=0;i<d.length;i++) d[i]=Math.random()*2-1;
+        swimNoise.set(ctx,bed);
+      }
+      const rate=.89+Math.random()*.21;
+      const amp=(big ? .44 : .057+.178*power)*rate;
+      const wash=(start,dur,lo,hi,volume,attack) => {
+        const n=ctx.createBufferSource(), bp=ctx.createBiquadFilter(), g=ctx.createGain();
+        n.buffer=bed;
+        bp.type='bandpass'; bp.Q.value=.72;
+        bp.frequency.setValueAtTime(lo*rate,start);
+        bp.frequency.exponentialRampToValueAtTime(hi*rate,start+dur);
+        g.gain.setValueAtTime(0,start);
+        g.gain.linearRampToValueAtTime(volume,start+attack);
+        g.gain.exponentialRampToValueAtTime(volume*.23,start+dur*.52);
+        g.gain.exponentialRampToValueAtTime(.0001,start+dur);
+        n.connect(bp); bp.connect(g); g.connect(out);
+        n.start(start,Math.random()*(1-dur),dur);
+      };
+      wash(t,big ? .82 : .61,480,115,amp,big ? .026 : .089);
+      wash(t+.06,big ? .56 : .43,1880,470,amp*.43,.064);
+      if (big || power>.45) {
+        // Rising bubble resonances in the tail of the splash.
+        for (let i=0;i<(big ? 6 : 3);i++) {
+          const at=t+.11+i*.043+Math.random()*.038, hz=310+Math.random()*625;
+          const osc=ctx.createOscillator(), g=ctx.createGain();
+          osc.frequency.setValueAtTime(hz,at);
+          osc.frequency.exponentialRampToValueAtTime(hz*1.48,at+.048);
+          g.gain.setValueAtTime(0,at);
+          g.gain.linearRampToValueAtTime(amp*.031,at+.004);
+          g.gain.exponentialRampToValueAtTime(.0001,at+.065);
+          osc.connect(g); g.connect(out); osc.start(at); osc.stop(at+.07);
+        }
+      }
     },
 
     // ---- camera: stay above the water / follow the flying mount ----------------

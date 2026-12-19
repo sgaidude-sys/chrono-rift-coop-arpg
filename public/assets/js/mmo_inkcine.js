@@ -34,8 +34,21 @@
   let x = null, R = mul(1);
   const j = (n) => (R() - 0.5) * 2 * n;
   const cl = (v) => Math.max(0, Math.min(1, v)), ph = (t, a, b) => cl((t - a) / (b - a));
-  const gr = document.createElement('canvas'); gr.width = gr.height = 256;
-  { const g = gr.getContext('2d'), r = mul(7); for (let i = 0; i < 6000; i++) { g.fillStyle = 'rgba(40,30,20,' + (r() * 0.07) + ')'; g.fillRect(r() * 256, r() * 256, 1 + r() * 1.6, 1 + r() * 1.6); } }
+  // The beach opener uses no ink. Allocate the tile only when an ink
+  // scene or stinger actually draws it. Use its own deterministic RNG.
+  let grainTile;
+  function inkGrainTile() {
+    if (grainTile) return grainTile;
+    const tile = document.createElement('canvas');
+    tile.width = tile.height = 256;
+    const g = tile.getContext('2d'), r = mul(7);
+    g.fillStyle = 'rgb(40,30,20)';
+    for (let i = 0; i < 6000; i++) {
+      g.globalAlpha = r() * 0.07;
+      g.fillRect(r() * 256, r() * 256, 1 + r() * 1.6, 1 + r() * 1.6);
+    }
+    return grainTile = tile;
+  }
 
   function path(pts, p, w, c) {
     if (p <= 0) return;
@@ -57,7 +70,7 @@
   function dot(cx, cy, r, c) { x.fillStyle = c; x.beginPath(); x.arc(cx + j(1), cy + j(1), r, 0, Math.PI * 2); x.fill(); }
   function hatch(x0, y0, w, h, p, c, gap, lw) { const n = Math.floor((w + h) / gap * cl(p)); x.save(); x.beginPath(); x.rect(x0, y0, w, h); x.clip(); for (let i = 0; i < n; i++) { const o = i * gap; path([[x0 + o, y0], [x0 + o - h, y0 + h]], 1, lw || 1.2, c); } x.restore(); }
   function txt(s, cx, cy, size, p, c, font, al) { const n = Math.floor(s.length * cl(p)); if (!n) return; x.fillStyle = c; x.font = font || ('500 ' + size + 'px Georgia, serif'); x.textAlign = al || 'center'; x.textBaseline = 'middle'; x.fillText(s.slice(0, n), cx + j(0.8), cy + j(0.8)); }
-  function grain(tick) { const o = Math.floor(tick / 2) % 4 * 13; for (let yy = -256; yy < H; yy += 256) for (let xx = -256; xx < W; xx += 256) x.drawImage(gr, xx + o, yy + o * 0.7); }
+  function grain(tick) { const gr = inkGrainTile(), o = Math.floor(tick / 2) % 4 * 13; for (let yy = -256; yy < H; yy += 256) for (let xx = -256; xx < W; xx += 256) x.drawImage(gr, xx + o, yy + o * 0.7); }
   function wrap(s, maxW, font) { x.font = font; const words = s.split(' '), lines = []; let cur = ''; words.forEach((w) => { const t = cur ? cur + ' ' + w : w; if (x.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t; }); if (cur) lines.push(cur); return lines.slice(0, 3); }
   function say(P, t, who, line, t0) {
     if (!line || t < t0) return;

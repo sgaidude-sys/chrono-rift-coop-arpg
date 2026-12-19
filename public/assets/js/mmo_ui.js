@@ -91,6 +91,53 @@
     background: linear-gradient(180deg, rgba(255,255,255,.16), rgba(255,255,255,.05)) !important; border: 1px solid rgba(245,242,235,.4) !important;
     box-shadow: 0 2px 0 rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.22); text-shadow: none; }
 
+  /* Keep optional notifications out of dialogue shots on returning saves too. */
+  body.cr-ep-shot :is(#cr-mp-pill,#cr-mp-ask,#cr-equip-card,#cr-drop,#loot-feed,#style-rank,.dmg-pop),
+  body.cr-in-cove :is(#cr-mp-pill.live,#cr-mp-ask) {
+    visibility:hidden!important;opacity:0!important;pointer-events:none!important
+  }
+  #cr-mp-pill.live::before {content:'';display:inline-block;width:6px;height:6px;margin:0 8px 1px 0;
+    transform:rotate(45deg);border:1px solid #a8f4c5;background:#56c891;box-shadow:0 0 7px #61efb272}
+  body:not(.touch-ui):not(.cr-in-cove) #style-rank {top:clamp(185px,34vh,410px);left:3vw;right:auto;text-align:left}
+  body:not(.touch-ui) #style-rank .gauge {margin-left:0;margin-right:auto}
+  body:not(.touch-ui) #style-rank .l {transform-origin:0 70%}
+  body[data-episode]:not(.touch-ui) #cr-equip-card.on {
+    left:auto;right:18px;bottom:31%;transform:none;animation:none;max-width:min(300px,28vw)
+  }
+  body[data-episode]:not(.touch-ui) #cr-op-tip {max-width:24vw;font:600 12px/1.4 Inter,sans-serif}
+  #loot-feed .lf img {float:right;margin-left:10px;border:1px solid var(--lc,#bd9861);background:#090e17}
+  body:not(.touch-ui) #loot-feed .lf {background:linear-gradient(90deg,transparent,#0b101bd9 25%,#080e18ee);
+    font-family:Inter,sans-serif;font-weight:500;max-width:min(340px,28vw);padding:8px 10px 8px 30px;box-sizing:border-box}
+  body:not(.touch-ui) #ui-vitals .lbl {font:700 9px/1.3 Inter,sans-serif;font-variant-numeric:tabular-nums;
+    letter-spacing:.04em;gap:6px;color:#b2e3ff}
+  #ui-vitals .synl {color:#ffdfa0}
+  #ui-vitals .ui-bar {height:8px;box-shadow:0 0 0 1px #d4bd8970,0 2px 5px #060914ad}
+  #ui-vitals .ui-bar .fill {transition:transform .11s ease-out}
+  #ui-vitals .ui-thin {height:3px;background:#080d1fba}
+  #ui-vitals .ui-thin.syn > i {background:linear-gradient(90deg,#af753a,#ffe4a3)}
+  #boss-hud #boss-hp-fill {background:linear-gradient(#fa846d,#ba3039 50%,#942533)!important}
+  @media(prefers-reduced-motion:reduce) {
+    #ui-vitals .ui-bar .fill, #ui-vitals .ui-thin > i, #boss-hud, #loot-feed .lf {animation:none!important;transition:none!important}
+  }
+  /* Restoring many independent backdrop blurs on the same frame as the
+     chapter camera returns can block composition. Use the Cove's tinted glass. */
+  body[data-episode]:not(.touch-ui) :is(#ui-quick button,#story-tracker,#skill-bar .skill-slot,#skill-bar .skill-key,#ui-avatar .ring) {
+    -webkit-backdrop-filter:none!important;backdrop-filter:none!important
+  }
+  body[data-episode]:not(.touch-ui) #ui-quick button {background-color:#0c141cba!important}
+  /* Keep the primary attack's image and cooldown in one small layer before
+     the first press. Don't animate a blurred box shadow on every swing. */
+  body:not(.touch-ui) #skill-bar #slot-1 {will-change:transform;transition-property:transform!important}
+  @media(prefers-reduced-motion:no-preference) {
+    body[data-episode]:not(.touch-ui) :is(#ui-quick,#ui-avatar,#minimap-wrap,#ui-ident) {
+      /* Controls return immediately. Repaint peripheral HUD layers on later frames. */
+      transition:opacity .22s ease-out 55ms
+    }
+    body[data-episode]:not(.touch-ui) :is(#ui-quick,#minimap-wrap) {transition-delay:105ms}
+    body.cr-ep-shot[data-episode]:not(.touch-ui) :is(#ui-quick,#ui-avatar,#minimap-wrap,#ui-ident) {
+      transition:none
+    }
+  }
   /* ---------- shared HUD text treatment ---------- */
   #coop-roster, #chat-panel, #interact-prompt, #center-banner, #minimap-wrap, #boss-hud {
     background: none !important; border: 0 !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
@@ -497,10 +544,10 @@
         v.innerHTML = `<div class="row"><span class="lv">LV <b>1</b></span><span class="hpn">0 <small>/ 0</small></span></div>
           <div class="ui-bar"><i class="trail"></i><i class="fill"></i><i class="seg"></i></div>
           <div class="ui-thin mp"><i></i></div><div class="ui-thin syn"><i></i></div>
-          <div class="lbl"><span>AETHER</span><span class="synl">SYNERGY 0%</span></div>`;
+          <div class="lbl"><span class="mpn">AETHER</span><span class="synl">SYNERGY 0%</span></div>`;
         bar.appendChild(v);
         U.v = {
-          lv: v.querySelector('.lv b'), hpn: v.querySelector('.hpn'), bar: v.querySelector('.ui-bar'),
+          mpn: v.querySelector('.mpn'), lv: v.querySelector('.lv b'), hpn: v.querySelector('.hpn'), bar: v.querySelector('.ui-bar'),
           fill: v.querySelector('.fill'), trail: v.querySelector('.trail'), mp: v.querySelector('.mp > i'),
           syn: v.querySelector('.syn > i'), synBar: v.querySelector('.syn'), synl: v.querySelector('.synl')
         };
@@ -520,6 +567,7 @@
         el.appendChild(ring);
         U.slots[sid] = { el, sw, fg: ring.querySelector('.fg'), last: -1 };
       });
+      U.slotEntries = Object.entries(U.slots);
       const pot = document.getElementById('slot-potion');
       if (pot && !document.getElementById('ui-potion-n')) {
         const n = document.createElement('span'); n.id = 'ui-potion-n'; pot.appendChild(n); U.potN = n;
@@ -648,16 +696,22 @@
     triggerCombatFlash(kind) {
       const fl = (this._aaa && this._aaa.flashEl) || document.getElementById('cr-combat-flash');
       if (!fl) return;
-      fl.className = '';
-      void fl.offsetWidth;
-      fl.className = kind || 'parry';
+      const name = kind || 'parry';
+      if (fl.className === name && fl.animate) {
+        this._repeatFlash?.cancel();
+        this._repeatFlash = fl.animate([{opacity:1},{opacity:0}],
+          {duration:({hurt:280,dodge:250,break:360})[name] || 300,easing:'ease-out'});
+      } else {
+        this._repeatFlash?.cancel();
+        fl.className = name;
+      }
       clearTimeout(this._combatFlashT);
       this._combatFlashT = setTimeout(() => { fl.className = ''; }, 380);
     },
 
     updateBossHudPolish(dt) {
       const U = this._aaa;
-      const bh = document.getElementById('boss-hud');
+      const bh = U.bossHud ||= document.getElementById('boss-hud');
       const bossOn = !!(bh && bh.classList.contains('visible'));
       if (U.lastBossOn !== bossOn) {
         U.lastBossOn = bossOn;
@@ -667,7 +721,7 @@
       }
       if (!bossOn) {
         U.bossId = null;
-        if (bh) { bh.classList.remove('enraged', 'staggered'); }
+        if (U.bossPainted !== undefined) { bh?.classList.remove('enraged', 'staggered'); U.bossPainted = undefined; }
         return;
       }
       // Locate nearest active boss matching the visible boss HUD
@@ -684,6 +738,7 @@
       const hpF = Math.max(0, Math.min(1, boss.hp / Math.max(1, boss.maxHp)));
       if (U.bossId !== boss.id) {
         U.bossId = boss.id;
+        U.bossPainted = undefined;
         U.bossHpShown = hpF;
         U.bossTrail = hpF;
         U.bossTrailHold = 0;
@@ -712,9 +767,12 @@
       U.bossHpShown = hpF;
       if (U.bossTrailHold > 0) U.bossTrailHold -= dt;
       else if (U.bossTrail > hpF) U.bossTrail = Math.max(hpF, U.bossTrail - dt * 0.42);
-      if (U.bossTrailEl) U.bossTrailEl.style.transform = `scaleX(${U.bossTrail.toFixed(4)})`;
+      if (U.bossTrailEl && U.lastDrain !== U.bossTrail) {
+        U.lastDrain = U.bossTrail;
+        U.bossTrailEl.style.transform = `scaleX(${U.bossTrail.toFixed(4)})`;
+      }
 
-      if (U.bossTicks && U.bossTicks.length) {
+      if (U.bossPainted !== hpF && U.bossTicks?.length) {
         for (let i = 0; i < U.bossTicks.length; i++) {
           const tk = U.bossTicks[i];
           const thr = parseFloat(tk.dataset.hp || '0');
@@ -727,11 +785,13 @@
       bh.classList.toggle('staggered', staggered);
       if (U.bossPhasePill) {
         const phNum = (boss.bossState && typeof boss.bossState.phase === 'number') ? (boss.bossState.phase + 1) : 1;
-        const pTxt = staggered ? '✦ STAGGERED · RIPOSTE!' : (enraged ? `☠ P${phNum} · ENRAGED` : `PHASE ${phNum}`);
+        const pTxt = staggered ? '✦ STAGGERED · RIPOSTE!' : (enraged ? `P${phNum} · ENRAGED` : `PHASE ${phNum}`);
         if (U.bossPhaseTxt !== pTxt) { U.bossPhaseTxt = pTxt; U.bossPhasePill.textContent = pTxt; }
       }
-      const hpLbl = document.getElementById('boss-hp-label');
-      if (hpLbl) {
+      const hpLbl = U.bossLabel ||= document.getElementById('boss-hp-label');
+      if (hpLbl && (U.bossPainted !== hpF || U.bossMax !== boss.maxHp)) {
+        U.bossPainted = hpF;
+        U.bossMax = boss.maxHp;
         const pct = Math.max(0, Math.ceil(hpF * 100));
         const lblHtml = `${Math.max(0, Math.round(boss.hp)).toLocaleString()} / ${Math.round(boss.maxHp).toLocaleString()} · <b>${pct}%</b>`;
         if (U.bossHpLblHtml !== lblHtml || !hpLbl.querySelector('b')) { U.bossHpLblHtml = lblHtml; hpLbl.innerHTML = lblHtml; }
@@ -1006,11 +1066,16 @@
       U.hpShown = hpF;
       if (U.trailHold > 0) U.trailHold -= dt;
       else if (U.trail > hpF) U.trail = Math.max(hpF, U.trail - dt * 0.55);
-      if (U.v) {
+      if (U.v && U.hpPainted !== hpF) {
+        U.hpPainted = hpF;
         U.v.fill.style.transform = `scaleX(${hpF.toFixed(4)})`;
-        U.v.trail.style.transform = `scaleX(${U.trail.toFixed(4)})`;
       }
-      if (U.mHpTrail) U.mHpTrail.style.transform = `scaleX(${U.trail.toFixed(4)})`;
+      if (U.trailPainted !== U.trail) {
+        U.trailPainted = U.trail;
+        const value = `scaleX(${U.trail.toFixed(4)})`;
+        if (U.v) U.v.trail.style.transform = value;
+        if (U.mHpTrail) U.mHpTrail.style.transform = value;
+      }
       this.updateBossHudPolish(dt);
       U.slow = (U.slow || 0) + dt;
       if (U.slow < 0.1) return;
@@ -1021,6 +1086,7 @@
         const hpTxt = `${Math.round(p.hp)} <small>/ ${p.maxHp}</small>`;
         if (U.hpTxt !== hpTxt) { U.hpTxt = hpTxt; U.v.hpn.innerHTML = hpTxt; }
         U.v.bar.classList.toggle('low', hpF < 0.3);
+        set(U.v.mpn, 'mpLabel', `AETHER ${Math.round(Math.max(0,p.mp))} / ${p.maxMp}`);
         set(U.v.mp, 'mpT', `scaleX(${(Math.max(0, p.mp) / Math.max(1, p.maxMp)).toFixed(3)})`, 'transform');
         const syn = Math.min(100, Math.floor(p.synergy || 0));
         set(U.v.syn, 'synT', `scaleX(${(syn / 100).toFixed(3)})`, 'transform');
@@ -1036,32 +1102,47 @@
         if (ring) ring.innerHTML = `<img src="${ICON_BASE}portrait_${clsId}.webp?v=4" alt="${clsId}" decoding="async"/>`;
       }
       set(U.av.querySelector('.lvl'), 'avL', String(p.level));
-      U.av.querySelector('.fg').style.strokeDashoffset = String(2 * Math.PI * 30 * (1 - hpF));
+      if (U.avatarHP !== hpF) {
+        U.avatarHP = hpF;
+        U.av.querySelector('.fg').style.strokeDashoffset = String(2 * Math.PI * 30 * (1 - hpF));
+      }
       set(U.id.querySelector('.nm'), 'idN', p.name || 'Hero');
       set(U.id.querySelector('.sub'), 'idS', `${HC ? HC.title : p.classId} · Level ${p.level}`);
       set(U.id.querySelector('.g b'), 'idG', String(p.gold));
       set(U.id.querySelector('.s b'), 'idSh', String(p.shards));
       // cooldown sweeps (max learned from the moment a cooldown starts, so talents / haste are included)
       const cds = p.cooldowns || {};
-      Object.entries(U.slots).forEach(([sid, s]) => {
+      for (const [sid, s] of U.slotEntries) {
         let frac = 0;
         if (sid === 'slot-5') {
           const syn = Math.min(100, p.synergy || 0);
           frac = 1 - syn / 100;
-          s.fg.style.strokeDashoffset = String(RING_C * (1 - syn / 100));
+          if (s.ringFrac !== frac) {
+            s.ringFrac = frac;
+            s.fg.style.strokeDashoffset = String(RING_C * frac);
+          }
         } else {
           const key = sid === 'slot-potion' ? 'potion' : sid.slice(5);
           const cd = cds[key] || 0;
           const prev = U.cd[key] || 0;
           if (cd > prev + 0.05) U.cdMax[key] = cd;
-          if (prev > 0.05 && cd <= 0.05) { s.el.classList.remove('ui-ready-flash'); void s.el.offsetWidth; s.el.classList.add('ui-ready-flash'); setTimeout(() => s.el.classList.remove('ui-ready-flash'), 480); }
+          if (prev > 0.05 && cd <= 0.05) {
+            s.el.classList.add('ui-ready-flash');
+            clearTimeout(s.readyTimer);
+            s.readyTimer = setTimeout(() => s.el.classList.remove('ui-ready-flash'), 480);
+          }
           U.cd[key] = cd;
           frac = cd > 0.05 ? Math.min(1, cd / (U.cdMax[key] || cd)) : 0;
-          s.fg.style.strokeDashoffset = String(RING_C * (1 - frac));
+          if (s.ringFrac !== frac) {
+            s.ringFrac = frac;
+            s.fg.style.strokeDashoffset = String(RING_C * (1 - frac));
+          }
         }
-        const f = frac.toFixed(3);
-        if (s.last !== f) { s.last = f; s.sw.style.setProperty('--cd', f); }
-      });
+        if (s.last !== frac) {
+          s.last = frac;
+          s.sw.style.setProperty('--cd', frac.toFixed(3));
+        }
+      }
       if (U.potN) set(U.potN, 'potNTxt', String(p.potions || 0));   // cache key must differ from the element's own key
       // quick-menu talent badge
       const tb = U.quick.querySelector('[data-a="talents"]');
@@ -1083,7 +1164,7 @@
       if (this.townNPCs && this.questDefs && this.questStatus) {
         for (let i = 0; i < this.townNPCs.length; i++) {
           const npc = this.townNPCs[i];
-          if (!npc || !npc.questZone || !npc.nameplateSprite) continue;
+          if (!npc || !npc.questZone || !npc.nameplateSprite || npc.meshRoot?.visible === false) continue;
           let hasReady = false, hasAvail = false, hasActive = false;
           for (let q = 0; q < this.questDefs.length; q++) {
             const qd = this.questDefs[q];

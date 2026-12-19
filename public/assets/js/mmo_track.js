@@ -49,15 +49,68 @@
   let dev = (window.matchMedia && matchMedia('(pointer: coarse)').matches) ? 'm' : 'd';
   const S = { stage: +(ss.get('cr_sid_stage') || 0), play: +(ss.get('cr_sid_play') || 0), mp: 0, lvl: 0, pk: +(ss.get('cr_sid_pk') || 0), fl: +(ss.get('cr_sid_fl') || 0), fps: 0, aq: 0, gs: 0, hk: +(ss.get('cr_sid_hk') || -1), en: +(ss.get('cr_sid_en') || 0), ob: +(ss.get('cr_sid_ob') || 0), obe: +(ss.get('cr_sid_obe') || 0), ult: +(ss.get('cr_sid_ult') || 0), fin: +(ss.get('cr_sid_fin') || 0), par: 0, trb: 0, trn: +(ss.get('cr_sid_trn') || 0), trc: +(ss.get('cr_sid_trc') || 0), inc: +(ss.get('cr_sid_inc') || 0), cl: '', T: (() => { try { return JSON.parse(ss.get('cr_sid_t') || '{}') || {}; } catch (e) { return {}; } })(), sentT: '', sentStage: -1, sentPk: -1, lastSend: 0 };
 
-  function payload() { return JSON.stringify({ sid, pid, dev, ret: ret === '1' ? 1 : 0, host, stage: S.stage, play: Math.round(S.play), mp: S.mp, lvl: S.lvl, pk: S.pk, fl: S.fl, fps: S.fps, aq: S.aq, gs: S.gs, hk: S.hk >= 0 ? S.hk : undefined, en: S.en, op: (window.CR_ACCOUNT && CR_ACCOUNT.playing && CR_ACCOUNT.playing.op2) ? (window.CR_OPB ? 3 : 2) : undefined,
+  // Only count encounters observed in this tab. A saved boss flag is not a
+  // victory today. Snapshots survive the hero-picker reload and retries.
+  const events = ['world','imp','pack','brood','potion','drank','timeout','ignaroth','gate',
+    'meadow','mill','moss','fung','fungWon','ambush','journal','watchWon','forest','grimWon',
+    'catacombs','badlands','frostpeak','breach','infernal','citadel','ending','depths','swim'];
+  const bits = Object.fromEntries(events.map((key,i)=>[key,1<<i]));
+  const run = { active:0, journey:0, frames:0, slow:0, impmax:0, wyrmmax:0, fungmax:0 };
+  try {
+    const saved = JSON.parse(ss.get('cr_sid_run') || '{}');
+    if (saved.sid === sid) for (const k of Object.keys(run)) run[k] = saved[k] >>> 0;
+  } catch {}
+  const source = () => window.CR_CG?.env === 'crazygames' || /(^|\.)crazygames\.(com|net)$/i.test(host)
+    ? 'cg' : window.CR_BASIC ? 'preview' : 'web';
+  window.CR_PROGRESS = key => { run.journey |= bits[key] || 0; };
+  let resumed = true;
+  document.addEventListener('visibilitychange', () => { resumed = true; });
+  // Called by the existing frame monitor. No storage or network work per frame.
+  window.CR_TRACK_FRAME = (g, raw, live) => {
+    if (!g.isInWorld || g._lv || g._cvPending || document.hidden) { resumed=true; return; }
+    const b = g._cvS?.beat, boss = g._op?.boss, mq = g.mmoState?.opening?.mq;
+    const n = b?.n, imp = n===3 || n===5 || !!(g._mq?.mill?.out && mq?.s==='mill');
+    const wyrm = boss?.state==='stand', fung = mq?.s==='fung';
+    run.journey |= bits.world;
+    if (n===3) run.journey |= bits.imp;
+    if (n===5) run.journey |= bits.pack;
+    if (n===6) run.journey |= bits.brood;
+    if (n===7) run.journey |= bits.potion;
+    if (wyrm) run.journey |= bits.ignaroth;
+    if (g._cvS?.portalPos) run.journey |= bits.gate;
+    if (mq && mq.s!=='done') {
+      run.journey |= bits.meadow;
+      if (mq.s==='mill') run.journey |= bits.mill;
+      if (mq.s==='moss') run.journey |= bits.moss;
+      if (fung) run.journey |= bits.fung;
+    }
+    if (mq?.watch==='ambush') run.journey |= bits.ambush;
+    if (mq?.watch==='journal') run.journey |= bits.journal;
+    if (g.currentZone==='whisperwood') run.journey |= bits.forest;
+    if (g._dp) run.journey |= bits.depths;
+    if (g.player?._swim) run.journey |= bits.swim;
+    const skip = resumed || !live;
+    resumed = !live;
+    if (skip) return;
+    run.frames++;
+    if (raw >= .05) run.slow++;
+    const ms = Math.max(1,Math.round(raw*1000));
+    if (imp) run.impmax = Math.max(run.impmax,ms);
+    if (wyrm) run.wyrmmax = Math.max(run.wyrmmax,ms);
+    if (fung) run.fungmax = Math.max(run.fungmax,ms);
+  };
+
+  function payload() { return JSON.stringify({ ...run, active:window.CR_CG?.ready ? Math.round(run.active) : undefined, portal:source(), sid, pid, dev, ret: ret === '1' ? 1 : 0, host, stage: S.stage, play: Math.round(S.play), mp: S.mp, lvl: S.lvl, pk: S.pk, fl: S.fl, fps: S.fps, aq: S.aq, gs: S.gs, hk: S.hk >= 0 ? S.hk : undefined, en: S.en, op: (window.CR_ACCOUNT && CR_ACCOUNT.playing && CR_ACCOUNT.playing.op2) ? (window.CR_OPB ? 3 : 2) : undefined,
     tp: window.CR_PICK_MS ? Math.round(window.CR_PICK_MS / 1000) : undefined, tk: S.T.tk, tl: S.T.tl, tv: S.T.tv, ta: S.T.ta, cl: S.cl || undefined, ob: S.ob || undefined, obe: S.obe || undefined, ult: S.ult, fin: S.fin, par: S.par || undefined, trb: S.trb || undefined, trn: S.trn || undefined, trc: S.trc || undefined, inc: S.inc || undefined, lt: window.CR_WEAK ? CR_WEAK.lt : undefined, gpu: (window.CR_WEAK && CR_WEAK.gpu) || undefined, ver: 'cg-' + (window.CR_NET && CR_NET.VERSION || 0) + 'L' + (window.CR_BUILD ? '-' + window.CR_BUILD : '') }); }
   // changes worth a beacon right away: the next opening beat, its ending, the first ultimate / finisher, the class
   function obKey() { return S.ob + '/' + S.obe + '/' + (S.ult > 0 ? 1 : 0) + (S.fin > 0 ? 1 : 0) + S.cl; }
   function send(final) {
+    S.sentRun = run.journey; S.sentSource = source();
+    ss.set('cr_sid_run',JSON.stringify({sid,...run}));
     S.lastSend = Date.now(); S.sentStage = S.stage; S.sentPk = S.pk; S.sentHk = S.hk; S.sentEn = S.en; S.sentOb = obKey(); S.sentEg = egKey(); S.sentT = JSON.stringify(S.T);
     const body = payload();
     try {
-      if (final && navigator.sendBeacon) { navigator.sendBeacon(URL_T, new Blob([body], { type: 'text/plain' })); return; }
+      if (final && navigator.sendBeacon?.(URL_T, new Blob([body], { type: 'text/plain' }))) return;
       fetch(URL_T, { method: 'POST', body, headers: { 'Content-Type': 'text/plain' }, keepalive: true, mode: 'cors' }).catch(() => {});
     } catch (e) { /* stats are best effort */ }
   }
@@ -108,13 +161,16 @@
     GP.incChest = function (mob) { const st = this.incState && this.incState(); const had = !!(st && mob && st.claimed.includes(mob.incSlot)); const r = o.apply(this, arguments); if (!had && st && mob && st.claimed.includes(mob.incSlot)) bump('inc'); return r; };
   }
   const egKey = () => [S.par, S.trb, S.trn, S.trc, S.inc].join(',');
-  const OB_BEAT = { omen: 1, tear: 2, arrive: 3, stand: 4, broken: 5, seal: 6, retreat: 7, done: 8 };
+  const OB_BEAT = { omen: 1, tear: 2, arrive: 3, stand: 4, broken: 5, climax: 5, seal: 6, retreat: 7, done: 8 };
 
   let last = performance.now();
   send(false);                                                                 // "opened" (or resumed after the reload)
   setInterval(() => {
     const now = performance.now(), dt = Math.min(5, (now - last) / 1000); last = now;
     const g = window.game;
+    // Keep historical in-world duration comparable. A separate counter uses
+    // the SDK gameplay flag, which pauses for loading, menus and hidden tabs.
+    if (window.CR_CG?.playing && document.visibilityState === 'visible') run.active += dt;
     if (g && g.isInWorld && document.visibilityState === 'visible') { S.play += dt; ss.set('cr_sid_play', String(Math.round(S.play))); }
     if (g && g.player) S.lvl = g.player.level || S.lvl;
     if (document.body && document.body.classList.contains('touch-ui')) dev = 'm';
@@ -148,7 +204,7 @@
     if (window.CR_FPS) { S.fps = CR_FPS.avg || 0; S.aq = CR_FPS.steps || 0; }
     const k = stageNow();
     if (k > S.stage) { S.stage = k; ss.set('cr_sid_stage', String(k)); }
-    if (S.stage !== S.sentStage || S.pk !== S.sentPk || S.hk !== S.sentHk || S.en !== S.sentEn || JSON.stringify(S.T) !== S.sentT || obKey() !== S.sentOb || egKey() !== S.sentEg) send(false);                                 // every new step, right away
+    if (run.journey !== S.sentRun || source() !== S.sentSource || S.stage !== S.sentStage || S.pk !== S.sentPk || S.hk !== S.sentHk || S.en !== S.sentEn || JSON.stringify(S.T) !== S.sentT || obKey() !== S.sentOb || egKey() !== S.sentEg) send(false);                                 // every new step, right away
     else if (Date.now() - S.lastSend > 45000 && document.visibilityState === 'visible') send(false);   // heartbeat -> "online now"
   }, 2000);
   const bye = () => send(true);

@@ -15,7 +15,7 @@
  *    quest tracker, or Y). Clear it in time for a reward chest and the next tier.
  *    Higher tiers: tougher, more affixed elites, richer chests, better legendary
  *    odds. Co-op: the host runs the waves; everyone nearby gets their own chest.
- *  • LEGENDARY FANFARE: legendary / mythic loot gets a slow-mo beam, a callout
+ *  • LEGENDARY FANFARE: legendary / mythic loot gets a ring and beam, a callout
  *    and its power announced.
  * ============================================================================= */
 (function () {
@@ -296,8 +296,19 @@
         const p = this.player, myth = it.rarity === 'mythic' || it.rarity === 'chrono', chr = it.rarity === 'chrono';
         const col = chr ? '#4ff3e6' : myth ? '#ff3b5c' : '#ff9a2e';
         this.rwSess().legend++;
-        if (this.slowMo) this.slowMo(0.3, 0.8);
-        if (this.epicFlash) this.epicFlash(0.5, 380, col);
+        // A rare pickup should never interrupt a dodge or a boss tell.
+        // Coalesce the fanfare when a chest awards multiple rare items.
+        const now = performance.now();
+        if (now - (this._rareAt ?? -1000) > 650) {
+          const a = this.audio;
+          if (a?.playSample && !a.muted) {
+            a.playSample('chime', chr ? 1.25 : myth ? 1.12 : 1, .23);
+            a.playSample('chime', chr ? 1.875 : myth ? 1.68 : 1.5, .18, .13);
+          }
+          this._rareAt = now;
+        }
+        if (this.epicFlash) this.epicFlash(.29, 300, col);
+        this.vfxGroundRing?.(p.pos, .35, myth ? 3.1 : 2.3, parseInt(col.slice(1),16), 0xffedbb, .48);
         if (this.epicCallout) this.epicCallout(chr ? 'CHRONO!' : myth ? 'MYTHIC!' : 'LEGENDARY!', col);
         if (this.vfxPillar) this.vfxPillar(_v.set(p.pos.x, 0, p.pos.z), 18, 1.6, chr ? 0x4ff3e6 : myth ? 0xff3b5c : 0xff9a2e, 0xffffff, 0);
         const pw = it.power && window.CR_LEGEND && window.CR_LEGEND.POWERS[it.power];

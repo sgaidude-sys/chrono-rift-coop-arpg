@@ -133,7 +133,7 @@
   #cr-op-banner .t { font: 600 14px 'Cinzel', serif; letter-spacing: .16em; color: #f5e2ae; }
   #cr-op-banner .c { font: 600 11.5px 'Plus Jakarta Sans', Inter, sans-serif; color: #d8c292; margin-top: 3px; letter-spacing: .05em; }
   #cr-op-banner .bar { height: 4px; border-radius: 2px; background: rgba(255,255,255,.12); margin-top: 6px; overflow: hidden; }
-  #cr-op-banner .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #b88a28, #ffe7a3); transition: width .25s; }
+  #cr-op-banner .bar i { display: block; height: 100%; width: 100%; transform-origin:left; transform:scaleX(0); background: linear-gradient(90deg, #b88a28, #ffe7a3); }
   #cr-op-banner.gold { border-color: rgba(212,175,55,.65); box-shadow: 0 6px 24px rgba(0,0,0,.45), 0 0 22px rgba(212,175,55,.25); }
   #cr-op-banner.done .t { color: #f5e2ae; }
   #cr-op-banner.pop { animation: crOpPop .35s ease; }
@@ -323,7 +323,7 @@
   #cr-op-banner .t { text-shadow: 0 0 14px rgba(233,196,106,.35); }
   body.touch-ui #cr-op-banner .t::before, body.touch-ui #cr-op-banner .t::after { display: none; }
   #cr-op-banner .bar { background: rgba(255,255,255,.08); box-shadow: inset 0 0 0 1px rgba(0,0,0,.4); }
-  #cr-op-banner .bar i { box-shadow: 0 0 8px rgba(255,220,140,.7); transition: width .4s cubic-bezier(.2,.8,.2,1); }
+  #cr-op-banner .bar i { box-shadow: 0 0 8px rgba(255,220,140,.7); transition: transform .4s cubic-bezier(.2,.8,.2,1); }
   #cr-op-banner.danger::before { background: linear-gradient(90deg, transparent, #ff5a6e, transparent); box-shadow: 0 0 12px rgba(255,80,100,.7); }
   #cr-op-banner.danger .t::before, #cr-op-banner.danger .t::after { color: #ff6b7d; }
   #cr-op-banner.danger { animation: crOpIn .35s cubic-bezier(.2,.8,.2,1), crDanger 1.4s ease-in-out .35s infinite; }
@@ -345,26 +345,42 @@
   body[data-episode]:not(.touch-ui) #cr-op-talk .nm { font:700 clamp(11px,.9vw,16px) Inter,sans-serif; letter-spacing:.21em; text-shadow:0 1px 3px #000,0 1px 8px #000 }
   body[data-episode]:not(.touch-ui) #cr-op-talk .tx { font:500 clamp(15px,1.24vw,25px)/1.4 Inter,sans-serif; text-wrap:balance;
     color:#fffaf0; text-shadow:0 1px 3px #000,0 1px 7px #000,0 1px 16px #02060c; animation:none }
-  body.cr-ep-shot:not(.touch-ui) :is(#story-tracker,#hud-top,#minimap-wrap,#ui-avatar,#ui-ident,#mmo-xpbar,.zone-pill,
-    #boss-hud,#cr-boss-hud,#cr-chest,#chat-panel:not(:focus-within),#cr-story-obj,#cr-op-banner,#cr-goal-arrow,#ui-quick,#travel-bar) {
+  body.cr-ep-shot:not(.touch-ui):not(.cr-finale-hud) :is(#hud-top,#story-tracker),
+  body.cr-ep-shot:not(.touch-ui) :is(#mmo-xpbar,.zone-pill,
+    #boss-hud,#cr-boss-hud,#cr-chest,#chat-panel:not(:focus-within),#cr-story-obj,#cr-goal-arrow,#travel-bar) {
     visibility:hidden!important; pointer-events:none!important }
   body[data-episode]:not(.touch-ui):has(#cr-op-talk.on) #cr-tal-nudge,
   body.cr-ep-shot:not(.touch-ui) #cr-tal-nudge { visibility:hidden; pointer-events:none }
   body.cr-ep-shot :is(#combat-tip,#interact-prompt,#cr-equip-card,#cr-fame-up,#loot-feed,#loot-toast-container,
-    #style-rank,#cr-lyra-intro,#epic-combo,#epic-call,#cr-loot-labels,#floating-combat-text,#cr-pulse) { visibility:hidden!important; pointer-events:none!important }
+    #style-rank,#cr-lyra-intro,#region-banner,#cr-op-tip,#epic-combo,#epic-call,#cr-loot-labels,#floating-combat-text,#cr-pulse) { visibility:hidden!important; pointer-events:none!important }
   @media(max-height:800px) { body[data-episode]:not(.touch-ui) #cr-pulse { display:none!important } }
-  body.cr-ep-shot[data-episode]:not(.touch-ui) :is(#ui-vitals,#hud-bottom,#skill-bar,#cr-op-hints,#dir-moves,#loot-toast-container) {
+  /* Avoid rebuilding all skill icons and cooldown layers on the return frame. */
+  /* Keep the tracker and compact top panels painted independently. Avoid
+     allocating one translucent surface across the full width of the HUD. */
+  body.cr-finale-hud:not(.touch-ui) :is(#hud-top > *,#story-tracker),
+  body[data-episode]:not(.touch-ui) :is(#hud-bottom,#ui-avatar,#ui-ident,#ui-quick,#minimap-wrap,#cr-op-banner) {will-change:opacity}
+  body.cr-ep-shot.cr-finale-hud:not(.touch-ui) :is(#hud-top > *,#story-tracker) {
+    opacity:.004!important;pointer-events:none!important }
+  body.cr-ep-shot:not(.touch-ui) :is(#hud-top,#story-tracker) * {pointer-events:none!important}
+  @media(prefers-reduced-motion:no-preference) {
+    body.cr-finale-hud:not(.touch-ui):not(.cr-ep-shot) #story-tracker {transition:opacity .18s ease-out 80ms}
+  }
+  body.cr-ep-shot[data-episode]:not(.touch-ui) :is(#hud-bottom,#ui-avatar,#ui-ident,#ui-quick,#minimap-wrap,#cr-op-banner) {
+    opacity:.004!important; pointer-events:none!important}
+  body.cr-ep-shot[data-episode]:not(.touch-ui) :is(#hud-bottom,#ui-avatar,#ui-ident,#ui-quick,#minimap-wrap,#cr-op-banner) * {pointer-events:none!important}
+  body.cr-ep-shot[data-episode]:not(.touch-ui) :is(#cr-op-hints,#dir-moves,#loot-toast-container) {
     visibility:hidden!important; pointer-events:none!important }
   body.cr-boss-hud-on:not(.touch-ui) .cr-nu-line { display:none!important }
   body.cr-boss-hud-on[data-episode="I"]:not(.cr-ep-shot) #cr-op-cap { opacity:0!important }
-  body.cr-ep-shot:not(.touch-ui) #cr-op-cap { top:13vh!important; text-wrap:balance }
-  body.cr-ep-shot #cr-op-cap {padding:2.1vh 3vw;box-sizing:border-box;
-    background:radial-gradient(ellipse closest-side,#050814ee 35%,#060a16a8 79%,transparent 130%);
-    mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);
+  /* Keep a fading title on the same compositor layer when the camera
+     hands back. Reset the placement when the next title is supplied. */
+  body:not(.touch-ui) #cr-op-cap.shot-caption { top:13vh!important; text-wrap:balance }
+  body #cr-op-cap.shot-caption {padding:2.1vh 3vw;box-sizing:border-box;
+    background:radial-gradient(ellipse closest-side,#050814ee 35%,#060a16a8 72%,transparent 100%);
     text-shadow:0 2px 3px #02030a,0 0 12px #000!important}
-  body.cr-ep-shot #cr-op-cap > div:last-child:not(.rule) {color:#fff0cd!important;line-height:1.4!important}
-  body.cr-ep-shot:not(.touch-ui) #cr-op-cap .big { font-size:clamp(23px,3.25vw,54px)!important; letter-spacing:.055em!important }
-  body.cr-ep-shot:not(.touch-ui) #cr-cine-bars .bar { height:6vh; background:#05070b }
+  body #cr-op-cap.shot-caption > div:last-child:not(.rule) {color:#fff0cd!important;line-height:1.4!important}
+  body:not(.touch-ui) #cr-op-cap.shot-caption .big { font-size:clamp(23px,3.25vw,54px)!important; letter-spacing:.055em!important }
+  body[data-episode]:not(.touch-ui) #cr-cine-bars .bar { height:6vh; background:#05070b }
   body.cr-ep-shot:not(.touch-ui) #cr-ww-prev.on { top:19vh; left:4vw; width:min(35vw,440px);
     padding:1vh 2vw; border:0; border-left:2px solid #d6b676; border-radius:0; background:linear-gradient(90deg,#090d18dd,transparent);
     box-shadow:none; text-shadow:0 1px 4px #000,0 2px 12px #000 }
@@ -373,7 +389,7 @@
   #cr-op-cap .rule { width: min(60vw, 300px); height: 1px; margin: 10px auto 0; background: linear-gradient(90deg, transparent, rgba(233,196,106,.8), transparent); position: relative; }
   #cr-op-cap .rule::after { content: ''; position: absolute; left: 50%; top: -3px; width: 7px; height: 7px; transform: translateX(-50%) rotate(45deg); background: #e9c46a; box-shadow: 0 0 10px rgba(233,196,106,.8); }
   #cr-op-cap .big { animation: crCapIn 1.1s cubic-bezier(.2,.8,.2,1) both; }
-  @keyframes crCapIn { from { letter-spacing: .4em; opacity: 0; filter: blur(4px); } to { letter-spacing: .1em; opacity: 1; filter: none; } }`;
+  @keyframes crCapIn { from { transform: translateY(5px) scale(.96); opacity: 0; } to { transform: none; opacity: 1; } }`;
 
   function ensureUi() {
     if (document.getElementById('cr-op-banner')) return;
@@ -409,7 +425,12 @@
     const sp = /signal/i.test(who) ? 'sp-sig' : (who === LYRA[0] ? 'sp-lyra' : (/fungaron|mossbelly|ignaroth/i.test(who) ? 'sp-foe' : 'sp-hero'));
     const dur = secs || 5;
     el.style.setProperty('--dur', dur + 's');
-    el.className = sp; void el.offsetWidth; el.classList.add('on', 'speaking');
+    el.className = sp + ' on speaking';
+    // Restart only the visible timer, without flushing layout for the HUD.
+    if (document.body.classList.contains('touch-ui') || !(document.body.dataset.coveShot || document.body.dataset.episode)) {
+      const bar = el.querySelector('.tm i');
+      bar?.replaceWith(bar.cloneNode(false));
+    }
     clearInterval(typeTimer); clearTimeout(talkTimer); clearTimeout(talkTimer2);
     if (document.body.dataset.coveShot || document.body.dataset.episode) {
       tx.textContent = text;
@@ -443,6 +464,7 @@
       document.body.appendChild(el);
     }
     el.innerHTML = `<div style="font:700 12px 'Plus Jakarta Sans',Inter,sans-serif;letter-spacing:.42em;color:#ebd396">${small}</div><div class="big" style="font:600 clamp(20px,3vw,34px) 'Cinzel',serif;letter-spacing:.1em;margin-top:8px;text-shadow:0 0 24px rgba(233,196,106,.35),0 2px 16px rgba(0,0,0,.9)">${big}</div><div class="rule"></div>` + (sub ? `<div style="font:600 13px 'Plus Jakarta Sans',Inter,sans-serif;color:#d8c2ff;margin-top:8px;letter-spacing:.02em">${sub}</div>` : '');
+    el.classList.toggle('shot-caption', document.body.classList.contains('cr-ep-shot'));
     clearTimeout(el._show); clearTimeout(el._hide);
     el._show = setTimeout(() => { el.style.opacity = '1'; }, 30);
     el._hide = setTimeout(() => { el.style.opacity = '0'; }, (secs || 4) * 1000);
@@ -523,8 +545,11 @@
     const name = cove ? title.replace(/^PROLOGUE \d+\/7 · /, '') : title;
     if (head.textContent !== name) head.textContent = name;
     if (detail.textContent !== (count || '')) detail.textContent = count || '';
-    b.querySelector('i').style.width = Math.round(Math.max(0, Math.min(1, frac || 0)) * 100) + '%';
-    b.className = 'on' + (cls ? ' ' + cls : '');
+    const bar = b.querySelector('.bar i');
+    const fill = 'scaleX(' + Math.round(Math.max(0, Math.min(1, frac || 0)) * 100)/100 + ')';
+    const state = 'on' + (cls ? ' ' + cls : '');
+    if (bar && bar.style.transform !== fill) bar.style.transform = fill;
+    if (b.className !== state) b.className = state;
   }
   function hideBanner() { const b = document.getElementById('cr-op-banner'); if (b) b.className = ''; }
   function hints(list) {
@@ -698,7 +723,10 @@
       if (this._staggerQueue && this._staggerQueue.length) this._staggerTimer = setTimeout(step, gapMs);
       else this._staggerQueue = null;
     };
-    step();
+    // The first shot already has its complete cast. Spread optional model
+    // decodes over the shot rather than competing with the veil fade.
+    if (this._mq?.shot && !isTouch()) this._staggerTimer = setTimeout(step, 510);
+    else step();
   };
 
   // the loading-screen pick (index.html #cr-pick) for a hero created before the tap: the record,
@@ -731,7 +759,7 @@
 
   // the loading-screen pick: start a hero's model (and its starting weapons) downloading before the tap, so entering
   // the world after the pick takes ~1 s instead of ~8 s (the model used to start only once the player had chosen).
-  // Called for the Vanguard (the countdown's default) as soon as the cards show, and for any card the mouse points at.
+  // Called once per class on pointer hover or keyboard focus.
   // ?heropre=0 = off.
   GP.preloadHeroPick = function (cls) {
     if (/[?&]heropre=0\b/.test(location.search) || CLASSES.indexOf(cls) < 0) return;
@@ -872,7 +900,12 @@
         this._opResumed = true;
         window.crMark && crMark('world_enter');
         this.saveMMOState && this.saveMMOState();
-        if (window.CR_COVE && !asLyra && !this._cvStarted && this.loadVeil) this._cvPending = true;
+        if (window.CR_COVE && !asLyra && !this._cvStarted && this.loadVeil) {
+          this._cvPending = true;
+          // The destination is known. Decode the pack during the existing
+          // chapter delay. startPrologue still owns entry and the wake pose.
+          this.coveBuild?.();
+        }
         setTimeout(() => this.startPrologue(), 250);
         return;
       }
@@ -1084,7 +1117,11 @@
       // then offer Auto-Hunt in one big button (mmo_hook.js)
       if (this.hookAutoOffer) setTimeout(() => { try { this.hookAutoOffer(); } catch (e) { /* cosmetic */ } }, 2800);
       if (this.storyObjective) this.storyObjective(this.mqOn && this.mqOn() ? 'DRIVE BACK THE VANGUARD' : 'CLEAR THE MEADOWS VANGUARD');
-      tip(isTouch() ? 'Follow the gold beacon into the Meadows vanguard' : 'Follow the gold beacon ahead  ·  keep moving to sprint', 6);
+      const guide = () => {
+        if (st.stage === 3 && !st.kills) tip('Follow the gold beacon · Hold W to sprint', 6);
+      };
+      if (this._mq?.shot) this._mq.shot.guide = guide;
+      else guide();
       // the rest of the world streams in now, staggered (the first fight is over)
       this.releaseDeferredLoads && this.releaseDeferredLoads(false);
     },
@@ -1245,6 +1282,7 @@
 
     updateMissionBanner(fresh) {
       const st = this.openingState(); if (!st || st.stage !== 3) return;
+      if (st.kills) document.getElementById('cr-op-tip')?.classList.remove('on');
       const p = this.player, B = this._opBeacon;
       const d = B ? Math.round(Math.hypot(B.target.x - p.pos.x, B.target.z - p.pos.z)) : 0;
       const where = this.isInTownSafeZone && this.isInTownSafeZone(p.pos) ? `Head into the Meadows · ${d} m` : (d > 14 ? `Beacon ${d} m away` : 'Monsters nearby!');
@@ -1264,6 +1302,7 @@
         this.pickupItem(it);
         gain = this.opAutoEquip(it);
       } catch (e) { /* bag full */ }
+      document.getElementById('cr-op-tip')?.classList.remove('on');
       banner('FIRST HUNT COMPLETE', gain ? `Epic gear equipped · Power +${gain} ▲` : 'Epic gear & Free Rift Summon unlocked', 1, 'gold done pop');
       if (this.grantFreeRiftPull) this.grantFreeRiftPull('First Hunt');
       else if (this.sigilAdd) this.sigilAdd(1, 'First Hunt');
@@ -1281,7 +1320,9 @@
         const cur = st.equip && st.equip[it.slot];
         const gain = Math.max(1, Math.round((this.itemScore ? this.itemScore(it) : 0) - (cur && this.itemScore ? this.itemScore(cur) : 0)));
         this.equipItem(it.uid);
-        if (this.spawnFloatingText) setTimeout(() => this.spawnFloatingText(this.player.pos, 'EQUIPPED! ▲', '#2ee68a', 18), 500);
+        // The story banner already shows this upgrade. Retire the manual
+        // equip offer too, otherwise it can point to a weapon no longer in the bag.
+        if (this._equipActive?.uid === it.uid) this.dismissEquipCard?.();
         if (this.haptic) this.haptic([14, 24, 22]);
         return gain;
       } catch (e) { return 0; }
@@ -1562,7 +1603,7 @@
 
     // new opening: Level 2 without a menu: a big gold flash, then the skill button glows until used
     opLevelMoment() {
-      caption('LEVEL 2', 'Stronger hero · new skill ready', 2.4);
+      if (!this._cvS) caption('LEVEL 2', 'Stronger hero · new skill ready', 2.4);
       if (this.spawnVFXFlipbook) this.spawnVFXFlipbook('eldenring', this.player.pos, 4, 0.7, 0xffd56b);
       if (this.haptic) this.haptic([18, 30, 26]);
       this._skillCoachUntil = performance.now() + 14000;
@@ -1652,10 +1693,16 @@
       const ww = this._ww, mq = this._mq, op = this.mmoState && this.mmoState.opening;
       let ep = '', shot = false;
       if (this.isInWorld && !(this.inCove && this.inCove())) {
-        if (ww && this.currentZone === 'whisperwood' && (ww.shot || ww.recap || (this.wwState && this.wwState()))) {
+        // Establish the chapter HUD layers behind the loading cover. The
+        // real camera, enemies and dialogue still start at the usual handoff.
+        if (this._lv && this._lvInfo?.hunt && this._lvInfo.closing && this.mqArrive && !isTouch()) {
+          ep = 'I'; shot = true;
+        } else if (ww && this.currentZone === 'whisperwood' && (ww.shot || ww.recap || (this.wwState && this.wwState()))) {
           ep = 'II'; shot = !!(ww.shot || ww.recap);
         } else if (mq && (this.currentZone === 'meadows' || this.currentZone === 'ashenvale_bastion') &&
-                   (mq.shot || mq.road || (op && op.mq && op.mq.s !== 'done'))) {
+                   // The finale continues after the camera releases. Keep the
+                   // episode HUD until the next objective takes ownership.
+                   (mq.shot || mq.finale || mq.road || (op && op.mq && op.mq.s !== 'done'))) {
           ep = mq.road || mq.shot?.watch ? 'II' : 'I'; shot = !!mq.shot;
         }
       }
@@ -1663,16 +1710,31 @@
         this._epDisplay = ep;
         if (ep) document.body.dataset.episode = ep; else delete document.body.dataset.episode;
       }
+      // Keep the extra layers only for the finale handoff.
+      const finaleHUD = !!(ep && mq?.finale);
+      if (!!this._finaleHUD !== finaleHUD) {
+        this._finaleHUD = finaleHUD;
+        document.body.classList.toggle('cr-finale-hud', finaleHUD);
+      }
       if (this._epShot !== shot) {
         this._epShot = shot;
         document.body.classList.toggle('cr-ep-shot', shot);
+        if (shot) document.getElementById('cr-op-cap')?.classList.add('shot-caption');
+        if (shot && !document.body.classList.contains('touch-ui')) {
+          this._shotControls = Array.from(document.querySelectorAll('#hud-top,#story-tracker,#hud-bottom,#ui-avatar,#ui-ident,#ui-quick,#minimap-wrap,#cr-op-banner'))
+            .filter(el => !el.inert);
+          for (const el of this._shotControls) el.inert = true;
+        } else if (this._shotControls) {
+          for (const el of this._shotControls) el.inert = false;
+          this._shotControls = null;
+        }
         if (!shot) this.flushEpisodeNotices();
       }
       if (this._wbWait !== undefined && this._wbWait !== null) {
         const calm = this.isInWorld && !this.cutsceneActive && !this.isAnyModalOpen && !document.querySelector('#cr-daily.on') && document.visibilityState === 'visible';
         this._wbWait = calm ? this._wbWait + dt : 0;
         if (this.mmoState?.endingPending || this._autoRun || this._dp) this._wbWait = null;
-        else if (this._wbWait > 2.5) { this._wbWait = null; this.welcomeBack(); }
+        else if (this._wbWait > 2.5 && !document.querySelector('#cr-lyra-intro.on')) { this._wbWait = null; this.welcomeBack(); }
       }
       if (this._lvlCardPending && !this._op && !this.isAnyModalOpen && !this.cutsceneActive && !(this.inCove && this.inCove())) {
         let fighting = performance.now() - (this._lastCombatAt || -1e9) < 5000 || performance.now() - (this._lastCombatTime || -1e9) < 5000;
@@ -1681,7 +1743,7 @@
       }
       if (this._skillCoachUntil < 0 && !document.getElementById('cr-lvl-card')) this._skillCoachUntil = performance.now() + 12000;
       if (this._skillCoachUntil > 0) {
-        if (performance.now() < this._skillCoachUntil && !document.getElementById('cr-lvl-card') && !this.isAnyModalOpen) coach('cr-coach-skill', document.getElementById('slot-2'), isTouch() ? 'TRY YOUR SKILL!' : 'PRESS 2: SKILL');
+        if (this._cvS?.beat?.n !== 7 && performance.now() < this._skillCoachUntil && !document.getElementById('cr-lvl-card') && !this.isAnyModalOpen) coach('cr-coach-skill', document.getElementById('slot-2'), isTouch() ? 'TRY YOUR SKILL!' : 'PRESS 2: SKILL');
         else { hideCoach('cr-coach-skill'); if (performance.now() >= this._skillCoachUntil) this._skillCoachUntil = 0; }
       }
       const O = this._op;

@@ -42,16 +42,14 @@
     background: radial-gradient(ellipse at 50% 50%, transparent 52%, rgba(190, 14, 34, .55) 88%, rgba(120, 0, 16, .85) 100%); }
   body.epic-enrage #epic-fx .edge.persist { animation: epicEnrage 1.6s ease-in-out infinite; }
   @keyframes epicEnrage { 0%,100% { opacity: .22; } 50% { opacity: .5; } }
-  #epic-fx .lines { position: absolute; left: 50%; top: 50%; width: 170vmax; height: 170vmax; margin: -85vmax 0 0 -85vmax; opacity: 0;
-    background: repeating-conic-gradient(from 0deg, rgba(255,255,255,0) 0deg 3.1deg, rgba(255,255,255,.9) 3.3deg 3.55deg, rgba(255,255,255,0) 3.75deg 6.2deg);
-    -webkit-mask: radial-gradient(circle, transparent 17%, rgba(0,0,0,.25) 24%, #000 36%); mask: radial-gradient(circle, transparent 17%, rgba(0,0,0,.25) 24%, #000 36%); }
+  #epic-fx .lines { position:absolute; inset:-8%; width:116%; height:116%; opacity:0; }
   #epic-fx .card { position: absolute; left: 0; right: 0; top: 62%; text-align: center; opacity: 0; transform: translateY(8px);
     transition: opacity .5s ease, transform .9s cubic-bezier(.2,.7,.2,1); color: #F5F2EB; text-shadow: 0 2px 18px rgba(0,0,0,.85), 0 0 2px rgba(0,0,0,.9); }
   #epic-fx .card.on { opacity: 1; transform: none; }
   #epic-fx .card .eb { font: 700 12px 'Plus Jakarta Sans', 'Inter', sans-serif; letter-spacing: 6px; color: #D4AF37; }
-  #epic-fx .card .nm { font-family: 'Cinzel', serif; font-weight: 900; font-size: clamp(30px, 6.2vw, 74px); letter-spacing: .14em; line-height: 1.05; margin: 10px 0 6px;
-    transition: letter-spacing 2.4s cubic-bezier(.1,.6,.2,1); }
-  #epic-fx .card.on .nm { letter-spacing: .2em; }
+  #epic-fx .card .nm { font-family: 'Cinzel', serif; font-weight: 900; font-size: clamp(30px, 6.2vw, 74px); line-height: 1.05; margin: 10px 0 6px;
+    letter-spacing:.18em; transform:scale(.94); transition: transform 2.4s cubic-bezier(.1,.6,.2,1); }
+  #epic-fx .card.on .nm { transform:none; }
   #epic-fx .card .rule { width: min(560px, 70vw); height: 1px; margin: 0 auto; transform: scaleX(0); transition: transform 1.1s cubic-bezier(.2,.7,.2,1) .1s;
     background: linear-gradient(90deg, transparent, #D4AF37 30%, #fff3c4 50%, #D4AF37 70%, transparent); }
   #epic-fx .card.on .rule { transform: none; }
@@ -71,8 +69,8 @@
   #epic-call { position: fixed; left: 0; right: 0; top: 22%; text-align: center; pointer-events: none; z-index: 59;
     font: 900 clamp(22px, 3.2vw, 38px) 'Cinzel', serif; letter-spacing: .3em; color: #F5F2EB; opacity: 0;
     text-shadow: 0 0 18px rgba(212,175,55,.65), 0 2px 10px rgba(0,0,0,.9); }
-  #epic-call.go { animation: epicCall 1.25s cubic-bezier(.2,.7,.2,1) forwards; }
-  @keyframes epicCall { 0% { opacity: 0; transform: scale(1.6); letter-spacing: .05em; } 12% { opacity: 1; transform: scale(1); } 75% { opacity: 1; } 100% { opacity: 0; letter-spacing: .42em; } }
+
+
   body.touch-ui #epic-fx .card { top: 56%; }
   body.touch-ui #epic-combo { top: 24%; right: 3vw; } body.touch-ui #epic-combo .n { font-size: 38px; }
   body.cr-title-on #epic-combo, body.cr-title-on #epic-call { visibility: hidden; }
@@ -122,8 +120,28 @@
       if (this._epic) return;
       const st = document.createElement('style'); st.id = 'epic-css'; st.textContent = CSS; document.head.appendChild(st);
       const root = document.createElement('div'); root.id = 'epic-fx';
-      root.innerHTML = '<div class="lines"></div><div class="edge"></div><div class="edge persist"></div><div class="flash"></div>' +
+      root.innerHTML = '<canvas class="lines" aria-hidden="true"></canvas><div class="edge"></div><div class="edge persist"></div><div class="flash"></div>' +
         '<div class="lb t"></div><div class="lb b"></div><div class="card"><div class="eb"></div><div class="nm"></div><div class="rule"></div><div class="sb"></div></div>';
+      // Rasterize tapered streaks once. Only opacity and transform animate.
+      // The old rotating 170vmax conic mask was larger than five 16:9 screens.
+      const rays = root.querySelector('.lines');
+      rays.width = 1600; rays.height = 900;
+      const ctx = rays.getContext('2d');
+      if (ctx) {
+        ctx.translate(800,450);
+        const ink = ctx.createRadialGradient(0,0,205,0,0,790);
+        ink.addColorStop(0,'#fff0'); ink.addColorStop(.48,'#fff9');
+        ink.addColorStop(1,'#fffc');
+        ctx.fillStyle = ink;
+        for (let i=0; i<84; i++) {
+          ctx.rotate(Math.PI/42);
+          const w = 1.4 + (i*17 % 11)*.45;
+          ctx.globalAlpha = .45 + (i*13 % 7)*.09;
+          ctx.beginPath();
+          ctx.moveTo(210 + (i*73 % 167),0);
+          ctx.lineTo(940,w); ctx.lineTo(940,-w); ctx.fill();
+        }
+      }
       document.body.appendChild(root);
       const combo = document.createElement('div'); combo.id = 'epic-combo';
       combo.innerHTML = '<span class="n">0</span><span class="h">HITS</span><div class="g"></div><div class="bar"><i></i></div>';
@@ -180,17 +198,22 @@
     },
     epicLines(peak = 0.5, ms = 260) {
       const l = this._epic && this._epic.lines; if (!l) return;
-      const r = Math.random() * 360;
-      this.epicAnim(l, [{ opacity: peak, transform: `rotate(${r}deg) scale(1.12)` }, { opacity: 0, transform: `rotate(${r + 4}deg) scale(1)` }], ms);
+      // Resolve one full-screen accent per impact, strongest hit wins.
+      const now = performance.now(), E = this._epic;
+      if (now - E.linesAt < 85 && peak <= E.linesPeak) return;
+      E.linesAt = now; E.linesPeak = peak;
+      const turn = Math.random()*5-2.5;
+      this.epicAnim(l, [{ opacity:peak, transform:`rotate(${turn}deg) scale(.97)` },
+        { opacity:0, transform:`rotate(${turn * .4}deg) scale(1.13)` }], ms);
     },
     epicCard(eyebrow, name, sub, ms, red) {
       const E = this._epic; if (!E) return;
       const c = E.card;
-      c.classList.remove('on'); c.classList.toggle('red', !!red);
+      c.classList.toggle('red', !!red);
       c.querySelector('.eb').textContent = eyebrow || '';
       c.querySelector('.nm').textContent = name || '';
       c.querySelector('.sb').textContent = sub || '';
-      void c.offsetWidth; c.classList.add('on');
+      c.classList.add('on');
       E.cardUntil = performance.now() + ms;
     },
     epicCinema(ms) {
@@ -201,7 +224,12 @@
     epicCallout(text, color) {
       const c = this._epic && this._epic.call; if (!c) return;
       c.textContent = text; c.style.color = color || '#F5F2EB';
-      c.classList.remove('go'); void c.offsetWidth; c.classList.add('go');
+      this.epicAnim(c, [
+        {opacity:0,transform:'translateY(6px) scale(1.14)'},
+        {opacity:1,transform:'none',offset:.14},
+        {opacity:1,transform:'none',offset:.68},
+        {opacity:0,transform:'translateY(-9px) scale(1.06)'}
+      ], 1250);
     },
     epicBoom(low = 1, vol = 0.8) {
       const A = this.audio; if (!A || !A.ctx || A.muted) return;
@@ -288,34 +316,42 @@
       if (this.vfxFlash) this.vfxFlash(_v, 2.8 + h, 0xffd27a, 0xffffff, 0.2);
       if (this.vfxSparks) this.vfxSparks(_v, mob.isElite ? 46 : 26, { cols: [0xffffff, 0xffd56b, 0xff9a3c], speed: [6, 15], life: [0.25, 0.55], grav: 9, width: 0.05, upBias: 0.6 });
       if (this.cameraKick) this.cameraKick(mob.pos, mob.isElite ? 3.2 : 1.8);
-      this.epicFreeze(mob.isElite ? 0.09 : 0.055);
+      // Ordinary kill timing is handled once in mmo_feel, including packs.
+      if (mob.isBoss) this.epicFreeze(.055);
       // multi-kill streak
       const now = performance.now();
-      E.kills = E.kills.filter(t => now - t < 1400); E.kills.push(now);
+      while (E.kills.length && now - E.kills[0] >= 1400) E.kills.shift();
+      E.kills.push(now);
       const k = E.kills.length;
-      if (k >= 2) {
-        this.epicCallout(k < STREAK.length ? STREAK[k] : `RAMPAGE ×${k}`, k >= 4 ? '#ff9a3c' : '#F5F2EB');
-        this.epicImpact(1.25 - Math.min(k, 6) * 0.05, 0.2 + Math.min(k, 6) * 0.03);
+      if (k >= 2 && !E.streakFrame) {
+        E.streakFrame = requestAnimationFrame(() => {
+          E.streakFrame = 0;
+          if (this._epic !== E || !this.isInWorld || this.cutsceneActive || this._epShot || this._mq?.shot || this._mq?.finale ||
+              performance.now()-now > 350) return;
+          const count = E.kills.length;
+          this.epicCallout(count < STREAK.length ? STREAK[count] : `RAMPAGE ×${count}`, count >= 4 ? '#ff9a3c' : '#F5F2EB');
+          this.epicImpact(1.25 - Math.min(count, 6)*.05, .2 + Math.min(count, 6)*.03);
+        });
       }
       if (mob.isBoss) return;                                   // bosses get their own finale
       // finishers: elites, multi-kills, or the last foe standing in this fight
       let others = 0;
       for (let i = 0; i < this.monsters.length; i++) {
         const o = this.monsters[i];
-        if (o !== mob && !o.dead && o.hp > 0 && o.aggroTimer > 0 && Math.hypot(o.pos.x - p.pos.x, o.pos.z - p.pos.z) < 20) others++;
+        if (o !== mob && !o.dead && o.hp > 0 && o.aggroTimer > 0 && Math.hypot(o.pos.x - p.pos.x, o.pos.z - p.pos.z) < 20) { others++; break; }
       }
       // No slow-mo outside boss fights (it reads as lag). Weight comes from a crisp
       // impact freeze, a camera punch-in, speed lines and a ground shockwave instead.
       const ring = (r, col) => { if (this.vfxShock) this.vfxShock(_v2.set(mob.pos.x, 0, mob.pos.z), r, 1.4, col, 0xffffff, { r0: 0.4, dur: 0.32 }); };
       if (mob.isElite) {
-        this.epicFreeze(0.11); this.epicLines(0.7, 420); this.epicFlash(0.28, 240, '#ffe9b8');
+        this.epicFreeze(0.042); this.epicLines(0.7, 420); this.epicFlash(0.28, 240, '#ffe9b8');
         if (this.fovPunch) this.fovPunch(-3.2);
         this.screenShake = Math.max(this.screenShake || 0, 0.55);
         this.epicCallout('ELITE SLAIN', '#ffd56b'); this.epicBoom(1.4, 0.5);
         ring(7, 0xffd56b);
         if (this.spawnLightPillar) this.spawnLightPillar(mob.pos.clone(), 0xffd56b, 1.6, 1.2, 16);
       } else if (others === 0 || k >= 3 || (crit && heavy)) {
-        this.epicFreeze(0.075); this.epicLines(0.45, 300);
+        this.epicLines(0.45, 300);
         if (this.fovPunch) this.fovPunch(-2);
         this.screenShake = Math.max(this.screenShake || 0, 0.32);
         ring(4.5, 0xffe2a0);

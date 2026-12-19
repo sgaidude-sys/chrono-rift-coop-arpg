@@ -29,7 +29,7 @@
   const M = window.MMO || {};
   const UI = () => window.CR_OP_UI || {};
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
-  const LY = ['Rift Gatekeeper Lyra', 'assets/icons/portrait_lyra.webp'];
+  const LY = ['Lyra · Signal', 'assets/icons/portrait_lyra.webp'];
   const SY = ['Ranger Sylwen', 'assets/icons/crest_ranger.webp'];
   const SG = ['The Signal', 'assets/icons/ui_sigil.webp'];
   const GT = ['Grimtooth', 'assets/icons/ui_skull.webp'];
@@ -792,6 +792,7 @@
     },
     wwFinale(m) {
       const st = this.mmoState.ww; if (!st) return;
+      window.CR_PROGRESS?.('grimWon');
       st.s = 'done'; st.doneAt = Date.now(); this.wwSave();
       const E = this._ww = this._ww || {};
       E.grim = null; hideBanner();

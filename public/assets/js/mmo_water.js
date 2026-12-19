@@ -49,6 +49,7 @@
     uniform float uTime;
     uniform vec3 uCamPos;
     uniform vec3 uPlayerPos;
+    uniform vec4 uStroke; // direction, speed blend, stroke phase
     uniform float uWade;
     uniform vec3 uKeyDir;
     uniform vec3 uKeyCol;
@@ -88,8 +89,9 @@
       // wading rings around the hero
       vec2 dp = p - uPlayerPos.xz;
       float dl = length(dp) + 0.0001;
-      float ringA = uWade * exp(-dl * 0.55);
-      g += (dp / dl) * cos(dl * 7.0 - uTime * 6.0) * 0.16 * ringA;
+      float ringA = uWade * exp(-dl * 1.33);
+      float ripple = cos(dl * 8.5 - uTime * 5.8 + warp2 * 1.7 + g.x*23.);
+      g += (dp / dl) * ripple * 0.12 * ringA;
       g *= smoothstep(0.0, 0.5, depth) * 0.75 + 0.25;   // calmer right at the shore
       vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
 
@@ -128,7 +130,20 @@
       float lines = smoothstep(0.86, 0.96, sin(depth * 18.0 - uTime * 2.5 + n * 3.0));
       lines *= 1.0 - smoothstep(0.12, 0.7, depth);                            // only near shore
       lines *= smoothstep(0.32, 0.5, wn(p * 0.9 - uTime * 0.15));             // broken, not rings
-      float wake = smoothstep(0.82, 0.95, cos(dl * 7.0 - uTime * 6.0)) * ringA * 0.9;
+      float wake = smoothstep(0.82, 0.95, ripple) * ringA * 0.9;
+      // Broken V wake and two pressure fronts on the pull. Restrict
+      // extra work to a few metres of the existing water surface.
+      if (uStroke.z>.01 && dl<4.5) {
+        float tail=-dot(dp,uStroke.xy);
+        float lateral=abs(dot(dp,vec2(uStroke.y,-uStroke.x)));
+        float froth=wn(p*8.+vec2(uTime*.74,-uTime*.96));
+        float wedge=abs(lateral-(.33+.34*tail)+.16*(froth-.5)+.11*(n-.5));
+        float fade=smoothstep(-.4,.34,tail)*(1.-smoothstep(.3,3.9,tail));
+        float trail=(1.-smoothstep(.025,.23,wedge))*fade;
+        float pull=max(0.,sin(uStroke.w));
+        float hand=length(vec2(lateral-.54*pull,tail+.32));
+        wake+=uStroke.z*(trail*.56+pull*.68*(1.-smoothstep(.08,.39,hand)))*smoothstep(.19,.86,froth);
+      }
       float foam = clamp(max(edge, max(lines, wake)), 0.0, 1.0);
       vec3 foamC = vec3(0.96, 0.99, 1.0) * (uKeyCol * 0.45 + uAmbCol * 0.9 + 0.08);
       col = mix(col, foamC, foam);
@@ -136,6 +151,7 @@
       // shallow water lets the lake bed show through
       float alpha = mix(0.52, 0.9, dk);
       alpha = max(alpha, fres * 0.9);
+      alpha *= .75+.25*smoothstep(.33,1.32,dl);
       alpha = max(alpha, foam);
       alpha *= smoothstep(0.0, 0.02, depth);
       gl_FragColor = vec4(col, alpha);
@@ -352,6 +368,7 @@
         uTime: A.uTime,
         uCamPos: { value: new THREE.Vector3() },
         uPlayerPos: { value: new THREE.Vector3() },
+        uStroke: { value: new THREE.Vector4(0,1,0,0) },
         uWade: { value: 0 },
         uKeyDir: A.uKeyDir,
         uKeyCol: A.uKeyCol,
@@ -441,7 +458,10 @@
         U.uPlayerPos.value.set(p.x, 0, p.z);
         // wading rings only while the hero stands in water (and fade in/out)
         const depth = WATER_LEVEL - (this.terrainVisualHeight ? this.terrainVisualHeight(p.x, p.z) : 0);
-        const want = depth > 0.05 ? Math.min(1, 0.4 + depth) : 0;
+        const swim = this.player._swim, facing = this.player.meshRoot?.rotation.y || 0;
+        const stroke = U.uStroke.value;
+        stroke.set(Math.sin(facing), Math.cos(facing), swim ? this.player._swimMove || 0 : 0, this.player._swimPhase || 0);
+        const want = this.player._mount ? 0 : swim ? .38-.22*stroke.z : depth > 0.05 ? Math.min(1, 0.4 + depth) : 0;
         U.uWade.value += (want - U.uWade.value) * 0.08;
       }
       if (this.moteMesh) {

@@ -256,7 +256,10 @@
 
     // news (rank change, new title): the trophy pulses for a few seconds
     fameExpand() {
-      document.querySelectorAll('[data-a="fame"]').forEach((b) => { b.classList.remove('pulse'); void b.offsetWidth; b.classList.add('pulse'); });
+      document.querySelectorAll('[data-a="fame"]').forEach((b) => { if (!b.classList.contains('pulse')) {
+          b.classList.add('pulse');
+          setTimeout(() => b.classList.remove('pulse'), 4050);
+        } });
     },
 
     // climbed, reached #1, or lost #1: a big banner

@@ -362,13 +362,39 @@
       _frustum.setFromProjectionMatrix(_pm);
       const px = this.player.pos.x, pz = this.player.pos.z;
       let sig = this._visBits || (this._visBits = []);
-      let changed = !this._propVisSig || sig.length !== list.length;
+      // A rotating camera can expose a single distant rock cluster. Only
+      // repack the instance streams that gained or lost a contributing block.
+      // A rebuild, regrowth or chunk-list change still invalidates every stream.
+      const rebuild = !this._propVisSig || sig.length !== list.length;
+      const dirty = this._dirtyProps || (this._dirtyProps = new Set());
+      // A padded chunk intersecting the camera contributes every prop.
+      // Behind the camera preserve the entire shadow belt, except for
+      // small ground cover that never casts into the shadow map.
+      const cover = this._coverTypes || (this._coverTypes = new Set());
+      if (rebuild) {
+        cover.clear();
+        for (const type in this.propInst) {
+          if (/^(?:env_)?(?:flower|bush|mushroom)\d*$/.test(type) &&
+              !this.propInst[type].castShadow && !this.propInst[type].userData?.envShadow &&
+              !this.propInst[type].treeBatches) cover.add(type);
+        }
+      }
+      dirty.clear();
+      let changed = rebuild;
       if (sig.length !== list.length) sig.length = list.length;
       for (let i = 0; i < list.length; i++) {
         const b = list[i];
         const dx = Math.max(Math.abs(b.mid.x - px) - W.chunk / 2, 0), dz = Math.max(Math.abs(b.mid.y - pz) - W.chunk / 2, 0);
-        const vis = (dx * dx + dz * dz < SHADOW_KEEP * SHADOW_KEEP) || _frustum.intersectsBox(b.box);
-        if (sig[i] !== vis) { sig[i] = vis; changed = true; }
+        const vis = _frustum.intersectsBox(b.box) ? 2 :
+          (dx * dx + dz * dz < SHADOW_KEEP * SHADOW_KEEP ? 1 : 0);
+        if (sig[i] !== vis) {
+          const was = sig[i];
+          sig[i] = vis;
+          changed = true;
+          if (!rebuild) for (const type in b.blocks) {
+            if (cover.has(type) ? (was === 2 || vis === 2) : (!was || !vis)) dirty.add(type);
+          }
+        }
       }
       const f = this._treeFocus, cp = cam.position;
       if (!changed && f && Math.abs(px-f.x) < 1.5 && Math.abs(pz-f.z) < 1.5 &&
@@ -382,16 +408,18 @@
       for (let ti = 0; ti < types.length; ti++) {
         const t = types[ti];
         const inst = this.propInst[t];
+        const repack = rebuild || dirty.has(t);
         if (inst.treeBatches) {
-          streamTrees(t, inst.treeBatches, list, sig, focus, changed);
+          streamTrees(t, inst.treeBatches, list, sig, focus, repack);
           continue;
         }
-        if (!changed) continue;
+        if (!repack) continue;
         const cap = inst.instanceMatrix.count;
         const MA = inst.instanceMatrix.array, CA = inst.instanceColor ? inst.instanceColor.array : null;
+        const threshold = cover.has(t) ? 2 : 1;
         let n = 0;
         for (let i = 0; i < list.length && n < cap; i++) {
-          if (!sig[i]) continue;
+          if (sig[i] < threshold) continue;
           const blk = list[i].blocks[t];
           if (!blk) continue;
           const take = Math.min(blk.n, cap - n);

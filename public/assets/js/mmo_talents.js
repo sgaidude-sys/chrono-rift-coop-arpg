@@ -898,7 +898,10 @@
         if (this.talentRank(ln.dataset.from) > 0) { ln.classList.remove('draw'); void ln.getBoundingClientRect(); ln.classList.add('draw'); setTimeout(() => ln.classList.remove('draw'), 800); }
       });
       const pts = document.getElementById('tal-points');
-      if (pts) { pts.classList.remove('pulse'); void pts.offsetWidth; pts.classList.add('pulse'); }
+      if (pts) { if (!pts.classList.contains('pulse')) {
+          pts.classList.add('pulse');
+          setTimeout(() => pts.classList.remove('pulse'), 625);
+        } }
     },
 
     refreshTalentUI() {

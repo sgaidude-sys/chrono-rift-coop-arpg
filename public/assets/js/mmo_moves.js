@@ -63,6 +63,17 @@
         el.innerHTML = Object.keys(MOVES).map(k => `<span class="mv" data-mv="${k}"><b>${MOVES[k].key}</b>${MOVES[k].name}</span>`).join('');
         document.body.appendChild(el);
       }
+      // Re-anchor after layout changes, not after every cooldown write. A
+      // ResizeObserver runs after layout, so reading the slot does not force it.
+      const chips = document.getElementById('dir-moves');
+      if (!chips._anchorObserver && typeof ResizeObserver === 'function') {
+        const sync = () => { if (chips._show) this.dirMovesPlace(chips); };
+        chips._anchorObserver = new ResizeObserver(sync);
+        for (const id of ['slot-1','skill-bar','hud-bottom']) {
+          const node = document.getElementById(id);
+          if (node) chips._anchorObserver.observe(node);
+        }
+      }
       this._moves.ui = {};
       document.querySelectorAll('#dir-moves .mv').forEach((e) => { this._moves.ui[e.dataset.mv] = e; });
     },
@@ -322,8 +333,14 @@
         for (const k in M.ui) M.ui[k].classList.toggle('cd', M.cd[k] > 0);
         const show = this.isInWorld && !this.cutsceneActive && !document.body.classList.contains('cr-acct-on') && !document.body.classList.contains('touch-ui');
         const el = document.getElementById('dir-moves');
-        if (el && el._show !== show) { el._show = show; el.style.display = show ? 'flex' : 'none'; }
-        if (el && show) this.dirMovesPlace(el);
+        if (el && el._show !== show) { el._show = show; el._placeAt = 0; el.style.display = show ? 'flex' : 'none'; }
+        if (el && this._epShot) el._placeAt = performance.now() + 300;
+        if (el && show && !this._epShot && (el._l == null || el._vw !== window.innerWidth ||
+            el._vh !== window.innerHeight || performance.now() >= (el._placeAt || 0))) {
+          el._vw = window.innerWidth; el._vh = window.innerHeight;
+          el._placeAt = performance.now() + (el._anchorObserver ? 2500 : 500);
+          this.dirMovesPlace(el);
+        }
       }
     }
   });

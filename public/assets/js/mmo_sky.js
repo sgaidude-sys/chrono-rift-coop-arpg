@@ -25,6 +25,16 @@
   const worldUp = new THREE.Vector3(0,1,0), lightAxis = new THREE.Vector3();
   const DAY_MS = 20 * 60 * 1000;
   const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+  // Keep the lighting continuous at zone edges. Multiply existing ground
+  // textures in linear space, without generating a material per region.
+  const climate = {
+    catacombs: { haze:0x839fa9, key:0xffe4bc, rock:0x9facba, dust:0xdde7c3, mist:.40 },
+    badlands:  { haze:0xe3a378, key:0xffbd75, rock:0xcc897a, dust:0xffebc0, mist:.28 },
+    frostpeak: { haze:0xc5dbee, key:0xfff3de, rock:0x9fbddd, dust:0xfffcff, mist:.48 },
+    breach:    { haze:0x9f96ce, key:0xd3ceff, rock:0x9995cb, dust:0xbaf3ff, mist:.39 },
+    infernal:  { haze:0xb77469, key:0xff995f, rock:0x9b7e89, dust:0xffba8b, mist:.42 },
+    citadel:   { haze:0xb5adce, key:0xffdc9a, rock:0xa79dbd, dust:0xfff0c6, mist:.34 }
+  };
   const _c1 = new THREE.Color(), _c2 = new THREE.Color();
   const C = {
     clearBlue: new THREE.Color(0x2153a3), noonHorizon: new THREE.Color(0xbfe0ff), sunsetHot: new THREE.Color(0xff7a3c),
@@ -708,7 +718,7 @@
       this.hemiLight.color.copy(C.nightSkyFill).lerp(C.daySkyFill, day);
       this.hemiLight.groundColor.copy(C.nightGroundFill).lerp(C.dayGroundFill, day);
       this.hemiLight.intensity = 0.72 + 0.26 * day;
-      // Use the same two blended weights for land, foliage, fog and the key.
+      // Field weights preserve the two grassland looks inside the shared exterior grade.
       // The town shares the meadow light, including the southern highway.
       const G = this.groundUniforms;
       const field = G && G.uField && G.uField.value;
@@ -718,12 +728,34 @@
         const ease = dt ? 1 - Math.exp(-dt * 1.8) : 1;
         field.x += ((meadow ? 1 : 0) - field.x) * ease;
         field.y += ((z === 'whisperwood' ? 1 : 0) - field.y) * ease;
+        const region = climate[z];
         const daylight = Math.min(1, field.x + field.y);
+        const ext = G.uExterior;
+        ext.value += ((meadow || z === 'whisperwood' || region ? 1 : 0) - ext.value) * ease;
+        // Retain the previous palette while its contribution fades to zero.
+        if (region) this._landClimate = region;
+        const land = this._landClimate, k = Math.max(0, ext.value - daylight);
+        if (land && k > .0001) {
+          const haze = this._landHaze ||= new THREE.Color(land.haze);
+          const sun = this._landSun ||= new THREE.Color(land.key);
+          haze.lerp(_c1.setHex(land.haze),ease);
+          sun.lerp(_c1.setHex(land.key),ease);
+          this._landMist = (this._landMist ?? land.mist)*(1-ease) + land.mist*ease;
+          G.uBedrock.value.lerp(_c1.setHex(land.rock),ease);
+          G.uDeposit.value.lerp(_c1.setHex(land.dust),ease);
+          this.scene.fog.density *= 1 + this._landMist*k;
+          this.scene.fog.color.lerp(haze, k*(.07+.33*day));
+          this.hemiLight.color.lerp(haze, k*(.12+.25*day));
+          U.uHorizonColor.value.lerp(haze,k*.31*day);
+          this.hemiLight.groundColor.lerp(G.uBedrock.value,k*(.036+.11*day));
+          this.sunLight.color.lerp(sun,k*.49*day);
+          this.sunLight.intensity *= 1-.095*k*day;
+        }
         if (this.gradePass && !(this.inCove && this.inCove())) {
           const u = this.gradePass.uniforms;
-          u.uSat.value = 1.06 - 0.12 * daylight + .065 * field.x;
-          u.uMidSat.value = 0.28 - 0.20 * daylight;
-          u.uContrast.value = 0.18 - 0.025 * daylight - .023 * field.x;
+          u.uSat.value = 1.06 - 0.12 * ext.value + .065 * field.x;
+          u.uMidSat.value = 0.28 - 0.20 * ext.value;
+          u.uContrast.value = 0.18 - 0.025 * ext.value - .023 * field.x;
         }
         this.scene.fog.density *= 1 + field.x * 0.54 + field.y * 0.46;
         this.scene.fog.color.lerp(_c1.setHex(0x8fbddd), field.x * day * .36);

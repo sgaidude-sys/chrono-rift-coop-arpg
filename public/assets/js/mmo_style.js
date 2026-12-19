@@ -45,7 +45,7 @@
   @keyframes styleDown { 0% { transform: translateX(-10px); filter: grayscale(1) brightness(.6); } 100% { transform: none; filter: none; } }
   #style-rank .nm { font: 800 12px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: 4px; text-transform: uppercase; margin-top: 4px; opacity: .9; }
   #style-rank .gauge { width: 150px; height: 5px; margin: 7px 0 0 auto; background: rgba(245,242,235,.13); border-radius: 3px; overflow: hidden; }
-  #style-rank .gauge i { display: block; height: 100%; width: 0; border-radius: 3px; transition: width .12s linear; box-shadow: 0 0 10px currentColor; }
+  #style-rank .gauge i { display: block; height: 100%; width: 100%; transform-origin: left; transform: scaleX(0); border-radius: 3px; transition: transform .12s linear; box-shadow: 0 0 10px currentColor; }
   #style-rank .hits { font: 700 11px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: 3px; color: rgba(245,242,235,.6); margin-top: 6px; }
   #style-rank .hits b { font-size: 15px; color: #f5f2eb; letter-spacing: 0; margin-right: 4px; }
   #epic-combo { display: none !important; }
@@ -131,7 +131,7 @@
         S.rank = r;
       }
       const pct = r === RANKS.length - 1 && S.pts >= MAX - 1 ? 100 : Math.round((S.pts % PER_RANK) * 100 / PER_RANK);
-      if (force || pct !== S.drawnPct) { S.bar.style.width = pct + '%'; S.drawnPct = pct; }
+      if (force || pct !== S.drawnPct) { S.bar.style.transform = 'scaleX(' + (pct / 100) + ')'; S.drawnPct = pct; }
       if (force || S.hitN !== S.drawnHits) { S.hits.textContent = S.hitN; S.drawnHits = S.hitN; }
       const show = S.pts >= SHOW_AT;
       if (show !== S.shown) { S.shown = show; S.el.classList.toggle('on', show); }

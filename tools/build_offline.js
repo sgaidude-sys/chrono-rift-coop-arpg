@@ -3,8 +3,9 @@
  *   node tools/build_offline.js                 -> dist/chrono-rift-offline/    (itch.io, any portal)
  *   node tools/build_offline.js --crazygames    -> dist/chrono-rift-crazygames/ (adds the CrazyGames SDK)
  *
- * index.html sits at the root of the folder — upload it as an HTML5 game. Then zip it:
- *   powershell -File tools/zip_offline.ps1 [-Flavor crazygames]
+ *   node tools/build_offline.js --crazygames --preview -> dist/chrono-rift-crazygames-preview/
+ *
+ * CrazyGames uses the folder with index.html at its root.
  *
  * What it does
  *   • copies public/ (the live game) into dist/chrono-rift-offline/
@@ -23,7 +24,11 @@ const BUILD = (() => { try { return require('child_process').execSync('git rev-p
 const CRAZY = process.argv.includes('--crazygames');
 const CG_SDK = 'https://sdk.crazygames.com/crazygames-sdk-v3.js';
 const ROOT = path.join(__dirname, '..'), SRC = path.join(ROOT, 'public');
-const OUT = path.join(ROOT, 'dist', CRAZY ? (process.argv.includes('--candidate') ? 'chrono-rift-crazygames-rc' : 'chrono-rift-crazygames') : 'chrono-rift-offline');
+const preview = process.argv.includes('--preview');
+const candidate = process.argv.includes('--candidate');
+if (preview && (!CRAZY || candidate)) throw new Error('Use --preview with --crazygames only.');
+const suffix = preview ? '-preview' : candidate ? '-rc' : '';
+const OUT = path.join(ROOT, 'dist', CRAZY ? 'chrono-rift-crazygames' + suffix : 'chrono-rift-offline');
 const CACHE = path.join(__dirname, 'vendor_cache');
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36';
 // Kept as standalone files alongside game.bundle.js: head loader + ground_worker.js (which uses importScripts)
@@ -285,9 +290,9 @@ async function cached(url, name, binary) {
     new vm.Script(bundleCode, { filename: 'game.bundle.js' });
     fs.writeFileSync(path.join(jsDir, 'game.bundle.js'), bundleCode);
     // Distinguish local release candidates from the last pushed build in analytics.
-    if (BUILD && CRAZY && process.argv.includes('--candidate')) {
+    if (BUILD && CRAZY && (candidate || preview)) {
       const hash = require('crypto').createHash('sha256').update(bundleCode).update(html).digest('hex').slice(0,7);
-      html = html.replace("window.CR_BUILD = '" + BUILD + "'", "window.CR_BUILD = 'rc-" + hash + "'");
+      html = html.replace("window.CR_BUILD = '" + BUILD + "'", "window.CR_BUILD = '" + (preview ? 'preview-' : 'rc-') + hash + "'");
     }
     let replaced = false;
     html = html.replace(/__CR_BUNDLE_PLACEHOLDER__/g, () => {

@@ -62,6 +62,12 @@
       fragmentShader: 'uniform sampler2D tDiffuse, tRays; varying vec2 vUv; void main(){ vec4 b = texture2D(tDiffuse, vUv); gl_FragColor = vec4(b.rgb + texture2D(tRays, vUv).rgb, b.a); }',
       depthTest: false, depthWrite: false,
     });
+    // Use the live sample count when the Cove prelinks both half-res passes.
+    P.warmShafts = () => {
+      if (!P.half) return [];
+      rays.defines.SAMPLES = P.material.defines.SAMPLES;
+      return [rays, comp];
+    };
     const full = P.render.bind(P);
     let rt = null;
     P.releaseRays = function () {

@@ -64,14 +64,14 @@
         m.onBeforeCompile=function(shader,renderer) {
           prior.call(this,shader,renderer);
           // Shared outpost materials follow the same zone blend as the terrain.
-          shader.uniforms.uStoneField = game.groundUniforms.uField;
-          shader.fragmentShader = 'uniform vec2 uStoneField;\n' + shader.fragmentShader
+          shader.uniforms.uStoneField = game.groundUniforms.uExterior;
+          shader.fragmentShader = 'uniform float uStoneField;\n' + shader.fragmentShader
             .replace('#include <map_fragment>', `#include <map_fragment>
               diffuseColor.rgb = mix(diffuseColor.rgb, .64*diffuseColor.rgb + .095*diffuse,
-                                     uStoneField.x);`)
+                                     uStoneField);`)
             .replace('#include <normal_fragment_maps>', `vec3 masonryN = normal;
               #include <normal_fragment_maps>
-              normal = normalize(mix(normal, masonryN, .47 * uStoneField.x));`);
+              normal = normalize(mix(normal, masonryN, .47 * uStoneField));`);
           shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',
             '#include <roughnessmap_fragment>\nroughnessFactor = .36 + .64 * roughnessFactor;');
         };

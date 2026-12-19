@@ -85,7 +85,13 @@
   function nextDrop() {
     if (dropBusy || !dropQ.length) return;
     dropBusy = true;
-    const [g, it] = dropQ.shift();
+    const [g, it, owner] = dropQ[0];
+    if (owner !== g.player) { dropQ.shift(); dropBusy = false; nextDrop(); return; }
+    if (g.holdEpisodeNotices?.() || g._lv || g.cutsceneActive) {
+      setTimeout(() => { dropBusy = false; nextDrop(); }, 600);
+      return;
+    }
+    dropQ.shift();
     const M = window.MMO || {};
     const R = (M.RARITIES || []).find((r) => r.id === it.rarity) || { name: it.rarity, color: '#ff9a2e' };
     const slot = ((M.EQUIP_SLOTS || []).find((x) => x.id === it.slot) || {}).name || '';
@@ -124,7 +130,7 @@
       const st = this.mmoState, fits = st && st.bag && st.bag.length < ((window.MMO && window.MMO.BAG_SIZE) || 80);
       if (fits && it && RARE[it.rarity]) {
         lastDrop = performance.now();
-        dropQ.push([this, it]); setTimeout(nextDrop, 150);
+        dropQ.push([this, it, this.player]); setTimeout(nextDrop, 150);
       }
       return orig.pickupItem ? orig.pickupItem.apply(this, arguments) : undefined;
     },

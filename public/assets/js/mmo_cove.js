@@ -38,6 +38,8 @@
   const STATION = { 1: b2g(-46, 10), 2: b2g(-26, 11), 3: b2g(-17, 9), 4: b2g(-5, 10), 5: b2g(4, 10), 6: b2g(13, 7) };
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   const UI = () => window.CR_OP_UI || { talk() {}, voiced() {}, heroTalk() {}, caption() {}, hideTalk() {}, LYRA: ['Lyra', 'assets/icons/portrait_lyra.webp'] };
+  const footing = 'FIND YOUR FOOTING';
+  const walkHint = '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move · <kbd>RMB</kbd> drag to look';
   const frameCove = stage => { if (window.CR_COVE_FRAME) window.CR_COVE_FRAME(stage); };
   const lyra = (t, s) => { const u = UI(); u.talk(u.LYRA[0], u.LYRA[1], t, s || 5); };
   const lyraV = (id, t, s, w) => { const u = UI(); if (u.voiced && game) u.voiced(game, id, u.LYRA[0], u.LYRA[1], t, s, w); else lyra(t, s); };
@@ -128,24 +130,28 @@
       el = document.createElement('div'); el.id = 'cr-cine-bars';
       el.innerHTML = '<div class="bar top"></div><div class="bar bot"></div>';
       document.body.appendChild(el);
-      void el.offsetWidth;
+      // Establish the initial transforms without forcing layout on the cut frame.
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (el.dataset.enter === '1') el.classList.add('on');
+      }));
+      el.dataset.enter = '1';
+      return;
     }
+    el.dataset.enter = on ? '1' : '0';
     el.classList.toggle('on', !!on);
   };
 
   window.CR_PRO_FLASH = function (bgCss, durMs) {
+    if (!allowFlash()) return;
     let el = document.getElementById('cr-pro-flash');
     if (!el) {
       el = document.createElement('div'); el.id = 'cr-pro-flash';
-      el.style.cssText = 'position:fixed;inset:0;z-index:47;pointer-events:none;opacity:0;';
+      el.style.cssText = 'position:fixed;inset:0;z-index:47;pointer-events:none;opacity:0;will-change:opacity;';
       document.body.appendChild(el);
     }
-    el.style.transition = 'none';
     el.style.background = bgCss || 'radial-gradient(circle, rgba(255,235,170,.42), rgba(255,180,60,0) 72%)';
-    el.style.opacity = '1';
-    void el.offsetWidth;
-    el.style.transition = 'opacity ' + Math.max(250, durMs || 650) + 'ms ease-out';
-    el.style.opacity = '0';
+    el.getAnimations().forEach(a => a.cancel());
+    el.animate([{opacity:1},{opacity:0}], { duration: Math.max(250, durMs || 650), easing:'ease-out' });
   };
 
   const airNoise = new WeakMap();
@@ -475,8 +481,13 @@ float film = 1.0 - smoothstep(.04, .97, vWP.y);
 cW *= mix(vec3(.94,.96,1.04), vec3(.37,.53,.60), film);
 // Broad, wind-swept stripes share the sand read used to bend the ripple crests.
 float wash = texture2D(tC0, vWP.xz * vec2(.026,.069) + .17).g;
+// Receding tide left a broken fan of damp sand around the castaway.
+vec2 castaway = vWP.xz - vec2(${WAKE[0].toFixed(1)}, ${WAKE[1].toFixed(1)});
+vec2 fan = vec2(castaway.x * .49, (castaway.y + .23 * castaway.x) * .84);
+float damp = (1. - smoothstep(.24, 1.28, dot(fan,fan) + (wash-.5)*.81)) * cvW.x;
 float dune = smoothstep(.42,.69,wash);
 cS = mix(cS,vec3(.62,.46,.29),.34) * mix(vec3(.91,.90,.99),vec3(1.18,1.10,1.02),dune);
+cS = mix(cS, cW * vec3(.76,.82,.91), .66 * damp);
 cR = mix(cR,vec3(.12,.125,.16),.27);
 cG *= vec3(.83,1.12,1.07);
 diffuseColor.rgb *= cS * cvW.x + cW * cvW.y + cR * cvW.z + cG * cvW.w;
@@ -502,7 +513,8 @@ cvN = (vec3(nDry.x,0.,nDry.y) * 2.0 - vec3(1.0, 0.0, 1.0)) * cvW.x * (.16 + .25*
 cvN += vec3(cvRd.x, 0.0, cvRd.y) * (-cos(cvPh) * 0.07 * cvRipK);`)
         .replace('#include <roughnessmap_fragment>', `float roughnessFactor = .91 * cvW.x   // dry sand
     + mix(.25,.47,texture2D(tR1,vWP.xz/tile.y).g) * (1.-.42*film) * cvW.y                                                   // wet sand
-    + 0.88 * cvW.z + .86 * cvW.w;`)
+    + 0.88 * cvW.z + .86 * cvW.w;
+roughnessFactor = mix(roughnessFactor, .36 + .16*wash, damp);`)
         .replace('#include <normal_fragment_maps>', `normal = normalize((viewMatrix * vec4(normalize(normalize(vWN) + cvN), 0.0)).xyz);`);
     };
     return m;
@@ -1578,12 +1590,79 @@ void main() {
       window.CR_COVE_FETCH = fetch(PACK_URL, { priority: 'low' })
         .then(r => r.ok ? r : null).catch(() => null);
     },
+    // A link is only a submission. Do not force the browser to finish every
+    // queued shader on the next uniform query. Bound waiting on broken drivers.
+    async cvAwaitLinks(held, nextFrame, valid, limit = 3500, overlap = 0) {
+      const r = this.renderer, gl = r.getContext();
+      const ext = gl.getExtension('KHR_parallel_shader_compile');
+      if (!ext) { await nextFrame(); return; }
+      const end = performance.now() + limit;
+      const pending = r.info.programs.filter(p => held.has(p.cacheKey) && p.program);
+      // An immediate status read can stall ANGLE in the same task that
+      // submitted the links. Allow a paint within the existing batch budget.
+      if (overlap && pending.length > overlap && valid() && !gl.isContextLost()) {
+        gl.flush();
+        await nextFrame();
+      }
+      while (pending.length && valid() && !gl.isContextLost() && performance.now() < end) {
+        const start = performance.now();
+        for (let i=pending.length-1; i>=0; i--) {
+          const p = pending[i];
+          if (!p.program || gl.getProgramParameter(p.program, ext.COMPLETION_STATUS_KHR)) {
+            pending.splice(i,1);
+          }
+          if (performance.now()-start > 3) break;
+        }
+        // Between batches allow a small tail to overlap the next submission.
+        // The final barrier still waits for every program before binding.
+        if (pending.length <= overlap) break;
+        await nextFrame();
+      }
+    },
+
+    // r128's PMREM constructor compiles synchronously. Queue its original
+    // two materials together while the pack's images and props decode.
+    cvPrepareSky() {
+      const r = this.renderer;
+      if (!r?.prelink || Q.has('shaderdebug')) return null;
+      const held = new Map(), empty = new THREE.Scene(), cam = this.camera;
+      const release = () => {
+        for (const drop of held.values()) drop();
+        held.clear();
+      };
+      try {
+        class CovePMREM extends THREE.PMREMGenerator {
+          _compileMaterial(material) {
+            // r128 keeps the unsigned-byte sky's sRGB encoding on its PMREM target.
+            const saved = r.outputEncoding;
+            try {
+              r.outputEncoding = THREE.sRGBEncoding;
+              r.prelink(empty, cam, [{material}], held);
+            } finally { r.outputEncoding = saved; }
+          }
+        }
+        const pm = new CovePMREM(r);
+        pm.compileEquirectangularShader();
+        // Let the driver start work before the first status query.
+        const tick = () => new Promise(resolve => setTimeout(resolve,16));
+        const ready = tick().then(() => this.cvAwaitLinks(held, tick,
+          () => held.size > 0, 1500)).catch(() => {});
+        return { pm, ready, release };
+      } catch (_) {
+        release();
+        return null;
+      }
+    },
+
     coveBuild() {
       if (this._coveP) return this._coveP;
       const t0 = performance.now();
       // Start the small silhouette atlas alongside the pack. Never hold entry on it.
       const atlas = new THREE.TextureLoader().load('assets/textures/ignaroth_flight.png?v=1');
       atlas.flipY = false;
+      // The PMREM shaders depend on the target format, not on the pixels.
+      // Submit them while the CPU unpacks the beach and decodes the sky.
+      let skyPrep = this.cvPrepareSky();
       this._coveP = loadPack().then((pack) => {
         if (this.lvProgress) this.lvProgress(0.75, 'Building the beach');
         // Matte sand and grass use constants. Leave the unused roughness
@@ -1605,7 +1684,7 @@ void main() {
           if (this.lvProgress) this.lvProgress(0.88, 'Raising the cliffs');
           return { pack, tx };
         });
-      }).then(({ pack, tx }) => {
+      }).then(async ({ pack, tx }) => {
         const T = parseTerrain(pack.buffer('terrain.bin'));
         const G = new THREE.Group(); G.name = 'cove'; G.visible = false;
         tx.sky.mapping = THREE.EquirectangularReflectionMapping;
@@ -1674,7 +1753,13 @@ void main() {
         try { dressProps(P, sea.material.uniforms.uTime); } catch (e) { console.warn('[cove] prop dressing', e); }
         this.scene.add(G);
         let env = null;
-        try { const pm = new THREE.PMREMGenerator(this.renderer); env = pm.fromEquirectangular(tx.sky).texture; pm.dispose(); } catch (e) { /* no IBL: still lit by the game's lights */ }
+        try {
+          if (skyPrep) await skyPrep.ready;
+          const pm = skyPrep?.pm || new THREE.PMREMGenerator(this.renderer);
+          try { env = pm.fromEquirectangular(tx.sky).texture; }
+          finally { pm.dispose(); }
+        } catch (e) { /* no IBL: still lit by the game's lights */ }
+        finally { skyPrep?.release(); skyPrep = null; }
         // the height grid in game orientation (rows run along +z) for the shared terrain shader (mmo_terrain.js):
         // the hero, monsters and effects standing in the cove are lifted onto it on the GPU
         const { nx, ny } = T, alt = new Float32Array(nx * ny * 4);
@@ -1692,7 +1777,9 @@ void main() {
         packP = null;  // decoded geometry and textures now own their data
         this._cove = { G, wing, guides, T, sea, skyMesh, env, sun, blockers, altTex, altRect, top: topAt, contact, grass, atmos, on: false, ms: Math.round(performance.now() - t0) };
         return this._cove;
-      }).catch((e) => { console.warn('[cove]', e); this._coveP = null; return null; });
+      }).catch((e) => {
+        if (skyPrep) { skyPrep.release(); skyPrep.pm.dispose(); }
+        console.warn('[cove]', e); this._coveP = null; return null; });
       return this._coveP;
     },
 
@@ -1708,6 +1795,9 @@ void main() {
         if (this.aiAllies) this.aiAllies.forEach((a) => { a.pos.set(gx + 1.5, 0, gz + 1.5); });
       }
       if (!C.on) {
+        // coveLeave detaches the entire retired graph. Reuse its resources
+        // on a second hero without drawing or recompiling a duplicate beach.
+        if (C.G.parent !== S) S.add(C.G);
         C.on = true; C.G.visible = true;
         const keep = new Set([this.charAO, this._svx?.sparkMesh, p && p.meshRoot, ...(this.aiAllies || []).map((a) => a.meshRoot || a.mesh)].filter(Boolean));
         // Particle batches live at world origin even while their instances are on the beach.
@@ -1801,6 +1891,41 @@ void main() {
         target.dispose();
       }
     },
+    cvPrelinkPasses(held) {
+      const r = this.renderer, empty = new THREE.Scene(), passes = [];
+      // r128 uses an empty scene for depth but counts the live light and
+      // shadow arrays. Seed the first render state before the first depth pass.
+      r.prelink(this.scene, this.camera, [], held);
+      const shadowScene = new THREE.Scene();
+      this.scene.traverseVisible(o => { if (o.isLight) shadowScene.children.push(o); });
+      // Match the standard reversed shadow side and custom vegetation materials.
+      const depth = new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking});
+      this.scene.traverseVisible(o => {
+        if (!o.isMesh || !o.castShadow) return;
+        for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+          const mat = Object.create(o.customDepthMaterial || depth);
+          mat.side = m.shadowSide ?? [THREE.BackSide,THREE.FrontSide,THREE.DoubleSide][m.side];
+          if (!o.customDepthMaterial) mat.skinning = !!(o.isSkinnedMesh && m.skinning);
+          const proxy = Object.create(o);
+          proxy.material = mat;
+          passes.push(proxy);
+        }
+      });
+      try { r.prelink(shadowScene,this.camera,passes,held); }
+      finally { depth.dispose(); }
+      passes.length = 0;
+      if (this.fxOn && this.composer) {
+        for (const pass of this.composer.passes) {
+          if (!pass.enabled) continue;
+          for (const material of [pass.material, pass.materialHighPassFilter, pass.compositeMaterial,
+              pass.materialCopy, ...(pass.separableBlurMaterials || []), ...(pass.warmShafts?.() || [])]) {
+            if (material?.isMaterial) passes.push({material});
+          }
+        }
+      }
+      r.prelink(empty,this.camera,passes,held);
+    },
+
     async coveWarmDynamic() {
       const r = this.renderer, sc = this.scene, cam = this.camera;
       if (this._cvWarmedDyn || !r || !sc || !cam || !r.compile) return;
@@ -1813,10 +1938,6 @@ void main() {
       });
       try {
         if (this.lvProgress) this.lvProgress(0.92, 'Lighting the shore');
-        await yieldFrame();
-        if (this.riftVfxPrewarm) this.riftVfxPrewarm();
-        await yieldFrame();
-        if (this.storyPrewarm) this.storyPrewarm();
         await yieldFrame();
         // Warm the beach and party without spawning a simulated fight.
         const tmp = new THREE.Scene(), holders = [], seen = new Set(), textures = new Set();
@@ -1837,8 +1958,19 @@ void main() {
             for (const key of keys) if (mt[key]) textures.add(mt[key]);
           }
         });
+        // Link the spell, rift and story programs alongside the beach. The
+        // normal compile pass below still binds uniforms and owns materials.
+        this.riftVfxPrewarm?.(addRoot);
+        this.storyPrewarm?.(addRoot);
+        this.superPrewarm?.();
+        const spells = this._superWarmQ;
+        if (spells) for (let j = spells.i; j < spells.all.length; j++) addRoot(spells.all[j]);
+        await yieldFrame();
         this.cvWaypointGroup();
         addRoot(this._cove.G);
+        if (this._bfx) {
+          for (const list of [this._bfx.warns, this._bfx.scorches, this._bfx.fires]) addRoot(list[0]?.m);
+        }
         addRoot(this.player.meshRoot);
         // Lyra is the NPC rig, not the playable ranger. Her integrity pass
         // clones the skinned materials, which drops their custom shader hooks.
@@ -1862,6 +1994,19 @@ void main() {
           holders.push(proxy);
           return proxy;
         };
+        // Perfect dodge and dash clones use two distinct ghost programs.
+        if (this.createGhostShaderMat && this.player.glbNode) {
+          const ghost = new Map();
+          this.player.glbNode.traverse(o => {
+            if (!o.isMesh || ghost.has(!!o.isSkinnedMesh)) return;
+            const skin = !!o.isSkinnedMesh;
+            const mat = this.createGhostShaderMat(0xffffff, skin, {
+              uColor:{value:new THREE.Color()}, uFade:{value:0}, uTime:{value:0}
+            });
+            ghost.set(skin, mat);
+            warmMaterial(mat, o);
+          });
+        }
         if (this.makeLightPillar) {
           const pillar = this.makeLightPillar(this.player.pos, 0xffe08a);
           for (const mesh of [pillar.m, pillar.ring]) warmMaterial(mesh.material, mesh);
@@ -1883,6 +2028,10 @@ void main() {
             }
           });
         }
+        // Link and actually submit the first hit's vertex formats, using
+        // proxies so none of the live pool's visibility or timers change.
+        const hitStart = holders.length;
+        for (const mat of Object.values(this._elemMats || {})) addRoot(new THREE.Sprite(mat));
         const V = this._svx;
         if (V) {
           for (const pool of [V.flashes, V.arcs, V.grings, V.shocks, V.runes, V.pillars, V.ribbons])
@@ -1890,21 +2039,25 @@ void main() {
           addRoot(V.sparkMesh);
         }
         addRoot(this._trails?.[0]?.mesh);
+        firstDraw.push(...holders.slice(hitStart));
         // Projectile colours are uniforms. Share one cached set for enemy
         // fire and only compile the extra weapon effects of the chosen hero.
         const shot = this.getProjectileVisuals(0x38e8ff);
         addRoot(new THREE.Mesh(this._projCoreGeo, shot.orbMat));
         addRoot(new THREE.Mesh(this._projTailGeo, shot.tailMat));
-        if (this.player.classId === 'ranger') {
-          this.ensureArrowStreak();
-          addRoot(new THREE.Mesh(this._arrowStreakGeo, this._arrowStreakMat));
-          addRoot(new THREE.Mesh(this._projDaggerGleamGeo, shot.daggerMat));
-          addRoot(this.modelCache.weapon_Arrow);
-          addRoot(this.modelCache.weapon_Dagger_2);
-          warmMaterial(this.makeHuntersMarkMaterial());
-        } else if (this.player.classId === 'arcanist') {
+        // Lyra also uses the ranger's arrow, mark and electrical arc.
+        // Pre-draw those vertex layouts even for a melee player.
+        const allyStart = holders.length;
+        this.ensureArrowStreak();
+        addRoot(new THREE.Mesh(this._arrowStreakGeo, this._arrowStreakMat));
+        addRoot(new THREE.Mesh(this._projDaggerGleamGeo, shot.daggerMat));
+        addRoot(this._arcs?.[0]?.mesh);
+        warmMaterial(this.makeHuntersMarkMaterial(), new THREE.Mesh(this._projCoreGeo, shot.orbMat));
+        firstDraw.push(...holders.slice(allyStart));
+        addRoot(this.modelCache.weapon_Arrow);
+        addRoot(this.modelCache.weapon_Dagger_2);
+        if (this.player.classId === 'arcanist') {
           addRoot(new THREE.Mesh(this._projCrescentGeo, shot.crescentMat));
-          addRoot(this._arcs?.[0]?.mesh);
           for (const mesh of this.makeAnimaVortex().g.children) {
             warmMaterial(mesh.material, mesh);
           }
@@ -1933,8 +2086,10 @@ void main() {
         if (this.makeBossAuraMaterial) warmMaterial(this.makeBossAuraMaterial(0xffc34a, 0, false));
         if (this.makeFlipbookMaterial)
           warmMaterial(this.makeFlipbookMaterial(null, { frames: [0], cols: 1, rows: 1 }, 0xffffff, true));
-        // Upload the first impact / death atlases before the first kill.
-        for (const name of ['impact', 'bighit', 'eldenring']) {
+        // Queue first-use VFX before combat. Keep constrained devices on
+        // the original three sheets and yield between large uploads.
+        const sheets = this._ultraLow || document.body.classList.contains('touch-ui') ? ['impact','bighit','eldenring'] : Object.keys(this.vfxTextures || {});
+        for (const name of sheets) {
           const tex = this.vfxTextures?.[name];
           if (tex) textures.add(tex);
         }
@@ -1973,6 +2128,44 @@ void main() {
           });
         }
         let start = performance.now();
+        const lightCount = tmp.children.length;
+        let links;
+        if (r.prelink && !Q.has('shaderdebug')) {
+          const held = new Map(), old = r.toneMapping;
+          try {
+            r.toneMapping = this.composer && this.fxOn ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+            // Preview spell stand-ins have no instanceColor until a real
+            // particle spawns. Submit the live coloured variants as well.
+            const batches = [];
+            sc.traverseVisible(o => { if (o.isInstancedMesh && o.instanceColor) batches.push(o); });
+            r.prelink(tmp,cam,batches,held);
+            // Include the coloured instances in the first batch. The first
+            // few surface programs are the expensive ones on cold drivers.
+            let count = this._ultraLow ? held.size : 0;
+            for (let i=0; i<holders.length;) {
+              const cold = !this._ultraLow && count < 48;
+              const end = Math.min(holders.length, i + (cold ? 4 : 8));
+              r.prelink(tmp,cam,holders.slice(i,end),held);
+              i = end;
+              if (held.size-count >= (this._ultraLow ? 16 : cold ? 8 : 12)) {
+                r.toneMapping = old;
+                // Keep the final link barrier. Shorter intermediate waits
+                // balance the extra cold batches without removing variants.
+                await this.cvAwaitLinks(held, yieldFrame, () => this.inCove() && rigs === this._cvRigs,
+                  this._ultraLow ? 480 : cold ? 140 : 225, this._ultraLow ? 0 : 3);
+                if (!this.inCove() || rigs !== this._cvRigs) return;
+                r.toneMapping = this.composer && this.fxOn ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+                count = held.size;
+              }
+            }
+            this.cvPrelinkPasses(held);
+            this.cvPinPrograms();
+            links = this.cvAwaitLinks(held, yieldFrame, () => this.inCove() && rigs === this._cvRigs);
+          } finally {
+            r.toneMapping = old;
+            for (const release of held.values()) release();
+          }
+        }
         // Build only the six tutorial rigs, with a fresh mixer for each.
         // Their actions stay inactive until the real spawn attaches listeners.
         for (const type of ['inferno_imp', 'lava_whelp']) {
@@ -1992,24 +2185,13 @@ void main() {
             }
           }
         }
+        // Texture upload also serializes queued links on some ANGLE drivers.
+        if (links) await links;
+        start = performance.now();
         for (const t of textures) {
           if (!this.inCove()) return;
           if (r.initTexture && t.image && !t.isRenderTargetTexture && !t.isCubeTexture) r.initTexture(t);
-          if (performance.now() - start >= 4) { await yieldFrame(); start = performance.now(); }
-        }
-        const lightCount = tmp.children.length;
-        // Submit independent links before r128 waits for the first uniform.
-        if (r.prelink && !Q.has('shaderdebug')) {
-          const held = new Map(), old = r.toneMapping;
-          try {
-            r.toneMapping = this.composer && this.fxOn ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
-            r.prelink(tmp,cam,holders,held);
-            this.cvPinPrograms();
-          } finally {
-            r.toneMapping = old;
-            for (const release of held.values()) release();
-          }
-          await yieldFrame();
+          if (t.image?.width >= 1500 || performance.now() - start >= 4) { await yieldFrame(); start = performance.now(); }
         }
         for (let i = 0; i < holders.length;) {
           if (performance.now() - start >= 5) { await yieldFrame(); start = performance.now(); }
@@ -2026,18 +2208,21 @@ void main() {
         if (firstDraw.length && !this._ultraLow) {
           await yieldFrame();
           if (!this.inCove()) return;
-          this.warmStoryDraw(tmp,firstDraw,lightCount);
+          // Keep the driver's first-draw queue short. Waiting on a fence
+          // lets the compositor present the loader between material groups.
+          const size = Math.ceil(firstDraw.length / 3);
+          const deadline = performance.now() + 1200;
+          for (let i=0; i<firstDraw.length; i+=size) {
+            if (!this.inCove() || this._cvRigs !== rigs) return;
+            this.warmStoryDraw(tmp,firstDraw.slice(i,i+size),lightCount);
+            const left = deadline - performance.now();
+            if (left > 0) await this.lvDrainUploads?.(Math.min(400, left));
+          }
         }
         // The optional full rehearsal used to be the only path that pinned shaders.
         // Hold transient programs for subsequent hits and release them on every exit.
         this.cvPinPrograms();
-        // Finish the remaining spell batches behind the veil. The world loop
-        // may also advance the same queue between yields.
-        if (this.superPrewarm && !this._superWarm) this.superPrewarm();
-        while (this._superWarmQ && this.superWarmStep && this.inCove()) {
-          this.superWarmStep();
-          if (performance.now() - start >= 5) { await yieldFrame(); start = performance.now(); }
-        }
+        if (spells && this._superWarmQ === spells) this._superWarmQ = null;
       } catch (e) { console.warn('[cove] deferred shader preparation', e); }
       finally {
         for (const m of combatMaterials) m.dispose();
@@ -2045,6 +2230,10 @@ void main() {
     },
     coveLeave() {
       const C = this._cove; if (!C || !C.on) return;
+      if (this.player?._cvWake) {
+        this.player._cvWake.then = null;  // leaving early must not start the tutorial
+        this.cvWakeEnd();
+      }
       frameCove(null);
       this.cvUnpinPrograms();
       this._cvRigs = null;
@@ -2052,6 +2241,9 @@ void main() {
       if (C.waypoint) C.waypoint.visible = false;
       this.cvReleaseShot();
       C.on = false; C.G.visible = false;
+      // r128 updates descendants' world matrices even when a parent is hidden.
+      // Keep the decoded pack for reuse but stop visiting it every world frame.
+      this.scene.remove(C.G);
       C.hidden.forEach((o) => { o.visible = true; }); C.hidden = [];
       const S = this.scene;
       const prev = C.saved, sun = this.sunLight, hemi = this.hemiLight, U = this.skyUniforms;
@@ -2446,6 +2638,8 @@ void main() {
   // the cove's rules while the hero is in it
   // ---------------------------------------------------------------------------------------------
   const orig = {};
+  orig.useSkill = GP.useSkill;
+  orig.skipCutscene = GP.skipCutscene;
   orig.applyDayNight = GP.applyDayNight;
   orig.renderFrame = GP.renderFrame;
   ['terrainVisualHeight', 'resolveObstacleCollisions', 'updatePropStreaming', 'currentMMOZone', 'onZoneEntered', 'climateTick', 'updateFoliage', 'animate', 'finishPrologue', 'opHuntHere', 'startPrologue', 'getTrackedObjective', 'getQuestObjective', 'dirMovePlay', 'usePotion', 'getMobileObjectiveTarget', 'prologueWave', 'releaseDeferredLoads', 'cameraCollisionT', 'timeOfDay', 'trackReward'].forEach((k) => { orig[k] = GP[k]; });
@@ -2664,6 +2858,7 @@ void main() {
     getMobileObjectiveTarget() {
       if (!this.inCove()) return orig.getMobileObjectiveTarget ? orig.getMobileObjectiveTarget.apply(this, arguments) : null;
       const S = this._cvS, B = S && S.beat;
+      if (S?.portalPos) return {x:S.portalPos.x, z:S.portalPos.z, label:'Rift Gate', action:'explore'};
       const m = B && B.mobs && B.mobs.find((x) => !x.dead && x.hp > 0);
       if (m) return { x: m.pos.x, z: m.pos.z, label: m.name || 'Enemy', action: 'combat' };
       if (S && S.step === 'tut' && B && B.goalPt && !B.done) return { x: B.goalPt[0], z: B.goalPt[1], label: B.n === 2 ? 'The rowboat' : 'The marker', action: 'npc' };
@@ -2693,8 +2888,17 @@ void main() {
     },
     renderFrame() {
       // The opaque entry screen is already painted. Don't compile or draw the town for a beach start.
-      if (this._cvPending && this._lv) return;
-      return orig.renderFrame.apply(this, arguments);
+      if ((this._cvPending || this._lvOffscreen) && this._lv) return;
+      const wake = this.player?._cvWake;
+      if (!wake?.chest || !wake.t0 || wake.up || wake.stir) return orig.renderFrame.apply(this, arguments);
+      // Render-only breath on the held pose. Never accumulate bone transforms
+      // or feed the offset into the mixer, weapon attachments or networking.
+      const q = wake.chest.quaternion;
+      wake.rest.copy(q);
+      const inhale = Math.sin(wake.t * 2.45) * .022;
+      wake.chest.rotateX(inhale);
+      try { return orig.renderFrame.apply(this, arguments); }
+      finally { q.copy(wake.rest); }
     },
     timeOfDay() {
       if (this.inCove()) return 0.33;
@@ -2741,7 +2945,10 @@ void main() {
         tickGrass(C.grass, this.camera, rdt, C.atmos);
         this.cvWakeTick(rdt);
         this.cvStory();
-      } else if (C?.townQueue?.length) {
+      }
+      // Once the encounter is finished, upgrade one hidden town rig per
+      // frame. Late downloads still drain normally after the crossing.
+      if (C?.townQueue?.length && (!C.on || C.streamingTown)) {
         const npc = C.townQueue.shift();
         if (this.townNPCs.includes(npc) && this.modelCache[npc.modelKey])
           this.upgradeEntityToGLB(npc, npc.modelKey, 1.05);
@@ -2823,6 +3030,15 @@ void main() {
         }
         if (!this.inCove()) return;
         this.cvFaceAhead(); this.cvLieDown();
+        // First paint the gameplay HUD with its keycaps and type while the
+        // opaque loading veil is still up. Never cover the waking shot.
+        if (this._lv && !veilDone && !document.body.classList.contains('touch-ui')) {
+          const u = UI();
+          u.hints?.([{ k:'b', html:walkHint }]);
+          frameCove('prepare');
+          this.warmDamageDigits?.();
+          u.banner?.(footing, 'Walk to the glowing marker', .1, 'pop');
+        }
         prepared = true;
         wake();
       };
@@ -2848,6 +3064,7 @@ void main() {
       if (!p._cvWake) this.cvFaceAhead();
       this._cvS = { step: 'wake', t: 0 };
       const u = UI();
+      if (document.body.dataset.coveShot === 'prepare') u.hideBanner?.();
       if (u.hints) u.hints([]);
       frameCove('wake');
       if (!document.body.dataset.coveShot) setTimeout(() => {
@@ -2903,6 +3120,24 @@ void main() {
       } else { eyes(null); setTimeout(() => { call(); begin(); }, 450); }
     },
 
+    // The beach uses the player's mixer, not the Chronicles cutscene
+    // player. A skip may hasten the rise but must never release combat early.
+    skipCutscene() {
+      const wake = this.player?._cvWake;
+      if (!wake) return orig.skipCutscene.apply(this, arguments);
+      wake.hurry = true;
+    },
+    // Guard the outermost skill entry before hit effects, costs or buffering.
+    useSkill(slot, isRemoteOrAI, actor) {
+      if (this.player?._cvWake && (!actor || actor === this.player)) return;
+      return orig.useSkill.apply(this, arguments);
+    },
+    cvClearWakeInput() {
+      this.mouseDownLeft = this._touchAttack = this.isOrbitDragging = false;
+      if (this._combat) this._combat.buffer = null;
+      if (this._blocking) this.endBlock();
+    },
+
     // washed ashore: posed behind the loading screen, the hero lies sprawled on the sand where the tide left them
     // (the last frame of the fall, held: limp arms, the weapon flat in the sand). When Lyra calls they stir, drawing
     // in to the start of the get-up clip, then rise on "get up" (sooner, if the player pushes to move). Nothing
@@ -2910,6 +3145,7 @@ void main() {
     cvLieDown() {
       const p = this.player, a = p && p.actions && p.actions.LayToIdle, d = p && p.actions && p.actions.Death01;
       if (!a || !p.mixer || p.dead) return false;
+      this.cvClearWakeInput();
       p.mixer.stopAllAction();
       const first = d || a;
       cvHold(first, d ? d.getClip().duration - 0.01 : 0.02);
@@ -2922,6 +3158,8 @@ void main() {
       eyes(0);
       p._cvWake = { a, d, rings, t: 0, t0: 0, up: false, stir: !d, then: null, riseAt: 3.6 };
       if (!document.body.classList.contains('touch-ui') && !(reducedMotion && reducedMotion.matches)) {
+        p._cvWake.chest = p.glbNode?.getObjectByName('spine_03');
+        p._cvWake.rest = new THREE.Quaternion();
         this._cvShot = { yaw: this.cameraYaw, pitch: this.cameraPitch, target: V(0, 0, 0) };
         this.cvFrameWake(p._cvWake);
       }
@@ -2933,14 +3171,18 @@ void main() {
       const shot = this._cvShot;
       if (!shot) return;
       const p = this.player.pos, ease = THREE.MathUtils.smoothstep;
-      const k = W.up ? ease(W.a.time / W.a.getClip().duration, 0, 0.92) : 0;
+      const rise = W.up ? W.a.time / W.a.getClip().duration : 0;
+      const k = ease(rise, 0.04, 0.94);
+      // Hold the shoreline until the first push off the sand. Tilt up
+      // ahead of the orbit so the face stays framed as the hero stands.
+      const lift = ease(rise, 0, .72);
       const drift = ease(W.t, 0, W.riseAt + 1);
-      const yaw = this.cameraYaw = shot.yaw - (1.08 - 0.28 * drift) * (1 - k);
-      this.cameraPitch = shot.pitch * k + (0.19 + 0.06 * drift) * (1 - k);
-      this.cameraZoom = (5.15 + 1.15 * drift) * (1 - k) + k * Math.min(12, this._cvZoom0 || 12);
+      const yaw = this.cameraYaw = shot.yaw - (1.23 - 0.29 * drift) * (1 - k);
+      this.cameraPitch = shot.pitch * lift + (0.215 - 0.035 * drift) * (1 - lift);
+      this.cameraZoom = (4.95 - 0.82 * drift) * (1 - k) + k * Math.min(12, this._cvZoom0 || 12);
       const offset = -this.cameraZoom * 0.17 * Math.min(1, this.camera.aspect / 1.5);
       const ground = this.terrainVisualHeight(p.x, p.z);
-      this._camLookTarget = shot.target.set(p.x + Math.cos(yaw) * offset, ground + 0.46 + 0.72 * k, p.z - Math.sin(yaw) * offset);
+      this._camLookTarget = shot.target.set(p.x + Math.cos(yaw) * offset, ground + 0.39 + 0.94 * lift, p.z - Math.sin(yaw) * offset);
       this._camLookBlend = 1 - k;
     },
     cvReleaseShot() {
@@ -2961,7 +3203,7 @@ void main() {
       }
       if (!W.t0) return;                                                // still behind the loading screen: held
       W.t = (performance.now() - W.t0) / 1000;                         // the real clock: in step with Lyra's call
-      const hurry = W.t > 0.6 && this.isMoveInputHeld && this.isMoveInputHeld();
+      const hurry = W.t > 0.6 && (W.hurry || this.isMoveInputHeld?.());
       if (hurry && !W.eyesUp) { W.eyesUp = true; eyes(1.05, 450, 0); setTimeout(() => eyes(null), 1200); }   // a player already moving: eyes wide at once
       if (!W.stir && (W.t > W.riseAt - 1.4 || hurry)) {                  // stirs: draws in from the sprawl
         W.stir = true; W.stirT = W.t;
@@ -2971,6 +3213,14 @@ void main() {
       }
       if (!W.up && W.stir && (W.t > W.riseAt || (hurry && W.t - (W.stirT || 0) > 0.5))) { W.up = true; W.a.setEffectiveTimeScale(0.8); }
       if (W.up && hurry) W.a.setEffectiveTimeScale(1.6);
+      if (W.up && !W.sand && W.a.time >= W.a.getClip().duration * .42) {
+        W.sand = true;
+        // Short grains behind the heel, from the existing GPU spark pool.
+        this.vfxSparks?.(V(p.pos.x-.28, .055, p.pos.z), 12, {
+          dir: V(-1,.42,.13), cone: .68, cols: [0x9d774f,0xe6c393,0xf4d9ad],
+          speed: [.62,1.8], life: [.1,.24], width: .012, jitter:.22, grav: 8, drag: 2
+        });
+      }
       if (this._cvShot) this.cvFrameWake(W);
       else if (W.up && this._cvZoom0) this.cameraZoom += (this._cvZoom0 - this.cameraZoom) * Math.min(1, dt * 0.9);
       const dur = W.a.getClip().duration;
@@ -2978,6 +3228,7 @@ void main() {
     },
     cvWakeEnd() {
       const p = this.player, W = p && p._cvWake; if (!W) return;
+      this.cvClearWakeInput();
       p._cvWake = null;
       this.cvReleaseShot();
       eyes(null);
@@ -2996,6 +3247,7 @@ void main() {
       const B = S.beat = { n, t: 0, mobs: [], done: false, prog: 0, last: p.pos.clone(), checks: {} };
       // Practice moves are optional. Surviving the lesson also counts, including
       // when a monster is unreachable. Never award kills or drops for a timeout.
+      if (n === 6) S.deferLoot = true;
       if (n >= 3 && n <= 6) B.practiceLeft = n === 6 ? 14 : 25;
       if (n > 1 && u.dropQueued) u.dropQueued();                         // a line still waiting from the last beat is old news now
       S.step = 'tut';
@@ -3018,7 +3270,7 @@ void main() {
         else if (this.spawnVFXFlipbook) this.spawnVFXFlipbook('vortex', V(x, 0, z), 2.0, 0.6, 0x7fd0ff);
       };
       const H = (list) => { if (!touch && u.hints) u.hints(list); };
-      B.title = ['', 'FIND YOUR FOOTING', 'BREAK INTO A RUN', 'STRIKE BACK', 'USE YOUR SKILLS', 'COMBO MOVES', 'DODGE & PARRY', 'DRINK AN ELIXIR'][n];
+      B.title = ['', footing, 'BREAK INTO A RUN', 'STRIKE BACK', 'USE YOUR SKILLS', 'COMBO MOVES', 'DODGE & PARRY', 'DRINK AN ELIXIR'][n];
       B.lore = ['', '', '', 'Ember Imp', 'Ember Whelps', 'Ember Imps', 'Brood Mother', ''][n];
       if (n === 1 || n === 2) {
         B.goalPt = STATION[n]; B.dist = Math.hypot(p.pos.x - B.goalPt[0], p.pos.z - B.goalPt[1]); B.d0 = Math.max(3, B.dist);
@@ -3026,7 +3278,7 @@ void main() {
       }
       if (n === 1) {
         B.sub = touch ? 'Drag the joystick to walk to the glowing marker' : 'Walk to the glowing marker';
-        H([{ k: 'b', html: kb('W') + kb('A') + kb('S') + kb('D') + ' Move · ' + kb('RMB') + ' drag to look' }]);
+        H([{ k: 'b', html: walkHint }]);
       } else if (n === 2) {
         B.want = ['sprint']; B.sub = touch ? 'Push the joystick all the way to run to the rowboat' : 'Run to the wrecked rowboat';
         this.cvSpawnFlyby();
@@ -3071,10 +3323,17 @@ void main() {
       } else if (n === 7) {
         if (p.hp >= p.maxHp * 0.9) p.hp = Math.round(p.maxHp * 0.6);  // her last bite still burns
         if ((p.potions || 0) < 1) p.potions = 1;
-        B.sub = touch ? 'Tap the red flask' : 'Drink before the next fight';
+        // If the kill was fast, the parry warning may still be playing.
+        u.clearSpeech?.();
+        this.audio?.stopVoice?.(3);
+        B.sub = touch ? 'Tap the red flask' : 'Press C or click the red flask';
         lyraV('cove_lyra_heal', "You took a nasty burn. Drink an elixir, quick!", 3.5);
-        healCue(true, touch); setTimeout(() => { healCue(false); if (u.hideCoach) u.hideCoach('cr-coach-pot'); }, 22000);   // never left over
-        H([{ k: 'b', html: kb('C') + ' Drink an elixir · heals half your health' }]);
+        B.coachPotion = touch || !document.body.dataset.coveShot;
+        if (B.coachPotion) {
+          healCue(true, touch);
+          setTimeout(() => { healCue(false); u.hideCoach?.('cr-coach-pot'); }, 22000);
+        }
+        H([{ k: 'b', html: kb('C') + ' Heal now · restores half your health' }]);
       }
       this.cvBannerUpdate(true);
     },
@@ -3179,8 +3438,8 @@ void main() {
         let changed = false;
         const tick = (k) => { if (!B.checks[k]) { B.checks[k] = true; changed = true; if (this.audio && this.audio.playSample) this.audio.playSample('chime', 1.4, 0.3); } };
         // what the hero did this frame
-        if (B.n === 4 && [2, 3, 4].some((k) => ((p.cooldowns || {})[k] || 0) > 0.05)) tick('skill');
-        if (B.n === 5) ['mv_lunge', 'mv_rise', 'mv_break'].forEach((k) => { if (this._cvMv && this._cvMv[k]) tick(k); });
+        if (B.n === 4 && (p.cooldowns?.[2] > .05 || p.cooldowns?.[3] > .05 || p.cooldowns?.[4] > .05)) tick('skill');
+        if (B.n === 5 && this._cvMv) for (const k of B.want) if (this._cvMv[k]) tick(k);
         if (B.n === 6) { if (this._roll) tick('dodge'); if ((this._parries || 0) > B.parries0) tick('parry'); }
         let finished = false;
         if (B.n === 1 || B.n === 2) {
@@ -3192,8 +3451,8 @@ void main() {
           if (finished) this.cvWaypoint(null);
         } else if (B.n === 7) {
           finished = B.potion || B.t > 12;
-          if (u.coach) { if (finished) u.hideCoach('cr-coach-pot'); else u.coach('cr-coach-pot', document.getElementById('slot-potion'), u.touch && u.touch() ? 'TAP TO HEAL' : 'PRESS C'); }
-          if (finished) healCue(false);
+          if (B.coachPotion && u.coach) { if (finished) u.hideCoach('cr-coach-pot'); else u.coach('cr-coach-pot', document.getElementById('slot-potion'), u.touch && u.touch() ? 'TAP TO HEAL' : 'PRESS C'); }
+          if (finished) { window.CR_PROGRESS?.(B.potion ? 'drank' : 'timeout'); healCue(false); frameCove('healed'); if (u.hints) u.hints([]); }
         } else {
           const lastSecond = Math.ceil(B.practiceLeft);
           if (!document.hidden && !this.isAnyModalOpen && !p.dead) B.practiceLeft = Math.max(0, B.practiceLeft - dt);
@@ -3236,7 +3495,12 @@ void main() {
             if (this.spawnShockwaveRing) this.spawnShockwaveRing(bp, 6, 0xff812b, 0.55);
             if (this.vfxSparks) this.vfxSparks(bp.clone().setY(0.7), 32, { cols: [0xffcc66, 0xff5522, 0xff2244], speed: [4, 12], life: [0.45, 0.9], width: 0.08 });
             this.screenShake = Math.max(this.screenShake || 0, 0.45);
-            if (window.CR_PRO_FLASH) window.CR_PRO_FLASH('radial-gradient(circle, rgba(255,90,30,0) 42%, rgba(255,45,35,0.52) 100%)', 700);
+            // Hold the edge of the burn through the handoff to the potion
+            // lesson. Reuse the existing desktop vignette rather than layer
+            // a second full-screen flash and discard it mid-transition.
+            const matte = document.getElementById('cv-matte');
+            if (matte && allowFlash()) matte.classList.add('burn');
+            else if (!matte) window.CR_PRO_FLASH?.('radial-gradient(circle, rgba(255,90,30,0) 42%, rgba(255,45,35,0.52) 100%)', 700);
             if (window.CR_PRO_SFX) window.CR_PRO_SFX(this, 'burn');
           }
           setTimeout(() => {                                             // the next beat straight away: its foes may arrive mid-line (her next line waits its turn)
@@ -3273,10 +3537,12 @@ void main() {
 
     // the tutorial watches the combo moves and the elixir
     dirMovePlay(id, ent, local) {
+      if (this.player?._cvWake && (!ent || ent === this.player)) return;
       if (local && this._cvS) { this._cvMv = this._cvMv || {}; this._cvMv[id] = true; }
       return orig.dirMovePlay.apply(this, arguments);
     },
     usePotion() {
+      if (this.player?._cvWake) return;
       const S = this._cvS, before = this.player ? this.player.potions : 0;
       const r = orig.usePotion.apply(this, arguments);
       if (S && S.beat && S.beat.n === 7 && this.player && this.player.potions < before) S.beat.potion = true;
@@ -3299,9 +3565,10 @@ void main() {
       return undefined;
     },
     // Only release the Bastion's held requests after the fight. Loading a
-    // town NPC on the beach puts its rig into townQueue, drained one per frame
-    // on return. Never wait indefinitely for a missing file or a slow network.
+    // town NPC on the beach puts its rig into townQueue. Start draining it
+    // during the gate dialogue, even if the player crosses immediately.
     cvStreamTown() {
+      if (this._cove) this._cove.streamingTown = true;
       const requests = [];
       for (const q of [this._deferredLoads, this._staggerQueue]) {
         if (!q) continue;
@@ -3334,18 +3601,39 @@ void main() {
     cvStageTown() {
       const C = this._cove, r = this.renderer;
       if (!C?.on || !r?.prelink || C.stage || this._ultraLow || Q.has('shaderdebug')) return;
-      const lights = new THREE.Scene(), held = new Map(), seen = new Set();
+      const lights = new THREE.Scene(), held = new Map(), seen = new Map();
+      const depth = new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking});
       lights.environment = C.saved.env;
       lights.fog = C.saved.fog;
-      const objects = [], textures = new Set();
+      const objects = [], shadows = [], textures = new Set();
+      // Scanned ground maps live on uniforms, outside the material map slots.
+      for (const [key,u] of Object.entries(this.groundUniforms || {})) {
+        if (key.startsWith('uReal') && u.value?.isTexture && u.value.image?.width) textures.add(u.value);
+      }
       const collect = o => {
-        if (o.isLight) { lights.children.push(o); return; }
+        if (o.isLight) { if (!lights.children.includes(o)) lights.children.push(o); return; }
         if (!o.material) return;
         const mats = Array.isArray(o.material) ? o.material : [o.material];
-        if (mats.every(m => seen.has(m))) return;
+        // The same material produces different programs on a rig, static mesh
+        // and coloured instance batch. Shadow draws use separate depth keys.
+        const variant = o.isInstancedMesh ? (o.instanceColor ? 4 : 2) : o.isSkinnedMesh ? 8 : 1;
+        if (o.castShadow && o.isInstancedMesh) {
+          const src = o.customDepthMaterial || depth;
+          const side = mats[0].shadowSide ?? [THREE.BackSide, THREE.FrontSide, THREE.DoubleSide][mats[0].side];
+          const bit = variant << (side * 4);
+          if (!(seen.get(src) & bit)) {
+            seen.set(src, (seen.get(src)||0) | bit);
+            const material = Object.create(src);
+            material.side = side;
+            const proxy = Object.create(o);
+            proxy.material = material;
+            shadows.push(proxy);
+          }
+        }
+        if (mats.every(m => seen.get(m) & variant)) return;
         objects.push(o);
         for (const m of mats) {
-          seen.add(m);
+          seen.set(m, (seen.get(m)||0) | variant);
           for (const k of ['map','normalMap','aoMap','roughnessMap','metalnessMap','emissiveMap','alphaMap']) {
             const t = m?.[k];
             if (t?.isTexture && t.image?.width && !t.isCubeTexture && !t.isRenderTargetTexture) textures.add(t);
@@ -3355,30 +3643,80 @@ void main() {
       const stage = C.stage = { release: () => {
         if (C.stage !== stage) return;
         C.stage = null;
+        depth.dispose();
         for (const release of held.values()) release();
         held.clear();
       }};
+      // r128 lazily reads uniforms and attributes between draws. Even a
+      // linked program can then wait on every draw queued before that read.
+      // Resolve only ready town programs, ahead of the first town render.
+      const gl = r.getContext();
+      const parallel = gl.getExtension('KHR_parallel_shader_compile');
+      const pending = [], queued = new Set();
+      let known = 0, polls = 0;
+      const prepareBindings = () => {
+        if (!parallel || gl.isContextLost()) return;
+        if (held.size !== known) {
+          known = held.size;
+          for (const program of r.info.programs) {
+            if (!held.has(program.cacheKey) || queued.has(program)) continue;
+            queued.add(program);
+            pending.push(program);
+          }
+        }
+        const start = performance.now();
+        for (let i = Math.min(pending.length, 3); i > 0; i--) {
+          const program = pending.shift();
+          if (!program.program) continue;
+          if (gl.getProgramParameter(program.program, parallel.COMPLETION_STATUS_KHR)) {
+            program.getUniforms();
+            program.getAttributes();
+          } else pending.push(program);
+          if (performance.now() - start > 1) break;
+        }
+      };
       const roots = C.hidden.slice();
-      let cursor = 0, index = 0, uploads;
+      // A number of prop batches start invisible, so C.hidden alone misses them.
+      for (const o of Object.values(this.propInst || {})) if (o) roots.push(o);
+      let cursor = 0, index = 0, uploads, late = false, uploadAfter = 0;
       const step = () => {
         if (!C.on || C.stage !== stage) return;
         const start = performance.now();
         const old = r.toneMapping;
         try {
           if (!cursor) this.scene.traverseVisible(o => { if (o.isLight) collect(o); });
+          if (held.size && performance.now() - start < 1) prepareBindings();
           while (cursor < roots.length && performance.now()-start < 2) roots[cursor++].traverse(collect);
           if (cursor === roots.length) {
             r.toneMapping = this.composer && this.fxOn ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
-            if (index < objects.length) {
-              const batch = objects.slice(index,index+2);
-              index += batch.length;
-              r.prelink(lights,this.camera,batch,held);
-            } else {
+            if (shadows.length) {
+              // r128 draws its shadow pass against an empty scene (no fog).
+              lights.fog = null;
+              try { r.prelink(lights,this.camera,shadows.splice(0,2),held); }
+              finally { lights.fog = C.saved.fog; }
+            } else if (index < objects.length) {
+              // Pace driver work during the seal. Keep the faster catch-up
+              // pass for the last few models when the gate is opening.
+              const end = Math.min(objects.length, index + (late ? 8 : 2));
+              do {
+                const batch = objects.slice(index,index+2);
+                index += batch.length;
+                r.prelink(lights,this.camera,batch,held);
+              } while (index < end && performance.now()-start < 1.5);
+              // A texture upload can block on queued program links.
+              if (!late) uploadAfter = performance.now() + 350;
+            } else if (late || start >= uploadAfter) {
               uploads ||= textures.values();
               let next;
               do {
                 next = uploads.next();
-                if (next.done) return;
+                if (next.done) {
+                  uploads = null;
+                  textures.clear();
+                  if (pending.length && ++polls < 90) break;
+                  finished = true;
+                  return;
+                }
                 r.initTexture(next.value);
               } while (performance.now()-start < 2);
             }
@@ -3387,7 +3725,54 @@ void main() {
         finally { r.toneMapping = old; }
         requestAnimationFrame(step);
       };
+      // Late GLBs and the meadow combat models arrive during Lyra's line.
+      // Run one more incremental pass with their final material hooks.
+      stage.refresh = () => {
+        if (!C.on || C.stage !== stage) return;
+        late = true;
+        polls = 0;
+        try {
+          this.patchNewWorldProps?.();
+          seen.clear();
+          // Only new objects need a pass. Previously consumed proxies may have
+          // been disposed by the time the gate becomes interactive.
+          if (finished) { objects.length = roots.length = index = cursor = 0; }
+          for (const o of this.scene.children) {
+            if (o !== C.G && o !== this.camera && !o.isLight) roots.push(o);
+          }
+          for (const [key, model] of Object.entries(this.modelCache || {})) {
+            if (key.startsWith('npc_') && model?.isObject3D) roots.push(model);
+          }
+          this.mqWarmField?.(collect);
+        } catch (e) { console.warn('[cove] field preparation deferred', e); }
+        if (finished) { finished = false; requestAnimationFrame(step); }
+      };
+      let finished = false;
       requestAnimationFrame(step);
+    },
+    // A melee finisher often leaves the player facing the cliff. Sample the
+    // same terrain and prop radii as worldClampMove along the whole approach.
+    cvGatePosition(p) {
+      const q = p.pos.clone();
+      const blockers = this._cove?.blockers || [];
+      const clear = (x,z) => {
+        if (this.worldGen?.blockedAt(x,z)) return false;
+        for (const [cx,cz,r] of blockers) {
+          if ((x-cx)**2 + (z-cz)**2 < (r + .55)**2) return false;
+        }
+        return true;
+      };
+      for (const turn of [0,1,-1,2,-2,3,-3,4,-4,5,-5,6]) {
+        const a = p.yaw + turn * Math.PI / 6;
+        const dx = Math.sin(a), dz = Math.cos(a);
+        for (let i = 1; i <= 9; i++) {
+          const x = p.pos.x + dx*i*.5, z = p.pos.z + dz*i*.5;
+          if (!clear(x,z)) break;
+          if (i === 9 && clear(x+dz,z-dx) && clear(x-dz,z+dx))
+            return q.set(x,p.pos.y,z);
+        }
+      }
+      return q.add(V(Math.sin(p.yaw)*4.5,0,Math.cos(p.yaw)*4.5));
     },
     cvPortalHome() {
       frameCove('portal');
@@ -3400,11 +3785,12 @@ void main() {
           if (key && !this.modelCache[key]) this.ensureMobModel?.(key, () => {});
         }
       }
+      const stage = this._cove?.stage;
+      if (stage) setTimeout(stage.refresh, 1100);
       const p = this.player, S = this._cvS;
       const u0 = UI(); if (u0.clearSpeech) u0.clearSpeech();
       this.cvSetMood('sunrise');
       lyraV('cove_lyra_portal', "It's gone… for now. Hold on—I'm opening a Rift Gate straight to Ashenvale. Step into the light!", 4.5);
-      const P = p.pos.clone().add(V(Math.sin(p.yaw) * 4.5, 0, Math.cos(p.yaw) * 4.5));
       const enterAshenvale = () => {
         if (S && S.portalTriggered) return;
         if (S) { S.portalTriggered = true; S.portalPos = null; }
@@ -3429,6 +3815,7 @@ void main() {
         const after = () => {
           this._cove?.stage?.release();
           orig.opHuntHere.call(this);
+          this.flushEpisodeNotices?.();
           setTimeout(() => this.cvFlushRewards(), 6000);
         };
         // Eight frames under 40 ms is unattainable on slower devices.
@@ -3444,6 +3831,8 @@ void main() {
       if (S) S._enterAshenvale = enterAshenvale;
       setTimeout(() => {                                                 // the gate opens as she says "I'm opening a Rift Gate"
         if (!this.inCove()) return;
+        // The player can keep moving while Lyra speaks.
+        const P = this.cvGatePosition(p);
         if (this.spawnTownWarpPortal) this.spawnTownWarpPortal(P, Math.atan2(p.pos.x - P.x, p.pos.z - P.z));
         else if (this.spawnVFXFlipbook) this.spawnVFXFlipbook('vortex', P, 4, 2.6, 0x9a6bff);
         if (this.audio && this.audio.playSpell) this.audio.playSpell('warp');

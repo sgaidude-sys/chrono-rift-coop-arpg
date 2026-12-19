@@ -196,7 +196,8 @@
     // BOOT
     // =========================================================================
     initMMOWorld() {
-      this.worldGen = new WorldGen();
+      this.worldGen = this._bootWorld || new WorldGen();
+      this._bootWorld = null;
       this.mmoZone = null;
       this.campState = new Map();     // campId -> { slots: [{gen, alive, diedAt}] }
       this.bossFx = [];
@@ -1021,13 +1022,14 @@
     // so feet don't slide during the faster out-of-combat travel pace.
     updatePlayerFootsteps(dt) {
       const p = this.player;
-      if (!p.glbNode || !p.meshRoot) return;
+      if (p._swim || p._mount || !p.glbNode || !p.meshRoot) return;
       const cls = HERO_CLASSES[p.classId] || HERO_CLASSES.vanguard;
       const locomotion = p.animState === 'Jog_Fwd_Loop' || p.animState === 'Walk_Loop' || p.animState === 'Sprint_Loop';
       const moving = p.grounded && locomotion && p.vel && (p.vel.x * p.vel.x + p.vel.z * p.vel.z) > 1;
       if (locomotion && p.activeAction) {
         const sp = Math.hypot(p.vel.x, p.vel.z);
-        p.activeAction.timeScale = moving ? Math.max(0.8, Math.min(1.6, sp / cls.speed)) : 1;
+        const targetRate = moving ? Math.max(0.8, Math.min(1.6, sp / cls.speed)) : 1;
+        p.activeAction.timeScale += (targetRate-p.activeAction.timeScale)*(1-Math.exp(-22*dt));
       }
       if (!this._feet || this._feet.root !== p.glbNode) {
         const feet = [];
@@ -1686,7 +1688,7 @@
         if (m.hops && m.glbNode) this.updateMobHop(m, dt);
         if (m.nameplateSprite) {
           const d2 = dist2(px, pz, m.pos.x, m.pos.z);
-          const show = !m.dead && !(m._mqFung && this._mq?.shot) && (d2 < 34 * 34 || (m.isBoss && d2 < 70 * 70));
+          const show = !m.dead && !(m.isBoss && this._cvS) && !(m._mqFung && this._mq?.shot) && (d2 < 34 * 34 || (m.isBoss && d2 < 70 * 70));
           m.nameplateSprite.visible = show;
           if (show && plateTick) this.drawMobNameplate(m);
         }
@@ -2229,8 +2231,7 @@
     },
 
     // Fungaron's spore pods share geometry and one material across volleys.
-    spawnSporePod(pos, radius, wind, theme) {
-      if (this._ultraLow || this.gfxQuality === 'low') return;
+    makeSporePod() {
       if (!this._podGeo) {
         this._podGeo = new THREE.SphereGeometry(1,16,10);
         this._podGeo.userData.shared = true;
@@ -2256,7 +2257,12 @@
             }`
         });
       }
-      const mesh = new THREE.Mesh(this._podGeo,this._podMat);
+      return new THREE.Mesh(this._podGeo,this._podMat);
+    },
+
+    spawnSporePod(pos, radius, wind, theme) {
+      if (this._ultraLow || this.gfxQuality === 'low') return;
+      const mesh = this.makeSporePod();
       mesh.scale.setScalar(Math.min(.78,radius*.24));
       mesh.position.copy(pos); mesh.position.y = 8;
       this.scene.add(mesh);
@@ -2675,6 +2681,7 @@
       const wrap = document.getElementById('boss-cast');
       if (!wrap) return;
       const c = this._bossCast;
+      if (!c && wrap.style.opacity === '0' && !wrap.classList.contains('on')) return;
       const brkChip = document.querySelector('#dir-moves .mv[data-mv="mv_break"]');
       if (!c) {
         wrap.style.opacity = '0';
@@ -2877,6 +2884,33 @@
       return [((x + h) / (2 * h)) * size, ((z + h) / (2 * h)) * size];
     },
 
+    drawMapGlyph(ctx,glyph,col,size,x,y,outlined) {
+      // Text on the live canvas can trigger style resolution for every
+      // quest marker. Rasterize once at 2x, preserving the exact font,
+      // outline and color. Keep positions and quest state live.
+      if (!this._mapGlyphs) {
+        const cache = this._mapGlyphs = new Map();
+        document.fonts?.addEventListener?.('loadingdone', () => cache.clear());
+      }
+      const key = glyph + '|' + col + '|' + size + '|' + outlined;
+      let tile = this._mapGlyphs.get(key);
+      if (!tile) {
+        tile = document.createElement('canvas');
+        tile.width = tile.height = 64;
+        const ink = tile.getContext('2d');
+        ink.scale(2,2);
+        ink.font = '800 ' + size + 'px Cinzel, serif';
+        ink.textAlign = 'center'; ink.textBaseline = 'middle';
+        if (outlined) {
+          ink.lineWidth = 3; ink.strokeStyle = '#05070c'; ink.strokeText(glyph,16,16);
+        }
+        ink.fillStyle = col; ink.fillText(glyph,16,16);
+        if (this._mapGlyphs.size >= 48) this._mapGlyphs.clear();
+        this._mapGlyphs.set(key,tile);
+      }
+      if (ctx) ctx.drawImage(tile,x-16,y-16,32,32);
+    },
+
     drawMinimap(ctx) {
       const p = this.player.pos;
       const S = 140;
@@ -2918,18 +2952,17 @@
           ctx.restore(); return;
         }
         if (glyph) {
-          ctx.font = `800 ${Math.max(9, Math.round(r * 2.6))}px Cinzel, serif`;
-          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-          ctx.lineWidth = 3; ctx.strokeStyle = '#05070c'; ctx.strokeText(glyph, x, y);
-          ctx.fillStyle = col; ctx.fillText(glyph, x, y);
+          this.drawMapGlyph(ctx,glyph,col,Math.max(9,Math.round(r*2.6)),x,y,true);
           return;
         }
         ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = 'rgba(0,0,0,0.65)'; ctx.lineWidth = 1; ctx.stroke();
       };
       (this.waypoints || []).forEach(wp => dot(wp.x, wp.z, '#5ee7ff', 4, '◆'));
-      this.drawQuestMarkers && this.drawQuestMarkers(dot);
       const trackedObj = this.getTrackedObjective && this.getTrackedObjective();
+      // Share one snapshot for the markers and edge arrow. The world map
+      // omits the view and still requests every distant quest giver.
+      this.drawQuestMarkers?.(dot,false,{x:p.x,z:p.z,reach:63/sc,tracked:trackedObj});
       if (trackedObj && isFinite(trackedObj.x) && isFinite(trackedObj.z)) {
         const dx = (trackedObj.x - p.x) * sc, dz = (trackedObj.z - p.z) * sc;
         if (dx * dx + dz * dz > 58 * 58) {
@@ -2968,8 +3001,7 @@
       ctx.beginPath(); ctx.arc(70, 70, 63.5, 0, Math.PI * 2); ctx.stroke();
       ctx.fillStyle = '#0b0e17'; ctx.strokeStyle = 'rgba(212,175,55,0.85)'; ctx.lineWidth = 1.2;
       ctx.beginPath(); ctx.arc(70, 7.5, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.font = '800 8px Cinzel, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#f3d98a'; ctx.fillText('N', 70, 8);
+      this.drawMapGlyph(ctx,'N','#f3d98a',8,70,8,false);
       ctx.restore();
     },
 

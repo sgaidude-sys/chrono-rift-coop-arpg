@@ -5,11 +5,8 @@
  *    along the killing blow (higher and further for heavy / critical finishers)
  *    and tumbles as it dissolves. Elites get a smaller toss; bosses keep their
  *    own death sequence.
- *  • Heavy finishers freeze the frame for 55 ms (on top of the existing kill
- *    juice), and heavy hits give a small directional camera kick from the
- *    target, throttled so multi-hit skills never feel sluggish.
- *  • Every kill freezes for 35 ms with a small shake, and bursts in a bright flash
- *    (heavier for heavy finishers and elites); skipped below 20 fps.
+ *  • Throttle local kill accents across packs. Leave the longer scripted
+ *    boss and elite beats to mmo_epic and honour the Comfort settings.
  *  • Pack density lives in world_core.js (camps of 6–9 in the open zones).
  * ============================================================================= */
 (function () {
@@ -30,14 +27,9 @@
         this.cameraKick(mob.pos, mob.dead ? 0.7 : 0.4);
       }
       const cheap = !!(window.CR_FPS && CR_FPS.now < 20);
-      if (mob.dead && isHeavy && this.triggerImpact && now - (this._feelStopAt || 0) > 160) {
+      if (mob.dead && !mob.isBoss && this.triggerImpact && now - (this._feelStopAt || 0) > 160) {
         this._feelStopAt = now;
-        this.triggerImpact(0.45, 0.055);
-      } else if (mob.dead && this.triggerImpact && now - (this._feelStopAt || 0) > 160) {
-        // every kill lands with a short freeze and a small shake (only the local view; the co-op
-        // simulation and the network keep their own clock)
-        this._feelStopAt = now;
-        this.triggerImpact(0.3, cheap ? 0 : 0.035);
+        this.triggerImpact(isHeavy ? .45 : .3, cheap || mob.isElite ? 0 : (isHeavy ? .031 : .017));
       }
       // the kill pops: a bright burst where the monster stood (throttled; skipped on slow devices)
       if (mob.dead && !mob.isBoss && !cheap && this.spawnVFXFlipbook && now - (this._feelBurstAt || 0) > 90) {
@@ -50,7 +42,19 @@
 
     handleMonsterDeath(mob, fromNetwork, hitDir) {
       const wasDead = !mob || mob.dead;
-      const r = orig.handleMonsterDeath.apply(this, arguments);
+      // A nested kill shares the outer synchronous transaction. Never hold
+      // rewards across a frame, a hero switch or an exception.
+      const outer = !wasDead && this.mmoState && !this._deathSave;
+      if (outer) this._deathSave = {owner:this.mmoState,dirty:false};
+      let r;
+      try { r = orig.handleMonsterDeath.apply(this, arguments); }
+      finally {
+        if (outer) {
+          const batch = this._deathSave;
+          this._deathSave = null;
+          if (batch.dirty && batch.owner === this.mmoState) this.saveMMOState();
+        }
+      }
       if (wasDead || !mob || mob.isBoss) return r;
       // throw the corpse: up (mmo_cc arc) and further back along the blow
       const heavy = !fromNetwork && this._feelHeavy;

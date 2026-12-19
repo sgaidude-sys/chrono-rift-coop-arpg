@@ -36,6 +36,27 @@
   };
 
   // ---- deterministic patrol routes ----------------------------------------------
+  const roaming = c => (c.kind === 'boss' || c.kind === 'worldboss') && !c.boss?.isFinal;
+  const preparedRoutes = new WeakMap();
+  // The seed, layout and patrols are independent of the ground texture bake.
+  // Keep the exact same generator, RNG order and terrain tests as live setup.
+  async function prepareWorld(yieldToPaint) {
+    const pause = yieldToPaint || (() => window.scheduler?.yield ? window.scheduler.yield() : new Promise(resolve => setTimeout(resolve, 0)));
+    await pause();
+    const wg = new CW.WorldGen();
+    for (const c of wg.camps) {
+      if (!roaming(c)) continue;
+      await pause();
+      preparedRoutes.set(c, { x:c.x, z:c.z, zone:c.zone, kind:c.kind, route:buildRoute(wg,c) });
+    }
+    return wg;
+  }
+  function takeRoute(wg, c) {
+    const saved = preparedRoutes.get(c);
+    preparedRoutes.delete(c);
+    return saved && saved.x === c.x && saved.z === c.z && saved.zone === c.zone && saved.kind === c.kind
+      ? saved.route : buildRoute(wg,c);
+  }
   function buildRoute(wg, c) {
     const zone = wg.zones[c.zone];
     const world = c.kind === 'worldboss';
@@ -135,8 +156,8 @@
       orig.initMMOWorld.call(this);
       const wg = this.worldGen;
       if (!wg || !wg.camps) return;
-      const roam = wg.camps.filter(c => (c.kind === 'boss' || c.kind === 'worldboss') && !(c.boss && c.boss.isFinal));   // the final boss keeps its throne
-      roam.forEach((c) => { c.lair = [c.x, c.z]; c.route = buildRoute(wg, c); });
+      const roam = wg.camps.filter(roaming);   // the final boss keeps its throne
+      roam.forEach((c) => { c.lair = [c.x, c.z]; c.route = takeRoute(wg, c); });
       this._roamCamps = roam;
       if (!wg._roamWrapped) {
         wg._roamWrapped = true;
@@ -274,5 +295,5 @@
     }
   });
 
-  window.CR_HUNT = { buildRoute, routeAt };
+  window.CR_HUNT = { buildRoute, routeAt, prepareWorld };
 })();

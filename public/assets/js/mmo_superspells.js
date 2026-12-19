@@ -1365,7 +1365,9 @@
 
     // Temporary smooth low-angle anime camera framing (returns cleanly after hold)
     triggerSuperCamera(pitch, zoom, holdSec) {
-      if (LAB) return; // keep SuperLab orbit under tester control
+      if (LAB || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+      // Preserve the spell silhouette on a narrower viewport.
+      zoom += Math.min(2.4, Math.max(0, (1.6 - (this.camera?.aspect || 1.78)) * 4));
       this._superCamPitch = pitch;
       this._superCamZoom = Math.max(zoom, this.cameraZoom || 10);
       this._superCamHold = holdSec;
@@ -2366,6 +2368,14 @@
       const fwd = new THREE.Vector3(Math.sin(ent.yaw || 0), 0, Math.cos(ent.yaw || 0)).normalize();
       const alphaScale = local ? 1.0 : 0.55;
       const lite = this.isSuperLite();
+      // Light the casting hand and ground before the distant impact.
+      // The light and ring come from the existing fixed-size effect pools.
+      if (local && !document.body.classList.contains('cr-noflash')) {
+        const hue = cls === 'ranger' ? 0x47efaa : cls === 'arcanist' ? 0xa779ff :
+          cls === 'berserker' ? 0xff5826 : 0xffc052;
+        this.vfxLight?.(ent.pos, 5.2, hue, 1.2, .46, 1.35);
+        this.vfxGroundRing?.(ent.pos, .28, 2.25, hue, 0xffefc6, .38);
+      }
       if (this.audio && this.audio.playUltSfx && (local || !this.player || ent.pos.distanceToSquared(this.player.pos) < 3600)) {
         this.audio.playUltSfx(cls);
       }
@@ -3613,7 +3623,7 @@
         this._superWarmT = (this._superWarmT || 0) + dt;
         if (this._superWarmT > 1.5) this.superPrewarm();
       }
-      if (this._superWarmQ) this.superWarmStep();
+      if (this._superWarmQ && !this._cvPending) this.superWarmStep();
       this.updateSuperSpells(dt);
       if (LAB) this.updateSuperLab(dt);
     },

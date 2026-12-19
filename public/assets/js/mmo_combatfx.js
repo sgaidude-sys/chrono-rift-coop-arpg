@@ -257,7 +257,7 @@
       this.mesh.visible = true;
       return true;
     }
-    reset() { this.count = 0; this.mesh.visible = false; this.owner = null; }
+    reset() { this.count = 0; this.mesh.visible = false; this.owner = this.holder = null; }
   }
 
   // ---------------------------------------------------------------------------
@@ -467,6 +467,22 @@
     // =====================================================================
     // 1) Floating damage numbers
     // =====================================================================
+    // Use an inactive pooled node during the covered startup to rasterize
+    // the digit atlas and glow. Never enqueue a damage event or enter combat.
+    warmDamageDigits() {
+      const node = this._pops?.[0]?.el;
+      if (!node || this._pops[0].active) return;
+      const sample = node.cloneNode(false);
+      sample.setAttribute('aria-hidden','true');
+      sample.textContent = '0123456789';
+      sample.style.cssText = 'display:block;opacity:.005;top:50%;left:40%;font-size:15px';
+      sample.style.textShadow = this.damageShadow('#ffffff');
+      this._popLayer.appendChild(sample);
+      requestAnimationFrame(() => requestAnimationFrame(() => sample.remove()));
+    },
+    damageShadow(glow) {
+      return `0 1px 2px #000, 0 2px 5px #000, 0 0 13px ${glow}`;
+    },
     spawnFloatingText(worldPos, text, color = '#ffe599', size = 16) {
       if (!this._pops) return;
       const ctx = this._dmgCtx;
@@ -481,17 +497,16 @@
         sz = (crit ? 31 : 20) * (ctx.reaction ? 1.15 : 1);                 // big and readable, crits bigger still
         html = m[1] + (crit ? '<span style="font-size:0.6em"> ✦</span>' : '');
         let showLabel = !!ctx.reaction;
-        if (this.inCove && this.inCove()) {
-          // Preserve each damage value, but label simultaneous chain hits just once.
-          sz *= 0.75;
-          if (ctx.reaction) {
-            const now = performance.now();
-            const shown = this._cvReactionTimes || (this._cvReactionTimes = new Map());
-            if (now - shown.get(ctx.reaction.label) < 550) showLabel = false;
-            else {
-              shown.set(ctx.reaction.label, now);
-              labelWidth = ctx.reaction.label.length * 0.28;
-            }
+        if (this.inCove?.()) sz *= .75;
+        if (this._heavyHitCtx) sz *= 1.2;
+        // Every hit has a number. A chain only needs one reaction name.
+        if (ctx.reaction) {
+          const now = performance.now(), label = ctx.reaction.label;
+          const shown = this._reactionTimes ||= new Map();
+          if (now - shown.get(label) < 550) showLabel = false;
+          else {
+            shown.set(label, now);
+            labelWidth = label.length * .28;
           }
         }
         if (showLabel) html = `<small style="color:${ctx.reaction.css}">${ctx.reaction.label}</small>` + html;
@@ -503,26 +518,35 @@
         glow = color; textCol = color; html = s.replace(/[<>&]/g, ''); life = 1.25; rise = 60; sz = size;
       }
       // recycle: free node, else the oldest
-      let p = null, oldest = null;
+      const born = performance.now();
+      let p = null, oldest = null, nearby = 0;
       for (let i = 0; i < this._pops.length; i++) {
         const q = this._pops[i];
-        if (!q.active) { p = q; break; }
+        if (!q.active) { p ||= q; continue; }
+        if (born - q.born <= 260 && Math.abs(q.wx - worldPos.x) < 1.3 && Math.abs(q.wz - worldPos.z) < 1.3) nearby++;
         if (!oldest || q.born < oldest.born) oldest = q;
       }
       p = p || oldest;
-      p.active = true; p.t = 0; p.life = life; p.rise = rise; p.born = performance.now();
+      p.active = true; p.t = 0; p.life = life; p.rise = rise; p.born = born;
       p.wx = worldPos.x; p.wz = worldPos.z;
       p.wy = (worldPos.y || 0) + 1.9 + (this.terrainVisualHeight ? this.terrainVisualHeight(worldPos.x, worldPos.z) : 0);
       p.dx = (Math.random() - 0.5) * 44;
       p.ox = (Math.random() - 0.5) * 22;
+      if (nearby) {
+        p.wy += .45 * Math.min(nearby, 4);
+        p.ox = (nearby % 2 ? -1 : 1) * sz * .7;
+        p.dx = p.ox * .6;
+      }
       p.size = sz;
+      p.partBreak = s.endsWith(' BROKEN!') && !!this._op?.boss;
       // Estimate the widest line without forcing a layout on every hit.
       p.halfWidth = Math.max(2, s.length * 0.4, labelWidth) * sz;
       const e = p.el;
-      e.innerHTML = html;
+      if (html.includes('<')) e.innerHTML = html;
+      else e.textContent = html;
       e.style.fontSize = p.size + 'px';
       e.style.color = textCol;
-      e.style.textShadow = `0 1px 0 #000, 0 0 3px #000, 0 2px 6px rgba(0,0,0,0.85), 0 0 10px ${glow}, 0 0 22px ${glow}`;
+      e.style.textShadow = this.damageShadow(glow);
       e.style.display = 'block';
       this.updateDamagePopup(p, 0);
     },
@@ -542,12 +566,14 @@
       const sc = t < 0.07 ? 0.5 + (t / 0.07) * 1.05 : 1 + 0.55 * Math.exp(-(t - 0.07) * 13) * Math.cos((t - 0.07) * 24);
       const op = t > p.life - 0.3 ? (p.life - t) / 0.3 : 1;
       x += p.dx * k;
-      if (this.inCove && this.inCove()) {
+      {
         const edge = Math.min(window.innerWidth / 2, p.halfWidth * sc + 6);
         if (x < -edge || x > window.innerWidth + edge) { p.el.style.opacity = '0'; return; }
         x = Math.max(edge, Math.min(window.innerWidth - edge, x));
       }
-      p.el.style.transform = `translate3d(${x.toFixed(1)}px, ${(y - up - bob).toFixed(1)}px, 0) translate(-50%, -50%) scale(${sc.toFixed(3)})`;
+      // Climbing part-break callouts used to cross the title and health bar.
+      const top = p.partBreak ? Math.min(198, window.innerHeight * .31) : -Infinity;
+      p.el.style.transform = `translate3d(${x.toFixed(1)}px, ${Math.max(top, y - up - bob).toFixed(1)}px, 0) translate(-50%, -50%) scale(${sc.toFixed(3)})`;
       p.el.style.opacity = op.toFixed(2);
     },
 
@@ -561,10 +587,6 @@
         let el = tbl[slot] || null;
         if (slot === 1 && ent === this.player && this.player._infusion && this.player._infusion.until > performance.now()) el = this.player._infusion.el;
         ent._elemCast = { el, t: performance.now() };
-        const isVanguardShieldMove = ent.classId === 'vanguard' && ((slot === 3 && ent.offhandId && /shield/i.test(ent.offhandId)) || slot === 4);
-        if (ent.classId !== 'ranger' && !isVanguardShieldMove) {
-          ent._swingUntil = performance.now() + (slot === 1 ? 380 : (slot === 5 ? 900 : 620));
-        }
       }
       return orig.useSkill.apply(this, arguments);
     },
@@ -793,7 +815,10 @@
       this._elemTick += dt;
       const soak = this._elemTick > 0.5;
       if (soak) this._elemTick = 0;
-      const getDepth = window.ChronoWorld && window.ChronoWorld.getWaterDepth;
+      // Use the same terrain (including Cove overrides) as movement. The
+      // standalone height helper constructs a second world on the first imp.
+      const wg = this.worldGen;
+      const getDepth = wg?.waterDepth || window.ChronoWorld?.getWaterDepth;
       const p = this.player.pos;
       const ms = this.monsters;
       for (let i = 0; i < ms.length; i++) {
@@ -808,7 +833,7 @@
         }
         if (soak && getDepth && !m.dead && (!m._elAura || m._elAura.el === 'hydro')) {
           const dx = m.pos.x - p.x, dz = m.pos.z - p.z;
-          if (dx * dx + dz * dz < 3600 && getDepth(m.pos.x, m.pos.z) > 0.15) this.setMobAura(m, 'hydro');
+          if (dx * dx + dz * dz < 3600 && getDepth.call(wg, m.pos.x, m.pos.z) > 0.15) this.setMobAura(m, 'hydro');
         }
       }
       // lightning bolts flicker out + mid-life jagged re-jitter
@@ -843,6 +868,15 @@
     // =====================================================================
     // 3) Weapon trails
     // =====================================================================
+    // Called after the cooldown/ultimate checks, once per accepted cast.
+    beginSwingTrail(ent, slot) {
+      const guard = ent.classId === 'vanguard' && (slot === 4 ||
+        (slot === 3 && /shield/i.test(ent.offhandId || '')));
+      ent._swingSerial = (ent._swingSerial || 0) + 1;
+      ent._swingUntil = guard || ent.classId === 'ranger' ? 0 :
+        performance.now() + (slot === 1 ? (ent.frenzyTimer > 0 ? 270 : 340) : slot === 5 ? 900 : 620);
+    },
+
     findTrailHolder(ent) {
       if (!ent.meshRoot) return null;
       let best = null;
@@ -854,13 +888,15 @@
       });
       if (!best) return null;
       // holder-space extent of the weapon -> base/tip points along its long axis
-      best.updateMatrixWorld(true);
+      if (best.userData.trailTip && best.userData.trailBase) return best;
+      best.updateWorldMatrix(true, true);
+      const local = new THREE.Matrix4();
       _inv.copy(best.matrixWorld).invert();
       const box = new THREE.Box3(), tmp = new THREE.Box3();
       best.traverse((o) => {
         if (!o.isMesh || !o.geometry) return;
         if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
-        tmp.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld).applyMatrix4(_inv);
+        tmp.copy(o.geometry.boundingBox).applyMatrix4(local.multiplyMatrices(_inv, o.matrixWorld));
         box.union(tmp);
       });
       if (box.isEmpty()) return null;
@@ -878,7 +914,9 @@
 
     updateWeaponTrails() {
       const now = performance.now();
-      const ents = [this.player];
+      const ents = this._trailActors || (this._trailActors = []);
+      ents.length = 0;
+      ents.push(this.player);
       for (let i = 0; i < this.aiAllies.length; i++) ents.push(this.aiAllies[i]);
       if (this.remotePeers) this.remotePeers.forEach(p => ents.push(p));
       const p0 = this.player.pos;
@@ -886,12 +924,18 @@
         const ent = ents[i];
         if (!ent || !(ent._swingUntil > now) || !ent.meshRoot || !ent.meshRoot.visible) continue;
         if (ent !== this.player && ent.pos && ent.pos.distanceToSquared(p0) > 1600) continue;
-        if (!ent._trailHolder || !ent._trailHolder.parent || now - (ent._trailHolderAt || 0) > 2000) {
+        if (ent.dead || ent._swim || ent._mount || (ent === this.player && (this._roll || this._blocking || this.cutsceneActive))) {
+          ent._swingUntil = 0;
+          continue;
+        }
+        if (ent._trailRig !== ent.glbNode || (ent._trailHolder ? !ent._trailHolder.parent :
+            !ent._trailHolderAt || now - ent._trailHolderAt > 500)) {
+          ent._trailRig = ent.glbNode;
           ent._trailHolder = this.findTrailHolder(ent);
           ent._trailHolderAt = now;
         }
         const h = ent._trailHolder;
-        if (!h) continue;
+        if (!h || !h.visible) continue;
         let tr = this._trails.find(t => t.owner === ent);
         if (!tr) {
           tr = this._trails.find(t => !t.owner) || this._trails.reduce((a, b) => (a.count <= b.count ? a : b));
@@ -905,6 +949,15 @@
         h.updateWorldMatrix(true, false);
         _v.copy(h.userData.trailBase).applyMatrix4(h.matrixWorld);
         _v2.copy(h.userData.trailTip).applyMatrix4(h.matrixWorld);
+        // Never interpolate through a teleport, new swing, or a suspended tab.
+        const prev = tr.count && tr.samples[tr.count-1];
+        if (!prev || tr.swing !== ent._swingSerial || tr.holder !== h ||
+            now - prev.time > 90 || prev.b.distanceToSquared(_v) > 16) {
+          tr.count = 0;
+          tr.swing = ent._swingSerial;
+          tr.holder = h;
+          if (ent._prevTipPos) ent._prevTipPos.copy(_v2);
+        }
         tr.push(_v, _v2, now);
         if (ent === this.player && !this._ultraLow && this.vfxSparks) {
           if (!ent._prevTipPos) ent._prevTipPos = _v2.clone();

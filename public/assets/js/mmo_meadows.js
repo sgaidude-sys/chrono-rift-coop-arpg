@@ -28,7 +28,7 @@
   const M = window.MMO || {};
   const UI = () => window.CR_OP_UI || {};
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
-  const LY = ['Rift Gatekeeper Lyra', 'assets/icons/portrait_lyra.webp'];
+  const LY = ['Lyra · Signal', 'assets/icons/portrait_lyra.webp'];
   const EL = ['Warden Elric', 'assets/icons/ui_forge.webp'];
   const SG = ['The Signal', 'assets/icons/ui_sigil.webp'];
   const FG = ['Mycelord Fungaron', 'assets/icons/ui_skull.webp'];
@@ -173,6 +173,7 @@
         }`
     });
     const cloud = new THREE.Points(geo,mat);
+    cloud.userData.lite = !!lite;
     cloud.frustumCulled=false;
     cloud.renderOrder=6;
     return cloud;
@@ -372,19 +373,15 @@
       shader.vertexShader = 'attribute float distanceAlong; uniform float uAge;\n' + shader.vertexShader
         .replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed *= smoothstep(0.,3.,uAge*14.-distanceAlong);');
     };
-    const caps = new THREE.InstancedMesh(geo, mat, sites.length);
-    const node = new THREE.Object3D(), lights = [], distances = [];
-    sites.forEach(({x,y,z,d},i) => {
-      const height = .36 + Math.random()*.26;
-      node.position.set(x,y-.025,z); node.rotation.y = Math.random()*6.28;
-      node.scale.setScalar(height/h); node.updateMatrix(); caps.setMatrixAt(i,node.matrix);
-      distances.push(d); lights.push(x,y+height,z);
-    });
-    geo.setAttribute('distanceAlong',new THREE.InstancedBufferAttribute(new Float32Array(distances),1));
+    // Room for both short legs. The Ring objective can retarget the
+    // existing caps, spore lights and GPU buffers on Mossbelly's death.
+    const capacity = Math.max(48, sites.length);
+    const caps = new THREE.InstancedMesh(geo, mat, capacity);
+    geo.setAttribute('distanceAlong', new THREE.InstancedBufferAttribute(new Float32Array(capacity),1));
     caps.frustumCulled = false;
     const points = new THREE.BufferGeometry();
-    points.setAttribute('position',new THREE.Float32BufferAttribute(lights,3));
-    points.setAttribute('distanceAlong',new THREE.Float32BufferAttribute(distances,1));
+    points.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(capacity*3),3));
+    points.setAttribute('distanceAlong',new THREE.Float32BufferAttribute(new Float32Array(capacity),1));
     const mist = new THREE.Points(points, new THREE.ShaderMaterial({
       transparent:true,depthWrite:false,blending:THREE.AdditiveBlending, uniforms:{uAge:age},
       vertexShader:`attribute float distanceAlong; uniform float uAge; varying float glow;
@@ -399,7 +396,34 @@
         gl_FragColor=vec4(.47,1.,.74,glow*(exp(-19.*d*d)+.5*exp(-220.*d*d)));
       }`
     }));
-    grp.userData.age = age; grp.add(caps,mist); scene.add(grp); return grp;
+    grp.userData.age = age;
+    grp.userData.source = source?.geometry.uuid;
+    grp.userData.height = h;
+    grp.add(caps,mist);
+    updateRootTrail(grp,sites);
+    scene.add(grp);
+    return grp;
+  }
+
+  function updateRootTrail(grp, sites) {
+    const [caps,mist] = grp.children, node = new THREE.Object3D();
+    const along = caps.geometry.attributes.distanceAlong;
+    const {position, distanceAlong} = mist.geometry.attributes;
+    grp.userData.age.value = 0;
+    caps.count = sites.length;
+    mist.geometry.setDrawRange(0, sites.length);
+    sites.forEach(({x,y,z,d},i) => {
+      const height = .36 + Math.random()*.26;
+      node.position.set(x,y-.025,z); node.rotation.y = Math.random()*6.28;
+      node.scale.setScalar(height/grp.userData.height);
+      node.updateMatrix(); caps.setMatrixAt(i,node.matrix);
+      along.setX(i,d); distanceAlong.setX(i,d);
+      position.setXYZ(i,x,y+height,z);
+    });
+    // Bounds include the unused tail in r128. Collapse it onto a live point.
+    for (let i=sites.length; i<position.count; i++) position.copyAt(i,position,0);
+    mist.geometry.computeBoundingSphere();
+    for (const a of [caps.instanceMatrix,along,position,distanceAlong]) a.needsUpdate = true;
   }
 
   // a soft burst of light motes (replaces the cartoon flipbook explosions)
@@ -421,6 +445,28 @@
 
   // Sample the main road only as far as the first fortified post. No warps,
   // new colliders, or pathfinding. Keep the spores on a short span near the hero.
+  function roadMaterial() {
+    const age={value:0};
+    return new THREE.ShaderMaterial({
+      transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:{age},
+      vertexShader:`attribute vec4 flow; uniform float age; varying float glow;
+        void main(){
+          float t=fract(age*.78+flow.w), pulse=age*1.6+flow.w*192.;
+          vec3 p=position+flow.xyz*t;
+          p.xz+=vec2(sin(pulse),cos(pulse*1.8))*(.4+flow.w*1.2);
+          p.y+=.55+.54*sin(pulse*.7);
+          vec4 mv=modelViewMatrix*vec4(p,1.);
+          glow=sin(t*3.14159)*(1.-smoothstep(30.,65.,-mv.z));
+          gl_PointSize=clamp((85.+flow.w*90.)/max(1.,-mv.z),2.,17.);
+          gl_Position=projectionMatrix*mv;
+        }`,
+      fragmentShader:`varying float glow;void main(){
+        vec2 uv=gl_PointCoord-.5;float r=dot(uv,uv);
+        gl_FragColor=vec4(1.,.72,.28,glow*(exp(-20.*r)+.82*exp(-100.*r)));
+      }`
+    });
+  }
+
   function makeRoad(game) {
     // meadows.outpost is the Bastion quest giver. The fort is built at zone.center.
     const wg = game.worldGen, out = wg?.zoneById.meadows?.center;
@@ -448,25 +494,9 @@
     const geo=new THREE.BufferGeometry();
     geo.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
     geo.setAttribute('flow',new THREE.Float32BufferAttribute(flows,4));
-    const age={value:0};
-    const mat=new THREE.ShaderMaterial({
-      transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:{age},
-      vertexShader:`attribute vec4 flow; uniform float age; varying float glow;
-        void main(){
-          float t=fract(age*.78+flow.w), pulse=age*1.6+flow.w*192.;
-          vec3 p=position+flow.xyz*t;
-          p.xz+=vec2(sin(pulse),cos(pulse*1.8))*(.4+flow.w*1.2);
-          p.y+=.55+.54*sin(pulse*.7);
-          vec4 mv=modelViewMatrix*vec4(p,1.);
-          glow=sin(t*3.14159)*(1.-smoothstep(30.,65.,-mv.z));
-          gl_PointSize=clamp((85.+flow.w*90.)/max(1.,-mv.z),2.,17.);
-          gl_Position=projectionMatrix*mv;
-        }`,
-      fragmentShader:`varying float glow;void main(){
-        vec2 uv=gl_PointCoord-.5;float r=dot(uv,uv);
-        gl_FragColor=vec4(1.,.72,.28,glow*(exp(-20.*r)+.82*exp(-100.*r)));
-      }`
-    });
+    const mat = game._mqRoadMaterial || roadMaterial();
+    game._mqRoadMaterial = null;
+    const age = mat.uniforms.age;
     const dust=new THREE.Points(geo,mat); dust.frustumCulled=false;
     game.scene.add(dust);
     return {path,perStep,dust,age,refresh:0,gate:path[Math.max(0,path.length-10)],post:path.at(-1)};
@@ -478,7 +508,11 @@
 
     // Compile the field variants with the town's lights, fog and environment.
     // Retain material references until the boss falls, without spawning actors.
-    mqWarmField() {
+    mqWarmField(stage, batches) {
+      if (this._mqFinishWarm) {
+        if (!stage) this._mqFinishWarm(batches);
+        return;
+      }
       if (this._mqWarm || !this.renderer || !this.scene) return;
       const tmp = new THREE.Scene(), proxies = new THREE.Group();
       tmp.fog = this.scene.fog; tmp.environment = this.scene.environment;
@@ -490,17 +524,71 @@
       makePuff(proxies, origin, 0xffffff, 1, 1, 1);
       makeFire(proxies, 0, 0, 0);
       const roots=makeRootTrail(proxies, [{x:0,y:0,z:0,d:0}], this.propInst?.env_mushroom0);
-      const threads=signalThreads(true, false);
+      mats();
+      const cloud = new THREE.Group();
+      cloud.add(new THREE.Mesh(new THREE.CircleGeometry(4,32), cloudMat.clone()),
+        new THREE.Mesh(new THREE.RingGeometry(3.75,4,40), cloudRingMat.clone()));
+      anchored(cloud);
+      sporeWind(cloud,4,2.4,false);
+      proxies.add(cloud);
+      const phalanx = [];
+      if (this.player?.classId === 'vanguard' && this.makePhalanxEffects) {
+        const fx = this.makePhalanxEffects(proxies);
+        phalanx.push(fx.ring,fx.dome,fx.orbitGroup.children[0]);
+      }
+      // The entrance, killing blow and return use identical vertex data.
+      // Warm the actual quality tier, then lend the same GPU buffer to the shot.
+      const threads=signalThreads(isTouch() || this.gfxQuality==='low' || this._ultraLow, false);
       proxies.add(threads);
+      // The road reveal uses its own Points shader. Warm one vertex with the
+      // exact flow layout. Pathfinding, terrain sampling and random seeds
+      // still happen at the quest handoff, with the world fully restored.
+      const roadGeo = new THREE.BufferGeometry();
+      roadGeo.setAttribute('position', new THREE.Float32BufferAttribute([0,0,0],3));
+      roadGeo.setAttribute('flow', new THREE.Float32BufferAttribute([0,0,0,0],4));
+      const road = new THREE.Points(roadGeo, roadMaterial());
+      proxies.add(road);
       // compile() alone misses ANGLE's first render to the multisampled target.
       // Draw the actual instanced trail and signal vertex formats offscreen too.
-      for (const obj of [...roots.children,threads]) {
+      for (const obj of [...roots.children,...cloud.children,...phalanx,threads,road]) {
         const proxy=Object.create(obj);
         proxy.children=[]; proxy.parent=tmp;
         actors.push(proxy);
       }
       const boss = M.ZONES.find(z => z.id === 'meadows')?.boss;
       const held = [];
+      // Town has different fog, lighting and shadow keys from the Cove.
+      // Keep the exact first-hit and loot variants linked through Fungaron.
+      const effect = (geometry, material) => {
+        const mesh = new THREE.Mesh(geometry, material);
+        tmp.add(mesh);
+        held.push(material);
+        const proxy = Object.create(mesh);
+        proxy.children = [];
+        actors.push(proxy);
+      };
+      // Use the shared pod geometry and shader without spawning a projectile.
+      // The world owns these resources beyond the field warm-up lifetime.
+      if (this.makeSporePod && !this._ultraLow && this.gfxQuality !== 'low') {
+        const pod = this.makeSporePod();
+        tmp.add(pod);
+        actors.push(Object.create(pod));
+      }
+      const color = new THREE.Color(0xffffff);
+      if (this.makeFlipbookMaterial) {
+        this._vfxPlaneGeo ||= new THREE.PlaneGeometry(1, 1);
+        effect(this._vfxPlaneGeo, this.makeFlipbookMaterial(this.vfxTextures?.impact || null,
+          {frames:[1], cols:6, rows:5}, 0xffffff, true));
+      }
+      if (this.makeShockPillarMaterial && this.buildJaggedSpireGeo) {
+        this._pillarGeo ||= this.buildJaggedSpireGeo();
+        effect(this._pillarGeo, this.makeShockPillarMaterial(color, color));
+      }
+      if (this.makeLootMaterial && this._soc?.geos) {
+        const geo = this._soc.geos;
+        if (geo.ring) effect(geo.ring, this.makeLootMaterial(true, color, color, .6));
+        if (geo.pillar) effect(geo.pillar, this.makeLootMaterial(false, color, color, .6));
+      }
       if (this.makeLightPillar) {
         const pillar=this.makeLightPillar(origin,0xffe08a);
         for (const mesh of [pillar.m,pillar.ring]) {
@@ -526,17 +614,58 @@
           }
         });
       }
+      this._mqSignal = {threads, proxies};
       this._mqWarm = () => {
+        this._mqSignal = null;
+        // Keep only the ready road program across the final dialogue. The
+        // first live Points object takes ownership or the timeout frees it.
+        if (this._mq?.finale && !this._mq.road && !this._mqRoadMaterial) {
+          proxies.remove(road);
+          roadGeo.dispose();
+          const material = this._mqRoadMaterial = road.material;
+          setTimeout(() => {
+            if (this._mqRoadMaterial !== material) return;
+            this._mqRoadMaterial = null;
+            material.dispose();
+          }, 30000);
+        }
+        // If the signal is in flight the scene owns it until mqClearFx.
         disposeObj(proxies);
         for (const material of held) material.dispose();
-        this._mqWarm = null;
+        this._mqFinishWarm = this._mqWarm = null;
       };
-      this.renderer.compile(tmp, this.camera);
-      if (!this._ultraLow && actors.length) this.warmStoryDraw?.(tmp,actors,lightCount);
+      const finish = draws => {
+        this._mqFinishWarm = null;
+        // Use the restored town lights and environment for the actual draw.
+        const lights = [];
+        this.scene.traverseVisible(o => { if (o.isLight) lights.push(o); });
+        tmp.children.splice(0, lightCount, ...lights);
+        tmp.fog = this.scene.fog;
+        tmp.environment = this.scene.environment;
+        this.renderer.compile(tmp, this.camera);
+        if (!this._ultraLow && actors.length) {
+          if (!draws) this.warmStoryDraw?.(tmp,actors,lights.length);
+          else {
+            // Use the veil's three existing settle frames. Each draw restores
+            // the live framebuffer before the next game tick.
+            const size = Math.ceil(actors.length/3);
+            for (let i=0; i<actors.length; i+=size) {
+              const group = actors.slice(i, i+size);
+              draws.push(() => {
+                if (this._mqWarm) this.warmStoryDraw?.(tmp,group,lights.length);
+              });
+            }
+          }
+        }
+      };
+      if (stage) {
+        this._mqFinishWarm = finish;
+        tmp.traverse(o => { if (o.material) stage(o); });
+      } else finish(batches);
     },
     // Only defer presentation. XP, inventory and quest saves happen at the kill.
     holdEpisodeNotices() {
-      return !!(this._epShot || this._mq?.shot || this._mq?.finale || this._mqKillingBoss);
+      return !!(this._cvS?.deferLoot || this._epShot || this._mq?.shot || this._mq?.finale || this._mqKillingBoss);
     },
     flushEpisodeNotices() {
       if (this.holdEpisodeNotices()) return;
@@ -608,11 +737,15 @@
         const dest = this.mqSites().mill;
         E.shot = { at:V(dest.x,6,dest.z), pitch:.34, zoom:4, max:4.2, t:0 };
         bars(true);
+        // This chapter card already names the region.
+        this._regionBanner?.classList.remove('play');
         caption('EPISODE I','The First Signal',3.8,'Ashenvale Bastion');
       }
+      this.audio?.preloadVoice?.(['arc_tether']);
       say(this, EL, 'mq_elric_0', 'Lyra! You opened the gate from the cove? Then that roar was—', 3.2);
       say(this, LY, 'mq_lyra_arrive', 'Ignaroth. Awake. And this one stood against it.', 3.4);
       say(this, EL, 'mq_elric_1', 'Then the Bastion owes you a blade. Its vanguard is burning the east fields. Go!', 4);
+      say(this, LY, 'arc_tether', "I have to hold the gate here in the Bastion. Follow my signal. You'll hear me, wherever you go.", 5.3, 20000);
       return true;
     },
 
@@ -688,7 +821,7 @@
     },
     mqEmberBanner(fresh) {
       const st = this.mqState(); if (!st) return;
-      banner("IGNAROTH'S EMBERS", `${st.mq.k} / ${EMBERS} Ember Slimes burst`, st.mq.k / EMBERS, 'gold' + (fresh ? ' pop' : ''));
+      banner("IGNAROTH'S EMBERS", `${st.mq.k} / ${EMBERS} Ember Slimes defeated`, st.mq.k / EMBERS, 'gold' + (fresh ? ' pop' : ''));
     },
     mqEmbersDone() {
       const st = this.mqState(); if (!st || st.mq.s !== 'embers') return;
@@ -739,7 +872,11 @@
       if (E.tear) disposeObj(E.tear);
       const tear = E.tear = makeTear(this.scene, c, cy);
       this.mqPuff(V(c.x, cy + 2.4, c.z), 0xb89cff, 50, 3, 1.4);
-      const u = UI(); if (u.clearSpeech) u.clearSpeech();
+      const u = UI();
+      // Fast riders can reach the mill during Lyra's handoff. Preserve the
+      // current line while dropping obsolete directions still in the queue.
+      if (this.audio?.voice?.id === 'arc_tether') u.dropQueued?.();
+      else u.clearSpeech?.();
       say(this, SG, 'bo_signal_1', '…Seraph… the anchor… is already here…', 3.6);
       say(this, LY, 'mq_lyra_voice', 'That voice again. It knew my gate. It knows something about me.', 4.2);
       if (this.storyObjective) this.storyObjective('THE SIGNAL');
@@ -779,6 +916,9 @@
       const mill = this.mqSites().mill, spot = this.mqMossSpot();
       st.mq.s = 'moss'; st.mq.moss = [Math.round(spot.x), Math.round(spot.z)]; this.mqSave();
       this.mqRoots(this.mqSites().front, spot);
+      // Lyra can speak for several seconds before the guardian spawns.
+      // Keep both the world marker and auto-run on the new trail throughout.
+      this.setOpBeacon?.(spot);
       E.mill = null;
       say(this, LY, 'mq_lyra_roots', "Look, the spore roots. They're all pulsing the same way.", 3.6);
       banner('THE IMPS ARE GONE', 'Follow the glowing roots', 1, 'gold done pop');
@@ -810,9 +950,8 @@
       return best || V(mill.x + 18, 0, mill.z + 36);
     },
     mqRoots(from, to) {
-      this.mqClearFx('roots');
       const E = this._mq = this._mq || {};
-      E.roots = []; E.rootT = 0;
+      E.rootT = 0;
       const sites = [];
       const dir = V(to.x - from.x, 0, to.z - from.z); const len = dir.length(); dir.normalize();
       for (let d = 3; d < len - 3; d += 3.2) {
@@ -823,7 +962,14 @@
           sites.push({x, y:groundY(this,x,z), z, d:d+Math.random()*1.5});
         }
       }
-      if (sites.length) E.roots.push(makeRootTrail(this.scene, sites, this.propInst?.env_mushroom0));
+      const old = E.roots?.[0], source = this.propInst?.env_mushroom0;
+      if (old && sites.length && old.userData.source === source?.geometry.uuid &&
+          sites.length <= old.children[0].instanceMatrix.count) {
+        updateRootTrail(old,sites);
+        return;
+      }
+      this.mqClearFx('roots');
+      E.roots = sites.length ? [makeRootTrail(this.scene, sites, source)] : [];
     },
 
     // ---- 4. Old Mossbelly (the opening's Alpha) ---------------------------------------------------
@@ -855,6 +1001,13 @@
     },
     mqMossMeet() {
       const E = this._mq, m = E.moss.m; E.moss.met = true;
+      this.audio?.preloadVoice?.(['mq_lyra_ring','mq_fung_rise','mq_lyra_fung']);
+      // Rasterize the Ring star during the entrance. Creating a canvas and
+      // resolving a new font on the first map tick can stall the handoff.
+      setTimeout(() => {
+        if (this._mq === E && E.moss?.m === m && !m.dead)
+          this.drawMapGlyph?.(null,'✦','#ffcf70',16,0,0,true);
+      }, 300);
       const gy = groundY(this, m.pos.x, m.pos.z);
       // a two-second entrance: bars, the camera on him, a green burst, and he holds still for it
       bars(true);
@@ -984,7 +1137,14 @@
     mqGlow(at, returning=false) {
       this.mqClearFx('glow');
       const E=this._mq;
-      const cloud=signalThreads(isTouch() || this.gfxQuality==='low' || this._ultraLow,returning);
+      const lite=!!(isTouch() || this.gfxQuality==='low' || this._ultraLow);
+      const cached=this._mqSignal?.threads;
+      const cloud=cached && cached.userData.lite===lite ? cached : signalThreads(lite,returning);
+      const u=cloud.material.uniforms;
+      u.age.value=u.rise.value=0;
+      u.returning.value=returning ? 1 : 0;
+      u.target.value.set(0,0,0);
+      cloud.userData.received=false;
       cloud.position.set(at.x,groundY(this,at.x,at.z),at.z);
       this.scene.add(cloud);
       E.glow=[cloud];
@@ -1012,7 +1172,9 @@
     mqEndShot() {
       const E=this._mq;
       if (E) {
+        const guide = E.shot?.guide;
         E.shot=null;
+        if (!this.player?.dead) guide?.();
         if (E.rise) this.mqRiseTick(0);
         this.mqClearFx('glow');
       }
@@ -1020,25 +1182,39 @@
     },
     mqFinale(m) {
       const st = this.mqState(); if (!st) return;
+      window.CR_PROGRESS?.('fungWon');
       st.mq.s = 'done'; st.mq.doneAt = Date.now(); this.mqSave();
-      this._mqWarm?.();
+      UI().hideBanner?.();
+      // Keep shader disposal out of the same frame as the killing blow,
+      // loot roll, saves and the first spore burst.
+      const release = this._mqWarm;
+      if (release) setTimeout(() => { if (this._mqWarm === release) release(); }, 750);
       const E = this._mq || {};
       const p = this.player, at = m ? m.pos.clone() : p.pos.clone();
       this.clearOpBeacon && this.clearOpBeacon();
       if (E.rise) this.mqRiseTick(2);
       this.mqGlow(at,true);
-      // The last strand travels to the hero as the name is revealed.
-      bars(true);
+      // Keep the hit, camera, loot and quest commit on the kill tick. Give the
+      // HUD a paint before animating the letterbox and creating dialogue.
       E.finale = true;
+      const present = (ms, fn) => setTimeout(() => {
+        if (this._mq === E && E.finale && this.player === p) fn();
+      }, ms);
       E.shot = { at: V(at.x, groundY(this, at.x, at.z) + 3, at.z), t: 0, max: 5, pitch: 0.33, zoom: 3 };
       this.vfxLight?.(at,8,0x5affad,1.5,1.8,2);
       this.sporeBloom?.(at,4.5,this.bossTheme(m),true);
       if (this.shakeCamera) this.shakeCamera(.33,.45);
       const u = UI(); if (u.dropQueued) u.dropQueued();
-      const hero = document.createElement('span');
-      hero.textContent = String(p?.name || this.mmoState?.name || 'Hero').toUpperCase();
-      say(this, LY, 'mq_lyra_after', "It said 'for you'… like it already knew you. Who sent that signal?", 5);
-      setTimeout(() => caption('THE SPORES WHISPER', hero.innerHTML, 4, 'They knew your name'), 1400);
+      const name = String(p?.name || this.mmoState?.name || 'Hero').toUpperCase();
+      present(45, () => {
+        if (E.shot) bars(true);
+        say(this, LY, 'mq_lyra_after', "It said 'for you'… like it already knew you. Who sent that signal?", 5);
+      });
+      present(1400, () => {
+        const hero = document.createElement('span');
+        hero.textContent = name;
+        caption('THE SPORES WHISPER', hero.innerHTML, 4, 'They knew your name');
+      });
       let gain = 0;
       try {
         const it = this.generateItem({ ilvl: Math.max(5, (p.level || 1) + 2), rarity: 'epic', cls: p.classId, slot: 'weapon' });
@@ -1046,11 +1222,14 @@
       } catch (e) { /* bag full */ }
       // EPISODE I COMPLETE once Lyra has finished and the name has faded
       afterTalk(() => {
+        if (this._mq !== E || !E.finale || this.player !== p) return;
         this.mqEndShot();
-        caption('EPISODE I COMPLETE', 'The First Signal', 4.4);
-        banner('EPISODE I COMPLETE', gain ? `Epic weapon equipped · Power +${gain} ▲` : 'Epic loot claimed!', 1, 'gold done pop');
-        if (window.CR_HAPPY) window.CR_HAPPY();
-        setTimeout(() => { if (this._mq === E && E.finale) this.mqRoadAhead(); }, 4800);
+        // The HUD layers return over 105 ms. Separate the caption, reward
+        // banner and portal notification from that composite and each other.
+        present(65, () => caption('EPISODE I COMPLETE', 'The First Signal', 4.4));
+        present(210, () => banner('EPISODE I COMPLETE', gain ? `Epic weapon equipped · Power +${gain} ▲` : 'Epic loot claimed!', 1, 'gold done pop'));
+        present(360, () => window.CR_HAPPY?.());
+        present(4800, () => this.mqRoadAhead());
         setTimeout(() => {
           if (this._mq !== E || !E.finale) return;
           E.finale = false;
@@ -1066,7 +1245,10 @@
 
     mqClearFx(kind) {
       const E = this._mq; if (!E || !E[kind]) return;
-      E[kind].forEach((o) => disposeObj(o));
+      for (const o of E[kind]) {
+        if (o === this._mqSignal?.threads) this._mqSignal.proxies.add(o);
+        else disposeObj(o);
+      }
       E[kind] = [];
     },
     mqRoadGuide() {
@@ -1163,6 +1345,7 @@
     mqWatchFinale(road) {
       const E=this._mq, mq=this.mqState().mq;
       if (mq.watch!=='journal' || E.road!==road) return;
+      window.CR_PROGRESS?.('watchWon');
       mq.watch='done';
       mq.watchDoneAt=Date.now();
       // The ledger is on the opposite side of the fort from the shrine. A
@@ -1285,9 +1468,18 @@
     mqQuiet() { return performance.now() - (this._mqZoneT || 0) > 3600; },
     getMobileObjectiveTarget() {
       const st = this.mqState(), s = st && st.mq.s, E = this._mq || {};
-      if (s === 'moss' && E.moss?.m && !E.moss.m.dead) {
-        const at = E.moss.m.pos;
-        return { x:at.x, z:at.z, label:'Old Mossbelly', action:'combat' };
+      // Between First Hunt and the ember wave there is no field target.
+      // Falling through to the normal quest picker points back at Elric.
+      if ((s === 'hunt' && st.stage === 4) || (E.finale && !E.road?.target)) return null;
+      if (s === 'embers') {
+        const at = this._opBeacon?.target;
+        return at ? { x:at.x, z:at.z, label:'Ember Slimes', action:'combat' } : null;
+      }
+      if (s === 'moss') {
+        const mob = E.moss?.m;
+        if (mob && !mob.dead) return {x:mob.pos.x, z:mob.pos.z, label:'Old Mossbelly', action:'combat'};
+        const at = st.mq.moss;
+        return !mob && at ? {x:at[0], z:at[1], label:'Glowing roots', action:'explore'} : null;
       }
       if (s === 'done' && E.road?.target) {
         const at=E.road.target;
@@ -1300,7 +1492,7 @@
         const live = (this.monsters || []).filter((m) => !m.dead && (s === 'mill' ? m._mqImp : m._mqFung));
         if (live.length) { live.sort((a, b) => Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) - Math.hypot(b.pos.x - p.pos.x, b.pos.z - p.pos.z)); t = live[0].pos; }
         else if (s === 'mill' && E.mill && E.mill.at) return null;                // the shot is playing: stand still
-        return { x: t.x, z: t.z, label: s === 'mill' ? (live.length ? 'Rift Imps' : 'The Old Windmill') : 'Episode I · The Fairy Ring', action: 'combat' };
+        return { x: t.x, z: t.z, label: s === 'mill' ? (live.length ? 'Rift Imps' : 'The Old Windmill') : (live.length ? 'Mycelord Fungaron' : 'Episode I · The Fairy Ring'), action: 'combat' };
       }
       return orig.getMobileObjectiveTarget ? orig.getMobileObjectiveTarget.apply(this, arguments) : null;
     },
@@ -1384,8 +1576,9 @@
       const wide = E.shot && E.shot.pitch != null;
       if (wide && !E.cam0) E.cam0 = { pitch: this.cameraPitch == null ? 0.6454 : this.cameraPitch, zoom: this.cameraZoom };
       if (E.cam0) {
-        const k = Math.min(1, dt * 1.6);
-        const glide = wide ? Math.min(1,E.shot.t / Math.max(1,E.shot.max)) : 0;
+        const k = 1 - Math.exp(-dt * (wide ? 2.1 : 2.7));
+        const t = wide ? Math.min(1, E.shot.t / Math.max(1, E.shot.max || 12)) : 0;
+        const glide = t * t * (3 - 2 * t);
         const tp = wide ? E.shot.pitch + .045 * (1 - glide) : E.cam0.pitch;
         const tz = wide ? Math.min(30, E.cam0.zoom + E.shot.zoom - glide*1.8) : E.cam0.zoom;
         this.cameraPitch += (tp - this.cameraPitch) * k; this.cameraZoom += (tz - this.cameraZoom) * k;
@@ -1393,12 +1586,16 @@
       }
       if (E.shot) {
         E.shot.t += dt;
-        if (this.opCamFace) this.opCamFace({ pos: E.shot.at }, dt);
+        if (this.opCamFace) {
+          const target = E.cameraTarget || (E.cameraTarget = {});
+          target.pos = E.shot.at;
+          this.opCamFace(target, dt);
+        }
         this._camLookTarget = (this._camLookTarget || V(0, 0, 0)).copy(E.shot.at);
-        this._camLookBlend = Math.min(0.5, (this._camLookBlend || 0) + dt * 2); E.look = true;
+        this._camLookBlend = .5 + ((this._camLookBlend || 0) - .5) * Math.exp(-dt * 7); E.look = true;
         if (E.shot.t > (E.shot.max || 12) || p.dead) this.mqEndShot();
       } else if (E.look) {
-        this._camLookBlend = Math.max(0, (this._camLookBlend || 0) - dt * 2.2);
+        this._camLookBlend = (this._camLookBlend || 0) * Math.exp(-dt * 8);
         if (this._camLookBlend < 0.005) { this._camLookBlend = 0; this._camLookTarget = null; E.look = false; }
       }
       if (E.rise) this.mqRiseTick(dt);

@@ -990,7 +990,9 @@
       if (ctx && ctx.item) {
         const it = ctx.item, R = RAR[it.rarity] || {};
         const up = /UPGRADE/.test(msg);
-        this.feedEntry(`${it.icon || ''} <b>${it.name}</b>${up ? ' <b style="color:#5be39b">▲</b>' : ''}<small>${R.name || ''} · iLvl ${it.ilvl}${ctx.gold ? ` · +${ctx.gold} gold` : ''}</small>`, ctx.color, R.idx >= 3);
+        const icon = this.itemIconFile?.(it);
+        const art = icon ? `<img src="assets/icons/${icon}.webp" width="32" height="32" alt="">` : '';
+        this.feedEntry(`${art}<b>${String(it.name).replace(/[<>&]/g, '')}</b>${up ? ' <b style="color:#5be39b">▲</b>' : ''}<small>${R.name || ''} · iLvl ${it.ilvl}${ctx.gold ? ` · +${ctx.gold} gold` : ''}</small>`, ctx.color, R.idx >= 3);
         return;
       }
       const clean = String(msg).replace(/[<>&]/g, '');
@@ -1004,14 +1006,42 @@
         queue.push([html, color, hi]);
         return;
       }
-      const f = this._soc && this._soc.feed; if (!f) return;
-      const el = document.createElement('div');
-      el.className = 'lf' + (hi ? ' hi' : '');
-      if (color) el.style.setProperty('--lc', color);
-      el.innerHTML = html;
-      f.appendChild(el);
-      while (f.children.length > 6) f.firstChild.remove();
-      setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 360); }, hi ? 6000 : 4200);
+      const f = this._soc?.feed;
+      if (!f) return;
+      // Only stage the notices. The pickup and its save have already completed.
+      if (this._lootTicker?.owner !== this.player || this._lootTicker?.feed !== f) {
+        this._lootTicker = {owner:this.player, feed:f, pending:[], running:false};
+      }
+      const q = this._lootTicker;
+      const entry = q.pending.find(x => x.html === html);
+      if (entry) entry.count++;
+      else {
+        q.pending.push({html, color, hi, count:1});
+        if (q.pending.length > 8) q.pending.splice(Math.max(0,q.pending.findIndex(x => !x.hi)),1);
+      }
+      if (q.running) return;
+      q.running = true;
+      const pump = () => {
+        if (this._lootTicker !== q || this.player !== q.owner || !f.isConnected) {
+          q.running = false;
+          q.pending.length = 0;
+          return;
+        }
+        if (!q.pending.length) { q.running = false; return; }
+        if (this.holdEpisodeNotices?.() || this._lv || this.cutsceneActive || f.childElementCount >= 2) {
+          setTimeout(pump, 400);
+          return;
+        }
+        const [x] = q.pending.splice(Math.max(0, q.pending.findIndex(x => x.hi)), 1);
+        const el = document.createElement('div');
+        el.className = 'lf' + (x.hi ? ' hi' : '');
+        if (x.color) el.style.setProperty('--lc', x.color);
+        el.innerHTML = x.html + (x.count > 1 ? ` ×${x.count}` : '');
+        f.appendChild(el);
+        setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 360); }, x.hi ? 4800 : 3000);
+        setTimeout(pump, 850);
+      };
+      pump();
     },
 
     // =========================================================================

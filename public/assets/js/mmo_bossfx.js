@@ -254,7 +254,9 @@
         return;
       }
       B.warmed = true;
-      try {
+      // The pending Cove pass collects these materials with the real lights.
+      // A competing empty-scene compile forces three unnecessary driver waits.
+      if (!this._cvPending) try {
         const tmp = new THREE.Scene();
         [B.warns[0].m, B.scorches[0].m, B.fires[0].m].forEach((src) => { const mm = new THREE.Mesh(src.geometry, src.material); mm.frustumCulled = false; tmp.add(mm); });
         const t0 = performance.now();

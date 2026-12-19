@@ -398,7 +398,6 @@
     initMMOWorld: GP.initMMOWorld, updateMMOWorld: GP.updateMMOWorld, useSkill: GP.useSkill,
     cameraRig: GP.cameraRig, upgradeEntityToGLB: GP.upgradeEntityToGLB,
     triggerEntityHitFlash: GP.triggerEntityHitFlash, applyDamageToMonster: GP.applyDamageToMonster,
-    spawnFloatingText: GP.spawnFloatingText
   };
   const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
 
@@ -412,9 +411,12 @@
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform vec4 uHitRim;')
       .replace(OUT, `if (uHitRim.a > 0.001) {
-          float hrF = pow(max(1e-4, 1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0)), 2.0);
-          outgoingLight = mix(outgoingLight, uHitRim.rgb, uHitRim.a * (0.15 + 0.45 * hrF));
-          outgoingLight += uHitRim.rgb * uHitRim.a * hrF * 1.3;
+          // Short contact highlight that retreats to the silhouette.
+          // Preserve surface shading and the face during a flurry of hits.
+          float edge = 1.0 - clamp(dot(normalize(normal),normalize(vViewPosition)),0.0,1.0);
+          float pulse = uHitRim.a;
+          float rim = smoothstep(0.82 - pulse*0.53, 1.0, edge);
+          outgoingLight += uHitRim.rgb * pulse * (rim * 1.65 + .10 * pulse);
         }
         ${OUT}`);
   }
@@ -490,7 +492,7 @@
         const mat = addMat(RIB_V, RIB_F, { uFade: { value: 0 }, uTime: { value: 0 }, uColor: { value: col3(0xffffff) }, uCore: { value: col3(0xffffff) } }, { key: 'ribbon', side: THREE.DoubleSide });
         const m = new THREE.Mesh(g, mat);
         m.frustumCulled = false; m.visible = false; m.renderOrder = 14;
-        S.add(m); V.ribbons.push({ m, N, hist: [], ent: null, follow: 0, fade: 0, active: false });
+        S.add(m); V.ribbons.push({ m, N, hist: Array.from({ length: N }, () => new THREE.Vector3()), ent: null, follow: 0, fade: 0, active: false });
       }
       // sparks: one instanced draw
       const MAX = this.gfxQuality === 'low' ? 900 : (isTouch ? 1500 : 2200);
@@ -684,13 +686,29 @@
       const color = crit ? 0xffc15e : (ELEMC[elemental] || PAL[attacker?.classId]?.main || 0xff8a48);
       const h = Math.min(4, mob.desiredHeight || 1.8);
       const dist = Math.min(1.15, h*.22);
-      const p = _v.set(mob.pos.x-dir.x*dist, (mob.pos.y||0) + Math.min(1.45,h*.56), mob.pos.z-dir.z*dist);
-      const axis = _v2.set(dir.x,.54,dir.z).normalize();
-      this.vfxSparks(p, big ? 17 : 8, {dir:axis,cone:.24,cols:[color,color,0xffedbe],
+      // Align the impact with the airborne rig as well as grounded mobs.
+      const lift = (mob._hy || 0) + (mob.cc?.y || 0);
+      const p = _v.set(mob.pos.x-dir.x*dist, (mob.pos.y||0) + lift + Math.min(1.45,h*.56), mob.pos.z-dir.z*dist);
+      // Split the same particle budget into a cutting edge and a fan
+      // of flecks. Heavy blows follow through, light strikes glance aside.
+      const side = (dir.z < 0 ? -1 : 1) * (big ? .27 : .64);
+      const axis = _v2.set(dir.x + side*dir.z,.54,dir.z - side*dir.x);
+      this.vfxSparks(p, big ? 6 : 3, {dir:axis, cone:.95, cols:[color,0xffedbe],
+        speed:big ? [11,18] : [7,11],life:[.09,.21],grav:8,drag:2,width:.024,jitter:.06});
+      axis.set(dir.x - side*dir.z,.44,dir.z + side*dir.x);
+      this.vfxSparks(p, big ? 11 : 5, {dir:axis,cone:.24,cols:[color,color,0xffedbe],
         speed:big ? [7,16] : [4,10],life:[.14,big ? .42 : .28],grav:14,drag:3.6,width:big ? .042 : .03,jitter:.15});
       // Cap overlapping flashes and lights during area attacks.
       if (V.t < (mob._contactUntil || 0)) return;
       mob._contactUntil = V.t + .065;
+      if (!mob.isBoss && !mob.dead && mob.hp > 0 && !mob.windupTimer) {
+        mob._recoilAt = V.t;
+        const mass = mob.isElite ? .66 : Math.min(1, 2.1 / h);
+        mob._recoilDuration = (big ? .256 : .176) + (mob.isElite ? .036 : 0);
+        mob._recoilForce = (big ? .176 : .094) * mass;
+        mob._recoilX = dir.z;
+        mob._recoilZ = -dir.x;
+      }
       this.vfxFlash(p,big ? 1.45 : .82,color,0xfff5dc,big ? .145 : .115);
       if (big && V.t >= (V.contactAt || 0)) {
         V.contactAt = V.t+.075;
@@ -712,11 +730,9 @@
       const R = V.ribbons.find(x => !x.active) || V.ribbons[0];
       R.active = true; R.ent = ent; R.follow = opts.follow || 0; R.fade = 1; R.fadeDur = opts.fadeDur || 0.35;
       R.lo = opts.lo === undefined ? 0.2 : opts.lo; R.hi = opts.hi === undefined ? 1.8 : opts.hi;
-      R.hist.length = 0;
-      if (opts.from && opts.to) {                       // instant moves (dash / blink): lay the sheet along the path
-        for (let k = 0; k < R.N; k++) R.hist.push(new THREE.Vector3().lerpVectors(opts.to, opts.from, k / (R.N - 1)));
-      } else {
-        for (let k = 0; k < R.N; k++) R.hist.push(ent.pos.clone());
+      for (let k = 0; k < R.N; k++) {
+        if (opts.from && opts.to) R.hist[k].lerpVectors(opts.to, opts.from, k / (R.N - 1));
+        else R.hist[k].copy(ent.pos);
       }
       const u = R.m.material.uniforms;
       u.uColor.value.setHex(color); u.uCore.value.setHex(core || 0xffffff); u.uFade.value = 1;
@@ -747,7 +763,7 @@
       if (d < 1e-3) _v.set(0, 0, 1); else _v.divideScalar(d);
       const fall = 1 / (1 + Math.max(0, d - 6) / 10);
       _v.y = -0.55;                                          // push away and down
-      V.kickV.addScaledVector(_v, strength * fall);
+      V.kickV.addScaledVector(_v, strength * fall).clampLength(0, 5.2);
     },
     fovPunch(deg) { if (this._svx) this._svx.fovV += deg * 32; },
 
@@ -1042,7 +1058,7 @@
       const prevKey = mat.customProgramCacheKey === THREE.Material.prototype.customProgramCacheKey ? prev.toString() : mat.customProgramCacheKey();
       mat.userData._rimPrev = prev;
       mat.onBeforeCompile = rimHook;
-      mat.customProgramCacheKey = () => prevKey + '|crrim1';
+      mat.customProgramCacheKey = () => prevKey + '|crrim2';
       mat.needsUpdate = true;
     },
 
@@ -1063,7 +1079,8 @@
         const u = mat.userData.hitRim;
         if (u) { u.value.set(((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255, 1); }
       });
-      entity._rimT = 0.1;
+      entity._rimLife = this._heavyHitCtx ? .135 : .095;
+      entity._rimT = entity._rimLife;
       if (this._svx.rims.indexOf(entity) < 0) this._svx.rims.push(entity);
     },
 
@@ -1071,26 +1088,6 @@
       const prev = this._heavyHitCtx;
       this._heavyHitCtx = !!isHeavy;
       try { return orig.applyDamageToMonster.apply(this, arguments); } finally { this._heavyHitCtx = prev; }
-    },
-
-    spawnFloatingText(worldPos, text, color, size) {
-      const r = orig.spawnFloatingText.apply(this, arguments);
-      const pops = this._pops;
-      if (!pops || !worldPos) return r;
-      let p = null;
-      for (let i = 0; i < pops.length; i++) if (pops[i].active && (!p || pops[i].born > p.born)) p = pops[i];
-      if (!p) return r;
-      // stack simultaneous numbers on the same target into clean lanes
-      let n = 0;
-      for (let i = 0; i < pops.length; i++) {
-        const q = pops[i];
-        if (q === p || !q.active || p.born - q.born > 260) continue;
-        if (Math.abs(q.wx - p.wx) < 1.3 && Math.abs(q.wz - p.wz) < 1.3) n++;
-      }
-      if (n) { p.wy += Math.min(n, 4) * 0.45; p.dx *= 0.5; }
-      // heavy-skill hits read bigger
-      if (this._heavyHitCtx && /^\d/.test(String(text))) { p.size *= 1.2; p.el.style.fontSize = p.size + 'px'; }
-      return r;
     },
 
     // =========================================================================
@@ -1203,14 +1200,16 @@
           });
         }
       }
-      // enemy rim flashes (0.1 s)
+      // Decay each surface highlight once per frame.
       for (let i = V.rims.length - 1; i >= 0; i--) {
         const e = V.rims[i];
         e._rimT -= dt;
-        const a = Math.max(0, e._rimT / 0.1);
-        (e.materials || []).forEach((mat) => { const u = mat.userData.hitRim; if (u) u.value.w = a; });
-        if (e._rimT <= 0 || e.dead) {
-          (e.materials || []).forEach((mat) => { const u = mat.userData.hitRim; if (u) u.value.w = 0; });
+        const a = e.dead ? 0 : Math.max(0,e._rimT / e._rimLife);
+        for (const mat of e.materials || []) {
+          const u = mat.userData.hitRim;
+          if (u) u.value.w = a;
+        }
+        if (!a) {
           V.rims.splice(i, 1);
         }
       }

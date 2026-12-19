@@ -312,7 +312,7 @@
     infernal: {
       ep: 'EPISODE VII · ASHES OF THE OATH',
       line: 'At the Gate of Cinders, every wiped memory returns to Lyra—and you learn the terrible cost of defeating Malakor.',
-      cliff: "Across the ash, Lyra runs towards the Citadel. Six times she has watched you climb those stairs. This is the first time she remembers.",
+      cliff: "Across the ash, Lyra’s echo runs towards the Citadel. Six times she has watched you climb those stairs. This is the first time she remembers.",
       integrity: 0.0,
       explore: [
         'Brimstone Caldera still holds the charred fragments of a broken wedding-oath ring bearing two crests.',
@@ -993,7 +993,7 @@
           sc[key] = pick.id;
           ui.choice.classList.remove('on');
           this.saveMMOState && this.saveMMOState();
-          if (pick.reply) this.storySpeak(this.aiAllies && this.aiAllies[0], pick.reply, { who: 'Lyra', dur: 4.2 });
+          if (pick.reply) this.storySpeak(this.aiAllies?.[0] || this.player, pick.reply, { who: 'Lyra · Signal', dur: 4.2 });
           if (this.audio && this.audio.playSample) this.audio.playSample('ui_select', 1.05, 0.35);
           if (this.addChatMessage) this.addChatMessage('Story Choice', `✦ ${pick.label}`, 'sys-loot');
         };
@@ -1149,6 +1149,7 @@
       if (!st?.endingPending || st.endingChoice || !['shatter', 'anchor'].includes(pick)) return;
       delete st.endingPending;
       st.endingChoice = pick;
+      window.CR_PROGRESS?.('ending');
       st.title = pick === 'shatter' ? 'Breaker of Cycles' : 'Sovereign of the Rift';
       if (this.player) {
         this.player.gold = (this.player.gold || 0) + 250;
@@ -1433,9 +1434,6 @@
           this.storyObjective(ep.ep.split('·')[1] ? ep.ep.split('·')[1].trim() : ep.ep);
           if (z === 'breach' && this.mmoState && !this.mmoState.storyRelic && !this.mmoState.endingChoice) {
             // Zone 6: Fading Summit event
-            if ((!this.aiAllies || !this.aiAllies.length) && this.spawnAICompanions) {
-              try { this.spawnAICompanions(1); } catch (e) { /* ignore */ }
-            }
             const hero = this.mmoState;
             setTimeout(() => {
               if (this.mmoState !== hero || this.currentZone !== 'breach' || hero.storyRelic) return;
@@ -1443,8 +1441,8 @@
               if (l) {
                 this.storyApplyLyraDecay(l, 0.18);
                 this.storySetDome(true, 0.82);
-                this.storySpeak(l, 'I can... still... fight... Keep going!', { who: 'Lyra', dur: 4.8 });
               }
+              this.storySpeak(l || this.player, 'My signal... can you still hear me? Keep going!', { who: 'Lyra · Signal', dur: 4.8 });
               this.storyObjective('REACH THE GATEWAY · LYRA IS FADING', 'critical');
               this.storyGrantLyraRelic(false);
             }, 900);
@@ -1688,7 +1686,7 @@
       return origUpdate2.apply(this, arguments);
     };
   }
-  GP.storyPrewarm = function () {
+  GP.storyPrewarm = function (collect) {
     const r = this.renderer, sc = this.scene, cam = this.camera;
     if (this._slWarmed || !r || !r.compile || !sc || !cam) return;
     this._slWarmed = true;
@@ -1726,6 +1724,7 @@
         tmp.add(mesh);
         keepers.push(m);
       });
+      if (collect) { collect(tmp); return; }
       const tm0 = r.toneMapping;
       r.toneMapping = (this.composer && this.fxOn) ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
       try { r.compile(tmp, cam); } finally { r.toneMapping = tm0; }

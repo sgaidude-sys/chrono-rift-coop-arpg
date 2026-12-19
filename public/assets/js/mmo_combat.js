@@ -319,14 +319,14 @@
       orig.playEntityAnim.call(this, p, p.actions && p.actions.Roll ? 'Roll' : 'Sword_Dash', true);
       // the Roll clip is 1.46 s: play the WHOLE tumble (dive, roll, rise) inside the dodge
       const ra = p.actions && (p.actions.Roll || p.actions.Sword_Dash);
-      if (ra) ra.setEffectiveTimeScale(ra.getClip().duration / (ROLL_DUR + 0.03));
+      if (ra) ra.setEffectiveTimeScale(ra.getClip().duration / ROLL_DUR);
       if (this.onRollStart) this.onRollStart(origin);
       this.haptic && this.haptic(12);
       this.audio && this.audio.playSwing && this.audio.playSwing(false);
       this.spawnShockwaveRing(new THREE.Vector3(p.pos.x, 0.05, p.pos.z), 1.4, 0xbfe6ff, 0.22);
       const rCol = p.classId === 'ranger' ? 0x2ee68a : p.classId === 'arcanist' ? 0xb266ff : p.classId === 'berserker' ? 0xff3b5c : 0xf3c86b;
       if (this.vfxRibbon) this.vfxRibbon(p, rCol, 0xffffff, { follow: 0.28, fadeDur: 0.25, lo: 0.3, hi: 1.5 });
-      if (this.vfxSparks) this.vfxSparks(_v.set(p.pos.x, 0.4, p.pos.z), 10, { cols: [rCol, 0xffffff], speed: [3, 8], life: [0.18, 0.36], grav: 6, width: 0.04 });
+      if (this.vfxSparks) this.vfxSparks(_v.set(p.pos.x, 0.16, p.pos.z), 10, { dir: { x:-dx, y:.35, z:-dz }, cone:.6, cols: [rCol, 0xffffff], speed: [3, 8], life: [0.18, 0.36], grav: 6, width: 0.04 });
       const slot = document.getElementById('slot-jump');
       if (slot) { slot.classList.add('triggered'); setTimeout(() => slot.classList.remove('triggered'), 140); }
       this.broadcastPlayerState && this.broadcastPlayerState(false);
@@ -351,7 +351,7 @@
         r.ghosts++;
         const cls = p.classId;
         const col = cls === 'ranger' ? 0x2ee68a : cls === 'arcanist' ? 0xb266ff : cls === 'berserker' ? 0xff3b5c : 0xf3c86b;
-        if (this.spawnHeroAfterimage) this.spawnHeroAfterimage(p, p.pos.clone(), p.yaw, col, 0.32);
+        if (this.spawnHeroAfterimage) this.spawnHeroAfterimage(p, p.pos, p.yaw, col, 0.32);
       }
       if (r.t >= r.dur) { this._roll = null; this.resetRollAnim(); }
     },
@@ -601,7 +601,7 @@
         this._guardShield.material.uniforms.uColor.value.setHex(cfg.parryCol);
         this._guardShieldImpact = 1.0;
       }
-      if (this.vfxFlash) this.vfxFlash(hitPos, 4.0, cfg.parryCol, 0xffffff, 0.24);
+      if (this.vfxFlash) this.vfxFlash(hitPos, 3.2, cfg.parryCol, 0xffffff, 0.18);
       if (this.vfxShock) this.vfxShock(hitPos, 3.6, 0.9, cfg.parryCol, 0xffffff, { axis: dir.clone(), dur: 0.30, r0: 0.3 });
       if (style === 'berserker_dual') {
         if (this.vfxArc) {
@@ -628,8 +628,13 @@
       this.spawnShockwaveRing(new THREE.Vector3(hitPos.x, 0.05, hitPos.z), 3.6, cfg.parryCol, 0.3);
       this.spawnFloatingText(p.pos, cfg.label, cfg.textCol, 24);
       if (this.triggerCombatFlash) this.triggerCombatFlash('parry');
-      // 60 ms freeze frame + a sharp shake
-      this.hitStopTimer = Math.max(this.hitStopTimer || 0, 0.06);
+      // A crisp contact beat and directional return stroke. Use the
+      // pooled spark geometry, keeping a clear view of the next tell.
+      if (this.vfxSparks) this.vfxSparks(hitPos, 9, {
+        dir, cone: .975, cols: [cfg.parryCol,0xffffeb], speed:[12,21],
+        life:[.085,.17], drag:3.3, grav:1, width:.022, jitter:.08
+      });
+      this.hitStopTimer = Math.max(this.hitStopTimer || 0, 0.038);
       this.screenShake = Math.max(this.screenShake || 0, 0.42);
       this.haptic && this.haptic([18, 28, 32]);
       if (this.audio) {
@@ -707,7 +712,7 @@
 
     staggerMob(mob, dur, broadcast) {
       if (!mob || mob.dead) return;
-      mob.staggerTimer = dur;
+      mob.staggerTimer = mob._staggerSpan = dur;
       mob._riposteOpen = dur > 1;          // a real stagger opens one riposte; the 0.35 s close-out does not
       mob.posture = 0;
       mob.stunTimer = Math.max(mob.stunTimer || 0, dur);      // host AI stands down while staggered

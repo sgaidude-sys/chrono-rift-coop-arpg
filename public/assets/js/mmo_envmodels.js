@@ -175,13 +175,16 @@
     const tree = cfg === SET.oak || cfg === SET.pine;
     mat.onBeforeCompile = (shader) => {
       if (window.injectTerrain) window.injectTerrain(shader, mat);
-      if (tree) {
+      {
         shader.uniforms.uCanopyField = field;
-        shader.vertexShader = 'uniform vec2 uCanopyField; varying vec3 vLeafLight;\n' +
+        shader.vertexShader = 'uniform float uCanopyField; varying vec3 vLeafLight;\n' +
           shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
             float crown = smoothstep(1.4,7.5,position.y);
             vec3 leafLight = mix(vec3(.72,1.02,1.27),vec3(1.17,1.13,.94),crown);
-            vLeafLight = mix(vec3(1.),leafLight,uCanopyField.x);`);
+            // Low shrubs and loose rocks collect cool dirt in sheltered creases.
+            vec3 footing = mix(vec3(.71,.79,.88), vec3(1.07,1.04,.99),
+              smoothstep(-.05,.64,position.y + .13*normal.y));
+            vLeafLight = mix(vec3(1.),${tree ? 'leafLight' : 'footing'},uCanopyField);`);
         shader.fragmentShader = 'varying vec3 vLeafLight;\n' +
           shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
             diffuseColor.rgb *= vLeafLight;`);
@@ -355,7 +358,7 @@
           for (let i = 0; i < arr.length; i += 3) { const y = arr[i + 1]; arr[i + 1] = arr[i + 2]; arr[i + 2] = -y; }
           geo.setAttribute('cardN', cn); geo.deleteAttribute('_cardn');
         }
-        const mat = makeMaterial(m.material, cfg, this.groundUniforms.uField, hasCard);
+        const mat = makeMaterial(m.material, cfg, this.groundUniforms.uExterior, hasCard);
         const inst = new THREE.InstancedMesh(geo, mat, cfg.cap);
         inst.setColorAt(0, new THREE.Color(1, 1, 1));
         inst.count = 0;

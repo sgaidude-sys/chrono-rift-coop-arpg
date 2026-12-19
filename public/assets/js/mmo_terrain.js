@@ -170,6 +170,9 @@ gl_Position = projectionMatrix * mvPosition;`;
     uniform sampler2D uRealRoad;
     uniform float uRealOn;
     uniform vec2 uField;
+    uniform float uExterior;
+    uniform vec3 uDeposit;
+    uniform vec3 uBedrock;
     uniform sampler2D uRealGrass;
     uniform sampler2D uRealMeadow;
     uniform sampler2D uRealDirt;
@@ -243,6 +246,13 @@ gl_Position = projectionMatrix * mvPosition;`;
     grassC *= mix(vec3(1.0), vec3(0.67,0.88,0.94) + vec3(0.28,0.10,0.03)*oats,uField.y);
     vec3 flatC = (grassC * cb.r + stoneC * cb.g + scifiC * cb.b + sandC * cb.a) / wsum;
     flatC *= mix(vec3(1.0), zoneTint, 0.85);
+    // Wind-scoured high spots and seams of sediment follow height contours.
+    // Reuse the sampled noise and grit so the far field needs no extra maps.
+    float upland = max(0., uExterior - uField.x - uField.y);
+    float seam = abs(fract(terrH*.31 + n1*.76 + n2*.22) - .5);
+    float drift = smoothstep(.29,.74,.54*n1 + .29*n2 + .17*n3 + .13*seam);
+    vec3 mineral = mix(uBedrock, uDeposit, drift);
+    flatC *= mix(vec3(1.), mineral * (.97 + .19*drift + .08*seam), upland);
 
     // Stylized packed-earth highway + cart-wheel ruts + weathered cobblestones
     vec3 dirtC = mix(vec3(0.46, 0.30, 0.16), vec3(0.58, 0.41, 0.23), n2) * (0.9 + n3 * 0.16);
@@ -256,6 +266,7 @@ gl_Position = projectionMatrix * mvPosition;`;
     trailC *= trailDet * (uRealGround > 0.5 ? 0.72 : 1.0);
     float wheelRut = exp(-64.0 * (roadMask - 0.72) * (roadMask - 0.72)) * roadCore;
     trailC *= 1.0 - wheelRut * 0.16;
+    trailC *= mix(vec3(1.), mineral, .46 * upland);
     float edgeBevel = clamp(roadShoulder - roadCore, 0.0, 1.0);
     vec3 roadCol = mix(trailC * 0.78, trailC, roadCore);
     // World-space hand-laid weathered cobblestones strongest near Ashenvale South Highway & scattered down roads
@@ -513,6 +524,9 @@ gl_Position = projectionMatrix * mvPosition;`;
       }
       const U = this.groundUniforms;
       U.uField = { value: new THREE.Vector2() };
+      U.uExterior = { value: 0 };
+      U.uDeposit = { value: new THREE.Color() };
+      U.uBedrock = { value: new THREE.Color() };
       U.uRimColor = U.uRimColor || { value: new THREE.Color(0xffd9a8) };
       U.uRimStrength = U.uRimStrength || { value: 0.22 };
       U.uAlbedoScale = U.uAlbedoScale || { value: 0.5 };

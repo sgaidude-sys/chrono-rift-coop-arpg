@@ -28,6 +28,7 @@
     background: radial-gradient(ellipse at 50% 45%, #141a26 0%, #07090e 70%); opacity: 0; visibility: hidden;
     transition: opacity .45s ease, visibility 0s linear .45s; color: #f5f2eb; }
   #cr-lveil.on { opacity: 1; visibility: visible; pointer-events: auto; transition: none; }
+  #cr-lveil.on.priming {opacity:.996;will-change:opacity}
   #cr-lveil .w { text-align: center; }
   #cr-lveil .t { font-family: 'Cinzel', serif; font-weight: 700; font-size: clamp(26px, 3.4vw, 46px); letter-spacing: .14em; color: #ffe599;
     text-shadow: 0 3px 18px rgba(0,0,0,.9), 0 0 24px rgba(243,200,107,.35); }
@@ -36,8 +37,11 @@
   #cr-lveil .bar i { display: block; height: 100%; width: 40%; background: linear-gradient(90deg, transparent, #D4AF37, #fff3c4, #D4AF37, transparent);
     animation: crLveil 1.4s ease-in-out infinite; }
   @keyframes crLveil { 0% { transform: translateX(-110%); } 100% { transform: translateX(260%); } }
-  #cr-lveil .bar.det i { width: 0; animation: none; transform: none; background: linear-gradient(90deg, #8a6a1e, #D4AF37, #fff3c4); box-shadow: 0 0 10px rgba(243,200,107,.6); transition: none; }
+  #cr-lveil .bar.det i { width: 100%; animation: none; transform-origin: left; transform: scaleX(0); background: linear-gradient(90deg, #8a6a1e, #D4AF37, #fff3c4); box-shadow: 0 0 10px rgba(243,200,107,.6); transition: none; }
   #cr-lveil .bar.det { height: 3px; }
+  @media (prefers-reduced-motion:no-preference) {
+    #cr-lveil.on .bar.det i { will-change:transform; transition:transform 125ms linear }
+  }
   #cr-lveil .pc { margin-top: 12px; font: 700 13px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .12em; color: #f5e3a8; font-variant-numeric: tabular-nums; }
   #cr-lveil .st { margin-top: 4px; min-height: 14px; font: 500 11px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .06em; color: rgba(245,242,235,.55); }
   `;
@@ -74,9 +78,17 @@
   function pShow() {
     const v = document.getElementById('cr-lveil'); if (!v) return;
     const i = v.querySelector('.bar i'), pc = v.querySelector('.pc'), st = v.querySelector('.st');
-    if (i) i.style.width = P.cur.toFixed(1) + '%';
-    if (pc) pc.textContent = Math.floor(P.cur) + '%';
-    if (st) st.textContent = P.label;
+    const value = Math.floor(P.cur) + '%';
+    if (i) {
+      // Interpolate between the 80 ms ticks on the compositor. A new trip
+      // starts at zero immediately, without animating backwards from 100%.
+      const fill = 'scaleX(' + (P.cur/100).toFixed(3) + ')';
+      const duration = P.cur ? '' : '0s';
+      if (i.style.transitionDuration !== duration) i.style.transitionDuration = duration;
+      if (i.style.transform !== fill) i.style.transform = fill;
+    }
+    if (pc && pc.textContent !== value) pc.textContent = value;
+    if (st && st.textContent !== P.label) st.textContent = P.label;
   }
   function pTick() {
     const goal = P.real != null ? P.lo + (P.hi - P.lo) * P.real : P.hi - 0.5;
@@ -92,8 +104,24 @@
   const TEX_KEYS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap', 'lightMap', 'bumpMap', 'specularMap', 'displacementMap'];
 
   Object.assign(GP, {
-    // compile every shader the scene needs and upload its textures, so the next frames have nothing new to do
-    lvWarm(skipBeach = false) {
+    async lvDrainUploads(limit) {
+      // A zero-timeout poll yields the main thread while ANGLE specializes the
+      // first real vertex layouts. Never block on a GPU fence or call finish().
+      const gl = this.renderer?.getContext?.();
+      if (!gl?.fenceSync || gl.isContextLost()) return;
+      const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+      if (!fence) return;
+      const end = performance.now()+limit;
+      try {
+        gl.flush();
+        while (!gl.isContextLost() && performance.now()<end &&
+               gl.clientWaitSync(fence,0,0) === gl.TIMEOUT_EXPIRED) {
+          await wait(12);
+        }
+      } finally { gl.deleteSync(fence); }
+    },
+
+    lvWarm(skipBeach = false, batches) {
       // The cove warms its own materials and rehearses the encounter in rendered frames.
       // r128 compile(scene) would also walk every hidden world object on each pass.
       if (this._cvPending || (this.inCove && this.inCove())) return 0;
@@ -111,7 +139,7 @@
           const world = Object.create(s);
           world.children = s.children.filter(o => o !== beach);
           r.compile(world, c);
-          if (skipBeach) this.mqWarmField?.();
+          if (skipBeach) this.mqWarmField?.(null, batches);
         } else r.compile(s, c);
       } catch (e) { /* best effort */ } finally { r.toneMapping = tm0; }
       try {
@@ -173,7 +201,11 @@
       v.classList.add('on');
       document.body.classList.add('cr-veiled');
       pPhase(0, 12, 'Preparing');
-      const info = this._lvInfo = { title, t0: performance.now() };
+      const info = this._lvInfo = { title, t0: performance.now(), hunt: !!opts.skipBeach };
+      // The beach is still in the last presented frame. Once the opaque
+      // veil is up, avoid a full town draw while its models and programs
+      // are being prepared. Leave ordinary teleports and the wake alone.
+      if (info.hunt) this._lvOffscreen = true;
       if (work) { try { work(); } catch (e) { console.warn('[veil] work failed', e); } }
       this._lv = (async () => {
         try {
@@ -195,8 +227,32 @@
             pPhase(opts.until ? 84 : 60, opts.until ? 90 : 80, 'Compiling shaders');
             await frames(2);
             if (queued()) return 0;
-            info.warm1 = this.lvWarm(opts.skipBeach);
-            await frames(3);
+            const draws = [];
+            // While the veil is opaque, avoid queuing full-resolution MSAA
+            // draws between the three offscreen upload batches.
+            this._lvOffscreen = !!opts.skipBeach;
+            try {
+              info.warm1 = this.lvWarm(opts.skipBeach, draws);
+              // Share the existing fence budget between first draws rather
+              // than queueing all three on a busy driver.
+              let budget = 450;
+              for (let i=0; i<3; i++) {
+                await frames(1);
+                if (queued()) return 0;
+                if (draws[i]) {
+                  const start = performance.now();
+                  try { draws[i](); } catch (e) { console.warn('[veil] warm draw skipped', e); }
+                  info.warm1 += Math.round(performance.now()-start);
+                  if (this._lvOffscreen && i < draws.length-1 && budget > 0) {
+                    const before = performance.now();
+                    await this.lvDrainUploads(Math.min(100,budget));
+                    budget -= performance.now()-before;
+                  }
+                }
+              }
+              if (queued()) return 0;
+              if (this._lvOffscreen && budget>0) await this.lvDrainUploads(budget);
+            } finally { this._lvOffscreen = false; }
             if (queued()) return 0;
             info.warm2 = this.lvWarm(opts.skipBeach);
             pPhase(P.cur, 99, 'Warming up');
@@ -212,6 +268,7 @@
             info.smooth2 = await settle();
           }
         } catch (e) { console.warn('[veil]', e); }
+        finally { if (info.hunt) this._lvOffscreen = false; }
         // The asset timeout may fire just as the bounded combat warm-up starts.
         // Block new rehearsals and let any existing one remove its temporary actors.
         info.closing = true;
@@ -219,8 +276,11 @@
         info.ms = Math.round(performance.now() - info.t0);
         window.CR_LVEIL = info;
         pEnd();
+        // Keep compositing the game during this last, covered portion. A
+        // fully opaque backdrop can evict the HUD until the first fade frame.
+        if (info.hunt) v.classList.add('priming');
         await wait(180);
-        v.classList.remove('on');
+        v.classList.remove('on','priming');
         document.body.classList.remove('cr-veiled');
         this._lv = null;
       })();

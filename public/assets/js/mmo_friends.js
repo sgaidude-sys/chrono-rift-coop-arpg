@@ -201,7 +201,7 @@
 
     // a one-tap "play together?" ask, each kind once a session, only when others are online
     mpAsk(kind, text) {
-      if (HERE_OFF || this._mp || !(this._mpOnline > 0) || !this.mpReady()) return;
+      if (HERE_OFF || this._mp || !(this._mpOnline > 0) || this._cvS || this.holdEpisodeNotices?.() || !this.mpReady()) return;
       const asked = this._mpAsked || (this._mpAsked = {});
       if (asked[kind] || (this._mpAskAt && Date.now() - this._mpAskAt < 90000)) return;
       asked[kind] = 1; this._mpAskAt = Date.now();
@@ -409,14 +409,14 @@
       if (!M || !M.code) {
         const k = HERE_OFF ? 0 : (this._mpOnline || 0);
         if (!k) { pill.classList.remove('on', 'live'); return; }
-        const txt = `🟢 ${k} hero${k === 1 ? '' : 'es'} online · Play together`;
+        const txt = `${k} hero${k === 1 ? '' : 'es'} online · Play together`;
         if (pill.textContent !== txt) pill.textContent = txt;
         pill.classList.add('on', 'live');
         return;
       }
       pill.classList.remove('live');
       const n = (this.remotePeers ? this.remotePeers.size : 0) + 1;
-      const txt = `👥 ${M.code} · ${n}/${CR_NET.ROOM_CAP}`;
+      const txt = `Party · ${M.code} · ${n}/${CR_NET.ROOM_CAP}`;
       if (pill.textContent !== txt) pill.textContent = txt;
       pill.classList.add('on');
     },
