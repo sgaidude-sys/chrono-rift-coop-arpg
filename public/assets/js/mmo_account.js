@@ -317,6 +317,7 @@
       const A = this._acct;
       A.view = view || 'login';
       const reset = A.view === 'reset', signup = A.view === 'signup';
+      A.pane.classList.remove('has-roster');
       A.pane.innerHTML = `
         <div class="brand">CHRONO-RIFT<small>CHRONICLES OF ASHENVALE</small></div>
         <h2>${reset ? 'Reset password' : (signup ? 'Create account' : 'Sign in')}</h2>
@@ -407,6 +408,7 @@
 
     async acctShowChars(note) {
       const A = this._acct;
+      A.pane.classList.remove('has-roster');
       A.pane.innerHTML = '<div class="brand">CHRONO-RIFT<small>CHRONICLES OF ASHENVALE</small></div><p class="sub" style="margin-top:30px">Loading your heroes…</p>';
       document.body.classList.remove('cr-create');
       this._acctCreate = false;
@@ -435,6 +437,7 @@
       }).join('');
       if (!A.chars.length) list = `<div class="empty">No heroes yet. Create your first one — pick a class and a name.${legacy ? `<div class="row" style="margin-top:12px"><button class="btn" data-a="import">IMPORT ${esc(legacy.name.toUpperCase())} FROM THIS DEVICE</button></div>` : ''}</div>`;
       const full = A.chars.length >= MAX_CHARS;
+      A.pane.classList.add('has-roster');
       A.pane.innerHTML = `
         <div class="who"><span>${who}</span>${window.CR_OFFLINE ? '' : `<button class="link" data-a="signout">${A.mode === 'guest' ? 'Sign in instead' : 'Sign out'}</button>`}</div>
         <div class="roster-title"><h2>Your heroes</h2><span>${A.chars.length} / ${MAX_CHARS}</span></div>

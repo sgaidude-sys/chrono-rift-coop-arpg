@@ -330,6 +330,15 @@ async function startupTests(){
   const CW=require('../public/assets/js/world_core.js');
   const world=await CW.WorldGen.prepare(async()=>{});
   assert.deepEqual(world,new CW.WorldGen(),'world layout, grid, camps and RNG order');
+  const targets=vm.runInNewContext('({'+section('rpg','getQuestObjective(qOrId) {','watchObjective() {')+'})');
+  Object.assign(targets,{player:{pos:{x:11,z:89}},questStatus:()=> 'active',questProgressText:()=>''});
+  for(const type of ['meadow_slime','field_rat','sporecap','missing']){
+    const q={kind:'kill',target:type,zone:'meadows'};
+    targets.worldGen={...world,campsByMob:null};
+    const scanned=targets.getQuestObjective(q);
+    targets.worldGen={...world,get camps(){throw Error('unexpected full quest scan');}};
+    assert.deepEqual(targets.getQuestObjective(q),scanned);
+  }
   let elapsed=0, builds=0, paints=0;
   const props=vm.runInNewContext('({'+section('grounding','updatePropStreaming(force = false) {','refreshPropChunk(cx, cz,')+'})',
     {W:{chunk:32},performance:{now:()=>elapsed}});
@@ -745,14 +754,86 @@ function arrivalTests(){
   }
 }
 
+async function rosterTests(){
+  // A relational selector for this hidden menu caused Chrome to re-style
+  // the full document whenever the combat HUD changed.
+  const css=fs.readFileSync(path.join(__dirname,'../public/assets/entry.css'),'utf8');
+  assert.doesNotMatch(css,/\.pane:has\(\.chars\)/);
+  const classes=new Set();
+  const pane={classList:{add:k=>classes.add(k),remove:k=>classes.delete(k)},querySelector:()=>null};
+  const game=vm.runInNewContext(`({
+    ${section('account','acctShowLogin(view, note) {','acctMsg(text,')}
+    ${section('account','async acctShowChars(note) {','// the hero saved on this device')}
+  })`,{document:{body:{classList:{remove(){}}}},window:{},ls:{get(){}},MAX_CHARS:6,
+      CLASSES:{vanguard:{}},ago:()=>'',esc:s=>s});
+  Object.assign(game,{_acct:{pane,mode:'guest'},player:{classId:'vanguard'},acctLegacySave:()=>null,
+    acctLoadChars:async()=>[{name:'Ash',cls:'vanguard'}]});
+  await game.acctShowChars();
+  assert.ok(classes.has('has-roster'));
+  assert.match(pane.innerHTML,/class="chars"/);
+  game.acctShowLogin();
+  assert.ok(!classes.has('has-roster'));
+}
+
+function plateTests(){
+  const game=vm.runInNewContext(`({
+    ${section('world','conColor(level) {','createMobNameplate(m) {')}
+    ${section('world','drawMobNameplate(m, sp = m.nameplateSprite) {','// ---- per-frame mob visuals')}
+  })`);
+  game.player={level:4};
+  let paints=0;
+  const ctx={clearRect(){paints++;},measureText:()=>({width:60}),fillRect(){},strokeText(){},fillText(){}};
+  const enemy={name:'Rift Rat',level:4,hp:20,maxHp:20,nameplateSprite:{userData:{ctx,canvas:{},tex:{}}}};
+  game.drawMobNameplate(enemy);
+  game.player.level=5;
+  game.drawMobNameplate(enemy);
+  assert.equal(paints,1,'no canvas upload for identical threats');
+  game.player.level=7;
+  game.drawMobNameplate(enemy);
+  assert.equal(paints,2,'level changes the underline');
+  enemy.hp=10;
+  game.drawMobNameplate(enemy);
+  assert.equal(paints,3,'damage still redraws the bar');
+}
+
+function mossTests(){
+  const st={stage:5,v2:true,mq:{s:'moss'}}, events=[];
+  const game=vm.runInNewContext(`({
+    ${section('prologue','setOpBeacon(target) {','// 5. The Rift-Touched Alpha')}
+    ${section('prologue','finishAlpha() {','// starting-zone quests finish')}
+    ${section('meadows','mqHandoff() {','mqRingBanner(fresh) {')}
+    rewardsTick(dt){
+      ${section('rewards','this._rwTrk = (this._rwTrk === undefined', '  });')}
+  })`,{window:{},mark(){},LY:[],say(){},banner(){throw Error('Ring banner would overwrite this');}});
+  const front=new THREE.Vector3(22,0,61), pos=new THREE.Vector3(11,0,89);
+  const beacon={target:pos.clone(),g:new THREE.Group()};
+  Object.assign(game,{openingState:()=>st,mqState:()=>st,_rwTrk:1,_deathSave:{},_opBeacon:beacon,
+    mmoState:{opening:st},player:{pos,level:4},_opAlpha:{pos},mqSites:()=>({ringFront:front}),
+    mqRoots(){},mqRingBanner:()=>events.push('ring'),mqSave:()=>events.push('save'),
+    generateItem:o=>o,pickupItem:it=>events.push(it.rarity),opAutoEquip:()=>events.push('equip'),
+    questDefs:[{zone:'meadows',kind:'kill',minLevel:1}],questStatus:()=> 'available',
+    activateQuest:()=>events.push('quest'),updateStoryTrackerUI:()=>events.push('tracker')});
+  game.finishAlpha();
+  game.finishAlpha();
+  assert.deepEqual(events,['epic','equip','save','quest','ring']);
+  assert.equal(st.stage,7);
+  assert.equal(st.mq.s,'ring');
+  assert.equal(game._opBeacon,beacon);
+  assert.ok(beacon.target.equals(front));
+  assert.equal(game._deathSave.ringTracker,true);
+  game._deathSave=null;
+  game.rewardsTick(.13);
+  assert.equal(events.at(-1),'tracker');
+}
+
 function levelTests(){
-  for(const mode of ['regular','finale','changed hero','changed quest','level advanced']){
+  for(const mode of ['regular','moss','finale','changed hero','changed quest','level advanced']){
     const jobs=[], events=[];
     const game=vm.runInNewContext('({'+section('rpg','gainXP(amount, showText) {','rollRarity(bonus')+'})',{
       W:{levelCap:50},M:{xpToNext:()=>100},setTimeout:(fn,ms)=>jobs.push({fn,ms})
     });
     const record=event=>()=>events.push(event);
-    Object.assign(game,{_deathSave:{},_mq:{finale:mode!=='regular'},aiAllies:[],
+    Object.assign(game,{_deathSave:{ringTracker:mode==='moss'},_mq:{finale:mode!=='regular'&&mode!=='moss'},aiAllies:[],
       player:{level:4,xp:90,pos:{}},audio:{playLevelUp:record('sound'),playVoice:record('voice')},
       recalcPlayerStats:record('stats'),spawnVFXFlipbook:record('ring'),spawnFloatingText:record('text'),
       addChatMessage:record('chat'),saveHeroToSupabase:record('save'),updateStoryTrackerUI:record('tracker')});
@@ -760,9 +841,10 @@ function levelTests(){
     assert.equal(game.player.level,6);
     assert.equal(game.player.xp,15);
     assert.ok(events.includes('save')&&events.includes('stats'));
-    if(mode==='regular'){
+    if(mode==='regular'||mode==='moss'){
       assert.equal(jobs.length,0);
-      assert.ok(events.includes('ring')&&events.includes('tracker'));
+      assert.ok(events.includes('ring'));
+      assert.equal(events.includes('tracker'),mode==='regular');
       continue;
     }
     assert.deepEqual(events,['stats','sound','voice','chat','save']);
@@ -814,7 +896,7 @@ function finaleTests(){
   run();run(true);
 }
 
-shaderTests().then(startupTests).then(veilTests).then(patrolTests).then(()=>{
+shaderTests().then(startupTests).then(veilTests).then(patrolTests).then(rosterTests).then(()=>{
   campTests();
   ringTests();
   markerTests();
@@ -826,6 +908,8 @@ shaderTests().then(startupTests).then(veilTests).then(patrolTests).then(()=>{
   townDrawTests();
   potionTests();
   arrivalTests();
+  plateTests();
+  mossTests();
   levelTests();
   finaleTests();
   actorTests();
@@ -833,7 +917,7 @@ shaderTests().then(startupTests).then(veilTests).then(patrolTests).then(()=>{
   roadTests();
   cullingTests();
   signalTests();
-  console.log('PASS ambient, scripted and teleport model readiness, staged startup and prop equivalence, town MSAA cleanup, gull flight and replay, boss cast text and interrupts, town batches, potion cleanup, loading veil success and recovery, level-up pacing, deferred reward cards, Fairy Ring trail reuse, minimap and world markers, live water depth, boss patrol equivalence, finale rewards and stale callbacks, rig visibility and re-entry, shader overlap and fallbacks, shadow belt, 240 camera frames identical to full repacks, minimap, spore reuse, warm and fresh road equivalence');
+  console.log('PASS hero roster state, Mossbelly rewards, Ring handoff and camp targeting, ambient, scripted and teleport model readiness, staged startup and prop equivalence, town MSAA cleanup, gull flight and replay, boss cast text and interrupts, town batches, potion cleanup, loading veil success and recovery, level-up pacing, deferred reward cards, Fairy Ring trail reuse, minimap and world markers, live water depth, boss patrol equivalence, finale rewards and stale callbacks, rig visibility and re-entry, shader overlap and fallbacks, shadow belt, 240 camera frames identical to full repacks, minimap, spore reuse, warm and fresh road equivalence');
 }).catch(e=>{console.error(e);process.exitCode=1});
 
 // The account wrapper is present while a guest is still choosing a hero.

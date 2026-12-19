@@ -709,7 +709,8 @@
           if (bestMob) t = [bestMob.pos.x, bestMob.pos.z];
           else {
             let bestCamp = null, bc = Infinity;
-            wg.camps.forEach((c) => {
+            const camps = wg.campsByMob ? wg.campsByMob.get(active.target) || [] : wg.camps;
+            camps.forEach((c) => {
               if (!c.mob || c.mob.type !== active.target || c.elite) return;
               const d = (c.x - p.pos.x) ** 2 + (c.z - p.pos.z) ** 2;
               if (d < bc) { bc = d; bestCamp = c; }

@@ -1074,7 +1074,7 @@
     // ---- 5. the Fairy Ring and Mycelord Fungaron ------------------------------------------------
     mqRing(fresh) {
       const st = this.mqState(); if (!st || (st.mq.s !== 'ring' && st.mq.s !== 'fung')) return;
-      st.mq.s = 'ring'; this.mqSave();
+      if (st.mq.s !== 'ring') { st.mq.s = 'ring'; this.mqSave(); }
       const E = this._mq = this._mq || {};
       const front = this.mqSites().ringFront;
       E.ring = { at: false, target:front };

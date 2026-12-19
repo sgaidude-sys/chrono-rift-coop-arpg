@@ -1399,7 +1399,9 @@
       mark('ta');
       const p = this.player, at = this._opAlpha ? this._opAlpha.pos.clone() : p.pos.clone();
       this._opAlpha = null;
-      this.clearOpBeacon();
+      // The episode moves the same gold beacon directly to the Fairy Ring.
+      const toRing = st.v2 && st.mq && this.mqHandoff;
+      if (!toRing) this.clearOpBeacon();
       if (this.spawnVFXFlipbook) { this.spawnVFXFlipbook('explosion', at, 6, 0.9, 0xffd56b); this.spawnVFXFlipbook('eldenring', p.pos, 5, 0.8, 0xffd56b); }
       if (this.shakeCamera) this.shakeCamera(0.5, 0.35);
       let gain = 0;
@@ -1410,9 +1412,9 @@
         it.req = 1; this.pickupItem(it);
         gain = this.opAutoEquip(it);
       } catch (e) { /* bag full or no such slot */ }
-      banner('ALPHA SLAIN!', gain ? `Epic armor equipped · Power +${gain} ▲` : 'Epic loot claimed!', 1, 'gold done pop');
+      if (!toRing) banner('ALPHA SLAIN!', gain ? `Epic armor equipped · Power +${gain} ▲` : 'Epic loot claimed!', 1, 'gold done pop');
       if (window.CR_HAPPY) window.CR_HAPPY();
-      if (st.v2 && st.mq && this.mqHandoff) this.opHandoff();
+      if (toRing) this.opHandoff();
       else setTimeout(() => { const s = this.openingState(); if (s.stage === 6) (s.v2 ? this.opHandoff() : this.startReturn()); }, 3600);
     },
 
@@ -1421,9 +1423,9 @@
     opHandoff() {
       const st = this.openingState(); if (!st || st.stage !== 6) return;
       st.stage = 7; st.met = true; st.field = true; this.saveMMOState && this.saveMMOState();
-      this.clearOpBeacon();
       if (this._autoRun && this.stopAutoRun) this.stopAutoRun();
       const mq = !!(this.mqHandoff && this.mqHandoff());
+      if (!mq) this.clearOpBeacon();
       if (!mq) voiced(this, 'town_lyra_2', LYRA[0], LYRA[1], isTouch() ? "You're the one the rift was waiting for. Warden Elric's orders are yours now." : st.lyraMet
         ? "First a wyrm, now an Alpha. You're the one the rift was waiting for. Warden Elric needs the Meadows cleared. His orders are with you now."
         : "An Alpha, felled on your own? I'm Lyra, keeper of the Rift Gate. Warden Elric needs the Meadows cleared. His orders are with you now.", isTouch() ? 4.5 : 7);
@@ -1460,7 +1462,12 @@
       });
       if (got.length) {
         this.saveMMOState && this.saveMMOState();
-        this.updateStoryTrackerUI && this.updateStoryTrackerUI();
+        // The Ring banner and arrow update now. Fold Elric's optional rows
+        // and a possible level-up into the existing rewards HUD tick.
+        if (this._deathSave && this.mmoState.opening?.mq?.s === 'ring' && typeof this._rwTrk === 'number') {
+          this._deathSave.ringTracker = true;
+          this._rwTrk = 0.12;
+        } else this.updateStoryTrackerUI?.();
         got.forEach((q) => this.addChatMessage && this.addChatMessage('Quest', `📜 From Warden Elric: ${q.title}`, 'sys-loot'));
       }
       return got;

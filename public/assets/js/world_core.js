@@ -261,8 +261,16 @@
           this.camps.push({ x: zone.worldBossPos[0], z: zone.worldBossPos[1], zone: zone.idx, boss: zone.worldBoss, level: zone.worldBoss.lv, count: 1, kind: 'worldboss' });
         }
       });
+      // The tracker, minimap and compass all look up the same kill targets.
+      // Group once in camp order so distance ties resolve as in the full scan.
+      this.campsByMob = new Map();
       this.camps.forEach((c, i) => {
         c.id = i;
+        if (c.mob && !c.elite) {
+          let group = this.campsByMob.get(c.mob.type);
+          if (!group) this.campsByMob.set(c.mob.type, group = []);
+          group.push(c);
+        }
         const key = Math.floor(c.x / 128) + ',' + Math.floor(c.z / 128);
         if (!this.campGrid.has(key)) this.campGrid.set(key, []);
         this.campGrid.get(key).push(c);

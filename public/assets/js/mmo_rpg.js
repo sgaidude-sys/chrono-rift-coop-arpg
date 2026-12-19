@@ -419,10 +419,10 @@
         this.audio.playVoice(`hero_${p.classId}_levelup`, 1);
         this.addChatMessage('Level Up', `🎉 ${p.name} reached level ${p.level}! (Max HP ${p.maxHp})`, 'sys-loot');
         this.aiAllies.forEach((a) => { a.maxHp = M.heroHp(480, p.level); a.hp = a.maxHp; });
-        (this.monsters || []).forEach(m => { if (m.nameplateSprite) m.nameplateSprite.userData.lastKey = ''; });
         this.saveHeroToSupabase();
-        if (!finale) this.updateStoryTrackerUI();
-        else setTimeout(() => {
+        if (!finale) {
+          if (!this._deathSave?.ringTracker) this.updateStoryTrackerUI();
+        } else setTimeout(() => {
           if (this.player !== p || this._mq !== finale) return;
           if (finale.finale && !p.dead && p.level === level) showLevel();
           this.updateStoryTrackerUI();
@@ -1056,7 +1056,8 @@
         if (c) { x = campX = c.x; zPos = campZ = c.z; areaRadius = 32; }
       } else if (q.kind === 'kill' || q.kind === 'collect') {
         let bestCamp = null, bc = Infinity;
-        wg.camps.forEach((c) => {
+        const camps = wg.campsByMob ? wg.campsByMob.get(q.target) || [] : wg.camps;
+        camps.forEach((c) => {
           if (!c.mob || c.mob.type !== q.target || c.elite) return;
           const sameZoneBonus = wg.zones[c.zone] && wg.zones[c.zone].id === q.zone ? 0 : 1e8;
           const d = sameZoneBonus + (c.x - p.pos.x) ** 2 + (c.z - p.pos.z) ** 2;

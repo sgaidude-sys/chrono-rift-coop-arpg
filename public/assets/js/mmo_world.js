@@ -1659,12 +1659,14 @@
     drawMobNameplate(m, sp = m.nameplateSprite) {
       if (!sp) return;
       const frac = Math.max(0, m.hp / m.maxHp);
-      const key = `${Math.round(frac * 60)}|${this.player.level}|${m.dead ? 1 : 0}`;
+      // A hero level-up affects the threat underline only when its colour
+      // changes. Keep the other canvas textures resident across level-ups.
+      const col = this.conColor(m.level);
+      const key = `${Math.round(frac * 60)}|${col}|${m.dead ? 1 : 0}`;
       if (sp.userData.lastKey === key) return;
       sp.userData.lastKey = key;
       const { ctx, canvas, tex } = sp.userData;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      const col = this.conColor(m.level);
       // the level reads as a level ("Lv 1 Field Rat"), not as part of the name ("1 Field Rat")
       const lvTxt = m.isBoss ? `☠ Lv ${m.level}` : (m.isElite ? `★ Lv ${m.level}` : `Lv ${m.level}`);
       ctx.font = 'bold 19px Inter, sans-serif';

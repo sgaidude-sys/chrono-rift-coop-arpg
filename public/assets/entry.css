@@ -140,11 +140,13 @@
 /* Returning heroes share the class art. Keep the action and account controls
    in view when the list needs to scroll in a short portal frame. */
 body.cr-acct-on #cr-acct {background:linear-gradient(90deg,#050916b8,transparent 65%),linear-gradient(0deg,#05081588,transparent 25%)}
-body #cr-acct .pane:has(.chars) {
+/* Explicit roster state keeps combat HUD mutations from invalidating the
+   whole document through the shared :has() dependency on body. */
+body #cr-acct .pane.has-roster {
   box-sizing:border-box;display:flex;flex-direction:column;top:53%;width:min(42vw,620px);
   max-height:82dvh;bottom:auto;transform:translateY(-50%);padding:4px 8px;scrollbar-width:thin;
 }
-body #cr-acct .pane:has(.chars) > :not(.chars) {flex:none}
+body #cr-acct .pane.has-roster > :not(.chars) {flex:none}
 body #cr-acct .pane .who {margin:0;gap:10px;padding-bottom:1vh;color:#ddd8d0}
 body #cr-acct .who span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 body #cr-acct .who button {flex:none}
@@ -180,7 +182,7 @@ body #cr-acct .ch button:focus-visible {outline:2px solid #fff1c8;outline-offset
   #cr-acct .resume:is(:hover,:focus-visible) .details {transform:translateX(4px)}
 }
 @media (max-width:1100px) {
-  body #cr-acct .pane:has(.chars) {width:min(460px,90vw);left:5vw}
+  body #cr-acct .pane.has-roster {width:min(460px,90vw);left:5vw}
 }
 @media (max-width:540px), (max-height:500px) {
   #cr-acct .last-played {display:none}
