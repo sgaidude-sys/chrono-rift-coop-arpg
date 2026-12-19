@@ -338,6 +338,7 @@
   // ---------------------------------------------------------------------------
   // Game integration
   // ---------------------------------------------------------------------------
+  ChronoRiftCoOpGame.splitWorldInit?.('scenery');
   const GP = ChronoRiftCoOpGame.prototype;
   const orig = {
     initMMOWorld: GP.initMMOWorld,

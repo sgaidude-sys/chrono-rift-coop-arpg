@@ -306,36 +306,53 @@
     // Replaces mmo_world's version: chunk set changes -> refresh list; every frame -> cull
     updatePropStreaming(force = false) {
       if (!this.propInst || !this._chunkCache) return;
+      if (force || !this._propChunkKey || this._propChunkKey !== this.propChunkKey()) {
+        for (const _ of this.buildPropRows(force)) { /* synchronous gameplay update */ }
+      }
+      this.cullPropChunks();
+    },
+    propChunkKey() {
+      const p = this.player.pos, cs = W.chunk;
+      return Math.floor(p.x / cs) + ',' + Math.floor(p.z / cs) + (this.treeVariants ? 't' : '');
+    },
+    async preparePropRows(paint) {
+      if (!this.propInst || !this._chunkCache || !this.player || this._propChunkKey) return;
+      let start = performance.now();
+      for (const _ of this.buildPropRows(false)) {
+        if (performance.now() - start < 7) continue;
+        await paint();
+        start = performance.now();
+      }
+    },
+    *buildPropRows(force) {
       if (!this._propTints) this._propTints = this.propTintTables ? this.propTintTables() : { byZone: {}, def: {}, flowers: [0xffffff] };
       const cs = W.chunk;
       const pcx = Math.floor(this.player.pos.x / cs);
       const pcz = Math.floor(this.player.pos.z / cs);
-      const key = pcx + ',' + pcz + (this.treeVariants ? 't' : '');
+      const key = this.propChunkKey();
       if (force || this._propChunkKey === '') this._chunkCache.clear();
-      if (force || key !== this._propChunkKey) {
-        this._propChunkKey = key;
-        const R = this._propNear || 3, RR = 6;
-        const list = [];
-        for (let dx = -RR; dx <= RR; dx++) {
-          for (let dz = -RR; dz <= RR; dz++) {
-            const far = Math.abs(dx) > R || Math.abs(dz) > R;
-            const ck = (pcx + dx) + ',' + (pcz + dz) + (far ? 'f' : 'n');
-            let blk = this._chunkCache.get(ck);
-            if (!blk) {
-              blk = this.buildPropChunkBlock(pcx + dx, pcz + dz, far);
-              this._chunkCache.set(ck, blk);
-            }
-            if (blk.total) list.push(blk);
+      const R = this._propNear || 3, RR = 6;
+      const list = [];
+      for (let dx = -RR; dx <= RR; dx++) {
+        for (let dz = -RR; dz <= RR; dz++) {
+          const far = Math.abs(dx) > R || Math.abs(dz) > R;
+          const ck = (pcx + dx) + ',' + (pcz + dz) + (far ? 'f' : 'n');
+          let blk = this._chunkCache.get(ck);
+          if (!blk) {
+            blk = this.buildPropChunkBlock(pcx + dx, pcz + dz, far);
+            this._chunkCache.set(ck, blk);
           }
+          if (blk.total) list.push(blk);
         }
-        if (this._chunkCache.size > 600) {               // bound memory: keep only the active set
-          const keep = new Set(list);
-          for (const [k, v] of this._chunkCache) if (!keep.has(v)) this._chunkCache.delete(k);
-        }
-        this._propChunks = list;
-        this._propVisSig = null;
+        yield;
       }
-      this.cullPropChunks();
+      if (this._chunkCache.size > 600) {               // bound memory: keep only the active set
+        const keep = new Set(list);
+        for (const [k, v] of this._chunkCache) if (!keep.has(v)) this._chunkCache.delete(k);
+      }
+      this._propChunkKey = key;
+      this._propChunks = list;
+      this._propVisSig = null;
     },
 
     refreshPropChunk(cx, cz, deferCull = false) {

@@ -88,6 +88,7 @@
     return out;
   }
 
+  ChronoRiftCoOpGame.splitWorldInit?.('hud');
   const GP = ChronoRiftCoOpGame.prototype;
   const orig = { initMMOWorld: GP.initMMOWorld, updateMMOWorld: GP.updateMMOWorld };
   const U = window.CR_ENV_VORTEX = window.CR_ENV_VORTEX || {

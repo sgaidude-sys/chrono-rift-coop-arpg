@@ -48,7 +48,7 @@
   // WORLD GENERATOR (pure data, identical on every client from the seed)
   // ---------------------------------------------------------------------------
   class WorldGen {
-    constructor() {
+    constructor(deferLayout = false) {
       this.seed = W.seed;
       this.zones = M.ZONES.map((z, i) => Object.assign({}, z, { idx: i }));
       this.zoneById = {};
@@ -57,7 +57,18 @@
       this.segGrid = new Map();
       this.chunkCache = new Map();
       this._zr = { i: 0, j: 0, f: 0 };
-      this.buildLayout();
+      if (!deferLayout) this.buildLayout();
+    }
+
+    static async prepare(paint) {
+      const world = new WorldGen(true);
+      let start = performance.now();
+      for (const _ of world.layoutStages()) {
+        if (performance.now() - start < 6) continue;
+        await paint();
+        start = performance.now();
+      }
+      return world;
     }
 
     // Weighted, domain-warped Voronoi. f ≈ distance (world units) to the zone border.
@@ -152,6 +163,10 @@
     }
 
     buildLayout() {
+      // Ground workers and synchronous callers consume the same seeded layout.
+      for (const _ of this.layoutStages()) { /* no frame boundary */ }
+    }
+    *layoutStages() {
       const rng = mulberry32(this.seed);
       // 1) Main road: town → each zone's outpost in level order
       const nodes = [[0, 0]].concat(this.zones.map(z => z.center));
@@ -184,6 +199,7 @@
         this.addRoad(this.curvedPath(z.center[0], z.center[1], z.bossPos[0], z.bossPos[1], 300 + k, 45));
         if (z.worldBossPos) this.addRoad(this.curvedPath(z.center[0], z.center[1], z.worldBossPos[0], z.worldBossPos[1], 400 + k, 45));
       });
+      yield;
       // 4) Monster camps
       this.camps = [];
       this.campGrid = new Map();
@@ -205,9 +221,10 @@
           if (this.terrainHeight(x, z) < W.waterLevel + 0.5) continue; // no camps in lakes
           this.camps.push({ x, z, zone: zone.idx });
         }
+        yield;
       }
       // Level each camp by distance from the zone's entrance (outpost) toward the far edge
-      this.zones.forEach((zone) => {
+      for (const zone of this.zones) {
         const own = this.camps.filter(c => c.zone === zone.idx);
         const ex = zone.id === 'meadows' ? 0 : zone.outpost[0];
         const ez = zone.id === 'meadows' ? 0 : zone.outpost[1];
@@ -235,7 +252,8 @@
           });
           if (best) { best.elite = el; best.level = el.lv; best.count = 3; }
         });
-      });
+        yield;
+      }
       // Boss "camps"
       this.zones.forEach((zone) => {
         this.camps.push({ x: zone.bossPos[0], z: zone.bossPos[1], zone: zone.idx, boss: zone.boss, level: zone.boss.lv, count: 1, kind: 'boss' });

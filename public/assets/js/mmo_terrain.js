@@ -428,6 +428,7 @@ gl_Position = projectionMatrix * mvPosition;`;
   // ---------------------------------------------------------------------------
   // 3) Game integration
   // ---------------------------------------------------------------------------
+  ChronoRiftCoOpGame.splitWorldInit?.('world');
   const GP = ChronoRiftCoOpGame.prototype;
   const orig = {
     initMMOWorld: GP.initMMOWorld,

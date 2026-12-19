@@ -85,6 +85,7 @@
     body.touch-ui #travel-bar button { width: 30px !important; height: 30px !important; }
   }`;
 
+  ChronoRiftCoOpGame.splitWorldInit?.('abilities');
   const GP = ChronoRiftCoOpGame.prototype;
   const orig = { initMMOWorld: GP.initMMOWorld, updateMMOWorld: GP.updateMMOWorld };
 

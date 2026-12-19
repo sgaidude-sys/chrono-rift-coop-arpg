@@ -646,9 +646,9 @@
         if (!this._ultraLow && actors.length) {
           if (!draws) this.warmStoryDraw?.(tmp,actors,lights.length);
           else {
-            // Use the veil's three existing settle frames. Each draw restores
-            // the live framebuffer before the next game tick.
-            const size = Math.ceil(actors.length/3);
+            // Keep the driver's first-use queue short. The veil polls a
+            // fence between groups within its existing upload budget.
+            const size = Math.ceil(actors.length/(this.renderer.getContext?.()?.fenceSync ? 5 : 3));
             for (let i=0; i<actors.length; i+=size) {
               const group = actors.slice(i, i+size);
               draws.push(() => {
@@ -1208,6 +1208,7 @@
     },
     mqFinale(m) {
       const st = this.mqState(); if (!st) return;
+      this._mqRigs = null;
       window.CR_PROGRESS?.('fungWon');
       st.mq.s = 'done'; st.mq.doneAt = Date.now(); this.mqSave();
       UI().hideBanner?.();

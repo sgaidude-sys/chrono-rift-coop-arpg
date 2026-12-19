@@ -1214,13 +1214,19 @@
       // One spare trio for the reinforcements requested on the fifth
       // kill. Keep model binding out of the area attack that triggers it.
       const total = MISSION + (this._ultraLow ? 0 : 3);
-      for (let i = 0; i < total; i++) {
+      // The world mobs have separate mixers. Only the two scripted Episode I
+      // encounters may claim these spares, even if a roaming boss appears.
+      const M = window.MMO, story = this._mqRigs = new Map();
+      const later = this._ultraLow ? [] : [M?.MOB_TYPES?.sporecap_brute?.model,
+        M?.ZONES?.find(z => z.id === 'meadows')?.boss?.model];
+      for (let i = 0; i < total + later.length; i++) {
         if (pool !== this._huntRigs) return;
-        const key = window.MMO?.MOB_TYPES?.[HUNT_TYPES[(i % MISSION) % HUNT_TYPES.length][0]]?.model;
+        const dest = i < total ? pool : story;
+        const key = i < total ? M?.MOB_TYPES?.[HUNT_TYPES[(i % MISSION) % HUNT_TYPES.length][0]]?.model : later[i-total];
         if (!key || !this.modelCache[key]) continue;
         try {
-          if (!pool.has(key)) {
-            pool.set(key, []);
+          if (!dest.has(key)) {
+            dest.set(key, []);
             this.measureModelTop?.(key);
             this.modelCache[key].traverse(node => {
               const m = node.material;
@@ -1230,9 +1236,9 @@
               }
             });
           }
-          pool.get(key).push(this.prepareCoveRig(key));
+          dest.get(key).push(this.prepareCoveRig(key));
         } catch (err) { console.warn('[opening] using live hunt binding', key, err); }
-        if (i + 1 < total && performance.now() - slice >= 3) {
+        if (i + 1 < total + later.length && performance.now() - slice >= 3) {
           await new Promise(resolve => setTimeout(resolve, 16));
           slice = performance.now();
         }

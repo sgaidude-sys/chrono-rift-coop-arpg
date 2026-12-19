@@ -43,7 +43,7 @@
   async function prepareWorld(yieldToPaint) {
     const pause = yieldToPaint || (() => window.scheduler?.yield ? window.scheduler.yield() : new Promise(resolve => setTimeout(resolve, 0)));
     await pause();
-    const wg = new CW.WorldGen();
+    const wg = yieldToPaint && CW.WorldGen.prepare ? await CW.WorldGen.prepare(pause) : new CW.WorldGen();
     for (const c of wg.camps) {
       if (!roaming(c)) continue;
       await pause();

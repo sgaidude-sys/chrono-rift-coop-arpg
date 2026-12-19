@@ -186,7 +186,7 @@
       const r = this.renderer, sc = this.scene, cam = this.camera;
       // The first playable scene has its own light rig and fog. Preparing the
       // hidden town here blocks card input and warms different shader variants.
-      if (window.CR_COVE && window.CR_PICKING) return;
+      if (window.CR_COVE && (window.CR_PICKING || window.CR_TITLE_DISMISSED)) return;
       if (this._warmW || !r || !r.compile || !r.properties || !sc || !cam || this.isInWorld) return;
       const tmp = new THREE.Scene();
       tmp.fog = sc.fog; tmp.environment = sc.environment || null;

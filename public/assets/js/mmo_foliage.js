@@ -675,6 +675,7 @@
     infernal:    { cfg: [0.52, 0.92, 0.92, 0.68], base: 0x261412, tip: 0xd84e14, bloom: 0xff9a28 },
     citadel:     { cfg: [0.46, 0.84, 0.56, 0.48], base: 0x5c5038, tip: 0xf0cc6a, bloom: 0x60f6ff }
   };
+  ChronoRiftCoOpGame.splitWorldInit?.('terrain');
   const GP = ChronoRiftCoOpGame.prototype;
   const orig = { initMMOWorld: GP.initMMOWorld, updateMMOWorld: GP.updateMMOWorld };
 

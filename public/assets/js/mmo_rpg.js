@@ -1747,7 +1747,8 @@
       }
       // The desktop episode camera fully covers the map and tracker. Keep
       // regen and exploration ticks running, including the frame the shot ends.
-      const covered = this._epShot && !document.body.classList.contains('touch-ui');
+      const covered = (this._epShot || (this.inCove?.() && document.body.dataset.coveShot))
+        && !document.body.classList.contains('touch-ui');
       if (!covered && this.minimapCtx && this.worldMapCanvas) this.drawMinimap(this.minimapCtx);
       const z = this.worldGen ? this.currentMMOZone() : null;
       this.setUI('minimapCoords', ui.minimapCoords, `${this.timeLabel ? this.timeLabel + ' • ' : ''}${z ? (this._mmoZoneKey === 'town' ? 'BASTION' : z.name.toUpperCase()) : ''} • (${Math.round(p.pos.x)}, ${Math.round(p.pos.z)})`);

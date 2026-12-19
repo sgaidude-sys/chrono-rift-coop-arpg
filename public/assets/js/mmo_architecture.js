@@ -1953,6 +1953,10 @@
   // ---------------------------------------------------------------------------
   Object.assign(GP, {
     buildAshenvaleBastion() {
+      // Synchronous callers exhaust the same generator without yielding.
+      for (const _ of this.bastionStages()) { /* build all parts now */ }
+    },
+    *bastionStages() {
       if (this._bastionBuilt || !this.scene) return;
       this._bastionBuilt = true;
       const low = isLowTier(this);
@@ -2019,6 +2023,7 @@
       // Radiant cyan pool bathing the stepped Astral Portal dais
       addPool(0, 0, 8.6, ARCANE_CYAN, 0.34);
 
+      yield 'walls';
       // ---- B. Stepped Astral Portal Dais (0, 0) ----
       const daisSegs = low ? 8 : 12;
       B.cyl('stoneDark', 4.35, 4.65, 0.20, daisSegs, 0, 0.10, 0, Math.PI / 8, 0, 0, 0.36);
@@ -2061,6 +2066,7 @@
         obs.push({ x: hx, z: hz, r: 1.15 });
       });
 
+      yield 'quarters';
       // ---- D. Stocked Market Stalls, Cleric Sanctuary, Scholar Desk, Promenade & Lanterns ----
       addMarketStall(B, obs, -11.2, 15.2, Math.PI * 0.42, 'canvasNavy', { kind: 'apothecary', game: this, glowTex, low });
       addMarketStall(B, obs, -10.4, 24.4, Math.PI * 0.68, 'canvasCrimson', { kind: 'provisions', game: this, glowTex, low });
@@ -2177,6 +2183,7 @@
       addPool(-5.7, 4.2, 5.0, WARM_AMBER);
       addPool(5.7, 4.2, 5.0, WARM_AMBER);
 
+      yield 'market';
       const grp = B.buildGroup('ashenvale_bastion_arch');
       if (!low) {
         const contact=bastionFootings(B);
@@ -2204,6 +2211,7 @@
       this.scene.add(grp);
       this.worldProps.push(grp);
       this._bastionGroup = grp;
+      yield 'bastion';
       this.buildSouthHighwayLandmarks(glowTex, cyanTex);
     },
 

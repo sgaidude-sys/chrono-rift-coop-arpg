@@ -346,9 +346,11 @@
         return;
       }
       B.warmed = true;
-      // The pending Cove pass collects these materials with the real lights.
-      // A competing empty-scene compile forces three unnecessary driver waits.
-      if (!this._cvPending) try {
+      // This timer can fire in the account or hero screen, before _cvPending.
+      // Let the Cove collect these materials with its actual light rig. A
+      // returning hero gets the normal world compile under the travel veil.
+      const opening = window.CR_COVE && (!this.isInWorld || this.inCove?.());
+      if (!opening && !this._cvPending) try {
         const tmp = new THREE.Scene();
         [B.warns[0].m, B.scorches[0].m, B.fires[0].m].forEach((src) => { const mm = new THREE.Mesh(src.geometry, src.material); mm.frustumCulled = false; tmp.add(mm); });
         const t0 = performance.now();

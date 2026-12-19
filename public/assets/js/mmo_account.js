@@ -137,9 +137,13 @@
   };
 
   Object.assign(GP, {
+    refreshBootAccount: readPlay,
     initMMOWorld() {
-      readPlay();
+      if (!this._stagingWorld) readPlay();
       orig.initMMOWorld.call(this);
+      if (!this._stagingWorld) this.startBootAccount();
+    },
+    startBootAccount() {
       try { this.initAccount(); } catch (e) { console.warn('[Account] init failed', e); document.body.classList.add('cr-booted'); }
     },
 

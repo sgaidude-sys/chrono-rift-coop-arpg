@@ -1722,10 +1722,11 @@ void main() {
         }
         const pm = new CovePMREM(r);
         pm.compileEquirectangularShader();
-        // Let the driver start work before the first status query.
+        // A status query during decode can stall the main thread on ANGLE.
+        // Submit now, then wait only when we actually need the sky texture.
+        r.getContext?.()?.flush?.();
         const tick = () => new Promise(resolve => setTimeout(resolve,16));
-        const ready = tick().then(() => this.cvAwaitLinks(held, tick,
-          () => held.size > 0, 1500)).catch(() => {});
+        const ready = () => this.cvAwaitLinks(held, tick, () => held.size > 0, 1500).catch(() => {});
         return { pm, ready, release };
       } catch (_) {
         release();
@@ -1835,7 +1836,7 @@ void main() {
         this.scene.add(G);
         let env = null;
         try {
-          if (skyPrep) await skyPrep.ready;
+          if (skyPrep) await skyPrep.ready();
           const pm = skyPrep?.pm || new THREE.PMREMGenerator(this.renderer);
           try { env = pm.fromEquirectangular(tx.sky).texture; }
           finally { pm.dispose(); }
@@ -1975,7 +1976,7 @@ void main() {
         target.dispose();
       }
     },
-    cvPrelinkPasses(held) {
+    *cvPrelinkPasses(held) {
       const r = this.renderer, empty = new THREE.Scene(), passes = [];
       // r128 uses an empty scene for depth but counts the live light and
       // shadow arrays. Seed the first render state before the first depth pass.
@@ -1997,6 +1998,7 @@ void main() {
       });
       try { r.prelink(shadowScene,this.camera,passes,held); }
       finally { depth.dispose(); }
+      yield;
       passes.length = 0;
       if (this.fxOn && this.composer) {
         for (const pass of this.composer.passes) {
@@ -2007,7 +2009,11 @@ void main() {
           }
         }
       }
-      r.prelink(empty,this.camera,passes,held);
+      // The first bloom, shafts and colour pipelines can serialize in ANGLE.
+      for (let i=0; i<passes.length; i+=3) {
+        r.prelink(empty,this.camera,passes.slice(i,i+3),held);
+        yield;
+      }
     },
 
     async coveWarmDynamic() {
@@ -2229,21 +2235,27 @@ void main() {
             let count = this._ultraLow ? held.size : 0;
             for (let i=0; i<holders.length;) {
               const cold = !this._ultraLow && count < 48;
-              const end = Math.min(holders.length, i + (cold ? 4 : 8));
+              const end = Math.min(holders.length, i + (this._ultraLow ? 8 : 3));
               r.prelink(tmp,cam,holders.slice(i,end),held);
               i = end;
-              if (held.size-count >= (this._ultraLow ? 16 : cold ? 8 : 12)) {
+              if (held.size-count >= (this._ultraLow ? 16 : cold ? 5 : 6)) {
                 r.toneMapping = old;
                 // Keep the final link barrier. Shorter intermediate waits
                 // balance the extra cold batches without removing variants.
                 await this.cvAwaitLinks(held, yieldFrame, () => this.inCove() && rigs === this._cvRigs,
-                  this._ultraLow ? 480 : cold ? 140 : 225, this._ultraLow ? 0 : 3, ready);
+                  this._ultraLow ? 480 : cold ? 90 : 110, this._ultraLow ? 0 : 2, ready);
                 if (!this.inCove() || rigs !== this._cvRigs) return;
                 r.toneMapping = this.composer && this.fxOn ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
                 count = held.size;
               }
             }
-            this.cvPrelinkPasses(held);
+            for (const _ of this.cvPrelinkPasses(held)) {
+              r.toneMapping = old;
+              await this.cvAwaitLinks(held, yieldFrame, () => this.inCove() && rigs === this._cvRigs,
+                110, 1, ready);
+              if (!this.inCove() || rigs !== this._cvRigs) return;
+              r.toneMapping = this.composer && this.fxOn ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+            }
             this.cvPinPrograms();
             links = this.cvAwaitLinks(held, yieldFrame, () => this.inCove() && rigs === this._cvRigs, 3500, 0, ready);
           } finally {
@@ -2251,14 +2263,16 @@ void main() {
             for (const release of held.values()) release();
           }
         }
-        // Build only the six tutorial rigs, with a fresh mixer for each.
-        // Their actions stay inactive until the real spawn attaches listeners.
-        for (const type of ['inferno_imp', 'lava_whelp']) {
-          const key = window.MMO?.MOB_TYPES?.[type]?.model;
+        // Bind the encounter rigs before their first camera cut. Never wait
+        // for the dragon to download, and use the actual world boss template.
+        const M = window.MMO;
+        const wyrm = M?.ZONES?.find(z => z.worldBoss?.type === 'ember_wyrm')?.worldBoss;
+        for (const [key,count] of [[M?.MOB_TYPES?.inferno_imp?.model,3],
+            [M?.MOB_TYPES?.lava_whelp?.model,3],[wyrm?.model,1]]) {
           if (!key || !this.modelCache[key] || !this.prepareCoveRig) continue;
           const pool = [];
           rigs.set(key, pool);
-          for (let i = 0; i < 3; i++) {
+          for (let i = 0; i < count; i++) {
             if (performance.now() - start >= 4) { await yieldFrame(); start = performance.now(); }
             if (!this.inCove() || rigs !== this._cvRigs) return;
             try {
@@ -3746,10 +3760,12 @@ void main() {
         objects.push(o);
         for (const m of mats) {
           seen.set(m, (seen.get(m)||0) | variant);
-          for (const k of ['map','normalMap','aoMap','roughnessMap','metalnessMap','emissiveMap','alphaMap']) {
-            const t = m?.[k];
+          const add = t => {
             if (t?.isTexture && t.image?.width && !t.isCubeTexture && !t.isRenderTargetTexture) textures.add(t);
-          }
+          };
+          for (const k of ['map','normalMap','aoMap','roughnessMap','metalnessMap','emissiveMap','alphaMap']) add(m?.[k]);
+          // VFX and terrain expose their maps as shader uniforms.
+          if (m.uniforms) for (const u of Object.values(m.uniforms)) add(u?.value);
         }
       };
       const stage = C.stage = { release: () => {
@@ -3764,7 +3780,7 @@ void main() {
       // Resolve only ready town programs, ahead of the first town render.
       const gl = r.getContext();
       const parallel = gl.getExtension('KHR_parallel_shader_compile');
-      const pending = [], queued = new Set();
+      const pending = [], queued = new Set(), resolved = new Set();
       let known = 0, polls = 0;
       const prepareBindings = () => {
         if (!parallel || gl.isContextLost()) return;
@@ -3783,6 +3799,7 @@ void main() {
           if (gl.getProgramParameter(program.program, parallel.COMPLETION_STATUS_KHR)) {
             program.getUniforms();
             program.getAttributes();
+            resolved.add(program.program);
           } else pending.push(program);
           if (performance.now() - start > 1) break;
         }
@@ -3824,7 +3841,7 @@ void main() {
                 r.prelink(lights,this.camera,batch,held);
               } while (index < end && performance.now()-start < 1.5);
               // A texture upload can block on queued program links.
-              if (!late) uploadAfter = performance.now() + 350;
+              if (!late) uploadAfter = performance.now() + 180;
             } else if (geometryQueue.length && (late || start >= uploadAfter)) {
               // Bound bursts even when driver submission looks instantaneous.
               for (let n=0; n<4 && geometryQueue.length; n++) {
@@ -3832,25 +3849,47 @@ void main() {
                 if (o.parent) r.stageGeometry(o);
                 if (performance.now()-start >= 1.5) break;
               }
-            } else if (late || start >= uploadAfter) {
+            }
+            // Start draining textures while the late models are still being
+            // linked. Keep a hard count as submission time hides driver work.
+            if ((late || (!shadows.length && start >= uploadAfter)) && performance.now()-start < 2) {
               uploads ||= textures.values();
+              let remaining = late ? 5 : 2;
               let next;
               do {
                 next = uploads.next();
                 if (next.done) {
                   uploads = null;
                   textures.clear();
+                  if (shadows.length || index < objects.length || geometryQueue.length) break;
                   if (pending.length && ++polls < 90) break;
                   finished = true;
                   return;
                 }
                 r.initTexture(next.value);
-              } while (performance.now()-start < 2);
+              } while (--remaining && performance.now()-start < 2);
             }
           }
         } catch (e) { console.warn('[cove] town preparation deferred',e); return; }
         finally { r.toneMapping = old; }
         requestAnimationFrame(step);
+      };
+      // Late rigs can arrive after the gate scan. Once the actual town
+      // lights are restored, submit any missing variants before compile()
+      // asks for their uniforms synchronously. Keep references through reveal.
+      stage.finishLinks = async (paint) => {
+        if (C.on || C.stage !== stage || !parallel || !this.cvAwaitLinks) return;
+        const scene = this.scene, old = r.toneMapping, objects = [];
+        for (const root of scene.children) {
+          if (root !== C.G) root.traverse(o => { if (o.material) objects.push(o); });
+        }
+        try {
+          r.toneMapping = this.composer && this.fxOn ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+          r.prelink(scene,this.camera,objects,held);
+        } finally { r.toneMapping = old; }
+        gl.flush();
+        await paint();
+        await this.cvAwaitLinks(held, paint, () => C.stage === stage && !C.on, 140, 0, resolved);
       };
       // Late GLBs and the meadow combat models arrive during Lyra's line.
       // Run one more incremental pass with their final material hooks.
@@ -3908,10 +3947,13 @@ void main() {
       frameCove('portal');
       const townReady = this.cvStreamTown();
       this.cvStageTown();
-      // Start the episode's two remaining rigs after combat, in parallel with the gate.
+      // Fetch the First Hunt rigs with the episode models during Lyra's line.
+      // lvPreloadZone still catches outstanding downloads after the crossing.
       if (this.mqWarmField) {
-        const boss = window.MMO?.ZONES.find(z => z.id === 'meadows')?.boss;
-        for (const key of [window.MMO?.MOB_TYPES.sporecap_brute.model, boss?.model]) {
+        const M = window.MMO, zone = M?.ZONES.find(z => z.id === 'meadows');
+        const keys = new Set([M?.MOB_TYPES.sporecap_brute.model, zone?.boss?.model]);
+        for (const mob of zone?.mobs || []) keys.add(M.MOB_TYPES[mob.type]?.model);
+        for (const key of keys) {
           if (key && !this.modelCache[key]) this.ensureMobModel?.(key, () => {});
         }
       }

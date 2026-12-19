@@ -241,7 +241,7 @@ function glyphTests(){
 }
 
 async function veilTests(){
-  for(const mode of ['gate','zone','model failure','GPU failure']){
+  for(const mode of ['gate','zone','model failure','GPU failure','MSAA','draw failure']){
     let now=0, warnings=0;
     const hits=[], fences=[];
     const noop=()=>{};
@@ -252,6 +252,25 @@ async function veilTests(){
       smooth:async()=>{hits.push('visible:'+game._lvOffscreen);}
     });
     const gate=mode!=='zone';
+    const town=mode==='MSAA' || mode==='draw failure';
+    let disposed=0;
+    if(town){
+      game.fxOn=true;
+      const live=new THREE.WebGLMultisampleRenderTarget(1920,1080,{type:THREE.HalfFloatType});
+      live.samples=2;
+      game.composer={readBuffer:live};
+      game.renderer={shadowMap:{enabled:true,needsUpdate:false}};
+      game.lvTownDraws=()=>[target=>{
+        assert.notEqual(target,live);
+        target.addEventListener('dispose',()=>disposed++);
+        assert.equal(target.width,16);
+        assert.equal(target.height,16);
+        assert.equal(target.samples,live.samples);
+        assert.equal(target.texture.type,live.texture.type);
+        assert.equal(live.width,1920);
+        if(mode==='draw failure')throw Error('interrupted');
+      }];
+    }
     game.lvPreloadZone=async()=>{
       hits.push('preload:'+!!game._lvOffscreen);
       if(mode==='model failure')throw Error('model unavailable');
@@ -275,7 +294,106 @@ async function veilTests(){
       assert.equal(hits.filter(h=>h==='draw:true').length,3);
     }
     if(mode==='zone')assert.deepEqual(fences,[]);
+    if(town){
+      assert.equal(disposed,1);
+      assert.equal(game.renderer.shadowMap.needsUpdate,true);
+    }
   }
+}
+
+async function startupTests(){
+  const html=fs.readFileSync(path.join(__dirname,'../public/index.html'),'utf8');
+  const methods=html.slice(html.indexOf('const worldInitGroups ='),html.indexOf('constructor(bootWorld, renderer'));
+  const Game=vm.runInNewContext(methods+'} ChronoRiftCoOpGame',{window:{}});
+  const P=Game.prototype, order=[];
+  P.initMMOWorld=function(){order.push('base');};
+  for(const name of ['terrain','foliage','combat']){
+    Game.splitWorldInit(name);
+    const previous=P.initMMOWorld;
+    P.initMMOWorld=function(){previous.call(this);order.push(name);};
+  }
+  P.initGameSystems=function(){this.initMMOWorld();order.push('rpg');};
+  P.bastionStages=function*(){order.push('walls');yield 'walls';order.push('road');};
+  P.startBootAccount=()=>order.push('account');
+  P.refreshBootAccount=()=>order.push('read');
+  const g=new Game(), frames=[];
+  await g.prepareGameSystems(async()=>frames.push(order.at(-1)));
+  assert.deepEqual(order,['read','base','terrain','foliage','combat','rpg','walls','road','account']);
+  assert.deepEqual(frames,['base','terrain','foliage','rpg','walls','road']);
+  assert.equal(g._stagingWorld,false);
+  await assert.rejects(g.prepareGameSystems(async()=>{throw Error('cancelled');}),/cancelled/);
+  assert.equal(g._stagingWorld,false);
+  order.length=0;
+  new Game().initGameSystems();
+  assert.deepEqual(order,['base','terrain','foliage','combat','rpg']);
+
+  const CW=require('../public/assets/js/world_core.js');
+  const world=await CW.WorldGen.prepare(async()=>{});
+  assert.deepEqual(world,new CW.WorldGen(),'world layout, grid, camps and RNG order');
+  let elapsed=0, builds=0, paints=0;
+  const props=vm.runInNewContext('({'+section('grounding','updatePropStreaming(force = false) {','refreshPropChunk(cx, cz,')+'})',
+    {W:{chunk:32},performance:{now:()=>elapsed}});
+  Object.assign(props,{player:{pos:{x:-1,z:1}},propInst:{},_chunkCache:new Map(),_propChunkKey:'',
+    buildPropChunkBlock(cx,cz,far){elapsed++;builds++;return {cx,cz,far,total:1};},
+    cullPropChunks(){assert.equal(this._propChunks.length,169);}});
+  await props.preparePropRows(async()=>{paints++;assert.equal(props._propChunkKey,'');});
+  assert.ok(paints>1);
+  props.updatePropStreaming();
+  assert.equal(builds,169);
+  const live=props._propChunks;
+  props.updatePropStreaming(true);
+  assert.equal(builds,338);
+  assert.deepEqual(props._propChunks,live);
+  props.player.pos.z+=32;
+  props.updatePropStreaming();
+  assert.equal(props._propChunkKey,'-1,1');
+  assert.ok(builds>338 && builds<507);
+}
+
+function campTests(){
+  const M=require('../public/assets/js/mmo_data.js');
+  const distance=(x,z,b,c)=>(x-b)**2+(z-c)**2;
+  const world=vm.runInNewContext('({'+section('world','createWorldMob(id, spec, x, z, camp) {',
+    'applyMobModel(m) {')+'})',{THREE,M,dist2:distance});
+  const pending=[];
+  const spec={type:'meadow_slime',name:'Slime',level:2};
+  const key=M.MOB_TYPES[spec.type].model;
+  let count=0;
+  Object.assign(world,{scene:new THREE.Scene(),player:{pos:new THREE.Vector3()},monsters:[],
+    modelCache:{[key]:{}},createMobNameplate:()=>new THREE.Object3D(),
+    createArticulatedFallback:()=>new THREE.Group(),
+    ensureMobModel(k,cb){if(this.modelCache[k])cb(true);else pending.push(cb);},
+    applyMobModel(m){assert.ok(!m.glbNode);m.glbNode=new THREE.Group();count++;}
+  });
+  const spawn=(x,extra={},camp={})=>world.createWorldMob('mob'+world.monsters.length,
+    {...spec,...extra},x,0,camp);
+  const far=[spawn(99),spawn(101),spawn(103)];
+  assert.equal(count,0);
+  assert.ok(far.every(m=>!m.meshRoot.visible && m._pendingCampVisual && !m.nameplateSprite));
+  const story=spawn(100,{},null), elite=spawn(90,{elite:true}), boss=spawn(102,{bossDef:{}});
+  assert.ok([story,elite,boss].every(m=>m.glbNode && m.nameplateSprite));
+  const nearby=spawn(50);
+  assert.ok(nearby.glbNode && nearby.meshRoot.visible && !nearby.nameplateSprite.visible);
+  assert.ok(spawn(30).nameplateSprite.visible);
+  const html=fs.readFileSync(path.join(__dirname,'../public/index.html'),'utf8');
+  const i=html.indexOf('const toLocalX = px - m.pos.x;',html.indexOf('let preparedCamp = false;'));
+  assert.ok(i>=0);
+  const tick=vm.runInNewContext('(function(px,mobs){const pz=0;let preparedCamp=false;for(const m of mobs){'+
+    html.slice(i,html.indexOf('if (!isHostSim)',i))+'}})');
+  tick.call(world,0,far);
+  assert.equal(count,5);
+  tick.call(world,30,far);
+  assert.equal(count,6,'one prefetch while still out of view');
+  tick.call(world,95,far);
+  assert.equal(count,8,'teleport bypasses the prefetch budget');
+  assert.ok(far.every(m=>m.glbNode && m.nameplateSprite && !m._pendingCampVisual));
+  delete world.modelCache[key];
+  const downloading=spawn(96);
+  tick.call(world,94,[downloading]);
+  assert.ok(downloading.nameplateSprite && !downloading.glbNode);
+  world.modelCache[key]={};
+  pending.shift()(true);
+  assert.deepEqual(Array.from(world._mobUpgrades),[downloading]);
 }
 
 async function patrolTests(){
@@ -696,7 +814,8 @@ function finaleTests(){
   run();run(true);
 }
 
-shaderTests().then(veilTests).then(patrolTests).then(()=>{
+shaderTests().then(startupTests).then(veilTests).then(patrolTests).then(()=>{
+  campTests();
   ringTests();
   markerTests();
   waterTests();
@@ -714,7 +833,7 @@ shaderTests().then(veilTests).then(patrolTests).then(()=>{
   roadTests();
   cullingTests();
   signalTests();
-  console.log('PASS gull flight and replay, boss cast text and interrupts, town batches, potion cleanup, loading veil success and recovery, level-up pacing, deferred reward cards, Fairy Ring trail reuse, minimap and world markers, live water depth, boss patrol equivalence, finale rewards and stale callbacks, rig visibility and re-entry, shader overlap and fallbacks, shadow belt, 240 camera frames identical to full repacks, minimap, spore reuse, warm and fresh road equivalence');
+  console.log('PASS ambient, scripted and teleport model readiness, staged startup and prop equivalence, town MSAA cleanup, gull flight and replay, boss cast text and interrupts, town batches, potion cleanup, loading veil success and recovery, level-up pacing, deferred reward cards, Fairy Ring trail reuse, minimap and world markers, live water depth, boss patrol equivalence, finale rewards and stale callbacks, rig visibility and re-entry, shader overlap and fallbacks, shadow belt, 240 camera frames identical to full repacks, minimap, spore reuse, warm and fresh road equivalence');
 }).catch(e=>{console.error(e);process.exitCode=1});
 
 // The account wrapper is present while a guest is still choosing a hero.

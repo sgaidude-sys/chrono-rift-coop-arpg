@@ -440,6 +440,7 @@
   const KEYS = { 'slot-1': '1', 'slot-2': '2', 'slot-3': '3', 'slot-4': '4', 'slot-5': 'R', 'slot-jump': 'SPACE', 'slot-parry': 'RMB', 'slot-potion': 'C' };
   const RING_R = 29, RING_C = 2 * Math.PI * RING_R;
 
+  ChronoRiftCoOpGame.splitWorldInit?.('combat');
   const GP = ChronoRiftCoOpGame.prototype;
   const orig = { initMMOWorld: GP.initMMOWorld, updateMMOWorld: GP.updateMMOWorld, closeModals: GP.closeModals, toggleAudio: GP.toggleAudio, selectClassCard: GP.selectClassCard };
 
@@ -455,6 +456,10 @@
         cd: {}, cdMax: {}, hpShown: 1, trail: 1, trailHold: 0, t: 0, statusT: 0,
         bossId: null, bossHpShown: 1, bossTrail: 1, bossTrailHold: 0, bossTicks: []
       };
+      // Initialise the locale data before the first boss camera cut.
+      const prepNumbers = () => { U.bossNumber ||= new Intl.NumberFormat(); };
+      if (window.requestIdleCallback) window.requestIdleCallback(prepNumbers, { timeout: 8000 });
+      else setTimeout(prepNumbers, 800);
       if (!document.getElementById('ui-font')) {
         const l = document.createElement('link');
         l.id = 'ui-font'; l.rel = 'stylesheet';
@@ -793,8 +798,15 @@
         U.bossPainted = hpF;
         U.bossMax = boss.maxHp;
         const pct = Math.max(0, Math.ceil(hpF * 100));
-        const lblHtml = `${Math.max(0, Math.round(boss.hp)).toLocaleString()} / ${Math.round(boss.maxHp).toLocaleString()} · <b>${pct}%</b>`;
-        if (U.bossHpLblHtml !== lblHtml || !hpLbl.querySelector('b')) { U.bossHpLblHtml = lblHtml; hpLbl.innerHTML = lblHtml; }
+        const fmt = U.bossNumber ||= new Intl.NumberFormat();
+        if (U.hpText?.parentNode !== hpLbl || U.hpPct?.parentNode !== hpLbl) {
+          U.hpText = document.createTextNode('');
+          U.hpPct = document.createElement('b');
+          hpLbl.replaceChildren(U.hpText, U.hpPct);
+        }
+        const hp = fmt.format(Math.max(0,Math.round(boss.hp))) + ' / ' + fmt.format(Math.round(boss.maxHp)) + ' · ';
+        if (U.hpText.data !== hp) U.hpText.data = hp;
+        if (U.hpPct.textContent !== pct+'%') U.hpPct.textContent = pct+'%';
       }
     },
 

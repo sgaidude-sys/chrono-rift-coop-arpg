@@ -1441,13 +1441,23 @@
         kbVel: new THREE.Vector3(), procBobY: 0, procTiltX: 0, dead: false, deathTimer: 0,
         arenaR: bossDef ? (spec.worldBoss ? 32 : 24) : 0
       };
-      m.nameplateSprite = this.createMobNameplate(m);
-      root.add(m.nameplateSprite);
+      // Ordinary camps simulate out to 115 m. Avoid building a skeleton,
+      // mixer and label for a distant model that won't be drawn at all.
+      // Still request its shared template now. Scripted and boss rigs stay eager.
+      const ambient = camp && !bossDef && !m.isElite;
+      const d2 = ambient ? dist2(x,z,this.player.pos.x,this.player.pos.z) : 0;
+      if (ambient && d2 > 52*52) root.visible = false;
+      m._pendingCampVisual = d2 > 74*74;
+      if (!m._pendingCampVisual) {
+        m.nameplateSprite = this.createMobNameplate(m);
+        m.nameplateSprite.visible = !ambient || d2 < 34*34;
+        root.add(m.nameplateSprite);
+      }
       this.monsters.push(m);
       const delayedCamp = camp && !this.modelCache[modelKey];
       this.ensureMobModel(modelKey, (ok) => {
         if (!ok) { m._noModel = true; if (m.meshRoot) m.meshRoot.children.forEach((c) => { if (c.userData && c.userData.crFallback) c.visible = true; }); }   // no model: the stand-in, so it can still be seen
-        if (!ok || !this.monsters.includes(m)) return;
+        if (!ok || m._pendingCampVisual || !this.monsters.includes(m)) return;
         if (delayedCamp && !m.isBoss && !m.isElite) (this._mobUpgrades ||= []).push(m);
         else this.applyMobModel(m);
       });
@@ -1457,6 +1467,17 @@
         root.add(fb);
       }
       return m;
+    },
+
+    prepareCampVisual(m) {
+      m._pendingCampVisual = false;
+      if (!m.nameplateSprite) {
+        m.nameplateSprite = this.createMobNameplate(m);
+        m.nameplateSprite.visible = false;
+        m.meshRoot.add(m.nameplateSprite);
+      }
+      // In-flight downloads still use ensureMobModel's original callback.
+      if (!m.glbNode && this.modelCache[m.modelKey]) this.applyMobModel(m);
     },
 
     applyMobModel(m) {

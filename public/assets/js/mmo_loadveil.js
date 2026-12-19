@@ -123,31 +123,36 @@
     },
 
     // The first real town draw includes shadows, skinning, instancing and
-    // environment shaders. Use the live vertex layouts and MSAA target
-    // while covered, spreading first use across three smaller draws.
+    // environment shaders. Match the live vertex layouts, format and sample
+    // count without resolving a full-size MSAA buffer behind the veil.
     lvTownDraws() {
       const r = this.renderer, scene = this.scene, cam = this.camera;
       if (this._ultraLow || !r?.properties?.get || !r.getContext?.()?.fenceSync) return [];
-      const groups = [[],[],[]], programs = new Map();
+      const programs = new Map();
       scene.traverseVisible(o => {
         if (!o.material || !o.layers.test(cam.layers)) return;
-        let group = 0;
-        if (o.isMesh && !o.isSkinnedMesh && !Array.isArray(o.material)) {
-          const program = r.properties.get(o.material).currentProgram;
-          if (program && !programs.has(program)) programs.set(program,1+programs.size%2);
-          group = programs.get(program) || 0;
-        }
-        groups[group].push(o);
+        // Skinned meshes, points and sprites also have programs. Putting
+        // every one of them in pass zero can queue 100+ cold draws at once.
+        const key = (!Array.isArray(o.material) && r.properties.get(o.material).currentProgram) || o.material;
+        if (!programs.has(key)) programs.set(key, []);
+        programs.get(key).push(o);
       });
-      return groups.map((_,i) => () => {
+      const count = Math.min(5,Math.max(3,Math.ceil(programs.size / 8)));
+      const groups = Array.from({length:count},()=>[]);
+      // Balance draw counts while keeping each shader's first use together.
+      for (const meshes of [...programs.values()].sort((a,b)=>b.length-a.length)) {
+        const lightest = groups.reduce((a,b)=>a.length<=b.length ? a : b);
+        for (const mesh of meshes) lightest.push(mesh);
+      }
+      return groups.filter(g => g.length).map(group => buffer => {
         const target = r.getRenderTarget(), tone = r.toneMapping;
-        const buffer = this.fxOn && this.composer?.readBuffer;
+        buffer ||= this.fxOn && this.composer?.readBuffer;
         const clip = buffer?.scissor?.clone();
         const clipped = buffer?.scissorTest;
         const masked = [], masks = [];
         try {
           for (let j=0;j<groups.length;j++) {
-            if (j===i) continue;
+            if (groups[j]===group) continue;
             for (const o of groups[j]) {
               masked.push(o.layers);
               masks.push(o.layers.mask);
@@ -281,7 +286,12 @@
               return smooth(120, 650, opts.ok, queued);
             }
             pPhase(opts.until ? 84 : 60, opts.until ? 90 : 80, 'Compiling shaders');
-            await frames(2);
+            const settleFrames = frames(2);
+            if (info.hunt && this._cove?.stage?.finishLinks) {
+              try { await this._cove.stage.finishLinks(() => frames(1)); }
+              catch (e) { console.warn('[veil] deferred town links',e); }
+            }
+            await settleFrames;
             if (queued()) return 0;
             const draws = [];
             // While the veil is opaque, avoid queuing full-resolution MSAA
@@ -292,7 +302,7 @@
               // Share the existing fence budget between first draws rather
               // than queueing all three on a busy driver.
               let budget = 450;
-              for (let i=0; i<3; i++) {
+              for (let i=0; i<Math.max(3,draws.length); i++) {
                 await frames(1);
                 if (queued()) return 0;
                 if (draws[i]) {
@@ -317,16 +327,29 @@
             if (info.hunt && this.lvTownDraws) {
               const start = performance.now();
               this._lvOffscreen = true;
+              let target;
               try {
                 const budget = Math.min(460, min, cap);
-                for (const draw of this.lvTownDraws()) {
+                const passes = this.lvTownDraws();
+                const live = this.fxOn && this.composer?.readBuffer;
+                if (passes.length && live?.clone) {
+                  target = live.clone();
+                  target.setSize(16,16);
+                  target.samples = live.samples;
+                }
+                for (const draw of passes) {
                   if (queued() || performance.now()-start >= budget) break;
-                  draw();
+                  draw(target);
                   await this.lvDrainUploads(Math.max(0,Math.min(170,budget-(performance.now()-start))));
                   await frames(1);
                 }
               } catch (e) { console.warn('[veil] town warm-up skipped',e); }
-              finally { this._lvOffscreen = false; }
+              finally {
+                this._lvOffscreen = false;
+                target?.dispose();
+                // A masked pass can leave only a subset of the casters.
+                if (this.renderer?.shadowMap?.enabled) this.renderer.shadowMap.needsUpdate = true;
+              }
               if (queued()) return 0;
               info.townWarm = used = Math.round(performance.now()-start);
             }
