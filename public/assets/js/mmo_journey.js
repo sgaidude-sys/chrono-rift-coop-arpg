@@ -56,7 +56,7 @@
       st.endingPending = true;
       setTimeout(() => {
         if (this.mmoState === st && st.endingPending && this.isInWorld && !this.isAnyModalOpen &&
-            !this._dp && !this.player.dead && !document.querySelector('#cr-story-ending.on,#cr-dp-inv,#cr-daily.on'))
+            !this._dp && !this.player.dead && !document.querySelector('#cr-story-ending.on,#cr-dp-inv:not([data-automatic]),#cr-daily.on'))
           this.storyOpenEndingChoice();
       }, 5300);
     }

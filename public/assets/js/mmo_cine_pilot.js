@@ -124,6 +124,7 @@
     }catch(e){console.warn('[cine] memory unavailable',e);}
     finally{
       this._cineView=null;
+      this._cineHandoffUntil=performance.now()+1900;
       if(this.player===p)this.cutsceneActive=old;
       h?.release();
       this.broadcastPlayerState?.();
@@ -135,8 +136,10 @@
     catacombs:'lady_seraph',badlands:'the_oath',frostpeak:'the_signal',
     breach:'take_my_light',infernal:'into_the_storm'
   };
+  // The level-cap invitation can wait behind the film. A dungeon panel
+  // opened by the player, or an outstanding choice, still owns the screen.
   const blocked=()=>document.hidden||document.querySelector(
-    '#cr-story-ending.on,#cr-dp-inv,#cr-daily.on,#cr-story-choice.on');
+    '#cr-story-ending.on,#cr-dp-inv:not([data-automatic]),#cr-daily.on,#cr-story-choice.on');
   const warmUp=(g,id)=>{
     if(!id||!C.has(id)||!g.player)return;
     try{C.preload(id,g.player.classId);}
@@ -164,7 +167,7 @@
       this.storyCliffhanger(ep.ep,ep.cliff);
       if(ep.bossLine)this.journeyVoice(zone,ep.bossLine);
     };
-    const until=performance.now()+8500;
+    const until=this._cineHandoffUntil=performance.now()+8500;
     const start=async()=>{
       if(!valid()||this.chronState().c.includes(ch)||this._cineView)return;
       if(blocked()||!this.cineSafe()){
@@ -208,7 +211,7 @@
     // Closing the throne panel can coincide with a level-up, a co-op
     // reward or a lingering attack. Keep the choice and wait for a safe
     // handoff instead of losing the ending to a transient blocker.
-    const zone=this.currentZone, until=performance.now()+12000;
+    const zone=this.currentZone, until=this._cineHandoffUntil=performance.now()+12000;
     const valid=()=>this.mmoState===st&&this.player===p&&!p.dead&&this.isInWorld&&
       !this._dp&&this.currentZone===zone&&st.endingChoice===choice;
     warmUp(this,choice);

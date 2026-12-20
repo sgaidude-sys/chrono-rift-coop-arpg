@@ -104,9 +104,13 @@ async function run(){
             g.onBossDefeated(mob,false);
           }
         }else{
+          // Reproduce a level-cap invitation already on screen.
+          if(id==='anchor')g.dpEntryCard('invite');
           st.endingPending=true;delete st.endingChoice;
           g.storyOpenEndingChoice();
           const box=document.querySelector('#cr-story-ending');
+          if(id==='anchor'&&getComputedStyle(document.querySelector('#cr-dp-inv')).visibility!=='hidden')
+            throw Error('Depths invitation obscures the ending decision');
           if(id==='revive'){
             if(!box.querySelector('.lyra').disabled)throw Error('revive already available');
             g.lyraRevive(true);
@@ -129,6 +133,11 @@ async function run(){
       await page.waitForFunction(()=>!game._cineView&&!document.getElementById('cr-cine'),null,{timeout:65000});
       const r=await page.evaluate(({id,ch,gold})=>{
         const g=game,c=g.chronState(),before=g.player.gold;
+        if(id==='anchor'){
+          const later=document.querySelector('#cr-dp-inv[data-automatic] [data-a="close"]');
+          if(!later||getComputedStyle(later).visibility!=='visible')throw Error('Dungeon invite lost during the ending');
+          later.click();
+        }
         g.chronClaim(ch);
         const dates=spans.filter(a=>a[2]===id);
         const first=dates[0]?.[0],end=dates.at(-1)?.[0];

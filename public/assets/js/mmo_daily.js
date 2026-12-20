@@ -103,7 +103,7 @@
 
     // not during the prologue / opening, a cutscene, a menu or a fight
     dlyEligible() {
-      if (this._dp || this.mmoState?.endingPending || document.querySelector(
+      if (this._dp || this.mmoState?.endingPending || performance.now()<this._cineHandoffUntil || document.querySelector(
         '#cr-dp-inv, #cr-dp-card, #cr-story-ending.on, #cr-story-choice.on, #cr-wtp, #cr-wb-card, .cr-eng-card, #cr-journey.on'
       )) return false;
       if (!this.isInWorld || this.cutsceneActive || this.isAnyModalOpen || this._op || this._opOutro || !this.player || this.player.dead) return false;

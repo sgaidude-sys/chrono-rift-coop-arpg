@@ -93,6 +93,7 @@
     background: radial-gradient(ellipse at 50% 0%, rgba(138,255,193,.2), transparent 62%), linear-gradient(170deg, rgba(10,22,18,.98), rgba(6,9,10,.99));
     border: 1px solid rgba(138,255,193,.4); border-top: 2px solid #8affc1; box-shadow: 0 24px 60px rgba(0,0,0,.8), 0 0 40px rgba(138,255,193,.12); color: #e2efe8; font: 500 12.5px/1.5 'Plus Jakarta Sans', Inter, sans-serif; }
   .cr-dp-inv {box-sizing:border-box;max-height:92dvh;overflow:auto;box-shadow:0 22px 60px #000c,0 0 0 110vmax #060a10ba}
+  body:has(> #cr-story-ending.on, > #cr-cine) #cr-dp-inv[data-automatic] { visibility: hidden; }
   .cr-dp-inv.on { opacity: 1; transform: translate(-50%,-50%) scale(1); }
   .cr-dp-inv .k { font: 700 10px 'Plus Jakarta Sans', sans-serif; letter-spacing: .3em; color: #8affc1; }
   .cr-dp-inv .big { font-size: 38px; line-height: 1; margin: 8px 0 2px; filter: drop-shadow(0 0 12px rgba(138,255,193,.6)); }
@@ -673,6 +674,7 @@
       const D = this.dpState() || {}, cp = this.dpCheckpoint();
       const inv = why === 'invite' || why === 'unlock';
       const c = document.createElement('div'); c.id = 'cr-dp-inv'; c.className = 'cr-dp-inv';
+      if(inv)c.dataset.automatic='1';
       c.innerHTML = `<div class="k">${inv ? 'LEVEL 50 · UNLOCKED' : 'ENDLESS DUNGEON'}</div>
         <div class="h">Rift Depths</div>
         <div class="s">Every kill earns Paragon XP. Each new Paragon level gives you a point to spend in Journey. There’s no level limit.</div>
@@ -710,7 +712,7 @@
       return true;
     },
     dpInviteTick(dt) {
-      if (this.mmoState?.endingPending) return false;
+      if (this.mmoState?.endingPending || performance.now()<this._cineHandoffUntil) return false;
       const D = this.dpState(), p = this.player; if (!D || !p || this._dpInvDone || !this.dpUnlocked() || (D.runs || 0) > 0) return;
       this._dpInvT = (this._dpInvT || 0) + dt;
       if (this._dpInvT < 25) return;

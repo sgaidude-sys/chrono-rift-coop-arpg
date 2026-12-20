@@ -91,7 +91,7 @@
     return !op || !op.stage || op.stage >= 7;
   }
   function busy(g) {
-    return g.cutsceneActive || g.isAnyModalOpen || !!document.querySelector('.cr-eng-card, #cr-daily.on, #cr-lvl-card, #cr-wb-card, #cr-asc, #cr-wtp.on, #cr-unlock.on, #cr-away.on, #cr-ahoffer.on, #cr-bye, #cr-dp-inv, #cr-dp-card');
+    return g.cutsceneActive || g.mmoState?.endingPending || performance.now()<g._cineHandoffUntil || g.isAnyModalOpen || !!document.querySelector('.cr-eng-card, #cr-daily.on, #cr-lvl-card, #cr-wb-card, #cr-asc, #cr-wtp.on, #cr-unlock.on, #cr-away.on, #cr-ahoffer.on, #cr-bye, #cr-dp-inv, #cr-dp-card');
   }
 
   Object.assign(GP, {
