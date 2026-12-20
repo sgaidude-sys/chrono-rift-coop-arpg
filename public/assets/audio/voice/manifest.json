@@ -1657,7 +1657,7 @@
  },
  "bo_signal_0": {
   "file": "assets/audio/voice/bo_signal_0.mp3",
-  "dur": 5.04,
+  "dur": 4.68,
   "speaker": "The Signal",
   "text": "Anchor-Seven… Seraph… do not seal the gate…"
  },
@@ -1741,7 +1741,7 @@
  },
  "bo_signal_1": {
   "file": "assets/audio/voice/bo_signal_1.mp3",
-  "dur": 5.16,
+  "dur": 3.936,
   "speaker": "The Signal",
   "text": "…Seraph… the anchor… is already here…"
  },
@@ -1843,7 +1843,7 @@
  },
  "ww_signal_oak": {
   "file": "assets/audio/voice/ww_signal_oak.mp3",
-  "dur": 4.248,
+  "dur": 4.488,
   "speaker": "The Signal",
   "text": "…Anchor-Three… Anchor-Four… Anchor-Five…"
  },
@@ -2074,5 +2074,59 @@
   "dur": 5.424,
   "speaker": "Rift Gatekeeper Lyra",
   "text": "Why am I crying? …I don't remember any of that."
+ },
+ "bo_signal_0_ranger": {
+  "file": "assets/audio/voice/bo_signal_0_ranger.mp3",
+  "dur": 4.656,
+  "speaker": "The Signal",
+  "text": "Anchor-Seven… Seraph… do not seal the gate…"
+ },
+ "bo_signal_1_ranger": {
+  "file": "assets/audio/voice/bo_signal_1_ranger.mp3",
+  "dur": 3.816,
+  "speaker": "The Signal",
+  "text": "…Seraph… the anchor… is already here…"
+ },
+ "ww_signal_oak_ranger": {
+  "file": "assets/audio/voice/ww_signal_oak_ranger.mp3",
+  "dur": 4.368,
+  "speaker": "The Signal",
+  "text": "…Anchor-Three… Anchor-Four… Anchor-Five…"
+ },
+ "bo_signal_0_arcanist": {
+  "file": "assets/audio/voice/bo_signal_0_arcanist.mp3",
+  "dur": 4.968,
+  "speaker": "The Signal",
+  "text": "Anchor-Seven… Seraph… do not seal the gate…"
+ },
+ "bo_signal_1_arcanist": {
+  "file": "assets/audio/voice/bo_signal_1_arcanist.mp3",
+  "dur": 3.288,
+  "speaker": "The Signal",
+  "text": "…Seraph… the anchor… is already here…"
+ },
+ "ww_signal_oak_arcanist": {
+  "file": "assets/audio/voice/ww_signal_oak_arcanist.mp3",
+  "dur": 4.536,
+  "speaker": "The Signal",
+  "text": "…Anchor-Three… Anchor-Four… Anchor-Five…"
+ },
+ "bo_signal_0_berserker": {
+  "file": "assets/audio/voice/bo_signal_0_berserker.mp3",
+  "dur": 5.064,
+  "speaker": "The Signal",
+  "text": "Anchor-Seven… Seraph… do not seal the gate…"
+ },
+ "bo_signal_1_berserker": {
+  "file": "assets/audio/voice/bo_signal_1_berserker.mp3",
+  "dur": 3.84,
+  "speaker": "The Signal",
+  "text": "…Seraph… the anchor… is already here…"
+ },
+ "ww_signal_oak_berserker": {
+  "file": "assets/audio/voice/ww_signal_oak_berserker.mp3",
+  "dur": 4.344,
+  "speaker": "The Signal",
+  "text": "…Anchor-Three… Anchor-Four… Anchor-Five…"
  }
 }

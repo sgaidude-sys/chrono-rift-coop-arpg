@@ -1219,7 +1219,8 @@
         this.storySetDome(false, 0);
       }
       this.updateStoryTrackerUI?.();
-      this.journeyVoice(pick, pick === 'shatter' ? "It's over. Look at the sky. Thank you, my friend." : "You took his place. Then let me stay. No one should have to hold time alone.");
+      const speak=()=>this.journeyVoice(pick, pick === 'shatter' ? "It's over. Look at the sky. Thank you, my friend." : "You took his place. Then let me stay. No one should have to hold time alone.");
+      if(!this.cineEnding?.(pick,speak))speak();
       if (this.addChatMessage) {
         this.addChatMessage('Chronicle', `👑 Ending Reached: ${pick === 'shatter' ? 'Breaker of Cycles' : 'Sovereign of the Rift'} (+250 Gold, +15 Shards)`, 'sys-boss');
       }
@@ -1251,6 +1252,7 @@
           const z = ((window.MMO && MMO.ZONES) || []).find((q) => q.boss && (q.boss === mob.bossDef || q.boss.name === mob.bossDef.name));
           const ep = z && STORY_DATA[z.id];
           const cls = (this.player && this.player.classId) || 'vanguard';
+          if(z)this.cineEncounter?.(z.id,mob);
           if (ep && ep.taunt) setTimeout(() => { if (!mob.dead) this.storySpeak(mob, ep.taunt, { who: mob.name, boss: true, dur: 4 }); }, 1600);
           const mine = ep && ep.classBoss && ep.classBoss[cls];
           if (mine) setTimeout(() => { if (!mob.dead && this.player) this.storySpeak(this.player, mine, { who: this.player.name || 'You', dur: 4.5 }); }, ep.taunt ? 6200 : 1600);
@@ -1268,7 +1270,7 @@
           if (ep && !mob._wwGrim && !mob._mqFung && !mob.isDepth && !mob.isIncursion) {
             if (z.id === 'whisperwood' || z.id === 'meadows') {
               if (!fromNetwork) this.storyCliffhanger(ep.ep, ep.cliff);
-            } else if (mob._chapterCleared) {
+            } else if (mob._chapterCleared && !this.cineVictory?.(z.id,ep)) {
               this.storyCliffhanger(ep.ep, ep.cliff);
               if (ep.bossLine) this.journeyVoice(z.id, ep.bossLine);
             }
@@ -1529,6 +1531,7 @@
         for (let i = 0; i < this.monsters.length; i++) {
           const m = this.monsters[i];
           if (!m.dead && m.bossDef && m.bossDef.isFinal && !m.bossDef.storyName && m.maxHp > 0) {
+            this.cineApproach?.(m,now);
             const frac = m.hp / m.maxHp;
             if (frac < 0.78 && !S.malakorBeats[75]) {
               S.malakorBeats[75] = true;

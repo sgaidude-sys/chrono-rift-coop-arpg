@@ -271,6 +271,69 @@
     obj.scale.multiplyScalar(s); obj.updateMatrixWorld(true);
     const b2 = new THREE.Box3().setFromObject(obj); obj.position.y -= b2.min.y;
   }
+  // Generated from the skinned boots and hands by tools/cine_pilot/bake_contacts.py.
+  // Dimensions in metres, the two local calf corrections in degrees.
+  const fitted={
+    "vanguard":{"sole":0.0449,"span":0.0979},
+    "ranger":{"sole":0.0462,"span":0.0932},
+    "arcanist":{"sole":0.0482,"span":0.0905},
+    "berserker":{"sole":0.0496,"span":0.1004},
+    "lyra":{"sole":0.0422,"span":0.083,"kneel":[0.0665,6,-10]},
+    "malakor":{"sole":0.043,"span":0.115,"kneel":[0.0722,6,-8]},
+    "pool":{"sole":0.0422,"span":0.083,"kneel":[0.0567,5,-10]}
+  };
+  function fitActor(A,key){
+    const f=A.fit=fitted[key];
+    A.restY=A.baseY;
+    A.baseY+=f.sole;
+    A.model.position.y=A.baseY;
+    // Curl from a consistent closed grip even when a fall clip already
+    // uncurled the hand. Keep the authored motion intact outside of IK.
+    A.grip={};
+    const idle=A.acts.Idle_Loop;
+    if(!idle)return;
+    idle.reset().play();A.mixer.update(0);
+    for(const [k,b] of Object.entries(A.bones)){
+      if(/^(index|middle|pinky|thumb|ring)_0/.test(k))A.grip[k]=b.quaternion.clone();
+    }
+    idle.stop();
+  }
+
+  // Flexible costume hems and hair spread on the contact plane when
+  // a character lies down. Only filmed skins receive this vertex pass.
+  // Resolve after skinning so the correction also follows tilted roots.
+  function settleFabric(A,floor){
+    const seen=new Set();
+    A.model.traverse(o=>{
+      if(!o.isSkinnedMesh)return;
+      for(const m of [].concat(o.material)){
+        if(seen.has(m))continue;
+        seen.add(m);
+        const shade=m.onBeforeCompile, key=m.customProgramCacheKey();
+        m.customProgramCacheKey=()=>key+'-contact-v1';
+        m.onBeforeCompile=function(shader,renderer){
+          shade.call(this,shader,renderer);
+          shader.uniforms.filmGround=floor;
+          shader.vertexShader='uniform float filmGround;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+            vec3 up=vec3(modelMatrix[0].y,modelMatrix[1].y,modelMatrix[2].y);
+            float supportY=filmGround;
+            // A hand can extend beyond the Moonwell lip into the water.
+            if(filmGround>.1){
+              vec3 world=(modelMatrix*vec4(transformed,1.)).xyz;
+              float r=length((world.xz+vec2(0.,1.52))/vec2(2.58,2.));
+              supportY=mix(supportY,-.24,smoothstep(.988,1.012,r));
+            }
+            float d=dot(up,transformed)+modelMatrix[3].y-supportY;
+            if(d<.021){
+              float h=max(0.,d+.014);
+              float above=.0035+h*h/0.070;
+              transformed+=up*((above-d)/max(.000001,dot(up,up)));
+            }
+            #include <project_vertex>`);
+        };
+      }
+    });
+  }
   function makeActor(gltf, clips, height) {
     const root = new THREE.Group(), model = gltf.scene;
     model.traverse((o) => {
@@ -463,15 +526,24 @@
               sum+=w*col*col;weight+=w;
             }
             c=sqrt(sum/weight);
+          }else{
+            // The depth-texture target has no MSAA. Soften only detected
+            // edges in the focal plane, retaining lettering and skin detail.
+            vec2 dx=vec2(.63/size.x,0.),dy=vec2(0.,.63/size.y);
+            vec3 a=texture2D(image,tc-dx).rgb,b=texture2D(image,tc+dx).rgb;
+            vec3 f=texture2D(image,tc-dy).rgb,g=texture2D(image,tc+dy).rgb;
+            vec3 grad=abs(a-b)+abs(f-g);
+            float edge=smoothstep(.115,.56,dot(grad,vec3(.25,.65,.1)));
+            c=mix(c,(a+b+f+g)*.25,.38*edge);
           }
           // Split cool blacks from the warm practicals. Keep the lights
           // coloured through the shoulder of the curve.
           float y=dot(c,vec3(.25,.65,.1));
           c=mix(vec3(y),c,1.10-.56*rewind);
-          c=(c-.29)*1.11+.244;
+          c=(c-.29)*1.08+.254;
           c+=vec3(-.029,.003,.050)*(1.-smoothstep(.04,.50,y));
           c+=vec3(.054,.013,-.04)*smoothstep(.51,1.,y);
-          c+=.012*(fract(sin(dot(gl_FragCoord.xy+floor(time*24.),vec2(12.9898,78.233)))*43758.5453)-.5);
+          c+=.008*(fract(sin(dot(gl_FragCoord.xy+floor(time*24.),vec2(12.9898,78.233)))*43758.5453)-.5);
           gl_FragColor=vec4(max(c,vec3(.002,.008,.022)),1.);
         }`
     }));
@@ -521,10 +593,11 @@
     }));
     mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=true;A.root.add(mesh);
     const pos=mesh.geometry.attributes.position,neck=V3(),pelvis=V3();
-    return t=>{
+    return (t,stance)=>{
       A.root.worldToLocal(A.bones.neck_01.getWorldPosition(neck));
       A.root.worldToLocal(A.bones.pelvis.getWorldPosition(pelvis));
-      const running=1-smooth(15.9,17.6,t), kneel=smooth(17.4,18.5,t);
+      const running=stance===undefined?1-smooth(15.9,17.6,t):0;
+      const kneel=stance===undefined?smooth(17.4,18.5,t):stance;
       const lean=clamp((neck.z-pelvis.z)*2.8,0,1);
       for(let i=0;i<pos.count;i++){
         const u=(i%19)/9-1,v=Math.floor(i/19)/16;
@@ -566,10 +639,15 @@
   // w: 0..1 blend; extra: { lean, head, reach } additions in degrees for the acting beats
   function applyKneel(A, w, extra) {
     if (w <= 0) { A.model.position.y = A.baseY; return; }
-    A.model.position.y = A.baseY - KNEEL_POSE.drop * w;
+    const [rise,left,right]=A.fit.kneel;
+    A.model.position.y=lerp(A.baseY,A.restY-KNEEL_POSE.drop+rise,w);
+    // Ease weight onto the knees after the toes tuck underneath.
+    A.model.position.y+=.09*Math.sin(Math.PI*Math.sqrt(w));
     A.model.updateMatrixWorld(true);
     KNEEL_POSE.bones.forEach(([n, ax, d]) => {
       let deg = d;
+      if(n==='calf_l')deg+=left;
+      if(n==='calf_r')deg+=right;
       if (extra) {
         if (n === 'spine_01') deg += extra.lean || 0;
         if (n === 'Head') deg += extra.head || 0;
@@ -599,7 +677,9 @@
     if(!a||!b||!c)return;
     a.getWorldPosition(armStart);b.getWorldPosition(elbow);c.getWorldPosition(wrist);
     const u=armStart.distanceTo(elbow),v=elbow.distanceTo(wrist);
-    const d=clamp(axis.subVectors(target,armStart).length(),Math.abs(u-v)+.003,u+v-.002);
+    const maxReach=u+v-.002, soften=.028;
+    const dist=Math.max(axis.subVectors(target,armStart).length(),Math.abs(u-v)+.004);
+    const d=dist<=maxReach-soften?dist:maxReach-soften*Math.exp((maxReach-soften-dist)/soften);
     axis.normalize();
     bend.subVectors(pole,armStart);
     bend.addScaledVector(axis,-bend.dot(axis)).normalize();
@@ -624,7 +704,8 @@
     handZ.crossVectors(handX,along).normalize();
     handY.crossVectors(handZ,handX);
     wristQ.setFromRotationMatrix(handBasis.makeBasis(handX,handY,handZ));
-    contact.copy(point).addScaledVector(handY,-lerp(.069,.085,open))
+    const length=A.fit?.span||.083;
+    contact.copy(point).addScaledVector(handY,-length*lerp(.83,1.024,open))
       .addScaledVector(handX,-sign*lerp(.027,.015,open));
     support(A,side,contact,pole,weight);
     hand.parent.getWorldQuaternion(handQ).invert().multiply(wristQ);
@@ -633,6 +714,10 @@
     // the leather grip and uncurl the other joints for an open support.
     for(let i=0;i<4;i++){
       const name=fingers[i],spread=(1.5-i)*.047*open*weight;
+      for(let j=1;j<=3;j++){
+        const id=name+'_0'+j+'_'+side;
+        if(A.grip?.[id])A.bones[id].quaternion.slerp(A.grip[id],weight);
+      }
       const first=A.bones[name+'_01_'+side];
       if(!first)continue;
       first.quaternion.premultiply(fingerQ.setFromAxisAngle(fingerAxis,
@@ -642,6 +727,10 @@
         -weight*lerp(.1,1.19-.025*i,open)));
       A.bones[name+'_03_'+side].quaternion.multiply(fingerQ.setFromAxisAngle(curlAxis,
         -weight*lerp(.22,1.12,open)));
+    }
+    for(let j=1;j<=3;j++){
+      const id='thumb_0'+j+'_'+side;
+      if(A.grip?.[id])A.bones[id].quaternion.slerp(A.grip[id],weight);
     }
     A.bones['thumb_01_'+side].quaternion.premultiply(fingerQ.setFromAxisAngle(curlAxis,open*.44*weight));
     A.bones['thumb_03_'+side].quaternion.multiply(fingerQ.setFromAxisAngle(curlAxis,-weight*(.34+open*.81)));
@@ -666,10 +755,11 @@
       return pending;
     };
     return Promise.all([loadGameSky(),D.boss||D.stone?hallMaps():null,
-      model('assets/models/heroes/hero_'+cls+'.glb?v=3'),model('assets/models/npcs/npc_ranger.glb'),
+      model('assets/models/heroes/hero_'+cls+'.glb?v=4'),model('assets/models/npcs/npc_ranger.glb'),
       model('assets/models/animations_arpg.glb'),D.boss?model(D.boss).catch(()=>null):null,
       loadAudioAssets(ctx,cls,D),
-      Promise.all((D.environment||[]).map(key=>model('assets/models/env/'+key+'.glb')))]);
+      Promise.all((D.environment||[]).map(key=>model('assets/models/env/'+key+'.glb'+(key.startsWith('../heroes/')?'?v=4':'')))),
+      D.bossSword?model(D.bossSword).catch(()=>null):null]);
   }
   async function createFilm(opt) {
     const D=opt.def;
@@ -680,8 +770,9 @@
 
     const cached=warm?.def===D && warm.cls===cls && !opt.capture;
     const pending=cached ? warm.pending : assets(D,cls,false);
+    if(!opt.capture && warm && !cached){clearTimeout(warm.timer);warm=null;}
     if(cached){clearTimeout(warm.timer);warm=null;}
-    const [gameSky,maps,heroG,lyraG,animG,malG,audioFiles,environment]=await (opt.cancel ? Promise.race([pending,opt.cancel]) : pending);
+    const [gameSky,maps,heroG,lyraG,animG,malG,audioFiles,environment,swordG]=await (opt.cancel ? Promise.race([pending,opt.cancel]) : pending);
     // Compile in short slices under dialogue. Poll a fence or
     // pending program at most once per paint, never in a microtask loop.
     let slice=0;
@@ -691,6 +782,11 @@
       slice=performance.now();
     };
     await stage(true);
+    if(!opt.capture && !effects.has('bell')){
+      // Even a cold replay should not synthesise the first bell on frame one.
+      bellBuffer(new OfflineAudioContext(1,1,48000),false);
+      await stage(true);
+    }
     const disp = partial.disp = [];
     const renderer = partial.renderer = new THREE.WebGLRenderer({ antialias: !phone, powerPreference: 'high-performance', preserveDrawingBuffer: !!opt.capture });
     renderer.setPixelRatio(opt.capture ? 1 : Math.min(devicePixelRatio || 1, phone ? 1 : 1.5));
@@ -719,7 +815,7 @@
 
     await stage();
     const ash = makeAsh(scene, disp, phone ? 700 : 1800);
-    // the starter blade (the same one buried later under Moonwell Glade)
+    // the starter blade (the same one seen later in the Moonwell)
     const bladeG = new THREE.Group();
     const metal=(color,r,m,light)=>new THREE.MeshStandardMaterial({color,roughness:r,metalness:m,emissive:light||0});
     const steel=metal(0x7689a8,.34,.68,0x070a12), brass=metal(0xed9c3c,.33,.61,0x120600);
@@ -768,8 +864,10 @@
     // actors
     const clips = animG.animations || [];
     const champ = makeActor(heroG, clips, 1.8);
+    await stage();
     const lyra = makeActor(lyraG, clips, 1.7);
     lyra.model.traverse((o) => { if (o.isMesh && /Quiver|ArrowFletch/i.test(o.name)) o.visible = false; });   // unarmed, she has dropped everything
+    fitActor(champ,cls);fitActor(lyra,D.chapter==='ch_whisper'?'pool':'lyra');
     scene.add(champ.root, lyra.root);
     for(const actor of [champ,lyra])actor.model.traverse(o=>{
       if(!o.isMesh)return;
@@ -795,7 +893,10 @@
     // shader submission must not all share the same dialogue frame.
     const detail=D.detail?.();
     if(detail){disp.push(detail);await stage(true);}
-    D.build(S,{maps,malG,environment,detail});
+    D.build(S,{maps,malG,environment,detail,swordG});
+    await stage();
+    S.ground={value:D.chapter==='ch_whisper'?.123:.003};
+    for(const actor of [S.champ,S.lyra,S.malakor,S.king])if(actor)settleFabric(actor,S.ground);
     S.shots=D.shots(S);
     S.lines=D.LINES.map(l=>({...l}));
     if(!opt.capture && renderer.prelink){
@@ -1017,11 +1118,14 @@
   const disabled=new URLSearchParams(Q).getAll('cine');
   const API=window.CR_CINE={
     running:false, prime, discard:id=>{if(staged?.def===scenes.get(id))discard();},
-    tools:{makeActor,V3,clamp,smooth,ease,lerp,phone,canvasTex,rnd,softDot,ashFlake,stepAsh,makeMotes,rel,bellBuffer,noiseBuffer,clinkBuffer,thudBuffer,rotBone,applyKneel,support,palm,RIFT_BASE},
+    tools:{makeActor,fitActor,V3,clamp,smooth,ease,lerp,phone,canvasTex,rnd,softDot,ashFlake,stepAsh,makeMotes,rel,bellBuffer,noiseBuffer,clinkBuffer,thudBuffer,rotBone,applyKneel,support,palm,RIFT_BASE},
     register(id,def){if(!disabled.includes('-'+id))scenes.set(id,def);},
     has:id=>scenes.has(id),
     get:id=>scenes.get(id),
-    forChapter:id=>Array.from(scenes.keys()).find(key=>scenes.get(key).chapter===id),
+    forChapter(id,choice){
+      if(id==='ch5')return scenes.get(choice)?.chapter===id?choice:undefined;
+      for(const [key,film] of scenes)if(film.chapter===id)return key;
+    },
     preload(id,cls){
       const def=scenes.get(id);
       if(!def||!CLASSES.includes(cls)||API.running||(warm?.def===def&&warm.cls===cls))return;
@@ -1038,7 +1142,7 @@
     let elapsed=0,failed=false;
     API.running=true;
     const game=opt.game, UI=buildOverlay(), partial={UI};
-    let S, snd, duck, finish, uiT, loading, skipped=false;
+    let S, snd, duck, finish, uiT, loading, veil, skipped=false;
     const events=new AbortController();
     const signal=events.signal;
     const skip=()=>{ skipped=true; finish?.(); };
@@ -1073,12 +1177,17 @@
         const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
         UI.root.animate([{opacity:0},{opacity:1}],{duration:reduced?140:420,easing:'ease-out'});
         if(!reduced){
-          const veil=document.createElement('div');
+          veil=document.createElement('div');
           veil.style.cssText='position:absolute;inset:0;pointer-events:none;z-index:4;background:radial-gradient(ellipse at center,#b8e5e8,#39566e 36%,#080d1c 70%,#000)';
           UI.root.appendChild(veil);
-          const fade=veil.animate([{opacity:.65,transform:'scale(1.4)'},{opacity:0,transform:'scale(.74)'}],
-            {duration:920,easing:'ease-in-out',fill:'forwards'});
-          fade.onfinish=()=>veil.remove();
+          veil.animate([{opacity:.65,transform:'scale(1.4)'},{opacity:.12,transform:'scale(.88)'}],
+            {duration:1250,easing:'ease-in-out',fill:'forwards'});
+          // Move on the compositor during shader linking and texture uploads.
+          const spark=document.createElement('div');
+          spark.style.cssText='position:absolute;top:50%;left:50%;width:10px;height:10px;background:#fff5d4;box-shadow:0 0 22px #ffc65b';
+          veil.appendChild(spark);
+          spark.animate([{transform:'rotate(45deg) scale(.75)'},{transform:'rotate(225deg) scale(1.25)'}],
+            {duration:1450,iterations:Infinity,direction:'alternate',easing:'ease-in-out'});
         }
         await Promise.race([nextPaint(),cancel]);
       }
@@ -1101,6 +1210,10 @@
       // Compile the scene behind black, before the soundtrack starts.
       frame(S,0,0);
       await Promise.race([nextPaint(),cancel]);
+      if(veil){
+        const cover=veil;
+        cover.animate([{opacity:0}],{duration:290,fill:'forwards'}).onfinish=()=>cover.remove();
+      }
       if(opt.needTap){
         const st=document.createElement('div');
         st.className='start';st.innerHTML='<span>▶ PLAY</span>';
@@ -1183,7 +1296,24 @@
       UI.root.remove();
     } finally {
       events.abort(); clearTimeout(loading); clearTimeout(uiT);
-      // Release the film behind its final fade, before the world renders again.
+      // Separate GL teardown from the first world render. Let the film's
+      // last commands finish on the GPU without blocking the main thread.
+      if(game && S && !failed && !document.hidden){
+        try{
+          const gl=S.renderer.getContext();
+          if(gl.fenceSync && !gl.isContextLost()){
+            const fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+            gl.flush();
+            const deadline=performance.now()+100;
+            try{
+              while(fence && !document.hidden && performance.now()<deadline &&
+                  gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED){
+                await Promise.race([nextPaint(),new Promise(resolve=>setTimeout(resolve,50))]);
+              }
+            }finally{if(fence)gl.deleteSync(fence);}
+          }
+        }catch(e){console.warn('[cine] context unavailable during release',e);}
+      }
       dispose(S||partial);
       API.running=false;
       snd?.stop();
@@ -1200,7 +1330,18 @@
         root.style.background = 'transparent'; root.style.pointerEvents = 'none';
         root.classList.remove('ui');
         for(const el of root.children)if(el!==f)el.style.display='none';
-        if (f) { f.style.transition = 'opacity 1.6s ease'; requestAnimationFrame(() => { f.style.opacity = 0; }); }
+        if(f){
+          // Keep the final color while the world submits its first two frames.
+          // Slow returns stay covered without prolonging the input lock.
+          f.style.transition='opacity 1.4s ease';
+          let last=performance.now(),until=last+260,steady=0;
+          const reveal=now=>{
+            steady=now-last<35?steady+1:0;last=now;
+            if(steady>=3||now>=until)f.style.opacity=0;
+            else requestAnimationFrame(reveal);
+          };
+          requestAnimationFrame(reveal);
+        }
         setTimeout(() => root.remove(), 1800);
       }
     };

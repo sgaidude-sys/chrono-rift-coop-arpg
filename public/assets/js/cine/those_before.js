@@ -111,7 +111,7 @@
       if(Math.abs(x)<1.3)continue;
       stamp(flowers,x,.1,z,.28+rnd()*.21);
     }
-    // Moon path, fresnel and concentric waves from the submerged blade.
+    // Moon path, fresnel and concentric waves from the floating blade.
     // A stepped far bank closes the horizon. Distant conifers and cliff
     // silhouettes use one draw per shape, beyond the scanned foreground trees.
     const silhouette=(geo,count,mat,place)=>{
@@ -155,7 +155,7 @@
        void main(){v=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(v,1.);}`,
       fragmentShader:`varying vec3 v;uniform float time,reveal;
        void main(){
-        vec2 p=v.xz-vec2(.09,.88); float r=length(p);
+        vec2 p=v.xz-vec2(.015,.737); float r=length(p);
         float w=sin(31.*r-3.*time+sin(p.y*27.+time))*exp(-r*1.2);
         float wave=.017*sin(37.*p.y+sin(p.x*9.+time))+w*.08+.02*sin(4.*p.y+time);
         float sheen=pow(1.-abs(normalize(cameraPosition-v).y),3.);
@@ -179,8 +179,8 @@
     S.riftV.color.setHex(0x7a75ef);S.riftV.intensity=.35;
     scene.fog.color.setHex(0x102846);scene.fog.density=.071;
     if(sky.game){sky.U.uRiftDir.value.set(-.24,.35,1).normalize();sky.U.uRiftScale.value=1.35;}
-    L.root.position.set(.207,.13,.104);L.root.rotation.y=-.14;
-    H.root.position.set(-1.12,.13,-.74);H.root.rotation.y=.42;
+    L.root.position.set(.207,.13,.174);L.root.rotation.y=-.14;
+    H.root.position.set(-1.12,.123,-.74);H.root.rotation.y=.42;
     H.play('Idle_Loop',{speed:.59}); L.play('Idle_Loop',{freeze:true,at:.12});L.mixer.update(0);
     S.idle={};for(const key in L.bones)S.idle[key]=L.bones[key].quaternion.clone();
     const ink=new THREE.MeshBasicMaterial({map:runeTexture('IF I FORGET AGAIN…',false),transparent:true,depthWrite:false});
@@ -251,30 +251,48 @@
     const k=smooth(11.42,17.28,t),lean=reach*(1-k);
     S.water.uniforms.reveal.value=k;
     H.root.visible=L.root.visible=!vault&&!flash;
+    if(S.heroNeck)H.bones.neck_01.quaternion.copy(S.heroNeck);
     H.mixer.update(dt);
     for(const n in S.idle)L.bones[n].quaternion.copy(S.idle[n]);
-    applyKneel(L,1,{lean:3+77*lean+Math.sin(t*1.83)*.84,
-      head:-9-49*lean-4*smooth(32,36,t),reach:4});
-    const height=lerp(.06,.744,k)+.008*k*Math.sin(t*1.68);
+    const read=smooth(17.52,20.6,t)*(1-smooth(26.9,28.5,t));
+    const flinch=smooth(30.3,31.14,t)*(1-smooth(31.22,33.68,t));
+    const answer=smooth(38.42,42.04,t);
+    applyKneel(L,1,{lean:3+65*lean+Math.sin(t*1.83)*.84+5*read-6*flinch,
+      head:-9-37*lean+4*read-9*flinch-12*answer,reach:4});
+    rotBone(L,'Head',[0,1,0],-23*answer);
+    if(!S.heroNeck)S.heroNeck=H.bones.neck_01.quaternion.clone();
+    else S.heroNeck.copy(H.bones.neck_01.quaternion);
+    rotBone(H,'neck_01',[1,0,0],14-8*answer);
+    // Keep the blade flat on the ripple, outside the flared stone lip.
+    // Start drawing it towards her only after the guard clears the rim.
+    const draw=smooth(8.61,10.62,t);
+    const floatY=.063+.077*draw+.004*Math.sin(t*1.63)*(1-close);
+    L.root.position.z=.174+.035*lean;
+    const height=lerp(floatY,.805,k)+.006*k*Math.sin(t*1.68)+.046*read-.032*flinch-.058*answer;
     B.visible=!vault;
-    B.position.set(.14-.074*k,height,.654-.187*k);
-    B.rotation.set(.255*(1-k)+.035*Math.sin(t)*k,-Math.PI/2+.09*Math.sin(t*.46)*k,-.05*k,'YXZ');
+    B.position.set(.173-.052*k,height,lerp(.737-.027*draw,.575,smooth(.15,.94,k))+.015*flinch);
+    B.rotation.set(.023*(1-k)+.03*Math.sin(t)*k,-Math.PI/2+.09*Math.sin(t*.46)*k,-.05*k-.085*read+.046*flinch,'YXZ');
     const point=(x,y,z)=>V3(x,y,z).applyQuaternion(B.quaternion).add(B.position);
     const axis=(x,y,z)=>V3(x,y,z).applyQuaternion(B.quaternion);
-    const roll=-1.13*(1-k)-.22;
+    const roll=lerp(-1.36,.68,k);
     const hilt=point(0,0,-.054);
     hilt.lerp(V3(.46,.55,.413),1-reach);
     hilt.y+=.045*reach*(1-close);
     palm(L,'l',hilt,axis(Math.cos(roll),Math.sin(roll),0),
       axis(Math.sin(roll),-Math.cos(roll),0),V3(.64,.55,.26),1,.9*(1-close));
-    const brace=smooth(12.4,16.35,t);
+    const brace=smooth(12.32,16.28,t);
     const flat=point(.014,-.021,.169);
     // She bears her weight on the stone, releases the edge and turns
     // the free palm up to meet the rising blade.
-    const turn=Math.PI*(1-smooth(12.24,15.64,t));
-    flat.lerp(V3(-.051,.466-.318*lean,.435),1-brace);
-    flat.y-=.022*Math.sin(brace*Math.PI);
-    palm(L,'r',flat,axis(1,0,.08),axis(.1,Math.cos(turn),-Math.sin(turn)),V3(-.39,.54,.14),1,1);
+    const ready=V3(-.119,.454-.271*lean,.497);
+    flat.lerp(ready,1-brace);
+    const scoop=Math.sin(brace*Math.PI);
+    flat.z+=.085*scoop;
+    // Let the elbow come forward before turning the forearm palm-up.
+    const turn=smooth(14.22,16.55,t),rollIn=Math.sin(turn*Math.PI);
+    const along=axis(.51+.42*turn,-.94*(1-turn)-.52*rollIn,.27+.23*rollIn);
+    const under=axis(-.27*(1-turn),.87*turn-.26*rollIn,-1+.89*turn-.27*rollIn);
+    palm(L,'r',flat,along,under,V3(-.44,.45-.18*scoop,.259-.18*scoop),1,.78+.22*brace);
     // Keep the thumb at the ricasso, clear of the inscription.
     rotBone(L,'thumb_01_r',[0,1,0],22*brace);
     if(flash){B.position.set(-.126,.177,.84);B.rotation.set(0,-1.3,0);}
@@ -297,9 +315,9 @@
       list.push({a,b,fov,p0:V3(...p),p1:V3(...q),l0:V3(...l),l1:V3(...m),e:'io'});
     }
     take(0,6,49,[1.6,1.12,-5.02],[1.25,1.4,-4.28],[0,1.89,1],[0,1.45,1]);
-    take(6,11,31,[-.43,1.37,2.13],[-.32,1.05,1.94],[-.103,.058,.66]);
-    take(11,18.8,39,[-1.37,.51,1.65],[-1.04,1.09,1.49],[.09,.234,.56],[.064,.839,.385]);
-    take(18.8,28.6,31,[-.201,1.34,1.22],[-.26,1.219,1.013],[-.176,.749,.466]);
+    take(6,11,31,[-.43,1.37,2.13],[-.32,1.05,1.94],[-.053,.058,.737]);
+    take(11,18.8,39,[-1.37,.51,1.65],[-1.04,1.09,1.49],[.09,.234,.56],[.1,.915,.53]);
+    take(18.8,28.6,31,[-.201,1.34,1.22],[-.26,1.219,1.013],[-.128,.867,.575]);
     take(28.6,30.3,35,[.43,.64,1.56],[.36,.55,1.46],[-.271,.18,.8]);
     take(30.3,38.2,31,[1.87,1.09,-.07],[1.58,1.15,-.12],[.07,.855,.26]);
     take(38.2,46,39,[-.20,1.23,-3.93],[-.46,1.38,-3.46],[-.32,1.19,-.033]);

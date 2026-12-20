@@ -427,11 +427,13 @@
   const zoneOf = (id) => ((window.MMO && MMO.ZONES) || []).find((z) => z.id === CH_ZONE[id]);
   const UNLOCK = {};
   CH_ORDER.forEach((id) => { const z = zoneOf(id); UNLOCK[id] = z && z.boss ? `Defeat ${z.boss.name} in ${z.name}` : 'Defeat the zone boss'; });
+  UNLOCK.ch4='Reach Malakor in the Chrono Citadel';
+  UNLOCK.ch5='Decide the fate of the throne';
   const chapterForBoss = (def) => {
     if (!def) return [];
     const z = ((window.MMO && MMO.ZONES) || []).find((q) => q.boss && (q.boss === def || q.boss.name === (def.storyName || def.name)));
     if (!z) return [];
-    return CH_ORDER.filter((id) => CH_ZONE[id] === z.id);
+    return CH_ORDER.filter((id) => id !== 'ch5' && CH_ZONE[id] === z.id);
   };
 
   function overlay(id, z, blocking) {
@@ -601,8 +603,16 @@
       if (!C.bf) {
         C.bf = 1;
         const done = (this.storyState && this.storyState.completed) || new Set();
-        ['ch2', 'ch3', 'ch4', 'ch5'].forEach((id) => { if (done.has && done.has(id) && C.u.indexOf(id) < 0) C.u.push(id); });
+        ['ch2', 'ch3', 'ch4', 'ch5'].forEach((id) => { if ((id!=='ch5'||S.endingChoice) && done.has && done.has(id) && C.u.indexOf(id) < 0) C.u.push(id); });
       }
+      // A boss turn-in on an older hero may predate the Chronicles ledger.
+      if(S.chapterWins && !C.journeyBackfill){
+        for(const id of CH_ORDER.slice(2,-1)){
+          if(S.chapterWins[CH_ZONE[id]] && !C.u.includes(id)){C.u.push(id);C.n=1;}
+        }
+        C.journeyBackfill=1;
+      }
+      if(S.endingChoice && !C.u.includes('ch5')){C.u.push('ch5');C.n=1;}
       // Characters who finished Episode I before the film was added can
       // replay it, without replaying the boss or moving their current quest.
       if(S.opening?.mq?.s==='done' && !this._mq?.finale && window.CR_CINE?.has('last_time') &&
@@ -615,16 +625,19 @@
       // A roaming boss can unlock the old ink chapter before the vault.
       // Keep it accessible without spoiling the cloak in an active story.
       if(id==='ch_whisper' && !['done','skip'].includes(this.mmoState?.ww?.s))return;
-      return window.CR_CINE?.forChapter(id);
+      return window.CR_CINE?.forChapter(id,this.mmoState?.endingChoice);
     },
-    chronUnlocked(id) { return this.chronState().u.indexOf(id) >= 0; },
+    chronUnlocked(id) {
+      if(id==='ch5' && !this.mmoState?.endingChoice)return false;
+      return this.chronState().u.includes(id);
+    },
     chronUnlock(ids) {
       const C = this.chronState(); let fresh = null;
       (ids || []).forEach((id) => { if (SEQ[id] && C.u.indexOf(id) < 0) { C.u.push(id); fresh = fresh || id; } });
       if (!fresh) return;
       C.n = 1;
       this.saveMMOState && this.saveMMOState();
-      const S = SEQ[fresh];
+      const S = window.CR_CINE?.get(this.chronMovie(fresh))||SEQ[fresh];
       if (this.showLootToast) this.showLootToast(`📖 Chronicle unlocked: ${S.name}. Watch it in Chronicles for +${CH_REWARD} gold`);
       if (this.addChatMessage) this.addChatMessage('Chronicles', `📖 ${S.badge}: "${S.name}" is now in your Chronicles.`, 'sys-loot');
       this.chronDot();
@@ -656,7 +669,10 @@
     },
     onBossDefeated(mob, fromNetwork) {
       const r = orig.onBossDefeated ? orig.onBossDefeated.apply(this, arguments) : undefined;
-      try { if (mob && !mob.isWorldBoss && !mob._wwGrim) this.chronUnlock(chapterForBoss(mob.bossDef)); } catch (e) { console.warn('[chron]', e); }
+      try { if(mob && !mob.isWorldBoss && !mob._wwGrim && !mob.isDepth && !mob.isIncursion){
+        const ids=chapterForBoss(mob.bossDef);
+        if(mob._chapterCleared || ['ch1','ch_whisper'].includes(ids[0]))this.chronUnlock(ids);
+      } } catch (e) { console.warn('[chron]', e); }
       return r;
     },
     openChronicles() {
@@ -664,7 +680,7 @@
       if (!m) {
         m = document.createElement('div'); m.id = 'chronicles-modal'; m.className = 'modal-backdrop';
         m.innerHTML = '<div class="modal-box" style="max-width:560px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><h2 style="font:700 18px Cinzel,serif;letter-spacing:3px;margin:0">Chronicles</h2><button class="mini-btn" data-close>✕</button></div>'
-          + `<div style="font:500 12px Plus Jakarta Sans,sans-serif;color:rgba(245,242,235,.6);margin-bottom:12px">Each chapter unlocks when its zone boss falls. First viewing: +${CH_REWARD} gold.</div><div class="chr-list" style="display:flex;flex-direction:column;gap:8px"></div></div>`;
+          + `<div style="font:500 12px Plus Jakarta Sans,sans-serif;color:rgba(245,242,235,.6);margin-bottom:12px">Revisit your hero’s story. First viewing earns +${CH_REWARD} gold.</div><div class="chr-list" style="display:flex;flex-direction:column;gap:8px"></div></div>`;
         document.body.appendChild(m);
         m.querySelector('[data-close]').onclick = () => this.closeModals();
         m.addEventListener('click', (e) => {
@@ -679,7 +695,7 @@
       const order=window.CR_CINE?.has('last_time')?['last_time',...CH_ORDER]:CH_ORDER;
       m.querySelector('.chr-list').innerHTML = order.map((id) => {
         const movie=window.CR_CINE?.get(this.chronMovie(id));
-        const S = movie||SEQ[id], ok = C.u.indexOf(id) >= 0, paid = C.c.indexOf(id) >= 0;
+        const S = movie||(id==='ch5'&&!this.mmoState?.endingChoice?{badge:'EPILOGUE',name:'The Fate of the Throne'}:SEQ[id]), ok = this.chronUnlocked(id), paid = C.c.indexOf(id) >= 0;
         const tag = ok ? (paid ? 'Unlocked' : `Unlocked · first viewing <b style="color:#ffd56b">+${CH_REWARD} 🪙</b>`) : `🔒 ${UNLOCK[id]||'Complete Episode I · The First Signal'}`;
         return `<div class="chr-row${id === newest ? ' new' : ''}" style="display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:3px;border:1px solid rgba(255,255,255,${ok ? '.22' : '.1'});background:rgba(255,255,255,${ok ? '.05' : '.02'})">
           ${movie && ok ? `<img width="88" height="50" style="object-fit:cover;border-radius:3px" alt="" src="${movie.thumbnail}">` : ''}

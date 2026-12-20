@@ -507,6 +507,13 @@
   function clearSpeech() { sayQ.length = 0; clearTimeout(sayT); sayEnd = 0; }
   function dropQueued() { sayQ.length = 0; }                            // lines not yet started (the one being said goes on)
   function voiced(game, id, who, icon, text, secs, maxWait) {
+    // The warning is from the champion's future self. Resolve the speaker
+    // before queueing so the subtitle and the next line use that take's length.
+    if(id==='bo_signal_0'||id==='bo_signal_1'||id==='ww_signal_oak'){
+      const cls=game?.player?.classId||game?.player?.classType||game?.selectedClass;
+      const take=id+'_'+cls;
+      if(game?.audio?.hasVoice?.(take))id=take;
+    }
     if (performance.now() < sayEnd || sayQ.length) { sayQ.push([game, id, who, icon, text, secs, performance.now(), maxWait]); pumpSay(); return; }
     sayNow(game, id, who, icon, text, secs);
   }

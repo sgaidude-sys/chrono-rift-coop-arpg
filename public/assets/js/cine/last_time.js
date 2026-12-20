@@ -251,7 +251,7 @@
     take(3.65,7.3,41,[4.5,.95,-12.35],[4.1,.82,-11.81],[1.23,.69,-8.57],[1.16,.77,-8]);
     take(7.3,11.2,38,follow(2.8,.7,-.64),follow(2.72,.76,-.89),follow(0,.91,.05),follow(0,.86,.23));
     take(11.2,14.45,49,[.12,.31,5.17],[-.1,.32,4.75],[0,2.45,-4],[0,1.82,-3.5]);
-    take(14.45,18.6,41,[4.2,.85,1.45],[3.45,.54,.56],[0,1,-.28],[0,.46,-.7]);
+    take(14.45,18.6,42,[3.98,.81,1.69],[3.31,.65,.99],[0,1,-.28],[0,.57,-.7]);
     take(18.6,21.7,36,[-1.71,.40,-.35],[-1.50,.42,-.55],[.16,.501,-.97],[.15,.55,-1]);
     take(21.7,26,34,back(.46,.64,.41),back(.394,.49,.327),back(.135,.008,-.121),back(.113,.01,-.09));
     take(26,33,33,[-1.24,.827,-2.45],[-.89,.797,-2.26],[.097,.57,-1.02],[.108,.576,-1.04]);
@@ -324,7 +324,51 @@
     };
     tone(1174.7, .035, 74.6, 77.8); tone(587.3, .03, 74.6, 77.8);
   }
-  function build(S,{malG,maps,detail}){
+  // Same sword, dimensions and knuckle axes as giantKnightSword in
+  // mmo_giants.js. This instance belongs to the film and is disposed with it.
+  function knightSword(S,actor,asset,fallen=false){
+    const old=actor.model.getObjectByName('Scythe');
+    if(old)old.visible=false;
+    const hand=actor.bones.mixamorigRightHand;
+    if(!asset||!hand)return;
+    const blade=asset.scene,holder=new THREE.Group();
+    holder.name='crKnightSword';
+    const bounds=new THREE.Box3().setFromObject(blade);
+    const k=.6/Math.max(.001,bounds.max.y-bounds.min.y);
+    blade.traverse(o=>{
+      if(!o.isMesh)return;
+      o.castShadow=true;
+      for(const m of [].concat(o.material)){
+        m.color.setHex(0xc9cbe0);
+        m.emissive.setHex(0x6a35c4);
+        m.emissiveIntensity=fallen?.13:.6;
+        m.roughness=.35;m.metalness=.3;
+      }
+    });
+    holder.add(blade);
+    blade.scale.setScalar(k);
+    blade.position.set(0,-.5*k,0);
+    if(fallen){
+      // Rest the rigid guard flat beside the spent gauntlet. The guard
+      // is thicker than the steel, so the tip stays above the tiles.
+      const scale=hand.getWorldScale(V3()).x;
+      holder.scale.setScalar(scale);
+      holder.rotation.set(-Math.PI/2,.72,0,'YXZ');
+      holder.position.set(1.044,.005+bounds.max.z*k*scale,-10.766);
+      S.scene.add(holder);
+    }else{
+      const finger=n=>actor.bones['mixamorigRightHand'+n+'1'].position;
+      const x=finger('Middle').clone().normalize();
+      const y=finger('Index').clone().sub(finger('Pinky'));
+      y.addScaledVector(x,-x.dot(y)).normalize();
+      holder.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,y,V3().crossVectors(x,y)));
+      holder.position.set(.005,.085,.02);
+      hand.add(holder);
+    }
+    S.knightSword=holder;
+  }
+
+  function build(S,{malG,maps,detail,swordG}){
     const {scene,disp,champ,lyra}=S;
     const hall=makeHall(scene,disp,maps,detail);
     const motes = makeMotes(scene, disp, phone ? 160 : 300, 0xd6ffe9);
@@ -344,6 +388,7 @@
       MAL_POSE.forEach(([n, ax, deg]) => rotBone(malakor, 'mixamorig' + n, ax, deg));
       malakor.model.traverse((o) => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { if (m.emissive) m.emissiveIntensity = (m.emissiveIntensity || 1) * .12; }); });   // his power is spent
       scene.add(malakor.root); malakor.root.updateMatrixWorld(true);
+      knightSword(S,malakor,swordG,true);
       const mc = (malakor.bones.mixamorigSpine1 || malakor.model).getWorldPosition(new THREE.Vector3()); malakor.centre = mc;
       const ml = new THREE.PointLight(0xff6a2a, 0, 4.5, 2); ml.position.set(mc.x, mc.y + .5, mc.z); scene.add(ml); malakor.light = ml;
       const eg = new THREE.BufferGeometry(), n = 46, ep = new Float32Array(n * 3), eo = new Float32Array(n);
@@ -374,15 +419,25 @@
   }
   // Give the fallen champion's arms a grounded path. Blending an entire
   // death pose directly to a tucked wrist swings the elbows into the air.
+  // Wrist clearance in metres at rest, halfway through the lift, and
+  // in the hold. Measured against the skinned shoulder and glove in Blender.
+  const braceFit={
+    vanguard:[.126,.063,.052],ranger:[.135,.067,.043],
+    arcanist:[.139,.102,.055],berserker:[.098,.053,.035]
+  };
   function cradle(S,t){
     if(t<16.84)return;
     const C=S.champ,L=S.lyra;
-    const settle=smooth(16.84,18.38,t);
+    const settle=smooth(16.84,17.55,t);
     const lift=smooth(19.28,21.68,t), release=smooth(73.9,76.48,t);
     const promise=smooth(46,51,t)*(1-smooth(58,64,t));
     const last=smooth(39.2,40.8,t)*(1-smooth(42,43.6,t));
     const breath=(.8*Math.sin(2.2*t)+.9*last)*(1-smooth(41.2,45,t));
-    C.model.position.y=C.baseY+.037*smooth(17.45,18.74,t);
+    // Settle the hips, then lift the shoulders into the receiving palm.
+    // Keep the same pelvis height as the shoreline match cut.
+    const body=C.fit.kneel ? .008 : .018;
+    C.model.position.y=C.baseY+body+.027*(1-smooth(16.84,17.38,t));
+    rotBone(C,'spine_03',[1,0,0],1.5*Math.sin(t*2.04)*lift*(1-smooth(40,44,t)));
     C.root.updateMatrixWorld(true);
     rotBone(C,'spine_01',[1,0,0],lift*(29+promise*4+breath));
     rotBone(C,'spine_02',[1,0,0],lift*12);
@@ -391,30 +446,48 @@
     rotBone(C,'Head',[0,1,0],lift*(19+last*9-12*smooth(43,46,t)));
     const h=C.headPos(V3()),neck=C.bones.neck_01.getWorldPosition(V3());
     const shoulder=C.bones.upperarm_l.getWorldPosition(V3());
-    support(C,'r',V3(-.365+.032*lift,.074,-.86+.102*lift),V3(-.51,.015,-1.12),settle);
-    support(C,'l',V3(.31-.025*lift,.071,-.707+.118*lift),V3(.54,.022,-.942),settle);
+    // The open hands settle heel first. Let the elbows fall outward,
+    // not under the ribcage. The palms stay put as the shoulders rise.
+    const slack=.78+.15*(1-lift);
+    palm(C,'r',V3(-.358,.053,-.678),V3(-.55,.05,1),V3(.18,.96,.05),V3(-.51,-.11,-1.03),settle,slack);
+    palm(C,'l',V3(.338,.05,-.572),V3(.39,.075,1),V3(-.3,.95,.03),V3(.53,-.06,-.9),settle,slack);
     if(t<17.28)return;
     // Slide a palm behind the hairline before asking the neck to rise.
     // The other glove cups the near shoulder instead of crossing the face.
     const cup=smooth(17.54,19.08,t),brace=smooth(17.28,18.84,t);
     const away=smooth(65.7,71.6,t);
-    const nape=h.clone().lerp(neck,.29).add(V3(.019,-.047,-.055-.022*lift));
+    const nape=h.clone().lerp(neck,.29).add(V3(.034,-.049,-.052-.019*lift));
     nape.lerp(V3(.35,.514,-1.31),release);
-    // Follow the outside of the pauldron. The Ranger has a cloth strap
-    // where the others have a raised armoured cap.
-    const cap = S.cls === 'ranger' ? .057 : S.cls === 'arcanist' ? .079 : .09;
-    const near=shoulder.add(V3(.048,cap-.017,.034));
+    // The guard rolls forward as the spine lifts. Approach over its
+    // outer edge then ease the fingertips off before withdrawing the arm.
+    const cap = C.fit.kneel ? .052 : S.cls === 'ranger' ? .057 : S.cls === 'arcanist' ? .079 : .09;
+    const near=shoulder.add(V3(.047,cap-.011,.029));
     near.lerp(V3(.362,.504,-.783),away);
-    palm(L,'r',nape,V3(-1,-.36,.19),V3(-.23,.9,.92),V3(.34,.234,-1.54),cup,.81-.12*lift);
-    palm(L,'l',near,V3(-.76,-.41,.52),V3(-.14,-.77,-.82),V3(.581,.401,-1.062),brace,.925-.012*lift+.05*away);
+    if(!C.fit.kneel){
+      const [down,mid,up]=braceFit[S.cls]||braceFit.vanguard;
+      const roll=down+(mid-down)*smooth(19.28,20.54,t)+(up-mid)*smooth(20.54,21.68,t);
+      const clearance=(roll+.055*(1-brace)+.029*smooth(65.8,66.84,t))*(1-smooth(.59,1,away));
+      near.add(V3(.18,.79,.59).multiplyScalar(clearance));
+    }
+    palm(L,'r',nape,V3(-.76,-.76,.5),V3(-.31,.43,.88),V3(.577,.42,-1.37),cup,.81-.12*lift);
+    palm(L,'l',near,V3(-.76,-.41-.71*away,.52),V3(-.14,-.77+.59*away,-.82),V3(.581,.401,-1.062),brace,.925-.012*lift-.19*away);
   }
-  const MAL_LIFT = .32;
+  const MAL_LIFT = .547;
   // Malakor fallen on his face (in his own standing frame): head turned aside, one arm flung out ahead, a knee drawn up
   const MAL_POSE = [
     ['Head', [0, 1, 0], 75], ['Neck', [0, 1, 0], 10],
     ['LeftArm', [0, 0, 1], -55], ['LeftArm', [1, 0, 0], -70], ['LeftForeArm', [1, 0, 0], -20],
     ['RightArm', [0, 0, 1], 20], ['RightForeArm', [1, 0, 0], -35],
-    ['RightUpLeg', [1, 0, 0], -35], ['RightLeg', [1, 0, 0], 55], ['LeftUpLeg', [0, 0, 1], 6]
+    ['RightUpLeg', [1, 0, 0], -35], ['RightLeg', [1, 0, 0], 55], ['LeftUpLeg', [0, 0, 1], 6],
+    // Blender fit of the fallen knight's gauntlets and raised knee.
+    ["LeftArm", [0.46451, -0.88558, 0.0], 4.729],
+    ["LeftForeArm", [-0.70672, -0.70749, -0.0], 39.646],
+    ["LeftHand", [0.9147, 0.40412, 0.0], 29.547],
+    ["RightArm", [-0.99325, -0.11599, -0.0], 23.248],
+    ["RightForeArm", [-0.43244, -0.90166, -0.0], 54.097],
+    ["RightHand", [-0.78356, -0.6313, 0.0], 0.163],
+    ["RightUpLeg", [0.95296, -0.30309, 0.0], 12.01],
+    ["RightLeg", [-0.99808, 0.06202, 0.0], 31.44]
   ];
   // the champion's walking speed: limping, a knee gives way at 7.6, heaving, on again, a last lurch
   // A continuous distance curve ties each step to the actual ground covered.
@@ -430,7 +503,7 @@
   const strideScale=7.6/woundDist(15.5);
   function woundBeat(S,t){
     const C=S.champ;
-    if(t>=15.99)return;
+    if(t>=15.99){C.model.position.y=C.baseY;return;}
     if(!C.clipPose)C.clipPose={};
     for(const n in C.bones){
       if(!C.clipPose[n])C.clipPose[n]=C.bones[n].quaternion.clone();
@@ -441,7 +514,7 @@
     const step=woundDist(t)*strideScale*Math.PI*2/1.2;
     const buckle=smooth(7.38,7.96,t)*(1-smooth(8.99,9.83,t));
     const strain=buckle*Math.sin((t-7.5)*4.5),lurch=smooth(14.38,15.55,t);
-    const drop=.123*buckle+.014*Math.sin(step)*Math.sin(step)*(1-buckle);
+    const drop=.123*buckle+.009*Math.sin(step)*Math.sin(step)*(1-buckle);
     C.model.position.y=C.baseY-drop*w;
     C.root.updateMatrixWorld(true);
     // The right leg folds under her first. Counter-rotate the calf and
@@ -456,9 +529,11 @@
     rotBone(C,'spine_01',[0,0,1],w*(-7-5*lurch-4*buckle+1.4*Math.sin(step)));
     rotBone(C,'spine_02',[1,0,0],w*(7+2*Math.sin(t*2.9)));
     rotBone(C,'Head',[1,0,0],w*(6+6*buckle+3*lurch));
-    rotBone(C,'upperarm_l',[1,0,0],-28*w);
-    rotBone(C,'upperarm_l',[0,1,0],-38*w);
-    rotBone(C,'lowerarm_l',[0,1,0],-95*w);
+    const chest=C.bones.spine_02.getWorldPosition(S._v1);
+    chest.x+=.016;chest.y-=.097;chest.z+=.142;
+    palm(C,'l',chest,V3(-.96,-.21,.05),V3(-.22,-.12,-1),C.root.position.clone().add(V3(.43,.93,.04)),w,.68);
+    // Relax the wrist so the blade inclines with each exhausted step.
+    rotBone(C,'hand_r',[1,0,0],w*(29+10*buckle+7*Math.cos(step)));
     rotBone(C,'upperarm_r',[1,0,0],10*w);
   }
 
@@ -491,7 +566,9 @@
     L.root.position.lerpVectors(from,stop,k);
     // Approach from the free side of the body, planting the far knee
     // first. Avoid skidding through the head on the last running stride.
-    L.root.position.x+=.31*smooth(13.74,15.95,t)*(1-smooth(16,16.96,t));
+    L.root.position.x+=.35*smooth(13.74,15.95,t)*(1-smooth(16,17.16,t));
+    // Let the weight transfer lead the descent into the kneel.
+    L.root.position.z-=.063*smooth(16.32,16.91,t)*(1-smooth(17.22,18.41,t));
     L.root.rotation.y=lerp(path,face,smooth(16.08,17.62,t));
     L.root.visible=t>6;
     if(t<8.95)L.play('Idle_Loop');
@@ -513,18 +590,22 @@
     if (t < 15.9) {
       S.blade.visible = !!hand;
       if (hand) {                                             // tip scraping the stone behind them
-        hand.getWorldPosition(S._v3); S.blade.position.copy(S._v3);
-        const y = C.root.rotation.y;
-        S.blade.lookAt(S._v3.x - Math.sin(y) * .42 + Math.cos(y) * .12, .02, S._v3.z - Math.cos(y) * .42 - Math.sin(y) * .12);
+        hand.getWorldPosition(S.blade.position);
+        hand.getWorldQuaternion(S.blade.quaternion);
+        S.blade.translateX(-.022);
+        S.blade.translateY(C.fit.span*.815);
+        S.blade.translateZ(.044);
+        S.blade.rotateZ(Math.PI*.5);
       }
     } else {
       S.blade.visible = true;
-      if (!S._bfP) { S._bfP = S.blade.position.clone(); S._bfR = S.blade.rotation.clone(); }
+      if (!S._bfP) { S._bfP = S.blade.position.clone(); S._bfR = S.blade.quaternion.clone(); S._landQ=new THREE.Quaternion().setFromEuler(new THREE.Euler(0,2.35,.013)); }
       const fall=clamp((t-15.9)/.35,0,1),k=1-Math.pow(1-clamp((t-15.9)/.72,0,1),2);
-      const land = V3(-.78, .031, 1.05);
+      const land = V3(-.78, .036, 1.05);
       const bounce=.039*Math.sin(clamp((t-16.25)/.23,0,1)*Math.PI);
       S.blade.position.set(lerp(S._bfP.x, land.x, k), lerp(S._bfP.y, land.y, fall*fall)+bounce, lerp(S._bfP.z, land.z, k));
-      S.blade.rotation.set(lerp(S._bfR.x, 0, k), lerp(S._bfR.y, 2.35, k), lerp(S._bfR.z, .013, k) + Math.sin(k*Math.PI*5)*.19*(1-k));
+      S.blade.quaternion.copy(S._bfR).slerp(S._landQ,smooth(0,.98,fall));
+      S.blade.rotateZ(.32*Math.sin(fall*Math.PI*2)*(1-fall));
     }
     // glint on the blade
     const gl = smooth(22.2, 23.2, t) * (1 - smooth(24.2, 25.6, t));
@@ -574,7 +655,9 @@
   // Lyra's acting while she kneels: closer for the promise, straightening and lost after she forgets
   function kneelBeat(S, t) {
     const L=S.lyra;
-    if(t<17.06){L.model.position.y=L.baseY;return;}
+    if(t<17.06){
+      L.model.position.y=L.baseY+.086*smooth(16.62,16.88,t)*(1-smooth(16.88,17.14,t));return;
+    }
     if(!L.kneelBase){
       L.kneelBase={};for(const n in L.bones)L.kneelBase[n]=L.bones[n].quaternion.clone();
       L.noMixer=true;
@@ -586,13 +669,20 @@
     const lost=smooth(65,72,t);
     const breath=Math.sin(t*1.7)*1.12 + smooth(49.5,50.7,t)*(1-smooth(56.9,58,t))*Math.sin(t*9)*Math.sin(t*2.3)*1.2;
     applyKneel(L,w,{
-      lean:17+43*bow+6*close-7*lost+breath,
+      lean:18+32*bow+5*close-7*lost+breath,
       head:-12-24*bow-close*6+lost*2,
       reach:-10,tilt:4+lost*8-5*smooth(71,73.8,t)
     });
     // Keep the shins off the floor during the descent, ease into the
     // supporting shoulder, then shift weight back as she draws the hero in.
-    L.model.position.y+=.092*Math.sin(Math.PI*w);
+    L.model.position.y+=.086*(1-smooth(16.88,17.14,t));
+    L.model.position.y+=.11*Math.sin(Math.PI*w)*(1-.47*w);
+    // The leading toe rolls up before the shin takes the load.
+    rotBone(L,'foot_l',[1,0,0],-12*Math.sin(w*Math.PI));
+    // Counter the boot roll early, then absorb the landing with the hips.
+    const plant=smooth(17.06,17.36,t)*(1-smooth(17.45,17.81,t));
+    const weight=smooth(17.70,18,t)*(1-smooth(18.08,18.4,t));
+    L.model.position.y+=.043*Math.sin(w*Math.PI)**2-.046*plant+.035*weight;
     L.root.updateMatrixWorld(true);
     rotBone(L,'spine_02',[0,0,1],w*(8+8*bow));
   }
@@ -608,6 +698,10 @@
     }
     if(!S.lyra.noMixer)S.lyra.mixer.update(dt);
     woundBeat(S, t);
+    if(t>=15.45&&t<16.84){
+      const impact=smooth(16.22,16.72,t);
+      C.model.position.y+=.029*smooth(15.45,15.86,t)+.021*impact;
+    }
     kneelBeat(S, t);
     cradle(S,t);
     stageProps(S,t,dt);
@@ -653,6 +747,7 @@
     if(t>.55 && t<3.35)return ['THE CHRONO CITADEL','A memory that isn’t yours',smooth(.55,1.38,t)*(1-smooth(2.63,3.35,t))];
   }
   player.register('last_time',{END,LINES,MUSIC,BASE,detail:chapterRing,build,shots:buildShots,direct:update,mix,overlay,
+    bossSword:'assets/models/weapons/Sword_Golden.glb',knightSword,
     boss:'assets/models/bosses/giants/malakor_knight_lite.glb?v=2',
     chapter:'last_time',name:'The Last Time',badge:'PROLOGUE',thumbnail:'assets/cine/pilot/cover.webp',
     whiteAt:77.8, rewind:t=>smooth(60,68,t)-smooth(70,73,t)*.4

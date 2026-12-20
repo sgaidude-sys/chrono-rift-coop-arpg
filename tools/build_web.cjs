@@ -16,7 +16,8 @@ if (normalize(original) !== normalize(fs.readFileSync(path.join(root,'index.html
 const html = normalize(original);
 const core = /<script>(\s*const ASSET_ROOT = [\s\S]+?)<\/script>/.exec(html);
 if (!core) throw Error('Missing inline game core');
-const tail = html.slice(core.index + core[0].length);
+// Match only live scripts. Ignore comments between them, including disabled tags.
+const tail = html.slice(core.index + core[0].length).replace(/<!--[\s\S]*?-->/g,'');
 const scripts = [...tail.matchAll(/<script src="assets\/js\/((?:cine\/)?[\w.-]+\.js)(?:\?[^"]*)?"><\/script>/g)];
 if (!scripts.length || tail.replace(/<script src="assets\/js\/(?:cine\/)?[\w.-]+\.js(?:\?[^"]*)?"><\/script>/g,'').trim() !== '</body>\n</html>') {
   throw Error('Unexpected content in game script block. Check execution order before bundling.');

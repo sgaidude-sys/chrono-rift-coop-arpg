@@ -8,17 +8,18 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Cormorant+Garamond:ital,wght@1,500&family=Plus+Jakarta+Sans:wght@600&display=swap" rel="stylesheet">
   <style>html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
-    #pick { position: fixed; top: 10px; left: 10px; z-index: 2147483600; font: 600 11px 'Plus Jakarta Sans', sans-serif; letter-spacing: .12em; }
-    #pick a { color: #e9d6a6; margin-right: 10px; text-decoration: none; opacity: .7; } #pick a.on { opacity: 1; text-decoration: underline; }</style>
+    #pick { position: fixed; top: 10px; left: 10px; right: 14px; z-index: 2147483600; font: 600 11px/1.8 'Plus Jakarta Sans', sans-serif; letter-spacing: .12em; }
+    #pick a { display: inline-block; color: #e9d6a6; margin-right: 10px; text-decoration: none; opacity: .7; } #pick a.on { opacity: 1; text-decoration: underline; }</style>
 </head>
 <body>
   <!-- Standalone viewer for the detachable cinematic in assets/js/mmo_cine.js. Not linked from the game. -->
   <div id="pick"></div>
   <script src="assets/js/three-r128.js?v=1"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
-  <script src="assets/js/mmo_cine.js?v=4"></script>
-  <script src="assets/js/cine/last_time.js?v=3"></script>
-  <script src="assets/js/cine/those_before.js?v=3"></script>
+  <script src="assets/js/mmo_cine.js?v=8"></script>
+  <script src="assets/js/cine/last_time.js?v=6"></script>
+  <script src="assets/js/cine/those_before.js?v=5"></script>
+  <script src="assets/js/cine/cycle.js?v=1"></script>
   <script>
     (function () {
       const q = new URLSearchParams(location.search);
@@ -29,10 +30,11 @@
       ['vanguard', 'ranger', 'arcanist', 'berserker'].forEach((c) => {
         const a = document.createElement('a'); const u=new URL(location.href); u.searchParams.set('cls',c); a.href=u.href; a.textContent = c.toUpperCase(); if (c === cls) a.className = 'on'; pick.appendChild(a);
       });
-      for(const [key,title] of [['last_time','The Last Time'],['those_before','Those Before You']]){
+      pick.appendChild(document.createElement('br'));
+      for(const [key,title] of [['last_time','The Last Time'],['those_before','Those Before You'],...(window.CR_MEMORY_LIST || [])]){
         if(!window.CR_CINE.has(key))continue;
         const a=document.createElement('a'),u=new URL(location.href);
-        u.searchParams.set('id',key);a.href=u.href;a.textContent=title;pick.appendChild(a);
+        u.searchParams.set('id',key);a.href=u.href;a.textContent=title;if(key===id)a.className="on";pick.appendChild(a);
       }
       if(!window.CR_CINE.has(id))return;
       const run = () => window.CR_CINE.play(id,{ cls,heroName, needTap: true }).then((h) => {

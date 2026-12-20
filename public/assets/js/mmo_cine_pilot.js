@@ -98,9 +98,10 @@
   G.watchMemory=async function(id,replay=false){
     if(!C.has(id)||!this.cineSafe(!replay))return;
     const p=this.player,st=this.mmoState,def=C.get(id);
-    const field=id==='those_before'?'_ww':'_mq', owner=this[field],zone=this.currentZone;
+    const field=id==='those_before'?'_ww':id===intro?'_mq':null;
+    const owner=field&&this[field],zone=this.currentZone;
     const valid=()=>this.player===p&&this.mmoState===st&&!p.dead&&this.currentZone===zone&&
-      (replay||this[field]===owner);
+      (replay||!field||this[field]===owner);
     const old=this.cutsceneActive;
     let h;
     try{
@@ -128,6 +129,104 @@
       this.broadcastPlayerState?.();
     }
   };
+  // Local, credited first clears only. The MMORPG world, quest credit and
+  // the ending choice never wait on an asset request or a finished film.
+  const victory={
+    catacombs:'lady_seraph',badlands:'the_oath',frostpeak:'the_signal',
+    breach:'take_my_light',infernal:'into_the_storm'
+  };
+  const blocked=()=>document.hidden||document.querySelector(
+    '#cr-story-ending.on,#cr-dp-inv,#cr-daily.on,#cr-story-choice.on');
+  const warmUp=(g,id)=>{
+    if(!id||!C.has(id)||!g.player)return;
+    try{C.preload(id,g.player.classId);}
+    catch(e){console.warn('[cine] prefetch unavailable',e);}
+  };
+  G.cineEncounter=function(zone,mob){
+    if(!this.isInWorld||this.currentZone!==zone||this._dp||mob.isDepth||mob.isIncursion||
+       mob.bossDef.storyName||this.mmoState?.chapterWins?.[zone])return;
+    warmUp(this,victory[zone]);
+  };
+
+  G.cineVictory=function(zone,ep){
+    const id=victory[zone], st=this.mmoState, p=this.player;
+    if(!id||!C.has(id)||!st||!p||!this.isInWorld||this.currentZone!==zone||this._dp)return false;
+    const ch=C.get(id).chapter;
+    if(this.chronState().c.includes(ch))return false;
+    // Unlock now even if the level-up panel, combat or a failed request
+    // prevents autoplay. The original spoken line is the fallback.
+    this.chronUnlock([ch]);
+    warmUp(this,id);
+    const valid=()=>this.mmoState===st&&this.player===p&&this.isInWorld&&
+      this.currentZone===zone&&!p.dead&&!this._dp;
+    const fallback=()=>{
+      if(!valid()||this._cineView||this.cutsceneActive)return;
+      this.storyCliffhanger(ep.ep,ep.cliff);
+      if(ep.bossLine)this.journeyVoice(zone,ep.bossLine);
+    };
+    const until=performance.now()+8500;
+    const start=async()=>{
+      if(!valid()||this.chronState().c.includes(ch)||this._cineView)return;
+      if(blocked()||!this.cineSafe()){
+        if(performance.now()<until)return setTimeout(start,450);
+        return fallback();
+      }
+      const h=await this.watchMemory(id);
+      if(!h||h.failed)fallback();
+    };
+    // Leave the death animation and loot readable. Do not compile a second
+    // WebGL scene during combat. The player stages it under the fade.
+    // The vanquished card lasts 3.4 seconds. Keep the last camera movement
+    // clear of the new scene's first WebGL allocations.
+    setTimeout(start,3450);
+    return true;
+  };
+
+  G.cineApproach=function(mob,now){
+    const st=this.mmoState,p=this.player;
+    if(this.currentZone!=='citadel'||!st||!p||!this.isInWorld||!C.has('architect')||
+       this._dp||mob.isDepth||mob.isIncursion||mob.isWorldBoss||st.endingChoice||
+       st.chapterWins?.citadel||st.chron?.u?.includes('ch4')||mob.bossState?.engaged||
+       mob.hp<mob.maxHp||!mob.pos||now<this._cineApproachAt)return;
+    this._cineApproachAt=now+220;
+    const d=Math.hypot(mob.pos.x-p.pos.x,mob.pos.z-p.pos.z);
+    if(d>95)return;
+    warmUp(this,'architect');
+    // Malakor aggro starts at 20 m. Never interrupt a fight or hold the
+    // boss still for other players. Missing this window leaves a replay.
+    if(d>48||d<26||blocked()||!this.cineSafe())return;
+    this.chronUnlock(['ch4']);
+    this.watchMemory('architect');
+  };
+
+  G.cineEnding=function(choice,fallback){
+    if(!C.has(choice)||C.get(choice).chapter!=='ch5'||this.mmoState?.endingChoice!==choice)return false;
+    const st=this.mmoState,p=this.player;
+    this.chronState();
+    this.saveMMOState?.();this.chronDot?.();
+    if(!this.isInWorld||!p||p.dead||this._dp)return false;
+    // Closing the throne panel can coincide with a level-up, a co-op
+    // reward or a lingering attack. Keep the choice and wait for a safe
+    // handoff instead of losing the ending to a transient blocker.
+    const zone=this.currentZone, until=performance.now()+12000;
+    const valid=()=>this.mmoState===st&&this.player===p&&!p.dead&&this.isInWorld&&
+      !this._dp&&this.currentZone===zone&&st.endingChoice===choice;
+    warmUp(this,choice);
+    const begin=async()=>{
+      if(!valid()||this._cineView)return;
+      if(blocked()||!this.cineSafe()){
+        if(performance.now()<until)return setTimeout(begin,350);
+        this.showLootToast?.('Your ending is ready in Chronicles.');
+        if(!this.cutsceneActive)fallback();
+        return;
+      }
+      const h=await this.watchMemory(choice);
+      if((!h||h.failed)&&valid())fallback();
+    };
+    begin();
+    return true;
+  };
+
   G.mqRemember=async function(E){
     if(!C.has(intro)||!this.chronState)return;
     const ch=this.chronState();

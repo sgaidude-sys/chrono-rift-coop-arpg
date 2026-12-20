@@ -311,7 +311,6 @@
       return `<h3>Bestiary</h3><p>Eight regions, each ruled by a boss. Beat a story boss to unlock its chapter in Chronicles.</p>` + Z.map((z) => `<div class="row"><div><b>${z.icon || ''} ${z.name}</b><span>${z.boss ? z.boss.name + (z.boss.title ? ', ' + z.boss.title : '') : ''}</span></div><em>LV ${z.lv[0]}–${z.lv[1]}</em></div>`).join('');
     }
     if (key === 'chron') {
-      const C = g && g.chronState ? g.chronState() : { u: [], c: [] };
       const names = {
         ch1: ['Ep. I', 'The Shattered Dawn'],
         ch_whisper: ['Ep. II', 'Six Before You'],
@@ -324,9 +323,12 @@
         ch5: ['Epilogue', 'Dawn of the Endless Rift']
       };
       const zone = { ch1: 'meadows', ch_whisper: 'whisperwood', ch2: 'catacombs', ch_badlands: 'badlands', ch_frost: 'frostpeak', ch3: 'breach', ch_infernal: 'infernal', ch4: 'citadel', ch5: 'citadel' };
-      return `<h3>Chronicles</h3><p>The story, told in hand-inked chapters. Each one unlocks when its zone boss falls; the first viewing pays 50 gold. Chronicles are kept per hero.</p>`
-        + Object.keys(names).map((id) => { const z = Z.find((q) => q.id === zone[id]); const ok = C.u.indexOf(id) >= 0;
-          return `<div class="row"><div><b>${names[id][0]} · ${names[id][1]}</b><span>${ok ? 'Unlocked' : '🔒 Defeat ' + (z && z.boss ? z.boss.name : 'the zone boss')}</span></div><em>${ok ? 'OPEN IN GAME' : ''}</em></div>`; }).join('');
+      return `<h3>Chronicles</h3><p>Each hero keeps their own memories. Replay them in game to earn 50 gold on the first viewing.</p>`
+        + Object.keys(names).map((id) => { const z = Z.find((q) => q.id === zone[id]); const ok = !!g?.chronUnlocked?.(id);
+          const movie=window.CR_CINE?.get(g?.chronMovie?.(id));
+          if(movie)names[id][1]=movie.name;
+          if(id==='ch5'&&!ok)names[id][1]='The Fate of the Throne';
+          return `<div class="row"><div><b>${names[id][0]} · ${names[id][1]}</b><span>${ok ? 'Unlocked' : id==='ch5'?'Decide the fate of the throne':id==='ch4'?'Reach Malakor':'🔒 Defeat ' + (z && z.boss ? z.boss.name : 'the zone boss')}</span></div><em>${ok ? 'OPEN IN GAME' : ''}</em></div>`; }).join('');
     }
     return '';
   }

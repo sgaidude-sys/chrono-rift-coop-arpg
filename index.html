@@ -127,7 +127,7 @@
     if (later.length) document.addEventListener('DOMContentLoaded', function () { later.forEach(pre); });
     window.CR_PREFETCH_HERO = function (cls) {
       if (!/^(vanguard|ranger|arcanist|berserker)$/.test(cls)) return;
-      pre('models/heroes/hero_' + cls + '.glb?v=3');
+      pre('models/heroes/hero_' + cls + '.glb?v=4');
       if (firstCove && !window.CR_COVE_FETCH) {
         window.CR_COVE_FETCH = fetch(window.CR_COVE_PACK_URL, { priority: 'low' })
           .then(function (r) { return r.ok ? r : null; }).catch(function () { return null; });
@@ -1907,7 +1907,7 @@
         id: 'vanguard',
         title: 'Vanguard Knight',
         badge: 'V',
-        model: 'assets/models/heroes/hero_vanguard.glb?v=3',
+        model: 'assets/models/heroes/hero_vanguard.glb?v=4',
         modelScale: 1.00,
         defaultWeapon: 'Sword_Golden',
         defaultOffhand: 'Shield_Celtic_Golden',
@@ -1927,7 +1927,7 @@
         id: 'ranger',
         title: 'Shadow Ranger',
         badge: 'R',
-        model: 'assets/models/heroes/hero_ranger.glb?v=3',
+        model: 'assets/models/heroes/hero_ranger.glb?v=4',
         modelScale: 1.06,
         defaultWeapon: 'Bow_Golden',
         defaultOffhand: 'Dagger_2',
@@ -1947,7 +1947,7 @@
         id: 'arcanist',
         title: 'Astral Arcanist',
         badge: 'A',
-        model: 'assets/models/heroes/hero_arcanist.glb?v=3',
+        model: 'assets/models/heroes/hero_arcanist.glb?v=4',
         modelScale: 1.03,
         defaultWeapon: 'Staff_Arcane',
         defaultOffhand: '',
@@ -1967,7 +1967,7 @@
         id: 'berserker',
         title: 'Berserker Warlord',
         badge: 'B',
-        model: 'assets/models/heroes/hero_berserker.glb?v=3',
+        model: 'assets/models/heroes/hero_berserker.glb?v=4',
         modelScale: 1.07,
         defaultWeapon: 'Axe_Double',
         defaultOffhand: 'Hammer_Double',
@@ -2254,7 +2254,7 @@
         this._barkCooldownUntil = 0;
         this._lastStepIdx = {};
         this.voiceManifest = {};
-        this.voiceVer = 'v=18';  // bump when voice clips are regenerated (busts browser caches)
+        this.voiceVer = 'v=19';  // bump when voice clips are regenerated (busts browser caches)
         this.manifestReady = fetch(this.base + 'voice/manifest.json?' + this.voiceVer)
           .then(r => r.ok ? r.json() : {})
           .then(m => { this.voiceManifest = m || {}; })
@@ -11824,13 +11824,13 @@
   <script src="assets/js/mmo_rewards.js?v=18"></script>
   <script src="assets/js/mmo_flair.js?v=21"></script>
   <script src="assets/js/mmo_gacha.js?v=13"></script>
-  <script src="assets/js/mmo_inkcine.js?v=15"></script>
+  <script src="assets/js/mmo_inkcine.js?v=16"></script>
   <script src="assets/js/mmo_account.js?v=34"></script>
   <script src="assets/js/mmo_heroselect.js?v=18"></script>
-  <script src="assets/js/mmo_frontend.js?v=12"></script>
+  <script src="assets/js/mmo_frontend.js?v=13"></script>
   <script src="assets/js/mmo_offline.js?v=4"></script>
   <script src="assets/js/mmo_daily.js?v=8"></script>
-  <script src="assets/js/mmo_prologue.js?v=83"></script>
+  <script src="assets/js/mmo_prologue.js?v=84"></script>
   <script src="assets/js/mmo_friends.js?v=17"></script>
   <script src="assets/js/mmo_engage.js?v=20"></script>
   <script src="assets/js/mmo_sets.js?v=17"></script>
@@ -11842,8 +11842,8 @@
   <script src="assets/js/mmo_giants.js?v=21"></script>
   <script src="assets/js/mmo_mobfx.js?v=7"></script>
   <script src="assets/js/mmo_bossopen.js?v=56"></script>
-  <script src="assets/js/mmo_storylive.js?v=27"></script>
-  <script src="assets/js/mmo_lyrasig.js?v=17"></script>
+  <script src="assets/js/mmo_storylive.js?v=28"></script>
+  <script src="assets/js/mmo_lyrasig.js?v=18"></script>
   <script src="assets/js/mmo_perf.js?v=6"></script>
   <script src="assets/js/mmo_perfcull.js?v=1"></script>
   <script src="assets/js/mmo_phoneui.js?v=2"></script>
@@ -11876,9 +11876,10 @@
   <script src="assets/js/mmo_focus.js?v=2"></script>
   <script src="assets/js/mmo_walksurf.js?v=1"></script>
   <script src="assets/js/mmo_realenv.js?v=9"></script>
-  <script src="assets/js/mmo_cine.js?v=4"></script>
-  <script src="assets/js/cine/last_time.js?v=3"></script>
-  <script src="assets/js/cine/those_before.js?v=3"></script>
-  <script src="assets/js/mmo_cine_pilot.js?v=4"></script>
+  <script src="assets/js/mmo_cine.js?v=8"></script>
+  <script src="assets/js/cine/last_time.js?v=6"></script>
+  <script src="assets/js/cine/those_before.js?v=5"></script>
+  <script src="assets/js/cine/cycle.js?v=1"></script>
+  <script src="assets/js/mmo_cine_pilot.js?v=5"></script>
 </body>
 </html>

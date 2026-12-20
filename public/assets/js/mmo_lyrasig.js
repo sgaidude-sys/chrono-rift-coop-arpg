@@ -463,7 +463,8 @@
       if (this.vfxPillar && this.player) this.vfxPillar(this.player.pos.clone(), 14, 1.3, 0xffd56b, 0xffffff, 0);
       this.lyraSigRender(true);
       this.updateStoryTrackerUI?.();
-      setTimeout(() => { if (this.storySpeak) this.storySpeak(ly || this.player, "You found every piece of me... I'm home. Let's go see the dawn.", { who: 'Lyra', dur: 5.5 }); }, 1200);
+      const speak=()=>setTimeout(() => { if (this.mmoState===st && this.storySpeak) this.storySpeak(ly || this.player, "You found every piece of me... I'm home. Let's go see the dawn.", { who: 'Lyra', dur: 5.5 }); }, 1200);
+      if(!fromEnding||!this.cineEnding?.('revive',speak))speak();
       if (this.addChatMessage) this.addChatMessage('Chronicle', `💛 Lyra restored${fromEnding ? ' · Ending: Keeper of the Signal (+250 Gold, +15 Shards)' : ''}`, 'sys-boss');
     },
 
