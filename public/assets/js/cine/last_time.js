@@ -45,13 +45,12 @@
     });
   }
 
-  function makeHall(scene,disp,maps) {
+  function makeHall(scene,disp,maps,face) {
     const {slate,normal,wall}=maps;
     const floorMat=new THREE.MeshStandardMaterial({map:slate,normalMap:normal,
       color:0x22253e,roughness:.80,metalness:.04,normalScale:new THREE.Vector2(.36,.36)});
     const floor=new THREE.Mesh(new THREE.PlaneGeometry(42,60),floorMat);
     floor.rotation.x=-Math.PI/2;floor.position.z=-6;floor.receiveShadow=true;scene.add(floor);
-    const face=chapterRing();
     const dial=new THREE.Mesh(new THREE.PlaneGeometry(7.6,7.6),new THREE.MeshStandardMaterial({
       map:face,color:0xe7b168,metalness:.45,roughness:.57,transparent:true,opacity:.76,depthWrite:false}));
     dial.rotation.x=-Math.PI/2;dial.position.set(0,.003,-.6);dial.receiveShadow=true;scene.add(dial);
@@ -325,9 +324,9 @@
     };
     tone(1174.7, .035, 74.6, 77.8); tone(587.3, .03, 74.6, 77.8);
   }
-  function build(S,{malG,maps}){
+  function build(S,{malG,maps,detail}){
     const {scene,disp,champ,lyra}=S;
-    const hall=makeHall(scene,disp,maps);
+    const hall=makeHall(scene,disp,maps,detail);
     const motes = makeMotes(scene, disp, phone ? 160 : 300, 0xd6ffe9);
     const tear = new THREE.Sprite(new THREE.SpriteMaterial({ map: softDot(), color: 0xd9fff2, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
     tear.scale.set(.018, .03, 1); scene.add(tear); disp.push(tear.material, tear.material.map);
@@ -653,7 +652,7 @@
 
     if(t>.55 && t<3.35)return ['THE CHRONO CITADEL','A memory that isn’t yours',smooth(.55,1.38,t)*(1-smooth(2.63,3.35,t))];
   }
-  player.register('last_time',{END,LINES,MUSIC,BASE,build,shots:buildShots,direct:update,mix,overlay,
+  player.register('last_time',{END,LINES,MUSIC,BASE,detail:chapterRing,build,shots:buildShots,direct:update,mix,overlay,
     boss:'assets/models/bosses/giants/malakor_knight_lite.glb?v=2',
     chapter:'last_time',name:'The Last Time',badge:'PROLOGUE',thumbnail:'assets/cine/pilot/cover.webp',
     whiteAt:77.8, rewind:t=>smooth(60,68,t)-smooth(70,73,t)*.4

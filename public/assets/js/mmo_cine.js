@@ -791,10 +791,15 @@
     S.mantle=makeMantle(lyra); S.lens=partial.lens=makeLens(renderer);
 
     await stage();
-    D.build(S,{maps,malG,environment});
+    // The dial's 5,400 weathering marks, the instanced masonry and
+    // shader submission must not all share the same dialogue frame.
+    const detail=D.detail?.();
+    if(detail){disp.push(detail);await stage(true);}
+    D.build(S,{maps,malG,environment,detail});
     S.shots=D.shots(S);
     S.lines=D.LINES.map(l=>({...l}));
     if(!opt.capture && renderer.prelink){
+      await stage(true);
       const held=new Map(), batch=[];
       S.programs=partial.programs=held;
       const maps=new Set(), shadows=[], shadowScene=new THREE.Scene();
@@ -825,6 +830,7 @@
         }finally{renderer.setRenderTarget(null);target.dispose();}
       }
       depth.dispose();
+      await stage();
       const shapes=Array.from(new Map(batch.filter(o=>o.geometry).map(o=>[o.geometry,o])).values());
       const firstDraws=[];
       shadowScene.fog=scene.fog;
@@ -860,11 +866,11 @@
       let start=performance.now(),count=0;
       for(const obj of shapes){
         renderer.stageGeometry?.(obj);
-        if(++count>=5||performance.now()-start>2){await stage();start=performance.now();count=0;}
+        if(++count>=6||performance.now()-start>2){await stage(true);start=performance.now();count=0;}
       }
       for(const tex of maps){
         renderer.initTexture?.(tex);
-        if(++count>=2||performance.now()-start>2){await stage();start=performance.now();count=0;}
+        if(++count>=2||tex.image.width>=1024||performance.now()-start>2){await stage(true);start=performance.now();count=0;}
       }
       if(S.lens && opt.partial && !opt.capture){
         // ANGLE can still specialise the pipeline on the first actual
