@@ -623,11 +623,14 @@
           proxies.remove(road);
           roadGeo.dispose();
           const material = this._mqRoadMaterial = road.material;
+          // A full memory outlasts the original 30 s grace period. Keep the
+          // already linked trail shader until the return shot consumes it.
+          const filmSeconds=this._mq.memory ? window.CR_CINE?.get('last_time')?.END||0 : 0;
           setTimeout(() => {
             if (this._mqRoadMaterial !== material) return;
             this._mqRoadMaterial = null;
             material.dispose();
-          }, 30000);
+          }, filmSeconds ? (filmSeconds+50)*1000 : 30000);
         }
         // If the signal is in flight the scene owns it until mqClearFx.
         disposeObj(proxies);
@@ -1074,6 +1077,10 @@
     // ---- 5. the Fairy Ring and Mycelord Fungaron ------------------------------------------------
     mqRing(fresh) {
       const st = this.mqState(); if (!st || (st.mq.s !== 'ring' && st.mq.s !== 'fung')) return;
+      if(!this.chronUnlocked?.('last_time') && window.CR_CINE?.has('last_time')){
+        window.CR_CINE.preload('last_time',this.player?.classId);
+        this.audio?.preloadVoice?.(['mw_memory','mw_tears']);
+      }
       if (st.mq.s !== 'ring') { st.mq.s = 'ring'; this.mqSave(); }
       const E = this._mq = this._mq || {};
       const front = this.mqSites().ringFront;
@@ -1224,10 +1231,11 @@
       // Keep the hit, camera, loot and quest commit on the kill tick. Give the
       // HUD a paint before animating the letterbox and creating dialogue.
       E.finale = true;
+      E.memory = !!(window.CR_CINE?.has('last_time') && this.mqRemember && !this.chronUnlocked?.('last_time'));
       const present = (ms, fn) => setTimeout(() => {
         if (this._mq === E && E.finale && this.player === p) fn();
       }, ms);
-      E.shot = { at: V(at.x, groundY(this, at.x, at.z) + 3, at.z), t: 0, max: 5, pitch: 0.33, zoom: 3 };
+      E.shot = { at: V(at.x, groundY(this, at.x, at.z) + 3, at.z), t: 0, max: E.memory ? 17 : 5, pitch: 0.33, zoom: 3 };
       this.vfxLight?.(at,8,0x5affad,1.5,1.8,2);
       this.sporeBloom?.(at,4.5,this.bossTheme(m),true);
       if (this.shakeCamera) this.shakeCamera(.33,.45);
@@ -1237,6 +1245,7 @@
         if (E.shot) bars(true);
         say(this, LY, 'mq_lyra_after', "It said 'for you'… like it already knew you. Who sent that signal?", 5);
       });
+      if(E.memory)present(2350,()=>window.CR_CINE?.prime('last_time',p.classId,p.name));
       present(1400, () => {
         const hero = document.createElement('span');
         hero.textContent = name;
@@ -1247,9 +1256,12 @@
         const it = this.generateItem({ ilvl: Math.max(5, (p.level || 1) + 2), rarity: 'epic', cls: p.classId, slot: 'weapon' });
         it.req = 1; this.pickupItem(it); gain = this.opAutoEquip ? this.opAutoEquip(it) : 0;
       } catch (e) { /* bag full */ }
-      // EPISODE I COMPLETE once Lyra has finished and the name has faded
-      afterTalk(() => {
-        if (this._mq !== E || !E.finale || this.player !== p) return;
+      const current=()=>this._mq===E && E.finale && this.player===p;
+      // Boss credit, gold and the drop never depend on successful playback.
+      const complete=()=>{
+        if(!current())return;
+        if(E.memory)window.CR_CINE?.discard('last_time');
+        E.memory=E.reversing=false;
         this.mqEndShot();
         // The HUD layers return over 105 ms. Separate the caption, reward
         // banner and portal notification from that composite and each other.
@@ -1267,6 +1279,29 @@
           this.flushEpisodeNotices();
           E.ring = null;
         }, 10200);
+      };
+      afterTalk(async()=>{
+        if(!current())return;
+        if(!E.memory)return complete();
+        try{
+          const wait=ms=>new Promise(r=>setTimeout(r,ms));
+          if(this.cineSafe(true) && this.currentZone==='meadows'){
+            E.reversing=true;
+            say(this, LY, 'mw_memory', "Wait… I've seen this before.", 3.55);
+            await wait(3700);
+          }
+          if(!current())return;
+          this.mqEndShot();
+          const film=await this.mqRemember(E);
+          if(!current() || !film || film.failed || film.skipped)return;
+          // Let the white flash recede and restore the voice bus first.
+          await wait(550);
+          if(!current()||p.dead)return;
+          // The voice belongs to present-day Lyra. Never play this on replay.
+          say(this, LY, 'mw_tears', "Why am I crying? …I don't remember any of that.", 5.5);
+          await wait(5650);
+        }catch(e){console.warn('[meadows] memory deferred',e);}
+        finally{complete();}
       }, 5600, 11000);
     },
 
@@ -1629,7 +1664,11 @@
       if (E.rise) this.mqRiseTick(dt);
       if (E.glow?.length) {
         const cloud=E.glow[0], U=cloud.material.uniforms;
-        const age=U.age.value+=dt;
+        // Hang the spores just short of the hero, then unwind their spiral.
+        // Reuse the existing point cloud and shader during the hand-off.
+        const age=U.age.value=E.reversing ? Math.max(.08,U.age.value-dt*.96) :
+          E.memory ? Math.min(3.22,U.age.value+dt) : U.age.value+dt;
+        if(E.reversing && E.shot)E.shot.zoom=3+4*(1-age/3.22);
         if (U.returning.value) {
           const heroY=groundY(this,p.pos.x,p.pos.z)+1.15+(p.pos.y||0);
           U.target.value.set(p.pos.x,heroY,p.pos.z).sub(cloud.position);

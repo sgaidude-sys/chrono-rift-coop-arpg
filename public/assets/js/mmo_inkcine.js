@@ -463,6 +463,11 @@
   Object.assign(GP, {
     // ---- chapter cinematics --------------------------------------------------------------------
     playCutscene(chapterId = 'ch1', isReplay = false) {
+      const memory=this.chronMovie(chapterId);
+      if(memory && isReplay && this.watchMemory && this.chronUnlocked(chapterId)){
+        if(!this.cineSafe()){this.showLootToast?.('Find a safe place to watch this memory.');return;}
+        return this.watchMemory(memory,true);
+      }
       const S = SEQ[chapterId];
       const hasOrig = (typeof STORY_CHAPTERS !== 'undefined') && STORY_CHAPTERS[chapterId];
       const chap = hasOrig || (S ? { shots: S.shots.map((q) => q.caption || null) } : null);
@@ -598,7 +603,19 @@
         const done = (this.storyState && this.storyState.completed) || new Set();
         ['ch2', 'ch3', 'ch4', 'ch5'].forEach((id) => { if (done.has && done.has(id) && C.u.indexOf(id) < 0) C.u.push(id); });
       }
+      // Characters who finished Episode I before the film was added can
+      // replay it, without replaying the boss or moving their current quest.
+      if(S.opening?.mq?.s==='done' && !this._mq?.finale && window.CR_CINE?.has('last_time') &&
+         !C.u.includes('last_time')){C.u.push('last_time');C.n=1;}
+      // Reuse the Whisperwood chapter and its existing reward ledger.
+      if(S.ww?.s==='done' && !C.u.includes('ch_whisper')){C.u.push('ch_whisper');C.n=1;}
       return C;
+    },
+    chronMovie(id) {
+      // A roaming boss can unlock the old ink chapter before the vault.
+      // Keep it accessible without spoiling the cloak in an active story.
+      if(id==='ch_whisper' && !['done','skip'].includes(this.mmoState?.ww?.s))return;
+      return window.CR_CINE?.forChapter(id);
     },
     chronUnlocked(id) { return this.chronState().u.indexOf(id) >= 0; },
     chronUnlock(ids) {
@@ -639,7 +656,7 @@
     },
     onBossDefeated(mob, fromNetwork) {
       const r = orig.onBossDefeated ? orig.onBossDefeated.apply(this, arguments) : undefined;
-      try { if (mob && !mob.isWorldBoss) this.chronUnlock(chapterForBoss(mob.bossDef)); } catch (e) { console.warn('[chron]', e); }
+      try { if (mob && !mob.isWorldBoss && !mob._wwGrim) this.chronUnlock(chapterForBoss(mob.bossDef)); } catch (e) { console.warn('[chron]', e); }
       return r;
     },
     openChronicles() {
@@ -659,11 +676,14 @@
       const C = this.chronState(), wasNew = C.n;
       if (C.n) { C.n = 0; this.saveMMOState && this.saveMMOState(); this.chronDot(); }
       const newest = wasNew ? C.u[C.u.length - 1] : null;
-      m.querySelector('.chr-list').innerHTML = CH_ORDER.map((id) => {
-        const S = SEQ[id], ok = C.u.indexOf(id) >= 0, paid = C.c.indexOf(id) >= 0;
-        const tag = ok ? (paid ? 'Unlocked' : `Unlocked · first viewing <b style="color:#ffd56b">+${CH_REWARD} 🪙</b>`) : `🔒 ${UNLOCK[id]}`;
+      const order=window.CR_CINE?.has('last_time')?['last_time',...CH_ORDER]:CH_ORDER;
+      m.querySelector('.chr-list').innerHTML = order.map((id) => {
+        const movie=window.CR_CINE?.get(this.chronMovie(id));
+        const S = movie||SEQ[id], ok = C.u.indexOf(id) >= 0, paid = C.c.indexOf(id) >= 0;
+        const tag = ok ? (paid ? 'Unlocked' : `Unlocked · first viewing <b style="color:#ffd56b">+${CH_REWARD} 🪙</b>`) : `🔒 ${UNLOCK[id]||'Complete Episode I · The First Signal'}`;
         return `<div class="chr-row${id === newest ? ' new' : ''}" style="display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:3px;border:1px solid rgba(255,255,255,${ok ? '.22' : '.1'});background:rgba(255,255,255,${ok ? '.05' : '.02'})">
-          <div style="flex:1"><div style="font:700 10px Plus Jakarta Sans,sans-serif;letter-spacing:2px;color:${ok ? '#D4A359' : 'rgba(255,255,255,.45)'}">${S.badge}</div>
+          ${movie && ok ? `<img width="88" height="50" style="object-fit:cover;border-radius:3px" alt="" src="${movie.thumbnail}">` : ''}
+          <div style="flex:1"><div style="font:700 10px Plus Jakarta Sans,sans-serif;letter-spacing:2px;color:${ok ? '#D4A359' : 'rgba(255,255,255,.45)'}">${S.badge}${movie?' · '+Math.ceil(movie.END)+' s':''}</div>
           <div style="font:600 16px Cinzel,Georgia,serif;color:${ok ? '#f5f2eb' : 'rgba(245,242,235,.5)'};margin-top:2px">${S.name}</div>
           <div style="font:500 11.5px Plus Jakarta Sans,sans-serif;color:rgba(245,242,235,.55);margin-top:2px">${tag}</div></div>
           <button class="mini-btn" data-ch="${id}" style="white-space:nowrap${ok ? '' : ';opacity:.4;cursor:default'}"${ok ? '' : ' disabled'}>${ok ? (paid ? 'Replay' : 'Watch') : 'Locked'}</button></div>`;

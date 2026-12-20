@@ -2254,7 +2254,7 @@
         this._barkCooldownUntil = 0;
         this._lastStepIdx = {};
         this.voiceManifest = {};
-        this.voiceVer = 'v=17';  // bump when voice clips are regenerated (busts browser caches)
+        this.voiceVer = 'v=18';  // bump when voice clips are regenerated (busts browser caches)
         this.manifestReady = fetch(this.base + 'voice/manifest.json?' + this.voiceVer)
           .then(r => r.ok ? r.json() : {})
           .then(m => { this.voiceManifest = m || {}; })
@@ -2298,7 +2298,11 @@
         this.sfxGain.connect(this.lowpassNode);
         this.lowpassNode.connect(comp);
         this.voiceGain.connect(comp);
-        comp.connect(this.masterGain);
+        // Duck the world during memories. The game and platform mute
+        // controls stay on the shared master, including during playback.
+        this.worldGain = this.ctx.createGain();
+        comp.connect(this.worldGain);
+        this.worldGain.connect(this.masterGain);
         this.masterGain.connect(this.ctx.destination);
 
         // sound effects download after the hero model, so a slow connection gets into the world first
@@ -9668,6 +9672,9 @@
           this.renderer.setSize(window.innerWidth, window.innerHeight);
         }
         const rawDt = this.clock.getDelta();
+        // Keep the clock and multiplayer simulation alive. No second world
+        // draw under an opaque film or accumulated delta on the first frame back.
+        if (this._cineView && !this.remotePeers.size) return;
         // the frame step is capped so a long hitch can't teleport things; 0.2 s (not 0.1) keeps the game at
         // real speed down to 5 fps — weak phones were playing the whole opening in slow motion
         let dt = Math.min(rawDt, 0.2);
@@ -9943,6 +9950,7 @@
           this.updateHUDAndMinimap();
         }
 
+        if (this._cineView) return;
         if (this.renderFrame) this.renderFrame(); else this.renderer.render(this.scene, this.camera);
       }
 
@@ -10581,12 +10589,13 @@
         const isHostSim = this.isRoomHost;
 
         const alivePlayers = [];
-        if (this.isInWorld && this.player.hp > 0) {
+        if (!this._cineView && this.isInWorld && this.player.hp > 0) {
           alivePlayers.push(this.player);
         }
         this.remotePeers.forEach((peer) => {
-          if (peer.hp === undefined || peer.hp > 0) alivePlayers.push(peer);
+          if (!peer._cineView && (peer.hp === undefined || peer.hp > 0)) alivePlayers.push(peer);
         });
+        if (alivePlayers.length === 0 && this._cineView) return;
         if (alivePlayers.length === 0) alivePlayers.push(this.player);
 
         let preparedCamp = false;
@@ -11769,7 +11778,7 @@
   <script src="assets/js/mmo_audio.js?v=17"></script>
   <script src="assets/js/mmo_vfx.js?v=21"></script>
   <script src="assets/js/mmo_mobile.js?v=28"></script>
-  <script src="assets/js/mmo_sky.js?v=39"></script>
+  <script src="assets/js/mmo_sky.js?v=40"></script>
   <script src="assets/js/mmo_terrain.js?v=40"></script>
   <script src="assets/js/mmo_foliage.js?v=53"></script>
   <script src="assets/js/mmo_rocks.js?v=5"></script>
@@ -11785,7 +11794,7 @@
   <script src="assets/js/mmo_combat.js?v=19"></script>
   <script src="assets/js/mmo_skillvfx.js?v=13"></script>
   <script src="assets/js/mmo_talents.js?v=10"></script>
-  <script src="assets/js/mmo_ui.js?v=25"></script>
+  <script src="assets/js/mmo_ui.js?v=26"></script>
   <script src="assets/js/mmo_tutorial.js?v=10"></script>
   <script src="assets/js/mmo_social.js?v=20"></script>
   <script src="assets/js/mmo_epic.js?v=11"></script>
@@ -11815,7 +11824,7 @@
   <script src="assets/js/mmo_rewards.js?v=18"></script>
   <script src="assets/js/mmo_flair.js?v=21"></script>
   <script src="assets/js/mmo_gacha.js?v=13"></script>
-  <script src="assets/js/mmo_inkcine.js?v=13"></script>
+  <script src="assets/js/mmo_inkcine.js?v=15"></script>
   <script src="assets/js/mmo_account.js?v=34"></script>
   <script src="assets/js/mmo_heroselect.js?v=18"></script>
   <script src="assets/js/mmo_frontend.js?v=12"></script>
@@ -11848,7 +11857,7 @@
   <script src="assets/js/mmo_return.js?v=4"></script>
   <script src="assets/js/mmo_hook.js?v=3"></script>
   <script src="assets/js/mmo_calm.js?v=1"></script>
-  <script src="assets/js/mmo_track.js?v=16"></script>
+  <script src="assets/js/mmo_track.js?v=17"></script>
   <script src="assets/js/mmo_crazy.js?v=9"></script>
   <script src="assets/js/mmo_chat.js?v=4"></script>
   <script src="assets/js/mmo_wbhunt.js?v=1"></script>
@@ -11860,12 +11869,16 @@
   <script src="assets/js/mmo_loadveil.js?v=23"></script>
   <script src="assets/js/mmo_riftvfx.js?v=10"></script>
   <script src="assets/js/mmo_cove_ui.js?v=8"></script>
-  <script src="assets/js/mmo_cove.js?v=83"></script>
-  <script src="assets/js/mmo_meadows.js?v=25"></script>
-  <script src="assets/js/mmo_whisperwood.js?v=8"></script>
+  <script src="assets/js/mmo_cove.js?v=84"></script>
+  <script src="assets/js/mmo_meadows.js?v=27"></script>
+  <script src="assets/js/mmo_whisperwood.js?v=9"></script>
   <script src="assets/js/mmo_journey.js?v=5"></script>
   <script src="assets/js/mmo_focus.js?v=2"></script>
   <script src="assets/js/mmo_walksurf.js?v=1"></script>
   <script src="assets/js/mmo_realenv.js?v=9"></script>
+  <script src="assets/js/mmo_cine.js?v=3"></script>
+  <script src="assets/js/cine/last_time.js?v=2"></script>
+  <script src="assets/js/cine/those_before.js?v=3"></script>
+  <script src="assets/js/mmo_cine_pilot.js?v=4"></script>
 </body>
 </html>

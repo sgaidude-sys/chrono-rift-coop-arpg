@@ -55,7 +55,7 @@
     'meadow','mill','moss','fung','fungWon','ambush','journal','watchWon','forest','grimWon',
     'catacombs','badlands','frostpeak','breach','infernal','citadel','ending','depths','swim'];
   const bits = Object.fromEntries(events.map((key,i)=>[key,1<<i]));
-  const run = { active:0, journey:0, frames:0, slow:0, impmax:0, wyrmmax:0, fungmax:0 };
+  const run = { cold:0, film:0, filmsec:0, active:0, journey:0, frames:0, slow:0, impmax:0, wyrmmax:0, fungmax:0 };
   try {
     const saved = JSON.parse(ss.get('cr_sid_run') || '{}');
     if (saved.sid === sid) for (const k of Object.keys(run)) run[k] = saved[k] >>> 0;
@@ -63,11 +63,19 @@
   const source = () => window.CR_CG?.env === 'crazygames' || /(^|\.)crazygames\.(com|net)$/i.test(host)
     ? 'cg' : window.CR_BASIC ? 'preview' : 'web';
   window.CR_PROGRESS = key => { run.journey |= bits[key] || 0; };
+  // Aggregate once per session through the existing anonymous endpoint.
+  // Values are monotonic, like the other campaign counters. Replays never count.
+  window.CR_CINE_EVENT=(event,value)=>{
+    if(event==='cold' && !run.cold)run.cold=value;
+    if(event==='film')run.film=Math.max(run.film,value);
+    if(event==='seconds')run.filmsec=Math.max(run.filmsec,value);
+    send(false);
+  };
   let resumed = true;
   document.addEventListener('visibilitychange', () => { resumed = true; });
   // Called by the existing frame monitor. No storage or network work per frame.
   window.CR_TRACK_FRAME = (g, raw, live) => {
-    if (!g.isInWorld || g._lv || g._cvPending || document.hidden) { resumed=true; return; }
+    if (!g.isInWorld || g._lv || g._cineView || g._cvPending || document.hidden) { resumed=true; return; }
     const b = g._cvS?.beat, boss = g._op?.boss, mq = g.mmoState?.opening?.mq;
     const n = b?.n, imp = n===3 || n===5 || !!(g._mq?.mill?.out && mq?.s==='mill');
     const wyrm = boss?.state==='stand', fung = mq?.s==='fung';

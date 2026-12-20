@@ -3157,7 +3157,9 @@ void main() {
         wake();
       };
       if (this.loadVeil) {
+        const endColdOpen=this.cineColdOpen?.();
         Promise.resolve(this.loadVeil('Shipwreck Cove', 'The tide brought you here…', null, { until: ready, untilCap: 25000, cap: 6000, min: 600 }))
+          .finally(() => endColdOpen?.())
           .then(() => { veilDone = true; if (!built) { gaveUp = true; fallback(); } else setTimeout(wake, 300); });
       } else ready();
       // last resort if nothing above settles

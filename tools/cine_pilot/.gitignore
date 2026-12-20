@@ -1,0 +1,6 @@
+# Keep exported videos, raw Gemini takes and local testing tools off Git.
+out/
+takes/
+node_modules/
+__pycache__/
+*.mp3

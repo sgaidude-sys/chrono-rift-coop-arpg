@@ -17,8 +17,8 @@ const html = normalize(original);
 const core = /<script>(\s*const ASSET_ROOT = [\s\S]+?)<\/script>/.exec(html);
 if (!core) throw Error('Missing inline game core');
 const tail = html.slice(core.index + core[0].length);
-const scripts = [...tail.matchAll(/<script src="assets\/js\/([\w.-]+\.js)(?:\?[^"]*)?"><\/script>/g)];
-if (!scripts.length || tail.replace(/<script src="assets\/js\/[\w.-]+\.js(?:\?[^"]*)?"><\/script>/g,'').trim() !== '</body>\n</html>') {
+const scripts = [...tail.matchAll(/<script src="assets\/js\/((?:cine\/)?[\w.-]+\.js)(?:\?[^"]*)?"><\/script>/g)];
+if (!scripts.length || tail.replace(/<script src="assets\/js\/(?:cine\/)?[\w.-]+\.js(?:\?[^"]*)?"><\/script>/g,'').trim() !== '</body>\n</html>') {
   throw Error('Unexpected content in game script block. Check execution order before bundling.');
 }
 const modules = scripts.map(([,file])=>minifyJS(normalize(fs.readFileSync(path.join(src,'assets/js',file),'utf8')))).join('\n;\n');
@@ -37,7 +37,7 @@ const tags = [engine,game].map(x=>'<script src="'+x.url+'"></script>').join('\n 
 const page = html.slice(0,core.index).replace('</head>',preload+'\n</head>')+tags+'\n</body>\n</html>\n';
 // Workers import mmo_data.js and world_core.js separately. Preserve all
 // originals and versioned URLs, including assets used by returning heroes.
-fs.cpSync(src,out,{recursive:true,filter:f=>!['mockups','voice_audition.html','assets/audio/voice_audition'].includes(path.relative(src,f).split(path.sep).join('/'))});
+fs.cpSync(src,out,{recursive:true,filter:f=>!['mockups','cine.html','cine_pilot.html','voice_audition.html','assets/audio/voice_audition'].includes(path.relative(src,f).split(path.sep).join('/'))});
 for (const {url,code} of [engine,game]) fs.writeFileSync(path.join(out,url),code);
 fs.writeFileSync(path.join(out,'index.html'),page);
 // On repeated local builds discard only our superseded hash files.

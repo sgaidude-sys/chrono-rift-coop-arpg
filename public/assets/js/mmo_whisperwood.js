@@ -1,7 +1,7 @@
 /* =============================================================================
  * Chrono-Rift — Whisperwood · Those Before You, the forest chapter after Meadow Watch
  *
- *  Episode I's way of telling a story, carried into Whisperwood. Nothing pauses: lines play while
+ *  Episode I's way of telling a story, carried into Whisperwood. Until the vault, lines play while
  *  you move and fight, there is one gold beacon, foes arrive on cue, and every moment plays on
  *  this hero's screen only (the story foes are local spawns, like Fungaron's ring fight).
  *
@@ -34,6 +34,8 @@
   const SG = ['The Signal', 'assets/icons/ui_sigil.webp'];
   const GT = ['Grimtooth', 'assets/icons/ui_skull.webp'];
   const ZONE = 'whisperwood';
+  const MEMORY = 'those_before';
+  const hasMovie = () => !!window.CR_CINE?.has(MEMORY);
   const HOUNDS = 3, WEBS = 4;
   const GATE = { oak: 8, well: 10, grim: 12 };
   const LOW = document.body.classList.contains('touch-ui') || /[?&]fx=low\b/.test(location.search);
@@ -377,7 +379,23 @@
       let dir = V(boss.x - well.x, 0, boss.z - well.z); const L = dir.length(); dir.normalize();
       let d = Math.max(45, Math.min(75, L - 95));
       if (L < 140) { dir = V(-dir.z, 0, dir.x); d = 60; }
-      const vault = this.wwSafeSpot(well.x + dir.x * d, well.z + dir.z * d, 5);
+      // Keep the story arena outside camp patrols, including camps that
+      // haven't streamed in. Search along the trail first, then the banks.
+      const wg = this.worldGen, heading = Math.atan2(dir.z, dir.x);
+      let vault;
+      if (wg.campsNear) {
+        search: for (const radius of [d, d + 20, d - 15, d + 40]) {
+          for (let i = 0; i < 24; i++) {
+            const a = heading + (i % 2 ? -1 : 1) * Math.ceil(i / 2) * Math.PI / 12;
+            const x = well.x + radius * Math.cos(a), y = well.z + radius * Math.sin(a);
+            if (wg.campsNear(x, y, 42).length || wg.zoneIdAt(x, y) !== ZONE) continue;
+            if (groundY(this, x, y) < 0 || !this.wwClear(x, y, 5)) continue;
+            vault = V(x, 0, y);
+            break search;
+          }
+        }
+      }
+      vault ||= this.wwSafeSpot(well.x + dir.x * d, well.z + dir.z * d, 5);
       const S = { syl, oak, well, vault };
       if (this.worldObstacles && this.worldObstacles.length) this._wwSites = S;   // props not streamed yet: try again later
       return S;
@@ -646,7 +664,9 @@
       E.shot = { at: V(S.well.x, gy + 1.5, S.well.z), t: 0, max: 16, pitch: 0.52, zoom: -2 };
       caption('MOONWELL GLADE', 'What the water kept', 3.2);
       if (this.storyObjective) this.storyObjective('THE MOONWELL');
-      say(this, LY, 'ww_lyra_blade', "A starter blade. Just like yours. And this writing… that's my hand.", 5);
+      // The player reads the warning before deciding whether to share it.
+      // Lyra recognises her handwriting in the earlier cycle at the vault.
+      if (!hasMovie()) say(this, LY, 'ww_lyra_blade', "A starter blade. Just like yours. And this writing… that's my hand.", 5);
       // the words, when the blade has risen; then her signal stutters
       setTimeout(() => {
         caption('ENGRAVED IN LYRA’S HAND', 'IF I FORGET AGAIN, DO NOT LET ME OPEN THE CITADEL.', 6);
@@ -728,6 +748,63 @@
     },
 
     // ---- 4. Grimtooth's vault --------------------------------------------------------------------
+    wwCloak() {
+      const p = this.player, vg = new THREE.Group();
+      const tx = cloakTexture(clsOf(this), true);
+      const name = String((p && p.name) || this.mmoState.name || 'Hero').toUpperCase();
+      const stitch = tx.image.getContext('2d');
+      stitch.fillStyle = '#ffe3a0'; stitch.textAlign = 'center';
+      stitch.font = 'bold 14px Georgia, serif'; stitch.fillText(name, 64, 122, 108);
+      tx.needsUpdate = true;
+      const fold = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.14, 0.62), [
+        new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 1 }), new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 1 }),
+        new THREE.MeshStandardMaterial({ map: tx, roughness: 0.9 }), new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 1 }),
+        new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 1 }), new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 1 })
+      ]);
+      tx.repeat.set(1, 0.45); tx.offset.set(0, 0.48);
+      fold.position.y = 0.08; fold.rotation.y = 0.4; fold.castShadow = true; vg.add(fold);
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial(addMat(0xffd690, 0.5, tex().dot))); glow.scale.setScalar(2.2); glow.position.y = 0.3; vg.add(glow);
+      vg.traverse(fixedHeight);
+      vg.userData = { glow, name };
+      return vg;
+    },
+    wwPrepareVault() {
+      const E = this._ww, r = this.renderer;
+      if (!E || E.preparedCloak || !r?.prelink) return;
+      const cloak = E.preparedCloak = this.wwCloak();
+      // Retain the actual shader variants through the return to the road.
+      // The first leaves would otherwise expire while the film is running.
+      const samples = new THREE.Group(), at = V(0,0,0);
+      makePuff(samples, at, 0xffd8a0, 1, 6, 2.2);
+      makeLeaves(samples, at, 1, 6, 6);
+      // Equipping the epic chest on the kill frame also equips a cape.
+      // Match the sRGB cutout and both clasp/collar variants in mmo_flair.
+      // A link only needs the texture encoding, not a real cape bitmap.
+      const map = new THREE.Texture();
+      map.encoding = THREE.sRGBEncoding;
+      const cape = [
+        new THREE.MeshStandardMaterial({ side:THREE.DoubleSide, alphaTest:.5, map }),
+        new THREE.MeshStandardMaterial({ side:THREE.DoubleSide }),
+        new THREE.MeshStandardMaterial()
+      ];
+      for (const mat of cape) window.makeAnimeMaterial?.(mat, { preserveMetal:true });
+      samples.add(new THREE.Mesh(new THREE.PlaneGeometry(1,1), cape));
+      const batch = [...cloak.children, ...samples.children], held = new Map();
+      const old = r.toneMapping;
+      try {
+        r.toneMapping = this.composer && this.fxOn ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+        r.prelink(this.scene, this.camera, batch, held);
+      } catch (e) { console.warn('[whisperwood] deferred vault materials', e); }
+      finally { r.toneMapping = old; disposeObj(samples); }
+      const release = () => {
+        clearTimeout(timer);
+        held.forEach(drop => drop()); held.clear();
+        if (E.preparedCloak === cloak) { disposeObj(cloak); E.preparedCloak = null; }
+        if (E.releaseVault === release) E.releaseVault = null;
+      };
+      const timer = setTimeout(release, 240000);
+      E.releaseVault = release;
+    },
     wwGrim(quick) {
       const st = this.wwState(), E = this._ww, S = this.wwSites(), p = this.player;
       st.s = 'fight'; this.wwSave();
@@ -736,6 +813,10 @@
       const at = S.vault, gy = groundY(this, at.x, at.z);
       const z = (M.ZONES || []).find((q) => q.id === ZONE), def = z && z.boss;
       if (!def) { st.s = 'grim'; this.wwSave(); return; }
+      // Parse in idle slots while the player approaches the end of the
+      // quest. No film renderer or Moonwell downloads on the starting beach.
+      this.wwPrepareVault();
+      if (hasMovie()) window.CR_CINE.preload(MEMORY, p.classId);
       // the canopy shakes first: leaves come down, then he does
       bars(true);
       E.shot = { at: V(at.x, gy + 5, at.z), t: 0, max: quick ? 4 : 10 };
@@ -791,11 +872,15 @@
       if (m && !m.dead) banner('☠ GRIMTOOTH', `The Monkroose King · ${Math.max(0, Math.ceil(100 * m.hp / m.maxHp))}% HP`, 1 - m.hp / m.maxHp, 'danger' + (fresh ? ' pop' : ''));
     },
     wwFinale(m) {
-      const st = this.mmoState.ww; if (!st) return;
+      const st = this.mmoState.ww; if (!st || st.s !== 'fight') return;
       window.CR_PROGRESS?.('grimWon');
       st.s = 'done'; st.doneAt = Date.now(); this.wwSave();
       const E = this._ww = this._ww || {};
-      E.grim = null; hideBanner();
+      E.grim = null; E.finale = true; hideBanner();
+      const film = hasMovie() && !!this.watchMemory;
+      // The save already holds the kill. If the player closes the tab or
+      // combat prevents the film, Chronicles can still show it later.
+      this.chronDot?.();
       const p = this.player, at = m ? m.pos.clone() : p.pos.clone();
       const gy = groundY(this, at.x, at.z);
       this.clearOpBeacon && this.clearOpBeacon();
@@ -803,48 +888,61 @@
       E.shot = { at: V(at.x, gy + 0.65, at.z), t: 0, max: 7, pitch: 0.69, zoom: -3 };
       // in what he hoarded: a fifth cloak, new and folded, with the hero's name in gold thread
       if (E.vault) disposeObj(E.vault);
-      const vg = new THREE.Group(); vg.position.set(at.x, gy, at.z); this.scene.add(vg); E.vault = vg;
-      const tx = cloakTexture(clsOf(this), true);
-      const name = String((p && p.name) || this.mmoState.name || 'Hero').toUpperCase();
-      const stitch = tx.image.getContext('2d');
-      stitch.fillStyle = '#ffe3a0'; stitch.textAlign = 'center';
-      stitch.font = 'bold 14px Georgia, serif'; stitch.fillText(name, 64, 122, 108);
-      tx.needsUpdate = true;
-      const fold = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.14, 0.62), [
-        new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 1 }), new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 1 }),
-        new THREE.MeshStandardMaterial({ map: tx, roughness: 0.9 }), new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 1 }),
-        new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 1 }), new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 1 })
-      ]);
-      tx.repeat.set(1, 0.45); tx.offset.set(0, 0.48);
-      fold.position.y = 0.08; fold.rotation.y = 0.4; fold.castShadow = true; vg.add(fold);
-      const glow = new THREE.Sprite(new THREE.SpriteMaterial(addMat(0xffd690, 0.5, tex().dot))); glow.scale.setScalar(2.2); glow.position.y = 0.3; vg.add(glow);
-      vg.traverse(fixedHeight);
-      vg.userData = { glow };
+      const vg = E.preparedCloak || this.wwCloak();
+      E.preparedCloak = null;
+      vg.position.set(at.x, gy, at.z); this.scene.add(vg); E.vault = vg;
+      const { name } = vg.userData;
       (E.fx = E.fx || []).push(makePuff(this.scene, V(at.x, gy + 1, at.z), 0xffd8a0, LOW ? 70 : 160, 6, 2.2));
       flash('radial-gradient(circle, rgba(255,240,210,.5), rgba(255,190,110,0) 72%)', 1100);
       if (this.shakeCamera) this.shakeCamera(0.6, 0.6);
       const u = UI(); if (u.dropQueued) u.dropQueued();
       const label = document.createElement('span');
       label.textContent = name;
-      setTimeout(() => caption('STITCHED IN GOLD THREAD', label.innerHTML, 4.4, 'A fifth cloak, never worn'), 1200);
-      say(this, LY, 'ww_lyra_cloak', "A fifth cloak… with your name on it. That's my stitching.", 5);
+      const owns = () => this._ww === E && this.player === p && this.mmoState?.ww === st;
+      const here = () => owns() && this.currentZone === ZONE && !p.dead;
+      const cloak = () => say(this, LY, 'ww_lyra_cloak', "A fifth cloak… with your name on it. That's my stitching.", 5);
+      setTimeout(() => {
+        if (here() && E.shot) caption('STITCHED IN GOLD THREAD', label.innerHTML, 4.4, 'A fifth cloak, never worn');
+      }, 1200);
+      if (!film) cloak();
+      else setTimeout(() => {
+        if (here() && E.finale) window.CR_CINE?.prime(MEMORY, p.classId, p.name);
+      }, 1450);
       let gain = 0;
       try {
         const it = this.generateItem({ ilvl: Math.max(12, (p.level || 1) + 2), rarity: 'epic', cls: p.classId, slot: 'chest' });
         it.req = 1; this.pickupItem(it); gain = this.opAutoEquip ? this.opAutoEquip(it) : 0;
       } catch (e) { /* bag full */ }
-      afterTalk(() => {
-        this.wwEndShot();
+      const complete = () => {
+        if (film) window.CR_CINE?.discard(MEMORY);
+        if (!owns()) return;
+        E.finale = false;
+        if (!here()) return;
         caption('WHISPERWOOD COMPLETE', 'Those Before You', 4.4);
         banner('WHISPERWOOD COMPLETE', gain ? `Epic armour equipped · Power +${gain} ▲` : 'Epic loot claimed!', 1, 'gold done pop');
         if (window.CR_HAPPY) window.CR_HAPPY();
         say(this, LY, 'ww_lyra_moss', 'Gravekeeper Moss tends the old tombs. If anyone remembers who I was, it’s him.', 4.6);
-        setTimeout(() => this.wwRoadAhead(at), 4800);
+        setTimeout(() => { if (here()) this.wwRoadAhead(at); }, 4800);
         setTimeout(() => {
+          E.releaseVault?.();
+          if (!here()) return;
           hideBanner(); this.wwEndShot();
           if (this.storyObjective) this.storyObjective('NEXT: THE CATACOMBS · LV 12');
         }, 10400);
-      }, 5200, 11000);
+      };
+      afterTalk(async () => {
+        if (!owns()) return;
+        this.wwEndShot();
+        if (!film || !here()) return complete();
+        let result;
+        try { result = await this.watchMemory(MEMORY); }
+        catch (e) { console.warn('[whisperwood] memory deferred', e); }
+        if (!here() || (result && !result.failed)) return complete();
+        // A deliberate skip goes straight to Moss. Only an unsafe or
+        // unavailable film needs the original voiced fifth-cloak reveal.
+        cloak();
+        afterTalk(complete, 5200, 11000);
+      }, film ? 5650 : 5200, 11000);
     },
     wwRoadAhead(from) {
       const E = this._ww = this._ww || {};
@@ -992,6 +1090,7 @@
       const s = st.s;
       if (E.scrap) return r;
       if (here && s === 'oak' && d(S.oak) < 105) this.wwBuildOak();
+      if (here && s === 'grim' && d(S.vault) < 95) this.wwPrepareVault();
       if (s === 'meet') {
         if (here && d(S.syl) < 12) this.wwMeet();
         else if (tick && here) this.wwMeetBanner(false);

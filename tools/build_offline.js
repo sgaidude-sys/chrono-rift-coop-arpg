@@ -225,7 +225,10 @@ if (require.main === module) (async () => {
     fs.readdirSync(OUT).forEach((f) => fs.rmSync(path.join(OUT, f), { recursive: true, force: true, maxRetries: 5 }));
   }
   fs.mkdirSync(OUT, { recursive: true });
-  fs.cpSync(SRC, OUT, { recursive: true });
+  // Standalone review pages and the unapproved Whisperwood cut are
+  // deliberately absent from player builds.
+  const previews=new Set(['cine.html','cine_pilot.html']);
+  fs.cpSync(SRC, OUT, { recursive: true,filter:f=>!previews.has(path.relative(SRC,f).split(path.sep).join('/')) });
   fs.rmSync(path.join(OUT, 'mockups'), { recursive: true, force: true });
   fs.rmSync(path.join(OUT, 'voice_audition.html'), { force:true });
   fs.rmSync(path.join(OUT, 'assets/audio/voice_audition'), { recursive:true, force:true });

@@ -291,9 +291,6 @@
     display: grid; place-items: center; font: 700 24px 'Cinzel', serif; color: var(--ui-ivory); text-shadow: 0 0 12px rgba(212,175,55,.5); }
   #ui-avatar .ring img { width: 100%; height: 100%; object-fit: cover; display: block; }
   #ui-avatar .hpring { position: absolute; inset: -3px; width: 64px; height: 64px; transform: rotate(-90deg); }
-  #ui-avatar .hpring circle { fill: none; stroke-width: 2; }
-  #ui-avatar .hpring .bg { stroke: rgba(255,255,255,.08); }
-  #ui-avatar .hpring .fg { stroke: #e8475c; stroke-linecap: round; transition: stroke-dashoffset .3s ease; }
   #ui-avatar .lvl { position: absolute; left: 50%; bottom: -10px; transform: translateX(-50%); min-width: 26px; height: 18px; padding: 0 6px; display: grid; place-items: center;
     font: 800 10.5px var(--ui-num); color: #14110a; background: linear-gradient(180deg, #F3D98A, var(--ui-gold)); border-radius: 3px; box-shadow: 0 2px 6px rgba(0,0,0,.5); }
   #ui-ident { position: fixed; left: 182px; top: 24px; z-index: 11; pointer-events: none; color: var(--ui-ivory); text-shadow: var(--ui-shadow); }
@@ -486,13 +483,20 @@
       }
       const av = document.createElement('div');
       av.id = 'ui-avatar';
-      av.innerHTML = `<svg class="hpring" viewBox="0 0 64 64"><circle class="bg" cx="32" cy="32" r="30"/><circle class="fg" cx="32" cy="32" r="30" stroke-dasharray="${2 * Math.PI * 30}" stroke-dashoffset="0"/></svg><div class="ring">V</div><div class="lvl">1</div>`;
+      av.innerHTML = `<canvas class="hpring" width="128" height="128" aria-hidden="true"></canvas><div class="ring">V</div><div class="lvl">1</div>`;
       document.body.appendChild(av);
       const id = document.createElement('div');
       id.id = 'ui-ident';
       id.innerHTML = `<div class="nm"></div><div class="sub"></div><div class="hair"></div><div class="cur"><span class="g"><img src="${ICON_BASE}ui_coin.webp" alt="" decoding="async"/><b>0</b></span><span class="s"><img src="${ICON_BASE}ui_shard.webp" alt="" decoding="async"/><b>0</b></span></div>`;
       document.body.appendChild(id);
       U.av = av; U.id = id;
+      // A changing dashed SVG stroke forces a fresh GPU raster pipeline on
+      // some drivers, even behind the letterbox. This little 2x dial stays
+      // CPU-backed and only repaints while the displayed health is changing.
+      U.dial=av.querySelector('.hpring').getContext('2d',{willReadFrequently:true});
+      U.dialOffset=1;
+      U.dial.lineWidth=4;
+      U.dial.lineCap='round';
 
       // ---- top-right: icon-only quick menu ----
       const q = document.createElement('div');
@@ -1088,6 +1092,21 @@
         if (U.v) U.v.trail.style.transform = value;
         if (U.mHpTrail) U.mHpTrail.style.transform = value;
       }
+      // Animate with the real frame delta, outside the 10 Hz text refresh.
+      // While the cinematic hides the avatar, leave the last dial intact.
+      if(!this._epShot && !this._cineView && (U.avatarHP!==hpF || U.dialOffset!==hpF)){
+        U.avatarHP=hpF;
+        const ctx=U.dial;
+        const next=hpF+(U.dialOffset-hpF)*Math.exp(-dt*16);
+        U.dialOffset=Math.abs(next-hpF)<.001?hpF:next;
+        ctx.clearRect(0,0,128,128);
+        ctx.beginPath();ctx.arc(64,64,60,0,2*Math.PI);
+        ctx.strokeStyle='rgba(255,255,255,.08)';ctx.stroke();
+        if(U.dialOffset>0){
+          ctx.beginPath();ctx.arc(64,64,60,0,2*Math.PI*U.dialOffset);
+          ctx.strokeStyle='#e8475c';ctx.stroke();
+        }
+      }
       this.updateBossHudPolish(dt);
       U.slow = (U.slow || 0) + dt;
       if (U.slow < 0.1) return;
@@ -1114,10 +1133,6 @@
         if (ring) ring.innerHTML = `<img src="${ICON_BASE}portrait_${clsId}.webp?v=4" alt="${clsId}" decoding="async"/>`;
       }
       set(U.av.querySelector('.lvl'), 'avL', String(p.level));
-      if (U.avatarHP !== hpF) {
-        U.avatarHP = hpF;
-        U.av.querySelector('.fg').style.strokeDashoffset = String(2 * Math.PI * 30 * (1 - hpF));
-      }
       set(U.id.querySelector('.nm'), 'idN', p.name || 'Hero');
       set(U.id.querySelector('.sub'), 'idS', `${HC ? HC.title : p.classId} · Level ${p.level}`);
       set(U.id.querySelector('.g b'), 'idG', String(p.gold));

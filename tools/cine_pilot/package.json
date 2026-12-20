@@ -1,0 +1,16 @@
+{
+  "name": "cine_pilot",
+  "version": "1.0.0",
+  "description": "Local cinematic playback and recording tools",
+  "private": true,
+  "scripts": {
+    "test": "node ../test_memory.cjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "playwright-core": "^1.66.1"
+  }
+}

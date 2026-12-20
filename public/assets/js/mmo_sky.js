@@ -420,6 +420,9 @@
       gl_FragColor = vec4(sky, 1.0);
     }`;
 
+  // Reuse the same shader sources when the game is shipped as one script.
+  window.CR_CINE_SKY = { vert: SKY_VERT, frag: SKY_FRAG };
+
   // ---------------------------------------------------------------------------
   // Final pass: exposure -> ACES Filmic (same fit as Three.js) -> anime grade
   // ---------------------------------------------------------------------------
