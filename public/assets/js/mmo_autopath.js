@@ -164,22 +164,28 @@
       const j = Math.max(0, Math.min(N - 1, Math.floor((z - z0) / CELL)));
       return j * N + i;
     };
-    // nearest free cell (start may be pressed against a wall, goal may sit on a stall)
-    const nearestFree = (c) => {
-      if (!blk[c]) return c;
+    // A free cell between tightly spaced props can be surrounded on all
+    // four sides. Diagonal corner cutting is forbidden, so it has no exit.
+    const usable = c => !blk[c] && (blk[c - N] === 0 || blk[c + N] === 0 ||
+      (c % N > 0 && !blk[c - 1]) || (c % N < N - 1 && !blk[c + 1]));
+    const nearestFree = (c, start = false) => {
+      if (usable(c)) return c;
       const ci = c % N, cj = (c / N) | 0;
       for (let r = 1; r < 8; r++) {
         let best = -1, bd = 1e9;
         for (let j = cj - r; j <= cj + r; j++) for (let i = ci - r; i <= ci + r; i++) {
-          if (i < 0 || j < 0 || i >= N || j >= N || blk[j * N + i]) continue;
+          if (i < 0 || j < 0 || i >= N || j >= N || !usable(j * N + i)) continue;
           const d = (i - ci) * (i - ci) + (j - cj) * (j - cj);
-          if (d < bd) { bd = d; best = j * N + i; }
+          if (d >= bd) continue;
+          if (start && !segClear(g, sx, sz, x0 + (i + .5) * CELL, z0 + (j + .5) * CELL, obs)) continue;
+          bd = d; best = j * N + i;
         }
         if (best >= 0) return best;
       }
       return -1;
     };
-    const s = nearestFree(cellOf(sx, sz)), e = nearestFree(cellOf(gx, gz));
+    const origin = cellOf(sx, sz);
+    const s = nearestFree(origin, true), e = nearestFree(cellOf(gx, gz));
     if (s < 0 || e < 0) { stats.fails++; return null; }
     const ei = e % N, ej = (e / N) | 0;
     const gs = new Float32Array(NN).fill(1e9), came = new Int32Array(NN).fill(-1), closed = new Uint8Array(NN);
@@ -244,6 +250,7 @@
       return true;
     };
     const pts = [];
+    if (s !== origin) pts.push(W(s));
     let from = s, k = 0;
     while (k < cells.length) {
       let far2 = k;

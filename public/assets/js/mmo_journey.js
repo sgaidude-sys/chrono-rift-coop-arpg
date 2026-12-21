@@ -142,9 +142,13 @@
       if (won(this,id)) continue;
       const travel = zoneQuests(this,prev).find(q => q.target === id && q.kind === 'travel');
       const status = this.questStatus(travel);
+      // The previous board can offer passage up to three levels before the
+      // recommended entry level. Respect an accepted trip through turn-in.
+      if (status === 'active' || status === 'ready')
+        return {head,text:'Report to '+giver(id)+' · '+z.name,id:travel.id};
       if (lv < z.lv[0]) return {head:z.name+' · Lv '+z.lv[0],...nextContract(this,prev,z.lv[0])};
-      if (status === 'active' || status === 'ready' || (status === 'available' && this.currentZone === prev))
-        return {head,text:status === 'available' ? giver(prev)+' · '+travel.title : 'Report to '+giver(id)+' · '+z.name,id:travel.id};
+      if (status === 'available' && this.currentZone === prev)
+        return {head,text:giver(prev)+' · '+travel.title,id:travel.id};
       const job = nextContract(this,id);
       if (this.currentZone !== id && job.id && this.questStatus(this.questById[job.id]) === 'available') job.text = z.name+' · Meet '+giver(id);
       return {head,...job};

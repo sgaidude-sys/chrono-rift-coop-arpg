@@ -21,6 +21,26 @@
   M.EQUIP_SLOTS.forEach(s => { SLOT[s.id] = s; });
   const SLOT_ORDER = {};
   M.EQUIP_SLOTS.forEach((s, i) => { SLOT_ORDER[s.id] = i; });
+  // The compass reads the tracked target every frame. Index named encounters
+  // once per layout and keep references so patrol movement stays current.
+  const namedCamps = new WeakMap();
+  function questCamp(wg, name) {
+    let index = namedCamps.get(wg);
+    if (!index) {
+      index = new Map();
+      for (const c of wg.camps) {
+        if (c.elite) index.set(c.elite.name, c);
+        if (c.kind === 'boss') index.set(c.boss.name, c);
+      }
+      namedCamps.set(wg, index);
+    }
+    return index.get(name);
+  }
+
+  function hasQuestSpawn(game, camp, distanceSq, now) {
+    const slots = game.campState?.get(camp.id)?.slots;
+    return !slots || slots.some(s => s.alive || game.campSlotReady(camp, s, distanceSq, now));
+  }
   // fair helpers: AI companions hit at ALLY_DMG of the hero's weapon and feel the same level gap as the
   // hero; an ally revive (AI or co-op) has a cooldown instead of making the hero unkillable. Off: ?allyfair=0
   const ALLY_FAIR = !/[?&]allyfair=0\b/.test(location.search);
@@ -870,6 +890,8 @@
     questProgressText(q) {
       const s = this.questState(q.id);
       const n = s ? s.n : 0;
+      if (this._autoRun?.waiting && this._autoRun.target.questId === q.id)
+        return `Waiting for ${q.fieldTarget || q.target} · Move to cancel`;
       if (q.kind === 'kill') return `Hunt · ${q.targetName}  ${n}/${q.count}`;
       if (q.kind === 'collect') return `${q.item}  ${n}/${q.count} · From ${q.targetName}`;
       if (q.kind === 'elite' || q.kind === 'boss') return `Defeat ${q.target === 'MALAKOR' ? 'Malakor' : (q.fieldTarget || q.target)}  ${n}/1`;
@@ -959,10 +981,11 @@
         let x = -7.5, z = 8, campX = -7.5, campZ = 8;
         if (!ready) {
           let bestCamp = null, bc = Infinity;
+          const now = Date.now();
           wg.camps.forEach((c) => {
-            if (!c.mob || (c.mob.lv && c.mob.lv[1] < minLv)) return;
+            if (!c.mob || c.level < minLv) return;
             const d = (c.x - p.pos.x) ** 2 + (c.z - p.pos.z) ** 2;
-            if (d < bc) { bc = d; bestCamp = c; }
+            if (d < bc && hasQuestSpawn(this, c, d, now)) { bc = d; bestCamp = c; }
           });
           if (bestCamp) { campX = bestCamp.x; campZ = bestCamp.z; x = campX; z = campZ; }
           let bestMob = null, bm = Infinity;
@@ -1000,7 +1023,7 @@
           status: ready ? 'ready' : 'active', kind: 'boss', level: fz ? fz.boss.lv : 50,
           progress: ready ? 'Return to Lorekeeper Aldous' : `Malakor defeated: ${aq.kills}/1`,
           x, z, campX, campZ, areaRadius: ready ? 0 : 40,
-          zoneId: fz ? fz.id : 'citadel', zoneName: ready ? 'Ashenvale Bastion' : (fz ? fz.name : 'Chrono Citadel'),
+          zoneId: ready ? 'meadows' : (fz ? fz.id : 'citadel'), zoneName: ready ? 'Ashenvale Bastion' : (fz ? fz.name : 'Chrono Citadel'),
           action: ready ? 'npc' : 'combat', claimable: false
         });
       }
@@ -1045,22 +1068,51 @@
       if (q.kind === 'explore') {
         const site = z.sites && z.sites[q.site];
         if (site) { x = campX = site[0]; zPos = campZ = site[1]; areaRadius = 24; }
-      } else if (q.kind === 'boss') {
-        const bp = this.bossMapPos ? this.bossMapPos(z, false) : null;
-        x = campX = bp ? bp.x : z.bossPos[0];
-        zPos = campZ = bp ? bp.z : z.bossPos[1];
-        areaRadius = 36;
-      } else if (q.kind === 'elite') {
-        const c = wg.camps.find(cc => cc.elite && cc.elite.name === q.target);
-        if (c) { x = campX = c.x; zPos = campZ = c.z; areaRadius = 32; }
+      } else if (q.kind === 'boss' || q.kind === 'elite') {
+        const boss = q.kind === 'boss', c = questCamp(wg, q.target);
+        const bp = boss && this.bossMapPos?.(z, false);
+        const sight = bp || c;
+        if (!sight) return null;
+        x = campX = sight.x; zPos = campZ = sight.z;
+        areaRadius = bp?.r || (boss ? 36 : 32);
+        if (c) {
+          const live = this.monsters?.find(m => !m.dead && m.campId === c.id && (boss ? m.isBoss : m.isElite));
+          // A sighting can be older than the time it takes the boss to leave
+          // spawn range. Keep the map circle; follow the trail on approach.
+          const inSearch = bp?.r && (Math.hypot(p.pos.x - x, p.pos.z - zPos) <= bp.r ||
+            Math.hypot(p.pos.x - c.x, p.pos.z - c.z) <= bp.r);
+          if (live) { x = live.pos.x; zPos = live.pos.z; }
+          else if (inSearch) { x = c.x; zPos = c.z; }
+          // A named encounter has no second camp. Stop outside the 30 m
+          // exclusion radius if the player already killed it before accepting.
+          const slot = this.campState?.get(c.id)?.slots[0];
+          if (!live && slot?.spawnedOnce && !slot.alive) {
+            const dx = p.pos.x - c.x, dz = p.pos.z - c.z;
+            if (!this.campSlotReady(c, slot, dx*dx + dz*dz, Date.now())) {
+              const a = Math.atan2(dz, dx);
+              for (let i = 0; i < 8; i++) {
+                const theta = a + i * Math.PI / 4;
+                x = c.x + Math.cos(theta) * 42; zPos = c.z + Math.sin(theta) * 42;
+                if (!wg.blockedAt(x, zPos)) break;
+              }
+              return {id:q.id, x, z:zPos, campX, campZ, areaRadius, title:q.title, action:'respawn',
+                zoneId:z.id, zoneName:z.name, status:st, kind:q.kind, giver:q.giver, level:q.level,
+                progress:'Waiting for ' + (q.fieldTarget || q.target) + ' · Stay 30 m away'};
+            }
+          }
+        }
       } else if (q.kind === 'kill' || q.kind === 'collect') {
         let bestCamp = null, bc = Infinity;
+        const now = Date.now();
         const camps = wg.campsByMob ? wg.campsByMob.get(q.target) || [] : wg.camps;
         camps.forEach((c) => {
           if (!c.mob || c.mob.type !== q.target || c.elite) return;
           const sameZoneBonus = wg.zones[c.zone] && wg.zones[c.zone].id === q.zone ? 0 : 1e8;
-          const d = sameZoneBonus + (c.x - p.pos.x) ** 2 + (c.z - p.pos.z) ** 2;
-          if (d < bc) { bc = d; bestCamp = c; }
+          const distanceSq = (c.x - p.pos.x) ** 2 + (c.z - p.pos.z) ** 2;
+          const d = sameZoneBonus + distanceSq;
+          if (d >= bc) return;
+          if (!hasQuestSpawn(this, c, distanceSq, now)) return;
+          bc = d; bestCamp = c;
         });
         if (bestCamp) { campX = bestCamp.x; campZ = bestCamp.z; x = campX; zPos = campZ; areaRadius = 56; }
         let bestMob = null, bm = Infinity;
@@ -1069,7 +1121,10 @@
           const d = (m.pos.x - p.pos.x) ** 2 + (m.pos.z - p.pos.z) ** 2;
           if (d < bm) { bm = d; bestMob = m; }
         });
-        if (bestMob) { x = bestMob.pos.x; zPos = bestMob.pos.z; }
+        if (bestMob && (bm < W.activateRadius ** 2 || bm < bc)) {
+          x = bestMob.pos.x; zPos = bestMob.pos.z;
+          campX = bestMob.homePos?.x ?? x; campZ = bestMob.homePos?.z ?? zPos;
+        }
       }
       if (x == null || zPos == null) return null;
       return {

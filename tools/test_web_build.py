@@ -1,5 +1,6 @@
 """Check the deployed web layout on localhost after building web and CrazyGames preview."""
 import re
+import sys
 from functools import partial
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -149,7 +150,12 @@ def check_returning_hero(browser, url):
         && CR_CINE.has('last_time') && CR_CINE.has('those_before')
         && CR_MEMORY_LIST.length === 9""")
     print("PASS saved Ranger, level, XP, quest progress, default Combat V2 and all 11 films")
-    check_moss_route(page)
+    if "--campaign" in sys.argv:
+        page.wait_for_function("()=>game.questDefs?.length && game.worldGen?.segments?.length")
+        script = Path(__file__).with_name("test_campaign_routes.js").read_text(encoding="utf8")
+        print("PASS campaign", page.evaluate(script))
+    else:
+        check_moss_route(page)
     assert not errors, errors
     page.close()
 

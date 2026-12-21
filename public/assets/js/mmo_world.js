@@ -1229,6 +1229,12 @@
       return 55000 + (c.id % 7) * 5000;
     },
 
+    // The quest tracker and the spawn queue must agree. Waiting on top of
+    // a cleared camp prevents its next spawn, even after the timer expires.
+    campSlotReady(c, slot, distanceSq, now) {
+      return !slot.spawnedOnce || (distanceSq >= 900 && now - slot.diedAt >= this.campRespawnMs(c));
+    },
+
     updateCamps() {
       if (!this.isInWorld) return;
       const wg = this.worldGen;
@@ -1253,7 +1259,7 @@
           for (const a of anchors) distance = Math.min(distance, dist2(a.x,a.z,c.x,c.z));
           for (let s=0;s<slots.length;s++) {
             const slot = slots[s];
-            if (slot.alive || (slot.spawnedOnce && (distance < 900 || now-slot.diedAt < this.campRespawnMs(c)))) continue;
+            if (slot.alive || !this.campSlotReady(c, slot, distance, now)) continue;
             jobs.push({c,s,distance,gen:slot.gen});
           }
         });

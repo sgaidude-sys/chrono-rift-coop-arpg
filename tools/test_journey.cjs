@@ -188,3 +188,20 @@ console.log('PASS 103 contracts, Whisperwood level gates, six regions, legacy sa
   assert.match(lines.at(-1)[1],/echo/);
 }
 console.log('PASS tomb discovery branches, relic recording, stale signal and Citadel echo');
+
+// Old Snowbeard's return route cuts between two clumps of trees. Tiny
+// approach changes used to strand the hero in an isolated grid cell.
+{
+  const file = 'public/assets/js/mmo_autopath.js';
+  context.performance = performance;
+  vm.runInContext(fs.readFileSync(file,'utf8'), context, {filename:file});
+  const g = hero(32);
+  g.worldGen = require('../public/assets/js/world_core.js').sharedWorld();
+  const [x, z] = g.worldGen.zoneById.frostpeak.outpost;
+  for (let i = -5; i <= 5; i++) for (let j = -5; j <= 5; j++) {
+    g.player.pos = {x:1450 + i/10, z:-1531 + j/10};
+    g.crPathReset();
+    assert.ok(g.crPathNext(x-3, z+2, .05, true), JSON.stringify(g.player.pos));
+  }
+}
+console.log('PASS 121 Frostpeak path starts near the Old Snowbeard return route');

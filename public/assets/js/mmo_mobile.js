@@ -823,7 +823,23 @@
       const dx = target.x - p.pos.x, dz = target.z - p.pos.z;
       const d = Math.hypot(dx, dz);
       const stopDist = target.action === 'npc' ? 3.2 : 4.5;
+      if (ar.waiting && (target.action !== 'respawn' || d >= stopDist)) {
+        ar.waiting = false;
+        this.updateStoryTrackerUI?.();
+      }
       if (d < stopDist) {
+        if (target.action === 'respawn') {
+          // Keep refreshing the quest while outside the spawn exclusion radius.
+          // Normal movement, Stop and skill inputs still cancel auto-run.
+          this.touchVec.set(0, 0);
+          if (!ar.waiting) {
+            ar.waiting = true;
+            this.crPathReset?.();
+            this.updateStoryTrackerUI?.();
+            this.hudToast?.('Waiting for respawn · Auto-run will resume. Move to cancel.', 4500);
+          }
+          return;
+        }
         this.stopAutoRun();
         if (target.action === 'npc') {
           this.haptic(10);
@@ -831,7 +847,9 @@
         }
         return;
       }
-      if (target.action === 'combat' && this._touchTarget && !this._touchTarget.dead) {
+      // Touch assist also locks onto unrelated packs along a quest route.
+      if (target.action === 'combat' && this._touchTarget && !this._touchTarget.dead &&
+          Math.hypot(this._touchTarget.pos.x - target.x, this._touchTarget.pos.z - target.z) < 3) {
         const td = Math.hypot(this._touchTarget.pos.x - p.pos.x, this._touchTarget.pos.z - p.pos.z);
         if (td < 9.5) {
           this.stopAutoRun();
