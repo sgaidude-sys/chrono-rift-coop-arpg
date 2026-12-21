@@ -2263,7 +2263,8 @@
 
       init() {
         if (this.ctx) {
-          if (this.ctx.state === 'suspended') this.ctx.resume();
+          // iOS reports 'interrupted' after a call or app switch, not only 'suspended'
+          if (this.ctx.state !== 'running' && this.ctx.state !== 'closed') this.ctx.resume().catch(() => {});
           return;
         }
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -5436,11 +5437,13 @@
         const group = new THREE.Group();
         group.position.copy(pos);
         const bannerTemplate = this.propCache && this.propCache['prop_banner.glb'];
-        if (bannerTemplate) {
+        const {ring,dome,orbitGroup,arcGeo,ringMat,domeMat,orbitMat} = this.makePhalanxEffects(group);
+        const planted = this.blPlantStandard?.(group, owner, ringMat.uniforms);
+        if (!planted && bannerTemplate) {
           const banner = bannerTemplate.clone();
           banner.scale.setScalar(1.45);
           group.add(banner);
-        } else {
+        } else if (!planted) {
           const pole = new THREE.Mesh(
             new THREE.CylinderGeometry(0.06, 0.08, 3.0, 8),
             new THREE.MeshStandardMaterial({ color: 0xf3c86b, metalness: 0.8, roughness: 0.25 })
@@ -5455,7 +5458,6 @@
           group.add(cloth);
         }
 
-        const {ring,dome,orbitGroup,arcGeo,ringMat,domeMat,orbitMat} = this.makePhalanxEffects(group);
         this.scene.add(group);
         this.deployedZones.push({
           type: 'phalanx_banner',
@@ -6418,6 +6420,7 @@
           this.playEntityAnim(ent, anim, true);
           ent.attackTimer = ent.classId === 'ranger' ? 0.28 : (ent.frenzyTimer > 0 ? 0.27 : 0.34);
           this.audio.playSwing(ent.classId === 'berserker');
+          if (!isRemoteOrAI && this.blBasicSwing?.(ent, comboIdx, wStats)) return;
 
           if (ent.classId === 'ranger') {
             // Every 3rd shot fires a Triple Spread Volley with additive emerald trails
@@ -6554,7 +6557,7 @@
               this.spawnVFXFlipbook('bighit', slamPos, 4.6, 0.5, 0xf3c86b, false, { depthTest: false });
               this.spawnShockwaveRing(slamPos, 4.8, 0xf3c86b, 0.38);
               this.spawnSlashArc(ent.pos, slamYaw, 4.2, 0xffaa33, 2, true);
-              this.spawnShockPillars(slamPos, 6, 2.8, 0xf3c86b, 0xff9922);
+              this.spawnShockPillars(slamPos, 6, 2.8, 0xf3c86b, 0xff9922, ent);
               if (canDealLocalDamage) {
                 this.screenShake = Math.max(this.screenShake, 0.40);
                 this.monsters.forEach((m) => {
@@ -6573,7 +6576,7 @@
             this.playEntityAnim(ent, 'Spell_Simple_Enter', true);
             ent.dodgeTimer = 0.38;
             const originEcho = ent.pos.clone();
-            this.spawnChronoMirrorShatter(originEcho);
+            this.spawnChronoMirrorShatter(originEcho, ent);
             this.spawnVFXFlipbook('vortex', originEcho, 3.2, 0.35, 0xb266ff, true);
             if (!isRemotePeer) {
               const dest = this.getClampedAimPos(ent, 7.8, 6.2);
@@ -6603,7 +6606,7 @@
               this.audio.playHit(true, true);
               this.spawnVFXFlipbook('bighit', ent.pos, 4.8, 0.5, 0xff3b5c, false, { depthTest: false });
               this.spawnShockwaveRing(ent.pos, 4.6, 0xff3b5c, 0.38);
-              this.spawnShockPillars(ent.pos, 7, 2.9, 0xff3b5c, 0xff5500);
+              this.spawnShockPillars(ent.pos, 7, 2.9, 0xff3b5c, 0xff5500, ent);
               if (canDealLocalDamage) {
                 this.screenShake = Math.max(this.screenShake, 0.44);
                 this.monsters.forEach((m) => {
@@ -11023,7 +11026,11 @@
             this.uiState.bossMax = activeBoss.maxHp;
             this.uiState.bossHp = activeBoss.hp;
             if (!this._aaa && this.ui.bossHpLabel) this.ui.bossHpLabel.textContent = `${activeBoss.hp} / ${activeBoss.maxHp}`;
-            if (this.ui.bossHpFill) this.ui.bossHpFill.style.width = `${(activeBoss.hp / activeBoss.maxHp) * 100}%`;
+            if (this.ui.bossHpFill) {
+              const fraction = activeBoss.hp / activeBoss.maxHp;
+              if (this.blBossHealth) this.blBossHealth(this.ui.bossHpFill, fraction);
+              else this.ui.bossHpFill.style.width = `${fraction * 100}%`;
+            }
           }
         } else if (this.uiState.bossVisible) {
           this.uiState.bossVisible = false;
@@ -11794,7 +11801,7 @@
   <script src="assets/js/mmo_combat.js?v=19"></script>
   <script src="assets/js/mmo_skillvfx.js?v=13"></script>
   <script src="assets/js/mmo_talents.js?v=10"></script>
-  <script src="assets/js/mmo_ui.js?v=26"></script>
+  <script src="assets/js/mmo_ui.js?v=27"></script>
   <script src="assets/js/mmo_tutorial.js?v=10"></script>
   <script src="assets/js/mmo_social.js?v=20"></script>
   <script src="assets/js/mmo_epic.js?v=11"></script>
@@ -11808,14 +11815,14 @@
   <script src="assets/js/mmo_cc.js?v=3"></script>
   <script src="assets/js/mmo_style.js?v=5"></script>
   <script src="assets/js/mmo_flow.js?v=1"></script>
-  <script src="assets/js/mmo_moves.js?v=9"></script>
-  <script src="assets/js/mmo_kits.js?v=2"></script>
+  <script src="assets/js/mmo_moves.js?v=11"></script>
+  <script src="assets/js/mmo_kits.js?v=3"></script>
   <script src="assets/js/mmo_overdrive.js?v=7"></script>
-  <script src="assets/js/mmo_superspells.js?v=16"></script>
+  <script src="assets/js/mmo_superspells.js?v=17"></script>
   <script src="assets/js/mmo_phonebatch.js?v=1"></script>
   <script src="assets/js/mmo_finishers.js?v=3"></script>
   <script src="assets/js/mmo_feel.js?v=5"></script>
-  <script src="assets/js/mmo_mobilehud.js?v=9"></script>
+  <script src="assets/js/mmo_mobilehud.js?v=10"></script>
   <script src="assets/js/mmo_net.js?v=14"></script>
   <script src="assets/js/mmo_netbatch.js?v=6"></script>
   <script src="assets/js/mmo_teach.js?v=12"></script>
@@ -11824,7 +11831,7 @@
   <script src="assets/js/mmo_rewards.js?v=18"></script>
   <script src="assets/js/mmo_flair.js?v=21"></script>
   <script src="assets/js/mmo_gacha.js?v=13"></script>
-  <script src="assets/js/mmo_inkcine.js?v=16"></script>
+  <script src="assets/js/mmo_inkcine.js?v=17"></script>
   <script src="assets/js/mmo_account.js?v=34"></script>
   <script src="assets/js/mmo_heroselect.js?v=18"></script>
   <script src="assets/js/mmo_frontend.js?v=13"></script>
@@ -11858,7 +11865,7 @@
   <script src="assets/js/mmo_hook.js?v=4"></script>
   <script src="assets/js/mmo_calm.js?v=1"></script>
   <script src="assets/js/mmo_track.js?v=17"></script>
-  <script src="assets/js/mmo_crazy.js?v=9"></script>
+  <script src="assets/js/mmo_crazy.js?v=10"></script>
   <script src="assets/js/mmo_chat.js?v=4"></script>
   <script src="assets/js/mmo_wbhunt.js?v=1"></script>
   <script src="assets/js/mmo_wtier.js?v=10"></script>
@@ -11869,17 +11876,21 @@
   <script src="assets/js/mmo_loadveil.js?v=23"></script>
   <script src="assets/js/mmo_riftvfx.js?v=10"></script>
   <script src="assets/js/mmo_cove_ui.js?v=8"></script>
-  <script src="assets/js/mmo_cove.js?v=84"></script>
+  <script src="assets/js/mmo_cove.js?v=86"></script>
   <script src="assets/js/mmo_meadows.js?v=27"></script>
   <script src="assets/js/mmo_whisperwood.js?v=9"></script>
   <script src="assets/js/mmo_journey.js?v=6"></script>
   <script src="assets/js/mmo_focus.js?v=2"></script>
   <script src="assets/js/mmo_walksurf.js?v=1"></script>
   <script src="assets/js/mmo_realenv.js?v=9"></script>
-  <script src="assets/js/mmo_cine.js?v=8"></script>
+  <script src="assets/js/mmo_heroface.js?v=1"></script>
+  <script src="assets/js/cine/faces.js?v=1"></script>
+  <script src="assets/js/mmo_cine.js?v=10"></script>
   <script src="assets/js/cine/last_time.js?v=6"></script>
   <script src="assets/js/cine/those_before.js?v=5"></script>
   <script src="assets/js/cine/cycle.js?v=1"></script>
   <script src="assets/js/mmo_cine_pilot.js?v=6"></script>
+  <!-- Combat v2 prototype (break loop): only active with ?combat=v2. Delete this line to remove it. -->
+  <script src="assets/js/mmo_breakloop.js?v=25"></script>
 </body>
 </html>

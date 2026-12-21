@@ -754,12 +754,22 @@
       queue=pending.catch(()=>{});
       return pending;
     };
+    // Resolve optional face assets alongside the film. Fall back to the regular
+    // actor when a variant is absent (e.g. mixed caches after an update).
+    const faces=window.CR_FILM_FACES;
+    const npc=(name,animated)=>{
+      const url='assets/models/npcs/npc_'+name;
+      if(!animated)return model(url+'.glb');
+      return model(url+'_faces.glb?v=1').catch(()=>model(url+'.glb'));
+    };
+    const plate=faces&&D.id!=='the_oath'?window.CR_HEROFACE?.loadPlate(cls):null;
     return Promise.all([loadGameSky(),D.boss||D.stone?hallMaps():null,
-      model('assets/models/heroes/hero_'+cls+'.glb?v=4'),model('assets/models/npcs/npc_ranger.glb'),
+      model('assets/models/heroes/hero_'+cls+'.glb?v=4'),npc('ranger',faces?.hasLyra(D.id)),
       model('assets/models/animations_arpg.glb'),D.boss?model(D.boss).catch(()=>null):null,
       loadAudioAssets(ctx,cls,D),
-      Promise.all((D.environment||[]).map(key=>model('assets/models/env/'+key+'.glb'+(key.startsWith('../heroes/')?'?v=4':'')))),
-      D.bossSword?model(D.bossSword).catch(()=>null):null]);
+      Promise.all((D.environment||[]).map(key=>
+        key==='../npcs/npc_scholar'&&D.id==='the_oath'?npc('scholar',!!faces):model('assets/models/env/'+key+'.glb'+(key.startsWith('../heroes/')?'?v=4':'')))),
+      D.bossSword?model(D.bossSword).catch(()=>null):null,plate]);
   }
   async function createFilm(opt) {
     const D=opt.def;
@@ -772,7 +782,7 @@
     const pending=cached ? warm.pending : assets(D,cls,false);
     if(!opt.capture && warm && !cached){clearTimeout(warm.timer);warm=null;}
     if(cached){clearTimeout(warm.timer);warm=null;}
-    const [gameSky,maps,heroG,lyraG,animG,malG,audioFiles,environment,swordG]=await (opt.cancel ? Promise.race([pending,opt.cancel]) : pending);
+    const [gameSky,maps,heroG,lyraG,animG,malG,audioFiles,environment,swordG,plate]=await (opt.cancel ? Promise.race([pending,opt.cancel]) : pending);
     // Compile in short slices under dialogue. Poll a fence or
     // pending program at most once per paint, never in a microtask loop.
     let slice=0;
@@ -788,6 +798,7 @@
       await stage(true);
     }
     const disp = partial.disp = [];
+    if(plate)disp.push(plate);
     const renderer = partial.renderer = new THREE.WebGLRenderer({ antialias: !phone, powerPreference: 'high-performance', preserveDrawingBuffer: !!opt.capture });
     renderer.setPixelRatio(opt.capture ? 1 : Math.min(devicePixelRatio || 1, phone ? 1 : 1.5));
     // Allocate the full colour buffer only when it is going on screen.
@@ -899,11 +910,14 @@
     for(const actor of [S.champ,S.lyra,S.malakor,S.king])if(actor)settleFabric(actor,S.ground);
     S.shots=D.shots(S);
     S.lines=D.LINES.map(l=>({...l}));
+    // Attach once, after casting and all other material hooks, before prelink.
+    await stage();
+    S.faces=window.CR_FILM_FACES?.attach(S,plate,voiceFile);
     if(!opt.capture && renderer.prelink){
       await stage(true);
       const held=new Map(), batch=[];
       S.programs=partial.programs=held;
-      const maps=new Set(), shadows=[], shadowScene=new THREE.Scene();
+      const maps=new Set(plate?[plate]:[]), shadows=[], shadowScene=new THREE.Scene();
       const depth=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking});
       scene.traverse(o=>{
         if(o.isLight)shadowScene.children.push(o);
@@ -915,6 +929,7 @@
             const mat=Object.create(depth);
             mat.side=m.shadowSide??[THREE.BackSide,THREE.FrontSide,THREE.DoubleSide][m.side];
             mat.skinning=!!(o.isSkinnedMesh && m.skinning);
+            mat.morphTargets=!!(m.morphTargets&&o.geometry.morphAttributes.position?.length);
             shadows.push(Object.assign(Object.create(o),{material:mat}));
           }
         }
@@ -1061,6 +1076,7 @@
   function frame(S,t,dt,noRender){
     S.def.direct(S,t,dt,noRender);
     if (noRender) return;
+    S.faces?.(t);
     cameraAt(S, t, dt);
     overlayAt(S, t);
     if(S.lens) S.lens.draw(S,t); else S.renderer.render(S.scene, S.camera);
@@ -1119,7 +1135,7 @@
   const API=window.CR_CINE={
     running:false, prime, discard:id=>{if(staged?.def===scenes.get(id))discard();},
     tools:{makeActor,fitActor,V3,clamp,smooth,ease,lerp,phone,canvasTex,rnd,softDot,ashFlake,stepAsh,makeMotes,rel,bellBuffer,noiseBuffer,clinkBuffer,thudBuffer,rotBone,applyKneel,support,palm,RIFT_BASE},
-    register(id,def){if(!disabled.includes('-'+id))scenes.set(id,def);},
+    register(id,def){if(!disabled.includes('-'+id)){def.id=id;scenes.set(id,def);}},
     has:id=>scenes.has(id),
     get:id=>scenes.get(id),
     forChapter(id,choice){
@@ -1153,7 +1169,8 @@
     };
     const onKey=e=>{
       e.stopImmediatePropagation(); e.preventDefault();
-      if(e.type==='keydown' && e.key==='Escape')skip();
+      // Enter as well as Esc: on portals Esc also leaves full screen (CrazyGames asks games not to rely on it)
+      if(e.type==='keydown' && !e.repeat && (e.key==='Escape'||e.key==='Enter'))skip();
       else showUI();
     };
     try {

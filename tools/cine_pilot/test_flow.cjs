@@ -39,7 +39,8 @@ async function run(){
     assert.deepEqual(await page.evaluate(()=>[game.player.classId,!!game.inCove(),!!document.querySelector('#cr-cold,#cr-cine')]),[cls,true,false]);
     assert.ok(downloads.every(x=>['pilot/rift.webp','pilot/cp_lyra_who.mp3'].includes(x)));
     assert.equal(downloads.includes('pilot/rift.webp'),mode!=='off');
-    if(mode==='fail')await page.route('**/npc_ranger.glb*',r=>r.abort());
+    // The film rig can fall back to the original. This case simulates both missing.
+    if(mode==='fail')await page.route(/\/npc_ranger(?:_faces)?\.glb(?:\?|$)/,r=>r.abort());
     // Exercise real quest callbacks without playing through combat.
     await page.evaluate(async vault=>{
       const g=game;await g.cvStreamTown?.();

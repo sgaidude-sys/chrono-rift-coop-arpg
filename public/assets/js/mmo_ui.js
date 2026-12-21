@@ -574,7 +574,9 @@
         ring.setAttribute('class', 'ui-ring'); ring.setAttribute('viewBox', '0 0 62 62');
         ring.innerHTML = `<circle class="bg" cx="31" cy="31" r="${RING_R}"/><circle class="fg" cx="31" cy="31" r="${RING_R}" stroke-dasharray="${RING_C}" stroke-dashoffset="${RING_C}"/>`;
         el.appendChild(ring);
-        U.slots[sid] = { el, sw, fg: ring.querySelector('.fg'), last: -1 };
+        const fg = ring.querySelector('.fg');
+        const arc = sid === 'slot-5' && this.blChargeRing ? this.blChargeRing(fg) : fg;
+        U.slots[sid] = { el, sw, fg: arc, last: -1 };
       });
       U.slotEntries = Object.entries(U.slots);
       const pot = document.getElementById('slot-potion');

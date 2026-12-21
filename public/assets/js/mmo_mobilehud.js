@@ -107,7 +107,8 @@
       if (document.getElementById('hud-sys')) return;
       const st = document.createElement('style'); st.id = 'hud-sys-css'; st.textContent = css; document.head.appendChild(st);
       const bar = document.createElement('div'); bar.id = 'hud-sys';
-      bar.innerHTML = `<button data-a="fs" aria-label="Full screen">${ICON_SYS.fsEnter}</button><button data-a="hud" aria-label="HUD layout">${ICON_SYS.hud}</button>`;
+      // CrazyGames supplies its own full-screen control and forbids custom ones (CR_BASIC = CrazyGames build)
+      bar.innerHTML = (window.CR_BASIC ? '' : `<button data-a="fs" aria-label="Full screen">${ICON_SYS.fsEnter}</button>`) + `<button data-a="hud" aria-label="HUD layout">${ICON_SYS.hud}</button>`;
       document.body.appendChild(bar);
       const toast = document.createElement('div'); toast.id = 'hud-toast'; document.body.appendChild(toast);
       bar.addEventListener('click', (e) => {

@@ -86,7 +86,7 @@
         if (this.vfxPillar) this.vfxPillar(_v.set(at.x, 0, at.z), 9.0, 0.9, 0xff5a1a, 0xffd56b, 0);
         if (this.vfxSparks) this.vfxSparks(_v.set(at.x, 0.5, at.z), 65, { dir: new THREE.Vector3(0, 1, 0), cone: 0.25, cols: [0xff3b5c, 0xffaa33, 0xffffff], speed: [9, 22], life: [0.32, 0.78], grav: 14, width: 0.065, jitter: 1.2 });
         if (this.vfxLight) this.vfxLight(at, 15, 0xff5a1a, 1.9, 0.6);
-        if (this.spawnShockPillars) this.spawnShockPillars(at, 9, 4.2, 0xff3b5c, 0xff8a22);
+        if (this.spawnShockPillars) this.spawnShockPillars(at, 9, 4.2, 0xff3b5c, 0xff8a22, ent);
         if (this.triggerImpact) this.triggerImpact(0.8, 0.06); else this.screenShake = Math.max(this.screenShake || 0, 0.7);
         if (this.styleAdd) this.styleAdd(10);
       }, 380);

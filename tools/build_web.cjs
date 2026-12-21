@@ -35,10 +35,31 @@ const engine = asset('core_game', core[1]);
 const game = asset('game', modules);
 const preload = [engine,game].map(x=>'<link rel="preload" as="script" href="'+x.url+'">').join('\n  ');
 const tags = [engine,game].map(x=>'<script src="'+x.url+'"></script>').join('\n  ');
-const page = html.slice(0,core.index).replace('</head>',preload+'\n</head>')+tags+'\n</body>\n</html>\n';
+let page = html.slice(0,core.index).replace('</head>',preload+'\n</head>')+tags+'\n</body>\n</html>\n';
+// An explicitly requested Vercel combat preview should still work when a
+// tester opens the bare deployment URL. Set the query before game startup.
+const playtest = process.env.VERCEL_ENV === 'preview' &&
+  (process.env.CR_COMBAT_PREVIEW === '1' || process.env.VERCEL_GIT_COMMIT_REF === 'codex/combat-v2-r25');
+if (playtest) {
+  page = page.replace('<head>', `<head>
+  <script>(() => {
+    const url = new URL(location.href);
+    const q = url.searchParams;
+    if (!q.has('combat')) q.set('combat', 'v2');
+    if (!q.get('room')) q.set('room', 'TEST-COVE');
+    q.set('notrack', '1');
+    q.set('here', '0');
+    history.replaceState(history.state, '', url);
+  })();</script>`);
+}
 // Workers import mmo_data.js and world_core.js separately. Preserve all
 // originals and versioned URLs, including assets used by returning heroes.
 fs.cpSync(src,out,{recursive:true,filter:f=>!['mockups','cine.html','cine_pilot.html','voice_audition.html','assets/audio/voice_audition'].includes(path.relative(src,f).split(path.sep).join('/'))});
+// The standalone viewer uses the very same scene scripts as the campaign.
+// Keep unlocked films out of the public build, including after a local preview.
+const viewer = path.join(out, 'cine.html');
+if (playtest) fs.copyFileSync(path.join(src, 'cine.html'), viewer);
+else if (fs.existsSync(viewer)) fs.unlinkSync(viewer);
 for (const {url,code} of [engine,game]) fs.writeFileSync(path.join(out,url),code);
 fs.writeFileSync(path.join(out,'index.html'),page);
 // On repeated local builds discard only our superseded hash files.

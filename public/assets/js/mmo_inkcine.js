@@ -470,6 +470,8 @@
         if(!this.cineSafe()){this.showLootToast?.('Find a safe place to watch this memory.');return;}
         return this.watchMemory(memory,true);
       }
+      // The ink storybook is retired: a replay without a film opens Chronicles instead
+      if (isReplay) { if (this.openChronicles) this.openChronicles(); return; }
       const S = SEQ[chapterId];
       const hasOrig = (typeof STORY_CHAPTERS !== 'undefined') && STORY_CHAPTERS[chapterId];
       const chap = hasOrig || (S ? { shots: S.shots.map((q) => q.caption || null) } : null);
@@ -692,10 +694,11 @@
       const C = this.chronState(), wasNew = C.n;
       if (C.n) { C.n = 0; this.saveMMOState && this.saveMMOState(); this.chronDot(); }
       const newest = wasNew ? C.u[C.u.length - 1] : null;
-      const order=window.CR_CINE?.has('last_time')?['last_time',...CH_ORDER]:CH_ORDER;
+      const order=(window.CR_CINE?.has('last_time')?['last_time',...CH_ORDER]:CH_ORDER)
+        .filter(id=>id==='ch5'||window.CR_CINE?.forChapter(id));   // films only: the ink storybook is retired
       m.querySelector('.chr-list').innerHTML = order.map((id) => {
-        const movie=window.CR_CINE?.get(this.chronMovie(id));
-        const S = movie||(id==='ch5'&&!this.mmoState?.endingChoice?{badge:'EPILOGUE',name:'The Fate of the Throne'}:SEQ[id]), ok = this.chronUnlocked(id), paid = C.c.indexOf(id) >= 0;
+        const movie=window.CR_CINE?.get(this.chronMovie(id)||window.CR_CINE?.forChapter(id,this.mmoState?.endingChoice));
+        const S = movie||(id==='ch5'&&!this.mmoState?.endingChoice?{badge:'EPILOGUE',name:'The Fate of the Throne'}:SEQ[id]), ok = this.chronUnlocked(id) && !!this.chronMovie(id), paid = C.c.indexOf(id) >= 0;
         const tag = ok ? (paid ? 'Unlocked' : `Unlocked · first viewing <b style="color:#ffd56b">+${CH_REWARD} 🪙</b>`) : `🔒 ${UNLOCK[id]||'Complete Episode I · The First Signal'}`;
         return `<div class="chr-row${id === newest ? ' new' : ''}" style="display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:3px;border:1px solid rgba(255,255,255,${ok ? '.22' : '.1'});background:rgba(255,255,255,${ok ? '.05' : '.02'})">
           ${movie && ok ? `<img width="88" height="50" style="object-fit:cover;border-radius:3px" alt="" src="${movie.thumbnail}">` : ''}

@@ -33,6 +33,9 @@
   const log = (...a) => { if (window.CR_CG && window.CR_CG.env === 'local') console.log('[CrazyGames]', ...a); };
   const today = () => new Date().toISOString().slice(0, 10);
 
+  // iOS: an interrupted AudioContext only resumes inside a user gesture (CrazyGames technical requirements)
+  const wake = () => { const c = window.game && game.audio && game.audio.ctx; if (c && c.state !== 'running' && c.state !== 'closed') c.resume().catch(() => {}); };
+  for (const ev of ['touchend', 'click', 'keydown']) window.addEventListener(ev, wake, { capture: true, passive: true });
   const S = window.CR_CG = { env: 'disabled', ready: false, playing: false, adOn: false, adblock: false, muted: false, t0: performance.now() };
   const on = () => S.env === 'local' || S.env === 'crazygames';
   const safe = (fn) => { try { return fn(); } catch (e) { console.warn('[CrazyGames]', e); return undefined; } };

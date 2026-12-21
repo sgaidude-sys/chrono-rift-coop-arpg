@@ -35,7 +35,7 @@ const C={
     return {failed,skipped:!failed,elapsed:5,release(){releases++;}};
   }
 };
-const ctx={CR_CINE:C,ChronoRiftCoOpGame:Game,location:{search:'?notrack&here=0&room=TEST-COVE'},console,URLSearchParams,document:{getElementById(){return null}}};
+const ctx={CR_CINE:C,ChronoRiftCoOpGame:Game,location:{search:'?notrack&here=0&room=TEST-COVE'},console,performance,URLSearchParams,document:{getElementById(){return null}}};
 ctx.window=ctx;
 for(const file of ['mmo_inkcine','mmo_cine_pilot'])vm.runInNewContext(readFileSync('public/assets/js/'+file+'.js','utf8'),ctx);
 Game.prototype.chronDot=()=>{};

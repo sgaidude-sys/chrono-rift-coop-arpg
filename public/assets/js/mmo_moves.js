@@ -271,10 +271,10 @@
             }
           }
           if (this.vfxArc) this.vfxArc(_v.set(at.x, 1.1, at.z), ent.yaw, 3.2, col, 0xffffff, { pitch: 1.2, arc: 2.3, dur: 0.3 });
-          if (this.vfxRune) this.vfxRune(at, 3.6, col, 0xffffff, 0.75);
+          if (this.vfxRune && !this.blFractureHero?.(ent)) this.vfxRune(at, 3.6, col, 0xffffff, 0.75);
           if (this.vfxShock) this.vfxShock(_v.set(at.x, 0, at.z), 4.0, 1.5, col, 0xffffff, { dur: 0.36 });
           this.dirImpact(at, col, 0.45);
-          if (this.spawnShockPillars) this.spawnShockPillars(at, 5, 2.2, col, 0xffffff);
+          if (this.spawnShockPillars) this.spawnShockPillars(at, 5, 2.2, col, 0xffffff, ent);
         }, airborne ? 140 : 230);
       }
     },

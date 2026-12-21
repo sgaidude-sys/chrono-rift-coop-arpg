@@ -2095,7 +2095,9 @@ void main() {
               uColor:{value:new THREE.Color()}, uFade:{value:0}, uTime:{value:0}
             });
             ghost.set(skin, mat);
-            warmMaterial(mat, o);
+            // Link alone doesn't exercise the skinned dash draw on ANGLE.
+            const proxy = warmMaterial(mat, o);
+            if (this.blWarmCombat) firstDraw.push(proxy);
           });
         }
         if (this.makeLightPillar) {
@@ -2177,6 +2179,12 @@ void main() {
         if (this.makeBossAuraMaterial) warmMaterial(this.makeBossAuraMaterial(0xffc34a, 0, false));
         if (this.makeFlipbookMaterial)
           warmMaterial(this.makeFlipbookMaterial(null, { frames: [0], cols: 1, rows: 1 }, 0xffffff, true));
+        let fieldVariants;
+        if (this.blWarmCombat) {
+          const first = holders.length;
+          fieldVariants = this.blWarmCombat(addRoot, combatMaterials);
+          firstDraw.push(...holders.slice(first));
+        }
         // Queue first-use VFX before combat. Keep constrained devices on
         // the original three sheets and yield between large uploads.
         const sheets = this._ultraLow || document.body.classList.contains('touch-ui') ? ['impact','bighit','eldenring'] : Object.keys(this.vfxTextures || {});
@@ -2230,6 +2238,11 @@ void main() {
             const batches = [];
             sc.traverseVisible(o => { if (o.isInstancedMesh && o.instanceColor) batches.push(o); });
             r.prelink(tmp,cam,batches,held);
+            if (fieldVariants && tmp.environment) {
+              tmp.environment = null;
+              try { r.prelink(tmp,cam,fieldVariants,held); }
+              finally { tmp.environment = sc.environment; }
+            }
             // Include the coloured instances in the first batch. The first
             // few surface programs are the expensive ones on cold drivers.
             let count = this._ultraLow ? held.size : 0;
@@ -2311,6 +2324,13 @@ void main() {
           // lets the compositor present the loader between material groups.
           const size = Math.ceil(firstDraw.length / (r.getContext?.()?.fenceSync ? 7 : 3));
           const deadline = performance.now() + 1200;
+          if (fieldVariants && tmp.environment) {
+            tmp.environment = null;
+            try { this.warmStoryDraw(tmp,fieldVariants,lightCount); }
+            finally { tmp.environment = sc.environment; }
+            await yieldFrame();
+            if (!this.inCove() || rigs !== this._cvRigs) return;
+          }
           for (let i=0; i<firstDraw.length; i+=size) {
             if (!this.inCove() || this._cvRigs !== rigs) return;
             this.warmStoryDraw(tmp,firstDraw.slice(i,i+size),lightCount);
@@ -2324,7 +2344,11 @@ void main() {
         if (spells && this._superWarmQ === spells) this._superWarmQ = null;
       } catch (e) { console.warn('[cove] deferred shader preparation', e); }
       finally {
-        for (const m of combatMaterials) m.dispose();
+        for (const m of combatMaterials) if (!this._blWarmMaterials?.has(m)) m.dispose();
+        if (this._blWarmDisposables) {
+          for (const resource of this._blWarmDisposables) resource.dispose();
+          this._blWarmDisposables = null;
+        }
       }
     },
     coveLeave() {

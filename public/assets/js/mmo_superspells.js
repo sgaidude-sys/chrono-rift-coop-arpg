@@ -1042,6 +1042,13 @@
   }
 
   Object.assign(GP, {
+    // Expose the same cached overlay to the opt-in combat loading pass.
+    // No cast, camera, audio, cooldown or damage state is touched.
+    prepareSuperOverlay(cls) {
+      if (cls === 'berserker') return ensureScreenSlashOverlay('hue-rotate(-32deg) saturate(1.45)');
+      if (cls === 'arcanist') return ensureSpacetimeWarpOverlay();
+      if (cls === 'ranger') return ensureWindLinesOverlay();
+    },
     initMMOWorld() {
       orig.initMMOWorld.call(this);
       // phones: don't read back every shader's compile log (that makes the browser wait for each compile
