@@ -32,7 +32,9 @@ function asset(name, code) {
   return {url,code};
 }
 const engine = asset('core_game', core[1]);
-const game = asset('game', modules);
+// Enable the new combat kit on the web without changing saved URLs, room
+// selection or the separately packaged portal build.
+const game = asset('game', 'window.CR_COMBAT_DEFAULT="v2";\n' + modules);
 const preload = [engine,game].map(x=>'<link rel="preload" as="script" href="'+x.url+'">').join('\n  ');
 const tags = [engine,game].map(x=>'<script src="'+x.url+'"></script>').join('\n  ');
 let page = html.slice(0,core.index).replace('</head>',preload+'\n</head>')+tags+'\n</body>\n</html>\n';

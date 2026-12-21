@@ -1,5 +1,5 @@
 /* =============================================================================
- * Chrono-Rift — BREAK LOOP combat prototype (off unless ?combat=v2)
+ * Chrono-Rift — BREAK LOOP combat (default on the web, ?combat=v2 elsewhere)
  *
  *  One loop at every scale: OPEN → BREAK → PUNISH → REWARD.
  *   • OPEN    skills set enemies up instead of deleting them: skill damage on an
@@ -24,12 +24,13 @@
  *  hits (65% damage taken) until broken or airborne: the fodder flows, the brute is the one you juggle.
  *  Quiet mode: the frequent callouts (PROVOKE, PLOUGH, DAWN FLARE…) are hidden.
  *
- *  Prototype only: solo or host. Remove = delete this file's <script> line.
+ *  Solo or host. Use ?combat=v1 for a comparison with the original combat.
  *  Tuning lives in window.CR_BREAK.T (change it live in the console).
  * ============================================================================= */
 (function () {
   'use strict';
-  const on = new URLSearchParams(location.search).get('combat') === 'v2';
+  const requested = new URLSearchParams(location.search).get('combat');
+  const on = (requested ?? window.CR_COMBAT_DEFAULT) === 'v2';
   if (!on || typeof ChronoRiftCoOpGame === 'undefined' || typeof THREE === 'undefined') return;
   const GP = ChronoRiftCoOpGame.prototype;
 
@@ -3275,7 +3276,8 @@
     lastState = state;
     badge.textContent = 'COMBAT v2 · R' + revision + ' · ' + state;
   }
-  window.addEventListener('load', () => {
+  // Only an explicit V2 test link should show the diagnostic badge.
+  if (requested === 'v2') window.addEventListener('load', () => {
     badge = document.createElement('div');
     badge.id = 'cr-combat-status';
     badge.style.cssText = 'position:fixed;left:50%;bottom:6px;transform:translateX(-50%);z-index:9999;font:600 11px/1.3 system-ui,sans-serif;letter-spacing:.06em;color:#ffe4a2;text-shadow:0 1px 3px #000,0 0 5px #000;white-space:nowrap;pointer-events:none';
