@@ -1019,18 +1019,20 @@
       if (!q) return null;
       const st = this.questStatus(q);
       if (st === 'done' || st === 'locked') return null;
-      if (st === 'ready' || st === 'available') {
-        const targetZid = (st === 'ready' && q.kind === 'travel') ? q.target : q.zone;
+      const onward = q.kind === 'travel' && st !== 'available';
+      if (st === 'ready' || st === 'available' || onward) {
+        // Once accepted, keep the destination NPC through the arrival/turn-in refresh.
+        const targetZid = onward ? q.target : q.zone;
         const z = wg.zoneById[targetZid];
         if (!z) return null;
         const pos = z.id === 'meadows' ? [4.5, 15.5] : [z.outpost[0] - 3, z.outpost[1] + 2];
-        const giver = (st === 'ready' && q.kind === 'travel')
+        const giver = onward
           ? ((M.QUEST_GIVERS[q.target] && M.QUEST_GIVERS[q.target].name) || 'Quest Giver')
           : q.giver;
         return {
           id: q.id, x: pos[0], z: pos[1], campX: pos[0], campZ: pos[1], areaRadius: 0,
-          title: st === 'ready' ? q.title : `Talk: ${giver}`,
-          progress: st === 'ready' ? `Return to ${giver}` : `Accept ${q.title} in ${z.name}`,
+          title: st === 'available' ? `Talk: ${giver}` : q.title,
+          progress: onward ? `Report to ${giver}` : st === 'ready' ? `Return to ${giver}` : `Accept ${q.title} in ${z.name}`,
           zoneId: z.id, zoneName: z.name, kind: q.kind, status: st, giver,
           level: q.level, action: 'npc',
           claimable: st === 'ready' && q.kind !== 'boss' && q.kind !== 'travel'
@@ -1048,9 +1050,6 @@
         x = campX = bp ? bp.x : z.bossPos[0];
         zPos = campZ = bp ? bp.z : z.bossPos[1];
         areaRadius = 36;
-      } else if (q.kind === 'travel') {
-        const nz = wg.zoneById[q.target];
-        if (nz) { x = campX = nz.outpost[0]; zPos = campZ = nz.outpost[1]; areaRadius = 26; }
       } else if (q.kind === 'elite') {
         const c = wg.camps.find(cc => cc.elite && cc.elite.name === q.target);
         if (c) { x = campX = c.x; zPos = campZ = c.z; areaRadius = 32; }
@@ -1077,7 +1076,7 @@
         id: q.id, x, z: zPos, campX, campZ, areaRadius,
         title: q.title, progress: this.questProgressText(q),
         zoneId: z.id, zoneName: z.name, kind: q.kind, status: 'active', giver: q.giver,
-        level: q.level, action: q.kind === 'travel' ? 'npc' : q.kind === 'explore' ? 'explore' : 'combat', claimable: false
+        level: q.level, action: q.kind === 'explore' ? 'explore' : 'combat', claimable: false
       };
     },
 

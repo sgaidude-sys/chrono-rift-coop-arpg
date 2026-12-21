@@ -11,7 +11,7 @@
  *  obstacles and the hero follows it, e.g. out through the town gate. If the hero still makes no
  *  progress, or there is no way through, the caller is told (null) so it can pick another target.
  *
- *  API (prototype): crPathNext(x, z, dt) -> { x, z } point to steer at, or null = unreachable.
+ *  API (prototype): crPathNext(x, z, dt, useRoads) -> point to steer at, or null = unreachable.
  *                   crPathReset() forgets the current route.
  *  Off switch: ?autopath=0 (or localStorage cr_autopath_off = 1). window.CR_AUTOPATH.stats.
  * ============================================================================= */
@@ -30,6 +30,43 @@
   const LOOK = 14;            // straight-line check distance (m)
   const MAXSPAN = 150;        // largest grid side (m)
   const CHUNK = (window.MMO && window.MMO.WORLD && window.MMO.WORLD.chunk) || 64;
+
+  // A ridge opening can be hundreds of metres outside the local grid. The main road
+  // connects zones in level order, before any branches (world_core.layoutStages).
+  // Cache only the short stretch through each pass, including its approaches.
+  const worldPasses = new WeakMap();
+  function passRoute(g, sx, sz, tx, tz) {
+    const wg = g.worldGen;
+    if (!wg?.segments?.length || !wg.zoneAt) return null;
+    const from = wg.zoneAt(sx, sz).i, to = wg.zoneAt(tx, tz).i;
+    if (from === to) return null;
+    let passes = worldPasses.get(wg);
+    if (!passes) {
+      passes = [];
+      const road = wg.segments;
+      for (let i = 1; i + 1 < road.length && passes.length < wg.zones.length - 1; i++) {
+        const s = road[i];
+        if (wg.zoneAt(s.bx, s.bz).i !== passes.length + 1) continue;
+        const before = road[i - 1], after = road[i + 1];
+        passes.push([{ x: before.ax, z: before.az }, { x: s.ax, z: s.az },
+                     { x: s.bx, z: s.bz }, { x: after.bx, z: after.bz }]);
+      }
+      worldPasses.set(wg, passes);
+    }
+    const route = [];
+    for (let i = Math.min(from, to); i < Math.max(from, to); i++) {
+      if (!passes[i]) return null;
+      route.push(...passes[i]);
+    }
+    if (from > to) route.reverse();
+    // Start or finish partway through a pass without doubling back. Only test
+    // nearby terrain here; the local grid still handles all prop collisions.
+    const clear = (x, z, pt) => Math.hypot(x - pt.x, z - pt.z) <= MAXSPAN && segClear(g, x, z, pt.x, pt.z, []);
+    if (clear(sx, sz, { x: tx, z: tz })) return null;
+    while (route.length > 1 && clear(sx, sz, route[1])) route.shift();
+    while (route.length > 1 && clear(tx, tz, route[route.length - 2])) route.pop();
+    return route;
+  }
 
   // every collision circle touching the box (town / outpost buildings + streamed props)
   function obstaclesIn(g, x0, z0, x1, z1) {
@@ -222,17 +259,28 @@
     crPathReset() { this._crPath = null; },
 
     // the point to steer at on the way to (tx, tz); null when there is no way there
-    crPathNext(tx, tz, dt) {
+    crPathNext(tx, tz, dt, useRoads = false) {
       const p = this.player;
       if (off || !p) return { x: tx, z: tz };
       const now = performance.now();
       let P = this._crPath;
-      if (!P || Math.hypot(P.tx - tx, P.tz - tz) > 3.5 || now - P.seen > 1500) {
+      if (!P || P.useRoads !== useRoads || Math.hypot(P.tx - tx, P.tz - tz) > 3.5 || now - P.seen > 1500) {
         P = this._crPath = { tx, tz, pts: null, i: 0, checkT: 0, replanT: 0, seen: now, mvT: 0, lx: p.pos.x, lz: p.pos.z, stuck: 0 };
+        P.useRoads = useRoads;
+        P.route = useRoads && passRoute(this, p.pos.x, p.pos.z, tx, tz);
       }
       P.tx = tx; P.tz = tz; P.seen = now;
       const step = Math.min(0.1, dt || 0.016);
       const px = p.pos.x, pz = p.pos.z;
+      // Keep the real objective for refresh and arrival. Local A* steers one leg at a time.
+      if (P.route?.length) {
+        const leg = P.route[0];
+        if (Math.hypot(leg.x - px, leg.z - pz) < 3) {
+          P.route.shift();
+          P.pts = null; P.checkT = 0; P.replanT = 0;
+        }
+        if (P.route.length) { tx = P.route[0].x; tz = P.route[0].z; }
+      }
       // progress check: about 1 s of steering with almost no movement
       P.mvT += step;
       if (P.mvT >= 1.0) {

@@ -58,6 +58,66 @@ def check(browser, url):
     page.close()
 
 
+def check_moss_route(page):
+    # Advance only navigation, player physics and quest ticks in the disposable profile.
+    # Use the built map, streamed outpost walls, interaction radius and real quest buttons.
+    page.wait_for_function("()=>game.questDefs?.length && game.worldGen?.segments?.length")
+    page.evaluate("""() => {
+        const g = game, p = g.player, w = g.worldGen;
+        g.mmoState.opening.mq.watch = 'done';
+        g.mmoState.ww = {s:'done'};
+        const sites = g.wwSites();
+        const travel = g.questDefs.find(q => q.kind === 'travel' && q.target === 'catacombs');
+        const gate = g.journeyPlan().id;
+        const moss = g.interactables.find(i => i.id === 'qg_catacombs');
+        function check(ok, reason) {
+            if (!ok) throw Error(reason + ' at ' + [p.pos.x, p.pos.z]);
+        }
+        function go(id, start) {
+            g.closeModals(true);
+            if (start) p.pos.copy(start);
+            g.currentZone = w.zoneIdAt(p.pos.x, p.pos.z);
+            g.ensureNearbyOutposts(true);
+            const dest = g.getQuestObjective(id);
+            if (start) check(dest.action === 'npc' && dest.zoneId === 'catacombs' &&
+                dest.x === moss.pos.x && dest.z === moss.pos.z, 'Wrong Moss objective');
+            g.journeyGo('Go', id);
+            check(g._autoRun?.target.questId === id, 'Go did not start');
+            for (let i = 0; i < 12000 && g._autoRun; ++i) {
+                g.updateAutoRun(1/30);
+                g.updatePlayer(1/30);
+                if (i % 15 === 0) {
+                    g.currentZone = w.zoneIdAt(p.pos.x, p.pos.z);
+                    g.updateQuestExplore();
+                }
+                if (i % 180 === 0) g.ensureNearbyOutposts(true);
+            }
+            check(!g._autoRun && g.activeInteractable === moss, 'Did not reach Moss for ' + id);
+            if (id === travel.id) check(g.questStatus(travel) === 'ready', 'Arrival did not credit travel');
+            g.triggerInteract();
+            check(document.querySelector('#mmo-quest-title').textContent === 'Gravekeeper Moss',
+                'Wrong quest board');
+        }
+        function choose(id, label) {
+            const button = document.querySelector('#mmo-quest-body [data-quest="'+id+'"] .jq-action');
+            check(button?.textContent === label, 'Missing ' + label + ' for ' + id);
+            button.click();
+        }
+        go(gate, p.pos.clone()); // Town, two passes
+        go(gate, sites.well);    // Episode II without an optional travel quest
+        g.mmoState.quests[travel.id] = {s:'active', n:0};
+        go(travel.id, sites.vault);
+        choose(travel.id, 'Turn in');
+        check(g.questStatus(travel) === 'done', 'Travel turn-in failed');
+        choose(gate, 'Accept');
+        check(g.getQuestObjective(gate)?.action === 'explore', 'No Ossuary Gate objective');
+        go(gate); // Explore the gate and follow the refreshed objective back to Moss.
+        choose(gate, 'Turn in');
+        check(g.questState(gate)?.s === 'done' && g.journeyPlan().id !== gate, 'Stalled after gate');
+    }""")
+    print("PASS Episode III auto-run to Gravekeeper Moss, travel, Ossuary Gate and turn-in")
+
+
 def check_returning_hero(browser, url):
     # Disposable browser profile, no cloud writes or multiplayer connections.
     page = browser.new_page(viewport={"width": 1440, "height": 900})
@@ -88,8 +148,9 @@ def check_returning_hero(browser, url):
         && !!window.CR_FILM_FACES && !!window.CR_HEROFACE
         && CR_CINE.has('last_time') && CR_CINE.has('those_before')
         && CR_MEMORY_LIST.length === 9""")
-    assert not errors, errors
     print("PASS saved Ranger, level, XP, quest progress, default Combat V2 and all 11 films")
+    check_moss_route(page)
+    assert not errors, errors
     page.close()
 
 

@@ -697,7 +697,10 @@
         let t = null;
         if (active.kind === 'explore' && z && z.sites) t = z.sites[active.site];
         else if (active.kind === 'boss' && z) { const bp = this.bossMapPos ? this.bossMapPos(z, false) : null; t = bp ? [bp.x, bp.z] : z.bossPos; }
-        else if (active.kind === 'travel') { const nz = wg.zoneById[active.target]; t = nz && nz.outpost; }
+        else if (active.kind === 'travel') {
+          const obj = this.getQuestObjective?.(active);
+          if (obj) return { x: obj.x, z: obj.z, label: obj.title, action: obj.action, questId: obj.id };
+        }
         else if (active.kind === 'elite') { const c = wg.camps.find(x => x.elite && x.elite.name === active.target); if (c) t = [c.x, c.z]; }
         else if (active.kind === 'kill' || active.kind === 'collect') {
           let bestMob = null, bm = Infinity;
@@ -719,7 +722,7 @@
           }
         }
         if (t && isFinite(t[0]) && isFinite(t[1])) {
-          return { x: t[0], z: t[1], label: active.title, action: active.kind === 'travel' ? 'npc' : 'combat' };
+          return { x: t[0], z: t[1], label: active.title, action: 'combat' };
         }
       }
       const curZ = this.currentMMOZone ? this.currentMMOZone() : null;
@@ -748,6 +751,7 @@
 
     startAutoRun(target) {
       if (!target || !this.player) return;
+      if (this.crPathReset) this.crPathReset();
       this._autoRun = { target, stuckT: 0, sidestepT: 0, sidestepDir: 1, lastX: this.player.pos.x, lastZ: this.player.pos.z, retries: 0, refreshT: 0 };
       const chip = document.getElementById('cr-obj-chip');
       if (chip) chip.classList.add('running');
@@ -838,7 +842,7 @@
       const pathOn = !!(this.crPathNext && !(window.CR_AUTOPATH && window.CR_AUTOPATH.off));
       let sx = target.x, sz = target.z;
       if (pathOn) {
-        const w = this.crPathNext(target.x, target.z, dt);
+        const w = this.crPathNext(target.x, target.z, dt, true);
         if (!w) {
           this._autoRunFailAt = performance.now();
           if (this.crPathReset) this.crPathReset();
