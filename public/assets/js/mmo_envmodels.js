@@ -123,8 +123,92 @@
     return reduced;
   }
 
+  // The broadleaf tree is grown here from the maple atlas already in real_maple.glb: a flared trunk, forking
+  // limbs and a lobed dome of leaf sprays. Every leaf takes the crown's own rounded normal, so light rolls
+  // over the whole tree instead of flashing card by card. About a fifth of the scanned mesh's triangles.
+  function growMaple() {
+    let seed = 0x2c1b3c6d;
+    const rnd = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    const V = (x, y, z) => new THREE.Vector3(x, y, z);
+    const P = [], N = [], UV = [], C = [], K = [], I = [];
+    const vert = (p, n, u, v, c, k) => { P.push(p.x, p.y, p.z); N.push(n.x, n.y, n.z); UV.push(u, v); C.push(c[0], c[1], c[2]); K.push(k ? k.x : 0, k ? k.y : 0, k ? k.z : 0); return P.length / 3 - 1; };
+    function limb(pts, rings, sides, radius) {
+      const curve = new THREE.CatmullRomCurve3(pts), fr = curve.computeFrenetFrames(rings, false), base = P.length / 3;
+      for (let i = 0; i <= rings; i++) {
+        const t = i / rings, c = curve.getPoint(t);
+        for (let s = 0; s <= sides; s++) {
+          const a = s / sides * Math.PI * 2, n = fr.normals[i].clone().multiplyScalar(Math.cos(a)).addScaledVector(fr.binormals[i], Math.sin(a));
+          const g = 0.78 + 0.3 * Math.abs(Math.sin(a * 2.5 + t * 6)), b = g * (0.62 + 0.38 * Math.min(1, c.y / 2.2));
+          vert(c.clone().addScaledVector(n, radius(t, a)), n, (720 + 90 * s / sides) / 1024, (772 + 9 * (i % 2)) / 1024, [1.30 * b, 0.93 * b, 0.66 * b]);
+        }
+      }
+      for (let i = 0; i < rings; i++) for (let s = 0; s < sides; s++) {
+        const a = base + i * (sides + 1) + s, b = a + sides + 1;
+        I.push(a, b, a + 1, b, b + 1, a + 1);
+      }
+    }
+    const fork = V(0.18, 3.5, -0.1);
+    limb([V(0, -0.25, 0), V(0.1, 1.1, 0.06), V(-0.06, 2.3, 0.05), fork, V(0.05, 5.6, 0.15), V(-0.1, 7.6, 0)], 11, 9,
+      (t, a) => 0.40 * (1 - 0.80 * t) * (1 + (t < 0.2 ? 1.05 * Math.pow(1 - t / 0.2, 2) * (0.65 + 0.35 * Math.cos(a * 5 + 1)) : 0)));
+    // crown lobes: a tall middle, a broad uneven skirt and a few shoulders
+    const lobes = [{ c: V(-0.1, 8.0, 0), r: 2.05 }, { c: V(0, 6.5, 0), r: 2.2 }];
+    for (let i = 0; i < 6; i++) {
+      const a = i / 6 * Math.PI * 2 + rnd() * 0.5, d = 2.05 + rnd() * 0.65, y = 5.0 + rnd() * 1.3;
+      lobes.push({ c: V(Math.cos(a) * d, y, Math.sin(a) * d), r: 1.55 + rnd() * 0.45, limb: true });
+    }
+    for (let i = 0; i < 4; i++) {
+      const a = i / 4 * Math.PI * 2 + 0.6 + rnd() * 0.6;
+      lobes.push({ c: V(Math.cos(a) * 1.7, 7.2 + rnd() * 0.7, Math.sin(a) * 1.7), r: 1.35 + rnd() * 0.3 });
+    }
+    lobes.forEach((l) => {
+      if (!l.limb) return;
+      const s = fork.clone().add(V(0, (l.c.y - 5) * 0.7 - 0.3, 0));
+      limb([s, s.clone().lerp(l.c, 0.5).add(V(0, -0.22, 0)), l.c], 4, 5, t => 0.17 * (1 - 0.7 * t));
+    });
+    const firstCard = P.length / 3, trunkIdx = I.length, middle = V(0, 6.1, 0);
+    const tiles = [[540, 12, 985, 372], [522, 398, 995, 756], [540, 12, 985, 372], [522, 398, 995, 756], [20, 24, 430, 350], [4, 402, 478, 712]];
+    const cards = [];
+    lobes.forEach((l, li) => {
+      const count = Math.round(l.r * l.r * 13);
+      for (let i = 0; i < count; i++) {
+        const y = 1 - 2 * (i + 0.5) / count, a = i * 2.39996 + li, q = Math.sqrt(1 - y * y);
+        const d = V(Math.cos(a) * q, y, Math.sin(a) * q), p = l.c.clone().addScaledVector(d, l.r * (0.62 + rnd() * 0.36) * (d.y > 0.75 ? 0.80 : 1));
+        // leaves buried inside a neighbouring lobe are never seen
+        if (lobes.some(o => o !== l && o.c.distanceTo(p) < o.r * 0.58)) continue;
+        cards.push({ p, d, l, w: 1.55 + rnd() * 0.75 });
+      }
+    });
+    cards.sort((a, b) => b.w - a.w);
+    const far = [];
+    cards.forEach((c, i) => {
+      const face = c.d.clone().add(V(rnd() - 0.5, rnd() - 0.35, rnd() - 0.5).multiplyScalar(1.15)).normalize();
+      const up = V(rnd() - 0.5, 1, rnd() - 0.5).addScaledVector(c.d, 0.5), side = V(0, 0, 0).crossVectors(up, face).normalize();
+      up.crossVectors(face, side).normalize();
+      const T = tiles[Math.floor(rnd() * tiles.length)], flip = rnd() < 0.5, h = c.w * (T[3] - T[1]) / (T[2] - T[0]);
+      const base = P.length / 3, tone = 0.90 + rnd() * 0.22, warm = rnd() * 0.10;
+      [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([u, v]) => {
+        const p = c.p.clone().addScaledVector(side, u * c.w * 0.5).addScaledVector(up, v * h * 0.5);
+        const n = p.clone().sub(middle).normalize().multiplyScalar(0.62).addScaledVector(p.clone().sub(c.l.c).normalize(), 0.38).normalize();
+        const out = Math.min(1, p.distanceTo(middle) / 3.5), ao = tone * (0.54 + 0.46 * out) * (0.74 + 0.34 * Math.min(1, Math.max(0, (p.y - 3.4) / 5.2)));
+        vert(p, n, (flip ? (u < 0 ? T[2] : T[0]) : (u < 0 ? T[0] : T[2])) / 1024, (v < 0 ? T[3] : T[1]) / 1024, [ao * (1 + warm), ao, ao * (1 - warm)], face);
+      });
+      const q = [base, base + 1, base + 2, base, base + 2, base + 3];
+      I.push(...q);
+      if (i % 5 < 3) far.push(...q);
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+    g.setAttribute('cardN', new THREE.Float32BufferAttribute(K, 3));
+    g.setIndex(I);
+    g.userData.lod = { vertices: P.length / 3, original: I.length, firstCard, indices: new Uint16Array(I.slice(0, trunkIdx).concat(far)) };
+    return g;
+  }
+
   function installTreeBatches(game, key) {
-    const inst = game.propInst[key], data = game._envm.treeData?.[key];
+    const inst = game.propInst[key], data = inst?.geometry.userData.lod || game._envm.treeData?.[key];
     if (!inst || !data || inst.treeBatches || !game.cullPropChunks) return;
     const geo = distantGeometry(inst.geometry, data, key === 'env_pine0');
     if (!geo) return;
@@ -137,6 +221,7 @@
       m.instanceColor.setUsage(THREE.DynamicDrawUsage);
       m.frustumCulled = false;
       m.castShadow = shadow;
+      if (inst.customDepthMaterial) m.customDepthMaterial = inst.customDepthMaterial;
       inst.add(m); // inherits the outdoor layer's visibility, including cove transitions
       return m;
     };
@@ -162,7 +247,8 @@
     }, undefined, () => console.warn('[EnvModels] Distant tree indices unavailable, using full trees'));
   }
 
-  function makeMaterial(src, cfg, field, hasCard) {
+  function makeMaterial(src, cfg, field, hasCard, grassland) {
+    grassland = grassland || { value: new THREE.Vector2() };
     const mat = new THREE.MeshStandardMaterial({
       map: src.map || null, color: src.color ? src.color.clone() : new THREE.Color(0xffffff),
       vertexColors: !!src.vertexColors, roughness: cfg.real ? 0.81 : 0.89, metalness: 0, side: src.side || THREE.FrontSide,
@@ -178,17 +264,40 @@
       if (window.injectTerrain) window.injectTerrain(shader, mat);
       {
         shader.uniforms.uCanopyField = field;
-        shader.vertexShader = 'uniform float uCanopyField; varying vec3 vLeafLight;\n' +
+        shader.uniforms.uGrassland = grassland;
+        shader.vertexShader = 'uniform vec2 uGrassland; varying float vGrove; uniform float uCanopyField; varying vec3 vLeafLight;\n' +
           shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
             float crown = smoothstep(1.4,7.5,position.y);
             vec3 leafLight = mix(vec3(.72,1.02,1.27),vec3(1.17,1.13,.94),crown);
             // Low shrubs and loose rocks collect cool dirt in sheltered creases.
             vec3 footing = mix(vec3(.71,.79,.88), vec3(1.07,1.04,.99),
               smoothstep(-.05,.64,position.y + .13*normal.y));
-            vLeafLight = mix(vec3(1.),${tree ? 'leafLight' : 'footing'},uCanopyField);`);
-        shader.fragmentShader = 'varying vec3 vLeafLight;\n' +
+            vLeafLight = mix(vec3(1.),${tree ? 'leafLight' : 'footing'},uCanopyField);
+            vGrove = 0.0;${tree ? `
+            #ifdef USE_INSTANCING
+              // every tree keeps its own age and sun: olive, gold-green or deep green
+              float kin = fract(sin(dot(floor(instanceMatrix[3].xz * 4.0), vec2(12.9898, 78.233))) * 43758.5453);
+              vGrove = min(1.0, uGrassland.x + uGrassland.y);
+              vLeafLight *= mix(vec3(1.0), mix(vec3(0.92, 0.98, 0.96), vec3(1.42, 1.12, 0.80), kin), vGrove);
+            #endif` : ''}`);
+        shader.fragmentShader = 'varying vec3 vLeafLight; varying float vGrove;\n' +
           shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-            diffuseColor.rgb *= vLeafLight;`);
+            ${tree ? `float leafy = smoothstep(0.0, 0.05, diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) * vGrove;
+            float leafL = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+            // the atlas is a vivid pure green; settle it into a natural leaf and lift its darkest pits
+            diffuseColor.rgb = mix(diffuseColor.rgb, (mix(vec3(leafL), diffuseColor.rgb, 0.66) + 0.012) * vec3(1.42, 1.18, 1.02) * mix(0.62, 1.34, smoothstep(0.045, 0.17, leafL)), leafy);` : ''}
+            diffuseColor.rgb *= vLeafLight;`).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + (tree ? `
+            #if NUM_DIR_LIGHTS > 0
+            {
+              // sun wraps round the crown and glows through leaves seen against the light
+              vec3 sunV = directionalLights[0].direction;
+              float nl = dot(geometry.normal, sunV);
+              float wrap = clamp((nl + 0.7) / 1.7, 0.0, 1.0) - max(nl, 0.0);
+              float through = pow(clamp(dot(-geometry.viewDir, sunV), 0.0, 1.0), 4.0);
+              reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * leafy
+                * (vec3(0.30, 0.31, 0.20) * wrap + vec3(0.95, 0.85, 0.30) * through);
+            }
+            #endif` : ''));
       }
       shader.uniforms.uWindT = U.uWindT; shader.uniforms.uTintMix = tintMix; shader.uniforms.uSway = sway;
       shader.uniforms.uVortexPos = U.uVortexPos; shader.uniforms.uVortexCfg = U.uVortexCfg;
@@ -254,6 +363,9 @@
       // alpha-tested leaves thin out with distance because mip levels average their alpha away (crowns turn into
       // bare twigs far off): raise alpha with the mip level so foliage keeps its coverage at every distance
       if (mat.alphaTest > 0) {
+        // leaves keep the crown's normal on both faces; the default flip left dark cards along the rim
+        if (hasCard) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>',
+          '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
         shader.fragmentShader = shader.fragmentShader.replace('#include <alphatest_fragment>', `
           #if defined(USE_MAP) && __VERSION__ >= 300
           {
@@ -270,7 +382,7 @@
     };
     // Variants with the same shader can share a program. Three handles texture
     // and alpha defines, and each material retains its own sway/tint uniforms.
-    mat.customProgramCacheKey = () => 'envmodel-' + tree + '-' + hasCard;
+    mat.customProgramCacheKey = () => 'envmodel3-' + tree + '-' + hasCard;
     return mat;
   }
 
@@ -349,8 +461,9 @@
       if (!picked.length) return;
       const keys = [];
       picked.forEach((m, vi) => {
-        let geo = m.geometry.clone();
-        geo.applyMatrix4(m.matrixWorld);
+        const grown = REAL && t === 'oak';
+        let geo = grown ? growMaple() : m.geometry.clone();
+        if (!grown) geo.applyMatrix4(m.matrixWorld);
         if (cfg.simplify) geo = simplifyGeometry(geo, cfg.simplify);
         geo.computeBoundingBox();
         const b = geo.boundingBox;
@@ -364,14 +477,17 @@
         geo.computeBoundingSphere();
         if (!geo.attributes.normal) geo.computeVertexNormals();
         const key = 'env_' + t + vi;
-        const hasCard = !!geo.attributes._cardn;
-        if (hasCard) {   // card facing, exported raw in Blender's Z-up axes: turn it into the game's Y-up
+        const hasCard = grown || !!geo.attributes._cardn;
+        if (hasCard && !grown) {   // card facing, exported raw in Blender's Z-up axes: turn it into the game's Y-up
           const cn = geo.attributes._cardn, arr = cn.array;
           for (let i = 0; i < arr.length; i += 3) { const y = arr[i + 1]; arr[i + 1] = arr[i + 2]; arr[i + 2] = -y; }
           geo.setAttribute('cardN', cn); geo.deleteAttribute('_cardn');
         }
-        const mat = makeMaterial(m.material, cfg, this.groundUniforms.uExterior, hasCard);
+        const mat = makeMaterial(m.material, cfg, this.groundUniforms.uExterior, hasCard, this.groundUniforms.uField);
         const inst = new THREE.InstancedMesh(geo, mat, cfg.cap);
+        // r128 draws shadows without the leaf cut-out, which left solid rectangles under the trees
+        if (REAL && cfg.shadow && mat.map && mat.alphaTest > 0)
+          inst.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: mat.map, alphaTest: 0.5, side: THREE.DoubleSide });
         inst.setColorAt(0, new THREE.Color(1, 1, 1));
         inst.count = 0;
         inst.frustumCulled = false;

@@ -392,6 +392,9 @@
           // second density tap toward the sun, grey-blue bases, warm sunlit tops and a silver lining
           vec2 sOff = normalize(uSunDir.xz + vec2(1e-4)) * 0.2;
           vec2 uvS = uv + sOff;
+          // small billows bite into the soft edges so clouds read as heaped vapour, not smoke
+          float curl = rFbm(uv * 6.1 - drift * 3.0 + d * 1.6) - 0.47;
+          d += curl * 0.17 * smoothstep(0.50, 0.70, d);
           float dS = fbm(uvS * 0.9 + drift) * 0.62 + fbm(uvS * 2.6 - drift * 1.7 + 5.3) * 0.28 + wisps * 0.25;
           float body = smoothstep(0.66 - stormField * 0.24, 0.98, d);
           float shadowAmt = clamp((dS - d) * 2.6 + body * 0.75, 0.0, 1.0);
@@ -431,11 +434,14 @@
       tDiffuse: { value: null },
       uExposure: { value: EXPOSURE },
       uSat: { value: 1.16 },
-      uVignette: { value: 0.22 }
+      uVignette: { value: 0.22 },
+      // optional detail sharpening (0 = off, the default everywhere; the prologue cove turns it on)
+      uSharpen: { value: 0 }, uTexel: { value: new THREE.Vector2(1 / 1600, 1 / 900) }
     },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `
       uniform sampler2D tDiffuse; uniform float uExposure; uniform float uSat; uniform float uVignette;
+      uniform float uSharpen; uniform vec2 uTexel;
       varying vec2 vUv;
       vec3 RRTAndODTFit(vec3 v) {
         vec3 a = v * (v + 0.0245786) - 0.000090537;
@@ -453,6 +459,14 @@
       }
       void main() {
         vec3 c = clamp(texture2D(tDiffuse, vUv).rgb, vec3(0.0), vec3(12.0));
+        if (uSharpen > 0.0) {
+          // contrast-adaptive: strong on soft detail, eased off on edges that are already crisp
+          vec3 n4 = texture2D(tDiffuse, vUv + vec2(uTexel.x, 0.0)).rgb + texture2D(tDiffuse, vUv - vec2(uTexel.x, 0.0)).rgb
+                  + texture2D(tDiffuse, vUv + vec2(0.0, uTexel.y)).rgb + texture2D(tDiffuse, vUv - vec2(0.0, uTexel.y)).rgb;
+          vec3 hp = c - 0.25 * min(n4, vec3(48.0));
+          float edge = clamp(dot(abs(hp), vec3(0.33)) * 3.0, 0.0, 1.0);
+          c = max(c + hp * uSharpen * (1.0 - 0.7 * edge), vec3(0.0));
+        }
         c = ACESFilmic(c);
         float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
         c = mix(vec3(l), c, uSat);                                   // vivid, anime-style saturation
@@ -760,8 +774,14 @@
           u.uMidSat.value = 0.28 - 0.20 * ext.value;
           u.uContrast.value = 0.18 - 0.025 * ext.value - .023 * field.x;
         }
-        this.scene.fog.density *= 1 + field.x * 0.54 + field.y * 0.46;
-        this.scene.fog.color.lerp(_c1.setHex(0x8fbddd), field.x * day * .36);
+        // Meadow air: clear blue distance through the day, a long amber evening. Only this grassland uses it.
+        const eve = field.x * day * (1 - sm(0.10, 0.58, sun.y));
+        const noonish = field.x * day * (1 - sm(0.0, 1.0, eve / Math.max(field.x * day, 1e-3)));
+        U.uHorizonColor.value.lerp(_c1.setHex(0xa9cdec), noonish * 0.62).lerp(_c1.setHex(0xffa65c), eve * 0.46);
+        this.sunLight.color.lerp(_c1.setHex(0xffa458), eve * 0.46);
+        this.scene.fog.color.lerp(_c1.setHex(0xe8a878), eve * 0.44);
+        this.scene.fog.density *= 1 + field.x * (isTouch || FX_LOW ? 0.54 : 0.20) + field.y * 0.46;
+        this.scene.fog.color.lerp(_c1.setHex(0x8fbddd), .10 * field.x * day + .42 * noonish);
         this.scene.fog.color.lerp(_c1.setHex(0x8fb4ac), field.y * day * 0.29);
         U.uFogColor.value.copy(this.scene.fog.color);
         this.sunLight.color.lerp(_c1.setHex(0xffcd8c), day * field.x * 0.39);
@@ -771,6 +791,15 @@
         this.hemiLight.groundColor.lerp(_c1.setHex(0x5c6543), 0.42 * day * daylight);
         this.hemiLight.color.lerp(_c1.setHex(0x8fb7be), 0.43 * day * field.y);
         if (this.grassU && this.grassU.uField) this.grassU.uField.value.copy(field);
+      }
+      // Detail sharpening outdoors, on the high preset only (the cove manages its own).
+      if (this.finalPass && this.finalPass.uniforms.uSharpen && !(this.inCove && this.inCove())) {
+        const fu = this.finalPass.uniforms;
+        fu.uSharpen.value = !isTouch && !FX_LOW && this.gfxQuality === 'high' && field ? 0.36 * field.x : 0;
+        if (fu.uSharpen.value > 0) {
+          this.renderer.getDrawingBufferSize(fu.uTexel.value);
+          fu.uTexel.value.set(1 / Math.max(1, fu.uTexel.value.x), 1 / Math.max(1, fu.uTexel.value.y));
+        }
       }
       if (G && G.uRimColor) G.uRimColor.value.copy(C.nightRim).lerp(C.goldenRim, day);
       // Broad sky bounce keeps unlit cheeks readable. Colour follows the sun at the horizon.

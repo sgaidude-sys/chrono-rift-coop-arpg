@@ -252,10 +252,10 @@
   };
 
   const COVE_MOODS = {
-    dawn:    { sky: 0xffecdd, fog: 0xa79c9c, density: 0.0067, sun: 0xffbb78, key: 2.52, upper: 0x67acff, lower: 0x71516c, fill: 0.72, exposure: 1.02, glare: 1.24 },
+    dawn:    { sky: 0xffecdd, fog: 0xb3a1a0, density: 0.0049, sun: 0xffbb78, key: 2.6, upper: 0x6fa8f4, lower: 0x8a6650, fill: 0.72, exposure: 1.02, glare: 1.24 },
     storm:   { sky: 0xa5a2ce, fog: 0x837fa4, density: 0.008, sun: 0xb9c9ef, key: 1.25, upper: 0x909fef, lower: 0x684963, fill: 0.55, exposure: 0.90, glare: 0.12 },
     wrath:   { sky: 0xda857b, fog: 0x754555, density: 0.010, sun: 0xff9758, key: 1.55, upper: 0xaa91ff, lower: 0x984444, fill: 0.60, exposure: 0.88, glare: 0.08 },
-    sunrise: { sky: 0xffeac9, fog: 0xecd1ad, density: 0.0035, sun: 0xffe6bc, key: 2.3, upper: 0xa9d6ff, lower: 0xc39067, fill: 0.85, exposure: 1.10, glare: 1.2 },
+    sunrise: { sky: 0xffeac9, fog: 0xecd1ad, density: 0.0029, sun: 0xffe6bc, key: 2.3, upper: 0xa9d6ff, lower: 0xc39067, fill: 0.85, exposure: 1.10, glare: 1.2 },
   };
   const moodColors = ['sky', 'fog', 'sun', 'upper', 'lower'];
   const moodScalars = ['density', 'key', 'fill', 'exposure', 'glare'];
@@ -265,6 +265,7 @@
   const flashColor = new THREE.Color(0xf6ecff);
   const violetFlash = new THREE.Color(0xa77bff);
   const _rv = new THREE.Vector3();
+  const _cvSz = new THREE.Vector2();
   const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
   const allowFlash = () => !document.body.classList.contains('cr-noflash') && !(reducedMotion && reducedMotion.matches);
 
@@ -466,6 +467,16 @@ uniform vec4 tile;
 varying vec4 vSplat; varying vec3 vWP; varying vec3 vWN;
 vec4 cvW;
 vec3 cvN;
+#ifdef CV_SAND_LOW
+#define CV_RIPPLE 0.
+#else
+#define CV_RIPPLE 1.
+#endif
+float cvGH(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float cvGN(vec2 p) {
+  vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+  return mix(mix(cvGH(i), cvGH(i + vec2(1.,0.)), f.x), mix(cvGH(i + vec2(0.,1.)), cvGH(i + vec2(1.,1.)), f.x), f.y);
+}
 // two samples at different scales and angles: hides the tiling of a single texture
 vec4 cvPlanar(sampler2D t, float s) {
   vec2 uv = vWP.xz / s;
@@ -507,15 +518,68 @@ cS *= mix(vec3(.66,.68,.75),vec3(1.07,1.01,.91),smoothstep(.28,.74,wash));
 cS = mix(cS, cW * vec3(.57,.66,.85), .78 * damp);
 cR = mix(cR,vec3(.12,.125,.16),.27);
 cG *= vec3(.83,1.12,1.07);
+// broad drifts of paler and deeper sand (tens of metres), so the beach is never one flat beige
+float cvMac = texture2D(tC0, vWP.xz * .0057 + .41).r * .6 + texture2D(tC1, vWP.xz * .0131 - .2).g * .4;
+cS *= mix(vec3(.86,.85,.88), vec3(1.09,1.05,.98), smoothstep(.3,.72,cvMac));
+// how much of this point is a bare steep bank rather than beach
+float cvBank = smoothstep(.13, .27, 1. - normalize(vWN).y + (wash - .5) * .10) * smoothstep(1.9, 3.4, vWP.y + (cvMac - .5) * 1.5) * cvW.x;
+#ifndef CV_SAND_LOW
+{
+  // cool packed sand by the water, honey in the middle, sun-bleached at the back of the beach
+  float up = vWP.y + (wash - .5) * 1.5 + (cvMac - .5) * 1.6;
+  cS = mix(vec3(dot(cS, vec3(.3,.55,.15))), cS, .80);
+  cS *= mix(vec3(.72,.79,.90), vec3(1.10,1.09,1.12), smoothstep(.55, 2.5, up));
+  // the headland's bare face: weathered sandstone in tilted beds
+  float bed = vWP.y * .92 + vWP.x * .055 + (wash - .5) * 1.1 + (cvMac - .5) * 2.;
+  float seam = smoothstep(.30, .5, abs(fract(bed) - .5)), thin = smoothstep(.25, .5, abs(fract(bed * 3.7 + .3) - .5));
+  vec3 stone = mix(vec3(.50,.345,.215), vec3(.66,.52,.36), fract(sin(floor(bed + .5) * 12.98) * 43758.5));
+  stone *= (.50 + 2.3 * dot(cR, vec3(.33))) * (1. - .42 * seam) * (1. - .16 * thin);
+  cS = mix(cS, stone, cvBank * .88);
+  // the same beds run on through the rock-weighted ground above it
+  float hi = smoothstep(2.4, 4.6, vWP.y);
+  cR *= mix(1., (1. - .46 * seam) * (1. - .20 * thin) * mix(.84, 1.16, fract(sin(floor(bed + .5) * 12.98) * 43758.5)), hi);
+}
+#endif
 diffuseColor.rgb *= cS * cvW.x + cW * cvW.y + cR * cvW.z + cG * cvW.w;
 // wind ripples on dry sand (faint on wet), only near the camera (20-45 m fade, no shimmer far out)
 float cvNear = 1.0 - smoothstep(20.0, 45.0, length(vWP - cameraPosition));
 vec2 cvRd = vec2(0.82, 0.57);
 float cvPh = dot(vWP.xz, cvRd) * 11.42 + wash * 7.0;   // ~0.55 m wavelength, warped
+#ifndef CV_SAND_LOW
+cvPh += cvGN(vWP.xz * .17) * 13. + cvGN(vWP.xz * .61 + 5.) * 2.6;   // crests wander, fork and die out
+#endif
 // patches: ripples come and go across the beach instead of covering it evenly
-float cvPatch = smoothstep(.15,.8,dune);
+float cvPatch = mix(smoothstep(.15,.8,dune), smoothstep(.44, .72, cvGN(vWP.xz * .085 + 2.7) * .7 + cvGN(vWP.xz * .31) * .3), CV_RIPPLE) * (1. - cvBank);
 float cvRipK = cvNear * cvPatch * (cvW.x + cvW.y * 0.3) * (1.0 - cvW.z) * (1.0 - cvW.w);
-diffuseColor.rgb *= 1.0 - 0.058 * cvRipK * (0.5 - 0.5 * sin(cvPh));
+diffuseColor.rgb *= 1.0 - mix(.058, .10, CV_RIPPLE) * cvRipK * (0.5 - 0.5 * sin(cvPh));
+#ifndef CV_SAND_LOW
+{
+  // the last high tide's line: ribbons of dried weed, then shell and pebble thinning out up the beach
+  float line = vWP.y - 1.02 - (wash - .5) * .8 - (cvMac - .5) * .7;
+  float sandK = cvW.x * (1. - damp) * (1. - cvBank);
+  float clump = cvGN(vWP.xz * 1.15 + 7.) * .50 + cvGN(vWP.xz * 3.7) * .32 + cvGN(vWP.xz * vec2(9., 15.)) * .18;
+  float weed = exp(-line * line * 42.) * smoothstep(.60, .70, clump) * (.55 + .45 * cvGN(vWP.xz * 31.));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.060,.046,.026), weed * .74 * sandK);
+  // shells and pebbles, one to a cell, each with a lit side and a small shadow
+  float drift = smoothstep(.48, .78, cvGN(vWP.xz * .42 + 11.) * .65 + cvGN(vWP.xz * 1.3) * .35);
+  float sown = .012 + drift * (.05 + .34 * exp(-line * line * 5.));
+  for (int k = 0; k < 2; k++) {
+    float cs = k == 0 ? 1.7 : 3.9;
+    vec2 pc = mat2(.8,-.6,.6,.8) * vWP.xz * cs + float(k) * 3.3, id = floor(pc);
+    vec3 r = fract(sin(vec3(dot(id, vec2(127.1,311.7)), dot(id, vec2(269.5,183.3)), dot(id, vec2(419.2,371.9)))) * 43758.5453);
+    if (r.z < sown) {
+      float q = fract(r.z * 971.), rad = mix(.055, .13, q) * (k == 0 ? 1. : 1.35), ca = cos(r.x * 6.28), sa = sin(r.x * 6.28);
+      vec2 dp = fract(pc) - (.25 + .5 * r.xy), e = mat2(ca, -sa, sa, ca) * dp * vec2(1., 1.45);
+      float dd = length(e) / rad, aa = clamp(fwidth(dd), .05, 1.);
+      float body = (1. - smoothstep(1. - aa, 1. + aa, dd)) * sandK * smoothstep(1.4, .5, aa);
+      float shade = (1. - smoothstep(.6, 1.7, length(dp + vec2(.6,.4) * rad) / rad)) * sandK * cvNear;
+      vec3 tone = q < .30 ? vec3(.62,.55,.46) : (q < .7 ? vec3(.27,.25,.24) : (q < .87 ? vec3(.60,.39,.31) : vec3(.40,.35,.29)));
+      diffuseColor.rgb *= 1. - .42 * shade;
+      diffuseColor.rgb = mix(diffuseColor.rgb, tone * (.78 + .42 * clamp(dot(dp, vec2(.8,.5)) / rad, -1., 1.)), body);
+    }
+  }
+}
+#endif
 // the seam where rock meets sand sits in its own shade
 float cvBase = smoothstep(0.03, 0.38, cvW.z) * (1.0 - smoothstep(0.55, 0.95, cvW.z));
 diffuseColor.rgb *= 1.0 - .39 * cvBase;
@@ -525,15 +589,34 @@ vec2 nTurf = texture2D(tN3,vWP.xz/tile.w).xy;
 vec3 n0 = normalize(vWN);
 cvN = (vec3(nDry.x,0.,nDry.y) * 2.0 - vec3(1.0, 0.0, 1.0)) * cvW.x * (.16 + .25*cvNear)
     + (vec3(nWet.x,0.,nWet.y) * 2.0 - vec3(1.0, 0.0, 1.0)) * cvW.y * mix(.36,.14,film)
-    + cvTriN(tN2, tile.z) * cvW.z * .57
+    + cvTriN(tN2, tile.z) * (cvW.z * .57 + cvBank * .62)
     + (vec3(nTurf.x,0.,nTurf.y) * 2.0 - vec3(1.0, 0.0, 1.0)) * cvW.w * .44;
-cvN += vec3(cvRd.x, 0.0, cvRd.y) * (-cos(cvPh) * 0.07 * cvRipK);`)
+cvN += vec3(cvRd.x, 0.0, cvRd.y) * (-cos(cvPh) * mix(.07, .10, CV_RIPPLE) * cvRipK);`)
         .replace('#include <roughnessmap_fragment>', `float roughnessFactor = .91 * cvW.x   // dry sand
     + mix(.25,.47,texture2D(tR1,vWP.xz/tile.y).g) * (1.-.42*film) * cvW.y                                                   // wet sand
     + 0.88 * cvW.z + .86 * cvW.w;
 roughnessFactor = mix(roughnessFactor, .22 + .18*wash, damp);`)
-        .replace('#include <normal_fragment_maps>', `normal = normalize((viewMatrix * vec4(normalize(normalize(vWN) + cvN), 0.0)).xyz);`);
+        .replace('#include <normal_fragment_maps>', `normal = normalize((viewMatrix * vec4(normalize(normalize(vWN) + cvN), 0.0)).xyz);`)
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+#ifndef CV_SAND_LOW
+// Quartz glints: a few grains per cell catch the sun at their own angle, so they twinkle as the
+// camera moves. Dry sand only, near the camera.
+{
+  vec2 gc = floor(vWP.xz * 26.0);
+  float gh = fract(sin(dot(gc, vec2(41.3, 289.1))) * 43758.5453);
+  if (gh > 0.972) {
+    vec2 gj = vec2(fract(gh * 37.1), fract(gh * 91.7)) - 0.5;
+    vec3 gn = normalize(vec3(gj.x * 1.3, 1.0, gj.y * 1.3));
+    vec3 gv = normalize(cameraPosition - vWP);
+    float gs = pow(max(0.0, dot(reflect(-gv, gn), normalize(vec3(0.78, 0.51, 0.37)))), 48.0);
+    vec2 gf = fract(vWP.xz * 26.0) - 0.5;
+    float dot1 = 1.0 - smoothstep(0.08, 0.22, length(gf));
+    totalEmissiveRadiance += vec3(1.0, 0.92, 0.78) * gs * dot1 * cvNear * cvW.x * (1.0 - damp) * 3.2;
+  }
+}
+#endif`);
     };
+    if (SEA_LOW) m.defines = { CV_SAND_LOW: 1 };
     return m;
   }
 
@@ -546,8 +629,10 @@ roughnessFactor = mix(roughnessFactor, .22 + .18*wash, damp);`)
   function contactStrength(name) {
     if (/Driftwood|Log/i.test(name)) return 0.32;
     if (/Cliff/i.test(name)) return 0.3;
-    if (/Boat|ship|Circle/i.test(name)) return 0.35;
-    return 0.4;
+    if (/Boat|ship|Circle/i.test(name)) return 0.30;
+    // the flat scanned slabs barely rise from the sand: a wide dark ring around them reads as a decal
+    if (/Scan_Beach_rock/i.test(name)) return 0.14;
+    return 0.33;
   }
   function buildContactShade(P, T, grass) {
     const pos = [], aoP = [], aoH = [], idx = [];
@@ -641,11 +726,14 @@ roughnessFactor = mix(roughnessFactor, .22 + .18*wash, damp);`)
         uniform vec3 uTint;
         varying vec2 vP; varying vec4 vH;
         #include <fog_pars_fragment>
+        // drifted sand never lies in a clean oval
         void main() {
           vec2 hr = vH.xy * 1.1;                                       // the ellipse that covers the base outline
           float e = length(vP / hr);
-          float d = max(0.0, e - 1.0) * min(hr.x, hr.y) / vH.z;        // 0 on the outline, 1 at the margin
-          float a = 0.75 * vH.w * (1.0 - smoothstep(0.0, 1.0, d)) * (0.6 + 0.4 * (1.0 - smoothstep(0.0, 0.4, d)));
+          float th = atan(vP.y, vP.x), s0 = vH.x * 7.3 + vH.y * 3.1;
+          e *= 1.0 + 0.10 * sin(th * 3.0 + s0) + 0.07 * sin(th * 7.0 - s0 * 1.7) + 0.04 * sin(th * 13.0 + s0 * 2.3);
+          float d = max(0.0, e - 0.96) * min(hr.x, hr.y) / vH.z;       // 0 on the outline, 1 at the margin
+          float a = 0.75 * vH.w * pow(1.0 - smoothstep(0.0, 1.0, d), 1.6) * (0.55 + 0.45 * (1.0 - smoothstep(0.0, 0.4, d)));
           #ifdef USE_FOG
             a *= exp(-fogDensity * fogDensity * fogDepth * fogDepth);
           #endif
@@ -672,21 +760,29 @@ roughnessFactor = mix(roughnessFactor, .22 + .18*wash, damp);`)
     let seed = 6729;
     const rand = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296;
     const xyz = [], colors = [], idx = [];
-    for (let i = 0; i < 39; i++) {
-      const angle = i * 2.4, dx = Math.cos(angle), dz = Math.sin(angle);
-      const r = .23 * Math.sqrt(rand()), x = r * dx, z = r * dz;
-      const h = .19 + rand() * .20 - r * .4, w = .014 + rand() * .013;
-      const gold = rand() < .26;
+    // Marram-style tuft: thin curved blades (three bends, a pointed tip), olive-green with straw tips,
+    // dark at the root where it meets the sand. Blades lean outward and arc over.
+    const BLADES = SEA_LOW ? 40 : 64;
+    for (let i = 0; i < BLADES; i++) {
+      const angle = i * 2.39996 + rand() * .3, dx = Math.cos(angle), dz = Math.sin(angle);
+      const r = .24 * Math.sqrt(rand()), x = r * dx, z = r * dz;
+      const h = .26 + rand() * .30 - r * .45, w = .009 + rand() * .009;
+      const dry = rand(), straw = dry < .2, lean = .06 + r * .75 + rand() * .12;
       const j = xyz.length / 3;
-      for (const f of [0, .6, 1]) {
-        const bend = f*f * (.05+r*.6);
-        const side = w * (1 - f * .6);
+      const LV = [0, .35, .7, 1];
+      for (const f of LV) {
+        const bend = f * f * lean;
+        const side = w * (1 - f * .85);
         for (const s of (f === 1 ? [0] : [-side, side])) {
-          xyz.push(x + dx*bend + dz*s, h*f - .028, z + dz*bend - dx*s);
-          colors.push(.027 + f*f*(gold ? .76 : .31), .043 + f*(gold ? .48 : .39), .043 + f*.086);
+          xyz.push(x + dx * bend + dz * s, h * f * (1 - .18 * f * lean) - .03, z + dz * bend - dx * s);
+          // root: damp sand brown; body: olive / sea-green; tip: straw
+          const tipK = f * f, body = Math.min(1, f * 2.2);
+          let cr = .12 + body * (straw ? .30 : .12), cg = .11 + body * (straw ? .25 : .235), cb = .065 + body * (straw ? .11 : .09);
+          cr += tipK * (straw ? .26 : .13); cg += tipK * (straw ? .19 : .11); cb += tipK * .04;
+          colors.push(cr, cg, cb);
         }
       }
-      idx.push(j,j+1,j+2, j+2,j+1,j+3, j+2,j+3,j+4);
+      idx.push(j,j+1,j+2, j+2,j+1,j+3, j+2,j+3,j+4, j+4,j+3,j+5, j+4,j+5,j+6);
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(xyz, 3));
@@ -704,7 +800,7 @@ roughnessFactor = mix(roughnessFactor, .22 + .18*wash, damp);`)
       let d = 16;
       while (d < 36 && topAt(COVE_X+x, -d) < T.at(x,d) + 1.3) d++;
       if (d === 36) continue;
-      const count = SEA_LOW ? 4 : 9;
+      const count = SEA_LOW ? 4 : 13;
       for (let i = 0; i < count; i++) {
         const bx = x + rand()*4 - 2, by = d - .6 - rand()*3.5, y = T.at(bx,by);
         if (by < 14 || y < .9 || topAt(COVE_X+bx,-by) > y + .28) continue;
@@ -722,15 +818,29 @@ roughnessFactor = mix(roughnessFactor, .22 + .18*wash, damp);`)
       // downwind in world space, independent of each tuft's random rotation.
       mat.onBeforeCompile = sh => {
         sh.uniforms.uBreeze = breeze;
-        sh.vertexShader = 'uniform vec2 uBreeze;\n' + sh.vertexShader.replace('#include <project_vertex>', `
+        sh.vertexShader = 'uniform vec2 uBreeze;\nvarying float vCvT;\n' + sh.vertexShader
+          .replace('#include <color_vertex>', `#include <color_vertex>
+          // each tuft its own shade: greener, bluer or drier
+          float cvTuft = fract(sin(dot(instanceMatrix[3].xz, vec2(12.99, 78.23))) * 43758.5);
+          vColor.rgb *= mix(vec3(.9, 1.04, 1.02), vec3(1.13, 1.0, .8), cvTuft);`)
+          .replace('#include <project_vertex>', `
           vec4 clump = instanceMatrix * vec4(transformed, 1.0);
-          float tip = smoothstep(0.0, 0.33, position.y);
+          float tip = smoothstep(0.0, 0.42, position.y);
           float phase = dot(clump.xz, vec2(0.38, -0.64)) + uBreeze.x;
-          clump.xz += vec2(-0.55, 0.84) * tip * (0.6 + 0.4 * sin(phase))
-                    * uBreeze.y * length(instanceMatrix[1].xyz);
+          float sc = length(instanceMatrix[1].xyz);
+          clump.xz += vec2(-0.55, 0.84) * tip * (0.6 + 0.4 * sin(phase)) * uBreeze.y * sc;
+          // blade flutter on top of the gust: each blade at its own rate
+          float fl = sin(uBreeze.x * 9.0 + position.x * 37.0 + position.z * 29.0);
+          clump.xz += vec2(0.84, 0.55) * fl * tip * tip * 0.022 * sc * (0.4 + 6.0 * uBreeze.y);
+          // light through the blades when the low sun is behind them
+          vec3 cvV = normalize(cameraPosition - clump.xyz);
+          vCvT = pow(max(0.0, dot(cvV, -normalize(vec3(0.78, 0.51, 0.37)))), 3.0) * tip;
           vec4 mvPosition = modelViewMatrix * clump;
           gl_Position = projectionMatrix * mvPosition;`);
+        sh.fragmentShader = 'varying float vCvT;\n' + sh.fragmentShader
+          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor.rgb * vec3(1.0, 0.82, 0.48) * vCvT * 0.8;');
       };
+      mat.customProgramCacheKey = () => 'cove-grass2';
     }
     for (const list of cells.values()) {
       const im = new THREE.InstancedMesh(geo, mat, list.length);
@@ -989,10 +1099,15 @@ roughnessFactor = mix(roughnessFactor, .22 + .18*wash, damp);`)
           m.onBeforeCompile = function (sh, rr) {
             if (prev) prev.call(this, sh, rr);
             sh.vertexShader = sh.vertexShader
-              .replace('#include <common>', '#include <common>\nvarying vec3 vCvWP;')
-              .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+              .replace('#include <common>', '#include <common>\nvarying vec3 vCvWP; varying vec3 vCvWN;')
+              .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvCvWN = normalize(mat3(modelMatrix) * objectNormal);');
             sh.fragmentShader = sh.fragmentShader
-              .replace('#include <common>', '#include <common>\nvarying vec3 vCvWP;')
+              .replace('#include <common>', `#include <common>
+varying vec3 vCvWP; varying vec3 vCvWN;
+float cvH2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float cvVN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(cvH2(i), cvH2(i + vec2(1.0, 0.0)), f.x), mix(cvH2(i + vec2(0.0, 1.0)), cvH2(i + vec2(1.0, 1.0)), f.x), f.y); }
+float cvDust;`)
               .replace('#include <map_fragment>', `#include <map_fragment>
                 float cvVar = 0.5 + 0.5 * sin(vCvWP.x * 0.11 + vCvWP.z * 0.07) * cos(vCvWP.z * 0.05 - vCvWP.x * 0.03);
                 // Blue shale in the recesses, lichen and sunlit ochre higher up.
@@ -1001,11 +1116,27 @@ roughnessFactor = mix(roughnessFactor, .22 + .18*wash, damp);`)
                 diffuseColor.rgb = mix(diffuseColor.rgb * vec3(.85,.93,1.04), shale, .37);
                 diffuseColor.rgb *= mix(vec3(.82,.91,.99),vec3(1.14,1.07,.94),cvVar);
                 diffuseColor.rgb *= 1.0 + 0.05 * sin(vCvWP.y * 2.3 + cvVar * 4.0);             // faint strata
-                float cvWet = 1.0 - smoothstep(0.25, 1.1, vCvWP.y);
+${SEA_LOW ? '' : `// tilted sedimentary beds, in step with the headland's ground mesh
+                {
+                  float bn = cvVN(vCvWP.xz * .16) * 1.5 + cvVN(vCvWP.xz * .9 + vCvWP.y) * .28;
+                  float bed = vCvWP.y * .92 + vCvWP.x * .055 + bn;
+                  float seam = smoothstep(.30, .5, abs(fract(bed) - .5)), thin = smoothstep(.25, .5, abs(fract(bed * 3.7 + .3) - .5));
+                  float hi = smoothstep(2.4, 4.6, vCvWP.y) * (.45 + .55 * cvVN(vCvWP.xz * .23 + 9.));
+                  diffuseColor.rgb *= mix(1., (1. - .44 * seam) * (1. - .18 * thin) * mix(.86, 1.14, fract(sin(floor(bed + .5) * 12.98) * 43758.5)), hi);
+                }`}
+                // Wind-blown sand settles on every ledge and upward face (broken up by two noise octaves),
+                // and drifts up against the base of each rock, so the stone sits in the beach.
+                vec3 cvUpN = normalize(vCvWN);
+                float cvDn = cvVN(vCvWP.xz * 0.42) * 0.65 + cvVN(vCvWP.xz * 1.9 + 3.1) * 0.35;
+                cvDust = smoothstep(0.5, 0.88, cvUpN.y) * smoothstep(0.32, 0.62, cvDn);
+                cvDust = max(cvDust, (1.0 - smoothstep(0.35, 1.25, vCvWP.y - 0.55 * cvDn)) * smoothstep(-0.2, 0.4, cvUpN.y) * 0.85);
+                cvDust *= smoothstep(0.7, 1.6, vCvWP.y + 0.3 * cvDn);              // the surf washes the reef clean
+                diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.47,.355,.225) * (0.9 + 0.2 * cvDn), cvDust * 0.78);
+                float cvWet = (1.0 - smoothstep(0.25, 1.1, vCvWP.y)) * (1.0 - 0.6 * cvDust);
                 diffuseColor.rgb *= 1.0 - 0.32 * cvWet;`)
-              .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= 1.0 - 0.45 * (1.0 - smoothstep(0.25, 1.1, vCvWP.y));');
+              .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor * (1.0 - 0.45 * (1.0 - smoothstep(0.25, 1.1, vCvWP.y))), 0.93, cvDust);');
           };
-          m.customProgramCacheKey = () => 'cove-rock';
+          m.customProgramCacheKey = () => 'cove-rock2';
           m.needsUpdate = true;
         }
       });
@@ -1426,6 +1557,19 @@ void main() {
       float elev = dir.y;
       vec3 sky = coveSky(uMap, dir);
       #ifndef SKY_LOW
+      // High cirrus drawn out by the wind. It only ever adds light, in the colour the low sun would give it
+      // (ember near the sun, rose then lilac away), so the painted sunrise keeps its depth.
+      if (elev > 0.03) {
+        vec2 cp = dir.xz / (elev + 0.22);
+        cp = mat2(0.86, -0.51, 0.51, 0.86) * cp + vec2(uTime * 0.0060, uTime * 0.0012);
+        cp += 0.55 * (vec2(rFbm(cp * 0.7), rFbm(cp * 0.7 + 8.3)) - 0.47);
+        float comb = rFbm(vec2(cp.x * 0.75, cp.y * 5.2)), sheet = rFbm(cp * vec2(0.5, 1.1) + 3.7);
+        float cirrus = smoothstep(0.42, 0.78, comb) * smoothstep(0.44, 0.66, sheet);
+        cirrus *= smoothstep(0.03, 0.20, elev) * (1.0 - smoothstep(0.60, 0.95, elev));
+        float toSun = pow(max(0.0, dot(dir, uSun)), 2.0);
+        vec3 glow = mix(vec3(0.20, 0.15, 0.25), vec3(0.62, 0.30, 0.16), toSun) * clamp(uGlare, 0.0, 1.3);
+        sky += glow * cirrus * 0.75;
+      }
       // Fan of light below the cloud shelf, attenuated by the panorama.
       vec2 shaft = dir.xy - vec2(.14,.245);
       float angle = atan(shaft.x, max(.04,-shaft.y));
@@ -2462,12 +2606,19 @@ void main() {
       return {
         bloom: B ? [B.strength, B.radius, B.threshold] : null,
         vignette: u(F, 'uVignette'), sat: u(G, 'uSat'), mid: u(G, 'uMidSat'), contrast: u(G, 'uContrast'),
+        sharpen: u(F, 'uSharpen'),
       };
     },
     cvPostApply() {
       const B = this.bloomPass, F = this.finalPass, G = this.gradePass;
       if (B) { B.strength = 0.35; B.radius = 0.45; if (this.hdrPipeline) B.threshold = 1.25; }
       if (F && F.uniforms.uVignette) F.uniforms.uVignette.value = 0.16;
+      // detail sharpening on the high preset only (four extra taps in the last pass)
+      if (F && F.uniforms.uSharpen) {
+        F.uniforms.uSharpen.value = (!SEA_LOW && this.gfxQuality === 'high') ? 0.42 : 0;
+        const sz = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+        F.uniforms.uTexel.value.set(1 / Math.max(1, sz.x), 1 / Math.max(1, sz.y));
+      }
       if (G) { G.uniforms.uSat.value = 1.02; G.uniforms.uMidSat.value = 0.10; G.uniforms.uContrast.value = 0.12; }
       if (this.applyShaftQuality) this.applyShaftQuality();
     },
@@ -2476,6 +2627,7 @@ void main() {
         const B = this.bloomPass, F = this.finalPass, G = this.gradePass;
         if (B && s.bloom) [B.strength, B.radius, B.threshold] = s.bloom;
         if (F && s.vignette !== undefined) F.uniforms.uVignette.value = s.vignette;
+        if (F && F.uniforms.uSharpen) F.uniforms.uSharpen.value = s.sharpen || 0;
         if (G) { if (s.sat !== undefined) G.uniforms.uSat.value = s.sat; if (s.mid !== undefined) G.uniforms.uMidSat.value = s.mid; if (s.contrast !== undefined) G.uniforms.uContrast.value = s.contrast; }
       }
       if (this.applyShaftQuality) this.applyShaftQuality();
@@ -2596,7 +2748,7 @@ void main() {
         sun.intensity *= 1.06;
       }
       fog.color.copy(M.fog).lerp(flashColor, flash * 0.32);
-      fog.density = M.density * (cinematic ? 1.23 : 1);
+      fog.density = M.density * (cinematic ? 1.06 : 1);
       const st = this._superSkyTint;
       if (st && st.strength > 0.001) {
         const f = Math.min(1, st.strength);
@@ -2610,7 +2762,14 @@ void main() {
       U.uHaze.value.copy(fog.color);
       U.uDensity.value = fog.density;
       this.renderer.toneMappingExposure = M.exposure;
-      if (this.finalPass) this.finalPass.uniforms.uExposure.value = M.exposure;
+      if (this.finalPass) {
+        this.finalPass.uniforms.uExposure.value = M.exposure;
+        const FU = this.finalPass.uniforms;
+        if (FU.uTexel && FU.uSharpen.value > 0) {
+          const sz = this.renderer.getDrawingBufferSize(_cvSz);
+          FU.uTexel.value.set(1 / Math.max(1, sz.x), 1 / Math.max(1, sz.y));
+        }
+      }
       if (M.act === 'wrath' && this.vfxSparks && this.player && this.player.pos) {
         M.emberT -= dt;
         if (M.emberT <= 0) {

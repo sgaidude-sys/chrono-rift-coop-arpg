@@ -207,7 +207,8 @@ gl_Position = projectionMatrix * mvPosition;`;
     vec3 stoneC = mix(vec3(0.34, 0.36, 0.36), vec3(0.46, 0.46, 0.43), n2);
     vec3 scifiC = mix(vec3(0.30, 0.36, 0.52), vec3(0.42, 0.50, 0.66), n2);
     vec3 sandC  = mix(vec3(0.86, 0.71, 0.48), vec3(0.95, 0.82, 0.58), n1);
-    vec3 sandDet = vec3(1.0), dirtDet = vec3(1.0), trailDet = vec3(1.0);
+    vec3 sandDet = vec3(1.0), dirtDet = vec3(1.0), trailDet = vec3(1.0), gravDet = vec3(1.0);
+    float farGrass = 0.0;
     if (uRealGround > 0.5) {                                      // mmo_realenv.js (desktop): photo-scanned ground everywhere
       // each scan is divided by its own average colour, so it adds real detail while every zone keeps its colour
       mat2 gRot = mat2(0.8, -0.6, 0.6, 0.8);
@@ -229,7 +230,9 @@ gl_Position = projectionMatrix * mvPosition;`;
       vec3 wornC = vec3(0.17, 0.115, 0.06) * clamp(pow(texture2D(uRealDirt, gUv * 0.33 + 0.1).rgb, vec3(2.2)) / vec3(0.3178, 0.1853, 0.0832), 0.0, 2.6);
       grassC = mix(grassC, wornC, worn * 0.65);
       vec3 gv = pow(texture2D(uRealGravel, gUv * 0.3).rgb, vec3(2.2)) / vec3(0.3046, 0.2403, 0.1502);
-      stoneC *= clamp(gv, 0.0, 2.6);
+      gravDet = clamp(gv, 0.0, 2.6);
+      farGrass = smoothstep(20.0, 44.0, length(vTerrW - cameraPosition));
+      stoneC *= gravDet;
       scifiC *= mix(vec3(1.0), clamp(gv, 0.0, 2.6), 0.75);   // crystal / frost zones: stony grit under the tint
       sandDet = clamp(pow(texture2D(uRealSand, gUv * 0.35).rgb, vec3(2.2)) / vec3(0.2969, 0.2219, 0.1296), 0.0, 2.6);
       sandC *= sandDet;
@@ -243,6 +246,14 @@ gl_Position = projectionMatrix * mvPosition;`;
     vec3 meadow = mix(vec3(.047,.157,.087),vec3(.235,.365,.087),clover);
     meadow *= mix(vec3(.88,1.02,1.08),vec3(1.36,1.10,.84),oats);
     grassC = mix(grassC, grassC * .48 + meadow * .62, uField.x);
+    // Past the blade ring the ground itself has to read as standing grass: tufted light and shade that
+    // thins into broad soft drifts as each tuft drops below a pixel.
+    if (uRealGround > 0.5 && uField.x > 0.01 && farGrass > 0.0) {
+      float tuftPx = 1.0 - smoothstep(0.35, 1.3, length(fwidth(gUv)) * 1.7);
+      float tuft = mix(0.5, gNoise(gUv * 1.7 + n3), tuftPx) * 0.62 + gNoise(gUv * 0.62 + 4.0) * 0.38;
+      vec3 stand = grassC * mix(vec3(0.42, 0.55, 0.62), vec3(1.62, 1.50, 1.06), smoothstep(0.26, 0.74, tuft));
+      grassC = mix(grassC, stand, farGrass * uField.x * 0.85);
+    }
     grassC *= mix(vec3(1.0), vec3(0.67,0.88,0.94) + vec3(0.28,0.10,0.03)*oats,uField.y);
     vec3 flatC = (grassC * cb.r + stoneC * cb.g + scifiC * cb.b + sandC * cb.a) / wsum;
     flatC *= mix(vec3(1.0), zoneTint, 0.85);
@@ -282,9 +293,28 @@ gl_Position = projectionMatrix * mvPosition;`;
     float cobPresent = cobStone * cobPatch * smoothstep(0.54, 0.84, roadMask) * step(0.18, cobVar);
     roadCol = mix(roadCol, cobCol, clamp(cobPresent * (0.48 + kingHwy * 0.36), 0.0, 0.82));
     if (uRealOn > 0.5) {                                          // mmo_realenv.js: photo-scanned cobbles
-      vec3 rTex = pow(texture2D(uRealRoad, gUv * 0.2).rgb, vec3(2.2)) * 1.15;
+      // Meadow lanes: bend the paving lines so the scan reads as hand-laid setts, not a printed grid.
+      vec2 rWarp = (vec2(gNoise(gUv * 0.21 + 3.3), gNoise(gUv * 0.21 + 27.1)) - 0.5) * 0.24 * uField.x * uRealGround;
+      vec3 rTex = pow(texture2D(uRealRoad, gUv * 0.2 + rWarp).rgb, vec3(2.2)) * 1.15;
       rTex = mix(rTex,vec3(.33,.29,.235) * (.84 + .34*n1),.24*uField.x);
       float rW = roadCore * clamp(0.35 + kingHwy * 0.6 + cobPatch * 0.25, 0.0, 0.95);
+      float lane = uField.x * uRealGround * (1.0 - clamp(kingHwy * 1.5, 0.0, 1.0));
+      if (lane > 0.001) {
+        // Country lane: packed earth and gravel, two cart ruts, a tufted crown, and old setts showing only where worn.
+        float bed = smoothstep(0.30, 0.72, n1 * 0.55 + n2 * 0.45);
+        vec3 earth = mix(vec3(0.335, 0.240, 0.150), vec3(0.470, 0.372, 0.250), bed);
+        vec3 laneC = earth * mix(clamp(dirtDet, 0.35, 2.0), clamp(gravDet, 0.4, 1.9), 0.30 + 0.45 * bed);
+        laneC *= vec3(0.98, 1.0, 1.07);
+        float ruts = exp(-150.0 * (roadMask - 0.74) * (roadMask - 0.74));
+        laneC *= 1.0 - ruts * (0.24 + 0.22 * n2);
+        float setts = smoothstep(0.60, 0.76, gNoise(gUv * 0.10 + 19.0) * 0.74 + n2 * 0.26 + n3 * 0.05) * roadCore;
+        laneC = mix(laneC, rTex * vec3(0.74, 0.70, 0.62) * (0.8 + 0.4 * n2), setts * smoothstep(0.27, 0.42, rTex.g) * 0.62);
+        float crown = smoothstep(0.90, 0.99, roadMask) * smoothstep(0.62, 0.80, n2 * 0.55 + n3 * 0.45);
+        float verge = (1.0 - smoothstep(0.34, 0.62, roadMask)) * smoothstep(0.36, 0.62, n3 * 0.6 + n2 * 0.4);
+        laneC = mix(laneC, grassC * vec3(1.05, 0.92, 0.8), clamp(max(crown * 0.34, verge * 0.72), 0.0, 1.0));
+        roadCol = mix(roadCol, laneC, lane);
+        rW *= 1.0 - lane;
+      }
       roadCol = mix(roadCol, rTex, rW);
     }
     float pebble = smoothstep(0.84, 0.94, n3) * edgeBevel;

@@ -364,9 +364,21 @@
     [[1, 0], [0, 1]].forEach(([ax, az]) => {
       const base = pos.length / 3;
       if (REALG) {
-        const [x, y, z] = tip0;
-        pos.push(x, y - .035, z, x + .04 + ax * .029, y + .065, z + az * .029,
-                 x + .105, y + .24, z, x + .04 - ax * .029, y + .065, z - az * .029);
+        // one open five-petal bloom facing up and out (the heart carries aPart 2 for its yellow centre)
+        if (ax) return;
+        const [x, y, z] = tip0, R = 0.082;
+        const at = (r, a, lift) => {          // disc tilted ~34 degrees off level
+          const u = Math.cos(a) * r, v = Math.sin(a) * r;
+          pos.push(x + u * 0.83 + lift * 0.5, y + 0.012 - u * 0.56 + lift, z + v);
+          hgt.push(1); part.push(1);
+        };
+        at(0, 0, 0); part[part.length - 1] = 2;
+        for (let k = 0; k < 5; k++) {
+          const a = k * 1.2566 + 0.3, v = base + 1 + k * 3;
+          at(R * 0.62, a - 0.5, 0.012); at(R, a, 0.02); at(R * 0.62, a + 0.5, 0.012);
+          idx.push(base, v, v + 1, base, v + 1, v + 2);
+        }
+        return;
       } else pos.push(tip0[0] - ax * fs, tip0[1] - fs * 0.4, tip0[2] - az * fs, tip0[0] + ax * fs, tip0[1] - fs * 0.4, tip0[2] + az * fs,
                tip0[0] + ax * fs, tip0[1] + fs * 1.2, tip0[2] + az * fs, tip0[0] - ax * fs, tip0[1] + fs * 1.2, tip0[2] - az * fs);
       for (let k = 0; k < 4; k++) { hgt.push(1); part.push(1); }
@@ -612,6 +624,10 @@
       grassAlbedo *= mix(vec3(1.0), vec3(0.63,0.84,0.98),uField.y);
       grassAlbedo *= mix(vec3(1.),mix(vec3(.73,.99,1.32),vec3(1.07,1.08,.98),
         smoothstep(.15,.9,aH+.28*(patchN-.5))),uField.x);
+      // Slow drifts of sun-bleached and blue-green turf keep a wide field from reading as one paint colour.
+      float turf = smoothstep(0.28, 0.72, gn(w * 0.031 + 2.2) * 0.8 + rnd * 0.2);
+      grassAlbedo *= mix(vec3(1.0), mix(vec3(0.76, 0.93, 1.02), vec3(1.26, 1.04, 0.74), turf), uField.x * 0.85);
+      grassAlbedo = mix(grassAlbedo, vec3(dot(grassAlbedo, vec3(0.3, 0.59, 0.11))), 0.14 * uField.x);
       grassAlbedo += vec3(0.05, 0.06, 0.02) * gust * aH * (1.0 - field * 0.55);
       vec3 altBaseC = uBiomeBase * (0.62 + 0.36 * n2 + 0.18 * patchN);
       vec3 altTipC = uBiomeTip * mix(vec3(.76,.85,.97),vec3(1.14,1.08,.94),oat)
@@ -622,6 +638,10 @@
         float fc = gh(w * 9.1);
         vec3 fcol = fc < 0.46 ? vec3(1.0, 0.84, 0.20) : (fc < 0.74 ? vec3(0.98, 0.98, 0.95) : (fc < 0.89 ? vec3(0.42, 0.72, 1.0) : vec3(1.0, 0.56, 0.78)));
         ${REALG ? 'fcol = mix(vec3(0.39,0.30,0.12), vec3(0.85,0.68,0.34), fc) * uAlbedoScale; fcol = mix(fcol, (fc < .20 ? vec3(.41,.62,1.) : (fc < .40 ? vec3(1.,.95,.78) : vec3(1.,.67,.16))) * uAlbedoScale, uField.x);' : ''}
+        ${REALG ? `// one species per drift, with a few strays: ox-eye daisy, buttercup, cornflower, campion
+        float kin = fract(gn(w * 0.07 + 5.0) * 2.3 + (fc - 0.5) * 0.35);
+        vec3 bloomC = kin < 0.42 ? vec3(0.66, 0.65, 0.58) : (kin < 0.72 ? vec3(0.74, 0.50, 0.05) : (kin < 0.88 ? vec3(0.17, 0.25, 0.70) : vec3(0.68, 0.27, 0.42)));
+        fcol = mix(fcol, mix(bloomC, vec3(0.55, 0.33, 0.03), smoothstep(1.35, 1.8, aPart)), uField.x);` : ''}
         albedo = mix(fcol * 0.92, uBiomeBloom * 0.98, altBiome);
       }
       // normals bent upward: blends with the terrain lighting, no harsh dark backfaces
@@ -634,11 +654,11 @@
       float sideLight = dot(p.xz, uSunDir.xz);
       band *= clamp(1.0 + sideLight * 0.45, 0.75, 1.28);
       albedo *= mix(0.63, 1.0, smoothstep(0.0, 0.73, aH));` : ''}
-      vSunPart = albedo * uSunCol * band * (0.9 + 0.18 * aH);
+      vSunPart = albedo * uSunCol * band * (0.9 + 0.18 * aH) * (1.0 + 0.34 * gust * aH * uField.x);
       vec3 toCam = normalize(uCamPos - world);
       float backlit = pow(clamp(dot(-toCam, uSunDir), 0.0, 1.0), 3.0) * smoothstep(0.0, 0.25, uSunDir.y + 0.05);
       vec3 emTip = mix(uBiomeTip, uBiomeBloom, aPart) * altBiome * uBiomeCfg.z * smoothstep(0.42, 1.0, aH) * (0.38 + 0.62 * aPart);
-      vAmbPart = albedo * uAmbCol + mix(tipC, altTipC, altBiome) * uAlbedoScale * uSunCol * backlit * aH * aH * 0.45 + emTip;
+      vAmbPart = albedo * uAmbCol + mix(tipC, altTipC, altBiome) * uAlbedoScale * uSunCol * backlit * aH * aH * mix(0.45, 1.05, uField.x) + emTip;
     }`;
 
   const GRASS_FRAG = `

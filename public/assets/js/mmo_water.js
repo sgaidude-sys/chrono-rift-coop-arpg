@@ -126,8 +126,10 @@
 
       // ---- shoreline foam from (waterLevel - terrain height): no depth buffer ----
       float n = wn(p * 0.45 + vec2(uTime * 0.12, -uTime * 0.09));
-      float edge = 1.0 - smoothstep(0.03, 0.11 + n * 0.05, depth);           // crisp lip
-      float lines = smoothstep(0.86, 0.96, sin(depth * 18.0 - uTime * 2.5 + n * 3.0));
+      // thin broken lip, then lace that thins out as each swash slides back
+      float lace = wn(p * 3.1 + g * 5.0 + vec2(uTime * 0.10, 0.0)) * 0.58 + wn(p * 7.3 - vec2(0.0, uTime * 0.14)) * 0.42;
+      float edge = (1.0 - smoothstep(0.02, 0.07 + n * 0.09, depth)) * (0.38 + 0.62 * smoothstep(0.30, 0.62, lace));
+      float lines = smoothstep(0.35, 1.0, sin(depth * 13.0 - uTime * 1.5 + n * 5.0)) * smoothstep(0.50, 0.70, lace) * 0.62;
       lines *= 1.0 - smoothstep(0.12, 0.7, depth);                            // only near shore
       lines *= smoothstep(0.32, 0.5, wn(p * 0.9 - uTime * 0.15));             // broken, not rings
       float wake = smoothstep(0.82, 0.95, ripple) * ringA * 0.9;
