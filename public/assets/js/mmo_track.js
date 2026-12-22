@@ -55,7 +55,7 @@
     'meadow','mill','moss','fung','fungWon','ambush','journal','watchWon','forest','grimWon',
     'catacombs','badlands','frostpeak','breach','infernal','citadel','ending','depths','swim'];
   const bits = Object.fromEntries(events.map((key,i)=>[key,1<<i]));
-  const run = { cold:0, film:0, filmsec:0, active:0, journey:0, frames:0, slow:0, impmax:0, wyrmmax:0, fungmax:0 };
+  const run = { lastbeat:0, discoveries:0, cold:0, film:0, filmsec:0, active:0, journey:0, frames:0, slow:0, impmax:0, wyrmmax:0, fungmax:0 };
   try {
     const saved = JSON.parse(ss.get('cr_sid_run') || '{}');
     if (saved.sid === sid) for (const k of Object.keys(run)) run[k] = saved[k] >>> 0;
@@ -63,6 +63,40 @@
   const source = () => window.CR_CG?.env === 'crazygames' || /(^|\.)crazygames\.(com|net)$/i.test(host)
     ? 'cg' : window.CR_BASIC ? 'preview' : 'web';
   window.CR_PROGRESS = key => { run.journey |= bits[key] || 0; };
+  // Fixed codes only, never coordinates, user-entered text or key contents.
+  // Low six bits identify the latest beat. The sequence makes the existing
+  // MAX upsert resistant to a heartbeat arriving after a newer exit beacon.
+  const discoveries={coach:1,combo:2,patrol:4,gift1:8,gift2:16,gift3:32};
+  window.CR_RETENTION=key=>{run.discoveries|=discoveries[key]||0;};
+  const zones=['whisperwood','catacombs','badlands','frostpeak','breach','infernal','citadel'];
+  function locationCode(g) {
+    if (window.CR_PICKING && !window.CR_PICK_CLS) return 2;
+    if (!g?.isInWorld) return window.CR_PICK_CLS ? 3 : 1;
+    if (g._assetHold) return 4;
+    if (g._cvPending || g.player?._cvWake) return 5;
+    if (g._lv) return g._lvInfo?.hunt ? 16 : 3;
+    if (g._cvS) {
+      if (g._cvS.portalPos || g._cvS.portalTriggered) return 15;
+      if (g._op?.boss) return 14;
+      return g._cvS.beat ? 5+g._cvS.beat.n : 13;
+    }
+    if (g._dp) return 34;
+    if (g._cineView) return 35;
+    if (g._guideQuest?.startsWith('story:patrol:')) return 36;
+    const o=g.mmoState?.opening, mq=o?.mq;
+    if (g.mmoState?.endingPending || g.mmoState?.endingChoice) return 33;
+    const z=zones.indexOf(g.currentZone);
+    if (z>=0) return 26+z;
+    if (mq?.watch==='ambush') return 24;
+    if (mq?.watch==='journal') return 25;
+    if (mq?.s==='done') return 23;
+    return ({embers:18,mill:19,moss:20,ring:21,fung:22})[mq?.s] || (o?.stage===3 ? 18 : 17);
+  }
+  function observeBeat() {
+    const code=locationCode(window.game);
+    if (code!==(run.lastbeat&63)) run.lastbeat=(Math.min(4194303,1+Math.floor(run.lastbeat/64))*64)+code;
+    if (window.CR_BREAK?.stats.airHits>0) run.discoveries|=discoveries.combo;
+  }
   // Aggregate once per session through the existing anonymous endpoint.
   // Values are monotonic, like the other campaign counters. Replays never count.
   window.CR_CINE_EVENT=(event,value)=>{
@@ -113,6 +147,8 @@
   // changes worth a beacon right away: the next opening beat, its ending, the first ultimate / finisher, the class
   function obKey() { return S.ob + '/' + S.obe + '/' + (S.ult > 0 ? 1 : 0) + (S.fin > 0 ? 1 : 0) + S.cl; }
   function send(final) {
+    observeBeat();
+    S.sentBeat=run.lastbeat; S.sentDiscoveries=run.discoveries;
     S.sentRun = run.journey; S.sentSource = source();
     ss.set('cr_sid_run',JSON.stringify({sid,...run}));
     S.lastSend = Date.now(); S.sentStage = S.stage; S.sentPk = S.pk; S.sentHk = S.hk; S.sentEn = S.en; S.sentOb = obKey(); S.sentEg = egKey(); S.sentT = JSON.stringify(S.T);
@@ -181,7 +217,7 @@
     if (window.CR_CG?.playing && document.visibilityState === 'visible') run.active += dt;
     if (g && g.isInWorld && document.visibilityState === 'visible') { S.play += dt; ss.set('cr_sid_play', String(Math.round(S.play))); }
     if (g && g.player) S.lvl = g.player.level || S.lvl;
-    if (document.body && document.body.classList.contains('touch-ui')) dev = 'm';
+    observeBeat();
     if (g && g._mp && g.remotePeers && g.remotePeers.size) S.mp = 1;
     // inside the prologue fight: kills (0-6) and what the player did (1 moved, 2 attacked, 4 tapped the world, 8 needed the auto-attack)
     const O = g && g._opStat;
@@ -212,7 +248,7 @@
     if (window.CR_FPS) { S.fps = CR_FPS.avg || 0; S.aq = CR_FPS.steps || 0; }
     const k = stageNow();
     if (k > S.stage) { S.stage = k; ss.set('cr_sid_stage', String(k)); }
-    if (run.journey !== S.sentRun || source() !== S.sentSource || S.stage !== S.sentStage || S.pk !== S.sentPk || S.hk !== S.sentHk || S.en !== S.sentEn || JSON.stringify(S.T) !== S.sentT || obKey() !== S.sentOb || egKey() !== S.sentEg) send(false);                                 // every new step, right away
+    if (run.lastbeat !== S.sentBeat || run.discoveries !== S.sentDiscoveries || run.journey !== S.sentRun || source() !== S.sentSource || S.stage !== S.sentStage || S.pk !== S.sentPk || S.hk !== S.sentHk || S.en !== S.sentEn || JSON.stringify(S.T) !== S.sentT || obKey() !== S.sentOb || egKey() !== S.sentEg) send(false);                                 // every new step, right away
     else if (Date.now() - S.lastSend > 45000 && document.visibilityState === 'visible') send(false);   // heartbeat -> "online now"
   }, 2000);
   const bye = () => send(true);

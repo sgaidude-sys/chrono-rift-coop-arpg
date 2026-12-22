@@ -274,6 +274,13 @@ if (require.main === module) (async () => {
 
   // SDK v3 mounts UI on document.body. Calling init in the head races the parser.
   if (CRAZY) html = html.replace('<body>', '<body>\n  <script>try { window.CR_CG_INIT = window.CrazyGames?.SDK?.init(); window.CR_CG_INIT?.catch(() => {}); } catch (_) {}</script>');
+  if (CRAZY) {
+    // Portal builds are hosted under a nested path, never at the origin root.
+    const file = path.join(OUT, 'manifest.webmanifest');
+    const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
+    manifest.start_url = manifest.scope = './';
+    fs.writeFileSync(file, JSON.stringify(manifest));
+  }
   // Bundle the game scripts in document order, excluding the head loaders.
   const jsDir = path.join(OUT, 'assets', 'js');
   const scriptRe = /[ \t]*<script src="assets\/js\/([^"?]+)(?:\?[^"]*)?"><\/script>[ \t]*\r?\n?/g;
@@ -285,11 +292,14 @@ if (require.main === module) (async () => {
     const p = path.join(jsDir, file);
     const code = fs.readFileSync(p, 'utf8');
     rawBytes += Buffer.byteLength(code, 'utf8');
-    bundled.push({ file, min: minifyJS(code) });
+    bundled.push({ file, min: minifyJS(code.replaceAll('\r\n', '\n')) });
     return '__CR_BUNDLE_PLACEHOLDER__';
   });
   if (bundled.length) {
-    const bundleCode = bundled.map((b) => b.min).join('\n;\n');
+    // Match the web release on CrazyGames, including first-time and returning
+    // heroes without a query string. Leave the standalone offline edition alone.
+    const bundleCode = (CRAZY ? 'window.CR_COMBAT_DEFAULT="v2";\n' : '') +
+      bundled.map((b) => b.min).join('\n;\n');
     new vm.Script(bundleCode, { filename: 'game.bundle.js' });
     fs.writeFileSync(path.join(jsDir, 'game.bundle.js'), bundleCode);
     // Distinguish local release candidates from the last pushed build in analytics.

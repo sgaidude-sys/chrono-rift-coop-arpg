@@ -242,9 +242,14 @@ body.cr-picking #cr-pick button:focus-visible {outline:2px solid white;outline-o
 @media(max-height:500px) and (orientation:landscape) {
   body.cr-picking #cr-boot .t {height:11vh}
   body.cr-picking #cr-pick .ic {height:30vh}
-  body.cr-picking #cr-pick .r {font-size:10px}
   body.cr-picking #cr-pick .cards {width:min(94vw,150vh)}
 }
 @media(prefers-reduced-motion:reduce) {
   body #cr-pick .ic::before,body #hero-modal.hs .hs-por::before {transition:none;transform:none!important}
 }
+
+#cr-art-wait {position:fixed;inset:0;z-index:2147482999;display:grid;place-items:center;text-align:center;color:#ffedca;
+  background:linear-gradient(#030716ca,#080b13ed),url("vfx/cove-key.webp") center/cover,#070b12}
+#cr-art-wait strong {font:600 clamp(24px,4vw,44px) Cinzel,serif;letter-spacing:.18em}
+#cr-art-wait p {font-size:14px;color:#eadabb;padding:0 20px}
+#cr-art-wait button {border:1px solid #c6a56a;color:#fff2d5;background:#171722;padding:12px 24px;cursor:pointer}

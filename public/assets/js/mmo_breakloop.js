@@ -1098,6 +1098,7 @@
 
     // which move a hit came from (projectiles land a little later)
     useSkill(slot, isRemoteOrAI, actor) {
+      if (this._assetHold && !isRemoteOrAI && (!actor || actor===this.player)) return;
       const p = this.player;
       const local = !isRemoteOrAI && (!actor || actor === p) && p && typeof slot === 'number' && !this._cvS;
       if (local) {
@@ -1235,7 +1236,7 @@
 
     blBlocked(allowLeap = false) {
       const p = this.player;
-      return !this.isInWorld || this._cvS || this.cutsceneActive || this.isAnyModalOpen ||
+      return !this.isInWorld || this._cvS || this._assetHold || this.cutsceneActive || this.isAnyModalOpen ||
         !p || p.dead || p.hp <= 0 || p._mount || p._swim || this._roll || this._guardBrokenT > 0 ||
         p._flinchT > 0 || (!allowLeap && p.leapTimer > 0);
     },
@@ -2176,6 +2177,7 @@
       } else ok = orig.ccApply.apply(this, arguments);
       if (vault) vault.vy = vy;
       if (launched && ok && !this._cvS) {
+        if (!caster || caster===this.player) this._airLaunchSerial=(this._airLaunchSerial||0)+1;
         m.cc.blChain = 0; delete m.cc.blQuietFall; delete m.cc.blCrush;
         delete m.cc.blImpact; delete m.cc.blImpactId;
         m.cc.blRise = !!o?.blRise; m.cc.blRiseAge = 0;
@@ -2419,7 +2421,7 @@
     // calm camera: cap screen shake, and at most one short freeze every 0.35 s (from any system)
     blCalmCamera() {
       const t = now();
-      const boss = this.monsters.some((m) => m.isBoss && !m.dead && this.player && Math.hypot(m.pos.x - this.player.pos.x, m.pos.z - this.player.pos.z) < 30);
+      const boss = this._blBossNear;
       this._blBossNear = boss;
       const cap = boss ? T.bossShake : T.maxShake;
       if ((this.screenShake || 0) > cap) this.screenShake = cap;
@@ -2435,20 +2437,26 @@
     },
     // attack tokens: only a couple of enemies swing at you at once, the others hold back a beat
     blAttackTokens() {
-      const p = this.player; if (!p || !this.isSimHost || !this.isSimHost()) return;
-      let busy = 0; const wait = [];
+      const p = this.player; if (!p) return;
+      let busy = 0;
+      const host=this.isSimHost?.();
+      const wait=this._blAttackWait ||= [];
+      wait.length=0;
+      this._blBossNear=false;
       for (let i = 0; i < this.monsters.length; i++) {
         const m = this.monsters[i];
-        if (m.dead || m.isBoss || m.hp <= 0) continue;
-        if (Math.hypot(m.pos.x - p.pos.x, m.pos.z - p.pos.z) > 7) continue;
+        if (m.dead) continue;
+        const dx=m.pos.x-p.pos.x, dz=m.pos.z-p.pos.z, d2=dx*dx+dz*dz;
+        if (m.isBoss) { if (d2<900) this._blBossNear=true; continue; }
+        if (!host || m.hp<=0 || d2>49) continue;
         if ((m.windupTimer || 0) > 0 || (m.attackAnimTimer || 0) > 0.3 || m._blSlam) busy++;
         else wait.push(m);
       }
       if (busy >= T.maxAttackers) for (let i = 0; i < wait.length; i++) wait[i].attackCd = Math.max(wait[i].attackCd || 0, 0.35 + Math.random() * 0.4);
     },
     blUpdateClutter() {
-      this.blCalmCamera();
       this.blAttackTokens();
+      this.blCalmCamera();
       const fight = this.blInFight();
       if (fight !== this._blFightCls) { this._blFightCls = fight; document.body.classList.toggle('cr-fight', fight); }
       if (!fight && this._blQ && this._blQ.length && now() - (this._blQAt || 0) > 1700) {
@@ -3261,6 +3269,26 @@
       }
       if (quiet(this) && tune.call(this, arguments) === false) return;
       return fn.apply(this, arguments);
+    };
+  }
+
+  // Impact often lands several frames after useSkill. Coalesce nested
+  // reward saves within that synchronous impact only. Explicit flushes,
+  // hero switches and failures retain the existing save semantics.
+  for (const name of ['blTickAttack','updateProjectilesAndVFX']) {
+    const fn=GP[name];
+    GP[name]=function(dt) {
+      if (this._deathSave || !this.mmoState ||
+          (name==='blTickAttack' ? !this._blStrike : !this.projectiles?.length)) return fn.call(this,dt);
+      const batch=this._blImpactBatch ||= {};
+      batch.owner=this.mmoState; batch.dirty=false; batch.ringTracker=false;
+      this._deathSave=batch;
+      try { return fn.call(this,dt); }
+      finally {
+        this._deathSave=null;
+        if (batch.dirty && this.mmoState===batch.owner) this.saveMMOState();
+        batch.owner=null;
+      }
     };
   }
 

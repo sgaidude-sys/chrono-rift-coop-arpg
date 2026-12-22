@@ -127,7 +127,9 @@
     if (later.length) document.addEventListener('DOMContentLoaded', function () { later.forEach(pre); });
     window.CR_PREFETCH_HERO = function (cls) {
       if (!/^(vanguard|ranger|arcanist|berserker)$/.test(cls)) return;
-      pre('models/heroes/hero_' + cls + '.glb?v=4');
+      // Hover/focus may already have handed this model to GLTFLoader.
+      // A direct click or number-key pick can still prefetch before boot.
+      if (!window.game?._heroPre?.[cls]) pre('models/heroes/hero_' + cls + '.glb?v=4');
       if (firstCove && !window.CR_COVE_FETCH) {
         window.CR_COVE_FETCH = fetch(window.CR_COVE_PACK_URL, { priority: 'low' })
           .then(function (r) { return r.ok ? r : null; }).catch(function () { return null; });
@@ -1330,8 +1332,8 @@
     #cr-pick .ic .cri { width: 30px; height: 30px; }
     #cr-pick .n { font: 600 14.5px 'Cinzel', Georgia, serif; letter-spacing: .1em; color: var(--c); }
     #cr-pick .r { font: 600 11.5px 'Plus Jakarta Sans', 'Inter', sans-serif; color: rgba(245,242,235,.72); margin-top: 4px; line-height: 1.35; }
-    #cr-pick .k { display: inline-block; margin-top: 8px; font: 700 10px 'JetBrains Mono', monospace; color: rgba(245,242,235,.55); border: 1px solid rgba(245,242,235,.22); border-radius: 3px; padding: 0 6px; background: rgba(0,0,0,.35); }
-    body.touch-ui #cr-pick .k, #cr-pick.coarse .k { display: none; }
+    #cr-pick .k { display: inline-block; margin-top: 8px; font: 700 11px 'JetBrains Mono', monospace; color: rgba(245,242,235,.8); border: 1px solid rgba(245,242,235,.32); border-radius: 3px; padding: 0 6px; background: rgba(0,0,0,.35); }
+    #cr-pick.coarse .k { display: none; }
     #cr-pick.done button { pointer-events: none; opacity: .35; }
     /* no pick after a few seconds: the cards breathe one after another, the hint turns gold (mmo_account.js) */
     #cr-pick.nudge:not(.done) button { animation: crPickNudge 2.4s ease-in-out infinite; }
@@ -1351,12 +1353,12 @@
       #cr-pick button { padding: 9px 6px 8px; }
       #cr-pick .ic { width: 40px; height: 40px; font-size: 21px; margin-bottom: 5px; }
       #cr-pick .n { font-size: 13px; }
-      #cr-pick .r { font-size: 10.5px; }
+      #cr-pick .r { font-size: 11px; }
       body.cr-picking #cr-boot .bar { margin-top: 10px; }
       body.cr-picking #cr-boot .m { margin-top: 8px; }
     }
   </style>
-  <link rel="stylesheet" href="assets/entry.css?v=4">
+  <link rel="stylesheet" href="assets/entry.css?v=6">
 </head>
 <body>
   <div id="cr-boot"><div class="w"><div class="t">CHRONO-RIFT</div><div class="s">CHRONICLES OF ASHENVALE</div>
@@ -1377,7 +1379,7 @@
       if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) root.classList.add('coarse');
       window.crMark && crMark('pick_shown');
       var pick = function (cls) {
-        if (window.CR_PICK_CLS) return;
+        if (!window.CR_PICKING || window.CR_PICK_CLS) return;
         window.CR_PICK_CLS = cls; window.CR_PICK_MS = Math.round(performance.now());
         window.crMark && crMark('picked');
         root.classList.add('done');
@@ -1390,6 +1392,14 @@
       var key = function (e) { var i = ['1', '2', '3', '4'].indexOf(e.key); if (i >= 0 && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); e.stopImmediatePropagation(); pick(['vanguard', 'ranger', 'arcanist', 'berserker'][i]); } };
       root.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-c]'); if (b) pick(b.dataset.c); });
       window.addEventListener('keydown', key, true);
+      // The SDK can restore an existing roster after this first-visit UI
+      // appears. Release number keys and let the restored hero warm combat.
+      window.CR_DISMISS_PICK = function () {
+        window.removeEventListener('keydown', key, true);
+        window.CR_PICKING = false;
+        window.CR_PICK_CLS = '';
+        B.classList.remove('cr-picking', 'cr-pick-ready');
+      };
     }
     // safety net: never keep the splash up for good (a hero still to pick keeps it)
     (function boot() { setTimeout(function () { if (window.CR_PICKING && !window.CR_PICK_CLS) return boot(); B.classList.add('cr-booted'); }, 20000); })();
@@ -2713,6 +2723,7 @@
         this.canvas = document.getElementById('game-canvas');
         this.audio = new ChronoAudioEngine();
         this.loader = new THREE.GLTFLoader();
+        this.monitorWorldModels?.();
 
         const priorHeroToken = localStorage.getItem('arpg_player_token');
         this._newHeroToken = !priorHeroToken;
@@ -3966,7 +3977,7 @@
               this.remotePeers.forEach(p => { if (p.classId === cls.id) this.upgradeEntityToGLB(p, 'hero_' + cls.id); });
             },
             undefined,
-            (err) => { console.warn('[GLTFLoader] Failed to load hero GLB:', cls.model, err); this.revealFallbacks(); }
+            (err) => { console.warn('[GLTFLoader] Failed to load hero GLB:', cls.model, err); }
           );
         });
 
@@ -4002,7 +4013,7 @@
               }
             },
             undefined,
-            (err) => { console.warn('[GLTFLoader] Failed to load NPC GLB:', nUrl, err); this.revealFallbacks(); }
+            (err) => { console.warn('[GLTFLoader] Failed to load NPC GLB:', nUrl, err); }
           );
         });
 
@@ -4039,7 +4050,7 @@
               });
             },
             undefined,
-            (err) => { console.warn('[GLTFLoader] Failed to load monster GLB:', mUrl, err); this.revealFallbacks(); }
+            (err) => { console.warn('[GLTFLoader] Failed to load monster GLB:', mUrl, err); }
           );
         });
 
@@ -4338,31 +4349,12 @@
       // -----------------------------------------------------------------------
       // PROCEDURAL ARTICULATED FALLBACK + GLB SKINNED MESH UPGRADER
       // -----------------------------------------------------------------------
-      createArticulatedFallback(colorHex = 0xf3c86b, scale = 1.0) {
-        const g = new THREE.Group();
-        const armorMat = new THREE.MeshStandardMaterial({ color: colorHex, metalness: 0.7, roughness: 0.3 });
-        const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e2230, metalness: 0.5, roughness: 0.5 });
-
-        const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.28 * scale, 0.22 * scale, 0.75 * scale, 8), armorMat);
-        torso.position.y = 0.95 * scale;
-        torso.castShadow = true;
-        g.add(torso);
-
-        const head = new THREE.Mesh(new THREE.OctahedronGeometry(0.22 * scale, 1), darkMat);
-        head.position.y = 1.52 * scale;
-        head.castShadow = true;
-        g.add(head);
-
-        // a stand-in while the real model loads: never shown to players (revealed only if a model fails to load)
-        g.visible = !!window.CR_FALLBACK_SHOW;
-        g.userData.crFallback = true;
-        return g;
-      }
-
-      // a character model failed to download: show the stand-ins after all, so nothing is left invisible
-      revealFallbacks() {
-        window.CR_FALLBACK_SHOW = true;
-        if (this.scene) this.scene.traverse((o) => { if (o.userData && o.userData.crFallback) o.visible = true; });
+      // Pending actors keep only a transform. A failed request can never
+      // make temporary geometry visible globally.
+      createArticulatedFallback() {
+        const root = new THREE.Group();
+        root.visible = false;
+        return root;
       }
 
       rebuildHeroMesh() {
@@ -9678,6 +9670,7 @@
         // Keep the clock and multiplayer simulation alive. No second world
         // draw under an opaque film or accumulated delta on the first frame back.
         if (this._cineView && !this.remotePeers.size) return;
+        if (this._assetHold && !this._lv && this.waitForWorldArt?.()) return;
         // the frame step is capped so a long hitch can't teleport things; 0.2 s (not 0.1) keeps the game at
         // real speed down to 5 fps — weak phones were playing the whole opening in slow motion
         let dt = Math.min(rawDt, 0.2);
@@ -10583,6 +10576,66 @@
         }
       }
 
+      // Camp spawns are contiguous. Broad-phase eight at once, preserving
+      // exact pair order. A push expands the receiving block immediately
+      // so chained contacts at a block boundary are never skipped.
+      separateMonsters() {
+        const mobs=this.monsters, count=mobs.length;
+        const grouped=count>=40;
+        let bounds;
+        if (grouped) {
+          const size=((count+7)>>3)*4;
+          if (!(this._packBounds?.length>=size)) this._packBounds=new Float64Array(size*2);
+          bounds=this._packBounds;
+          for (let i=0; i<count; i+=8) {
+            let loX=Infinity,hiX=-Infinity,loZ=Infinity,hiZ=-Infinity;
+            const end=Math.min(i+8,count);
+            for (let k=i;k<end;k++) {
+              if (mobs[k].dead) continue;
+              const p=mobs[k].pos;
+              loX=Math.min(loX,p.x); hiX=Math.max(hiX,p.x);
+              loZ=Math.min(loZ,p.z); hiZ=Math.max(hiZ,p.z);
+            }
+            const idx=i>>1;
+            bounds[idx]=loX; bounds[idx+1]=hiX; bounds[idx+2]=loZ; bounds[idx+3]=hiZ;
+          }
+        }
+        for (let i=0;i<count;i++) {
+          const m1=mobs[i];
+          if (m1.dead) continue;
+          for (let start=i+1;start<count;) {
+            const idx=(start>>3)*4;
+            const end=grouped ? Math.min(count,(start|7)+1) : count;
+            const first=start;
+            start=end;
+            if (grouped && (m1.pos.x<bounds[idx]-3.6 || m1.pos.x>bounds[idx+1]+3.6 ||
+                m1.pos.z<bounds[idx+2]-3.6 || m1.pos.z>bounds[idx+3]+3.6)) continue;
+            for (let j=first;j<end;j++) {
+              const m2 = mobs[j];
+              if (m2.dead) continue;
+              const dx = m2.pos.x - m1.pos.x;
+              const dz = m2.pos.z - m1.pos.z;
+              const minSep = (m1.isBoss ? 1.8 : 0.95) + (m2.isBoss ? 1.8 : 0.95);
+              const dSq = dx * dx + dz * dz;
+              if (dSq < minSep * minSep) {
+                const d = Math.sqrt(dSq) || 0.01;
+                const overlap = (minSep - d) * 0.5;
+                const nx = dx / d;
+                const nz = dz / d;
+                if (!m1.isBoss) { m1.pos.x -= nx * overlap; m1.pos.z -= nz * overlap; }
+                if (!m2.isBoss) { m2.pos.x += nx * overlap; m2.pos.z += nz * overlap; }
+                if (grouped && !m2.isBoss) {
+                  bounds[idx]=Math.min(bounds[idx],m2.pos.x);
+                  bounds[idx+1]=Math.max(bounds[idx+1],m2.pos.x);
+                  bounds[idx+2]=Math.min(bounds[idx+2],m2.pos.z);
+                  bounds[idx+3]=Math.max(bounds[idx+3],m2.pos.z);
+                }
+              }
+            }
+          }
+        }
+      }
+
       updateMonsters(dt) {
         let activeCombatCount = 0;
         let activeBoss = null;
@@ -10671,6 +10724,11 @@
           if (m._pendingCampVisual && (visibleToLocal || (!preparedCamp && distSqToLocal <= 74*74))) {
             this.prepareCampVisual(m);
             preparedCamp = true;
+          }
+          // Never simulate a nearby attacker while its rig is still in flight.
+          if (!m.glbNode && m.modelKey && !this.modelCache[m.modelKey] && visibleToLocal) {
+            m.meshRoot.visible = false;
+            continue;
           }
 
           if (!isHostSim) {
@@ -10894,26 +10952,7 @@
         // Monster-to-Monster collision separation (Host authoritative)
         if (isHostSim) {
           if (window.CRFrameProfile && window.CRFrameProfile.active) window.CRFrameProfile.beginCollisionPhase();
-          for (let i = 0; i < this.monsters.length; i++) {
-            const m1 = this.monsters[i];
-            if (m1.dead) continue;
-            for (let j = i + 1; j < this.monsters.length; j++) {
-              const m2 = this.monsters[j];
-              if (m2.dead) continue;
-              const dx = m2.pos.x - m1.pos.x;
-              const dz = m2.pos.z - m1.pos.z;
-              const minSep = (m1.isBoss ? 1.8 : 0.95) + (m2.isBoss ? 1.8 : 0.95);
-              const dSq = dx * dx + dz * dz;
-              if (dSq < minSep * minSep) {
-                const d = Math.sqrt(dSq) || 0.01;
-                const overlap = (minSep - d) * 0.5;
-                const nx = dx / d;
-                const nz = dz / d;
-                if (!m1.isBoss) { m1.pos.x -= nx * overlap; m1.pos.z -= nz * overlap; }
-                if (!m2.isBoss) { m2.pos.x += nx * overlap; m2.pos.z += nz * overlap; }
-              }
-            }
-          }
+          this.separateMonsters();
           if (window.CRFrameProfile && window.CRFrameProfile.active) window.CRFrameProfile.endCollisionPhase();
         }
 
@@ -11769,6 +11808,7 @@
       if (window.CR_PRESTART) { try { window.CR_PRESTART(); } catch (e) { /* normal start */ } }
       let hasSession = false;
       try { hasSession = !!(sessionStorage.getItem('cr_char') || sessionStorage.getItem('cr_goto') === 'charselect'); } catch (e) {}
+      if (window.CR_RESUMED || !hasSession) window.CR_DISMISS_PICK?.();
       if (!hasSession && window.CR_SHOW_EARLY_TITLE) {
         window.CR_SHOW_EARLY_TITLE(() => window.CR_START_ENGINE());
         return;
@@ -11873,7 +11913,8 @@
   <script src="assets/js/mmo_hudfit.js?v=2"></script>
   <script src="assets/js/mmo_frameprofile.js?v=1"></script>
   <script src="assets/js/mmo_quiet.js?v=3"></script>
-  <script src="assets/js/mmo_loadveil.js?v=23"></script>
+  <script src="assets/js/mmo_loadveil.js?v=24"></script>
+  <script src="assets/js/mmo_stream.js?v=1"></script>
   <script src="assets/js/mmo_riftvfx.js?v=10"></script>
   <script src="assets/js/mmo_cove_ui.js?v=8"></script>
   <script src="assets/js/mmo_cove.js?v=86"></script>

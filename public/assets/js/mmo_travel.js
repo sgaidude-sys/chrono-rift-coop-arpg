@@ -445,7 +445,14 @@
       mt.reins = buildMountReins(id === 'fly');
       this.scene.add(mt.reins.grp);
       this.loadMountModel(d, (ok) => {
-        if (!ok || ent._mount !== mt) return;
+        if (ent._mount !== mt) return;
+        if (!ok) {
+          if (ent===this.player) {
+            this.dismount(false);
+            this.travelToast('Mount unavailable. Try summoning again.');
+          } else this.unmountEntity(ent,false);
+          return;
+        }
         const tpl = this.modelCache[d.model];
         const c = (typeof cloneSkinnedModel === 'function') ? cloneSkinnedModel(tpl) : tpl.clone();
         if (d.scale) { c.scale.setScalar(d.scale); c.position.set(d.offset[0], d.offset[1], d.offset[2]); }

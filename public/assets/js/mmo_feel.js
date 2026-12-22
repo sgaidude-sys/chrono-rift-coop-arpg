@@ -40,11 +40,11 @@
       return r;
     },
 
-    // A single area attack can clear all six First Hunt enemies. Share the
+    // Area attacks throughout the campaign can clear a whole pack. Share the
     // existing synchronous save batch across that attack, including nested
     // kills. Explicit flushes and unrelated heroes still save immediately.
     useSkill(slot, isRemoteOrAI, actor) {
-      if (isRemoteOrAI || this._deathSave || this.mmoState?.opening?.stage !== 3)
+      if (isRemoteOrAI || this._deathSave || !this.mmoState)
         return orig.useSkill.apply(this, arguments);
       const batch = this._deathSave = {owner:this.mmoState, dirty:false};
       try { return orig.useSkill.apply(this, arguments); }

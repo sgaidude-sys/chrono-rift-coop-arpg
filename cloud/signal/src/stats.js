@@ -1,3 +1,4 @@
+import { exitSummary, campaignSummary, campaignColumns, campaignPanel, campaignStyle } from './campaign.js';
 /* =============================================================================
  * Chrono-Rift play statistics (Cloudflare D1, free plan) + a private dashboard
  *
@@ -37,14 +38,16 @@ const ADDED = ['ALTER TABLE sessions ADD COLUMN pk INTEGER', 'ALTER TABLE sessio
   // the Lite start test for weak devices (0 weak as before, 1 weak on Lite, 2 not weak) and the graphics chip
   'ALTER TABLE sessions ADD COLUMN lt INTEGER', 'ALTER TABLE sessions ADD COLUMN gpu TEXT',
   // country the session came from (2 letters, Cloudflare's own lookup; the IP is never stored)
-  'ALTER TABLE sessions ADD COLUMN cc TEXT'];
+  'ALTER TABLE sessions ADD COLUMN cc TEXT',
+  'ALTER TABLE sessions ADD COLUMN portal TEXT',
+  ...campaignColumns.map(k => 'ALTER TABLE sessions ADD COLUMN ' + k + ' INTEGER')];
 // the launch on CrazyGames: the day picker lists every day from here
-const LAUNCH_DAY = '2026-12-05';
+const LAUNCH_DAY = '2026-12-01';
 async function ensureSchema(db) {
   if (schemaReady) return;
   await db.batch(SCHEMA.map((q) => db.prepare(q)));
   const cols = (await db.prepare('PRAGMA table_info(sessions)').all()).results.map((c) => c.name);
-  for (const q of ADDED) { const c = q.split(' ')[5]; if (!cols.includes(c)) { try { await db.prepare(q).run(); } catch (e) { /* added by a parallel request */ } } }
+  for (const q of ADDED) { const c = q.split(' ')[5]; if (!cols.includes(c)) { try { await db.prepare(q).run(); } catch (e) { if (!/duplicate column/i.test(String(e))) throw e; } } }
   schemaReady = true;
 }
 
@@ -61,8 +64,11 @@ export async function track(req, env, cors) {
   try {
     await ensureSchema(env.STATS);
     await env.STATS.prepare(
-      `INSERT INTO sessions (sid, pid, day, t0, last, dev, ret, host, stage, play, mp, lvl, ver, pk, fl, fps, aq, gs, hk, en, op, tp, tk, tl, tv, ta, cl, ob, obe, ult, fin, par, trb, trn, trc, inc, lt, gpu, cc) VALUES (?1,?2,?3,?4,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28,?29,?30,?31,?32,?33,?34,?35,?36,?37,?38)
+      `INSERT INTO sessions (sid, pid, day, t0, last, dev, ret, host, stage, play, mp, lvl, ver, pk, fl, fps, aq, gs, hk, en, op, tp, tk, tl, tv, ta, cl, ob, obe, ult, fin, par, trb, trn, trc, inc, lt, gpu, cc, portal, ${campaignColumns.join(", ")}) VALUES (?1,?2,?3,?4,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28,?29,?30,?31,?32,?33,?34,?35,?36,?37,?38,?39,${campaignColumns.map((_,i)=>"?" + (40+i)).join(",")})
        ON CONFLICT(sid) DO UPDATE SET last = excluded.last, stage = MAX(stage, excluded.stage), play = MAX(play, excluded.play),
+         portal = CASE WHEN portal = 'cg' THEN portal ELSE COALESCE(excluded.portal, portal) END,
+         journey = CASE WHEN excluded.journey IS NULL THEN journey ELSE COALESCE(journey,0) | excluded.journey END,
+         ${campaignColumns.slice(1).map(k=>`${k} = CASE WHEN excluded.${k} IS NULL THEN ${k} ELSE MAX(COALESCE(${k},0),excluded.${k}) END`).join(', ')},
          mp = MAX(mp, excluded.mp), lvl = MAX(lvl, excluded.lvl),
          pk = CASE WHEN excluded.pk IS NULL THEN pk ELSE MAX(COALESCE(pk, 0), excluded.pk) END,
          fl = CASE WHEN excluded.fl IS NULL THEN fl ELSE (COALESCE(fl, 0) | excluded.fl) END,
@@ -84,8 +90,10 @@ export async function track(req, env, cors) {
       b.ult === undefined ? null : int(b.ult, 0, 999), b.fin === undefined ? null : int(b.fin, 0, 9999),
       ...['par', 'trb', 'trn', 'trc', 'inc'].map((k) => (b[k] === undefined || b[k] === null ? null : int(b[k], 0, k === 'par' ? 100000 : 999))),
       b.lt === undefined || b.lt === null ? null : int(b.lt, 0, 2), b.gpu ? String(b.gpu).replace(/[^\w ().+-]/g, '').slice(0, 40) : null,
-      /^[A-Z]{2}$/.test((req.cf && req.cf.country) || '') ? req.cf.country : null).run();
-  } catch (e) { /* stats are best effort; free-plan limits just drop rows */ }
+      /^[A-Z]{2}$/.test((req.cf && req.cf.country) || '') ? req.cf.country : null,
+      ['cg','web','preview'].includes(b.portal) ? b.portal : null,
+      ...campaignColumns.map(k => b[k]==null ? null : int(b[k],0,k.endsWith('max') ? 1000 : 0x0fffffff))).run();
+  } catch (e) { console.warn("Session snapshot unavailable"); }
   return ok;
 }
 
@@ -98,75 +106,85 @@ export async function dashboard(req, env, lobbyStats) {
   if (!env.STATS) return new Response('Stats database not configured', { status: 500 });
   await ensureSchema(env.STATS);
   const db = env.STATS, now = Date.now(), today = sgDay(now);
-  const sel = u.searchParams.get('day') || today;
-  // every day since the launch (newest first); 'all' = the whole launch, '7d' = the last 7 days
-  const launchDays = []; for (let t = now; sgDay(t) >= LAUNCH_DAY && launchDays.length < 400; t -= 86400000) launchDays.push(sgDay(t));
+  const requested = u.searchParams.get('day') || today;
+  const sel = ['7d','all'].includes(requested) || /^\d{4}-\d{2}-\d{2}$/.test(requested) ? requested : today;
   const week = sel === '7d' || sel === 'all';
-  const days = sel === 'all' ? launchDays : sel === '7d' ? Array.from({ length: 7 }, (_, i) => sgDay(now - i * 86400000)) : [sel];
-  const inDays = `day IN (${days.map(() => '?').join(',')})`;
-  const site = u.searchParams.get('site') || '';          // '' every site · cg CrazyGames · web the website
-  const hostFilter = (u.searchParams.get('all') ? '' : " AND host NOT LIKE 'localhost%' AND host NOT LIKE '127.%'")
-    + (site === 'cg' ? " AND host LIKE '%crazygames%'" : site === 'web' ? " AND host NOT LIKE '%crazygames%'" : '');
+  // Range bounds keep D1 parameter counts constant as the game ages.
+  const days = week ? [sel === 'all' ? LAUNCH_DAY : sgDay(now-6*86400000),today] : [sel];
+  const inDays = week ? 'day BETWEEN ?1 AND ?2' : 'day = ?1';
+  const site = ['cg','web','preview'].includes(u.searchParams.get('site')) ? u.searchParams.get('site') : '';
+  const build = u.searchParams.get('build') || '';
+  const release = /^[a-zA-Z0-9._-]{1,24}$/.test(build) ? build : '';
+  const includeLocal = u.searchParams.get('all') === '1';
+  const source = "COALESCE(portal,CASE WHEN host LIKE '%crazygames%' THEN 'cg' ELSE 'web' END)";
+  const hostFilter = (includeLocal ? '' : " AND host NOT LIKE 'localhost%' AND host NOT LIKE '127.%'")
+    + (site ? ` AND ${source} = '${site}'` : '');
   const q = (sql, ...args) => db.prepare(sql).bind(...args);
+  const builds = (await q(`SELECT ver,COUNT(*) n FROM sessions WHERE ${inDays}${hostFilter}
+    GROUP BY ver ORDER BY MAX(last) DESC LIMIT 40`,...days).all()).results;
+  const filter = hostFilter + (release ? ' AND ver = ?BUILD' : '');
 
-  const [online, totals, funnelRows, playRows, quitRows, lvlRow, fightRows, fpsRows, huntRows, engRows, opRows, obRows, clRows, dayRows, ccRows] = await db.batch([
-    q(`SELECT COUNT(DISTINCT pid) AS n FROM sessions WHERE last > ?1${hostFilter}`, now - 120000),
-    q(`SELECT COUNT(*) AS sessions, COUNT(DISTINCT pid) AS players, SUM(ret) AS ret, SUM(mp) AS mp, SUM(CASE WHEN dev='m' THEN 1 ELSE 0 END) AS mob,
+  const report = (sql,...args) => release ? q(sql.replace('?BUILD','?'+(args.length+1)),...args,release) : q(sql,...args);
+  const [online, totals, funnelRows, playRows, quitRows, lvlRow, fightRows, fpsRows, huntRows, engRows, opRows, obRows, clRows, dayRows, ccRows, campaignRows, exitRows] = await db.batch([
+    report(`SELECT COUNT(DISTINCT pid) AS n FROM sessions WHERE last > ?1${filter}`, now - 120000),
+    report(`SELECT COUNT(*) AS sessions, COUNT(DISTINCT pid) AS players, SUM(ret) AS ret, SUM(mp) AS mp, SUM(CASE WHEN dev='m' THEN 1 ELSE 0 END) AS mob,
         ROUND(AVG(play)) AS avgplay, ROUND(AVG(CASE WHEN dev='m' THEN play END)) AS avgm, ROUND(AVG(CASE WHEN dev<>'m' THEN play END)) AS avgd,
         ROUND(AVG(CASE WHEN dev='m' AND stage >= 2 THEN play END)) AS avgmw, ROUND(AVG(CASE WHEN dev<>'m' AND stage >= 2 THEN play END)) AS avgdw
-        FROM sessions WHERE ${inDays}${hostFilter}`, ...days),
-    q(`SELECT dev, stage, COUNT(*) AS n FROM sessions WHERE ${inDays} AND ret = 0${hostFilter} GROUP BY dev, stage`, ...days),
-    q(`SELECT dev, ${PLAY_MARKS.map(([s], i) => `SUM(CASE WHEN play >= ${s} THEN 1 ELSE 0 END) AS p${i}`).join(', ')}, COUNT(*) AS n
-        FROM sessions WHERE ${inDays}${hostFilter} GROUP BY dev`, ...days),
-    q(`SELECT ret, stage, COUNT(*) AS n FROM sessions WHERE ${inDays} AND last < ?${days.length + 1}${hostFilter} GROUP BY ret, stage`, ...days, now - 300000),
-    q(`SELECT MAX(lvl) AS maxlvl, ROUND(AVG(CASE WHEN ret=1 THEN lvl END)) AS retlvl FROM sessions WHERE ${inDays}${hostFilter}`, ...days),
+        FROM sessions WHERE ${inDays}${filter}`, ...days),
+    report(`SELECT dev, stage, COUNT(*) AS n FROM sessions WHERE ${inDays} AND ret = 0${filter} GROUP BY dev, stage`, ...days),
+    report(`SELECT dev, ${PLAY_MARKS.map(([s], i) => `SUM(CASE WHEN play >= ${s} THEN 1 ELSE 0 END) AS p${i}`).join(', ')}, COUNT(*) AS n
+        FROM sessions WHERE ${inDays}${filter} GROUP BY dev`, ...days),
+    report(`SELECT ret, stage, COUNT(*) AS n FROM sessions WHERE ${inDays} AND last < ?${days.length + 1}${filter} GROUP BY ret, stage`, ...days, now - 300000),
+    report(`SELECT MAX(lvl) AS maxlvl, ROUND(AVG(CASE WHEN ret=1 THEN lvl END)) AS retlvl FROM sessions WHERE ${inDays}${filter}`, ...days),
     // Lyra's prologue fight (new players who reached it, sessions with the fight details only)
-    q(`SELECT dev, CASE WHEN stage = 3 AND last < ${now - 300000} THEN 1 ELSE 0 END AS quit, COUNT(*) AS n,
+    report(`SELECT dev, CASE WHEN stage = 3 AND last < ${now - 300000} THEN 1 ELSE 0 END AS quit, COUNT(*) AS n,
         SUM(fl & 1 > 0) AS mv, SUM(fl & 2 > 0) AS atk, SUM(fl & 4 > 0) AS tap, SUM(fl & 8 > 0) AS asst, SUM(fl & 16 > 0) AS sk, SUM(fl & 32 > 0) AS po,
         SUM(pk = 0) AS k0, SUM(pk BETWEEN 1 AND 2) AS k1, SUM(pk >= 3) AS k3
-        FROM sessions WHERE ${inDays} AND ret = 0 AND stage >= 3 AND fl IS NOT NULL${hostFilter} GROUP BY dev, quit`, ...days),
+        FROM sessions WHERE ${inDays} AND ret = 0 AND stage >= 3 AND fl IS NOT NULL${filter} GROUP BY dev, quit`, ...days),
     // frame rate of new players who reached the prologue fight
-    q(`SELECT CASE WHEN fps < 10 THEN 0 WHEN fps < 20 THEN 1 WHEN fps < 30 THEN 2 ELSE 3 END AS b, COUNT(*) AS n,
+    report(`SELECT CASE WHEN fps < 10 THEN 0 WHEN fps < 20 THEN 1 WHEN fps < 30 THEN 2 ELSE 3 END AS b, COUNT(*) AS n,
         SUM(dev = 'm') AS mob, SUM(stage >= 4) AS past, ROUND(AVG(gs)) AS gs, SUM(aq > 0) AS aq
-        FROM sessions WHERE ${inDays} AND ret = 0 AND stage >= 3 AND fps IS NOT NULL${hostFilter} GROUP BY b`, ...days),
+        FROM sessions WHERE ${inDays} AND ret = 0 AND stage >= 3 AND fps IS NOT NULL${filter} GROUP BY b`, ...days),
     // first hunt (new players who reached it, sessions with hunt details)
-    q(`SELECT dev, COUNT(*) AS n, SUM(hk >= 6) AS done, SUM(hk < 6 AND last < ${now - 300000}) AS quit,
+    report(`SELECT dev, COUNT(*) AS n, SUM(hk >= 6) AS done, SUM(hk < 6 AND last < ${now - 300000}) AS quit,
         SUM(hk = 0 AND last < ${now - 300000}) AS q0, SUM(hk BETWEEN 1 AND 2 AND last < ${now - 300000}) AS q1, SUM(hk BETWEEN 3 AND 5 AND last < ${now - 300000}) AS q3,
         ROUND(AVG(CASE WHEN hk >= 6 THEN play END)) AS playdone
-        FROM sessions WHERE ${inDays} AND ret = 0 AND hk IS NOT NULL${hostFilter} GROUP BY dev`, ...days),
+        FROM sessions WHERE ${inDays} AND ret = 0 AND hk IS NOT NULL${filter} GROUP BY dev`, ...days),
     // first 10 minutes features (all players on the build that records them); t = also played 10+ min
-    q(`SELECT dev, COUNT(*) AS n, SUM(play >= 600) AS n_t,
+    report(`SELECT dev, COUNT(*) AS n, SUM(play >= 600) AS n_t,
         SUM(en & 1 > 0) AS c1, SUM(en & 1 > 0 AND play >= 600) AS c1_t, SUM(en & 2 > 0) AS c2, SUM(en & 2 > 0 AND play >= 600) AS c2_t,
         SUM(en & 4 > 0) AS c3, SUM(en & 4 > 0 AND play >= 600) AS c3_t, SUM(en & 8 > 0) AS ah, SUM(en & 8 > 0 AND play >= 600) AS ah_t,
         SUM(en & 8 = 0 AND stage >= 2) AS noah, SUM(en & 8 = 0 AND stage >= 2 AND play >= 600) AS noah_t,
         SUM(en & 16 > 0) AS cp, SUM(en & 16 > 0 AND play >= 600) AS cp_t, SUM(en & 32 > 0) AS s3, SUM(en & 32 > 0 AND play >= 600) AS s3_t,
         SUM(en & 64 > 0) AS s4, SUM(en & 64 > 0 AND play >= 600) AS s4_t, SUM(en & 128 > 0) AS sp, SUM(en & 128 > 0 AND play >= 600) AS sp_t
-        FROM sessions WHERE ${inDays} AND en IS NOT NULL${hostFilter} GROUP BY dev`, ...days),
+        FROM sessions WHERE ${inDays} AND en IS NOT NULL${filter} GROUP BY dev`, ...days),
     // the new opening (hero picked on the loading screen), new players: how many reached each moment and how fast
-    q(`SELECT dev, COUNT(*) AS n, SUM(tp IS NOT NULL) AS picked, ROUND(AVG(tp)) AS tp, SUM(stage >= 3) AS fight,
+    report(`SELECT dev, COUNT(*) AS n, SUM(tp IS NOT NULL) AS picked, ROUND(AVG(tp)) AS tp, SUM(stage >= 3) AS fight,
         SUM(tk IS NOT NULL) AS k, ROUND(AVG(tk)) AS tk, SUM(tl IS NOT NULL) AS l, ROUND(AVG(tl)) AS tl,
         SUM(tv IS NOT NULL) AS v, ROUND(AVG(tv)) AS tv, SUM(stage >= 6) AS hunt, SUM(ta IS NOT NULL) AS a, ROUND(AVG(ta)) AS ta,
         SUM(stage >= 9) AS done, SUM(play >= 180) AS p3, SUM(play >= 600) AS p10, ROUND(AVG(fps)) AS fps
-        FROM sessions WHERE ${inDays} AND ret = 0 AND op >= 2${hostFilter} GROUP BY dev`, ...days),
+        FROM sessions WHERE ${inDays} AND ret = 0 AND op >= 2${filter} GROUP BY dev`, ...days),
     // the Ignaroth opening (new players on the build that records it): furthest beat, quit there, how the stand ended
-    q(`SELECT dev, ob, obe, CASE WHEN last < ${now - 300000} AND stage < 9 THEN 1 ELSE 0 END AS gone, COUNT(*) AS n,
-        SUM(play >= 600) AS p10 FROM sessions WHERE ${inDays} AND ret = 0 AND ob IS NOT NULL${hostFilter} GROUP BY dev, ob, obe, gone`, ...days),
+    report(`SELECT dev, ob, obe, CASE WHEN last < ${now - 300000} AND stage < 9 THEN 1 ELSE 0 END AS gone, COUNT(*) AS n,
+        SUM(play >= 600) AS p10 FROM sessions WHERE ${inDays} AND ret = 0 AND ob IS NOT NULL${filter} GROUP BY dev, ob, obe, gone`, ...days),
     // hero classes (every session that reports one): how each class keeps players
-    q(`SELECT cl, COUNT(*) AS n, SUM(ret = 0) AS fresh, SUM(ret = 0 AND stage >= 9) AS done, SUM(play >= 600) AS p10, ROUND(AVG(lvl)) AS lvl,
+    report(`SELECT cl, COUNT(*) AS n, SUM(ret = 0) AS fresh, SUM(ret = 0 AND stage >= 9) AS done, SUM(play >= 600) AS p10, ROUND(AVG(lvl)) AS lvl,
         SUM(ult > 0) AS u, ROUND(AVG(CASE WHEN ult > 0 THEN ult END), 1) AS ua, SUM(fin > 0) AS f, SUM(ult > 0 AND play >= 600) AS u10,
-        SUM(dev = 'm') AS mob FROM sessions WHERE ${inDays} AND cl IS NOT NULL${hostFilter} GROUP BY cl`, ...days),
+        SUM(dev = 'm') AS mob FROM sessions WHERE ${inDays} AND cl IS NOT NULL${filter} GROUP BY cl`, ...days),
     // day by day since the launch (always every day, whatever is picked above)
-    q(`SELECT day, COUNT(*) AS n, COUNT(DISTINCT pid) AS players, SUM(ret = 0) AS fresh, SUM(ret = 0 AND stage >= 2) AS world,
+    report(`SELECT day, COUNT(*) AS n, COUNT(DISTINCT pid) AS players, SUM(ret = 0) AS fresh, SUM(ret = 0 AND stage >= 2) AS world,
         SUM(ret = 0 AND stage >= 9) AS done, SUM(ret) AS ret, SUM(dev = 'm') AS mob,
         ROUND(AVG(CASE WHEN dev = 'm' THEN play END)) AS am, ROUND(AVG(CASE WHEN dev <> 'm' THEN play END)) AS ad,
         SUM(dev = 'm' AND play >= 600) AS m10, SUM(dev <> 'm' AND play >= 600) AS d10, MAX(lvl) AS lvl, SUM(mp) AS mp
-        FROM sessions WHERE day >= ?1${hostFilter} GROUP BY day ORDER BY day DESC`, LAUNCH_DAY),
+        FROM sessions WHERE day >= ?1${filter} GROUP BY day ORDER BY day DESC`, LAUNCH_DAY),
     // where players come from (country, recorded from 12 Dec)
-    q(`SELECT COALESCE(cc, '') AS cc, COUNT(*) AS n, COUNT(DISTINCT pid) AS players, SUM(dev = 'm') AS mob, SUM(ret = 0) AS fresh,
+    report(`SELECT COALESCE(cc, '') AS cc, COUNT(*) AS n, COUNT(DISTINCT pid) AS players, SUM(dev = 'm') AS mob, SUM(ret = 0) AS fresh,
         SUM(ret = 0 AND stage >= 2) AS world, SUM(ret = 0 AND stage >= 9) AS done, SUM(ret) AS ret,
         ROUND(AVG(CASE WHEN dev = 'm' THEN play END)) AS am, ROUND(AVG(CASE WHEN dev <> 'm' THEN play END)) AS ad,
         SUM(play >= 600) AS p10, ROUND(AVG(fps)) AS fps, MAX(lvl) AS lvl
-        FROM sessions WHERE ${inDays}${hostFilter} GROUP BY COALESCE(cc, '') ORDER BY n DESC`, ...days)
+        FROM sessions WHERE ${inDays}${filter} GROUP BY COALESCE(cc, '') ORDER BY n DESC`, ...days),
+    report(`SELECT ${campaignSummary} FROM sessions WHERE ${inDays}${filter}`,...days),
+    report(`SELECT ${exitSummary} FROM sessions WHERE ${inDays}${filter}`,...days)
   ]);
   const T = totals.results[0] || {};
   // funnel: sessions that reached at least stage k, per device (new players only)
@@ -231,11 +249,25 @@ export async function dashboard(req, env, lobbyStats) {
   const clHtml = ['v', 'r', 'a', 'b'].map((c) => { const r = clRows.results.find((x) => x.cl === c) || { n: 0 };
     return `<tr><th>${CLN[c]}</th><td>${r.n}</td><td class="p">${pct(r.n, clN)}</td><td class="p">${pct(r.mob || 0, r.n)}</td><td class="p">${pct(r.done || 0, r.fresh || 0)}</td><td class="p">${pct(r.p10 || 0, r.n)}</td><td>${r.lvl ?? '–'}</td><td class="p">${pct(r.u || 0, r.n)}</td><td>${r.ua ?? '–'}</td><td class="p">${pct(r.f || 0, r.n)}</td><td class="p">${pct(r.u10 || 0, r.u || 0)}</td></tr>`; }).join('');
   const L = lobbyStats || {};
-  const siteQ = site ? `&site=${site}` : '';
+
   const dayLabel = (d) => { const t = new Date(d + 'T00:00:00Z'); return (d === today ? 'Today · ' : '') + t.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }); };
-  const opts = [...launchDays, '7d', 'all'].map((d) => `<a class="${d === sel ? 'on' : ''}" href="?key=${encodeURIComponent(env.DASH_KEY)}&day=${d}${siteQ}">${d === '7d' ? 'Last 7 days' : d === 'all' ? 'Since launch (5 Dec)' : dayLabel(d)}</a>`).join('')
-    + '<span style="width:14px"></span>' + [['', 'All sites'], ['cg', 'CrazyGames'], ['web', 'Website']].map(([v, label]) => `<a class="${v === site ? 'on' : ''}" href="?key=${encodeURIComponent(env.DASH_KEY)}&day=${sel}${v ? '&site=' + v : ''}">${label}</a>`).join('');
-  const mins = (s) => (s ? `${Math.floor(s / 60)}m ${String(Math.round(s % 60)).padStart(2, '0')}s` : '–');
+  const link = (changes) => {
+    const params = new URLSearchParams({key:env.DASH_KEY,day:sel,site,build:release,...changes});
+    if (includeLocal) params.set('all','1');
+    return '?' + esc(params.toString());
+  };
+  const tabs = (key, value, options) => options.map(([v,label])=>
+    `<a class="${v===value?'on':''}" href="${link({[key]:v})}">${esc(label)}</a>`).join('');
+  const period = sel==='all'?'Since 1 Dec 2026':sel==='7d'?'Last 7 days':dayLabel(sel);
+  const opts = `<div class="tabs">${tabs('day',sel,[[today,'Today'],[sgDay(now-86400000),'Yesterday'],['7d','7 days'],['all','All time']])}
+    <form method="get"><input type="hidden" name="key" value="${esc(env.DASH_KEY)}">
+    <input type="hidden" name="site" value="${site}"><input type="hidden" name="build" value="${release}">
+    ${includeLocal?'<input type="hidden" name="all" value="1">':''}
+    <input aria-label="Choose day" type="date" name="day" value="${week?today:sel}" max="${today}"><button>View</button></form></div>
+    <div class="tabs">${tabs('site',site,[['','All sites'],['cg','CrazyGames'],['preview','Portal preview'],['web','Website']])}</div>`;
+  const versions = builds.filter(r=>/^[a-zA-Z0-9._-]{1,24}$/.test(r.ver)).map(r=>[r.ver,r.ver+' · '+r.n]);
+  const buildsHtml = `<details${release?' open':''}><summary>Builds · ${release || 'All versions'}</summary><div class="tabs">${tabs('build',release,[['','All builds'],...versions])}</div></details>`;
+  const mins = (s) => (s != null ? `${Math.floor(s / 60)}m ${String(Math.round(s % 60)).padStart(2, '0')}s` : '–');
   // day by day
   const dayHtml = dayRows.results.map((r) => { const mN = r.mob || 0, dN = r.n - mN;
     return `<tr${days.includes(r.day) && !week ? ' class="sel"' : ''}><th>${dayLabel(r.day)}</th><td>${r.n}</td><td>${r.players}</td><td>${r.fresh}</td><td class="p">${pct(r.world || 0, r.fresh || 0)}</td><td class="p">${pct(r.done || 0, r.fresh || 0)}</td><td class="p">${pct(r.ret || 0, r.n)}</td>`
@@ -259,9 +291,13 @@ main{max-width:1100px;margin:0 auto;padding:18px 16px 40px}h1{font-size:20px;mar
 th,td{padding:7px 10px;text-align:right;border-bottom:1px solid #222634;font-size:13px}th{text-align:left;font-weight:600}thead th{color:#8f93a3;font-weight:600;font-size:12px;text-align:right}
 thead th:first-child{text-align:left}td.p{color:#9fd7ff}td.drop{color:#ff9c8a}td i{display:block;height:8px;border-radius:4px;background:#ff9c8a;min-width:2px}
 .note{color:#8f93a3;font-size:12px;margin-top:6px}tr.sel th,tr.sel td{background:#2a2410}.wrap{overflow-x:auto}.wrap th,.wrap td{white-space:nowrap}@media(max-width:640px){th,td{padding:6px 6px;font-size:12px}}
+${campaignStyle}
 </style></head><body><main>
-<h1>Chrono-Rift · Live player dashboard</h1><div class="sub">Anonymous play sessions from the portal build${hostFilter ? ' (local test sessions hidden)' : ''}. Refreshes every minute. Days are Singapore time.</div>
-<div class="tabs" style="align-items:center">${opts}</div>
+<header><div><small>CHRONO-RIFT &nbsp; / &nbsp; ASHENVALE</small><h1>Player journey</h1></div>
+<div class="period">${esc(period)} · Singapore time<br><span class="sub">Refreshes every minute${includeLocal?' · Includes local tests':''}</span></div></header>
+<nav>${opts}</nav>${buildsHtml}
+${campaignPanel({...campaignRows.results[0],...exitRows.results[0]},T,online.results[0].n,mins,pct)}
+<details><summary>Audience, co-op and server capacity</summary>
 <div class="cards">
 <div class="card live"><b>${online.results[0].n}</b><span>online now (last 2 min)</span></div>
 <div class="card"><b>${L.roomsOpen ?? '–'}</b><span>multiplayer rooms open</span></div>
@@ -278,41 +314,41 @@ thead th:first-child{text-align:left}td.p{color:#9fd7ff}td.drop{color:#ff9c8a}td
 <div class="card"><b>${L.relayUsedToday ?? '–'}</b><span>relay passes today / ${L.relayDailyCap ?? '–'}</span></div>
 <div class="card"><b>${(lvlRow.results[0] || {}).maxlvl ?? '–'}</b><span>highest level seen</span></div>
 </div>
-<h2>DAY BY DAY SINCE LAUNCH</h2>
+</details><h2>Daily sessions since 1 Dec 2026</h2>
 <div class="wrap"><table><thead><tr><th>Day</th><th>Sessions</th><th>Players</th><th>New</th><th>new: in world</th><th>new: opening done</th><th>returning</th><th>Mobile</th><th>avg time</th><th>10+ min</th><th>Desktop</th><th>avg time</th><th>10+ min</th><th>played together</th><th>top level</th></tr></thead><tbody>${dayHtml}</tbody></table></div>
 <div class="note">Always every day since 5 Dec, whatever is picked above (the picked day is highlighted). "avg time" = average time in the world per session.</div>
 <h2>WHERE PLAYERS COME FROM (${sel === 'all' ? 'since launch' : sel === '7d' ? 'last 7 days' : dayLabel(sel)})</h2>
 <div class="wrap"><table><thead><tr><th>Country</th><th>Sessions</th><th>share</th><th>Players</th><th>on mobile</th><th>new: in world</th><th>new: opening done</th><th>returning</th><th>avg time mobile</th><th>avg time desktop</th><th>10+ min</th><th>avg fps</th><th>top level</th></tr></thead><tbody>${ccHtml}</tbody></table></div>
 <div class="note">Country comes from Cloudflare's network (only the 2-letter code is kept, never the IP); recorded from 12 Dec, so ${ccOld} earlier session${ccOld === 1 ? '' : 's'} in this range have none and are left out of the shares. Small countries swing a lot: read the big rows.</div>
-<h2>NEW PLAYER FUNNEL: where do first-time players get to?</h2>
-<table><thead><tr><th>Stage reached</th><th>All</th><th>% of opened</th><th>drop</th><th>Mobile</th><th>%</th><th>drop</th><th>Desktop</th><th>%</th><th>drop</th></tr></thead><tbody>${funnelHtml}</tbody></table>
+<details><summary>Legacy opening funnel and historical comparisons</summary><h2>NEW PLAYER FUNNEL · where do first-time players get to?</h2>
+<div class="wrap"><table><thead><tr><th>Stage reached</th><th>All</th><th>% of opened</th><th>drop</th><th>Mobile</th><th>%</th><th>drop</th><th>Desktop</th><th>%</th><th>drop</th></tr></thead><tbody>${funnelHtml}</tbody></table></div>
 <div class="note">"drop" = share of players lost since the previous stage. Big drops show where to improve first.</div>
-<h2>NEW OPENING (hero picked on the loading screen, then the Ignaroth fight; new players)</h2>
-<table><thead><tr><th></th><th>Mobile</th><th>%</th><th>avg time</th><th>Desktop</th><th>%</th><th>avg time</th></tr></thead><tbody>${opHtml}</tbody></table>
+<h2>Earlier hero selection and Ignaroth sequence</h2>
+<div class="wrap"><table><thead><tr><th></th><th>Mobile</th><th>%</th><th>avg time</th><th>Desktop</th><th>%</th><th>avg time</th></tr></thead><tbody>${opHtml}</tbody></table></div>
 <div class="note">Times are seconds in the world when it first happened (the pick: seconds after the page opened). Average fps: mobile ${OP.m.fps || '–'}, desktop ${OP.d.fps || '–'}.</div>
 <h2>IGNAROTH OPENING (new players: how far into the dragon fight they got)</h2>
-<table><thead><tr><th>Beat reached</th><th>Mobile</th><th>%</th><th>quit here</th><th>Desktop</th><th>%</th><th>quit here</th></tr></thead><tbody>${obHtml}</tbody></table>
+<div class="wrap"><table><thead><tr><th>Beat reached</th><th>Mobile</th><th>%</th><th>quit here</th><th>Desktop</th><th>%</th><th>quit here</th></tr></thead><tbody>${obHtml}</tbody></table></div>
 <div class="note">Counts sessions from the build that records it. "Quit here" = the session ended at that beat without finishing the opening. Mobile ${ob.m.n} / desktop ${ob.d.n} sessions; played 10+ min: mobile ${pct(ob.m.p10, ob.m.n)}, desktop ${pct(ob.d.p10, ob.d.n)}.</div>
-<h2>HERO CLASSES (sessions that report a class)</h2>
-<table><thead><tr><th>Class</th><th>Sessions</th><th>share</th><th>on mobile</th><th>new players: opening done</th><th>played 10+ min</th><th>avg level</th><th>cast R ultimate</th><th>R casts (when used)</th><th>saw a finisher</th><th>R users who stayed 10+ min</th></tr></thead><tbody>${clHtml}</tbody></table>
+</details><h2>HERO CLASSES (sessions that report a class)</h2>
+<div class="wrap"><table><thead><tr><th>Class</th><th>Sessions</th><th>share</th><th>on mobile</th><th>new players: opening done</th><th>played 10+ min</th><th>avg level</th><th>cast R ultimate</th><th>R casts (when used)</th><th>saw a finisher</th><th>R users who stayed 10+ min</th></tr></thead><tbody>${clHtml}</tbody></table></div>
 <div class="note">Shows whether one class keeps players better, and whether players find the R ultimate (and its finishers).</div>
-<h2>WHERE NEW PLAYERS QUIT (sessions that ended)</h2>
-<table><thead><tr><th>Last stage reached</th><th>Sessions</th><th>%</th><th style="width:40%"></th></tr></thead><tbody>${quitHtml}</tbody></table>
+<details><summary>Historical combat, loot and engagement</summary><h2>WHERE NEW PLAYERS QUIT (sessions that ended)</h2>
+<div class="wrap"><table><thead><tr><th>Last stage reached</th><th>Sessions</th><th>%</th><th style="width:40%"></th></tr></thead><tbody>${quitHtml}</tbody></table></div>
 <h2>INSIDE THE FIRST FIGHT (stage 3, new players)</h2>
-<table><thead><tr><th></th><th>Mobile</th><th>%</th><th>Mobile, quit there</th><th>%</th><th>Desktop</th><th>%</th><th>Desktop, quit there</th><th>%</th></tr></thead><tbody>${fightHtml}</tbody></table>
+<div class="wrap"><table><thead><tr><th></th><th>Mobile</th><th>%</th><th>Mobile, quit there</th><th>%</th><th>Desktop</th><th>%</th><th>Desktop, quit there</th><th>%</th></tr></thead><tbody>${fightHtml}</tbody></table></div>
 <div class="note">Counts only sessions from the build that records the fight. "Quit there" = the session ended during the fight.</div>
 <h2>FIRST HUNT (new players: 6 kills, rare loot at 3)</h2>
-<table><thead><tr><th></th><th>Mobile</th><th>%</th><th>Desktop</th><th>%</th></tr></thead><tbody>${huntHtml}</tbody></table>
+<div class="wrap"><table><thead><tr><th></th><th>Mobile</th><th>%</th><th>Desktop</th><th>%</th></tr></thead><tbody>${huntHtml}</tbody></table></div>
 <div class="note">Counts only sessions from the build that records the hunt. Average play time when finished: mobile ${H.m.playdone ? mins(H.m.playdone) : '–'}, desktop ${H.d.playdone ? mins(H.d.playdone) : '–'}.</div>
-<h2>FIRST 10 MINUTES (chests, new skills, Auto-Hunt, companion)</h2>
-<table><thead><tr><th></th><th>Mobile</th><th>%</th><th>stayed 10+ min</th><th>Desktop</th><th>%</th><th>stayed 10+ min</th></tr></thead><tbody>${engHtml}</tbody></table>
+<h2>Session activities and 10-minute retention</h2>
+<div class="wrap"><table><thead><tr><th></th><th>Mobile</th><th>%</th><th>stayed 10+ min</th><th>Desktop</th><th>%</th><th>stayed 10+ min</th></tr></thead><tbody>${engHtml}</tbody></table></div>
 <div class="note">All players on the build that records this. "Stayed 10+ min" = share of that row's sessions with 10+ minutes in the world. Compare Auto-Hunt vs no Auto-Hunt.</div>
-<h2>FRAME RATE (new players who reached the first fight)</h2>
-<table><thead><tr><th>Average fps in the world</th><th>Sessions</th><th>%</th><th>Mobile</th><th>Desktop</th><th>Got past the prologue</th><th>Fight speed</th><th>Graphics auto-lowered</th></tr></thead><tbody>${fpsHtml}</tbody></table>
+</details><h2>FRAME RATE (new players who reached the first fight)</h2>
+<div class="wrap"><table><thead><tr><th>Average fps in the world</th><th>Sessions</th><th>%</th><th>Mobile</th><th>Desktop</th><th>Got past the prologue</th><th>Fight speed</th><th>Graphics auto-lowered</th></tr></thead><tbody>${fpsHtml}</tbody></table></div>
 <div class="note">Below 10 fps the game runs in slow motion. "Fight speed" 100% = full speed. Graphics are lowered automatically when a device can't hold ~22 fps.</div>
 <h2>HOW LONG PLAYERS STAY (time in the world, all players)</h2>
-<table><thead><tr><th>Milestone</th><th>All</th><th>%</th><th>Mobile</th><th>%</th><th>Desktop</th><th>%</th></tr></thead><tbody>${playHtml}</tbody></table>
-<div class="note">Returning players skip the opening, so they appear only in the time table. Avg level of returning players: ${(lvlRow.results[0] || {}).retlvl ?? '–'}.</div>
+<div class="wrap"><table><thead><tr><th>Milestone</th><th>All</th><th>%</th><th>Mobile</th><th>%</th><th>Desktop</th><th>%</th></tr></thead><tbody>${playHtml}</tbody></table></div>
+<div class="note">Opening rates exclude returning sessions. Avg level of returning players: ${(lvlRow.results[0] || {}).retlvl ?? '–'}.</div>
 </main></body></html>`;
-  return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' } });
+  return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', 'Referrer-Policy':'no-referrer' } });
 }

@@ -237,7 +237,7 @@
     if (!g || !S.ready) return;
     if (!loadingDone && isBootReady()) stopLoading();
     const b = document.body.classList;
-    setPlaying(!!(g.isInWorld && !document.hidden && !g._lv && !g._cvPending && !g._epShot && !g.isAnyModalOpen && !g.cutsceneActive && !S.adOn &&
+    setPlaying(!!(g.isInWorld && !document.hidden && !g._lv && !g._assetHold && !g._cvPending && !g._epShot && !g.isAnyModalOpen && !g.cutsceneActive && !S.adOn &&
       !b.contains('cr-veiled') && !b.contains('cr-title-on') && !b.contains('cr-acct-on') && !b.contains('cr-create')
       && !document.querySelector('#gacha-stage.on')));
   }

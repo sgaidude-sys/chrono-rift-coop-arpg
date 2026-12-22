@@ -26,6 +26,13 @@
 
   const JACKPOT = 100, FRENZY_S = 45, RESTED_MS = 15 * 60 * 1000;
   const RIFT_TIME = 180, RIFT_R = 12;
+  // One set per hero. Progress lives in the normal hero save and survives
+  // short sessions. A background tab, a movie or standing idle earns nothing.
+  const milestones = [[300,1,40],[900,2,90],[1800,4,180]];
+  let lastInput=-Infinity;
+  const activeInput = () => { lastInput=performance.now(); };
+  for (const key of ['pointerdown','keydown','touchstart','wheel'])
+    window.addEventListener(key,activeInput,{capture:true,passive:true});
   const FILL = { kill: 1.6, role: 2.6, elite: 10, boss: 30, world: 60 };   // economy pass: a jackpot every ~5 min of fighting
   const FIRST_JACKPOT_MULT = 3.5;                                          // first Fortune Jackpot hits in ~18 kills (~90s)
 
@@ -105,6 +112,7 @@
     loadMMOState(classId) {
       const r = orig.loadMMOState.apply(this, arguments);
       this._rwS = null;
+      this._playSample = null;
       this.rw();
       return r;
     },
@@ -127,6 +135,31 @@
         });
       }
       return r;
+    },
+
+    tickPlayRewards(R,now) {
+      const last=this._playSample;
+      this._playSample=now;
+      const p=this.player, n=R.gifts||0;
+      if (last==null || !p || n>=milestones.length || p.dead || p.hp<=0 ||
+          this._lv || this._cvPending || this._assetHold || p._cvWake || this._cineView ||
+          this._epShot || this.cutsceneActive || this.isAnyModalOpen || document.hidden ||
+          window.CR_CG?.adOn || (window.CR_CG?.ready && !window.CR_CG.playing)) return;
+      const k=this.keys;
+      if (this.mouseDownLeft || this._joyActive || k?.w || k?.a || k?.s || k?.d) lastInput=now;
+      if (now-lastInput>60000 || now-last>2000 || now<=last) return;
+      R.playSeconds=(R.playSeconds||0)+(now-last)/1000;
+      const [seconds,shards,gold]=milestones[n];
+      if (R.playSeconds<seconds) return;
+      R.gifts=n+1;
+      p.shards=(p.shards||0)+shards;
+      p.gold=(p.gold||0)+gold;
+      this.saveMMOState(true);
+      window.CR_RETENTION?.('gift'+(n+1));
+      const text=seconds/60+' min of adventure · +'+shards+' shard'+(shards>1?'s':'')+' · +'+gold+' gold';
+      this.addChatMessage?.('Ashenvale',text,'sys-loot');
+      this.showLootToast?.(text);
+      this.audio?.playLootChime?.();
     },
 
     rwHud() {
@@ -207,6 +240,28 @@
       this._rwTrk = 0.05;
     },
 
+    creditPatrol(mob) {
+      const id=this._guideQuest;
+      if (!id?.startsWith('story:patrol:') || mob.campId==null || mob.isBoss || mob._patrolPaid) return;
+      const [, ,zone,gate]=id.split(':');
+      const camp=this.worldGen.camps[mob.campId];
+      if (this.worldGen.zones[camp?.zone]?.id!==zone || this.player.level>Number(gate)) return;
+      mob._patrolPaid=true;
+      const st=this.mmoState;
+      if (st.patrol?.id!==id) st.patrol={id,count:0};
+      const complete=++st.patrol.count>=5;
+      this._patrolTarget=null;
+      if (complete) {
+        st.patrol.count=0;
+        this.player.shards=(this.player.shards||0)+1;
+        this.showLootToast('Patrol complete · +1 shard');
+        window.CR_RETENTION?.('patrol');
+        if (this._autoRun?.target.questId===id) this.stopAutoRun();
+      }
+      this._rwTrk=.05;
+      this.saveMMOState();
+    },
+
     bountyPay(b) {
       const p = this.player, L = p.level || 1;
       this.rwSess().bounties++;
@@ -249,6 +304,7 @@
         this.fortuneAdd(pts);
         if (!mob._prologue) { this._rwKills = (this._rwKills || 0) + 1; this.rwCheckTalentNudge(); }
         this.bountyAdd('kill');
+        this.creditPatrol(mob);
         if (mob.isElite || mob.isBoss) {
           this.bountyAdd('elite');
           const R = this.rw();
@@ -326,6 +382,8 @@
       const S = this.rwSess();
       const lines = R.bounties.map(b => `<div class="b ${b.done ? 'done' : ''}"><span>${b.done ? '✅' : '🎯'} ${esc(BOUNTY_KINDS[b.k].text(b))}</span><span>${b.c}/${b.n}</span></div>`).join('');
       const buffs = [];
+      const next=milestones[R.gifts||0];
+      if (next) buffs.push('Next gift in '+Math.max(1,Math.ceil((next[0]-(R.playSeconds||0))/60))+' min · '+next[1]+' shard'+(next[1]>1?'s':'')+' + '+next[2]+' gold');
       if (this._rwFrenzy > 0) buffs.push(`💰 Fortune Frenzy 2× XP ${Math.ceil(this._rwFrenzy)}s`);
       if (R.restedUntil > Date.now()) buffs.push(`☀️ Well Rested 2× XP ${Math.ceil((R.restedUntil - Date.now()) / 60000)}m`);
       else if (R.daily !== today()) buffs.push('☀️ Daily first win available: defeat an elite or boss');
@@ -627,6 +685,8 @@
       orig.updateMMOWorld.call(this, dt);
       if (!this.isInWorld || !this.mmoState) return;
       const R = this.rw();
+      const now=performance.now();
+      if (this._playSample==null || now-this._playSample>=450) this.tickPlayRewards(R,now);
       if (this._rwFrenzy > 0) this._rwFrenzy -= dt;
       if (this.styleRank && this.styleRank() >= 4) this.bountyAdd('style');
       try { this.riftUpdate(dt); } catch (e) { if (!this._riftErr) { this._riftErr = 1; console.warn('[rift]', e); } }

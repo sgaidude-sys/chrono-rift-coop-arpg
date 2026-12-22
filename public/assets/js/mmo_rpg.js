@@ -1030,7 +1030,38 @@
       return out;
     },
 
+    // A repeatable, local task only while the chapter has no playable
+    // contract. Reuse camp availability, pathfinding and the Go/Stop button.
+    patrolObjective(zone,gate) {
+      const w=this.worldGen, p=this.player;
+      if (!w || !p || p.level>=gate || !w.zoneById[zone]) return null;
+      const id='story:patrol:'+zone+':'+gate;
+      const now=Date.now(), saved=this.mmoState.patrol;
+      const count=saved?.id===id ? saved.count : 0;
+      const cached=this._patrolTarget;
+      if (cached?.id===id && cached.count===count && now>=cached.at && now-cached.at<700 &&
+          Math.abs(p.pos.x-cached.px)+Math.abs(p.pos.z-cached.pz)<12) return cached;
+      let best=null, score=Infinity;
+      for (const c of w.camps) {
+        if (!c.mob || c.elite || c.boss || w.zones[c.zone]?.id!==zone) continue;
+        const d=(p.pos.x-c.x)**2+(p.pos.z-c.z)**2;
+        const cost=d+Math.max(0,c.level-p.level-1)*2500;
+        if (cost>=score || !hasQuestSpawn(this,c,d,now)) continue;
+        score=cost; best=c;
+      }
+      if (!best) return null;
+      const target=this.monsters.find(m=>!m.dead && m.campId===best.id);
+      return this._patrolTarget={id,at:now,count,px:p.pos.x,pz:p.pos.z,
+        x:target?.pos.x??best.x,z:target?.pos.z??best.z,zoneId:zone,
+        title:best.mob.name+' patrol',action:'combat',kind:'kill',status:'active',
+        progress:'Patrol '+w.zoneById[zone].name+' · Defeat camp foes '+count+'/5 · +1 shard · Lv '+gate};
+    },
+
     getQuestObjective(qOrId) {
+      if (typeof qOrId==='string' && qOrId.startsWith('story:patrol:')) {
+        const [, ,zone,gate]=qOrId.split(':');
+        return this.patrolObjective(zone,Number(gate));
+      }
       if (qOrId === 'story:forest') return this.journeyForestTarget();
       if (qOrId === 'story:watch') return this.watchObjective();
       if (!qOrId || !this.worldGen || !this.player) return null;

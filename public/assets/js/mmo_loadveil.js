@@ -225,6 +225,7 @@
 
     // load the monster models of a zone (resolves when all are in, or after capMs)
     lvPreloadZone(zoneId, capMs) {
+      if (this._cvPending || this.inCove?.() || (window.CR_FIRST_RUN && window.CR_COVE && !this._cvStarted)) return Promise.resolve(0);
       const Z = (M.ZONES || []).find((z) => z.id === zoneId), T = M.MOB_TYPES || {};
       if (!Z || !this.ensureMobModel) return Promise.resolve(0);
       const keys = [...new Set((Z.mobs || []).map((m) => T[m.type] && T[m.type].model).filter(Boolean))].filter((k) => !this.modelCache[k]);
@@ -378,9 +379,11 @@
         // fully opaque backdrop can evict the HUD until the first fade frame.
         if (info.hunt) v.classList.add('priming');
         await wait(180);
+        // A time budget only caps shader rehearsal, never live asset readiness.
+        this._lv = null;
+        this.waitForWorldArt?.();
         v.classList.remove('on','priming');
         document.body.classList.remove('cr-veiled');
-        this._lv = null;
       })();
       return this._lv;
     },

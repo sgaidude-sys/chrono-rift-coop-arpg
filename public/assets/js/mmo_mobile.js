@@ -813,6 +813,10 @@
       if (ar.refreshT >= 0.8) {
         ar.refreshT = 0;
         const qid = ar.target && ar.target.questId;
+        if (qid?.startsWith('story:patrol:') && this.journeyPlan()?.id !== qid) {
+          this.stopAutoRun();
+          return;
+        }
         const next = (qid && this.getQuestObjective)
           ? (this.getQuestObjective(qid) || this.getMobileObjectiveTarget())
           : this.getMobileObjectiveTarget();

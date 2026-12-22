@@ -3016,6 +3016,7 @@ void main() {
       // the entire Bastion in a single task behind the opaque veil.
       if (this._lvEntering || this._cvPending) return;
       if (this._lvOffscreen && this._lv) return;
+      if (this.waitForWorldArt?.()) return;
       const wake = this.player?._cvWake;
       if (!wake?.chest || !wake.t0 || wake.up || wake.stir) return orig.renderFrame.apply(this, arguments);
       // Render-only breath on the held pose. Never accumulate bone transforms
@@ -3708,6 +3709,7 @@ void main() {
     // town NPC on the beach puts its rig into townQueue. Start draining it
     // during the gate dialogue, even if the player crosses immediately.
     cvStreamTown() {
+      this.stageMainland?.();
       if (this._cove) this._cove.streamingTown = true;
       const requests = [];
       for (const q of [this._deferredLoads, this._staggerQueue]) {

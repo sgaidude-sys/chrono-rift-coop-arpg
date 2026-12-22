@@ -296,15 +296,26 @@
       const loader = this.loader || new THREE.GLTFLoader();
       const files = {};
       Object.keys(SET).forEach((t) => { if (SET[t].desktopOnly && isTouch) return; (files[SET[t].file] = files[SET[t].file] || []).push(t); });
-      this._startDeferredEnvModels = () => {
+      this._startDeferredEnvModels = (force = false) => {
+        if (!force && window.CR_FIRST_RUN && window.CR_COVE && !this._worldArtReleased) return;
+        window.CR_WORLD_MAPS?.start();
         if (this._envmStarted) return;
         this._envmStarted = true;
         if (REAL) loadTreeIndices(this, base);
-        Object.keys(files).forEach((file) => {
+        const queue = Object.keys(files);
+        this._envm.remaining = queue.length;
+        const next = () => {
+          const file = queue.shift();
+          if (!file) return;
           loader.load(base + file, (gltf) => {
-            files[file].forEach((t) => { try { this.installEnvType(t, gltf); } catch (e) { console.warn('[EnvModels]', t, e); } });
-          }, undefined, (e) => console.warn('[EnvModels] failed to load', file, e));
-        });
+            files[file].forEach((t) => { try { this.installEnvType(t, gltf); } catch (e) { this._envm.error = true; console.warn('[EnvModels]', t, e); } });
+            this._envm.remaining--;
+            if (queue.length) setTimeout(next, this._lv ? 0 : 90);
+          }, undefined, (e) => { this._envm.error = true; console.warn('[EnvModels] failed to load', file, e); });
+        };
+        // Throttle decodes only while the player is active on the beach.
+        const lanes = this.inCove?.() ? 1 : queue.length;
+        for (let i=0; i<lanes; i++) next();
       };
       if (isTouch) {
         if (window.CR_FIRST_RUN) {
@@ -379,10 +390,12 @@
       else retire(t);
       this.propVariants[t] = keys;
       this._envm.loaded++;
+      this._envm.finishing = true;
       clearTimeout(this._envmStreamT);
       this._envmStreamT = setTimeout(() => {
         this._propChunkKey = '';
         if (this.updatePropStreaming) this.updatePropStreaming(true);
+        this._envm.finishing = false;
       }, 140);
       const want = Object.keys(SET).filter(k => !(SET[k].desktopOnly && isTouch)).length;
       if (this._envm.loaded >= want) {

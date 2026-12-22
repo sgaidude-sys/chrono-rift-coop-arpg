@@ -330,7 +330,8 @@ async function startupTests(){
   const CW=require('../public/assets/js/world_core.js');
   const world=await CW.WorldGen.prepare(async()=>{});
   assert.deepEqual(world,new CW.WorldGen(),'world layout, grid, camps and RNG order');
-  const targets=vm.runInNewContext('({'+section('rpg','getQuestObjective(qOrId) {','watchObjective() {')+'})');
+  const targets=vm.runInNewContext(section('rpg','function hasQuestSpawn','// fair helpers')+
+    '({'+section('rpg','getQuestObjective(qOrId) {','watchObjective() {')+'})');
   Object.assign(targets,{player:{pos:{x:11,z:89}},questStatus:()=> 'active',questProgressText:()=>''});
   for(const type of ['meadow_slime','field_rat','sporecap','missing']){
     const q={kind:'kill',target:type,zone:'meadows'};
@@ -400,6 +401,7 @@ function campTests(){
   const downloading=spawn(96);
   tick.call(world,94,[downloading]);
   assert.ok(downloading.nameplateSprite && !downloading.glbNode);
+  assert.ok(!downloading.meshRoot.visible && world._streamMobs.has(downloading));
   world.modelCache[key]={};
   pending.shift()(true);
   assert.deepEqual(Array.from(world._mobUpgrades),[downloading]);

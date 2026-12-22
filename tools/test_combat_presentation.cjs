@@ -80,8 +80,11 @@ assert.equal(g._deathSave,null);
 assert.equal(writes.at(-1).xp,g.player.xp);
 g.mmoState.opening.stage=4;
 count=writes.length;
+const beforePack=g.player.xp;
 g.useSkill([{},{}]);
-assert.equal(writes.length,count+2);
+assert.equal(writes.length,count+1);
+assert.equal(writes.at(-1).xp,beforePack+20);
+assert.equal(writes.at(-1).gold,g.player.gold);
 
 // Simultaneous timestamps and a recycled pool slot used to move the
 // wrong number. Positions must be final before the first paint.

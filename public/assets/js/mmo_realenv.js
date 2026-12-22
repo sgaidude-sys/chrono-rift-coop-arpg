@@ -6,8 +6,8 @@
  *    • every settlement building material (mmo_architecture's shared set): stone and dark stone walls,
  *      plaster, timber, clay and slate roofs — colour, normal and roughness maps;
  *    • the ground shader (mmo_terrain): the town's paving and the cobbled roads.
- *  The textures start loading as soon as this script runs (behind the title screen), so they are on the
- *  GPU before the town is first drawn; nothing is swapped while the hero is looking at it.
+ *  Returning heroes load these maps at startup. A portal debut defers transfers
+ *  to the beach tutorial. The town stays covered until the final maps are bound.
  *  Phones get the colour maps only (no normal / roughness maps: GPU memory and shader cost).
  *  ?real=0 turns it all off, for comparisons.
  * ===================================================================================================== */
@@ -22,9 +22,34 @@
   const VER = '?v=2';
   const loader = new THREE.TextureLoader();
   const cache = {};
+  const queue = [];
+  const world = window.CR_WORLD_MAPS = {
+    started: !window.CR_FIRST || /[?&]cove=0\b/.test(location.search),
+    remaining: 0, error: false,
+    start() { if (!world.started) { world.started = true; pump(); } }
+  };
+  function pump() {
+    while (world.started && queue.length && world.remaining - queue.length < 5) queue.shift()();
+  }
   const tex = (name, srgb) => {
     if (cache[name]) return cache[name];
-    const t = loader.load(BASE + name + '.jpg' + VER);
+    // Keep the final shader signatures from frame one. Only image transfers
+    // wait for the tutorial. These maps never appear on the separate beach.
+    const t = new THREE.Texture();
+    const fetchImage = (attempt = 0) => {
+      const image = new THREE.ImageLoader(loader.manager);
+      image.load(BASE + name + '.jpg' + VER, img => {
+        t.image = img; t.needsUpdate = true;
+        world.remaining--;
+        pump();
+      }, undefined, () => {
+        if (attempt < 2) setTimeout(() => fetchImage(attempt+1), 350*(attempt+1));
+        else { world.error = true; pump(); }
+      });
+    };
+    world.remaining++;
+    queue.push(fetchImage);
+    pump();
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = LOW ? 2 : 8;
     if (srgb) t.encoding = THREE.sRGBEncoding;
@@ -40,7 +65,7 @@
     shingleWarm: { k: 'roof', lift: 0.69, rough: 0.85 },
     slate: { k: 'slate', lift: 1.1, rough: 0.8 },
   };
-  // start every download now
+  // Reserve the final material maps.
   Object.values(MAP).forEach((m) => { tex(m.k + '_diff', true); if (!LOW) { tex(m.k + '_nor'); tex(m.k + '_rough'); } });
   const pave = tex('cobble_plaza_diff', false), road = tex('road_diff', false), rock = tex('rock_face_diff', false);   // Rock Face 03 (Poly Haven) on cliffs and mountains
   // desktop: scanned ground for the whole world (Poly Haven CC0: Forest Ground 01, Leafy Grass, Dry Ground Rocks,

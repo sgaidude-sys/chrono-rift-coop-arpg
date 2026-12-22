@@ -248,10 +248,11 @@
           const pk = document.getElementById('cr-pick'); if (pk) pk.classList.add('nudge');
           if (msg) msg.classList.add('nudge');
         }, 5000);
-        // Hover and keyboard focus may warm a model, never commit a choice.
+        // Hover and keyboard focus are only hints. Portal cards already
+        // have portraits, so avoid transferring three unselected rigs.
         const pk = document.getElementById('cr-pick');
         const preview = e => {
-          if (!window.CR_PICK_CLS) this.preloadHeroPick?.(e.currentTarget.dataset.c);
+          if (!window.CR_BASIC && !window.CR_PICK_CLS) this.preloadHeroPick?.(e.currentTarget.dataset.c);
         };
         pk?.querySelectorAll('[data-c]').forEach(card => {
           card.addEventListener('mouseenter', preview, { once: true });

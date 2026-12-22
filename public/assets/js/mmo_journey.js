@@ -96,7 +96,14 @@
         + (q.kind === 'explore' ? 2 : q.kind === 'elite' ? 1 : 0);
       if (rank > score) { score = rank; best = q; }
     }
-    if (!best) return { text: 'Hunt near '+giver(id)+' until Lv '+(training || need || 50) };
+    if (!best) {
+      const gate = training || need || 50;
+      if (g.player.level < gate && g.worldGen?.camps) {
+        const goal = g.patrolObjective(id,gate);
+        if (goal) return {id:goal.id,text:goal.progress};
+      }
+      return {text:'Visit '+giver(id)+' for new contracts'};
+    }
     const status = g.questStatus(best);
     const text = status === 'ready' ? 'Report to '+giver(id)+' · '+best.title
       : status === 'active' ? g.questProgressText(best) : giver(id)+' · '+best.title;

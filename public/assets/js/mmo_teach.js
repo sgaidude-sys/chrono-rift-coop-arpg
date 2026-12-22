@@ -37,6 +37,11 @@
   #combat-tip { position: fixed; left: 50%; bottom: 204px; transform: translate(-50%, 10px); z-index: 45; pointer-events: none; opacity: 0; transition: opacity .3s, transform .3s;
     max-width: min(92vw, 460px); background: rgba(11,14,22,.94); border: 1px solid rgba(154,164,184,.24); border-left: 2px solid #c9a452; border-radius: 2px; padding: 10px 34px 10px 14px;
     color: #f5f2eb; font: 500 13px/1.45 'Plus Jakarta Sans', Inter, sans-serif; box-shadow: 0 8px 26px rgba(0,0,0,.45); }
+  body.cr-ingame #combat-tip.air-coach.on {display:block!important;pointer-events:none;font-size:13px;
+    max-width:min(380px,66vw);bottom:clamp(108px,21vh,215px);background:#0c101ae8;border-color:#c6a56a}
+  #combat-tip.air-coach .ct-x {pointer-events:auto}
+  #combat-tip.air-coach .ct-h {font-size:11px}
+  @media (max-height:520px) {body.cr-ingame #combat-tip.air-coach.on {top:58px;bottom:auto;max-width:44vw;font-size:12px}}
   #combat-tip.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
   #combat-tip .ct-h { font: 800 10px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: 2.5px; color: #D4AF37; text-transform: uppercase; margin-bottom: 3px; }
   #combat-tip b { color: #ffd56b; }
@@ -131,7 +136,51 @@
 
     teachAddTips(o) { Object.assign(TIPS, o || {}); },
 
-    teachHideTip() { const T = this._tips; if (!T) return; T.el.classList.remove('on'); T.showing = 0; },
+    teachHideTip() {
+      const T=this._tips;
+      if (!T) return;
+      T.el.classList.remove('on','air-coach');
+      if (T.air) {
+        T.el.querySelector('.ct-h').textContent='Combat tip';
+        T.air=null;
+      }
+      T.showing=0;
+    },
+
+    teachAirCombo(T) {
+      const p=this.player, stats=window.CR_BREAK?.stats, R=this.mmoState?.rw;
+      const available=stats && R && this.isInWorld && !this._lv && !this._assetHold && !this._cvPending &&
+        !this._cvS && !this._op && !this._cineView && !this._epShot && !this._mq?.shot &&
+        !this.isAnyModalOpen && !this.cutsceneActive && !p?.dead && !p?._mount && !p?._swim && this.isSimHost?.();
+      if (T.air) {
+        if (!available) { this.teachHideTip(); return false; }
+        const stage=stats.airHits>T.air.hits ? 2 : this._airLaunchSerial>T.air.launches ? 1 : 0;
+        if (stage>T.air.step) {
+          T.air.step=stage;
+          T.el.querySelector('.ct-b').textContent=stage===1 ? 'Keep attacking to finish the air combo.' : 'Air combo landed!';
+          T.showing=stage===1?5:1.8;
+        }
+        return true;
+      }
+      if (!available || R.airShown || T.showing>0 || !p || !this._moves || this._moves.cd.mv_rise>0) return false;
+      const coarse=window.matchMedia?.('(pointer: coarse)').matches;
+      if (coarse && !document.querySelector('#touch-moves [data-mv=mv_rise]')?.getClientRects().length) return false;
+      const ranged=p.classId==='arcanist'||p.classId==='ranger';
+      const reach=ranged?15:8;
+      if (!this.monsters.some(m=>!m.dead && !m.isBoss && !m.isElite && m.hp>0 && m.glbNode &&
+          (m.pos.x-p.pos.x)**2+(m.pos.z-p.pos.z)**2 < reach*reach)) return false;
+      T.air={step:0,hits:stats.airHits,launches:this._airLaunchSerial||0};
+      R.airShown=true;
+      T.seen.launch=1;
+      T.el.querySelector('.ct-h').textContent='Optional · Air combo';
+      T.el.querySelector('.ct-b').textContent=(coarse ? 'Tap ⤴' : 'Hold S and attack')+
+        ' to launch a foe. '+(ranged ? 'Keep firing while it’s airborne.' : 'Release S and keep attacking in the air.');
+      T.el.classList.add('air-coach','on');
+      T.showing=9; T.gap=30;
+      window.CR_RETENTION?.('coach');
+      this.saveMMOState();
+      return true;
+    },
 
     // the first launch the hero lands unlocks the slam tip
     ccApply(m, tag, o, caster) {
@@ -141,12 +190,12 @@
     },
 
     teachUpdate(dt) {
-      if (document.body.classList.contains('cr-w1')) return;
       const T = this._tips; if (!T) return;
       if (T.showing > 0) { T.showing -= dt; if (T.showing <= 0) this.teachHideTip(); }
       if (T.gap > 0) T.gap -= dt;
       T.check -= dt; if (T.check > 0) return;
-      T.check = 0.5;
+      T.check = T.air ? .15 : .5;
+      if (this.teachAirCombo(T) || document.body.classList.contains('cr-w1')) return;
       const p = this.player; if (!p || p.dead) return;
       let packN = 0, ahead = false;
       for (let i = 0; i < this.monsters.length; i++) {

@@ -1236,7 +1236,7 @@
     },
 
     updateCamps() {
-      if (!this.isInWorld) return;
+      if (!this.isInWorld || this._cvPending || (this.inCove?.() && !this.remotePeers.size)) return;
       const wg = this.worldGen;
       const anchors = [this.player.pos];
       const isAuthority = this.isRoomHost || this.remotePeers.size === 0;
@@ -1310,6 +1310,7 @@
     },
 
     removeMob(m, idx) {
+      this._streamMobs?.delete(m);
       if (idx === undefined) idx = this.monsters.indexOf(m);
       if (idx < 0) return;
       if (m.meshRoot) this.scene.remove(m.meshRoot);
@@ -1460,18 +1461,16 @@
         root.add(m.nameplateSprite);
       }
       this.monsters.push(m);
+      if (!this.modelCache[modelKey]) (this._streamMobs ||= new Set()).add(m);
       const delayedCamp = camp && !this.modelCache[modelKey];
       this.ensureMobModel(modelKey, (ok) => {
-        if (!ok) { m._noModel = true; if (m.meshRoot) m.meshRoot.children.forEach((c) => { if (c.userData && c.userData.crFallback) c.visible = true; }); }   // no model: the stand-in, so it can still be seen
+        // A distant camp binds its cached rig on approach. It no longer
+        // needs to participate in the per-frame network readiness check.
+        if (ok && m._pendingCampVisual) this._streamMobs?.delete(m);
         if (!ok || m._pendingCampVisual || !this.monsters.includes(m)) return;
         if (delayedCamp && !m.isBoss && !m.isElite) (this._mobUpgrades ||= []).push(m);
         else this.applyMobModel(m);
       });
-      if (!this.modelCache[modelKey]) {
-        const fb = this.createArticulatedFallback(bossDef ? 0xb266ff : 0xff3b5c, Math.min(2.5, m.desiredHeight / 1.8));
-        if (m._noModel) fb.visible = true;
-        root.add(fb);
-      }
       return m;
     },
 
