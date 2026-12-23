@@ -958,7 +958,7 @@
       } else {
         S.breath.wyrm = wyrm;
         S.breath.targetEnt = targetEnt;
-        S.breath.age = 0;
+        S.breath.age = 0; S.breath.free = false;
         S.breath.jawBone = null;
         S.breath.jawScanned = false;
         S.breath.grp.visible = true;
@@ -1397,6 +1397,11 @@
             sz = w.pos.z + fyZ * 3.8;
           }
 
+          if (w._jawWorld && w._jawWorld.y) {                               // posed by mmo_wyrm.js: the real mouth, neck included
+            sx = w._jawWorld.x; sz = w._jawWorld.z;
+            sy = w._jawWorld.y + (this.terrainVisualHeight ? this.terrainVisualHeight(sx, sz) : 0);
+          }
+
           // Direction from dome center -> Ignaroth's jaws
           B.tmpDir.set(sx - dxCenter, sy - dyCenter, sz - dzCenter);
           const fullDist = Math.max(.001, B.tmpDir.length());
@@ -1404,7 +1409,7 @@
           if (S.domeImpactDir) S.domeImpactDir.copy(B.tmpDir);
 
           // Impact point sits squarely on the front surface of Lyra's 3.5m dome
-          const domeR = 3.45;
+          const domeR = B.free ? .5 : 3.45;
           const ix = dxCenter + B.tmpDir.x * domeR;
           const iy = dyCenter + B.tmpDir.y * domeR;
           const iz = dzCenter + B.tmpDir.z * domeR;
@@ -1434,6 +1439,7 @@
 
           // Curved deflection splash cap hugs Lyra's dome and faces Ignaroth
           const impactAlpha = Math.max(0, Math.min(1, (B.age - 0.23) / 0.18));
+          B.deflect.visible = !B.free;                                       // no shield there: it runs along the sand
           B.deflect.position.set(dxCenter, dyCenter, dzCenter);
           B.deflect.lookAt(sx, sy, sz);
           B.deflectMat.uniforms.uTime.value += stepDt;

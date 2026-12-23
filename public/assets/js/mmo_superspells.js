@@ -87,40 +87,25 @@
   const _idMat4 = new THREE.Matrix4();
 
   // ---------------------------------------------------------------------------
-  // Sharp Angular Debris Shard Geometry (replaces Minecraft cubes!)
+  // Broken rock: a ball cut by random planes, so it has the flat faces and hard edges stone breaks along.
+  // Every instance is stretched differently, one shape reads as a hundred.
   // ---------------------------------------------------------------------------
-  function buildShardGeometry() {
-    const pos = [
-      // Irregular tapered triangular/pentagonal shard (looks like stone/timber splinter)
-      // Base triangle (wider bottom)
-      -0.28, -0.14,  0.22,   0.30, -0.16,  0.14,  -0.04, -0.12, -0.32,
-      // Tapered top ridge
-      -0.12,  0.28,  0.08,   0.18,  0.22, -0.06,  -0.02,  0.34, -0.14
-    ];
-    // Expand into non-indexed flat-shaded faceted faces
-    const v = [
-      new THREE.Vector3(-0.30, -0.16,  0.24), // 0
-      new THREE.Vector3( 0.32, -0.18,  0.14), // 1
-      new THREE.Vector3(-0.04, -0.14, -0.34), // 2
-      new THREE.Vector3(-0.14,  0.30,  0.10), // 3
-      new THREE.Vector3( 0.20,  0.24, -0.04), // 4
-      new THREE.Vector3(-0.02,  0.36, -0.16)  // 5
-    ];
-    const tris = [
-      0, 2, 1, // bottom
-      3, 4, 5, // top
-      0, 1, 4,  0, 4, 3, // front face
-      1, 2, 5,  1, 5, 4, // right face
-      2, 0, 3,  2, 3, 5  // left face
-    ];
-    const outPos = new Float32Array(tris.length * 3);
-    for (let i = 0; i < tris.length; i++) {
-      const p = v[tris[i]];
-      outPos[i * 3] = p.x; outPos[i * 3 + 1] = p.y; outPos[i * 3 + 2] = p.z;
+  function buildShardGeometry(detail) {
+    const g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position, v = new THREE.Vector3();
+    let seed = 19; const rnd = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);
+    const cuts = [];
+    for (let i = 0; i < 13; i++) {
+      const y = 1 - 2 * (i + .5) / 13, a = i * 2.39996 + rnd() * .9, r = Math.sqrt(1 - y * y);
+      cuts.push([new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r), .56 + rnd() * .34]);
     }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(outPos, 3));
-    g.computeVertexNormals();
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).normalize();
+      let d = 1;
+      for (const [n, k] of cuts) { const c = v.dot(n); if (c > .05) d = Math.min(d, k / c); }
+      v.multiplyScalar(d * .4); p.setXYZ(i, v.x, v.y, v.z);
+    }
+    g.deleteAttribute('uv');
+    g.computeVertexNormals();                    // not indexed: flat faces
     return g;
   }
 
@@ -526,6 +511,7 @@
         soil *= .52+.82*n+.5*rim;
         mask *= mix(.82,.46,sand+leaf) + .32*spoke + .21*rim;
         soil *= .55+.8*grit;
+        mask *= mix(.50, 1., clamp(uHeat, 0., 1.));     // once it cools, the ground it burnt shows through
         seam = (.10*(1.0-r) + .30*spoke + .72*branches + .08*rim*grit + .5*edge)*(1.0-.58*sand);
       }
       vec3 col = soil + uGlowCol * (seam * uHeat * 1.78);
@@ -790,101 +776,89 @@
       gl_FragColor = vec4(lush(c), clamp(edge * uAlpha * 0.96, 0.0, 1.0));
     }`;
 
-  // Violent F5 Coiled Storm Funnel (3x Faster Twist + Wider Flared Mouth + S-Whip)
-  const TORNADO_VERT = `
-    uniform float uTime;
-    uniform float uRise;
-    varying vec2 vUv;
-    varying vec3 vNormalV;
+  // The funnel is a volume, not a painted cone: the ray walks through turning cloud, so you see into it,
+  // the far wall shows through the thin parts, and lightning lights it from the inside.
+  // The noise is a small tiling texture; angles use whole repeats, so there is no seam.
+  let vortexNoise = null;
+  function vortexTex() {
+    if (vortexNoise) return vortexNoise;
+    const N = 256, d = new Uint8Array(N * N * 4), oct = [];
+    let seed = 5; const rnd = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);
+    for (let o = 0; o < 10; o++) { const n = 4 << (o % 5), a = new Float32Array(n * n); for (let i = 0; i < n * n; i++) a[i] = rnd(); oct.push([n, a]); }
+    const at = ([n, a], x, y) => {
+      x = x * n / N; y = y * n / N; const i = x | 0, j = y | 0; let f = x - i, g = y - j; f = f * f * (3 - 2 * f); g = g * g * (3 - 2 * g);
+      const i1 = (i + 1) % n, j1 = (j + 1) % n * n, j0 = j * n;
+      return (a[j0 + i] * (1 - f) + a[j0 + i1] * f) * (1 - g) + (a[j1 + i] * (1 - f) + a[j1 + i1] * f) * g;
+    };
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      let p = 0, q = 0, w = .5;
+      for (let o = 0; o < 5; o++, w *= .5) { p += at(oct[o], x, y) * w; q += (1 - Math.abs(at(oct[o + 5], x, y) * 2 - 1)) * w; }
+      const k = (y * N + x) * 4; d[k] = Math.max(0, Math.min(1, (p / .97 - .24) * 1.95)) * 255; d[k + 1] = Math.max(0, Math.min(1, (q / .97 - .28) * 1.75)) * 255; d[k + 3] = 255;
+    }
+    const t = vortexNoise = new THREE.DataTexture(d, N, N, THREE.RGBAFormat);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
+    return t;
+  }
+  const VORTEX_VERT = `
+    varying vec3 vP; varying vec3 vRo;
     void main() {
-      vUv = uv;
-      vec3 p = position;
-      float h = clamp(uv.y, 0.0, 1.0);
-      float ang = uv.x * 6.28318;
-      float coil = sin(h * 26.0 - uTime * 15.0 + ang * 2.0) * (0.06 + h * 0.10)
-                 + cos(h * 41.0 - uTime * 21.0 + ang * 3.0) * 0.035;
-      float radial = (mix(1.35, 9.6, pow(h, 1.38)) + coil) * mix(0.45, 1.0, uRise);
-      p.xz *= radial;
-      p.x += sin(h * 5.2 - uTime * 7.5) * (0.65 + h * 1.55);
-      p.z += cos(h * 4.6 - uTime * 6.8) * (0.55 + h * 1.45);
-      p.y *= uRise;
-      vec3 bumpN = normalize(normal + vec3(cos(ang), 0.18, sin(ang)) * (coil * 1.6));
-      vNormalV = normalize(normalMatrix * bumpN);
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      vP = position;
+      vRo = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
     }`;
-
-  const TORNADO_FRAG = `
-    uniform float uTime;
-    uniform float uAlpha;
-    uniform float uFlash;
-    varying vec2 vUv;
-    varying vec3 vNormalV;
-    float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-    float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-      return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
+  const VORTEX_FRAG = `
+    uniform float uTime, uRise, uAlpha, uFlash;
+    uniform sampler2D uNoise;
+    varying vec3 vP; varying vec3 vRo;
+    #define H 15.8
     ${LUSH}
     void main() {
-      float u = vUv.x * 6.28318;
-      float h = vUv.y;
-      // Noise is sampled round a circle, so the funnel has no seam.
-      float tw = u + h * 7.0 - uTime * 6.5;
-      vec2 ring = vec2(cos(tw), sin(tw));
-      float s1 = vn(ring * 3.4 + vec2(h * 26.0 - uTime * 2.4, h * 11.0));
-      float s2 = vn(ring * 4.2 + vec2(h * 88.0 + s1 * 2.0, h * 41.0 + uTime * 3.0));
-      float s3 = vn(ring * 6.0 + vec2(h * 230.0 - uTime * 5.0, h * 97.0));
-      float spiral = s1 * .34 + s2 * .36 + s3 * .30;
-      float coilBand = 0.5 + 0.5 * sin(u * 3.0 + h * 30.0 - uTime * 19.0 + s1 * 5.0);
-      float ndl = dot(normalize(vNormalV), normalize(vec3(0.45, 0.65, 0.55))) * 0.5 + 0.5;
-      float density = clamp(spiral * 0.98 + coilBand * 0.14 + ndl * 0.16 - .06, 0.0, 1.0);
-      float env = smoothstep(0.0, 0.04, h) * smoothstep(1.0, 0.88, h);
-      vec3 shadowStorm = vec3(0.06, 0.08, 0.12);
-      vec3 midStorm    = vec3(0.18, 0.23, 0.30);
-      vec3 silverStorm = vec3(0.40, 0.66, 0.62);
-      vec3 c = mix(shadowStorm, midStorm, smoothstep(0.24, 0.58, density));
-      c = mix(c, silverStorm, smoothstep(0.58, 0.88, density));
-      c += vec3(0.45, 0.90, 1.0) * (uFlash * (0.4 + 0.6 * coilBand));
-      gl_FragColor = vec4(lush(c), clamp(smoothstep(.22, .6, spiral + .12 * coilBand) * smoothstep(.02, .6, abs(vNormalV.z)) * env * uAlpha, 0.0, 0.94));
-    }`;
-
-  // High-Velocity Wind-Shear Outer Veil wrapping the F5 Funnel
-  const TORNADO_VEIL_FRAG = `
-    uniform float uTime;
-    uniform float uAlpha;
-    varying vec2 vUv;
-    varying vec3 vNormalV;
-    float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-    float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-      return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
-    ${LUSH}
-    void main() {
-      float h = vUv.y;
-      float s = vn(vec2(vUv.x * 12.0 + h * 8.0 - uTime * 14.0, h * 14.0 - uTime * 6.5));
-      float streak = smoothstep(0.52, 0.92, s) * smoothstep(0.0, 0.10, h) * smoothstep(1.0, 0.68, h);
-      if (streak < 0.02) discard;
-      vec3 c = mix(vec3(0.32, 0.92, 0.98), vec3(0.92, 0.98, 1.0), streak);
-      gl_FragColor = vec4(lush(c * 1.4), clamp(streak * 0.56 * uAlpha, 0.0, 1.0));
-    }`;
-
-  // Churning Ground Maelstrom Debris Collar Skirt around Tornado Base
-  const TORNADO_COLLAR_FRAG = `
-    uniform float uTime;
-    uniform float uAlpha;
-    varying vec2 vUv;
-    float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-    float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-      return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
-    void main() {
-      float h = vUv.y;
-      float n = vn(vec2(vUv.x * 11.0 + h * 5.0 - uTime * 16.0, h * 8.0 - uTime * 4.5));
-      float env = smoothstep(0.0, 0.18, h) * smoothstep(1.0, 0.25, h);
-      float mask = smoothstep(0.25, 0.78, n) * env;
-      if (mask < 0.03) discard;
-      vec3 earth = vec3(0.16, 0.14, 0.12);
-      vec3 slate = vec3(0.30, 0.36, 0.42);
-      vec3 spray = vec3(0.45, 0.94, 0.88);
-      vec3 c = mix(earth, slate, n);
-      c = mix(c, spray, smoothstep(0.68, 0.95, n) * 0.65);
-      gl_FragColor = vec4(c, clamp(mask * 0.85 * uAlpha, 0.0, 0.94));
+      vec3 ro = vRo, rd = normalize(vP - vRo);
+      // straight cone + top and bottom planes: where the ray enters and leaves
+      const float r0 = 5.4, k = .56;
+      float ra = r0 + k * ro.y, A = dot(rd.xz, rd.xz) - k * k * rd.y * rd.y, B = dot(ro.xz, rd.xz) - ra * k * rd.y, C = dot(ro.xz, ro.xz) - ra * ra;
+      float iy = 1. / (abs(rd.y) < 1e-4 ? 1e-4 : rd.y), a = -ro.y * iy, b = (H - ro.y) * iy;
+      float t0 = max(min(a, b), 0.), t1 = max(a, b), D = B * B - A * C;
+      if (A > 1e-4 && D > 0.) { D = sqrt(D); t0 = max(t0, (-B - D) / A); t1 = min(t1, (-B + D) / A); }
+      if (t1 <= t0) discard;
+      float t = t0 + .3 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)) + uTime * 7.3));
+      vec3 col = vec3(0.); float T = 1., dt = .2;
+      vec2 L = normalize(vec2(.62, .5));
+      for (int i = 0; i < STEPS; i++) {
+        t += dt;
+        if (t > t1 || T < .02) break;
+        vec3 p = ro + rd * t;
+        float h = p.y / (H * max(uRise, .05));
+        if (h < 0. || h > 1.) { dt = .5; continue; }
+        vec2 ax = vec2(sin(h * 5.2 - uTime * 3.6) * (.35 + h * 1.3), cos(h * 4.6 - uTime * 3.2) * (.3 + h * 1.2));
+        float skirt = exp(-h * 13.), R = (mix(1.15, 8.6, pow(h, 1.75)) + skirt * 3.) * mix(.45, 1., uRise);
+        vec2 q = p.xz - ax; float l = length(q), r = l / R;
+        // long strides through empty air, short ones inside the wall
+        dt = clamp(max(l - R * 1.22, R * .5 - l) * .7, FINE * (.6 + .09 * R), 3.);
+        if (r > 1.3) continue;
+        float an = atan(q.y, q.x) * .1591549;
+        float sp = uTime * .85 + r * .12;
+        vec2 n1 = texture2D(uNoise, vec2(an + h * 1.9 - sp * .8, h * .8 - uTime * .16)).rg;
+        vec2 n2 = texture2D(uNoise, vec2(an * 2. + h * 5.2 - sp * 1.7 + n1.r * .12, h * 1.7 - uTime * .4 + r * .15)).rg;
+        vec2 n3 = texture2D(uNoise, vec2(an * 4. + h * 12. - sp * 3.1 + n2.r * .1, h * 3.6 - uTime * .7 + r * .3)).rg;
+        float n = n1.r * .46 + n2.g * .34 + n3.g * .2;
+        float edge = r - (n - .5) * .62;                       // cloud eats into the outline
+        float wall = smoothstep(.62, .86, edge) * smoothstep(1.06, .92, edge) + smoothstep(.8, .2, r) * .07;
+        float dens = wall * smoothstep(.36, .62, n + skirt * .2) * smoothstep(1., .84, h) * smoothstep(0., .012, h);
+        if (dens < .004) continue;
+        vec2 nd = q / max(l, .01);
+        float ridge = clamp((edge < .97 ? (r - .72) * 2.4 : 1.), 0., 1.);
+        float lit = clamp(dot(nd, L) * .34 + .40 + (n - .52) * 2.1 + (n3.r - .5) * .3, 0., 1.) * (.25 + .75 * ridge);
+        vec3 c = mix(vec3(.028, .036, .046), vec3(.15, .185, .21), smoothstep(.08, .5, lit));
+        c = mix(c, vec3(.46, .54, .54), smoothstep(.42, .95, lit));
+        c = mix(c, mix(vec3(.055, .045, .036), vec3(.40, .345, .275), lit), smoothstep(.27, .02, h) * .85);   // earth it has picked up
+        c += vec3(.42, .86, .95) * uFlash * exp(-r * 1.9) * (.6 + n * 2.6);
+        float s = 1. - exp(-dens * dt * 4.2);
+        col += c * s * T; T *= 1. - s;
+      }
+      float al = (1. - T) * uAlpha;
+      if (al < .004) discard;
+      gl_FragColor = vec4(lush(col / max(1. - T, .001)), al);
     }`;
 
   // Colossal Sculpted Radiant Golden & Dark-Bronze Paladin Warhammer (~19m tall, head-first slam!)
@@ -1172,6 +1146,16 @@
     // a compiled shader away once no material uses it, so without these keepers every ultimate
     // recompiled 3-9 shaders mid-cast (a freeze on phones, every time). The pieces are added to the
     // real scene for one compile (so lit materials get the scene's light setup), then removed.
+    makeVortexMat() {
+      const m = new THREE.ShaderMaterial({
+        defines: this.isSuperLite() ? { STEPS: 20, FINE: '.42' } : { STEPS: 52, FINE: '.16' },
+        uniforms: { uTime: { value: 0 }, uRise: { value: 0.05 }, uAlpha: { value: 0 }, uFlash: { value: 0 }, uNoise: { value: vortexTex() } },
+        vertexShader: VORTEX_VERT, fragmentShader: VORTEX_FRAG, transparent: true, depthWrite: false, side: THREE.FrontSide, fog: false
+      });
+      m.userData.noTerrain = true;
+      return m;
+    },
+
     superPrewarm() {
       const S = this._super, r = this.renderer, cam = this.camera;
       if (this._superWarm || !S || !r || !cam || !r.compile) return;
@@ -1185,12 +1169,13 @@
           [SIMPLE_VERT, CLEAVE_INK_FRAG, THREE.DoubleSide], [SIMPLE_VERT, CLEAVE_CORE_FRAG, THREE.DoubleSide],
           [SIMPLE_VERT, BH_LENS_FRAG, THREE.BackSide], [SIMPLE_VERT, BH_ACCRETION_FRAG, THREE.DoubleSide], [SIMPLE_VERT, WARP_SHELL_FRAG, THREE.BackSide],
           [SPACETIME_GRID_VERT, SPACETIME_GRID_FRAG, THREE.DoubleSide], [SIMPLE_VERT, CLOUD_FRAG, THREE.DoubleSide],
-          [TORNADO_VERT, TORNADO_FRAG, THREE.DoubleSide], [TORNADO_VERT, TORNADO_VEIL_FRAG, THREE.DoubleSide], [SIMPLE_VERT, TORNADO_COLLAR_FRAG, THREE.DoubleSide]
+
         ];
         SH.forEach(([vs, fs, side]) => {
           const m = new THREE.ShaderMaterial({ uniforms: Object.assign({}, TU), vertexShader: vs, fragmentShader: fs, transparent: true, depthWrite: false, side, fog: false });
           m.userData.noTerrain = true; add(m);
         });
+        add(this.makeVortexMat());
         // the plain sprites, streaks and sky circles
         [THREE.DoubleSide, THREE.FrontSide].forEach((side) => [{ map: S.magicTex, fog: false }, { fog: false }, { map: S.magicTex }].forEach((o) =>
           add(new THREE.MeshBasicMaterial(Object.assign({ transparent: true, depthWrite: false, side }, o)))));
@@ -1261,8 +1246,8 @@
       const runeTex = buildRuneCardTex();
 
       // Shared 1-draw-call SHARP ANGULAR SHARD pool (wood splinters, roof tiles, stone chunks)
-      const debGeo = buildShardGeometry();
-      const debMat = new THREE.MeshStandardMaterial({ roughness: 0.84, metalness: 0.05 });
+      const debGeo = buildShardGeometry(lite ? 1 : 2);
+      const debMat = new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0 });
       debMat.userData.noTerrain = true;
       debMat.onBeforeCompile = (sh) => {
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDeb;')
@@ -1273,7 +1258,7 @@
           float dn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
             return mix(mix(mix(dh(i), dh(i + vec3(1,0,0)), f.x), mix(dh(i + vec3(0,1,0)), dh(i + vec3(1,1,0)), f.x), f.y),
                        mix(mix(dh(i + vec3(0,0,1)), dh(i + vec3(1,0,1)), f.x), mix(dh(i + vec3(0,1,1)), dh(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
-          .replace('#include <color_fragment>', '#include <color_fragment>\nfloat dk = dn(vDeb * .6) * .6 + dn(vDeb * 2.2) * .4;\ndiffuseColor.rgb *= .38 + .95 * dk;');
+          .replace('#include <color_fragment>', '#include <color_fragment>\nfloat dk = dn(vDeb * .6) * .6 + dn(vDeb * 2.2) * .4;\nfloat crack = 1. - smoothstep(.0, .07, abs(dn(vDeb * .42 + 7.) - .5));\ndiffuseColor.rgb *= (.42 + .95 * dk) * (1. - .55 * crack);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.33))) * 1.5, smoothstep(.55, .8, dk) * .5);');
       };
       debMat.customProgramCacheKey = () => 'ult-debris';
       const debInst = new THREE.InstancedMesh(debGeo, debMat, maxDebris);
@@ -1326,10 +1311,7 @@
       const domeGeo = new THREE.SphereGeometry(1.0, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.5);
       const wellGeo = new THREE.PlaneGeometry(28, 28, lite ? 18 : 28, lite ? 18 : 28);
       wellGeo.rotateX(-Math.PI / 2);
-      const collarGeo = new THREE.CylinderGeometry(4.8, 2.2, 3.4, 24, 6, true);
-      collarGeo.translate(0, 1.7, 0);
-      const tornadoGeo = new THREE.CylinderGeometry(1.0, 0.85, 15.8, lite ? 20 : 28, 22, true);
-      tornadoGeo.translate(0, 7.9, 0);
+      const vortexGeo = new THREE.CylinderGeometry(5.4 + .56 * 15.8, 5.4, 15.8, 20, 1).translate(0, 7.9, 0);   // must match the cone in VORTEX_FRAG
       const crescentGeo = buildCrescentWaveGeo();
       const streakGeo = new THREE.PlaneGeometry(0.16, 12.0);
 
@@ -1338,8 +1320,8 @@
         debInst, debItems: [], maxDebris,
         runeInst, runeItems: [], maxRunes,
         streamInst, streamItems: [], maxStreams,
-        discGeo, furrowGeo, craterGeo, puffGeo, dustGeo, bhSphereGeo, domeGeo, wellGeo, collarGeo,
-        tornadoGeo, crescentGeo, streakGeo,
+        discGeo, furrowGeo, craterGeo, puffGeo, dustGeo, bhSphereGeo, domeGeo, wellGeo, vortexGeo,
+        crescentGeo, streakGeo,
         ultMeshes: {}, ultAuraGeo: new THREE.CylinderGeometry(1.8, 5.8, 17.5, 10, 1, true).translate(0, 8.8, 0),
         skyCircles: [], gouges: [], puffs: [], dusts: [], blackHoles: [], tornadoes: [],
         hammers: [], shockDomes: [], bolts: [], cleaves: [], flashPlanes: [], slicedItems: [], timelines: [], slashTimers: []
@@ -1622,7 +1604,8 @@
           vz: dz * spd,
           rx: Math.random() * 6, ry: Math.random() * 6, rz: Math.random() * 6,
           vrx: (Math.random() - 0.5) * 10, vry: (Math.random() - 0.5) * 10, vrz: (Math.random() - 0.5) * 10,
-          s: (opts.scale || 1.0) * (0.55 + Math.random() * 1.15),
+          s: (opts.scale || 1.0) * (0.36 + 1.75 * Math.pow(Math.random(), 2.4)),
+          sx: 0.72 + Math.random() * 0.6, sy: 0.55 + Math.random() * 0.6, sz: 0.8 + Math.random() * 0.7,
           r: col.r * (0.82 + Math.random() * 0.36),
           g: col.g * (0.82 + Math.random() * 0.36),
           b: col.b * (0.82 + Math.random() * 0.36),
@@ -2844,56 +2827,16 @@
         cloudMesh.renderOrder = 15;
         this.scene.add(cloudMesh);
 
-        // Dark sculpted coiled F5 storm funnel (NormalBlending + depthWrite:true for real storm mass)
-        const funMat = new THREE.ShaderMaterial({
-          uniforms: { uTime: { value: 0 }, uRise: { value: 0.05 }, uAlpha: { value: 0 }, uFlash: { value: 0 } },
-          vertexShader: TORNADO_VERT, fragmentShader: TORNADO_FRAG,
-          transparent: true, depthWrite: true, side: THREE.DoubleSide, fog: false
-        });
-        funMat.userData.noTerrain = true;
-        const funMesh = new THREE.Mesh(S.tornadoGeo, funMat);
+        const funMat = this.makeVortexMat();
+        const funMesh = new THREE.Mesh(S.vortexGeo, funMat);
         funMesh.scale.set(0.9, 1.16, 0.9);
         funMesh.renderOrder = 14;
         this.scene.add(funMesh);
-
-        // High-velocity translucent cyan-white wind-shear veil around funnel
-        const veilMat = new THREE.ShaderMaterial({
-          uniforms: { uTime: { value: 0 }, uRise: { value: 0.05 }, uAlpha: { value: 0 } },
-          vertexShader: TORNADO_VERT, fragmentShader: TORNADO_VEIL_FRAG,
-          transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false
-        });
-        veilMat.userData.noTerrain = true;
-        const veilMesh = new THREE.Mesh(S.tornadoGeo, veilMat);
-        veilMesh.scale.set(1.1, 1.18, 1.1);
-        veilMesh.renderOrder = 16;
-        this.scene.add(veilMesh);
 
         const bladesObj = this.cloneUltMesh('Ult_Ranger_Blades', alphaScale);
         if (bladesObj) {
           bladesObj.group.scale.setScalar(1.15);
           this.scene.add(bladesObj.group);
-        }
-
-        // Churning ground debris maelstrom collar skirt around tornado base
-        const collarMat = new THREE.ShaderMaterial({
-          uniforms: { uTime: { value: 0 }, uAlpha: { value: 0 } },
-          vertexShader: SIMPLE_VERT, fragmentShader: TORNADO_COLLAR_FRAG,
-          transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false
-        });
-        collarMat.userData.noTerrain = true;
-        const collarMesh = new THREE.Mesh(S.collarGeo, collarMat);
-        collarMesh.renderOrder = 15;
-        this.scene.add(collarMesh);
-
-        // 1-2 orbiting satellite multi-vortex sub-funnels
-        const subFunnels = [];
-        const subCount = lite ? 1 : 2;
-        for (let k = 0; k < subCount; k++) {
-          const sf = new THREE.Mesh(S.tornadoGeo, funMat);
-          sf.scale.set(0.15, 0.62, 0.15);
-          sf.renderOrder = 14;
-          this.scene.add(sf);
-          subFunnels.push({ mesh: sf, phase: k * Math.PI });
         }
 
         const vortexRef = { x: center.x, y: 5.5, z: center.z, mode: 2, active: true };
@@ -2903,7 +2846,7 @@
           this.vfxShock(_v.set(center.x, 0, center.z), 20.0, 3.6, 0x38f2b8, 0xc8ffff, { r0: 1.5, dur: 0.75 });
           this.vfxShock(_v.set(center.x, 4.0, center.z), 15.0, 2.8, 0x55e8ff, 0xffffff, { r0: 1.0, dur: 0.6 });
         }
-        this.spawnDebrisBurst(center.x, center.z, lite ? 24 : 52, 12.0, 0x3b7d48, {
+        this.spawnDebrisBurst(center.x, center.z, lite ? 24 : 52, 12.0, 0x6a5440, {
           spread: 8.5, up: 9.0, scale: 0.65, life: 4.3, vortex: vortexRef
         });
         this.spawnStreamParticles(center.x, gy0 + 4.5, center.z, lite ? 28 : 60, {
@@ -2913,7 +2856,7 @@
         this.spawnFloatingRunes(center.x, center.z, 6.2, 1.5, 14.5, lite ? 18 : 34, 0x80ffe0);
 
         S.tornadoes.push({
-          cloudMesh, cloudMat, funMesh, funMat, veilMesh, veilMat, collarMesh, collarMat, subFunnels, vortexRef,
+          cloudMesh, cloudMat, funMesh, funMat, vortexRef,
           bladesGroup: bladesObj && bladesObj.group, bladesMats: (bladesObj && bladesObj.mats) || [],
           x: center.x, z: center.z, vx: fwd.x * 3.4, vz: fwd.z * 3.4,
           age: 0, dur: 4.5, nextTick: 0.55, nextBolt: 0.25, nextScar: 0.35, nextUproot: 0.55,
@@ -3382,35 +3325,20 @@
         tn.cloudMat.uniforms.uFlash.value = tn.flash;
 
         tn.funMesh.position.set(tn.x, gy + 0.15, tn.z);
-        tn.funMesh.rotation.y += dt * 7.5;
+        // the camera stands inside the funnel's bounds: draw the far faces instead, so it never blinks out
+        const cam = this.camera.position, inR = (5.4 + .56 * Math.max(0, Math.min(15.8, (cam.y - gy) / 1.16))) * .9 + .3;
+        const inside = Math.hypot(cam.x - tn.x, cam.z - tn.z) < inR && cam.y < gy + 18.8;
+        tn.funMat.side = inside ? THREE.BackSide : THREE.FrontSide; tn.funMat.depthTest = !inside;
         tn.funMat.uniforms.uTime.value = nowT;
         tn.funMat.uniforms.uRise.value = rise;
         tn.funMat.uniforms.uAlpha.value = fade * tn.alphaScale;
-        tn.funMat.uniforms.uFlash.value = tn.flash * 0.3;
+        tn.funMat.uniforms.uFlash.value = tn.flash;
 
-        tn.veilMesh.position.set(tn.x, gy + 0.15, tn.z);
-        tn.veilMesh.rotation.y -= dt * 11.5;
-        tn.veilMat.uniforms.uTime.value = nowT;
-        tn.veilMat.uniforms.uRise.value = rise;
-        tn.veilMat.uniforms.uAlpha.value = fade * tn.alphaScale;
-
-        tn.collarMesh.position.set(tn.x, gy + 0.05, tn.z);
-        tn.collarMesh.rotation.y += dt * 12.0;
-        tn.collarMesh.scale.setScalar(0.84 * (0.85 + 0.25 * rise));
-        tn.collarMat.uniforms.uTime.value = nowT;
-        tn.collarMat.uniforms.uAlpha.value = fade * rise * tn.alphaScale;
         if (tn.bladesGroup) {
           tn.bladesGroup.position.set(tn.x, gy + 0.2, tn.z);
           tn.bladesGroup.rotation.y -= dt * 9.0;
           tn.bladesGroup.scale.set(0.84, 0.2 + 0.94 * rise, 0.84);
           tn.bladesMats.forEach(m => { m.transparent = true; m.opacity = fade * rise * tn.alphaScale; });
-        }
-
-        for (let k = 0; k < tn.subFunnels.length; k++) {
-          const sf = tn.subFunnels[k];
-          const orb = nowT * 9.5 + sf.phase;
-          sf.mesh.position.set(tn.x + Math.cos(orb) * 3.5, gy + 0.15, tn.z + Math.sin(orb) * 3.5);
-          sf.mesh.rotation.y += dt * 13.0;
         }
 
         if (!vortexPos) vortexPos = { x: tn.x, y: gy + 5.5, z: tn.z, r: 30.0, str: fade * rise * 1.65, swirl: 2.1, mode: 2 };
@@ -3448,7 +3376,7 @@
         tn.debAcc += dt;
         if (tn.debAcc >= 0.22 && u < 0.82) {
           tn.debAcc = 0;
-          this.spawnDebrisBurst(tn.x, tn.z, lite ? 4 : 9, 14.0, 0x4b5c43, {
+          this.spawnDebrisBurst(tn.x, tn.z, lite ? 4 : 9, 14.0, 0x5f5042, {
             spread: 5.5, up: 8.5, scale: 0.72, life: 2.2, vortex: tn.vortexRef
           });
           if (this.vfxShock) this.vfxShock(_v.set(tn.x, 0, tn.z), 8.2, 2.2, 0x38f2b8, 0xc8ffff, { r0: 1.4, dur: 0.45 });
@@ -3509,10 +3437,7 @@
           tn.vortexRef.active = false;
           if (tn.cloudMesh.parent) tn.cloudMesh.parent.remove(tn.cloudMesh);
           if (tn.funMesh.parent) tn.funMesh.parent.remove(tn.funMesh);
-          if (tn.veilMesh.parent) tn.veilMesh.parent.remove(tn.veilMesh);
-          if (tn.collarMesh.parent) tn.collarMesh.parent.remove(tn.collarMesh);
-          tn.subFunnels.forEach(sf => { if (sf.mesh.parent) sf.mesh.parent.remove(sf.mesh); });
-          tn.cloudMat.dispose(); tn.funMat.dispose(); tn.veilMat.dispose(); tn.collarMat.dispose();
+          tn.cloudMat.dispose(); tn.funMat.dispose();
           if (tn.bladesGroup && tn.bladesGroup.parent) tn.bladesGroup.parent.remove(tn.bladesGroup);
           if (tn.bladesMats) tn.bladesMats.forEach(m => m.dispose());
           S.tornadoes.splice(i, 1);
@@ -3700,7 +3625,7 @@
         const fade = d.age > d.life * 0.75 ? Math.max(0.01, 1 - (d.age - d.life * 0.75) / (d.life * 0.25)) : 1;
         _v.set(d.x, d.y, d.z);
         _q.setFromEuler(debrisRotation.set(d.rx, d.ry, d.rz));
-        _s.setScalar(d.s * fade);
+        _s.set(d.sx, d.sy, d.sz).multiplyScalar(d.s * fade);
         _m4.compose(_v, _q, _s);
         dInst.setMatrixAt(i, _m4);
         _c.setRGB(d.r, d.g, d.b);

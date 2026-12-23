@@ -71,7 +71,7 @@
     g.hitStopTimer = h;
     return on;
   }
-  const story = g => g._cvS || g.cutsceneActive || !g.isInWorld;
+  const story = g => g._cvLock || g.cutsceneActive || !g.isInWorld;
 
   // ---- skeleton -----------------------------------------------------------------------------
   const SKIP = /_end|leaf|index|middle|ring|pinky|thumb|finger|poletarget|eye|toe|foot|mouth|jaw|nose|tongue|weapon|horn/i;
@@ -494,7 +494,7 @@
       // In the air a forward press cuts through the target; blComboPre owns it.
       if (id === 'mv_lunge' && air && AXES[p.classId]) return false;
       const r = orig.dirMoveTry.apply(this,arguments);
-      if (r && C && !this._cvS) C[id] = Math.min(C[id],id === 'mv_break' && air ? T.airBreak : T.cd[id] || C[id]);
+      if (r && C && !this._cvLock) C[id] = Math.min(C[id],id === 'mv_break' && air ? T.airBreak : T.cd[id] || C[id]);
       return r;
     },
     // ENEMY STEP: Space beside an airborne enemy jumps off it and refreshes the string.
@@ -596,7 +596,7 @@
         if (m._hl > 0 && m._rx) m._rx.t = Math.min(m._rx.t,Math.max(0,B.recoilPeak-dt));
       }
       orig.updateMobVisualsPost.call(this,dt);
-      if (this._cvS) return;
+      if (this._cvLock) return;
       for (const m of this.monsters) {
         if (!m.meshRoot?.visible) continue;
         const air = !m.dead && m.cc?.st === 1, held = m._hl > 0, step = held ? dt*.42 : dt;

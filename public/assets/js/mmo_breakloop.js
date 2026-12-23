@@ -613,7 +613,9 @@
   };
   Object.assign(stats, { follows: 0, homes: 0, spikes: 0, bounces: 0, bowled: 0, splashed: 0, pinned: 0, finishers: 0, airHits: 0, maxAirChain: 0 });
   const range = (p, m) => Math.hypot(m.pos.x - p.pos.x, m.pos.z - p.pos.z);
-  const live = m => m && !m.dead && m.hp > 0;
+  // The beach opens on the plain controls; the full kit comes in with its first real fight (mmo_cove.js, mmo_bossopen.js).
+  Object.defineProperty(ChronoRiftCoOpGame.prototype, '_cvLock', { configurable: true, get() { return this._cvS && !this._cvKit ? this._cvS : null; } });
+  const live = m => m && !m.dead && m.hp > 0 && !m._noAim;
   const flying = m => ccSt(m) === 1 && !m.cc.slam && !m.isBoss;
   const clamp = THREE.MathUtils.clamp;
   Object.assign(stats, { swings: 0, contacts: 0, airThirds: 0, maxReach: 0, closed: 0, cancelled: 0 });
@@ -785,7 +787,7 @@
   }
 
   function inkCut(game,p,slot,hit){
-    if(!T.ink||!game.scene?.add||game._cvS||game.cutsceneActive||!game.isInWorld||!inks[p.classId])return;
+    if(!T.ink||!game.scene?.add||game._cvLock||game.cutsceneActive||!game.isInWorld||!inks[p.classId])return;
     const cls=p.classId,bow=cls==='ranger',arc=cls==='arcanist',red=cls==='berserker';
     const ranged=bow||arc,fin=!!(hit&&(hit.index===2||hit.beat===3||hit.order===2));
     // The rig already traces both blades during the juggle. Don't draw a
@@ -825,7 +827,7 @@
   // projectiles, so a hit, a wall, or a despawn also ends the matching trail.
   function rangedHero(g,p){
     return T.ink && T.rangedCues && p && p===g.player && RANGED[p.classId] &&
-      !p.dead && g.scene?.add && g.isInWorld && !g._cvS && !g.cutsceneActive;
+      !p.dead && g.scene?.add && g.isInWorld && !g._cvLock && !g.cutsceneActive;
   }
   function spellStroke(g,p,slot,from,aim){
     const fx=g._blInk||(g._blInk=makeInk(g.scene)),bow=p.classId==='ranger';
@@ -918,7 +920,7 @@
   }
   function tickInk(g,dt){
     const fx=g._blInk;if(!fx||(!fx.mesh.visible&&!fx.active.length&&!fx.spells.length))return;
-    if(!T.ink||!g.isInWorld||g._cvS||g.cutsceneActive||g.player?.dead)fx.active.length=0;
+    if(!T.ink||!g.isInWorld||g._cvLock||g.cutsceneActive||g.player?.dead)fx.active.length=0;
     fx.lanes=0;
     for(let i=0;i<fx.active.length;){
       const e=fx.active[i],u=e.t/e.dur;
@@ -1101,7 +1103,7 @@
     useSkill(slot, isRemoteOrAI, actor) {
       if (this._assetHold && !isRemoteOrAI && (!actor || actor===this.player)) return;
       const p = this.player;
-      const local = !isRemoteOrAI && (!actor || actor === p) && p && typeof slot === 'number' && !this._cvS;
+      const local = !isRemoteOrAI && (!actor || actor === p) && p && typeof slot === 'number' && !this._cvLock;
       if (local) {
         if (T.links && !this._blCast && this.isSimHost()) {
           if (slot === 1 && this._blLink?.p === p) return;
@@ -1237,7 +1239,7 @@
 
     blBlocked(allowLeap = false) {
       const p = this.player;
-      return !this.isInWorld || this._cvS || this._assetHold || this.cutsceneActive || this.isAnyModalOpen ||
+      return !this.isInWorld || this._cvLock || this._assetHold || this.cutsceneActive || this.isAnyModalOpen ||
         !p || p.dead || p.hp <= 0 || p._mount || p._swim || this._roll || this._guardBrokenT > 0 ||
         p._flinchT > 0 || (!allowLeap && p.leapTimer > 0);
     },
@@ -1332,7 +1334,7 @@
     dirMoveTry(id) {
       if (this._blCast && (id !== 'mv_rise' || !this._blCast.rise || flying(this._blCast.m))) return false;
       const p = this.player;
-      if (id === 'mv_rise' && RANGED[p.classId] && !this._cvS && this.isSimHost()) {
+      if (id === 'mv_rise' && RANGED[p.classId] && !this._cvLock && this.isSimHost()) {
         if (!this._moves || this._moves.cd[id] > 0 || this.blBlocked()) return false;
         this.updateMouseWorld();
         this._blLauncher = this.blRangedTarget(p,true);
@@ -1364,7 +1366,7 @@
     // The core already ran cooldown, audio, animation and skill hooks. Take ownership
     // before its radius test / 140ms callback, so there can only be one damage event.
     blBasicSwing(p, index, weapon) {
-      if (!this._cvS && p === this.player && RANGED[p.classId] && this.isSimHost()) {
+      if (!this._cvLock && p === this.player && RANGED[p.classId] && this.isSimHost()) {
         const target = this.blRangedTarget(p,false);
         if (!target) return false;
         this.blBeginShot(p,target,index,weapon.dmg,false);
@@ -1398,7 +1400,7 @@
       const fx = this._blRiseFx;
       if (!fx?.mesh.visible) return;
       const u = (fx.t+=dt)/T.riseFxTime;
-      if (u>=1 || this._cvS || this.cutsceneActive || !this.isInWorld) {
+      if (u>=1 || this._cvLock || this.cutsceneActive || !this.isInWorld) {
         fx.mesh.visible = false; return;
       }
       fx.mesh.scale.y = .34+.66*ease(u*1.7);
@@ -1486,7 +1488,7 @@
     playEntityAnim(ent, name) {
       if (ent === this.player && this._blApproach?.home && name === this.getEntityIdleAnim(ent) && !ent.dead) return;
       // The default jump loop normally replaces a sword clip at the apex.
-      if (ent === this.player && !this._cvS && !this.cutsceneActive && (name === 'Jump_Loop' || name === 'Jump_Land') &&
+      if (ent === this.player && !this._cvLock && !this.cutsceneActive && (name === 'Jump_Loop' || name === 'Jump_Land') &&
           (this._blStrike || (this._blAirT > 0 && ent.attackTimer > 0.08))) return;
       return orig.playEntityAnim.apply(this, arguments);
     },
@@ -1749,7 +1751,7 @@
         const pr = projectiles[i], f = pr._blFlight;
         if (!f) continue;
         const {shot, to} = f, p = shot.p;
-        if (!this.isInWorld || this._cvS || this.cutsceneActive || p !== this.player || p.dead ||
+        if (!this.isInWorld || this._cvLock || this.cutsceneActive || p !== this.player || p.dead ||
             !live(to) || !this.monsters.includes(to) || pr.life <= 0) {
           pr.life = 0; pr._blFlight = null; continue;
         }
@@ -1976,7 +1978,7 @@
     },
 
     blLandImpact(m, impact) {
-      if (!impact || !live(m) || impact.owner !== this.player || this._cvS || this.cutsceneActive || !this.isSimHost()) return;
+      if (!impact || !live(m) || impact.owner !== this.player || this._cvLock || this.cutsceneActive || !this.isSimHost()) return;
       const internal = this._blInternal;
       this._blInternal = true;
       this._blLanding = m;
@@ -2001,7 +2003,7 @@
 
     applyDamageToMonster(mob, baseDmg, isHeavy, attacker, fromNetwork, netData, opts) {
       const local = mob && !mob.dead && !fromNetwork && (!attacker || attacker === this.player);
-      if (!local || this._cvS || this._blInternal) return orig.applyDamageToMonster.apply(this, arguments);
+      if (!local || this._cvLock || this._blInternal) return orig.applyDamageToMonster.apply(this, arguments);
       if (this._blContact?.air && mob !== this._blContact.m && !mob.isBoss &&
           Math.abs((mob.cc?.y || 0) - this.player.pos.y) > T.airReach) return;
       if (!mob._blScaled) this.blScale(mob);
@@ -2156,7 +2158,7 @@
     ccApply(m, tag, o, caster) {
       // mmo_cc normally stalls on any airborne hit. A landing cannot juggle again.
       if (tag === 'stall' && m === this._blLanding) return false;
-      if (tag === 'launch' && !this._cvS && m && !m.isBoss) {
+      if (tag === 'launch' && !this._cvLock && m && !m.isBoss) {
         if (m.isElite && m._blRecovery > 0 && live(m) && !isBroken(m) &&
             (!caster || caster === this.player)) {
           this.addPosture?.(m,T.eliteLiftPosture);
@@ -2178,7 +2180,7 @@
         finally { this._blLifting = false; }
       } else ok = orig.ccApply.apply(this, arguments);
       if (vault) vault.vy = vy;
-      if (launched && ok && !this._cvS) {
+      if (launched && ok && !this._cvLock) {
         if (!caster || caster===this.player) this._airLaunchSerial=(this._airLaunchSerial||0)+1;
         m.cc.blChain = 0; delete m.cc.blQuietFall; delete m.cc.blCrush;
         delete m.cc.blImpact; delete m.cc.blImpactId;
@@ -2197,7 +2199,7 @@
       if (impact) delete m.cc.blImpact;
       // A heavy elite gets one fall per string. A new break can relaunch
       // it immediately. Stock CC still controls the knockdown and get-up.
-      if (kind === 'slam' && m?.isElite && !m.isBoss && !this._cvS)
+      if (kind === 'slam' && m?.isElite && !m.isBoss && !this._cvLock)
         m._blRecovery = T.eliteRecovery;
       if (kind === 'slam' && m?.cc?.blQuietFall) {
         this.blLandImpact(m,impact);
@@ -2205,7 +2207,7 @@
         return;
       }
       const r = orig.ccFx ? orig.ccFx.apply(this, arguments) : undefined;
-      if (kind !== 'slam' || !m || m.dead || m.isBoss || this._cvS) return r;
+      if (kind !== 'slam' || !m || m.dead || m.isBoss || this._cvLock) return r;
       // Twin axes drive straight into the ground. Leave the lead prone and
       // transfer the rebound into a wider wave, using the existing slam effect.
       const crush = !!m.cc?.blCrush;
@@ -2357,7 +2359,7 @@
     spawnFloatingText(pos, txt, col, size) {
       const s = String(txt || '');
       if (s === 'STAGGERED!' || T.quiet.test(s)) return;
-      if (this._cvS) return orig.spawnFloatingText.apply(this, arguments);
+      if (this._cvLock) return orig.spawnFloatingText.apply(this, arguments);
       for (let i = 0; i < CALL.length; i++) if (CALL[i][0].test(s)) return this.blCallout(pos, s, col, size, CALL[i][1]);
       const t = now();
       const num = /^(\d+)( CRIT!)?$/.exec(s);
@@ -2400,7 +2402,7 @@
 
     // big centre banners: drop what the HUD already shows, hold rewards until the pack is dead
     epicCallout(text, color) {
-      if (this._cvS || !orig.epicCallout) return orig.epicCallout ? orig.epicCallout.apply(this, arguments) : undefined;
+      if (this._cvLock || !orig.epicCallout) return orig.epicCallout ? orig.epicCallout.apply(this, arguments) : undefined;
       const s = String(text || '');
       if (/^(DOUBLE|TRIPLE) SLAY$/.test(s)) return;                         // the style meter already says it
       if (/^(D|C|B|A|S|SS|SSS) · /.test(s)) return;                          // rank names: the meter shows them
@@ -2412,12 +2414,12 @@
     },
     showZoneBanner() {
       if (!orig.showZoneBanner) return;
-      if (!this._cvS && this.blInFight()) { const a = arguments; this.blDefer(() => orig.showZoneBanner.apply(this, a)); return; }
+      if (!this._cvLock && this.blInFight()) { const a = arguments; this.blDefer(() => orig.showZoneBanner.apply(this, a)); return; }
       return orig.showZoneBanner.apply(this, arguments);
     },
     firstLevelMoment() {
       if (!orig.firstLevelMoment) return;
-      if (!this._cvS && this.blInFight()) { const a = arguments; this.blDefer(() => orig.firstLevelMoment.apply(this, a)); return; }
+      if (!this._cvLock && this.blInFight()) { const a = arguments; this.blDefer(() => orig.firstLevelMoment.apply(this, a)); return; }
       return orig.firstLevelMoment.apply(this, arguments);
     },
     // calm camera: cap screen shake, and at most one short freeze every 0.35 s (from any system)
@@ -2434,7 +2436,7 @@
       } else if (hs <= 0) this._blHsOn = false;
     },
     applyCameraShake(dt) {
-      if (!this._cvS && this.isInWorld) { const cap = this._blBossNear ? T.bossShake : T.maxShake; if ((this.screenShake || 0) > cap) this.screenShake = cap; }
+      if (!this._cvLock && this.isInWorld) { const cap = this._blBossNear ? T.bossShake : T.maxShake; if ((this.screenShake || 0) > cap) this.screenShake = cap; }
       return orig.applyCameraShake ? orig.applyCameraShake.apply(this, arguments) : undefined;
     },
     // attack tokens: only a couple of enemies swing at you at once, the others hold back a beat
@@ -2494,7 +2496,7 @@
       if (interrupted && !m.dead) this.blCallout(m.pos, 'INTERRUPTED!', '#7fe3ff', 18);
     },
     blUpdateElites(dt) {
-      if (this._cvS || !this.isSimHost || !this.isSimHost()) return;
+      if (this._cvLock || !this.isSimHost || !this.isSimHost()) return;
       const p = this.player; if (!p || p.hp <= 0) return;
       for (let i = 0; i < this.monsters.length; i++) {
         const m = this.monsters[i];
@@ -2549,7 +2551,7 @@
     updateMMOWorld(dt) {
       orig.updateMMOWorld.call(this, dt);
       updateBadge(this);
-      if(!this._blHudPrimed && !this._blHudTried && this.isInWorld && !this._cvS && !this.cutsceneActive && this.ui?.bossHud){
+      if(!this._blHudPrimed && !this._blHudTried && this.isInWorld && !this._cvLock && !this.cutsceneActive && this.ui?.bossHud){
         this._blHudTried=true;
         primeBossHud(this);
       }
@@ -2567,7 +2569,7 @@
       tickLandingCue(this);
       if (this.isInWorld) {
         try { this.blUpdateElites(dt); } catch (e) { /* prototype: never break the frame */ }
-        if (!this._cvS && !this.cutsceneActive) {
+        if (!this._cvLock && !this.cutsceneActive) {
           this.blUpdateCombo(dt);
           this.blUpdateClutter();
         }
@@ -2591,11 +2593,11 @@
     updateEntityPose(m, dt) {
       // The gold player marker is parented to the jumping mesh. Keep it
       // flat on the landing point even while the hero pitches in mid-air.
-      if (m === this.player && m.meshRoot && (m._blMarker || (!m.grounded && !this._cvS))) {
+      if (m === this.player && m.meshRoot && (m._blMarker || (!m.grounded && !this._cvLock))) {
         const root = m.meshRoot;
         const ring = m._blMarker || root.children.find(o=>o.geometry?.type === 'RingGeometry');
         if (ring) {
-          if (m.grounded || m.dead || this._cvS || m._mount || m._swim || this.cutsceneActive) {
+          if (m.grounded || m.dead || this._cvLock || m._mount || m._swim || this.cutsceneActive) {
             ring.position.set(0,.03,0); ring.quaternion.identity(); m._blMarker = null;
           } else {
             m._blMarker = ring;
@@ -2626,7 +2628,7 @@
         if (!this.blBlocked()) poseVault(vault,m,this,dt);
         return result;
       }
-      if (!this._cvS && m.typeKey && !m.dead && !m.isBoss && m.actions &&
+      if (!this._cvLock && m.typeKey && !m.dead && !m.isBoss && m.actions &&
           (m._rx || m._blPose || ccSt(m)) && family(m) === 'humanoid') {
         this.blRigPose(m, dt);
       }
@@ -2667,7 +2669,7 @@
 
     updateMobVisualsPost(dt) {
       orig.updateMobVisualsPost.call(this, dt);
-      if (this._cvS) return;
+      if (this._cvLock) return;
       for (let i = 0; i < this.monsters.length; i++) {
         const m = this.monsters[i], R = m.meshRoot, c = m.cc;
         if (!R || !R.visible || m.dead) continue;
@@ -2751,7 +2753,7 @@
   // Restrict the effect budget to hero casts and their delayed vfxLater jobs.
   // Boss warnings, enemy slams, environment effects and story cues use the same
   // pools and must keep their full size. A contact spark is never a ground rune.
-  const quiet = g => !g._cvS && !g.cutsceneActive &&
+  const quiet = g => !g._cvLock && !g.cutsceneActive &&
     (g._blFx || g._blContact || (g._blFightCls && g.blInFight() && g._blHitFx));
   const skillFx = (g, fn, args) => {
     const previous = g._blFx;
@@ -2841,7 +2843,7 @@
     return ent===this.player && ent &&
       ((ent.classId==='vanguard' && T.vanguardFracture) ||
        (ent.classId==='berserker' && T.berserkerFracture)) &&
-      !this._cvS && !this.cutsceneActive && this.isInWorld && !ent.dead;
+      !this._cvLock && !this.cutsceneActive && this.isInWorld && !ent.dead;
   };
 
   // Phalanx Standard. A single indexed draw, including the ferrule, guard,
@@ -2992,7 +2994,7 @@
     return g._blStandard=new THREE.Mesh(geo,mat);
   }
   GP.blPlantStandard=function(group,owner,clock){
-    if(!T.phalanxStandard||owner?.classId!=='vanguard'||this._cvS||this.cutsceneActive)return false;
+    if(!T.phalanxStandard||owner?.classId!=='vanguard'||this._cvLock||this.cutsceneActive)return false;
     const asset=standardAsset(this),mesh=new THREE.Mesh(asset.geometry,asset.material);
     const yaw=owner===this.player?this.cameraYaw:owner.yaw;
     mesh.rotation.y=(yaw||0)-.16;
@@ -3269,7 +3271,7 @@
       }
       // Seismic Slam and Crusher Leap also have a legacy setTimeout layer.
       // Recognise their exact decorations without filtering other casters.
-      if (this._blSlamFx > 0 && !this._cvS && !this.cutsceneActive) {
+      if (this._blSlamFx > 0 && !this._cvLock && !this.cutsceneActive) {
         const a = arguments;
         if (name === 'spawnShockPillars' && a[1] === 6 && a[2] === 2.8 && a[3] === 0xf3c86b) return;
         if (name === 'spawnVFXFlipbook' && ((a[0] === 'eldenring' && a[2] === 5.2 && a[4] === 0xffaa33) ||
@@ -3307,7 +3309,7 @@
   function updateBadge(game) {
     if (!badge) return;
     const state = !game?.isInWorld ? 'Preview' :
-      game._cvS || game.player?._cvWake ? 'Combos unlock after Shipwreck Cove' :
+      game._cvLock || game.player?._cvWake ? 'Combos unlock after Shipwreck Cove' :
       !game.isSimHost() ? 'Combos require solo or host' :
       game.cutsceneActive ? 'Cinematic' : 'Active';
     if (state === lastState) return;

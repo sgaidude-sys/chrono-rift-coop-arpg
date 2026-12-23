@@ -275,7 +275,14 @@
     uniform vec3 uSun, uSunColor, uTint, uHaze;
     uniform float uGlare, uDensity;
     vec3 coveSky(sampler2D panorama, vec3 dir) {
-      vec3 base = sRGBToLinear(texture2D(panorama, equirectUv(dir))).rgb * uTint;
+      vec2 pUv = equirectUv(dir);
+      #if __VERSION__ >= 300
+        // where the panorama's two ends meet the coordinate jumps by one; without this the seam shows as a thin line
+        vec2 gx = dFdx(pUv), gy = dFdy(pUv); gx.x -= floor(gx.x + .5); gy.x -= floor(gy.x + .5);
+        vec3 base = sRGBToLinear(textureGrad(panorama, pUv, gx, gy)).rgb * uTint;
+      #else
+        vec3 base = sRGBToLinear(texture2D(panorama, pUv)).rgb * uTint;
+      #endif
       float d = max(0.0, 1.0 - dot(dir, uSun));
       float halo = 0.25 * exp(-12.0 * d) + 0.55 * exp(-175.0 * d);
       vec3 light = uSunColor * uGlare * (halo + 2.2 * (1.0 - smoothstep(0.00012, 0.00048, d)));
@@ -530,14 +537,14 @@ float cvBank = smoothstep(.13, .27, 1. - normalize(vWN).y + (wash - .5) * .10) *
   cS = mix(vec3(dot(cS, vec3(.3,.55,.15))), cS, .80);
   cS *= mix(vec3(.72,.79,.90), vec3(1.10,1.09,1.12), smoothstep(.55, 2.5, up));
   // the headland's bare face: weathered sandstone in tilted beds
-  float bed = vWP.y * .92 + vWP.x * .055 + (wash - .5) * 1.1 + (cvMac - .5) * 2.;
+  float bed = vWP.y * .92 + vWP.x * .055 + (wash - .5) * 1.1 + (cvMac - .5) * 2. + cvGN(vWP.xz * .13) * 2.4 + cvGN(vWP.xz * .7 + vWP.y * .5) * .5;
   float seam = smoothstep(.30, .5, abs(fract(bed) - .5)), thin = smoothstep(.25, .5, abs(fract(bed * 3.7 + .3) - .5));
   vec3 stone = mix(vec3(.50,.345,.215), vec3(.66,.52,.36), fract(sin(floor(bed + .5) * 12.98) * 43758.5));
   stone *= (.50 + 2.3 * dot(cR, vec3(.33))) * (1. - .42 * seam) * (1. - .16 * thin);
   cS = mix(cS, stone, cvBank * .88);
   // the same beds run on through the rock-weighted ground above it
   float hi = smoothstep(2.4, 4.6, vWP.y);
-  cR *= mix(1., (1. - .46 * seam) * (1. - .20 * thin) * mix(.84, 1.16, fract(sin(floor(bed + .5) * 12.98) * 43758.5)), hi);
+  cR *= mix(1., (1. - .30 * seam) * (1. - .13 * thin) * mix(.84, 1.16, fract(sin(floor(bed + .5) * 12.98) * 43758.5)), hi);
 }
 #endif
 diffuseColor.rgb *= cS * cvW.x + cW * cvW.y + cR * cvW.z + cG * cvW.w;
@@ -595,7 +602,7 @@ cvN += vec3(cvRd.x, 0.0, cvRd.y) * (-cos(cvPh) * mix(.07, .10, CV_RIPPLE) * cvRi
         .replace('#include <roughnessmap_fragment>', `float roughnessFactor = .91 * cvW.x   // dry sand
     + mix(.25,.47,texture2D(tR1,vWP.xz/tile.y).g) * (1.-.42*film) * cvW.y                                                   // wet sand
     + 0.88 * cvW.z + .86 * cvW.w;
-roughnessFactor = mix(roughnessFactor, .22 + .18*wash, damp);`)
+roughnessFactor = mix(roughnessFactor, .29 + .18*wash, damp);`)
         .replace('#include <normal_fragment_maps>', `normal = normalize((viewMatrix * vec4(normalize(normalize(vWN) + cvN), 0.0)).xyz);`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 #ifndef CV_SAND_LOW
@@ -1211,6 +1218,20 @@ ${SEA_LOW ? '' : `// tilted sedimentary beds, in step with the headland's ground
       #include <fog_fragment>
     }`;
 
+  // the low reef came in as a field of needles (a scan cut down too far): relax it into rounded, sea-worn rock
+  function easeReef(g) {
+    const p = g.attributes.position, n = p.count, key = new Map(), w = new Int32Array(n), Q = [];
+    for (let i = 0; i < n; i++) { const k = p.getX(i).toFixed(3) + ',' + p.getY(i).toFixed(3) + ',' + p.getZ(i).toFixed(3); let j = key.get(k); if (j == null) { key.set(k, j = Q.length); Q.push([p.getX(i), p.getY(i), p.getZ(i)]); } w[i] = j; }
+    const nb = Q.map(() => new Set()), ix = g.index, m = ix ? ix.count : n, at = (i) => w[ix ? ix.getX(i) : i];
+    for (let i = 0; i < m; i += 3) { const a = at(i), b = at(i + 1), c = at(i + 2); nb[a].add(b).add(c); nb[b].add(a).add(c); nb[c].add(a).add(b); }
+    for (let pass = 0; pass < 6; pass++) { const k = pass & 1 ? -.36 : .62, R = Q.map((v, i) => { let x = 0, y = 0, z = 0, c = nb[i].size || 1; nb[i].forEach((j) => { x += Q[j][0]; y += Q[j][1]; z += Q[j][2]; }); return [v[0] + (x / c - v[0]) * k, v[1] + (y / c - v[1]) * k, v[2] + (z / c - v[2]) * k]; }); for (let i = 0; i < Q.length; i++) Q[i] = R[i]; }
+    const N = Q.map(() => new THREE.Vector3()), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
+    for (let i = 0; i < m; i += 3) { const a = at(i), b = at(i + 1), c = at(i + 2); A.fromArray(Q[a]); B.fromArray(Q[b]).sub(A); C.fromArray(Q[c]).sub(A); B.cross(C); N[a].add(B); N[b].add(B); N[c].add(B); }
+    N.forEach((v) => v.normalize());
+    const P3 = new Float32Array(n * 3), N3 = new Float32Array(n * 3); for (let i = 0; i < n; i++) { P3.set(Q[w[i]], i * 3); N[w[i]].toArray(N3, i * 3); }
+    g.setAttribute('position', new THREE.BufferAttribute(P3, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N3, 3)); g.computeBoundingBox(); g.computeBoundingSphere();
+  }
+
   function buildGround(T, tx) {
     const { nx, ny, x0, y0, step, h, splat } = T;
     const pos = new Float32Array(nx * ny * 3);
@@ -1235,6 +1256,62 @@ ${SEA_LOW ? '' : `// tilted sedimentary beds, in step with the headland's ground
     if (up < 0) { for (let i = 0; i < nr.length; i++) nr[i] = -nr[i]; for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; } }
     const mesh = new THREE.Mesh(g, groundMaterial(tx));
     mesh.receiveShadow = true; mesh.name = 'cove_ground';
+    return mesh;
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // the headland's rock face. The height grid is 2 m wide, so on its own a cliff is a smooth hill. Over every
+  // steep part of it grow a finer skin: hard beds that stand out as ledges, blocks that have come loose, and
+  // vertical cracks. Built once; same rock, sand and turf as the ground under it.
+  // ---------------------------------------------------------------------------------------------
+  function buildHeadland(T, tx) {
+    const SUB = 5, d = T.step / SUB, X0 = -112, X1 = 112, Y0 = -50, Y1 = 47, nx = Math.round((X1 - X0) / d) + 1, ny = Math.round((Y1 - Y0) / d) + 1;
+    const hs = (x, y, z) => { const v = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return v - Math.floor(v); };
+    const nz = (x, y, z) => {
+      const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z); x -= i; y -= j; z -= k; x = x * x * (3 - 2 * x); y = y * y * (3 - 2 * y); z = z * z * (3 - 2 * z);
+      const L = (a, b, t) => a + (b - a) * t, p = (a, b) => L(L(hs(i, j + a, k + b), hs(i + 1, j + a, k + b), x), 0, 0);
+      return L(L(p(0, 0), p(1, 0), y), L(p(0, 1), p(1, 1), y), z);
+    };
+    const ss = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+    const soft = (x, y) => (T.at(x, y) * 2 + T.at(x + .9, y) + T.at(x - .9, y) + T.at(x, y + .9) + T.at(x, y - .9)) / 6;
+    const mask = new Float32Array(nx * ny), id = new Int32Array(nx * ny).fill(-1);
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const x = X0 + i * d, y = Y0 + j * d, H = T.at(x, y); if (H < 2.2) continue;
+      const gx = (T.at(x + 1.5, y) - T.at(x - 1.5, y)) / 3, gy = (T.at(x, y + 1.5) - T.at(x, y - 1.5)) / 3;
+      mask[j * nx + i] = ss(.42, .85, Math.hypot(gx, gy)) * ss(2.3, 4.0, H) * ss(0, 6, Math.min(x - X0, X1 - x, Y1 - y));
+    }
+    const idx = [], P = [], C = [], HH = [];
+    const vert = (i, j) => {
+      const k = j * nx + i; if (id[k] >= 0) return id[k];
+      const x = X0 + i * d, y = Y0 + j * d, H = soft(x, y), m = mask[k];
+      let gx = (soft(x + 1.2, y) - soft(x - 1.2, y)) / 2.4, gy = (soft(x, y + 1.2) - soft(x, y - 1.2)) / 2.4; const gl = Math.hypot(gx, gy) || 1; gx /= gl; gy /= gl;
+      const along = x * -gy + y * gx, warp = nz(x * .07, y * .07, 1.5) * 2.6 + nz(x * .33, y * .33, 4.5) * .6;
+      const q = (H + x * .06 + warp) / 3.3, bed = Math.floor(q), f = q - bed, q2 = q * 3.1 + nz(x * .2, y * .2, 7.) * .6, f2 = q2 - Math.floor(q2);
+      const lift = (ss(0, .42, f) - f) * 3.3 + (ss(0, .5, f2) - f2) * .38;
+      const cx = x * .30 + nz(x * .12, H * .1, y * .12) * 2.2, cy = y * .30 + nz(y * .12, 9., x * .12) * 2.2;
+      const cr = Math.abs(nz(cx, cy, H * .035) - .5) * 2, crack = 1 - ss(0, .20, cr), fine = 1 - ss(0, .16, Math.abs(nz(cx * 2.7, cy * 2.7, H * .1 + 5.) - .5) * 2);
+      const block = hs(Math.floor(along * .27 + bed * .5 + warp * .3), bed, 3), rough = nz(x * 1.3, H * 1.3, y * 1.3) - .5;
+      const out = m * (.35 + block * 1.15 + rough * .7 - crack * 1.15 - fine * .30);
+      P.push(COVE_X + x - gx * out, H + m * Math.max(-.1, lift + rough * .25) - (1 - m) * .3, COVE_Z - (y - gy * out));
+      const ao = (1 - .62 * crack * m) * (1 - .34 * fine * m) * (1 - .42 * Math.exp(-f * 11) * m) * (.84 + .3 * block); C.push(ao, ao * (.985 + .02 * block), ao * (.96 + .05 * block));
+      HH.push(H); return (id[k] = HH.length - 1);
+    };
+    for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+      const k = j * nx + i; if (Math.max(mask[k], mask[k + 1], mask[k + nx], mask[k + nx + 1]) < .02) continue;
+      const a = vert(i, j), b = vert(i + 1, j), c = vert(i, j + 1), e = vert(i + 1, j + 1);
+      if ((i + j) & 1) idx.push(a, b, c, b, e, c); else idx.push(a, b, e, a, e, c);
+    }
+    const g = new THREE.BufferGeometry(), n = HH.length, sp = new Uint8Array(n * 4);
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(C), 3));
+    g.setIndex(n > 65535 ? new THREE.BufferAttribute(new Uint32Array(idx), 1) : new THREE.BufferAttribute(new Uint16Array(idx), 1)); g.computeVertexNormals();
+    const N = g.attributes.normal;
+    for (let i = 0; i < n; i++) {                                    // sand lies on the low ledges, turf on the high ones
+      const flat = ss(.70, .90, N.getY(i)), turf = ss(8.5, 12.5, HH[i] + (hs(Math.floor(P[i * 3] * .4), Math.floor(P[i * 3 + 2] * .4), 2) - .5) * 4);
+      sp[i * 4] = 255 * flat * (1 - turf) * .8; sp[i * 4 + 3] = 255 * flat * turf; sp[i * 4 + 2] = 255 - sp[i * 4] - sp[i * 4 + 3];
+    }
+    g.setAttribute('splat', new THREE.BufferAttribute(sp, 4, true));
+    const m = groundMaterial(tx); m.vertexColors = true;
+    const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; mesh.name = 'cove_headland'; mesh.matrixAutoUpdate = false;
     return mesh;
   }
 
@@ -1429,6 +1506,8 @@ void main() {
   vec3 n3 = texture2D(uN, p / 3.1 + vec2(uTime * 0.04, uTime * 0.03)).xyz * 2.0 - 1.0;
   float calm = mix(0.3, 1.0, smoothstep(0.0, 3.0, dep));               // flatter in the shallows
   vec3 n0 = normalize(vNrm);
+  // far out one pixel covers many ripples: their slopes average out, so the sea reads as a sheet with a glitter path, not as patches
+  calm *= mix(1., .13, smoothstep(14., 80., distance(vWP, cameraPosition)));
   vec3 nn = normalize(n0 * 2.2 + vec3(n1.x + n2.x * 0.6 + n3.x * 0.25, 0.0, n1.y + n2.y * 0.6 + n3.y * 0.25) * calm);
   vec3 r = reflect(-vd, nn); r.y = abs(r.y);
   float fres = 0.02 + 0.98 * pow(1.0 - max(dot(nn, vd), 0.0), 5.0);
@@ -1586,7 +1665,7 @@ void main() {
         vec3 rUp = cross(rRight, uRiftDir);
         vec2 rp = vec2(dot(dir, rRight), dot(dir, rUp)) / (0.225 * max(uRiftScale, 0.08));
         float horizonMask = smoothstep(-0.02, 0.14, elev);
-        float stormField = exp(-length(rp / vec2(2.8, 1.45)) * 1.05) * horizonMask;
+        float stormField = exp(-length(rp / vec2(2.8, 1.45)) * 1.05) * horizonMask * smoothstep(-.15, .42, rDot);   // no seam where the storm ends
         float riftGoldSide = (1.0 - smoothstep(-0.75, 0.60, rp.x));
         float riftVioletSide = smoothstep(-0.35, 0.85, rp.x);
         float dayAtmo = 0.22;
@@ -1920,11 +1999,14 @@ void main() {
           uDensity: { value: 0 }, uGlare: { value: 0 }
         };
         G.add(buildGround(T, tx));
+        let headland = null;
+        if (!SEA_LOW) try { headland = buildHeadland(T, tx); G.add(headland); } catch (e) { console.warn('[cove] headland', e); }
         const sea = buildSea(T, tx.sky, tx.water, light, tx.foam, SEA_LOW); G.add(sea);
         // props: Blender Z-up was converted to Y-up by the exporter; place the root at the cove
         const P = tx.props; P.position.set(COVE_X, 0, COVE_Z);
         const blockers = [];
         P.updateMatrixWorld(true);
+        if (!SEA_LOW) P.traverse((o) => { if (o.isMesh && /Coast_Rocks_03/i.test(o.name)) try { easeReef(o.geometry); } catch (e) { /* as authored */ } });
         P.traverse((o) => {
           if (!o.isMesh) return;
           o.receiveShadow = true;
@@ -1969,6 +2051,13 @@ void main() {
         let contact = null, grass = null;
         try { grass = buildGrass(P, G, T, topAt); } catch (e) { console.warn('[cove] grass instancing', e); }
         try { contact = buildContactShade(P, T, grass); if (contact) G.add(contact); } catch (e) { console.warn('[cove] contact shade', e); }
+        if (headland) {                                              // and the camera keeps out of the new rock
+          const pa = headland.geometry.attributes.position;
+          for (let i = 0; i < pa.count; i++) {
+            const cx = Math.floor((pa.getX(i) - COVE_X - T.x0) / cell), cy = Math.floor((COVE_Z - pa.getZ(i) - T.y0) / cell);
+            if (cx >= 0 && cy >= 0 && cx < gx && cy < gy) { const k = cy * gx + cx; if (pa.getY(i) > top[k]) top[k] = pa.getY(i); }
+          }
+        }
         const far = (this.camera && this.camera.far) || 1000;
         const gulls = SEA_LOW || reducedMotion?.matches ? null : buildGulls();
         if (gulls) { flyGulls(gulls,0); G.add(gulls); }
@@ -3355,7 +3444,7 @@ void main() {
     cvFaceAhead() {
       const p = this.player; if (!p) return;
       p.yaw = Math.atan2(STATION[1][0] - p.pos.x, STATION[1][1] - p.pos.z);
-      this.cameraYaw = p.yaw + Math.PI; this.cameraPitch = 0.5;
+      this.cameraYaw = p.yaw + Math.PI; this.cameraPitch = SEA_LOW ? 0.5 : 0.41;   // low enough to see where you are
     },
 
     cvWake() {
@@ -3544,6 +3633,7 @@ void main() {
     cvBeat(n) {
       const S = this._cvS; if (!S) return;
       const u = UI(), touch = u.touch ? u.touch() : false, p = this.player;
+      this._cvKit = n >= 3;                                               // from the first real enemy: launchers, juggles, the whole kit
       const B = S.beat = { n, t: 0, mobs: [], done: false, prog: 0, last: p.pos.clone(), checks: {} };
       // Practice moves are optional. Surviving the lesson also counts, including
       // when a monster is unreachable. Never award kills or drops for a timeout.

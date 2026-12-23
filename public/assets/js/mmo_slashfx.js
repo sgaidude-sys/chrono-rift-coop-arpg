@@ -172,7 +172,7 @@
     GP[name] = function () {
       if (!this._iDraw) {
         if (this._iMute === 2 || (this._iMute === 1 && /Flash|Flipbook|Sparks/.test(name))) return;
-        if (at && !this._cvS && !this.cutsceneActive && this._blFightAt && this.blInFight()) {
+        if (at && !this._cvLock && !this.cutsceneActive && this._blFightAt && this.blInFight()) {
           const core = arguments[at[1]];
           if (core === undefined || core === null || ((core>>16&255)+(core>>8&255)+(core&255)) > 630) {
             const c = _c.setHex(arguments[at[0]] || 0xffffff);
@@ -274,7 +274,7 @@
       if (!mine) return orig.useSkill.apply(this,arguments);
       const cd = p.cooldowns?.[slot] || 0;
       const r = orig.useSkill.apply(this,arguments);
-      if ((p.cooldowns?.[slot] || 0) > cd+.05 && !this._cvS && !this.cutsceneActive && this.isInWorld) {
+      if ((p.cooldowns?.[slot] || 0) > cd+.05 && !this._cvLock && !this.cutsceneActive && this.isInWorld) {
         if (slot === 5) this.fxStage(p);
         else { if (this.blInFight()) this.fxDim(T.skillDim,.24,.5); this.fxSkill(p,slot); }
       }
@@ -297,7 +297,7 @@
     },
     vfxRibbon(ent, color, core, opts = {}) {
       // The flat band behind a dash becomes one cut along its path.
-      if (ent !== this.player || !this.blInFight() || this._cvS || !this.isInWorld) return orig.vfxRibbon?.apply(this,arguments);
+      if (ent !== this.player || !this.blInFight() || this._cvLock || !this.isInWorld) return orig.vfxRibbon?.apply(this,arguments);
       const a = (opts.from || ent.pos).clone(); a.y += 1;
       const draw = () => {
         const b = (opts.to || ent.pos).clone(); b.y += 1.08;
@@ -340,7 +340,7 @@
         d.t += dt;
         const u = d.t < d.into ? d.from+(d.k-d.from)*d.t/d.into : d.k*(1-THREE.MathUtils.smoothstep(d.t,d.into+d.hold,d.into+d.hold+d.out));
         F.k = u;
-        if (d.t > d.into+d.hold+d.out || this.cutsceneActive || this._cvS || !this.isInWorld) { F.d = null; F.k = 0; }
+        if (d.t > d.into+d.hold+d.out || this.cutsceneActive || this._cvLock || !this.isInWorld) { F.d = null; F.k = 0; }
       }
       // The first frames draw all three empty, so their shaders are ready before the first fight.
       F.dim.visible = F.k > .004 || F.time.value < .2;

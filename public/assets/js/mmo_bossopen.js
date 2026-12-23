@@ -44,6 +44,7 @@
     berserker: "Now that's a real fight! Let's bring this dragon crashing down!",
   };
   const sm = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+  const NEW = () => !!window.CR_WYRM;                                   // the stand itself lives in mmo_wyrm.js
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   const EMBERS = { meadow_slime: ['lava_whelp', 'Ember Whelp'], field_rat: ['inferno_imp', 'Ember Imp'], cluckbeast: ['lava_whelp', 'Ember Whelp'] };
 
@@ -57,6 +58,8 @@
     if (i && i.style.width !== width) i.style.width = width;
     if (b.className !== name) b.className = name;
   }
+
+  window.CR_OP_BANNER = banner;
 
   // ---- the tear in the sky: a glowing jagged slit that opens, flickers and closes ----
   const RIFT_V = `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
@@ -550,7 +553,7 @@
       const O = this._op, B = O && O.boss; if (!B || B.state === 'done') return;
       const LIMIT = { omen: 20, tear: 26, arrive: 10, broken: 5, climax: 12, seal: 5, retreat: 7 };
       const lim = LIMIT[B.state];
-      if (B.state === 'stand' && B.t > 65) { this.opForceFinish('stand'); return; }
+      if (B.state === 'stand' && (NEW() ? (B.standT || 0) > 110 : B.t > 65)) { this.opForceFinish('stand'); return; }
       if (lim && B.st > lim) {
         if (B.state === 'climax' || B.state === 'broken') {
           try { if (this.storyStopWyrmBreath) this.storyStopWyrmBreath(); if (this.storyHideSuperPrompt) this.storyHideSuperPrompt(); } catch (e) { /* move on */ }
@@ -609,7 +612,7 @@
         }
       }
       // keep a couple of ember spawn around (something quick to kill), except during the cinematic
-      if (B.state === 'stand' || (B.state === 'omen' && !B.cleared)) {
+      if ((B.state === 'stand' && !NEW()) || (B.state === 'omen' && !B.cleared)) {
         B.waveT = (B.waveT == null ? 4 : B.waveT) - dt;
         if (B.waveT <= 0 && O.mobs.filter((x) => !x.dead).length < 2 && this.prologueWave) { B.waveT = 7; O.wave = (O.wave || 2) + 1; this.prologueWave([['meadow_slime', 1], ['field_rat', 1]], 1.0); }
       }
@@ -668,6 +671,14 @@
           B.a0 = V(B.riftPos.x, B.riftPos.y - 4, B.riftPos.z);
           B.a1 = V(p.pos.x - B.toward.x * 8, 11, p.pos.z - B.toward.z * 8);
           B.land = V(O.C.x + B.toward.x * 10, 0, O.C.z + B.toward.z * 10);
+          if (NEW()) {
+            // Down the beach instead of up against the cliff: open sand all round him, the sea and the wreck behind.
+            const cove = this.inCove?.(), ax = cove ? V(-1, 0, .1) : B.toward;
+            const at = V(p.pos.x + ax.x * 15.5, 0, cove ? THREE.MathUtils.clamp(p.pos.z, O.P.z - 5, O.P.z + 1) : p.pos.z + ax.z * 15.5);
+            B.land = at; B.ax = p.pos.x + ax.x * 7; B.az = cove ? O.P.z - 3.6 : p.pos.z + ax.z * 7;
+            if (cove) B.a1 = V(p.pos.x + 3, 10.5, p.pos.z + 15);        // over the hero's head and out across the surf
+            CR_WYRM.prepare(this, B);
+          }
           if (this.slowMo) this.slowMo(0.55, 1.6);
           this.opAnim(m, 'Glide');
         }
@@ -680,7 +691,7 @@
           if (k > 0.35 && !B.said.flyover) { B.said.flyover = true; this.opAnim(m, 'Fly'); this.screenShake = Math.max(this.screenShake || 0, 0.35); if (this.audio && this.audio.playDragonSfx) this.audio.playDragonSfx('dragon_wings', 0.78, 0.92); if (this.audio && this.audio.playSpell) this.audio.playSpell('ult'); }
         } else {
           const k2 = sm((k - 0.7) / 0.3);
-          const q = bez(B.a1, V(B.land.x - B.toward.x * 4, 9, B.land.z - B.toward.z * 4), V(B.land.x, 0, B.land.z), k2);
+          const q = bez(B.a1, NEW() && this.inCove?.() ? V(B.land.x + 3, 11, B.land.z + 15) : V(B.land.x - B.toward.x * 4, 9, B.land.z - B.toward.z * 4), V(B.land.x, 0, B.land.z), k2);
           m.pos.x = q.x; m.pos.z = q.z; m.hover = Math.max(0, q.y);
           this.opFace(m, p.pos.x, p.pos.z, dt, 5);
           if (!B.said.land && k2 > 0.25) { B.said.land = true; this.opAnim(m, 'Land'); }
@@ -688,6 +699,7 @@
         if (k >= 1) {
           m.hover = 0; B.arrived = true;                                // (B.landed belongs to the stand's dive loop)
           const at = V(m.pos.x, 0, m.pos.z);
+          if (NEW()) CR_WYRM.landed(this, B);
           this.screenShake = Math.max(this.screenShake || 0, 0.9);
           if (this.spawnShockwaveRing) this.spawnShockwaveRing(at, 16, 0xff7a3d, 0.8);
           if (this.vfxSparks) this.vfxSparks(at.clone().setY(0.5), lite ? 20 : 50, { cols: [0xffb05a, 0xff6a2a, 0x8a5a3a], speed: [5, 14], life: [0.5, 1.1], width: 0.08 });
