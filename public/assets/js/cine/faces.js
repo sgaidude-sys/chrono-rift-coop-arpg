@@ -84,6 +84,7 @@
     const actor=S.champ,film=S.def.id;
     const face=window.CR_HEROFACE.attach(actor.model,S.cls,{plate,fitSockets:true});
     if(!face)return null;
+    window.CR_FACE4?.wear(actor.model,face,S.cls,film==='those_before'?.8:1);
     const u=face.uniforms,voice=tracks(S,'hero',voiceFile);
     u.fmFill.value=({berserker:1.4,ranger:1.1,arcanist:1,vanguard:.98}[S.cls]||1)*(film==='those_before'?.8:1);
     return t=>{
@@ -127,27 +128,31 @@
           x=.15+.29*ease(40.06,40.31,t)-.05*ease(42.18,42.46,t);y=-.25+.23*ease(39.84,40.4,t);
           break;
         case 'lady_seraph':
-          sad=.24+.4*ease(17,19,t);brow=.28*beat(t,17.8,24,.7);
-          y=-.18+.3*ease(22,22.6,t);x=-.22*ease(22,22.6,t);
+          sad=.24+.4*ease(17,19,t);brow=.20*beat(t,11,13.6,.5)+.28*beat(t,17.8,24,.7);
+          y=-.18+.24*ease(18.4,19.4,t);x=0;
           break;
         case 'the_signal':
-          close=blink(t,8.32)+blink(t,14.91)+blink(t,16.65,.41)+blink(t,20.3,.34)+ease(24.7,26,t);
-          sad=.56; brow=.24; tired=.17*ease(18,22,t);
+          close=blink(t,8.32)+blink(t,14.91)+blink(t,16.65,.41)+blink(t,20.3,.34)+ease(24.7,26,t)-ease(33.1,33.75,t);
+          sad=t<15.5?.34:t>27?.12:.56;brow=.24;tired=.17*ease(18,22,t)*(t<27?1:0);
           break;
         case 'take_my_light':
           sad=.27+.56*ease(14,18,t);y=-.25+.26*ease(21.4,22.1,t);
           smile=.13*ease(21.8,23.9,t);break;
         case 'into_the_storm':
-          sad=-.35; sq=.19+.2*beat(t,16,21,.6);break;
+          sad=.42-.72*ease(11.2,12.6,t);sq=.06+.17*ease(11.6,12.8,t);y=-.24*beat(t,5.8,11.2,.5);
+          close=blink(t,7.4)+blink(t,9.1,.3)+blink(t,11.4,.34)+blink(t,24.3)+blink(t,28.4);break;
         case 'architect':
-          sad=-.22+.68*ease(20.8,24.8,t);y=-.19*beat(t,25,28.2,.4);
-          close=blink(t,7)+blink(t,18.65)+blink(t,25.29)+blink(t,29.66,.34);
+          sad=.12+.40*ease(25.2,27.2,t)-.78*ease(33.6,34.2,t);sq=.05+.16*ease(33.6,34.3,t);y=-.20*beat(t,25.6,28.6,.4);
+          close=blink(t,14.6)+blink(t,16.9)+blink(t,25.5)+blink(t,27.6,.34)+blink(t,34.5);
           break;
         case 'shatter':
-          sad=.31*(1-ease(18,23,t));smile=.32*ease(21,25,t);y=.21*ease(17,19,t);
+          sad=.34*(1-ease(6.6,8,t))+.36*beat(t,15,22,.6);smile=.17*ease(25.3,27,t);sq=.05+.20*beat(t,7,10.4,.5);y=.20*beat(t,17,23,.7);
+          close=blink(t,6.2)+blink(t,15.2)+blink(t,17,.3)+blink(t,18.9)+blink(t,25.6)+blink(t,27.8,.34);
           break;
         case 'anchor':
-          sad=.27+.5*ease(12.8,16.7,t);x=-.29*ease(15,15.7,t);y=-.14;break;
+          sad=.22+.16*ease(9.5,10.4,t)+.34*ease(17,18.2,t);smile=.10*ease(21.8,23.6,t);sq=.05+.18*beat(t,9.5,10.8,.4);
+          x=.26*ease(20,20.8,t);y=t<8.3?.14*beat(t,5.2,8.3,.6):-.05;
+          close=blink(t,5.7)+blink(t,9.62,.5)+blink(t,17.5)+blink(t,18.8,.34)+blink(t,22.4,.36)+blink(t,24.2);break;
         case 'revive':
           close=blink(t,5.31,.31)+blink(t,7.22,.33)+blink(t,14.12,.29)+blink(t,17.78,.34)+blink(t,21.86,.34);
           sad=.47+.37*ease(5.4,7.8,t)-.68*ease(14.08,18.1,t);
@@ -204,12 +209,12 @@
             lid=Math.max(blink(t,12),blink(t,18),blink(t,24.14,.4),blink(t,32.96));
           }else{
             sad=.76;
-            lid=Math.max(blink(t,9.2),blink(t,14.2,.36),ease(17.4,22.5,t));
+            lid=Math.max(blink(t,9.2),blink(t,14.2,.36),t<23?.40*ease(17.4,20,t):.40+.60*ease(23.75,24.85,t));
           }
           break;
         case 'the_signal':sad=.58;break;
         case 'take_my_light':sad=.52;relief=.34*ease(9,15,t);break;
-        case 'anchor':sad=.56;relief=.36*ease(16,20,t);break;
+        case 'anchor':sad=.50-.18*ease(20,22,t);relief=.36*ease(16,20,t);break;
         case 'revive':
           relief=ease(15.6,17.98,t);sad=.5-relief*.31;
           lid=Math.max(blink(t,15.68),blink(t,17.95),blink(t,22.04));break;

@@ -16,6 +16,14 @@
   ];
   const MUSIC = { file: 'score_main.mp3', at: 3.0, gain: 0.62, fadeFrom: 65.0, fadeTo: 70.0 };
   const STRIKES = [[5.2, .6], [13.4, .7], [33.8, 1], [34.0, .6], [41.2, .7]];
+  // 1 through the two cradle close-up passages (the farewell and the forgetting).
+  const closeUp = t => smooth(25.4, 26.2, t) * (1 - smooth(57.4, 58.2, t)) + smooth(68.2, 68.9, t) * (1 - smooth(73.5, 74.2, t));
+  // Highlight roll-off, vignette, halation, softer violet shadows. The
+  // rewind drains them back toward the flat memory before the white.
+  const look = t => {
+    const fade = 1 - .6 * (smooth(60, 68, t) - smooth(70, 73, t) * .4);
+    return [1, (.2 + .14 * closeUp(t)) * fade, .85 * fade, .7 * fade];
+  };
   // The floor and the broken clock behind the throne share the same chapter ring.
   function chapterRing() {
     return canvasTex(1024,1024,g=>{
@@ -45,55 +53,18 @@
     });
   }
 
-  function makeHall(scene,disp,maps,face) {
-    const {slate,normal,wall}=maps;
-    const floorMat=new THREE.MeshStandardMaterial({map:slate,normalMap:normal,
-      color:0x22253e,roughness:.80,metalness:.04,normalScale:new THREE.Vector2(.36,.36)});
-    const floor=new THREE.Mesh(new THREE.PlaneGeometry(42,60),floorMat);
-    floor.rotation.x=-Math.PI/2;floor.position.z=-6;floor.receiveShadow=true;scene.add(floor);
+  // The throne room of the Architect, on the night this film remembers. The
+  // room itself lives in architect.js; here it stands behind the farewell.
+  const DAIS=-13;
+  function makeHall(S,disp,face) {
+    const {scene}=S,breeze={value:0};
+    S.clock={value:0};S.warm={value:0};S.sparkAt={value:V3()};
+    player.citadel.hall(S,{at:DAIS,deep:3,sky:true,bareHooks:true});
+    scene.fog.color.setRGB(.020,.019,.040);scene.fog.density=.024;
+    // Where she falls, the old chapter ring is still sunk into the floor.
     const dial=new THREE.Mesh(new THREE.PlaneGeometry(7.6,7.6),new THREE.MeshStandardMaterial({
       map:face,color:0xe7b168,metalness:.45,roughness:.57,transparent:true,opacity:.76,depthWrite:false}));
-    dial.rotation.x=-Math.PI/2;dial.position.set(0,.003,-.6);dial.receiveShadow=true;scene.add(dial);
-    const stone=new THREE.MeshStandardMaterial({map:wall,color:0x47465e,roughness:.79});
-    const iron=new THREE.MeshStandardMaterial({color:0x28243b,roughness:.55,metalness:.45});
-    const gold=new THREE.MeshStandardMaterial({color:0xc18c48,roughness:.39,metalness:.64});
-    const skyline=new THREE.MeshBasicMaterial({color:0x080c1a});
-    const lit=new THREE.MeshBasicMaterial({color:0xa13108,fog:false});
-    const sets=new Map();
-    const q=new THREE.Object3D();
-    function part(shape,mat,x,y,z,w,h,d,rz=0,ry=0,rx=0) {
-      let batch=sets.get(mat);if(!batch)sets.set(mat,batch=new Map());
-      let transforms=batch.get(shape);if(!transforms)batch.set(shape,transforms=[]);
-      q.position.set(x,y,z);q.rotation.set(rx,ry,rz,'YXZ');q.scale.set(w,h,d);q.updateMatrix();
-      transforms.push(q.matrix.clone());
-    }
-    const box=new THREE.BoxGeometry(), shaft=new THREE.CylinderGeometry(.90,1,1,12),
-      taper=new THREE.CylinderGeometry(.03,1,1,8),rim=new THREE.CylinderGeometry(1,1,1,16),
-      chunk=new THREE.DodecahedronGeometry(1,0);
-    // Two pointed vault ribs spring from each pier. Missing bays expose the skyline.
-    const arc=new THREE.CubicBezierCurve3(V3(0,0,0),V3(0,2.1,0),V3(1.1,3.5,0),V3(3.5,5,0));
-    const arch=new THREE.TubeGeometry(arc,14,.31,7);
-    const t=new THREE.TorusGeometry(4.7,.16,8,72,Math.PI*1.64);
-    const clothTex=canvasTex(256,512,g=>{
-      const grad=g.createLinearGradient(0,0,245,0);
-      ['#260e1b','#8a2330','#4b1123','#741d30','#240e1f'].forEach((c,i)=>grad.addColorStop(i/4,c));
-      g.fillStyle=grad;g.fillRect(0,0,256,512);g.strokeStyle='#c38a47';g.lineWidth=4;
-      g.strokeRect(12,-10,232,506);
-      g.drawImage(face.image,24,90,208,208);
-      g.beginPath();g.moveTo(128,53);g.lineTo(147,198);g.lineTo(128,434);g.lineTo(109,198);g.closePath();g.stroke();
-      g.globalCompositeOperation='destination-out';
-      for(let i=0;i<50;i++){
-        const x=rnd()*256;g.beginPath();g.moveTo(x-8,512);g.lineTo(x+3,480-rnd()*rnd()*140);g.lineTo(x+13,512);g.fill();
-      }
-    });
-    const textile=new THREE.MeshStandardMaterial({map:clothTex,side:THREE.DoubleSide,alphaTest:.55,roughness:1});
-    const breeze={value:0};
-    textile.onBeforeCompile=s=>{
-      s.uniforms.filmTime=breeze;
-      s.vertexShader='uniform float filmTime;\n'+s.vertexShader.replace('#include <begin_vertex>',
-        'vec3 transformed=position; transformed.z += (1.-uv.y)*(.21*sin(uv.x*12.+uv.y*4.+filmTime*1.5)+.26*sin(filmTime+uv.y*6.+instanceMatrix[3].z));');
-    };
-    const cloth=new THREE.PlaneGeometry(1,1,18,20);
+    dial.rotation.x=-Math.PI/2;dial.position.set(0,.004,-.6);dial.receiveShadow=true;scene.add(dial);
     const halo=canvasTex(128,128,g=>{
       const d=g.createRadialGradient(64,64,0,64,64,64);
       d.addColorStop(0,'rgba(255,243,178,.95)');d.addColorStop(.14,'rgba(255,152,55,.45)');
@@ -126,116 +97,28 @@
           gl_FragColor=vec4(hot,fire*smoothstep(.01,.08,y));
         }`
     });
-    const wick=new THREE.PlaneGeometry();
-    for(const sign of [-1,1]){
-      const x=sign*6.5;
-      for(let i=0;i<=6;i++){
-        const z=12-7*i;
-        const broken=(sign<0&&i===3)||(sign>0&&i===1);
-        const h=broken?2.7:8.5;
-        part(shaft,stone,x,h*.5,z,.89,h,.89);
-        for(const dx of [-.42,.42]){
-          part(shaft,iron,x-sign*.61,h*.5,z+dx,.18,h,.18);
-          part(shaft,gold,x-sign*.79,h*.5,z+dx,.032,h,.032);
-        }
-        for(const [y,r,H,m] of [[.23,1.35,.46,iron],[.6,1.11,.29,stone],[.79,1.06,.07,gold],[1,1,.29,iron],
-          [h-.6,1,.12,gold],[h-.28,1.17,.45,iron],[h,1.15,.12,gold]])part(rim,m,x,y,z,r,H,r);
-        if(!broken){
-          for(const side of [-1,1]){
-            part(arch,stone,x,h,z,1,1,1,0,side*Math.PI/2);
-            part(arch,gold,x-sign*.27,h,z,.99,.95,.2,0,side*Math.PI/2);
-          }
-          part(taper,iron,x,h+2,z,1.1,4,1.1);
-          part(cloth,textile,x-sign*1.6,5.45,z,1.36,5.1,1,0,sign*.25);
-          part(box,gold,x-sign*1.55,8.03,z,1.9,.07,.08);
-        }else{
-          for(let j=0;j<6;j++)part(chunk,stone,x+rnd()-.5,h,z+rnd()-.5,.45,.18+rnd()*.8,.5,rnd());
-        }
-        // Pools of furnace light reach the damp stone from the edges of the nave.
-        const bx=x-sign*1.7,bz=z+1.3;
-        part(shaft,iron,bx,.6,bz,.22,1.2,.22);
-        part(shaft,gold,bx,1.18,bz,.58,.15,.58);
-        part(taper,iron,bx,1,bz,.62,.54,.62,Math.PI);
-        part(wick,flame,bx,1.88,bz,1,1,1);
-        flare(bx,1.45,bz,5.7);
-        const pool=new THREE.Mesh(new THREE.PlaneGeometry(6,6),new THREE.MeshBasicMaterial({
-          map:halo,color:0xff7332,transparent:true,opacity:.26,blending:THREE.AdditiveBlending,depthWrite:false}));
-        pool.position.set(bx,.006,bz);pool.rotation.x=-Math.PI/2;scene.add(pool);
-      }
-    }
-    for(let j=0;j<6;j++)part(box,stone,0,.16+j*.29,-21.8,11-j,.30,7-j*.8);
-    part(box,iron,0,2,-21.6,2.5,1.1,1.9);
-    for(let j=-4;j<=4;j++){
-      const h=3.7-Math.abs(j)*.48+(j===1?-1.2:0);
-      part(box,iron,j*.29,2+h*.5,-22.25,.28,h,.52,-.035*j);
-      part(taper,gold,j*.33,2+h,-22.25,.19,.98,.19);
-    }
-    for(let j=0;j<3;j++)part(t,j===1?iron:gold,0,5.55,-23.5,1+j*.112,1+j*.112,1,.08+j*.42,.1*j);
-    for(let j=0;j<60;j++){
-      if(j>36&&j<43)continue;
-      const a=j*Math.PI/30;
-      part(box,gold,5.35*Math.sin(a),5.55+5.35*Math.cos(a),-23.5,.095,j%5?.48:1.3,.19,-a);
-    }
-    for(let i=0;i<100;i++){
-      const a=i*2.4, r=31+rnd()*22,x=Math.sin(a)*r,z=Math.cos(a)*r;
-      const h=(.17+Math.pow(rnd(),3)*8)*(Math.abs(x)<11?.36:1);
-      part(box,skyline,x,h/2-3,z,2.1,h+6,2.1);
-      part(box,skyline,x,h,z,2.3,.4,2.3);
-      part(taper,skyline,x,h+1.3,z,.91,3,.91);
-      part(taper,skyline,x+.9,h+.6,z+.9,.24,2.5,.24);
-      part(taper,skyline,x-.9,h+.6,z-.9,.24,2.5,.24);
-      if(i%2===0)for(let j=0;j<3;j++)part(box,lit,x-1.53*Math.sin(a),h-1-j*1.1,z-1.53*Math.cos(a),.15,.54,.15);
-      part(box,skyline,x,h-.55,z,2.55,.26,2.55);
-      part(box,skyline,x,h*.5-1,z,4,h,3);
-    }
-    for(let i=0;i<(phone?155:330);i++){
-      const x=(i%2?1:-1)*(2.25+rnd()*6),z=rnd()*31-19,r=.04+Math.pow(rnd(),3)*.58;
-      if(Math.hypot(x-3,z+11)<3)continue;
-      part(i%3?chunk:box,i%4?stone:iron,x,r*.19,z,r*1.4,r*.53,r*.88,rnd()-.5,rnd()*5);
-    }
-    // The far gallery catches the last light. Break the tower silhouettes
-    // with a continuous parapet and individual slit windows.
-    for(let i=0;i<42;i++){
-      const a=i*2*Math.PI/42,x=15*Math.sin(a),z=15*Math.cos(a);
-      if(z<-11&&Math.abs(x)<6)continue;
-      const h=1.3+1.4*rnd(),r=-a;
-      part(box,stone,x,.31,z,2.38,.68,1,0,a);
-      part(box,iron,x,.76,z,2.38,.23,1.1,0,a);
-      part(shaft,stone,x,h*.5,z,.37,h,.37);
-      part(taper,iron,x,h+.6,z,.36,1.55,.36);
-      for(let j=0;j<3;j++){
-        if(Math.sin(37*i+9*j)>.32)continue;
-        const b=a+.06*j;
-        part(box,lit,14.5*Math.sin(b),.36,14.5*Math.cos(b),.038,.38,.08,0,b);
-      }
-    }
-    // A short curtain of light below each shattered arch, with a soft base
-    // so it dissolves into the floor instead of showing a clipped plane.
-    const hazeTex=canvasTex(128,128,(g)=>{
-      const gr=g.createRadialGradient(64,64,1,64,64,63);
-      gr.addColorStop(0,'white');gr.addColorStop(.56,'rgba(255,255,255,.38)');gr.addColorStop(1,'rgba(255,255,255,0)');
-      g.fillStyle=gr;g.fillRect(0,0,128,128);
+    const K=player.masonry.kit(scene),bowl=new THREE.CylinderGeometry(1,.55,1,20),lip=new THREE.TorusGeometry(1,.07,8,32),leg=new THREE.CylinderGeometry(1,1,1,10);
+    const spots=[];
+    for(const side of [-1,1])for(const z of [-15.4,-8.7,-2,4.7,11.4])spots.push([side*3.95,z]);
+    const flames=new THREE.InstancedMesh(new THREE.PlaneGeometry(),flame,spots.length),place=new THREE.Matrix4();flames.frustumCulled=false;
+    spots.forEach(([x,z],i)=>{
+      K.put(bowl,S.iron,x,1.16,z,.46,.26,.46);K.put(lip,S.gold,x,1.29,z,.46,.46,.46,Math.PI/2);
+      K.put(leg,S.iron,x,.52,z,.055,1.04,.055);K.put(lip,S.iron,x,.62,z,.13,.13,.4,Math.PI/2);
+      for(let k=0;k<3;k++){const a=k*Math.PI*2/3+.4;K.put(leg,S.iron,x+.20*Math.cos(a),.16,z+.20*Math.sin(a),.030,.46,.030,-.9*Math.sin(a),0,.9*Math.cos(a));}
+      flames.setMatrixAt(i,place.makeTranslation(x,1.86,z));flare(x,1.5,z,4.2);
+      const pool=new THREE.Mesh(new THREE.PlaneGeometry(6,6),new THREE.MeshBasicMaterial({map:halo,color:0xff7332,transparent:true,opacity:.26,blending:THREE.AdditiveBlending,depthWrite:false}));
+      pool.position.set(x,.008,z);pool.rotation.x=-Math.PI/2;scene.add(pool);
     });
-    const haze=new THREE.SpriteMaterial({map:hazeTex,depthWrite:false,transparent:true,
-      blending:THREE.AdditiveBlending,opacity:.20,color:0x5979cc});
-    const dust=new THREE.SpriteMaterial({map:hazeTex,depthWrite:false,transparent:true,
-      blending:THREE.AdditiveBlending,opacity:.23,color:0xff7032});
-    for(const sign of [-1,1]){
-      for(const z of [-17,-10,-3,4,11]){
-        const m=new THREE.Sprite(haze);
-        m.position.set(sign*9,2.3,z);m.scale.set(13,6,1);scene.add(m);
-      }
-      const m=new THREE.Sprite(dust);
-      m.position.set(sign*2.85,3.2,-19.7);m.scale.set(10,15,1);scene.add(m);
+    scene.add(flames);
+    // What the fight brought down.
+    const block=new THREE.BoxGeometry(),chunk=new THREE.DodecahedronGeometry(1,0);
+    for(let i=0;i<(phone?70:150);i++){
+      const side=i%2?1:-1,z=rnd()*27-15,x=side*(2.3+rnd()*5.6),r=.03+Math.pow(rnd(),3)*.42;
+      if(Math.hypot(x-2,z+9)<2.6||Math.abs(x-(.4+.387*(z+.6)))<.8&&z<0)continue;
+      K.put(i%3?chunk:block,S.stone,x,r*.25,z,r*1.2,r*.6,r*.9,rnd()-.5,rnd()*5,rnd()*.5);
     }
-    // Static masonry, entablatures and fallen stone share one draw per material and shape.
-    sets.forEach((batch,mat)=>batch.forEach((list,geo)=>{
-      const mesh=new THREE.InstancedMesh(geo,mat,list.length);
-      list.forEach((m,i)=>mesh.setMatrixAt(i,m));
-      mesh.receiveShadow=mat===stone||mat===iron;
-      scene.add(mesh);
-    }));
-    return {breeze,lamp};
+    K.done(new Set([bowl,block,chunk]));
+    return {breeze,lamp,dial};
   }
 
   // Lyra's hands and the empty space between them carry the dialogue.
@@ -249,19 +132,33 @@
     const back=(x,y,z)=>()=>S.blade.position.clone().add(V3(x,y,z));
     take(0,3.65,48,[.3,1.7,6.9],[.12,1.36,5.9],[0,5.7,-16],[0,4.45,-15]);
     take(3.65,7.3,41,[4.5,.95,-12.35],[4.1,.82,-11.81],[1.23,.69,-8.57],[1.16,.77,-8]);
-    take(7.3,11.2,38,follow(2.8,.7,-.64),follow(2.72,.76,-.89),follow(0,.91,.05),follow(0,.86,.23));
-    take(11.2,14.45,49,[.12,.31,5.17],[-.1,.32,4.75],[0,2.45,-4],[0,1.82,-3.5]);
+    take(7.3,11.2,36,follow(.62,.92,2.35),follow(.36,1.08,2.15),follow(.02,1.08,.2),follow(0,1.27,.25));
+    take(11.2,14.45,49,[.12,.78,5.17],[-.1,.74,4.75],[0,2.45,-4],[0,1.82,-3.5]);
     take(14.45,18.6,42,[3.98,.81,1.69],[3.31,.65,.99],[0,1,-.28],[0,.57,-.7]);
     take(18.6,21.7,36,[-1.71,.40,-.35],[-1.50,.42,-.55],[.16,.501,-.97],[.15,.55,-1]);
     take(21.7,26,34,back(.46,.64,.41),back(.394,.49,.327),back(.135,.008,-.121),back(.113,.01,-.09));
-    take(26,33,33,[-1.24,.827,-2.45],[-.89,.797,-2.26],[.097,.57,-1.02],[.108,.576,-1.04]);
-    take(33,36.6,47,[-.36,.22,2.2],[-.43,.18,2.69],[.18,.896,-1.2],[.08,1.07,-1.3]);
-    take(36.6,43.9,34,[-.89,1.053,.159],[-.681,.863,-.1],[.117,.559,-.926],[.095,.555,-.926]);
-    take(43.9,48.3,33,[-.562,.989,-.132],[-.537,.863,-.277],[.14,.47,-.907],[.12,.46,-.854]);
-    take(48.3,57.8,32,[-1.225,.614,-1.4],[-.958,.589,-1.243],[.126,.617,-1.012],[.117,.619,-1.009]);
-    take(57.8,61,47,[.05,.35,1.95],[.06,.25,2.46],[.02,1.08,-1.38],[.08,1.37,-1.1]);
-    shots.push({a:61,b:68.6,orbit:true,fov:40});
-    take(68.6,73.85,35,[.045,.845,-2.7],[.22,.782,-3.22],[.136,.655,-1.08],[.17,.675,-1.1]);
+    // Measured once per shot from the bones of her face, then held still while she acts.
+    const face=(x,y,z)=>{let p=null,at=-9;return ()=>{
+      if(!p||S.t<at||S.t-at>.5){
+        const q=S.lyra.bones.Head.getWorldQuaternion(new THREE.Quaternion()),f=V3(0,0,1).applyQuaternion(q),h=S.lyra.headPos(V3());
+        const right=V3(0,1,0).cross(f).normalize(),top=V3().crossVectors(f,right);
+        p=h.addScaledVector(right,x).addScaledVector(top,y).addScaledVector(f,z);
+      }
+      at=S.t;return p;};};
+    // Question on the champion, answer on Lyra: she is seen from the
+    // front, just above the champion she is holding.
+    take(26,30.9,34,[-.32,1.30,-.26],[-.27,1.22,-.34],[.07,.50,-.93],[.07,.505,-.94]);   // her face from the front, as Lyra sees it
+    take(30.9,33.6,35,face(-.10,.02,1.02),face(-.05,.02,.92),face(.02,.035,0),face(.02,.035,0));
+    take(33.6,36.6,47,[-1.25,.86,1.9],[-1.35,.84,2.4],[.18,.76,-1.2],[.08,.86,-1.3]);
+    take(36.6,43.9,34,[-.44,1.52,.08],[-.34,1.34,-.16],[.09,.56,-.92],[.08,.55,-.93]);
+    take(43.9,48.3,33,[-.20,1.38,-.28],[-.17,1.28,-.36],[.07,.50,-.93],[.07,.50,-.93]);
+    take(48.3,52.7,36,face(.12,.0,1.04),face(.08,.0,.96),face(-.01,.035,0),face(-.01,.035,0));
+    take(52.7,57.8,33,face(-.08,.03,.94),face(-.03,.03,.80),face(.01,.03,0),face(.0,.025,0));
+    take(57.8,61,47,[-1.0,.90,1.75],[-1.1,.86,2.3],[.02,.80,-1.38],[.08,.98,-1.1]);
+    shots.push({a:61,b:64.7,orbit:true,fov:40});
+    // The clock behind them puts itself back together.
+    take(64.7,68.6,46,[-1.15,.95,2.1],[-1.25,1.15,3.3],[.1,1.15,-6],[0,1.75,-10]);
+    take(68.6,73.85,35,face(.05,.02,.86),face(.02,.02,1.02),face(.0,.035,0),face(.0,.035,0));
     take(73.85,END,42,[.94,.53,1.4],[1.62,.73,3.6],[.18,.55,-.92],[.11,.81,-.8]);
     shots.find(s=>s.a===21.7).portraitBlade=true;
     return shots;
@@ -368,12 +265,16 @@
     S.knightSword=holder;
   }
 
-  function build(S,{malG,maps,detail,swordG}){
+  function build(S,{malG,maps,detail,swordG,bare}){
     const {scene,disp,champ,lyra}=S;
-    const hall=makeHall(scene,disp,maps,detail);
+    // Another film can borrow the two-person stunt and bring its own set.
+    const hall=bare?{breeze:{value:0},lamp:{},dial:{material:{}}}:makeHall(S,disp,detail);
+    // A soft eye light from the lens side for the close-ups. It exists from
+    // the first frame at zero so no material recompiles mid-film.
+    S.eyeLight=new THREE.PointLight(0xffe2c8,0,3.2,2);scene.add(S.eyeLight);
     const motes = makeMotes(scene, disp, phone ? 160 : 300, 0xd6ffe9);
     const tear = new THREE.Sprite(new THREE.SpriteMaterial({ map: softDot(), color: 0xd9fff2, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
-    tear.scale.set(.018, .03, 1); scene.add(tear); disp.push(tear.material, tear.material.map);
+    tear.scale.set(.007, .011, 1); scene.add(tear); disp.push(tear.material, tear.material.map);
 
     // Malakor, already fallen: what the champion won. He lies behind their path, embers still lifting off him.
     let malakor = null;
@@ -472,7 +373,8 @@
     palm(L,'r',nape,V3(-.76,-.76,.5),V3(-.31,.43,.88),V3(.577,.42,-1.37),cup,.81-.12*lift);
     palm(L,'l',near,V3(-.76,-.41-.71*away,.52),V3(-.14,-.77+.59*away,-.82),V3(.581,.401,-1.062),brace,.925-.012*lift-.19*away);
   }
-  const MAL_LIFT = .547;
+  const MAL_LIFT = .547, LIFT = 58;
+  const onHer = t => t >= 30.9 && t < 33.6 || t >= 48.3 && t < 57.8 || t >= 68.6 && t < 73.85;
   // Malakor fallen on his face (in his own standing frame): head turned aside, one arm flung out ahead, a knee drawn up
   const MAL_POSE = [
     ['Head', [0, 1, 0], 75], ['Neck', [0, 1, 0], 10],
@@ -558,7 +460,7 @@
       C.play('Death01',{once:true,speed:.82,fade:.41});
     }
 
-    const from=V3(-2.4,0,-24),stop=S.lyraStop;
+    const from=V3(-7.85,0,-21.9),stop=S.lyraStop;
     const path=Math.atan2(stop.x-from.x,stop.z-from.z);
     const face=Math.atan2(S.lyraLook.x-stop.x,S.lyraLook.z-stop.z);
     const runDistance=rampDistance(t,8.94,9.49)-rampDistance(t,16.08,16.96);
@@ -616,16 +518,30 @@
     const lh = L.headPos(S._v2);
     S.mint.position.set(lh.x, lh.y - .45, lh.z);
     let mi = t < 46 ? 1.1 : t < 60 ? lerp(1.1, .8, (t - 46) / 14) : .8;
-    if (t > 58 && t < 71) mi *= (Math.sin(t * 31) > .35 ? .25 : 1) * (Math.sin(t * 7.3) > .8 ? .1 : 1);
+    if (t > 58 && t < 71) mi *= .62 + .38 * Math.sin(t * 8.3);
     if (t > 71) mi = .35;
     S.mint.intensity = mi * .44 * (1 - smooth(75, 77, t));
-    S.ember.intensity = .56 + .09 * Math.sin(t * 9) * Math.sin(t * 3.7);
+    // In the close-ups the nearest brazier becomes the key: warm skin, readable eyes.
+    const near = closeUp(t);
+    S.ember.intensity = (.56 + .14 * near) * (1 + .14 * Math.sin(t * 9) * Math.sin(t * 3.7));
+    const eye = S.eyeLight, cam = S.camera.position;
+    // Follow whoever the shot belongs to. On Lyra it stands low by the lens,
+    // as firelight returned from the champion's armour, and her own green
+    // signal steps back so her skin keeps its colour.
+    const onLyra = near * (onHer(t) ? 1 : 0);
+    const cold = smooth(66, 71, t);
+    if (onLyra) eye.position.copy(cam).lerp(lh, .12).add(S._v1.set(-.40, .10, .08));
+    else eye.position.copy(S.champ.headPos(S._v1)).lerp(cam, .7);
+    eye.intensity = (onLyra ? 2.1 - .8 * cold : .1) * near * (S.camera.aspect < 1 ? .5 : 1) * (1 - smooth(75, 77, t)) + .85 * smooth(7.3, 7.31, t) * (1 - smooth(11.19, 11.2, t));
+    S.mint.intensity *= 1 - .6 * onLyra;
     // A single tear catches the light during the promise.
-    const tt = (t - 55.4) / 1.2;
+    // It rides the head bone from lid to jaw, then lets go.
+    const tt = (t - 54.7) / 2.2;
     if (tt > 0 && tt < 1) {
-      const f = S.lyraFace(.1, -.06);
-      S.tear.position.set(f.x, f.y - tt * tt * .5, f.z);
-      S.tear.material.opacity = Math.sin(tt * Math.PI) * .95;
+      const run = smooth(0, .78, tt), drop = Math.max(tt - .78, 0) * 2.2;
+      L.bones.Head.localToWorld(S.tear.position.set(.034 - .006 * run, .078 - .046 * run, .092));
+      S.tear.position.y -= drop * drop * 1.6;
+      S.tear.material.opacity = smooth(0, .12, tt) * (1 - smooth(.9, 1, tt)) * .9;
     } else S.tear.material.opacity = 0;
     // the champion dissolves into light after Lyra no longer knows them
     const dis = smooth(73.4, 76.6, t);
@@ -687,6 +603,7 @@
     rotBone(L,'spine_02',[0,0,1],w*(8+8*bow));
   }
   function update(S,t,dt,noRender){
+    S.t=t;
     direct(S, t, dt);
     if (S.champ.woundOn) { for (const n in S.champ.clipPose) S.champ.bones[n].quaternion.copy(S.champ.clipPose[n]); S.champ.woundOn = false; }
     const C=S.champ;
@@ -704,6 +621,9 @@
     }
     kneelBeat(S, t);
     cradle(S,t);
+    if(onHer(t)){                                            // she lifts her face from the one she holds
+      rotBone(S.lyra,'neck_01',[1,0,0],-LIFT*.42);rotBone(S.lyra,'Head',[1,0,0],-LIFT*.58);S.lyra.root.updateMatrixWorld(true);
+    }
     stageProps(S,t,dt);
     if(!noRender)S.mantle(t);
     if (S.malakor) {                                          // his embers drift up and die out
@@ -716,6 +636,17 @@
     }
     // the Rift: violent, then running backward through the rewind; ash falls, then rises
     S.hall.breeze.value=t;
+    if(S.shat){
+      S.hemi??=S.scene.children.find(o=>o.isHemisphereLight);S.hemi.intensity=.50-.24*closeUp(t);
+      // The battle broke the great clock. While time runs back it mends itself, and its hands go the wrong way.
+      const back=smooth(63.0,68.2,t),spin=-46*Math.pow(smooth(59.8,69.5,t),1.4),tick=t<59.8?Math.floor(t)+smooth(0,.14,t%1):60;
+      S.clock.value=t;S.shat.value=.60*(1-back);S.lit.value=.62+.45*back-.55*smooth(70,72.5,t);
+      S.arms.value.set(-.52-(tick*.25+spin)*Math.PI/30,-1.02-(tick*.25+spin)*Math.PI/360);
+      for(const [m,w] of S.gears)m.rotation.z=2.1*w+spin*.085*w;
+      S.pend.rotation.z=.16*Math.sin(spin*.9)*(back>0&&t<70?1:0)+.07;
+    }
+    // The inlay stays a texture underfoot, not a set of bright lines across a face.
+    S.hall.dial.material.opacity=.76-.36*closeUp(t);
     S.hall.lamp.opacity=.84+.06*Math.sin(t*8.3)+.04*Math.sin(t*13);
     S.sky.U.uTime.value = t;
     S.sky.U.uRew.value = smooth(59.5, 63, t) * (1 - smooth(69, 70.5, t));
@@ -725,12 +656,12 @@
       U.uRiftScale.value = RIFT_BASE * U.uOpen.value;
       let b = 0;
       STRIKES.forEach(([at, k], i) => { const x = t - at; if (x >= 0 && x < .45) { b = Math.max(b, k * (1 - x / .45) * (x < .12 ? .6 + .4 * Math.abs(Math.sin(x * 90)) : 1)); if (x < .04) U.uRiftSeed.value = 17 + i * 31; } });
-      if (rew > 0) { b = Math.max(b, rew * (Math.sin(t * 23) > .55 ? .8 : 0)); if (Math.sin(t * 23) > .55) U.uRiftSeed.value = Math.floor(t * 4) * 13.7; }
+      if (rew > 0) { b = Math.max(b, rew * .55 * smooth(.2, 1, Math.sin(t * 9))); if (Math.sin(t * 9) > .2) U.uRiftSeed.value = Math.floor((t * 9 / Math.PI) / 2) * 13.7; }
       U.uRiftBolt.value = b;
     }
     const ashSpeed = t < 59 ? 1 : t < 70 ? lerp(1, -3.2, smooth(59, 63, t)) : lerp(-3.2, .2, smooth(70, 71.5, t));
     stepAsh(S.ash, dt, t, ashSpeed);
-    S.rift.intensity = 1.39 * (1 + .35 * S.sky.U.uRew.value * (Math.sin(t * 29) > 0 ? 1 : -.6));
+    S.rift.intensity = 1.39 * (1 + .16 * S.sky.U.uRew.value * Math.sin(t * 7));
   }
   function overlay(S,t){
     const U=S.UI;
@@ -750,6 +681,6 @@
     bossSword:'assets/models/weapons/Sword_Golden.glb',knightSword,
     boss:'assets/models/bosses/giants/malakor_knight_lite.glb?v=2',
     chapter:'last_time',name:'The Last Time',badge:'PROLOGUE',thumbnail:'assets/cine/pilot/cover.webp',
-    whiteAt:77.8, rewind:t=>smooth(60,68,t)-smooth(70,73,t)*.4
+    whiteAt:77.8, look, rewind:t=>smooth(60,68,t)-smooth(70,73,t)*.4
   });
 })();

@@ -249,12 +249,12 @@
   function loadGLB(url) {
     return new Promise((res, rej) => new THREE.GLTFLoader().load(url, res, undefined, rej));
   }
-  function bindClips(model, clips) {
+  function bindClips(model, clips, every) {
     const names = new Set(); model.traverse((o) => names.add(o.name));
     const mixer = new THREE.AnimationMixer(model), acts = {};
     const used=new Set(['Idle_Loop','Walk_Loop','Sprint_Loop','Jog_Fwd_Loop','Death01','Idle','Death']);
     clips.forEach((c) => {
-      if(!used.has(c.name))return;
+      if(!every&&!used.has(c.name))return;
       const tracks = c.tracks.filter((tr) => {
         const pn = THREE.PropertyBinding.parseTrackName(tr.name);
         if (!names.has(pn.nodeName)) return false;
@@ -334,7 +334,7 @@
       }
     });
   }
-  function makeActor(gltf, clips, height) {
+  function makeActor(gltf, clips, height, every) {
     const root = new THREE.Group(), model = gltf.scene;
     model.traverse((o) => {
       if (o.isMesh) {
@@ -344,7 +344,7 @@
       }
     });
     root.add(model); fitHeight(model, height);
-    const { mixer, acts } = bindClips(model, clips);
+    const { mixer, acts } = bindClips(model, clips, every);
     let head = null; model.traverse((o) => { if (!head && /^head$|head$/i.test(o.name) && (o.isBone || o.type === 'Bone')) head = o; });
     const bones = {}; model.traverse((o) => { if (o.isBone) bones[o.name] = o; });
     const A = { root, model, mixer, acts, head, bones, baseY: model.position.y, cur: null, frozen: false };
@@ -498,7 +498,10 @@
     const size=new THREE.Vector2();
     const uniforms={
       image:{value:target.texture},depth:{value:target.depthTexture},size:{value:size},
-      focus:{value:1},aperture:{value:0},time:{value:0},rewind:{value:0}
+      focus:{value:1},aperture:{value:0},time:{value:0},rewind:{value:0},
+      // Per-film look, off unless a film asks: x highlight roll-off,
+      // y lens vignette, z warm halation, w eases the violet shadow push.
+      look:{value:new THREE.Vector4()}
     };
     const scene=new THREE.Scene(),camera=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
     const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({
@@ -509,6 +512,7 @@
         uniform sampler2D image, depth;
         uniform vec2 size;
         uniform float focus,aperture,time,rewind;
+        uniform vec4 look;
         float distanceAt(vec2 uv){return .05/(1.-texture2D(depth,uv).x*(1.-.05/1200.));}
         void main(){
           float d=distanceAt(tc);
@@ -518,6 +522,12 @@
             vec2 ray=vec2(0.,blur*size.y/720.);
             vec3 sum=c*c;
             float weight=1.;
+            // A film with its own look rotates the disc per pixel,
+            // so soft edges melt instead of repeating as faint copies.
+            if(look.x>0.){
+              float a=6.2832*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+              ray=vec2(ray.y*sin(a),ray.y*cos(a));
+            }
             for(int i=0;i<16;i++){
               ray=mat2(-.73737,.67549,-.67549,-.73737)*ray;
               vec2 uv=tc+ray*sqrt((float(i)+.5)/16.)/size;
@@ -536,13 +546,33 @@
             float edge=smoothstep(.115,.56,dot(grad,vec3(.25,.65,.1)));
             c=mix(c,(a+b+f+g)*.25,.38*edge);
           }
+          if(look.z>0.){
+            // Fire and the Rift bleed a little warmth into the air
+            // around them, as film stock does. Only bright pixels feed it.
+            vec3 h=vec3(0.);
+            float r=6.*size.y/720.;
+            for(int i=0;i<8;i++){
+              float a=float(i)*.785398+.39,far=mod(float(i),2.);
+              vec2 o=vec2(cos(a),sin(a))*r*(1.+1.6*far)/size;
+              h+=(2.-.8*far)*max(texture2D(image,tc+o).rgb-.7,0.);
+            }
+            c+=h*vec3(1.,.6,.34)*look.z*.125;
+          }
           // Split cool blacks from the warm practicals. Keep the lights
           // coloured through the shoulder of the curve.
           float y=dot(c,vec3(.25,.65,.1));
           c=mix(vec3(y),c,1.10-.56*rewind);
           c=(c-.29)*1.08+.254;
-          c+=vec3(-.029,.003,.050)*(1.-smoothstep(.04,.50,y));
+          c+=vec3(-.029,.003,.050)*(1.-smoothstep(.04,.50,y))*(1.-look.w);
+          c+=vec3(-.014,.006,.022)*(1.-smoothstep(.04,.50,y))*look.w;
           c+=vec3(.054,.013,-.04)*smoothstep(.51,1.,y);
+          // Roll pale hair and armour off before they clip to flat white.
+          if(look.x>0.){
+            vec3 over=max(c-.74,0.);
+            c=min(c,vec3(.74))+over/(1.+over*4.*look.x);
+            vec2 q=(tc-.5)*vec2(size.x/size.y,1.);
+            c*=1.-look.y*smoothstep(.32,1.02,length(q));
+          }
           c+=.008*(fract(sin(dot(gl_FragCoord.xy+floor(time*24.),vec2(12.9898,78.233)))*43758.5453)-.5);
           gl_FragColor=vec4(max(c,vec3(.002,.008,.022)),1.);
         }`
@@ -562,6 +592,8 @@
         uniforms.aperture.value=9-4*smooth(2.3,3,S.focus)-3.9*smooth(4.6,5.4,S.focus);
         uniforms.time.value=t;
         uniforms.rewind.value=S.def.rewind?.(t)||0;
+        const look=S.def.look?.(t);
+        if(look)uniforms.look.value.set(...look);else uniforms.look.value.set(0,0,0,0);
         renderer.setRenderTarget(target);
         renderer.render(S.scene,S.camera);
         renderer.setRenderTarget(null);
@@ -762,7 +794,7 @@
       if(!animated)return model(url+'.glb');
       return model(url+'_faces.glb?v=1').catch(()=>model(url+'.glb'));
     };
-    const plate=faces&&D.id!=='the_oath'?window.CR_HEROFACE?.loadPlate(cls):null;
+    const plate=faces&&D.id!=='the_oath'?Promise.all([window.CR_HEROFACE?.loadPlate(cls),window.CR_FACE4?.load()]).then(r=>r[0]):null;
     return Promise.all([loadGameSky(),D.boss||D.stone?hallMaps():null,
       model('assets/models/heroes/hero_'+cls+'.glb?v=4'),npc('ranger',faces?.hasLyra(D.id)),
       model('assets/models/animations_arpg.glb'),D.boss?model(D.boss).catch(()=>null):null,
@@ -894,7 +926,7 @@
     });
 
     const S = {
-      cls, UI, renderer, scene, camera, sky, ash, champ, lyra, def:D, heroName:opt.heroName, blade: bladeG, glint, mint, ember, rift, riftV,
+      cls, UI, renderer, scene, camera, sky, ash, champ, lyra, clips, def:D, heroName:opt.heroName, blade: bladeG, glint, mint, ember, rift, riftV,
       _v1: V3(0, 0, 0), _v2: V3(0, 0, 0), _v3: V3(0, 0, 0), t: 0, done: false, disp, audioFiles, subUntil: 0, cardOn: false
     };
     S.mantle=makeMantle(lyra); S.lens=partial.lens=makeLens(renderer);
