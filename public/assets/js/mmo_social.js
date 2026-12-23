@@ -884,9 +884,9 @@
         const c = S.chests[i];
         const dx = c.def.x - px, dz = c.def.z - pz;
         const near = (dx * dx + dz * dz) <= 130 * 130;
-        c.grp.visible = near;
+        c.grp.visible = near && !c._hush;
         if (c.auraBeam) {
-          c.auraBeam.visible = near && !c.opened && !this._epShot;
+          c.auraBeam.visible = near && !c._hush && !c.opened && !this._epShot;
           if (c.auraBeam.visible) {
             c.auraBeam.material.uniforms.uT.value = S.t + i;
             c.auraBeam.material.uniforms.uA.value = 0.55 + 0.18 * Math.sin(S.t * 2.6 + i);

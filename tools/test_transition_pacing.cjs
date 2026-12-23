@@ -434,39 +434,51 @@ async function patrolTests(){
 }
 
 function ringTests(){
+  // The living roots: one mesh, one cap batch and one spore cloud, rewritten in place for the second leg.
+  const grad={addColorStop(){}}, ctx=new Proxy({},{get:(t,k)=>k in t?t[k]:/Gradient/.test(k)?()=>grad:()=>{},set:(t,k,v)=>(t[k]=v,true)});
+  const win={}, box={THREE,window:win,document:{createElement:()=>({getContext:()=>ctx})},Math,Float32Array,Uint16Array,Object};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../public/assets/js/mmo_fungi.js'),'utf8'),box);
   const game=vm.runInNewContext(`
     ${section('meadows','function disposeObj(o)', 'const addMat')}
-    ${section('meadows','function makeRootTrail(', '// a soft burst')}
     const V=(...a)=>new THREE.Vector3(...a), groundY=()=>0;
     ({${section('meadows','mqRoots(from, to) {','// ---- 4. Old Mossbelly')}
       ${section('meadows','mqClearFx(kind) {','mqRoadGuide() {')}
-    })`,{THREE});
+    })`,{THREE,window:win});
   game.mqClear=()=>true;
-  game.scene=new THREE.Scene();
   const point=x=>new THREE.Vector3(x,0,0);
+  game.mqSites=()=>({ring:point(90)});
+  game.player={pos:point(1)};
+  const uni=()=>({value:new THREE.Vector4()});
+  game.grassU={uTrailA:uni(),uTrailB:uni(),uTrailBow:{value:0}};
+  game.scene=new THREE.Scene();
   game.mqRoots(point(0),point(39));
-  const group=game._mq.roots[0], [caps,mist]=group.children;
-  const first=caps.count;
+  const group=game._mq.roots[0], [roots,caps,motes]=group.children, buffer=roots.geometry.attributes.position.array;
+  assert.ok(caps.count>10 && roots.geometry.drawRange.count>1000 && motes.geometry.drawRange.count>10);
+  assert.ok(roots.geometry.drawRange.count<=roots.geometry.index.count && caps.count<=caps.instanceMatrix.count);
+  for(let i=0;i<buffer.length;i+=97) assert.ok(Number.isFinite(buffer[i]));
+  assert.equal(game.grassU.uTrailB.value.x,39);
+  // standing on it: no arrow. Off it for a while: the arrow comes back.
+  game._opBeacon={g:{visible:true}};
+  game.mqLead(.1); assert.ok(game._mqOnTrail && !game._opBeacon.g.visible);
+  game.player.pos.z=40; for(let i=0;i<20;i++) game.mqLead(.1);
+  assert.ok(!game._mqOnTrail && game._opBeacon.g.visible);
   group.userData.age.value=5;
   const version=caps.instanceMatrix.version;
-  game.mqRoots(point(50),point(70));
+  game.mqRoots(point(0),point(90));
   assert.equal(game._mq.roots[0],group);
+  assert.equal(roots.geometry.attributes.position.array,buffer);
   assert.equal(group.userData.age.value,0);
-  assert.ok(caps.count<first && caps.count>0);
-  assert.ok(caps.instanceMatrix.version>version);
-  assert.equal(caps.count,mist.geometry.drawRange.count);
-  assert.ok(mist.geometry.boundingSphere.center.x>50);
-  for(let i=0;i<caps.count;i++) {
-    assert.equal(mist.geometry.attributes.distanceAlong.getX(i),caps.geometry.attributes.distanceAlong.getX(i));
-    assert.equal(caps.instanceMatrix.array[16*i+12],mist.geometry.attributes.position.getX(i));
-  }
+  assert.ok(caps.instanceMatrix.version>version && caps.count>0);
+  assert.equal(game.grassU.uTrailB.value.x,90);
+  // even a very long way stays inside the fixed buffers
+  game.mqRoots(point(0),point(400));
+  assert.ok(roots.geometry.drawRange.count<=roots.geometry.index.count && caps.count<=caps.instanceMatrix.count);
   let disposed=0;
   caps.geometry.addEventListener('dispose',()=>disposed++);
-  game.mqRoots(point(0),point(200));
-  assert.equal(disposed,1);
-  assert.ok(game._mq.roots[0].children[0].count>48);
   game.mqRoots(point(1),point(1));
+  assert.equal(disposed,1);
   assert.equal(game.scene.children.length,0);
+  assert.equal(game.grassU.uTrailB.value.x,0);
 }
 
 function markerTests(){

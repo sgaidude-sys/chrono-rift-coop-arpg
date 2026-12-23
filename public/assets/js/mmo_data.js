@@ -25,12 +25,12 @@
   const Q = (k) => 'qm/' + k;
   const MOB_TYPES = {
     // Meadows
-    meadow_slime:   { model: Q('blob_greenblob'), height: 1.15, speed: 4.2, hp: 0.85, dmg: 0.8 },
+    meadow_slime:   { model: Q('tm_moss_slime'), height: 1.15, speed: 4.2, hp: 0.85, dmg: 0.8 },
     field_rat:      { model: Q('tm_rift_rat'), height: 0.6, speed: 6.2, hp: 0.7, dmg: 0.85, death: 'flop' },
     cluckbeast:     { model: Q('tm_cluckbeast'), height: 1.15, speed: 5.0, hp: 0.9, dmg: 0.9 },
-    bog_hopper:     { model: Q('basic_frog'), height: 1.0, speed: 4.6, hp: 1.0, dmg: 1.0, hop: true },   // no walk clip: procedural hops
-    bubble_ooze:    { model: Q('blob_pinkblob'), height: 1.35, speed: 4.0, hp: 1.15, dmg: 0.95 },
-    thornwing:      { model: Q('basic_wasp'), height: 1.0, speed: 6.6, hp: 0.75, dmg: 1.05, hover: 1.2, ranged: true },
+    bog_hopper:     { model: Q('tm_bog_toad'), height: 0.95, speed: 4.6, hp: 1.0, dmg: 1.0 },
+    bubble_ooze:    { model: Q('tm_pond_ooze'), height: 1.35, speed: 4.0, hp: 1.15, dmg: 0.95 },
+    thornwing:      { model: Q('tm_thornwing'), height: 1.0, speed: 6.6, hp: 0.75, dmg: 1.05, hover: 1.2, ranged: true },
     sporecap:       { model: Q('tm_sporecap'), height: 1.4, speed: 4.4, hp: 1.1, dmg: 1.0 },
     sporecap_brute: { model: Q('tm_sporecap'), height: 2.1, speed: 4.4, hp: 1.3, dmg: 1.2 },
     // Whisperwood
@@ -130,7 +130,7 @@
         { type: 'field_rat', name: 'Field Rat', lv: [1, 3] },
         { type: 'cluckbeast', name: 'Feral Cluckbeast', lv: [2, 4] },
         { type: 'bog_hopper', name: 'Bog Hopper', lv: [3, 5] },
-        { type: 'bubble_ooze', name: 'Bubblegum Ooze', lv: [4, 6] },
+        { type: 'bubble_ooze', name: 'Pond Ooze', lv: [4, 6] },
         { type: 'thornwing', name: 'Thornwing Wasp', lv: [4, 6] },
         { type: 'sporecap', name: 'Sporecap', lv: [3, 6] }
       ],

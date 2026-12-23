@@ -1461,7 +1461,7 @@
       };
       const ring = this._mq?.ring;
       const turn = this._mq?.road?.target || (ring && !ring.at && ring.target);
-      if (!this.isInWorld || !p || p.dead || !this.scene || (this._opBeacon && !turn)) { hideAll(); return; }
+      if (!this.isInWorld || !p || p.dead || !this.scene || (this._opBeacon && !turn) || this._mqOnTrail) { hideAll(); return; }
       const obj = turn || (this.getTrackedObjective && this.getTrackedObjective());
       if (!obj || !isFinite(obj.x) || !isFinite(obj.z)) { hideAll(); return; }
 

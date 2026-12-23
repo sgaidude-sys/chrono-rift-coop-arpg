@@ -102,13 +102,14 @@
     // painted mobs (tm_*): phones get the _lite copy, same rule as ensureMobModel
     var lite = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || /[?&]fx=low/.test(location.search);
     var rat = 'models/monsters/qm/tm_rift_rat' + (lite ? '_lite.glb?v=2' : '.glb?v=3');
+    var slime = 'models/monsters/qm/tm_moss_slime' + (lite ? '_lite.glb?v=2' : '.glb?v=3');
     var chick = 'models/monsters/qm/tm_cluckbeast' + (lite ? '_lite.glb?v=2' : '.glb?v=3');
     var scenery = !lite && !/[?&]real=0\b/.test(location.search)
       ? ['models/env/real_maple.glb?v=8', 'models/env/real_pine.glb?v=3', 'models/env/real_rocks.glb?v=2', 'models/env/bush.glb?v=2']
       : ['models/env/oak.glb', 'models/env/pines.glb', 'models/env/rocks.glb', 'models/env/bush.glb?v=2'];
     var list = mob
-      ? ['models/animations_arpg.glb', 'models/monsters/qm/blob_greenblob.glb?v=5', rat, chick]
-      : ['models/animations_arpg.glb', 'models/monsters/qm/blob_greenblob.glb?v=5', rat, chick].concat(scenery);
+      ? ['models/animations_arpg.glb', slime, rat, chick]
+      : ['models/animations_arpg.glb', slime, rat, chick].concat(scenery);
     // a brand-new portal player picks a hero on the loading screen: that hero's model downloads the moment they tap
     window.CR_FIRST = first && !!window.CR_OFFLINE;
     var firstCove = window.CR_FIRST && !/[?&]cove=0\b/.test(location.search);
@@ -11817,33 +11818,33 @@
     });
   </script>
   <script src="assets/js/mmo_icons.js?v=5"></script>
-  <script src="assets/js/mmo_data.js?v=27"></script>
+  <script src="assets/js/mmo_data.js?v=28"></script>
   <script src="assets/js/world_core.js?v=27"></script>
-  <script src="assets/js/mmo_architecture.js?v=23"></script>
+  <script src="assets/js/mmo_architecture.js?v=24"></script>
   <script src="assets/js/mmo_world.js?v=85"></script>
-  <script src="assets/js/mmo_rpg.js?v=47"></script>
+  <script src="assets/js/mmo_rpg.js?v=48"></script>
   <script src="assets/js/mmo_audio.js?v=17"></script>
   <script src="assets/js/mmo_vfx.js?v=21"></script>
   <script src="assets/js/mmo_mobile.js?v=30"></script>
   <script src="assets/js/mmo_sky.js?v=42"></script>
-  <script src="assets/js/mmo_terrain.js?v=42"></script>
-  <script src="assets/js/mmo_foliage.js?v=54"></script>
+  <script src="assets/js/mmo_terrain.js?v=43"></script>
+  <script src="assets/js/mmo_foliage.js?v=55"></script>
   <script src="assets/js/mmo_rocks.js?v=5"></script>
   <script src="assets/js/mmo_props.js?v=6"></script>
   <script src="assets/js/mmo_water.js?v=11"></script>
   <script src="assets/js/mmo_music.js?v=3"></script>
   <script src="assets/js/mmo_combatfx.js?v=18"></script>
   <script src="assets/js/mmo_grounding.js?v=12"></script>
-  <script src="assets/js/mmo_anime.js?v=17"></script>
+  <script src="assets/js/mmo_anime.js?v=18"></script>
   <script src="assets/js/mmo_polish.js?v=23"></script>
   <script src="assets/js/mmo_realism.js?v=5"></script>
   <script src="assets/js/mmo_hud.js?v=8"></script>
-  <script src="assets/js/mmo_combat.js?v=19"></script>
+  <script src="assets/js/mmo_combat.js?v=20"></script>
   <script src="assets/js/mmo_skillvfx.js?v=14"></script>
   <script src="assets/js/mmo_talents.js?v=10"></script>
   <script src="assets/js/mmo_ui.js?v=27"></script>
   <script src="assets/js/mmo_tutorial.js?v=10"></script>
-  <script src="assets/js/mmo_social.js?v=20"></script>
+  <script src="assets/js/mmo_social.js?v=21"></script>
   <script src="assets/js/mmo_epic.js?v=11"></script>
   <script src="assets/js/mmo_travel.js?v=16"></script>
   <script src="assets/js/mmo_party.js?v=8"></script>
@@ -11852,13 +11853,13 @@
   <script src="assets/js/mmo_sfx.js?v=8"></script>
   <script src="assets/js/mmo_roles.js?v=2"></script>
   <script src="assets/js/mmo_hunt.js?v=6"></script>
-  <script src="assets/js/mmo_cc.js?v=3"></script>
+  <script src="assets/js/mmo_cc.js?v=4"></script>
   <script src="assets/js/mmo_style.js?v=5"></script>
   <script src="assets/js/mmo_flow.js?v=1"></script>
   <script src="assets/js/mmo_moves.js?v=11"></script>
   <script src="assets/js/mmo_kits.js?v=3"></script>
   <script src="assets/js/mmo_overdrive.js?v=7"></script>
-  <script src="assets/js/mmo_superspells.js?v=20"></script>
+  <script src="assets/js/mmo_superspells.js?v=21"></script>
   <script src="assets/js/mmo_phonebatch.js?v=1"></script>
   <script src="assets/js/mmo_finishers.js?v=3"></script>
   <script src="assets/js/mmo_feel.js?v=5"></script>
@@ -11903,7 +11904,7 @@
   <script src="assets/js/mmo_craft.js?v=3"></script>
   <script src="assets/js/mmo_return.js?v=4"></script>
   <script src="assets/js/mmo_hook.js?v=4"></script>
-  <script src="assets/js/mmo_calm.js?v=1"></script>
+  <script src="assets/js/mmo_calm.js?v=2"></script>
   <script src="assets/js/mmo_track.js?v=17"></script>
   <script src="assets/js/mmo_crazy.js?v=10"></script>
   <script src="assets/js/mmo_chat.js?v=4"></script>
@@ -11918,7 +11919,8 @@
   <script src="assets/js/mmo_riftvfx.js?v=10"></script>
   <script src="assets/js/mmo_cove_ui.js?v=8"></script>
   <script src="assets/js/mmo_cove.js?v=89"></script>
-  <script src="assets/js/mmo_meadows.js?v=27"></script>
+  <script src="assets/js/mmo_fungi.js?v=1"></script>
+  <script src="assets/js/mmo_meadows.js?v=28"></script>
   <script src="assets/js/mmo_whisperwood.js?v=9"></script>
   <script src="assets/js/mmo_journey.js?v=7"></script>
   <script src="assets/js/mmo_focus.js?v=2"></script>
@@ -11942,9 +11944,10 @@
   <script src="assets/js/cine/revive.js?v=1"></script>
   <script src="assets/js/mmo_cine_pilot.js?v=6"></script>
   <!-- Combat V2 defaults on in the web bundle. -->
-  <script src="assets/js/mmo_breakloop.js?v=28"></script>
-  <script src="assets/js/mmo_impact.js?v=3"></script>
+  <script src="assets/js/mmo_breakloop.js?v=29"></script>
+  <script src="assets/js/mmo_impact.js?v=4"></script>
   <script src="assets/js/mmo_slashfx.js?v=3"></script>
   <script src="assets/js/mmo_wyrm.js?v=2"></script>
+  <script src="assets/js/mmo_duel.js?v=1"></script>
 </body>
 </html>

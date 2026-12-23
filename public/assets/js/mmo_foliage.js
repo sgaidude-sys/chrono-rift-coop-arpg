@@ -421,6 +421,7 @@
     uniform vec3 uBiomeBase;
     uniform vec3 uBiomeTip;
     uniform vec3 uBiomeBloom;
+    uniform float uTrailBow; uniform vec4 uTrailA, uTrailB;    // living roots: start + direction; length, bend, frequency, phase
     uniform vec4 uClearSite;          // nearest boss arena or roadside shrine (x, z, rIn, rOut)
     varying vec3 vSunPart;
     varying vec3 vAmbPart;
@@ -510,6 +511,12 @@
       hgt *= mix(1.0, 0.44 + 0.46 * lush + 0.34 * rnd - 0.16 * uField.y, field);
       // Trampled fighting ground keeps the Fairy Ring danger arcs readable.
       hgt *= mix(.22,1.0,smoothstep(7.8,11.0,fairyRing));
+      if (uTrailB.x > 1.0) {                                                              // short turf along the living roots
+        vec2 tv = w - uTrailA.xy; float ts1 = dot(tv, uTrailA.zw), tu = clamp(ts1 / uTrailB.x, 0.0, 1.0);
+        float to1 = uTrailB.y * sin(uTrailB.z * clamp(ts1, 0.0, uTrailB.x) + uTrailB.w) * min(1.0, 6.4 * tu * (1.0 - tu)) + uTrailBow * 4.0 * tu * (1.0 - tu);
+        float td = abs(tv.x * uTrailA.w - tv.y * uTrailA.z - to1) + max(0.0, max(-ts1, ts1 - uTrailB.x));
+        hgt *= mix(0.16 + 0.12 * rnd, 1.0, smoothstep(0.9, 3.0, td + (rnd2 - 0.5) * 0.9));
+      }
       float sc = mask * fade;
       if (sc < 0.03) {
         collapse();
@@ -825,6 +832,7 @@
         uBiomeBase: { value: new THREE.Color(0x6b5632) },
         uBiomeTip: { value: new THREE.Color(0xc8a45e) },
         uBiomeBloom: { value: new THREE.Color(0xffc248) },
+        uTrailBow: { value: 0 }, uTrailA: { value: new THREE.Vector4() }, uTrailB: { value: new THREE.Vector4() },
         uClearSite: { value: new THREE.Vector4(99999, 99999, 1, 2) }
       }, TU);
       const mat = new THREE.ShaderMaterial({

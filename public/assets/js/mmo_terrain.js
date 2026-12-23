@@ -155,7 +155,7 @@ gl_Position = projectionMatrix * mvPosition;`;
     varying vec3 vTerrN;
   `;
   const GROUND_FRAG_PARS = `
-    uniform float uTime;
+    uniform float uTime, uRingOn;
     uniform vec3 uPlayerPos;
     uniform float uWorldHalf;
     uniform sampler2D uCtrlA;
@@ -393,7 +393,7 @@ gl_Position = projectionMatrix * mvPosition;`;
     float dFairy = length(gUv - vec2(26.0, 71.0));
     float fairyMoss = smoothstep(6.6, 3.2, dFairy + (n2 - 0.5) * 1.1);
     col = mix(col, vec3(0.14, 0.46, 0.30), fairyMoss * 0.62);
-    float fairyPond = smoothstep(2.9, 1.85, dFairy + (n3 - 0.5) * 0.35);
+    float fairyPond = uRingOn * smoothstep(2.9, 1.85, dFairy + (n3 - 0.5) * 0.35);
     vec3 fairyWater = mix(vec3(0.11, 0.38, 0.50), vec3(0.28, 0.70, 0.78), smoothstep(2.5, 0.4, dFairy));
     col = mix(col, fairyWater, fairyPond * 0.88);
 
@@ -442,7 +442,7 @@ gl_Position = projectionMatrix * mvPosition;`;
     totalEmissiveRadiance += vec3(0.05, 0.034, 0.014) * torchGlow * torchGlow;
     float dFairyE = length(gUv - vec2(26.0, 71.0));
     float fairyRingGlow = smoothstep(5.8, 1.2, dFairyE) * (0.34 + 0.14 * sin(uTime * 2.2 + dFairyE * 0.9));
-    totalEmissiveRadiance += vec3(0.18, 0.54, 0.84) * fairyRingGlow * 0.52;
+    totalEmissiveRadiance += vec3(0.18, 0.54, 0.84) * fairyRingGlow * uRingOn * 0.52;
   `;
 
   function makeGradientMap() {
@@ -554,6 +554,7 @@ gl_Position = projectionMatrix * mvPosition;`;
           geometry: geo, box: new THREE.Box3(), frustum: new THREE.Frustum(), matrix: new THREE.Matrix4() };
       }
       const U = this.groundUniforms;
+      U.uRingOn = window.CR_RING_GLOW || (window.CR_RING_GLOW = { value: 1 });         // off while Mycelord has torn the Fairy Ring up
       U.uField = { value: new THREE.Vector2() };
       U.uExterior = { value: 0 };
       U.uDeposit = { value: new THREE.Color() };

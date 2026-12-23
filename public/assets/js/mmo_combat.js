@@ -96,7 +96,7 @@
   }
   const _guardQ = new THREE.Quaternion();
 
-  const postureMax = (m) => m.isBoss ? 260 : (m.isElite ? 120 : 70);
+  const postureMax = (m) => m._guard || m.isBoss ? m._guard || 260 : (m.isElite ? 120 : 70);
 
   function starTexture() {
     const S = 128, c = document.createElement('canvas');
@@ -239,7 +239,7 @@
           if (!e.repeat) this.dodgeRoll();
         } else if (k === 'alt') {
           e.preventDefault(); e.stopImmediatePropagation();
-          if (!e.repeat && orig.jump) orig.jump.call(this);
+          if (!e.repeat) this.jump();      // late-bound: the duel's springy toadstools hook it
         } else if (k === 'g') {
           if (!e.repeat) this.startBlock();
         }

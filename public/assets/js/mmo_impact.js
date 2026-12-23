@@ -181,8 +181,8 @@
   // ---- airborne bodies are thrown into a new shape by each blow ----------------------------
   function reshape(m, kind) {
     const U = m._tum || (m._tum = { p:0, r:0, vp:0, vr:0, tp:0, tr:0, i:Math.floor(Math.random()*4) });
-    const k = m.isElite ? .5 : 1;
-    if (kind === 'rise' || kind === 'lift') { U.tp = Math.round(U.p/6.2832)*6.2832-(m.isElite ? .7 : 6.2832); U.tr = .25; U.vp -= 5*k; return; }
+    const k = m.isElite || m.isBoss ? .5 : 1;
+    if (kind === 'rise' || kind === 'lift') { U.tp = Math.round(U.p/6.2832)*6.2832-(m.isElite || m.isBoss ? .7 : 6.2832); U.tr = .25; U.vp -= 5*k; return; }
     const s = T.shapes[U.i++%T.shapes.length], turn = Math.round(U.p/6.2832)*6.2832;
     U.tp = turn+s[0]*k; U.tr = s[1]*k; U.vp += (U.tp-U.p)*7; U.vr += (U.tr-U.r)*7;
   }
@@ -301,7 +301,7 @@
     stats.lags++;
   }
   function blow(g, m, kind, strike, dir, broke) {
-    const p = g.player, dead = m.dead, big = m.isBoss, heavy = m.isElite || big;
+    const p = g.player, dead = m.dead, big = m.isBoss && !m._open, heavy = m.isElite || m.isBoss;
     const w = T.weight[p.classId] || 1, sec = T.lag[kind]*w+(dead ? T.lag.kill*.5 : 0);
     const s = (T.blow[kind] || .6)*(big ? .2 : heavy ? .55 : 1)*Math.sqrt(w);
     const tw = strike ? (strike.index === 1 ? -.55 : .5)*(kind === 'rise' ? .2 : 1) : (Math.random()-.5);
@@ -503,7 +503,7 @@
       if (p && !p.grounded && p.pos.y > .5 && this.isSimHost() && !this.blBlocked() && (p._hops || 0) < T.hops) {
         let best = null, d = T.hopReach;
         for (const m of this.monsters) {
-          if (m.dead || m.hp <= 0 || m.isBoss || m.cc?.st !== 1 || m.cc.slam) continue;
+          if (m.dead || m.hp <= 0 || (m.isBoss && !m._open) || m.cc?.st !== 1 || m.cc.slam) continue;
           const e = Math.hypot(near(this,m),(m.cc.y-p.pos.y)*.8);
           if (e < d) { d = e; best = m; }
         }
@@ -535,7 +535,7 @@
       if (ours) this._iMute = 2;
       let r;
       try { r = orig.ccFx.apply(this,arguments); } finally { this._iMute = mute; }
-      if (kind === 'slam' && m && !m.isBoss && !story(this)) {
+      if (kind === 'slam' && m && (!m.isBoss || m._open) && !story(this)) {
         this.hitStopTimer = stop;
         whip(m,Math.sin(m.yaw||0),Math.cos(m.yaw||0),1.05,.3);
         hold(this,m,T.lag.land);
@@ -616,13 +616,14 @@
     cameraRig(dt) {
       const p = this.player, fight = this._blFightAt && performance.now()-this._blFightAt < 2600;
       const ranged = p?.classId === 'ranger' || p?.classId === 'arcanist';
-      const want = fight && !story(this) && !this._blBossNear && !p.dead && !this.isAnyModalOpen && !(this._superCamBlend > .01) ? ranged ? .45 : 1 : 0;
+      const duel = this.monsters.some(m => m._duel?.engaged && !m.dead && near(this,m) < 26) && window.CR_DUEL?.T;
+      const want = fight && !story(this) && !this._blBossNear && !p.dead && !this.isAnyModalOpen && !(this._superCamBlend > .01) ? ranged && !duel ? .45 : 1 : 0;
       const k = this._iCam = (this._iCam || 0)+(want-(this._iCam || 0))*(1-Math.exp(-dt*(want > (this._iCam || 0) ? T.fightIn : T.fightOut)));
       // In the air there are two bodies to show, and big enemies need more room still: step back, don't lean in.
       const foe = this._blAirTarget, tall = foe && !foe.dead ? clamp((foe.desiredHeight || 1.8)-2,0,3) : 0;
-      const up = !ranged && (p.pos.y > .6 || this._blAirT > 0) ? 1 : 0;
+      const up = (!ranged && (p.pos.y > .6 || this._blAirT > 0)) || this._duelLift > .4 ? 1 : 0;
       this._iAir = (this._iAir || 0)+(up-(this._iAir || 0))*(1-Math.exp(-dt*(up ? 5 : 1.4)));
-      const goal = T.fightZoom+(T.airZoom-T.fightZoom+tall*1.4)*this._iAir;
+      const goal = duel ? duel.camGround+(duel.camAir-duel.camGround)*this._iAir : T.fightZoom+(T.airZoom-T.fightZoom+tall*1.4)*this._iAir;
       if (k > .002 && this.cameraZoom > goal) {
         // Shorten and lower the finished orbit. Wheel, pinch and pitch stay the player's.
         const d = this._desiredCam, y0 = p.pos.y+(this._camTerrY || 0), full = this.cameraZoom;
@@ -657,7 +658,7 @@
     if (!w && !o.x && !o.z) return;
     const sb = clamp(g._superCamBlend || 0,0,1), q0 = g.cameraPitch ?? .645, q = q0+((g._superCamPitch ?? q0)-q0)*sb;
     g._desiredCam.x += o.x; g._desiredCam.z += o.z;
-    _look.set(p.pos.x+o.x,p.pos.y+1.3+(g._camTerrY || 0)+Math.max(0,.5-q-(g._camLift || 0))*9*Math.min(1,(g._camBoomK || 1)*1.15),p.pos.z+o.z);
+    _look.set(p.pos.x+o.x,p.pos.y+1.3+(g._camTerrY || 0)+Math.max(0,.5-q-(g._camLift || 0))*9*Math.min(1,(g._camBoomK || 1)*1.15)+(g._duelLift || 0),p.pos.z+o.z);
     g._camLookTarget = _look; g._camLookBlend = 1;
   }
   function dropBody(g, m) {

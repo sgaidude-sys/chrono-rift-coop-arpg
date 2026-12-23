@@ -97,7 +97,7 @@
       const t = this.getMobileObjectiveTarget && this.getMobileObjectiveTarget();
       const busy = this.cutsceneActive || this.isAnyModalOpen || (this._op && !this._op.done) || !p || !p.pos || !cam || typeof THREE === 'undefined';
       const dist = t && p && p.pos ? Math.hypot(t.x - p.pos.x, t.z - p.pos.z) : 0;
-      if (busy || !t || dist < 9) { el.classList.remove('on'); return; }
+      if (busy || !t || dist < 9 || this._mqOnTrail) { el.classList.remove('on'); return; }
       const W = window.innerWidth, H = window.innerHeight;
       const v1 = this._calmV1 || (this._calmV1 = new THREE.Vector3()), v2 = this._calmV2 || (this._calmV2 = new THREE.Vector3());
       v1.set(p.pos.x, (p.pos.y || 0) + 1, p.pos.z).project(cam);

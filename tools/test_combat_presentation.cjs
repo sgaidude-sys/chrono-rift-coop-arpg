@@ -161,7 +161,7 @@ Object.assign(g, {
 });
 g.mqMillDone();
 assert.equal(marker, spot);
-assert.deepEqual({...g.getMobileObjectiveTarget()},{x:10,z:87,label:'Glowing roots',action:'explore'});
+assert.deepEqual({...g.getMobileObjectiveTarget()},{x:10,z:87,label:'Living roots',action:'explore'});
 afterSpeech();
 assert.deepEqual({...g.getMobileObjectiveTarget()},{x:10,z:86,label:'Old Mossbelly',action:'combat'});
 g._mq.moss.m.dead = true;

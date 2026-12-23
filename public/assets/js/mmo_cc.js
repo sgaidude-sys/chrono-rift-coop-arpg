@@ -56,7 +56,7 @@
       if (!m || m.dead || m.hp <= 0) return false;
       o = o || {};
       const local = !caster || caster === this.player;
-      if (m.isBoss) {                                   // bosses: posture instead of CC
+      if (m.isBoss && !m._open) {                                   // bosses: posture instead of CC
         if (local && this.addPosture && (tag === 'launch' || tag === 'slam')) this.addPosture(m, tag === 'slam' ? 30 : 22);
         return false;
       }
@@ -208,7 +208,7 @@
       for (let i = 0; i < this.monsters.length; i++) {
         const m = this.monsters[i], c = m.cc;
         if (!c || !m.meshRoot) continue;
-        const wantTilt = c.st === ST_DOWN ? 1.25 : (c.st === ST_AIR ? 0.45 + Math.min(0.5, c.jug * 0.08) : 0);
+        const wantTilt = m._duel ? (c.st === ST_DOWN ? 1.32 : .3) : c.st === ST_DOWN ? 1.25 : (c.st === ST_AIR ? 0.45 + Math.min(0.5, c.jug * 0.08) : 0);
         c.tilt += (wantTilt - c.tilt) * Math.min(1, dt * (c.st === ST_DOWN ? 14 : 8));
         // live mobs get their root y reset every frame by the core loop; corpses don't, so set it absolutely
         if (m.dead) m.meshRoot.position.y = c.y;

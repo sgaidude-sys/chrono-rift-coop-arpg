@@ -355,77 +355,6 @@
     D.sc.material.opacity=.66*D.k;
   }
 
-  // One instanced meadow mushroom batch and one luminous spore trail.
-  // Instances use world heights and own their geometry, but share the streamed map.
-  function makeRootTrail(scene, sites, source) {
-    const grp = new THREE.Group(), age = { value:0 };
-    const geo = source ? source.geometry.clone() : new THREE.LatheGeometry(
-      [[.08,0],[.05,.29],[.20,.31],[.16,.38],[.08,.43],[0,.44]].map(a=>new THREE.Vector2(...a)), 9);
-    geo.computeBoundingBox();
-    const h = Math.max(.01, geo.boundingBox.max.y - geo.boundingBox.min.y);
-    const mat = new THREE.MeshStandardMaterial({
-      map:source?.material.map || null, color:source ? 0xffeed2 : 0xb98760,
-      vertexColors:!!geo.attributes.color, emissive:0x10281c, roughness:.86
-    });
-    mat.userData.noTerrain = true;
-    mat.onBeforeCompile = shader => {
-      shader.uniforms.uAge = age;
-      shader.vertexShader = 'attribute float distanceAlong; uniform float uAge;\n' + shader.vertexShader
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed *= smoothstep(0.,3.,uAge*14.-distanceAlong);');
-    };
-    // Room for both short legs. The Ring objective can retarget the
-    // existing caps, spore lights and GPU buffers on Mossbelly's death.
-    const capacity = Math.max(48, sites.length);
-    const caps = new THREE.InstancedMesh(geo, mat, capacity);
-    geo.setAttribute('distanceAlong', new THREE.InstancedBufferAttribute(new Float32Array(capacity),1));
-    caps.frustumCulled = false;
-    const points = new THREE.BufferGeometry();
-    points.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(capacity*3),3));
-    points.setAttribute('distanceAlong',new THREE.Float32BufferAttribute(new Float32Array(capacity),1));
-    const mist = new THREE.Points(points, new THREE.ShaderMaterial({
-      transparent:true,depthWrite:false,blending:THREE.AdditiveBlending, uniforms:{uAge:age},
-      vertexShader:`attribute float distanceAlong; uniform float uAge; varying float glow;
-        void main(){
-          vec4 p=modelViewMatrix*vec4(position,1.);
-          float pulse=max(0.,sin(uAge*2.4-distanceAlong*.22));
-          glow=smoothstep(1.,3.,uAge*14.-distanceAlong)*(.24+.66*pulse*pulse);
-          gl_Position=projectionMatrix*p; gl_PointSize=clamp(410./max(1.,-p.z),3.,82.);
-        }`,
-      fragmentShader:`varying float glow; void main(){
-        float d=length(gl_PointCoord-.5);
-        gl_FragColor=vec4(.47,1.,.74,glow*(exp(-19.*d*d)+.5*exp(-220.*d*d)));
-      }`
-    }));
-    grp.userData.age = age;
-    grp.userData.source = source?.geometry.uuid;
-    grp.userData.height = h;
-    grp.add(caps,mist);
-    updateRootTrail(grp,sites);
-    scene.add(grp);
-    return grp;
-  }
-
-  function updateRootTrail(grp, sites) {
-    const [caps,mist] = grp.children, node = new THREE.Object3D();
-    const along = caps.geometry.attributes.distanceAlong;
-    const {position, distanceAlong} = mist.geometry.attributes;
-    grp.userData.age.value = 0;
-    caps.count = sites.length;
-    mist.geometry.setDrawRange(0, sites.length);
-    sites.forEach(({x,y,z,d},i) => {
-      const height = .36 + Math.random()*.26;
-      node.position.set(x,y-.025,z); node.rotation.y = Math.random()*6.28;
-      node.scale.setScalar(height/grp.userData.height);
-      node.updateMatrix(); caps.setMatrixAt(i,node.matrix);
-      along.setX(i,d); distanceAlong.setX(i,d);
-      position.setXYZ(i,x,y+height,z);
-    });
-    // Bounds include the unused tail in r128. Collapse it onto a live point.
-    for (let i=sites.length; i<position.count; i++) position.copyAt(i,position,0);
-    mist.geometry.computeBoundingSphere();
-    for (const a of [caps.instanceMatrix,along,position,distanceAlong]) a.needsUpdate = true;
-  }
-
   // a soft burst of light motes (replaces the cartoon flipbook explosions)
   function makePuff(scene, at, color, n, speed, life) {
     const T = tex(), N = n || 70;
@@ -523,7 +452,8 @@
       makeTear(proxies, origin, 0);
       makePuff(proxies, origin, 0xffffff, 1, 1, 1);
       makeFire(proxies, 0, 0, 0);
-      const roots=makeRootTrail(proxies, [{x:0,y:0,z:0,d:0}], this.propInst?.env_mushroom0);
+      const roots=window.CR_FUNGI ? window.CR_FUNGI.trail(proxies, {path:window.CR_FUNGI.path(this, V(0,0,0), V(0,0,12))}) : new THREE.Group();
+      if (window.CR_FUNGI) { const K=window.CR_FUNGI.kit(); proxies.add(new THREE.Mesh(K.geo[0], K.mat)); }
       mats();
       const cloud = new THREE.Group();
       cloud.add(new THREE.Mesh(new THREE.CircleGeometry(4,32), cloudMat.clone()),
@@ -950,55 +880,57 @@
       this.setOpBeacon?.(spot);
       E.mill = null;
       say(this, LY, 'mq_lyra_roots', "Look, the spore roots. They're all pulsing the same way.", 3.6);
-      banner('THE IMPS ARE GONE', 'Follow the glowing roots', 1, 'gold done pop');
+      banner('THE IMPS ARE GONE', 'Follow the living roots', 1, 'gold done pop');
       afterTalk(() => { const s = this.mqState(); if (s && s.mq.s === 'moss') this.startAlpha(); }, 2200, 6000);
     },
-    // dry, level ground about 40 m out from the windmill (the shore north of it is a lake), leaning
-    // toward the heart of the Meadows and away from the Fairy Ring
+    // His den: open grass off the road, dry and level, 36-50 m out from the windmill. Far enough from the Fairy
+    // Ring that the second leg is a real walk (it used to be the paved highway, ten steps from the Ring).
     mqMossSpot() {
-      const mill = this.mqSites().mill, ring = this.mqSites().ring;
-      const h = (x, z) => groundY(this, x, z);
-      const toward = Math.atan2(40 - mill.x, 330 - mill.z);
+      const { mill, ring, front } = this.mqSites(), W = this.worldGen;
       let best = null, bs = -Infinity;
-      for (let i = 0; i < 24; i++) {
-        const a = toward + ((i % 2 ? 1 : -1) * Math.ceil(i / 2)) * (Math.PI / 12);
-        for (const R of [40, 34, 46]) {
-          const x = mill.x + Math.sin(a) * R, z = mill.z + Math.cos(a) * R;
-          if (Math.hypot(x, z) < 52) continue;                           // outside the town wall
-          let dry = true, lo = Infinity, hi = -Infinity;
-          for (let k = 0; k < 6 && dry; k++) {
-            const y = h(x + Math.sin(k) * 7, z + Math.cos(k) * 7);
-            if (y < -0.35) dry = false; lo = Math.min(lo, y); hi = Math.max(hi, y);
-          }
-          if (!dry || !this.mqClear(x, z, 4)) continue;
-          const sc = -Math.abs(a - toward) * 2 - (hi - lo) + Math.min(30, Math.hypot(x - ring.x, z - ring.z)) * 0.05;
-          if (sc > bs) { bs = sc; best = V(x, 0, z); }
-        }
-        if (best && i > 6) break;
+      for (let i = 0; i < 36; i++) for (const R of [36, 42, 48]) {
+        const a = i * Math.PI / 18, x = mill.x + Math.sin(a) * R, z = mill.z + Math.cos(a) * R;
+        if (Math.hypot(x, z) < 57) continue;                             // outside the town wall
+        const road = W?.roadDist ? W.roadDist(x, z) : 20;
+        let lo = Infinity, hi = -Infinity;
+        for (let k = 0; k < 8; k++) { const y = groundY(this, x + Math.sin(k * .785) * 8, z + Math.cos(k * .785) * 8); lo = Math.min(lo, y); hi = Math.max(hi, y); }
+        if (lo < -0.3 || !this.mqClear(x, z, 4)) continue;
+        const trees = (this.worldObstacles || []).filter((o) => o.r > 0 && Math.hypot(o.x - x, o.z - z) < 15).length;
+        const sc = Math.min(road, 16) * .5 + Math.min(trees, 4) * .7 - Math.abs(Math.hypot(x - ring.x, z - ring.z) - 70) * .06 - (hi - lo) * 2 - Math.hypot(x - front.x, z - front.z) * .03;
+        if (sc > bs) { bs = sc; best = V(x, 0, z); }
       }
-      return best || V(mill.x + 18, 0, mill.z + 36);
+      return best || V(mill.x - 30, 0, mill.z - 18);
     },
     mqRoots(from, to) {
       const E = this._mq = this._mq || {};
+      const F = window.CR_FUNGI;
       E.rootT = 0;
-      const sites = [];
-      const dir = V(to.x - from.x, 0, to.z - from.z); const len = dir.length(); dir.normalize();
-      for (let d = 3; d < len - 3; d += 3.2) {
-        for (let k = 0; k < 2; k++) {
-          const w = (k ? 1 : -1) * (0.8 + Math.random() * 1.2) + Math.sin(d * 0.35) * 0.8;
-          const x = from.x + dir.x * d + dir.z * w, z = from.z + dir.z * d - dir.x * w;
-          if (!this.mqClear(x, z, 0.3)) continue;
-          sites.push({x, y:groundY(this,x,z), z, d:d+Math.random()*1.5});
-        }
-      }
-      const old = E.roots?.[0], source = this.propInst?.env_mushroom0;
-      if (old && sites.length && old.userData.source === source?.geometry.uuid &&
-          sites.length <= old.children[0].instanceMatrix.count) {
-        updateRootTrail(old,sites);
-        return;
-      }
-      this.mqClearFx('roots');
-      E.roots = sites.length ? [makeRootTrail(this.scene, sites, source)] : [];
+      if (!F || Math.hypot(to.x - from.x, to.z - from.z) < 4) { this.mqClearFx('roots'); return; }
+      const roads = this.worldGen, ring = Math.hypot(to.x - this.mqSites().ring.x, to.z - this.mqSites().ring.z) < 22;
+      const opt = {
+        path: F.path(this, from, ring ? this.mqSites().ring : to), seed: ring ? 8 : 5, fat: 1.1,
+        ground: (x, z) => groundY(this, x, z), clear: (x, z, pad) => this.mqClear(x, z, pad),
+        road: (x, z) => roads?.roadDist ? roads.roadDist(x, z) : 99,
+        // Mossbelly's caps are warm and mossy; the ones that lead to Mycelord take on his violet
+        from: ring ? [1.0, .98, .82] : [1.18, .96, .66], to: ring ? [.98, .74, 1.2] : [1.15, .8, .5],
+        colony: ring ? null : to
+      };
+      const old = E.roots?.[0];
+      if (old) F.retarget(old, opt); else E.roots = [F.trail(this.scene, opt)];
+      const P = opt.path; this.grassU?.uTrailA?.value.set(P.x, P.z, P.dx, P.dz); this.grassU?.uTrailB?.value.set(P.len, P.amp, P.freq, P.phase);
+      if (this.grassU?.uTrailBow) this.grassU.uTrailBow.value = P.bow;
+      E.lead = { on: true, off: 0, best: Infinity, idle: 0 };
+    },
+    // The roots do the pointing. The gold arrow only comes back for someone who has lost them.
+    mqLead(dt) {
+      const E = this._mq, P = E?.roots?.[0]?.userData.path, L = E?.lead;
+      if (!P || !L) { this._mqOnTrail = false; return; }
+      const at = window.CR_FUNGI.lateral(P, this.player.pos.x, this.player.pos.z), left = P.len - at.s;
+      L.off = at.d > 8 ? L.off + dt : 0;
+      if (left < L.best - 1.5 || E.moss?.met) { L.best = left; L.idle = 0; } else L.idle += dt;
+      L.on = L.off < 1.6 && L.idle < 12;
+      this._mqOnTrail = L.on && !this._autoRun;
+      if (this._opBeacon) this._opBeacon.g.visible = !this._mqOnTrail;
     },
 
     // ---- 4. Old Mossbelly (the opening's Alpha) ---------------------------------------------------
@@ -1024,7 +956,7 @@
       const m = this._opAlpha; if (!m || !m._mqMoss) return false;
       const p = this.player;
       const d = Math.round(Math.hypot(m.pos.x - p.pos.x, m.pos.z - p.pos.z));
-      const info = d > 17 ? `Follow the glowing roots · ${d} m` : `Stay out of the spores! · ${Math.max(0, Math.ceil(100 * m.hp / m.maxHp))}% HP`;
+      const info = d > 17 ? `Follow the living roots · ${d} m` : `Stay out of the spores! · ${Math.max(0, Math.ceil(100 * m.hp / m.maxHp))}% HP`;
       banner('★ OLD MOSSBELLY', info, 1 - m.hp / m.maxHp, 'danger' + (fresh ? ' pop' : ''));
       return true;
     },
@@ -1085,7 +1017,9 @@
       const E = this._mq = this._mq || {};
       const front = this.mqSites().ringFront;
       E.ring = { at: false, target:front };
-      this.mqRoots(this.player.pos, front);
+      // they grow out of the colony he was guarding, if the hero is still standing by it
+      const den = st.mq.moss && V(st.mq.moss[0], 0, st.mq.moss[1]);
+      this.mqRoots(den && Math.hypot(den.x - this.player.pos.x, den.z - this.player.pos.z) < 26 ? den : this.player.pos, front);
       this.setOpBeacon?.(front);
       if (this.storyObjective) this.storyObjective('EPISODE I · THE FAIRY RING');
       this.mqRingBanner(fresh);
@@ -1101,7 +1035,7 @@
       if (E.ring.at) return;
       // The cutscene starts at the ring boundary, not at the beacon inside.
       const d = Math.max(1,Math.ceil(Math.hypot(ring.x - p.pos.x, ring.z - p.pos.z)-20));
-      banner('EPISODE I · REACH THE FAIRY RING', `Follow the gold arrow to Fungaron · ${d} m`, 0, 'gold' + (fresh ? ' pop' : ''));
+      banner('EPISODE I · REACH THE FAIRY RING', `Follow the roots · ${d} m`, 0, 'gold' + (fresh ? ' pop' : ''));
     },
     mqRingArrive() {
       const E = this._mq, st = this.mqState(); E.ring.at = true;
@@ -1113,7 +1047,7 @@
       this.clearOpBeacon && this.clearOpBeacon();
       this.episodeCredit('meadows','explore',1);
       // dusk falls, bars in, the camera turns to the ring and its ground starts to glow
-      E.dusk = true; if (this.setTimeOfDay) this.setTimeOfDay(0.76);
+      E.dusk = true; if (this.setTimeOfDay) this.setTimeOfDay(0.742);
       bars(true);
       E.shot = { at: V(ring.x, gy + 2.5, ring.z), t: 0, max: 12, pitch:.43, zoom:5 };
       caption('THE FUNGAL FAIRY RING', 'A burned compass spins toward the north', 3);
@@ -1312,6 +1246,7 @@
         else disposeObj(o);
       }
       E[kind] = [];
+      if (kind === 'roots') { this.grassU?.uTrailB?.value.set(0, 0, 0, 0); this._mqOnTrail = false; }
     },
     mqRoadGuide() {
       const E=this._mq, road=E?.road;
@@ -1541,7 +1476,7 @@
         const mob = E.moss?.m;
         if (mob && !mob.dead) return {x:mob.pos.x, z:mob.pos.z, label:'Old Mossbelly', action:'combat'};
         const at = st.mq.moss;
-        return !mob && at ? {x:at[0], z:at[1], label:'Glowing roots', action:'explore'} : null;
+        return !mob && at ? {x:at[0], z:at[1], label:'Living roots', action:'explore'} : null;
       }
       if (s === 'done' && E.road?.target) {
         const at=E.road.target;
@@ -1586,6 +1521,7 @@
       if (E.fire && E.fire.length && E.fire.every((f) => f.userData.out && f.userData.k <= 0.01)) { this.mqClearFx('sparks'); E.fireGone = (E.fireGone || 0) + dt; if (E.fireGone > 40) { E.fireGone = 0; this.mqClearFx('fire'); } }
       E.rootT = (E.rootT || 0) + dt;
       if (E.roots?.length) E.roots[0].userData.age.value = E.rootT;
+      this.mqLead(dt);
       // spore clouds
       if (E.clouds && E.clouds.length) {
         E.clouds = E.clouds.filter((c) => {

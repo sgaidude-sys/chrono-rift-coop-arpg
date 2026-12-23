@@ -519,25 +519,26 @@
     }`;
 
   // Subtle Translucent Cel-Shaded Dust Puff (hugs ground outer banks without blocking split)
+  // Loose earth hanging in the air: soft edges, eaten away by noise, lit by whatever light there is.
   const DUST_FRAG = `
     uniform float uAge;
     uniform float uSeed;
     uniform float uAlpha;
+    uniform float uLit;
     varying vec3 vNormalV;
     varying vec3 vPosL;
     float h21(vec2 p) { p = fract(p * vec2(127.1, 311.7)); p += dot(p, p + 34.5); return fract(p.x * p.y); }
     float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
     void main() {
-      float n = vn(vPosL.xy * 2.2 + vPosL.z * 1.6 + uSeed);
-      float cut = smoothstep(0.20, 0.96, uAge) * 1.05;
-      if (n * 0.85 + 0.15 < cut) discard;
-      float ndl = dot(normalize(vNormalV), normalize(vec3(0.45, 0.75, 0.45))) * 0.5 + 0.5;
-      vec3 lightDust = vec3(0.70, 0.63, 0.54);
-      vec3 darkDust = vec3(0.38, 0.32, 0.27);
-      vec3 c = ndl > 0.52 ? lightDust : darkDust;
-      float edge = smoothstep(0.0, 0.55, abs(vNormalV.z));
-      gl_FragColor = vec4(c, clamp((1.0 - smoothstep(0.45, 1.0, uAge)) * 0.36 * edge * uAlpha, 0.0, 1.0));
+      vec2 q = vPosL.xy * 1.7 + vPosL.z * 1.3 + uSeed;
+      float n = vn(q + uAge * 0.7) * 0.55 + vn(q * 2.3 - uAge * 0.9) * 0.29 + vn(q * 5.1) * 0.16;
+      vec3 N = normalize(vNormalV);
+      float ndl = smoothstep(0.1, 0.95, dot(N, normalize(vec3(0.35, 0.8, 0.45))) * 0.5 + 0.5 + (n - 0.5) * 0.7);
+      vec3 c = mix(vec3(0.20, 0.165, 0.13), vec3(0.56, 0.49, 0.40), ndl) * uLit;
+      float body = smoothstep(0.12, 0.95, abs(N.z) + (n - 0.5) * 0.9);
+      float eaten = smoothstep(uAge * 0.95 - 0.12, uAge * 0.95 + 0.34, n + 0.12);
+      gl_FragColor = vec4(c, clamp((1.0 - smoothstep(0.35, 1.0, uAge)) * 0.5 * body * body * eaten * uAlpha, 0.0, 1.0));
     }`;
 
   // Boiling Anime Cauliflower Fireball Shader (Reference Shot 6 — strict varying match!)
@@ -1640,7 +1641,7 @@
           old.mat.dispose();
         }
         const mat = new THREE.ShaderMaterial({
-          uniforms: { uAge: { value: 0 }, uSeed: { value: Math.random() * 20 }, uAlpha: { value: 1.0 } },
+          uniforms: { uAge: { value: 0 }, uSeed: { value: Math.random() * 20 }, uAlpha: { value: 1.0 }, uLit: { value: 1 - .58 * (this.skyUniforms?.uNight?.value || 0) } },
           vertexShader: SIMPLE_VERT, fragmentShader: DUST_FRAG,
           transparent: true, depthWrite: false, side: THREE.FrontSide
         });

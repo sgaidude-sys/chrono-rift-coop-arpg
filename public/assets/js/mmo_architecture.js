@@ -2287,9 +2287,17 @@
       const mill = addOldWindmillRuins(B1, obs, -24.0, 66.0, 0.56, this, lanternTex, mats, low, addPool1);
 
       // E. Landmark #2: Glowing Fungal Fairy Ring (26, 71)
-      addFungalFairyRing(B1, obs, 26.0, 71.0, low, addPool1);
+      // In its own group: Mycelord tears it up when he rises (mmo_duel.js).
+      const BR = new GeoBatcher(mats, 26, 71), ringAt = obs.length;
+      const poolMark = pools1.length;
+      addFungalFairyRing(BR, obs, 26.0, 71.0, low, addPool1);
+      const poolsR = pools1.splice(poolMark);
+      for (let i = ringAt; i < obs.length; i++) obs[i]._ring = obs[i].r;
+      const ringGrp = BR.buildGroup('fairy_ring');
 
       const grp1 = B1.buildGroup('south_highway_near');
+      const poolMeshR = buildLightPoolMesh(this, 26, 71, poolsR); if (poolMeshR) ringGrp.add(poolMeshR);
+      this.scene.add(ringGrp); if (this._duelRing) ringGrp.visible = false;
       if (mill && mill.sailMount) {
         grp1.add(mill.sailMount);
         this._windmillSails = mill.sailSpin;

@@ -281,9 +281,11 @@
   finish('qm/more_dragon qm/fly_dragon_evolved', .28, 0xffc481);
   finish('qm/big_demon qm/fly_alpaking_evolved', .33, 0xff9759, .085);
   finish('qm/big_bluedemon', .33, 0x80d6ff);
-  finish('qm/basic_frog qm/blob_greenblob qm/basic_snake', .24, 0xbce796);
-  finish('qm/blob_pinkblob qm/basic_snake_angry', .29, 0xffb49f);
-  finish('qm/basic_wasp qm/blob_birb qm/basic_spider', .28, 0xffcf84);
+  finish('qm/basic_snake', .24, 0xbce796);
+  finish('qm/tm_moss_slime qm/tm_bog_toad', .24, 0xd8e6a0, 0, .6);
+  finish('qm/tm_pond_ooze qm/tm_thornwing', .27, 0xffcf94, 0, .6);
+  finish('qm/basic_snake_angry', .29, 0xffb49f);
+  finish('qm/blob_birb qm/basic_spider', .28, 0xffcf84);
   finish('qm/tm_rift_rat qm/tm_cluckbeast qm/tm_glade_pecker', .3, 0xf2c785, 0, .53);
   finish('qm/tm_prowler qm/tm_thicket_hound qm/tm_thumper qm/tm_monkroose', .31, 0x8ae4c6, 0, .53);
   finish('qm/tm_sporecap sf/mycelord', .28, 0x89f5df, 0, .65);

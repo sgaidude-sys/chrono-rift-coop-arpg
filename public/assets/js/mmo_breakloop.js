@@ -154,7 +154,7 @@
   window.CR_BREAK = { T, stats, revision };
   document.documentElement.classList.add('cr-combat-v2');
 
-  const postureMax = (m) => m.isBoss ? 260 : (m.isElite ? 120 : 70);
+  const postureMax = (m) => m._guard || m.isBoss ? m._guard || 260 : (m.isElite ? 120 : 70);
   const isBroken = (m) => m.staggerTimer > 0.05 && m._staggerSpan > 1;
   const ccSt = (m) => (m.cc ? m.cc.st : 0);   // 0 ground, else air/down (mmo_cc states are non-zero)
   const _v = new THREE.Vector3(), _ax = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
@@ -616,7 +616,9 @@
   // The beach opens on the plain controls; the full kit comes in with its first real fight (mmo_cove.js, mmo_bossopen.js).
   Object.defineProperty(ChronoRiftCoOpGame.prototype, '_cvLock', { configurable: true, get() { return this._cvS && !this._cvKit ? this._cvS : null; } });
   const live = m => m && !m.dead && m.hp > 0 && !m._noAim;
-  const flying = m => ccSt(m) === 1 && !m.cc.slam && !m.isBoss;
+  // A duel boss (mmo_duel.js) can be launched like anyone else while its guard is broken.
+  const fixed = m => m.isBoss && !m._open;
+  const flying = m => ccSt(m) === 1 && !m.cc.slam && !fixed(m);
   const clamp = THREE.MathUtils.clamp;
   Object.assign(stats, { swings: 0, contacts: 0, airThirds: 0, maxReach: 0, closed: 0, cancelled: 0 });
   // Build these once per rig from the clips already bundled with the game.
@@ -1826,7 +1828,7 @@
         const caught = [];
         for (const o of targets) {
           if (!live(o)) continue;
-          if (o.isBoss) { this.addPosture?.(o,T.rangedPosture); continue; }
+          if (fixed(o)) { this.addPosture?.(o,T.rangedPosture); continue; }
           if (!flying(o) && !this.ccApply(o,'launch',{vy:T.riseSpeed[p.classId],blRise:true},p)) continue;
           o.kbVel?.set(0,0,0);
           if (!bow) this.ccApply(o,'vacuum',{x:m.pos.x,z:m.pos.z,dur:T.pullTime,str:T.pullSpeed,stop:T.wellStop},p);
@@ -1957,7 +1959,7 @@
       let n = 0;
       for (let i = 0; i < this.monsters.length; i++) {
         const m = this.monsters[i], c = m.cc;
-        if (m.dead || !c || c.st !== 1 || c.slam || m.isBoss) continue;
+        if (m.dead || !c || c.st !== 1 || c.slam || fixed(m)) continue;
         if (Math.hypot(m.pos.x - p.pos.x, m.pos.z - p.pos.z) > 4.5) continue;
         if (this.blSpike(m)) n++;
       }
@@ -2004,7 +2006,7 @@
     applyDamageToMonster(mob, baseDmg, isHeavy, attacker, fromNetwork, netData, opts) {
       const local = mob && !mob.dead && !fromNetwork && (!attacker || attacker === this.player);
       if (!local || this._cvLock || this._blInternal) return orig.applyDamageToMonster.apply(this, arguments);
-      if (this._blContact?.air && mob !== this._blContact.m && !mob.isBoss &&
+      if (this._blContact?.air && mob !== this._blContact.m && !fixed(mob) &&
           Math.abs((mob.cc?.y || 0) - this.player.pos.y) > T.airReach) return;
       if (!mob._blScaled) this.blScale(mob);
       this._blFightAt = performance.now();
@@ -2065,7 +2067,7 @@
         const tw = mob.isBoss ? 0 : (fin ? 0.9 : (basic ? (this._blCombo === 1 ? -0.4 : 0.4) : 0.25)) * (mob.isElite ? 0.5 : 1);
         mob._rx = { t: 0, x: dx / d, z: dz / d, s: Math.max(str, mob._rx && mob._rx.t < 0.1 ? mob._rx.s : 0), tw };
         const beat = strike?.beat || strike?.order;
-        if (beat && st===1 && !mob.isBoss && !strike.secondary) {
+        if (beat && st===1 && !fixed(mob) && !strike.secondary) {
           const impulse = T.airImpulse[p.classId]?.[beat] || 0;
           mob._rx.bend = impulse * (mob.isElite ? .6 : 1);
         }
@@ -2086,7 +2088,7 @@
           this.addPosture(mob, gain + (arrowEnd ? T.eliteArrowPosture : staffEnd ? T.bossStaffPosture : 0));
         }
         // a skill on a broken enemy launches it into a juggle
-        if (skill && broken && !mob.isBoss && this.ccApply && st === 0) {
+        if (skill && broken && !fixed(mob) && this.ccApply && st === 0) {
           if (this.ccApply(mob, 'launch', { vy: T.launchVy * (mob._blBrute ? 1.08 : 1) }, p)) { stats.launches++; this.spawnFloatingText(mob.pos, 'LAUNCH!', '#7fe3ff', 16); }
         }
       }
@@ -2101,7 +2103,7 @@
       this._blChain = chain; this._blChainAt = now;
       // hit-stop only on finishers (calm-camera pass: per-hit freezes read as stutter)
       if (fin && !this._blContact?.secondary) this.hitStopTimer = Math.max(this.hitStopTimer || 0, 0.06);
-      if (mob.isBoss) return;
+      if (fixed(mob)) return;
       const c = mob.cc, hit = this._blContact;
       if (hit?.ranged) {
         mob.kbVel?.multiplyScalar(st || hit.rise ? 0 : T.pinKb);
@@ -2158,7 +2160,7 @@
     ccApply(m, tag, o, caster) {
       // mmo_cc normally stalls on any airborne hit. A landing cannot juggle again.
       if (tag === 'stall' && m === this._blLanding) return false;
-      if (tag === 'launch' && !this._cvLock && m && !m.isBoss) {
+      if (tag === 'launch' && !this._cvLock && m && !fixed(m)) {
         if (m.isElite && m._blRecovery > 0 && live(m) && !isBroken(m) &&
             (!caster || caster === this.player)) {
           this.addPosture?.(m,T.eliteLiftPosture);
@@ -2207,7 +2209,7 @@
         return;
       }
       const r = orig.ccFx ? orig.ccFx.apply(this, arguments) : undefined;
-      if (kind !== 'slam' || !m || m.dead || m.isBoss || this._cvLock) return r;
+      if (kind !== 'slam' || !m || m.dead || fixed(m) || this._cvLock) return r;
       // Twin axes drive straight into the ground. Leave the lead prone and
       // transfer the rebound into a wider wave, using the existing slam effect.
       const crush = !!m.cc?.blCrush;
@@ -2253,14 +2255,14 @@
           if (p.pos.y > T.hangTop && p.vy > 0) p.vy = 0;
           const k = 1 - Math.exp(-dt * T.airTether);
           const d = range(p, m) || 1;
-          const dist = p.classId === 'berserker' ? T.axeDist : T.airDist;
+          const dist = (p.classId === 'berserker' ? T.axeDist : T.airDist)+(m._bodyR || 0);
           const tx = p.pos.x + (m.pos.x - p.pos.x) * dist / d;
           const tz = p.pos.z + (m.pos.z - p.pos.z) * dist / d;
           if (d <= T.reach) {
             m.pos.x += (tx - m.pos.x) * k; m.pos.z += (tz - m.pos.z) * k;
           }
           if (m.targetPos) m.targetPos.set(m.pos.x, m.targetPos.y, m.pos.z);
-          const ty = Math.max(0.7, p.pos.y + 0.25);
+          const ty = Math.max(0.7, p.pos.y + 0.25 - (m._airDrop || 0));
           // Do not erase the impulse on the launch frame. Blend into the
           // tether as the player catches up instead of capping speed at takeoff.
           if (!c.blRise || c.air >= T.riseFree) {
@@ -2280,7 +2282,7 @@
           if (lead && m !== lead && !m.isElite && m.nameplateSprite) m.nameplateSprite.visible = false;
           if (m._elIcon?.visible) m._elIcon.scale.setScalar(m === lead ? .45 : .28);
         }
-        if (!c || c.st !== 1 || c.slam || m.dead || m === rave || m.isBoss) continue;
+        if (!c || c.st !== 1 || c.slam || m.dead || m === rave || fixed(m)) continue;
         if ((c.hold || 0) > 0) continue;
         // Enemies lifted by the same cut stay at blade height. Repeated
         // stalls must not send the rest of a pack metres above the weapon.
@@ -2451,7 +2453,7 @@
         const m = this.monsters[i];
         if (m.dead) continue;
         const dx=m.pos.x-p.pos.x, dz=m.pos.z-p.pos.z, d2=dx*dx+dz*dz;
-        if (m.isBoss) { if (d2<900) this._blBossNear=true; continue; }
+        if (m.isBoss) { if (d2<900 && !m._duel) this._blBossNear=true; continue; }
         if (!host || m.hp<=0 || d2>49) continue;
         if ((m.windupTimer || 0) > 0 || (m.attackAnimTimer || 0) > 0.3 || m._blSlam) busy++;
         else wait.push(m);
