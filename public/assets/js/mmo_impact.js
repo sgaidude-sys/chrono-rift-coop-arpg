@@ -36,7 +36,7 @@
     gravity:25, bounce:.39, slide:4.6, lieTime:2.5, bounces:3,
     // faster strike, same rhythm: contact comes sooner, the follow-through is kept
     strike:[1.32,1.34,1.66], airStrike:[1.42,1.42,1.62], follow:.92,
-    fightZoom:9.6, fightPitch:.44, fightIn:3.4, fightOut:1.15,
+    fightZoom:10.4, airZoom:12.4, fightPitch:.44, fightIn:3.4, fightOut:1.15,
     lastSlow:.27, lastTime:.34, kick: { finish:1.5, spike:2.6, rise:1.1, kill:1.7 },
     // ---- air game. Five cuts to a string instead of three; the two early beats
     // repeat at half damage, so a full string is worth what it was.
@@ -52,7 +52,7 @@
   const stats = { lifts:0, passes:0, hops:0, lags:0, blows:0, bodies:0, bounces:0, last:0 };
   window.CR_IMPACT = { T, stats };
   B.groundSpeed = T.strike; B.airSpeed = T.airStrike;
-  B.airCamZoom = 10; B.airCamPitch = .44; B.airPattern = T.airPattern; B.autoSpike = B.axeSpike = T.airPattern.length; B.swordAirGap = T.airGap;
+  B.airCamZoom = T.airZoom; B.airCamPitch = .44; B.airPattern = T.airPattern; B.autoSpike = B.axeSpike = T.airPattern.length; B.swordAirGap = T.airGap;
   for (const c in T.airCuts) { B.mobDamage[c].air = T.airCuts[c]; B.encounterDamage[c].air *= T.eliteAir; }
   const HANG = B.hangTop, SWORD = B.swordHang;
 
@@ -618,11 +618,16 @@
       const ranged = p?.classId === 'ranger' || p?.classId === 'arcanist';
       const want = fight && !story(this) && !this._blBossNear && !p.dead && !this.isAnyModalOpen && !(this._superCamBlend > .01) ? ranged ? .45 : 1 : 0;
       const k = this._iCam = (this._iCam || 0)+(want-(this._iCam || 0))*(1-Math.exp(-dt*(want > (this._iCam || 0) ? T.fightIn : T.fightOut)));
-      if (k > .002 && this.cameraZoom > T.fightZoom) {
+      // In the air there are two bodies to show, and big enemies need more room still: step back, don't lean in.
+      const foe = this._blAirTarget, tall = foe && !foe.dead ? clamp((foe.desiredHeight || 1.8)-2,0,3) : 0;
+      const up = !ranged && (p.pos.y > .6 || this._blAirT > 0) ? 1 : 0;
+      this._iAir = (this._iAir || 0)+(up-(this._iAir || 0))*(1-Math.exp(-dt*(up ? 5 : 1.4)));
+      const goal = T.fightZoom+(T.airZoom-T.fightZoom+tall*1.4)*this._iAir;
+      if (k > .002 && this.cameraZoom > goal) {
         // Shorten and lower the finished orbit. Wheel, pinch and pitch stay the player's.
         const d = this._desiredCam, y0 = p.pos.y+(this._camTerrY || 0), full = this.cameraZoom;
-        const near = 1-(1-T.fightZoom/full)*k, x = d.x-p.pos.x, z = d.z-p.pos.z, y = d.y-y0;
-        const drop = 1-k*clamp(((this.cameraPitch ?? .645)-T.fightPitch)*1.35,0,.42), out = 1+(1-drop)*.3;
+        const near = 1-(1-goal/full)*k, x = d.x-p.pos.x, z = d.z-p.pos.z, y = d.y-y0;
+        const drop = 1-k*(1-.45*this._iAir)*clamp(((this.cameraPitch ?? .645)-T.fightPitch)*1.35,0,.42), out = 1+(1-drop)*.3;
         d.x = p.pos.x+x*near*out; d.z = p.pos.z+z*near*out; d.y = y0+y*near*drop;
       }
       frameFight(this,dt,fight && !story(this) && !p.dead && !this.isAnyModalOpen);
@@ -644,7 +649,7 @@
     const f = g._iFocus;
     if (w) { x *= .42/w; z *= .42/w; }
     if (f && on && f.until > performance.now()) { x = (f.x-p.pos.x)*.5; z = (f.z-p.pos.z)*.5; w = w || 1; }
-    const l = Math.hypot(x,z), cap = f && f.until > performance.now() ? 7 : 5;
+    const l = Math.hypot(x,z), cap = f && f.until > performance.now() ? 7 : 5-2.4*(g._iAir || 0);
     if (l > cap) { x *= cap/l; z *= cap/l; }
     const s = 1-Math.exp(-dt*(w ? 3.2 : 1.8));
     o.x += (x-o.x)*s; o.z += (z-o.z)*s;
@@ -652,7 +657,7 @@
     if (!w && !o.x && !o.z) return;
     const sb = clamp(g._superCamBlend || 0,0,1), q0 = g.cameraPitch ?? .645, q = q0+((g._superCamPitch ?? q0)-q0)*sb;
     g._desiredCam.x += o.x; g._desiredCam.z += o.z;
-    _look.set(p.pos.x+o.x,p.pos.y+1.3+(g._camTerrY || 0)+Math.max(0,.5-q)*9,p.pos.z+o.z);
+    _look.set(p.pos.x+o.x,p.pos.y+1.3+(g._camTerrY || 0)+Math.max(0,.5-q-(g._camLift || 0))*9*Math.min(1,(g._camBoomK || 1)*1.15),p.pos.z+o.z);
     g._camLookTarget = _look; g._camLookBlend = 1;
   }
   function dropBody(g, m) {

@@ -28,7 +28,7 @@
     stuck: 4.2, stuckMax: 9, headTop: 4.6, headRoam: 2.6,
     order: ['bite','slam','bite','sweep','dive','bite','slam','bite','sweep','bite','dive'],
     cam: { zoom:14.6, pitch:.215, fov:56, yaw:.5 },
-    stepAt: 1.35, stepTime: .36, stepLift: 1.15
+    jawClear: .8, ankle: 1.15, stepAt: 1.35, stepTime: .36, stepLift: 1.15
   };
   const stats = window.CR_WYRM = { T, bites:0, hits:0, launches:0, slams:0, steps:0 };
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -61,12 +61,25 @@
     W.keep = W.touched.map(() => new THREE.Quaternion()); W.rootPos = V(0,0,0); W.saved = false;
     W.feet = LEGS.map(() => ({ p: V(0,0,0), from: V(0,0,0), to: V(0,0,0), t: -1, idle: 0, set: false }));
     // what the fight drives; every value eases to its goal, nothing snaps
-    W.cur = { drop: 0, lunge: 0, pitch: 0, roll: 0, flare: 0, neck: 0, ik: 0, front: 1, nod: 0 };
+    W.cur = { drop: 0, lunge: 0, pitch: 0, roll: 0, flare: 0, neck: 0, ik: 0, front: 1, nod: 0, wide: 0 };
     W.want = Object.assign({}, W.cur); W.rate = 7;
     W.target = V(0,0,0); W.aim = V(0,0,0); W.hasAim = false; W.jaw = V(0,0,0); W.jolt = V(0,0,0); W.joltV = V(0,0,0);
+    W.stance = stanceOf(m, W); if (!W.stance) return null;
     W.lastYaw = m.yaw || 0; W.lag = 0; W.lagV = 0; W.t = 0; W.vel = V(0,0,0); W.last = V(m.pos.x, 0, m.pos.z);
     m._jawWorld = W.jaw;
     return (m._wr = W);
+  }
+  // How he stands, read once from the idle clip and kept relative to his body: where each paw belongs and how it lies.
+  // The clips lift and swing the paws; a planted paw must not depend on whichever clip happens to be fading out.
+  function stanceOf(m, W) {
+    const act = m.actions && (m.actions.Idle || m.actions.Idle_Loop); if (!act) return null;
+    const root = m.glbNode, mx = new THREE.AnimationMixer(root), a = mx.clipAction(act.getClip()); a.play(); mx.setTime(0);
+    root.updateMatrixWorld(true); m.meshRoot.updateMatrixWorld(true);
+    const inv = new THREE.Quaternion(); m.meshRoot.matrixWorld.decompose(_d, inv, _s); inv.invert();
+    const out = W.legs.map((L) => { const p = V(0,0,0).setFromMatrixPosition(L[3].matrixWorld).sub(m.meshRoot.position).applyQuaternion(inv); return { p, q: inv.clone().multiply(worldQ(L[3], new THREE.Quaternion())) }; });
+    a.stop(); mx.uncacheRoot(root); root.updateMatrixWorld(true);
+    const low = Math.min(...out.map((o) => o.p.y)) - T.ankle; for (const o of out) o.p.y -= low;     // he may be read in mid-air
+    return out;
   }
   function unpose(W) {
     if (!W.saved) return;
@@ -103,6 +116,30 @@
     return Q[n-1];
   }
 
+  // One leg: the shoulder gives a little, then two bones solved exactly. The joint always folds the same way
+  // (pole, a world direction), so it can neither flip nor cross; a paw out of reach is met at full stretch.
+  const J0 = V(0,0,0), J1 = V(0,0,0), J2 = V(0,0,0), J3 = V(0,0,0), D = V(0,0,0), K = V(0,0,0), N = V(0,0,0);
+  function leg(L, to, paw, pole, give) {
+    const at = (b, v) => v.setFromMatrixPosition(b.matrixWorld);
+    at(L[0], J0); at(L[3], J3);
+    _a.subVectors(J3, J0).normalize(); _b.subVectors(to, J0).normalize();
+    const ang = Math.acos(clamp(_a.dot(_b), -1, 1));
+    if (ang > .002) { D.crossVectors(_a, _b).normalize(); twist(L[0], D, Math.min(ang * give, .42)); L[0].updateMatrixWorld(true); }
+    at(L[1], J1); at(L[2], J2); at(L[3], J3);
+    const a = J1.distanceTo(J2), b = J2.distanceTo(J3); D.subVectors(to, J1);
+    const d = clamp(D.length(), (a + b) * .52, (a + b) * .985); D.normalize();
+    const x = (a * a - b * b + d * d) / (2 * d), h = Math.sqrt(Math.max(0, a * a - x * x));
+    N.copy(pole).addScaledVector(D, -pole.dot(D)).normalize();
+    K.copy(J1).addScaledVector(D, x).addScaledVector(N, h);
+    const q1 = worldQ(L[1], new THREE.Quaternion()), q2 = worldQ(L[2], new THREE.Quaternion());
+    // carry the bend plane over first, then close the small angle that is left
+    N.subVectors(J2, J1).normalize(); _a.subVectors(K, J1).normalize(); _q.setFromUnitVectors(N, _a); q1.premultiply(_q); q2.premultiply(_q);
+    _b.subVectors(J3, J2).applyQuaternion(_q).normalize(); _a.copy(J1).addScaledVector(D, d).sub(K).normalize(); _q2.setFromUnitVectors(_b, _a); q2.premultiply(_q2);
+    worldQ(L[1].parent, _q); L[1].quaternion.copy(_q.invert()).multiply(q1);
+    L[2].quaternion.copy(_q.copy(q1).invert()).multiply(q2);
+    L[3].quaternion.copy(_q.copy(q2).invert()).multiply(paw);
+  }
+
   function poseWyrm(g, m, dt) {
     const W = rigOf(m); if (!W || !m.meshRoot.visible) return;
     dt = Math.min(dt, .05); W.t += dt;
@@ -119,27 +156,36 @@
     const dy = wrap(m.yaw - W.lastYaw); W.lastYaw = m.yaw;
     W.lag = clamp(W.lag - dy, -1.3, 1.3); W.lagV += (-W.lag * 26 - W.lagV * 6.5) * dt; W.lag += W.lagV * dt;
 
-    // ---- feet: where the clip wants them, where they actually stand
-    const ankles = [], ankleQ = [];
-    for (let i = 0; i < 4; i++) { const b = W.legs[i][3]; ankles.push(V(0,0,0).setFromMatrixPosition(b.matrixWorld)); ankleQ.push(worldQ(b, new THREE.Quaternion())); }
+    // ---- feet: where he would stand, and where they actually are. Always on the sand under them, slope included
+    const ground = (x, z) => fly ? y0 : (g.terrainVisualHeight?.(x, z) || 0), ankles = [];
+    const yawQ = new THREE.Quaternion().setFromAxisAngle(UP, m.yaw), brace = clamp(c.drop, 0, 2) * .3;
+    for (let i = 0; i < 4; i++) {
+      const p = _a.copy(W.stance[i].p); p.x += (i % 2 ? -1 : 1) * (brace + (i < 2 ? c.wide * 1.3 : 0)); if (i < 2) p.z += clamp(c.lunge, -1.2, 1.6) * .55 - c.wide * 2.4;   // wide: arms out of the way of the head
+      p.applyQuaternion(yawQ); const x = m.pos.x + p.x, z = m.pos.z + p.z; ankles.push(V(x, ground(x, z) + W.stance[i].p.y, z));
+    }
     if (fly || c.ik < .02) W.feet.forEach((f) => { f.set = false; });
     else for (let i = 0; i < 4; i++) {
       const f = W.feet[i], at = ankles[i], pair = W.feet[3 - i];                       // 0-3 and 1-2: diagonal pairs move together
-      if (!f.set) { f.set = true; f.p.copy(at); f.t = -1; f.idle = 0; continue; }
+      if (!f.set || f.snap) {
+        f.idle = 0;
+        if (f.snap || c.ik > .6) { f.p.copy(at); f.t = -1; }
+        else { f.from.setFromMatrixPosition(W.legs[i][3].matrixWorld); f.p.copy(f.from); f.to.copy(at); f.t = 0; }
+        f.set = true; f.snap = false; continue;
+      }
+      const off = Math.hypot(at.x - f.p.x, at.z - f.p.z), late = off > 2.5;
       if (f.t >= 0) {
-        f.t += dt / T.stepTime;
-        f.to.lerp(_a.copy(at).addScaledVector(W.vel, T.stepTime * .5), .3);
+        f.t += dt / (late ? T.stepTime * .62 : T.stepTime);
+        f.to.lerp(_a.copy(at).addScaledVector(W.vel, T.stepTime * .5), late ? .6 : .3);
         const u = Math.min(1, f.t), e = sm(u);
         f.p.lerpVectors(f.from, f.to, e); f.p.y += Math.sin(u * Math.PI) * T.stepLift * Math.min(1, f.from.distanceTo(f.to) / 2);
         if (u >= 1) {
-          f.t = -1; f.idle = 0; f.p.copy(f.to); stats.steps++;
+          f.t = -1; f.idle = 0; f.p.copy(f.to); f.p.y = ground(f.p.x, f.p.z) + W.stance[i].p.y; stats.steps++;
           if (f.from.distanceTo(f.to) > 1.1) footfall(g, f.p, i < 2 ? 1 : .8);
         }
       } else {
         f.idle += dt;
-        const off = Math.hypot(at.x - f.p.x, at.z - f.p.z), busy = W.feet.some((o) => o !== f && o !== pair && o.t >= 0);
-        if (!busy && (off > T.stepAt || (off > .4 && f.idle > .7))) { f.t = 0; f.from.copy(f.p); f.to.copy(at); }
-        f.p.y += (at.y - f.p.y) * k;
+        const busy = W.feet.some((o) => o !== f && o !== pair && o.t >= 0);
+        if (late || (!busy && (off > T.stepAt || (off > .4 && f.idle > .7)))) { f.t = 0; f.from.copy(f.p); f.to.copy(at); }
       }
     }
 
@@ -163,26 +209,28 @@
     }
     twist(W.wings[0], fwd, -c.flare + breathe * .22 + W.lag * .1); twist(W.wings[1], fwd, c.flare - breathe * .22 + W.lag * .1);
 
-    // ---- legs reach back to the planted feet
     W.root.updateMatrixWorld(true);
-    if (!fly) for (let i = 0; i < 4; i++) {
-      const L = W.legs[i], wt = c.ik * (i < 2 ? c.front : 1); if (wt < .02) continue;
-      const end = V(0,0,0).setFromMatrixPosition(L[3].matrixWorld), to = V(0,0,0).lerpVectors(end, W.feet[i].p, wt);
-      const last = reach(L.slice(0, 3), end, to, 7, .5);
-      L[3].quaternion.copy(_q.copy(last).invert()).multiply(ankleQ[i]);                 // the paw stays flat
-    }
-
     // ---- neck: the head goes where the fight puts it, blows knock it aside
     W.joltV.addScaledVector(W.jolt, -150 * dt).multiplyScalar(Math.exp(-dt * 9)); W.jolt.addScaledVector(W.joltV, dt);
     const skull = W.neck[5];
     if (W.hasAim && c.nod) { twist(skull, side, -c.nod); skull.updateMatrixWorld(true); }          // chin up: the face stays readable
     const end = V(0,0,0).copy(JAW).applyMatrix4(skull.matrixWorld);
     if (W.hasAim) {
-      const to = V(0,0,0).lerpVectors(end, W.aim, c.neck).add(W.jolt);
-      to.y = Math.max(y0 + .55, to.y);
+      // aim heights are measured from the sand under the head, not under his feet: the beach slopes
+      const sand = g.terrainVisualHeight?.(W.aim.x, W.aim.z) || 0, to = V(W.aim.x, W.aim.y + sand, W.aim.z);
+      to.lerpVectors(end, to, c.neck).add(W.jolt); to.y = Math.max(sand + T.jawClear, to.y);
       reach(W.neck.slice(0, 5), end, to, 10, .2 + .1 * c.neck);
       W.jaw.copy(E);
     } else W.jaw.copy(end);
+
+    // ---- legs reach back to the planted feet. Last: the neck starts at the spine, and the arms hang from it
+    W.root.updateMatrixWorld(true);
+    if (!fly) for (let i = 0; i < 4; i++) {
+      const L = W.legs[i], wt = c.ik * (i < 2 ? c.front : 1); if (wt < .02) continue;
+      const end = V(0,0,0).setFromMatrixPosition(L[3].matrixWorld), to = end.lerp(W.feet[i].p, wt), out = i % 2 ? -1 : 1;
+      const paw = worldQ(L[3], new THREE.Quaternion()).slerp(_q3.copy(yawQ).multiply(W.stance[i].q), wt);
+      const o = out * (i < 2 ? .5 : .16); leg(L, to, paw, V(fz * o - fx, i < 2 ? .22 : 0, -fx * o - fz).normalize(), i < 2 ? .45 : .3);
+    }
   }
 
   function footfall(g, p, k) {
@@ -427,8 +475,8 @@
         }
         return;
       }
-      Object.assign(W.want, { drop: 2.5, lunge: 1.5, pitch: .24, flare: -.25, neck: 1 }); W.rate = 19;
-      W.aim.set(F.mark.x, .75, F.mark.z);
+      Object.assign(W.want, { drop: 1.5, lunge: 1.5, pitch: .17, flare: -.25, neck: 1 }); W.rate = 19;
+      W.aim.set(F.mark.x, 1.0, F.mark.z);
       if (F.t >= hit) {
         sandburst(g, F.mark.x, F.mark.z, 1); sfx(g, 'dragon_stomp', .8, .9);
         g.screenShake = Math.max(g.screenShake || 0, .5); g.cameraKick?.(F.mark, 2.4);
@@ -447,8 +495,8 @@
       // the head is the enemy now: the neck goes wherever the hero sends it
       const wig = air || F.t < .5 ? 0 : Math.max(0, Math.sin(F.t * 5.2)) * .22;
       const y = (H.cc ? H.cc.y : 0), lift = sm(y / 3);
-      Object.assign(W.want, { drop: 2.3 - 1.7 * lift, lunge: 1.2 - .3 * lift, pitch: .22 - .3 * lift, flare: -.2 + .55 * lift, neck: 1, nod: .45 + .75 * lift, roll: Math.sin(W.t * 6) * .05 * lift }); W.rate = air ? 11 : 8;
-      W.hasAim = true; W.aim.set(H.pos.x, .8 + y + wig, H.pos.z);
+      Object.assign(W.want, { drop: 1.5 - 1.0 * lift, lunge: 1.2 - .3 * lift, pitch: .16 - .22 * lift, flare: -.2 + .55 * lift, neck: 1, nod: .45 + .75 * lift, roll: Math.sin(W.t * 6) * .05 * lift }); W.rate = air ? 11 : 8;
+      W.hasAim = true; W.aim.set(H.pos.x, 1.0 + y + wig, H.pos.z);
       banner(air ? 'KEEP IT UP THERE' : 'HEAD DOWN', air ? 'Keep attacking to juggle it · it all counts' : 'S + ATTACK launches it · then follow it up', F.gauge, 'gold');
       if (F.slam) { F.slam += dt; if (F.slam > 1.1) F.go('recover'); return; }
       if ((F.open > T.stuck && !air) || F.t > T.stuckMax) F.go('recover');
@@ -464,19 +512,19 @@
     // ---- slam: both paws. The wave runs along the ground, so leave the ground
     slam(g, B, F, dt, first) {
       const m = B.m, W = m._wr, p = g.player, hit = 1.02;
-      if (first) { clip(g, B, 'Idle_Loop'); F.ring = -1; F.struck = false; g.showBossCast?.(m, 'Shorebreaker', 'Jump the wave!', hit); sfx(g, 'dragon_wings', .5, .9); }
+      if (first) { clip(g, B, 'Idle_Loop'); F.ring = -1; F.struck = false; F.down = false; g.showBossCast?.(m, 'Shorebreaker', 'Jump the wave!', hit); sfx(g, 'dragon_wings', .5, .9); }
       if (F.t < hit) {
         square(g, B, dt, .4);
         const k = sm(F.t / .7), f = fwdOf(m);
         Object.assign(W.want, { drop: -.9 * k, lunge: -2.1 * k, pitch: -.46 * k, flare: .95 * k, neck: .8, ik: 1, front: 1 - k }); W.rate = 8.5;
         W.hasAim = true; W.aim.set(m.pos.x + f.x * 7.5, 13.2, m.pos.z + f.z * 7.5);
-        if (hit - F.t < .13) { Object.assign(W.want, { drop: 2.1, lunge: 1.3, pitch: .16, flare: -.4, front: 1 }); W.rate = 24; W.aim.y = 5; }
+        if (hit - F.t < .13) { Object.assign(W.want, { drop: 1.4, lunge: 1.1, pitch: .12, flare: -.4, front: 1 }); W.rate = 24; W.aim.y = 5; if (!F.down) { F.down = true; W.feet[0].snap = W.feet[1].snap = true; } }
         if (!F.tele && F.t > .1) { F.tele = true; const c = fwdOf(m); g.spawnBossTelegraph?.('circle', { x: m.pos.x + c.x * 8.6, z: m.pos.z + c.z * 8.6, radius: 5 }, hit - F.t, 0xff3b2c, () => {}); }
         return;
       }
       const f = fwdOf(m), cx = m.pos.x + f.x * 8.6, cz = m.pos.z + f.z * 8.6;
       if (F.ring < 0) {
-        F.ring = 0; F.tele = false; F.c = V(cx, 0, cz); W.feet[0].set = W.feet[1].set = false;
+        F.ring = 0; F.tele = false; F.c = V(cx, 0, cz); 
         sandburst(g, cx + f.z * 3.3, cz - f.x * 3.3, .95); sandburst(g, cx - f.z * 3.3, cz + f.x * 3.3, .95); sfx(g, 'dragon_stomp', .9, .82);
         g.screenShake = Math.max(g.screenShake || 0, .6); g.cameraKick?.(F.c, 3); g.vfxGroundRing?.(F.c, 2.5, 17, 0xffa05a, 0xfff0d0, .95);
         g.spawnGroundGouge?.(F.c, { radial: true, width: 11, length: 11, color: 0xff6a2a, surface: 1, dur: 3.4 });
@@ -488,7 +536,7 @@
         const d = dist(p.pos, F.c);
         if (!F.struck && Math.abs(d - r) < 1.1 && p.pos.y < .7) { F.struck = true; g.bossHit(m, 1.5, 'Shorebreaker'); if (p.dodgeTimer <= 0 && p.grounded) { p.vy = 5; p.grounded = false; p.isJumping = true; } }
       }
-      Object.assign(W.want, { drop: 1.5, lunge: .8, pitch: .1, flare: 0, neck: .8, front: 1 }); W.rate = 6; watchHero(g, B, -2.2);
+      Object.assign(W.want, { drop: 1.1, lunge: .7, pitch: .07, flare: 0, neck: .8, front: 1 }); W.rate = 6; watchHero(g, B, -2.2);
       if (F.ring > 1.35) F.go('stalk');
     },
     // ---- sweep: the breath walks across the sand. Roll through it or step inside
@@ -607,7 +655,7 @@
       this.opUltCall(B.ultGiven && !B.ultUsed && !awake && (p.synergy || 0) >= 100);
       if (F.gauge >= T.half && !F.angry && F.step === 'stalk') F.go('rage');
 
-      const first = !F.once; F.once = true; if (F.step !== 'stuck') m._wr.want.nod = .15;
+      const first = !F.once; F.once = true; if (F.step !== 'stuck') m._wr.want.nod = .15; m._wr.want.wide = F.step === 'stuck' || (F.step === 'bite' && F.t > .3) ? 1 : 0;
       STEPS[F.step](this, B, F, dt, first);
       if (!B.fight) return;
       B.step = F.step === 'dive' ? ['takeoff','aim','dive','land'][F.ph || 0] : F.step; B.dir = F.dir; B.from = F.from;
@@ -634,7 +682,7 @@
       const gy = this.terrainVisualHeight?.(p.pos.x, p.pos.z) || 0, look = this._camLookTarget && this._camLookTarget === B.look ? B.look : (this._camLookTarget = B.look = V(p.pos.x, gy + 2, p.pos.z));
       const jaw = W ? W.jaw : m.pos, share = down ? .5 : .36;
       const lx = p.pos.x + (jaw.x - p.pos.x) * share, lz = p.pos.z + (jaw.z - p.pos.z) * share;
-      const ly = gy + 1.35 + p.pos.y * .75 + clamp((flying ? m.hover + 5 : jaw.y) - 1.35 - p.pos.y, 0, 12) * (down ? .3 : .46);
+      const ly = gy + 1.35 + p.pos.y * .75 + clamp((flying ? m.hover + 5 : jaw.y - gy) - 1.35 - p.pos.y, 0, 12) * (down ? .3 : .46);
       const s = 1 - Math.exp(-dt * 4.5); look.x += (lx - look.x) * s; look.y += (ly - look.y) * s; look.z += (lz - look.z) * s;
       this._camLookBlend = Math.min(1, (this._camLookBlend || 0) + dt * 1.6);
     },
@@ -766,6 +814,35 @@
     B.arena.grp.visible = true;
     sandburst(g, B.m.pos.x, B.m.pos.z, 1.3);
   }
-  window.CR_WYRM.prepare = (g, B) => { if (!B.arena) { B.arena = makeArena(g, B.ax, B.az, B.land); } };
+  // Shaders are linked in the background while he crosses the bay, then each is drawn once off screen.
+  // Left to their first use they all land on the frame he touches down (0.4 s + 0.25 s standing still).
+  function warm(g, objs) {
+    const r = g.renderer; if (!r || !r.prelink || !g.warmStoryDraw) return;
+    const held = new Map(), stage = new THREE.Scene(), live = g.fxOn && g.composer && g.composer.readBuffer, jobs = [];
+    const lights = () => { stage.children.length = 0; g.scene.traverseVisible((o) => { if (o.isLight) stage.children.push(o); }); stage.fog = g.scene.fog; stage.environment = g.scene.environment; return stage.children.length; };
+    const link = (o) => {
+      const tm = r.toneMapping, rt = r.getRenderTarget(); lights();
+      r.toneMapping = live ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+      try { r.setRenderTarget(live || null); r.prelink(stage, g.camera, [o], held); } finally { r.setRenderTarget(rt); r.toneMapping = tm; }
+    };
+    for (const o of objs) {
+      jobs.push([0, () => link(o)]);
+      if (o.castShadow) { const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), q = Object.create(o); d.side = [THREE.BackSide, THREE.FrontSide, THREE.DoubleSide][o.material.side]; q.material = d; jobs.push([0, () => { const tm = r.toneMapping; lights(); r.prelink(stage, g.camera, [q], held); r.toneMapping = tm; }]); }
+    }
+    for (const o of objs) jobs.push([1, () => { const n = lights(); g.warmStoryDraw(stage, [Object.create(o)], n); }]);
+    let i = 0, pause = false;
+    const next = () => {
+      if (i >= jobs.length) { setTimeout(() => held.forEach((drop) => drop()), 8000); return; }
+      if (jobs[i][0] && !pause) { pause = true; setTimeout(next, 1100); return; }
+      try { jobs[i++][1](); } catch (e) { /* first use instead */ }
+      setTimeout(next, 70);
+    };
+    next();
+  }
+  window.CR_WYRM.prepare = (g, B) => {
+    if (B.arena) return;
+    const A = B.arena = makeArena(g, B.ax, B.az, B.land), S = window.CR_SLASHFX && window.CR_SLASHFX.meshes ? window.CR_SLASHFX.meshes(g) : [];
+    warm(g, [A.rocks[0].im, A.ground, ...S]);
+  };
   window.CR_WYRM.landed = wyrmLand;
 })();

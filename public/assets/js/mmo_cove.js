@@ -1255,7 +1255,7 @@ ${SEA_LOW ? '' : `// tilted sedimentary beds, in step with the headland's ground
     let up = 0; for (let i = 1; i < nr.length; i += 3) up += nr[i];
     if (up < 0) { for (let i = 0; i < nr.length; i++) nr[i] = -nr[i]; for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; } }
     const mesh = new THREE.Mesh(g, groundMaterial(tx));
-    mesh.receiveShadow = true; mesh.name = 'cove_ground';
+    mesh.receiveShadow = true; mesh.name = 'cove_ground'; mesh.renderOrder = 2;   // drawn after what stands on it
     return mesh;
   }
 

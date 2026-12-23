@@ -148,6 +148,25 @@
       return d;
     }
 
+    #ifdef SKY_NIGHT
+    uniform sampler2D uNightTex;
+    vec3 starTint(float k) {
+      return k < 0.55 ? mix(vec3(0.66, 0.79, 1.0), vec3(0.96, 0.97, 1.0), k / 0.55)
+                      : mix(vec3(1.0, 0.95, 0.86), vec3(1.0, 0.70, 0.46), pow((k - 0.55) / 0.45, 2.0));
+    }
+    vec3 starLayer(vec2 p, float pixel, float cut, float size, float gain, float twinkle) {
+      vec2 c = floor(p);
+      float seed = hash12(c);
+      if (seed < cut) return vec3(0.0);
+      vec2 o = vec2(hash12(c + 17.0), hash12(c + 41.0)) * 0.46 + 0.27;
+      float mag = pow(hash12(c + 71.0), 3.0);
+      float d = length(fract(p) - o), R = size * (0.75 + 1.3 * mag);
+      float s = (1.0 - smoothstep(0.0, min(R + pixel, 0.27), d)) * (0.22 + 1.5 * mag);
+      s *= 1.0 - twinkle * (0.5 + 0.5 * sin(uTime * (1.3 + 3.0 * mag) + seed * 700.0));
+      return starTint(hash12(c + 5.0)) * s * gain;
+    }
+    #endif
+
     void main() {
       vec3 dir = normalize(vDir);
       float elev = dir.y;
@@ -186,6 +205,39 @@
       #else
         float pixel = 0.095;
       #endif
+      #ifdef SKY_NIGHT
+      // Three magnitudes of stars over a baked Milky Way (buildNightSky). The faint layer crowds the band.
+      float nightK = max(uNight, uRiftFront * 0.55);
+      if (nightK > 0.01 && elev > 0.0) {
+        float air = smoothstep(0.0, 0.34, elev);
+        vec4 mw = texture2D(uNightTex, dir.xz / (1.0 + h) * 0.5 + 0.5);
+        vec3 way = mw.rgb * mw.rgb;
+        sky *= 1.0 - 0.36 * nightK * smoothstep(0.02, 0.55, h) * (1.0 - uRiftFront);
+        sky += way * 1.05 * smoothstep(0.0, 0.20, elev) * nightK;
+        sky += starLayer(stars * 2.1, pixel * 1.6, 0.86 - 0.52 * mw.a, 0.040, 0.95, 0.0) * air * nightK;
+        sky += starLayer(stars + 31.7, pixel, 0.945 - 0.060 * mw.a, 0.055, 1.35, 0.16) * air * nightK;
+        // a handful of bright ones with a soft halo
+        vec2 bs = stars * 0.115 + 7.3, bc = floor(bs);
+        float bseed = hash12(bc + 3.1);
+        if (bseed > 0.80) {
+          vec2 bo = vec2(hash12(bc + 11.0), hash12(bc + 23.0)) * 0.5 + 0.25;
+          float bd = length(fract(bs) - bo) * 8.7, bm = smoothstep(0.80, 1.0, bseed);
+          float tw = 0.86 + 0.14 * sin(uTime * (1.1 + bm * 2.3) + bseed * 900.0) * (1.4 - air);
+          float bg = (1.0 - smoothstep(0.05, 0.10 + pixel, bd)) * (1.6 + 2.2 * bm) + exp(-bd * 5.5) * 0.20 + exp(-bd * 1.7) * 0.022;
+          sky += starTint(hash12(bc + 5.0)) * bg * tw * smoothstep(3.0, 1.2, bd) * air * nightK;
+        }
+        // one meteor every twenty seconds or so
+        float ms = floor(uTime / 19.0), mt = fract(uTime / 19.0) * 19.0;
+        if (mt < 0.9) {
+          vec2 ma = (vec2(hash12(vec2(ms, 1.0)), hash12(vec2(ms, 2.0))) - 0.5) * 1.1;
+          float mr = hash12(vec2(ms, 3.0)) * 6.2832;
+          vec2 mv = vec2(cos(mr), sin(mr)), mp = dir.xz / (1.0 + h) - ma - mv * mt * 0.62;
+          float along = -dot(mp, mv), off = abs(dot(mp, vec2(-mv.y, mv.x)));
+          float tail = step(0.0, along) * exp(-along * 13.0) * (1.0 - smoothstep(0.0006, 0.0022, off));
+          sky += vec3(0.80, 0.92, 1.0) * tail * 1.5 * sin(mt / 0.9 * 3.14159) * air * nightK;
+        }
+      }
+      #else
       if ((uNight > 0.01 || uRiftFront > 0.01) && elev > 0.0) {
         vec2 cell = floor(stars);
         float seed = hash12(cell);
@@ -200,10 +252,27 @@
                * smoothstep(0.045, 0.38, elev) * max(uNight, uRiftFront * 0.55);
         }
       }
+      #endif
       float md = max(dot(dir, uMoonDir), 0.0);
       float moonVis = uNight * smoothstep(-0.02, 0.05, elev);
       sky += vec3(0.55, 0.68, 1.0) * (pow(md, 25.0) * 0.058 + pow(md, 240.0) * 0.19) * moonVis;
+      #ifdef SKY_NIGHT
+      if (md > 0.9988 && moonVis > 0.0) {
+        // A real disc: seas, rays, a darker limb. It covers the stars behind it.
+        vec3 mR = normalize(cross(uMoonDir, vec3(0.0, 1.0, 0.001))), mU = cross(mR, uMoonDir);
+        vec2 mp = vec2(dot(dir, mR), dot(dir, mU)) / 0.0385;
+        float mr = length(mp), disc = 1.0 - smoothstep(0.965, 1.0, mr);
+        vec2 sp = mp * (1.0 + 0.22 * mr * mr);
+        float seas = smoothstep(0.40, 0.66, fbm(sp * 1.55 + vec2(4.3, 9.1)));
+        float pits = fbm(sp * 6.5 + 2.7);
+        float ray = pow(max(0.0, 1.0 - length(sp - vec2(0.12, -0.55)) * 2.3), 2.0);
+        float lum = mix(1.0, 0.50, seas) * (0.76 + 0.48 * pits) + ray * 0.30;
+        lum *= mix(0.62, 1.0, sqrt(max(0.0, 1.0 - min(mr * mr, 1.0))));
+        sky = mix(sky, mix(vec3(0.80, 0.86, 1.0), vec3(1.0, 0.97, 0.90), clamp(lum, 0.0, 1.0)) * lum * 1.45, disc * moonVis);
+      }
+      #else
       sky += vec3(0.92, 0.95, 1.0) * smoothstep(0.99957, 0.99968, md) * 2.4 * moonVis;
+      #endif
 
       // =========================================================================
       // Chiaroscuro Organic Sky Rift (permanently fixed in Northern Sky BEFORE clouds)
@@ -417,6 +486,9 @@
         cloud = mix(cloud, stormCloudCol, stormField * mix(0.68, 0.54, dayAtmo) * (1.0 - min(uRiftMode, 1.0) * 0.65));
         cloud += (vec3(1.0, 0.58, 0.16) * riftGoldSide * 0.30 + vec3(0.28, 0.08, 0.56) * riftVioletSide * 0.36)
                * (stormField * 0.55 + riftGlowScatter * 0.75) * (1.0 - thick * 0.45);
+        #ifdef SKY_NIGHT
+        cover *= mix(1.0, 0.55 + 0.45 * thick, uNight * (1.0 - stormField));      // thin night veils let the stars through
+        #endif
         sky = mix(sky, cloud, cover * mix(0.90, 0.94, dayAtmo) * (1.0 - riftCoreMask * mix(0.72, 0.52, dayAtmo)));
       }
 
@@ -505,6 +577,52 @@
 
     addStarfield() { /* daytime sky: no stars */ },
 
+    // The Milky Way is drawn once into a texture: nine octaves of dust would be far too much per frame.
+    // Same projection as the stars (dir.xz / (1 + y)). rgb = colour (square root), a = how crowded the band is.
+    buildNightSky() {
+      const r = this.renderer;
+      if (!r) return null;
+      const rt = new THREE.WebGLRenderTarget(2048, 2048, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+      const mat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, fog: false,
+        vertexShader: 'varying vec2 v; void main() { v = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+        fragmentShader: `varying vec2 v;
+        float h3(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+        float n3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
+                     mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
+        float fb(vec3 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 7; i++) { s += a * n3(p); p = p.yzx * 2.03 + 7.1; a *= 0.53; } return s; }
+        void main() {
+          float r2 = dot(v, v);
+          vec3 d = vec3(2.0 * v.x, 1.0 - r2, 2.0 * v.y) / (1.0 + r2);
+          vec3 core = normalize(vec3(0.76, 0.40, 0.52)), pole = normalize(cross(core, vec3(-0.30, 1.0, 0.22)));   // the bright heart stands low beside the rift, where the game camera looks
+          vec3 w = d + 0.13 * (vec3(fb(d * 3.1), fb(d * 3.1 + 9.0), fb(d * 3.1 + 21.0)) - 0.5);
+          float b = dot(w, pole), toCore = 0.5 + 0.5 * dot(d, core);
+          float bulge = pow(toCore, 7.0);
+          float wide = exp(-pow(abs(b) / mix(0.17, 0.27, bulge), 2.0));
+          float tight = exp(-pow(abs(b) / mix(0.060, 0.125, bulge), 2.0));
+          float cloud = fb(d * 6.0 + 3.0), fine = fb(d * 24.0 + 40.0), knots = smoothstep(0.44, 0.72, fb(d * 11.0 + 17.0));
+          float glow = wide * (0.05 + 0.30 * cloud * cloud) + tight * (0.10 + 0.72 * smoothstep(0.36, 0.74, cloud) + 0.55 * knots) * (0.40 + 0.95 * bulge);
+          glow *= 0.40 + 1.15 * fine;
+          // the dark rift: ragged dust along the middle, with fingers reaching out
+          float lane = exp(-pow((b + 0.030 * sin(dot(d, core) * 5.0)) / 0.045, 2.0));
+          float dust = smoothstep(0.42, 0.64, fb(d * 9.0 + 60.0) * 0.80 + lane * 0.24 + (fine - 0.5) * 0.30);
+          glow *= 1.0 - 0.90 * dust * smoothstep(0.02, 0.5, wide);
+          float heat = clamp(bulge * 0.85 + tight * 0.42 - 0.12 + (fine - 0.5) * 0.5, 0.0, 1.0);
+          vec3 col = mix(mix(vec3(0.20, 0.32, 0.78), vec3(0.62, 0.55, 0.88), smoothstep(0.0, 0.45, heat)), vec3(1.0, 0.70, 0.44), smoothstep(0.38, 1.0, heat)) * glow * 0.50;
+          float neb = smoothstep(0.60, 0.78, fb(d * 10.0 + 90.0)) * tight;
+          col += vec3(0.62, 0.10, 0.26) * neb * 0.26 * (1.0 - dust * 0.6);
+          col += col * smoothstep(0.80, 0.98, h3(floor(d * 900.0))) * 1.4;      // stars too small to tell apart
+          col += vec3(0.03, 0.05, 0.11) * smoothstep(0.35, 0.8, fb(d * 2.2 + 130.0)) * 0.35;
+          gl_FragColor = vec4(sqrt(clamp(col, 0.0, 1.0)), clamp(glow * 1.3, 0.0, 1.0));
+        }` });
+      const sc = new THREE.Scene(), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat), before = r.getRenderTarget();
+      q.frustumCulled = false; mat.userData.noTerrain = true; sc.add(q);
+      const auto = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false;
+      try { r.setRenderTarget(rt); r.render(sc, new THREE.Camera()); } catch (e) { rt.dispose(); return null; }
+      finally { r.setRenderTarget(before); r.shadowMap.autoUpdate = auto; mat.dispose(); q.geometry.dispose(); }
+      return rt.texture;
+    },
+
     buildGenshinSky() {
       const U = this.skyUniforms;
       U.uSunDir = { value: SUN_DIR.clone() };
@@ -519,7 +637,9 @@
       U.uRiftMode = { value: 0.0 };
       U.uRiftFront = { value: 0.0 };
       this._skyRift = { next: 1.6 + Math.random() * 2.0, bolt: 0, flick: 0, queue: 0, flashV: 0, scale: 1.38, mode: 0, targetScale: null, targetMode: null };
-      const skyFrag = (isTouch || FX_LOW ? '#define SKY_LOW 1\n' : (new URLSearchParams(location.search).get('real') !== '0' ? '#define SKY_REAL 1\n' : '')) + SKY_FRAG;
+      const starry = !(isTouch || FX_LOW) && this.buildNightSky();
+      if (starry) U.uNightTex = { value: starry };
+      const skyFrag = (starry ? '#define SKY_NIGHT 1\n' : '') + (isTouch || FX_LOW ? '#define SKY_LOW 1\n' : (new URLSearchParams(location.search).get('real') !== '0' ? '#define SKY_REAL 1\n' : '')) + SKY_FRAG;
       const mat = new THREE.ShaderMaterial({
         uniforms: U,
         vertexShader: SKY_VERT,

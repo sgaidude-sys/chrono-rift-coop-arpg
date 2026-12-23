@@ -148,6 +148,7 @@
       dim, k:0, d:null, stage:null };
   }
   const fx = g => g.scene?.add ? g._slash || (g._slash = make(g)) : null;
+  window.CR_SLASHFX.meshes = g => { const S = fx(g); return S ? [S.arcs.mesh,S.cuts.mesh,S.dim] : []; };      // for shader warm-up
   const ground = (g,x,z) => g.terrainVisualHeight ? g.terrainVisualHeight(x,z) : 0;
   const calm = () => document.body.classList.contains('cr-noflash');
 

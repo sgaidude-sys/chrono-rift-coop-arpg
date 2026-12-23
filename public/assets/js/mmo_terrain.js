@@ -603,6 +603,7 @@ gl_Position = projectionMatrix * mvPosition;`;
       this.groundMesh.material = mat;
       this.groundMesh.frustumCulled = false;
       this.groundMesh.receiveShadow = true;
+      this.groundMesh.renderOrder = 2;   // after everything standing on it: hidden ground is then never shaded (~10% of a frame)
       this.groundMesh.castShadow = true; // hills cast golden-hour shadows across valleys
       this.groundMat = mat;
       this.updateTerrainGround(true);

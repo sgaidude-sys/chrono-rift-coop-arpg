@@ -130,7 +130,7 @@
     airFloat: 0.4,          // airborne enemies fall with 60% gravity: floatier, readable arcs
     followVy: 13,           // the hero's jump after a launched enemy (~3.3 m)
     hangTop: 3.4,           // highest the hero hangs during an air string
-    airCamZoom: 12, airCamPitch: 0.5,   // camera eases in and down during air combos so the height reads
+    airCamZoom: 14.4, airCamPitch: 0.5,   // camera eases in and down during air combos so the height reads
     homeWindow: 2000,       // ms to prefer the last struck target over a new one
     swingSlow: 1.2,         // basic attack cadence x1.2 (weightier swings, readable strings)
     skillSlow: 1.15,        // skill cooldowns x1.15

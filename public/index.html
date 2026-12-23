@@ -9909,7 +9909,7 @@
           // when tilted low, aim above the hero so the horizon and sky fill the upper screen
           // Travel raises the camera over water. Aim near the swimmer's
           // shoulders even at low pitch, where land orbit looks at the sky.
-          const landAim = Math.max(0, 0.5 - pitch) * 9.0;
+          const landAim = Math.max(0, 0.5 - pitch - (this._camLift || 0)) * 9.0 * (heroModalOpen ? 1 : Math.min(1, (this._camBoomK || 1) * 1.15));
           const waterAim = this.player._swim ? 1 : 0;
           this._waterAim = (this._waterAim || 0) + (waterAim - (this._waterAim || 0)) * (1 - Math.exp(-9 * dt));
           const lookUp = heroModalOpen ? 0 : landAim - (landAim + .91) * this._waterAim;
@@ -11825,8 +11825,8 @@
   <script src="assets/js/mmo_audio.js?v=17"></script>
   <script src="assets/js/mmo_vfx.js?v=21"></script>
   <script src="assets/js/mmo_mobile.js?v=30"></script>
-  <script src="assets/js/mmo_sky.js?v=41"></script>
-  <script src="assets/js/mmo_terrain.js?v=41"></script>
+  <script src="assets/js/mmo_sky.js?v=42"></script>
+  <script src="assets/js/mmo_terrain.js?v=42"></script>
   <script src="assets/js/mmo_foliage.js?v=54"></script>
   <script src="assets/js/mmo_rocks.js?v=5"></script>
   <script src="assets/js/mmo_props.js?v=6"></script>
@@ -11837,7 +11837,7 @@
   <script src="assets/js/mmo_anime.js?v=17"></script>
   <script src="assets/js/mmo_polish.js?v=23"></script>
   <script src="assets/js/mmo_realism.js?v=5"></script>
-  <script src="assets/js/mmo_hud.js?v=7"></script>
+  <script src="assets/js/mmo_hud.js?v=8"></script>
   <script src="assets/js/mmo_combat.js?v=19"></script>
   <script src="assets/js/mmo_skillvfx.js?v=14"></script>
   <script src="assets/js/mmo_talents.js?v=10"></script>
@@ -11858,7 +11858,7 @@
   <script src="assets/js/mmo_moves.js?v=11"></script>
   <script src="assets/js/mmo_kits.js?v=3"></script>
   <script src="assets/js/mmo_overdrive.js?v=7"></script>
-  <script src="assets/js/mmo_superspells.js?v=19"></script>
+  <script src="assets/js/mmo_superspells.js?v=20"></script>
   <script src="assets/js/mmo_phonebatch.js?v=1"></script>
   <script src="assets/js/mmo_finishers.js?v=3"></script>
   <script src="assets/js/mmo_feel.js?v=5"></script>
@@ -11917,7 +11917,7 @@
   <script src="assets/js/mmo_stream.js?v=1"></script>
   <script src="assets/js/mmo_riftvfx.js?v=10"></script>
   <script src="assets/js/mmo_cove_ui.js?v=8"></script>
-  <script src="assets/js/mmo_cove.js?v=88"></script>
+  <script src="assets/js/mmo_cove.js?v=89"></script>
   <script src="assets/js/mmo_meadows.js?v=27"></script>
   <script src="assets/js/mmo_whisperwood.js?v=9"></script>
   <script src="assets/js/mmo_journey.js?v=7"></script>
@@ -11942,9 +11942,9 @@
   <script src="assets/js/cine/revive.js?v=1"></script>
   <script src="assets/js/mmo_cine_pilot.js?v=6"></script>
   <!-- Combat V2 defaults on in the web bundle. -->
-  <script src="assets/js/mmo_breakloop.js?v=27"></script>
-  <script src="assets/js/mmo_impact.js?v=2"></script>
-  <script src="assets/js/mmo_slashfx.js?v=2"></script>
-  <script src="assets/js/mmo_wyrm.js?v=1"></script>
+  <script src="assets/js/mmo_breakloop.js?v=28"></script>
+  <script src="assets/js/mmo_impact.js?v=3"></script>
+  <script src="assets/js/mmo_slashfx.js?v=3"></script>
+  <script src="assets/js/mmo_wyrm.js?v=2"></script>
 </body>
 </html>

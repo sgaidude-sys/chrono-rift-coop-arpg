@@ -615,6 +615,19 @@
       gl_FragColor = vec4(lush(c * 1.8), a);
     }`;
 
+  // A shaft of light has no outline: full where it faces the eye, gone at its sides and both ends
+  function softShaft(mat) {
+    mat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vShN, vShV; varying float vShY;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvShN = normalMatrix * normal; vShV = (modelViewMatrix * vec4(position, 1.)).xyz; vShY = position.y / 17.5;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vShN, vShV; varying float vShY;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          float shF = abs(dot(normalize(vShN.xz + 1e-5), normalize(vShV.xz)));
+          diffuseColor.a *= 1.5 * shF * shF * smoothstep(0., .22, vShY) * smoothstep(1., .3, vShY);`);
+    };
+    mat.customProgramCacheKey = () => 'soft-shaft';
+  }
+
   // Sky-Piercing Divine Light Pillar (Vanguard Sovereign Judgement)
   const PILLAR_FRAG = `
     uniform float uTime;
@@ -629,7 +642,7 @@
       float streak = 0.65 + 0.35 * sin(vUv.x * 36.0 - uTime * 14.0) * cos(vUv.y * 16.0 - uTime * 20.0);
       float vEnv = smoothstep(0.0, 0.08, vUv.y) * smoothstep(1.0, 0.45, vUv.y);
       float core = pow(rim, 1.8);
-      float a = clamp((core * 0.75 + 0.14) * streak * vEnv * uAlpha, 0.0, 0.85);
+      float a = clamp(core * (0.75 + 0.14 * rim) * smoothstep(0.02, 0.35, rim) * streak * vEnv * uAlpha, 0.0, 0.85);
       if (a < 0.01) discard;
       vec3 c = mix(uColA, uColB, clamp(core * 1.1, 0.0, 1.0));
       gl_FragColor = vec4(lush(c * 2.0), a);
@@ -884,7 +897,7 @@
       color: 0xffb830, transparent: true, opacity: 0.32 * alphaScale,
       blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false
     });
-    [darkBronzeMat, goldBladeMat, whiteCoreMat, hiltMat, auraMat].forEach(m => { m.userData.noTerrain = true; });
+    [darkBronzeMat, goldBladeMat, whiteCoreMat, hiltMat, auraMat].forEach(m => { m.userData.noTerrain = true; }); softShaft(auraMat);
 
     // Massive forged gold warhammer head centered around y=3.0 (striking down first!)
     const headGeo = new THREE.BoxGeometry(6.8, 3.8, 3.6);
@@ -1130,9 +1143,9 @@
     },
     initMMOWorld() {
       orig.initMMOWorld.call(this);
-      // phones: don't read back every shader's compile log (that makes the browser wait for each compile
+      // don't read back every shader's compile log (that makes the browser wait for each compile
       // and link to finish, one by one: a visible hitch whenever new effects first appear); ?shaderdebug keeps it
-      if (isTouch && this.renderer && this.renderer.debug && !QP.has('shaderdebug')) this.renderer.debug.checkShaderErrors = false;
+      if (this.renderer && this.renderer.debug && !QP.has('shaderdebug') && !LAB) this.renderer.debug.checkShaderErrors = false;
       try { this.initSuperSpells(); } catch (e) { console.warn('[SuperSpells] init failed', e); }
       if (LAB) this.initSuperLab();
     },
@@ -2600,7 +2613,7 @@
             color: 0xffb830, transparent: true, opacity: 0.05 * alphaScale,
             blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false
           });
-          auraMat.userData.noTerrain = true;
+          auraMat.userData.noTerrain = true; softShaft(auraMat);
           const aura = new THREE.Mesh(S.ultAuraGeo, auraMat);
           aura.scale.setScalar(1.25);
           hammer.add(bkHm.group, aura);

@@ -109,6 +109,7 @@
   // Camera spring + collision
   // ---------------------------------------------------------------------------
   const SPRING_W = 9.5;          // rad/s: critically damped
+  const LIFTS = [.18, .36, .56, .78, 1.0];   // radians the camera tries over an obstacle
   const PULL_W = 22;             // faster when the collision pulls the camera in
   const _pivot = new THREE.Vector3(), _seg = new THREE.Vector3(), _pt = new THREE.Vector3();
 
@@ -192,7 +193,30 @@
       const d = this._desiredCam;
       let w = SPRING_W;
       if (!heroModalOpen && this.terrainVisualHeight) {
-        const t = this.cameraCollisionT(d);
+        // Something solid behind the hero: look over it. Pulling in is only for what cannot be cleared,
+        // and never so far that the hero fills or leaves the picture.
+        const fight = !!(this._blFightAt && performance.now() - this._blFightAt < 2600), px = this.player.pos.x, pz = this.player.pos.z;
+        const py = (this.player.pos.y || 0) + 1.5 + (this._camTerrY || 0), ox = d.x - px, oy = d.y - py, oz = d.z - pz;
+        const boom = Math.hypot(ox, oy, oz) || 1, flat = Math.hypot(ox, oz) || 1e-3, base = Math.atan2(oy, flat), near = Math.min(boom, fight ? 8.6 : 5.2);
+        const tilt = (a) => { const q = Math.min(1.32, base + a), h = Math.cos(q) * boom / flat; d.set(px + ox * h, py + Math.sin(q) * boom, pz + oz * h); };
+        let t = this.cameraCollisionT(d), lift = 0;
+        if (t * boom < near) {
+          let best = t;
+          for (const a of LIFTS) {
+            if (base + a > 1.4) break;
+            tilt(a); const u = this.cameraCollisionT(d);
+            if (u > best + .02) { best = u; lift = Math.min(a, 1.32 - base); }
+            if (u * boom >= near) break;
+          }
+        }
+        const was = this._camLift || 0;
+        // up quickly, down slowly, so passing a row of trees does not bob the camera
+        this._camLift = was + (lift - was) * (1 - Math.exp(-dt * (lift > was ? 9 : 1.6)));
+        if (this._camLift < .004 && !lift) this._camLift = 0;
+        tilt(this._camLift);
+        if (this._camLift) t = this.cameraCollisionT(d);
+        t = Math.max(t, near / boom * (lift ? 1 : .8));
+        t = Math.min(1, t); this._camBoomK = t;          // aiming above the hero is for a long shot only
         // pull in immediately, ease back out
         if (t < this._camColT) this._camColT = t;
         else this._camColT += (t - this._camColT) * Math.min(1, dt * 2.5);
