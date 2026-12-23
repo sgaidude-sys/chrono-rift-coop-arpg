@@ -67,10 +67,10 @@
           (IndexedDB 'cr-cache'; bump GROUND_KEY whenever ChronoWorld.bakeGround changes)
        2. start downloading the models the first fight needs, so they overlap the bake -->
   <script>(function () {
-    var GROUND_KEY = 'ground-v2', A = 'assets/';
+    var GROUND_KEY = 'ground-v3', A = 'assets/';
     function db() { return new Promise(function (res, rej) { var r = indexedDB.open('cr-cache', 1); r.onupgradeneeded = function () { r.result.createObjectStore('kv'); }; r.onsuccess = function () { res(r.result); }; r.onerror = function () { rej(r.error); }; }); }
     function get(d) { return new Promise(function (res) { try { var q = d.transaction('kv', 'readonly').objectStore('kv').get(GROUND_KEY); q.onsuccess = function () { res(q.result || null); }; q.onerror = function () { res(null); }; } catch (e) { res(null); } }); }
-    function band(j0, j1) { return new Promise(function (res, rej) { var w = new Worker(A + 'js/ground_worker.js?v=3'); w.onmessage = function (e) { w.terminate(); if (e.data && e.data.error) rej(e.data.error); else res(e.data); }; w.onerror = function (e) { w.terminate(); rej(e); }; w.postMessage({ j0: j0, j1: j1 }); }); }
+    function band(j0, j1) { return new Promise(function (res, rej) { var w = new Worker(A + 'js/ground_worker.js?v=4'); w.onmessage = function (e) { w.terminate(); if (e.data && e.data.error) rej(e.data.error); else res(e.data); }; w.onerror = function (e) { w.terminate(); rej(e); }; w.postMessage({ j0: j0, j1: j1 }); }); }
     // N must match ChronoWorld.groundRes() (1152 for the current world); one band per core, up to 4
     function bake() { var N = 1152, k = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)), parts = [];
       for (var i = 0; i < k; i++) parts.push(band(Math.floor(N * i / k), Math.floor(N * (i + 1) / k)));
@@ -11818,24 +11818,24 @@
     });
   </script>
   <script src="assets/js/mmo_icons.js?v=5"></script>
-  <script src="assets/js/mmo_data.js?v=28"></script>
-  <script src="assets/js/world_core.js?v=27"></script>
-  <script src="assets/js/mmo_architecture.js?v=24"></script>
-  <script src="assets/js/mmo_world.js?v=85"></script>
+  <script src="assets/js/mmo_data.js?v=29"></script>
+  <script src="assets/js/world_core.js?v=28"></script>
+  <script src="assets/js/mmo_architecture.js?v=25"></script>
+  <script src="assets/js/mmo_world.js?v=86"></script>
   <script src="assets/js/mmo_rpg.js?v=48"></script>
   <script src="assets/js/mmo_audio.js?v=17"></script>
   <script src="assets/js/mmo_vfx.js?v=21"></script>
   <script src="assets/js/mmo_mobile.js?v=30"></script>
   <script src="assets/js/mmo_sky.js?v=42"></script>
-  <script src="assets/js/mmo_terrain.js?v=43"></script>
-  <script src="assets/js/mmo_foliage.js?v=55"></script>
+  <script src="assets/js/mmo_terrain.js?v=44"></script>
+  <script src="assets/js/mmo_foliage.js?v=56"></script>
   <script src="assets/js/mmo_rocks.js?v=5"></script>
   <script src="assets/js/mmo_props.js?v=6"></script>
   <script src="assets/js/mmo_water.js?v=11"></script>
   <script src="assets/js/mmo_music.js?v=3"></script>
   <script src="assets/js/mmo_combatfx.js?v=18"></script>
   <script src="assets/js/mmo_grounding.js?v=12"></script>
-  <script src="assets/js/mmo_anime.js?v=18"></script>
+  <script src="assets/js/mmo_anime.js?v=19"></script>
   <script src="assets/js/mmo_polish.js?v=23"></script>
   <script src="assets/js/mmo_realism.js?v=5"></script>
   <script src="assets/js/mmo_hud.js?v=8"></script>
@@ -11848,11 +11848,11 @@
   <script src="assets/js/mmo_epic.js?v=11"></script>
   <script src="assets/js/mmo_travel.js?v=16"></script>
   <script src="assets/js/mmo_party.js?v=8"></script>
-  <script src="assets/js/mmo_envmodels.js?v=30"></script>
+  <script src="assets/js/mmo_envmodels.js?v=31"></script>
   <script src="assets/js/mmo_bossmodels.js?v=5"></script>
   <script src="assets/js/mmo_sfx.js?v=8"></script>
   <script src="assets/js/mmo_roles.js?v=2"></script>
-  <script src="assets/js/mmo_hunt.js?v=6"></script>
+  <script src="assets/js/mmo_hunt.js?v=7"></script>
   <script src="assets/js/mmo_cc.js?v=4"></script>
   <script src="assets/js/mmo_style.js?v=5"></script>
   <script src="assets/js/mmo_flow.js?v=1"></script>
@@ -11887,7 +11887,7 @@
   <script src="assets/js/mmo_fame.js?v=21"></script>
   <script src="assets/js/mmo_ascend.js?v=4"></script>
   <script src="assets/js/mmo_bossfx.js?v=19"></script>
-  <script src="assets/js/mmo_giants.js?v=21"></script>
+  <script src="assets/js/mmo_giants.js?v=22"></script>
   <script src="assets/js/mmo_mobfx.js?v=7"></script>
   <script src="assets/js/mmo_bossopen.js?v=57"></script>
   <script src="assets/js/mmo_storylive.js?v=29"></script>
@@ -11921,7 +11921,8 @@
   <script src="assets/js/mmo_cove.js?v=89"></script>
   <script src="assets/js/mmo_fungi.js?v=1"></script>
   <script src="assets/js/mmo_meadows.js?v=28"></script>
-  <script src="assets/js/mmo_whisperwood.js?v=9"></script>
+  <script src="assets/js/mmo_whisperwood.js?v=10"></script>
+  <script src="assets/js/mmo_moonwell.js?v=1"></script>
   <script src="assets/js/mmo_journey.js?v=7"></script>
   <script src="assets/js/mmo_focus.js?v=2"></script>
   <script src="assets/js/mmo_walksurf.js?v=1"></script>
@@ -11947,7 +11948,9 @@
   <script src="assets/js/mmo_breakloop.js?v=29"></script>
   <script src="assets/js/mmo_impact.js?v=4"></script>
   <script src="assets/js/mmo_slashfx.js?v=3"></script>
-  <script src="assets/js/mmo_wyrm.js?v=2"></script>
-  <script src="assets/js/mmo_duel.js?v=1"></script>
+  <script src="assets/js/mmo_wyrm.js?v=3"></script>
+  <script src="assets/js/mmo_duel.js?v=2"></script>
+  <script src="assets/js/mmo_duel_grim.js?v=1"></script>
+  <script src="assets/js/mmo_thornback.js?v=1"></script>
 </body>
 </html>

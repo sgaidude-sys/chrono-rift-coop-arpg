@@ -29,7 +29,10 @@
     uTerrAltMap: { value: null },
     uTerrAlt: { value: new THREE.Vector4(0, 0, 1, 1) },
     uTerrAltN: { value: new THREE.Vector2(1, 1) },
-    uTerrAltOn: { value: 0 }
+    uTerrAltOn: { value: 0 },
+    // high ground: while the hero fights on a giant's back, everything near them stands h higher (x, z, radius, h).
+    // The giant itself opts out with the NO_PERCH define. Driven by mmo_thornback.js
+    uPerch: { value: new THREE.Vector4(0, 0, 10, 0) }
   };
   const TERRAIN_GLSL = `
     uniform sampler2D uTerrMap;
@@ -52,7 +55,8 @@
     uniform vec4 uTerrAlt;
     uniform vec2 uTerrAltN;
     uniform float uTerrAltOn;
-    float terrainHeightAt(vec2 xz) {
+    uniform vec4 uPerch;
+    float terrBase(vec2 xz) {
       if (uTerrAltOn > 0.5) {
         vec2 g = (xz - uTerrAlt.xy) / uTerrAlt.z;
         if (g.x >= 0.0 && g.y >= 0.0 && g.x <= uTerrAltN.x - 1.0 && g.y <= uTerrAltN.y - 1.0) {
@@ -63,6 +67,13 @@
         }
       }
       return uTerrOn > 0.5 ? terrSample(xz).r : 0.0;
+    }
+    float terrainHeightAt(vec2 xz) {
+      #ifdef NO_PERCH
+        return terrBase(xz);
+      #else
+        return terrBase(xz) + (uPerch.w > 0.0 ? uPerch.w * (1.0 - smoothstep(uPerch.z, uPerch.z + 2.0, distance(xz, uPerch.xy))) : 0.0);
+      #endif
     }
   `;
 
@@ -564,6 +575,7 @@ gl_Position = projectionMatrix * mvPosition;`;
       U.uAlbedoScale = U.uAlbedoScale || { value: 0.5 };
       const mat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: makeGradientMap() });
       mat.extensions = { derivatives: true };
+      mat.defines = Object.assign({}, mat.defines, { NO_PERCH: 1 });      // the ground itself never rises with uPerch
       mat.onBeforeCompile = (shader) => {
         injectTerrain(shader, mat);
         Object.assign(shader.uniforms, U);

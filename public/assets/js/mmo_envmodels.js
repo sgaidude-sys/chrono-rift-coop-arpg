@@ -43,7 +43,7 @@
     // brown scanned mushrooms replace the toon caps; both stay instanced env props so vortex ultimates pull the flowers
     // and cleaves still slice the mushrooms like every other prop
     SET.flower = { file: 'real_flowers.glb?v=3', fitFrom: 'flower', fit: 'height', nodes: ['F_cel_a', 'F_cel_b', 'F_dan_a', 'F_dan_b'], sway: 0.06, tint: 0.08, shadow: false, cap: 2600, sizeMul: 1.5, glow: 0.12 };
-    SET.mushroom = { file: 'real_mushrooms.glb?v=3', fitFrom: 'mushroom', fit: 'height', nodes: ['M_amanita', 'M_brown'], sway: 0.0005, tint: 0.12, shadow: false, cap: 1200, sizeMul: 0.55 };
+    SET.mushroom = { file: 'real_mushrooms.glb?v=3', fitFrom: 'mushroom', fit: 'height', nodes: ['M_amanita', 'M_brown'], sway: 0.0005, tint: 0.12, shadow: false, cap: 1200, sizeMul: 0.44 };
   }
 
   // Vertex-clustering simplification: snap vertices to a grid, merge each cell into one
@@ -285,7 +285,13 @@
             ${tree ? `float leafy = smoothstep(0.0, 0.05, diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) * vGrove;
             float leafL = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
             // the atlas is a vivid pure green; settle it into a natural leaf and lift its darkest pits
-            diffuseColor.rgb = mix(diffuseColor.rgb, (mix(vec3(leafL), diffuseColor.rgb, 0.66) + 0.012) * vec3(1.42, 1.18, 1.02) * mix(0.62, 1.34, smoothstep(0.045, 0.17, leafL)), leafy);` : ''}
+            diffuseColor.rgb = mix(diffuseColor.rgb, (mix(vec3(leafL), diffuseColor.rgb, 0.66) + 0.012) * vec3(1.42, 1.18, 1.02) * mix(0.62, 1.34, smoothstep(0.045, 0.17, leafL)), leafy);` : cfg === SET.bush ? `
+            // the painted bush is pure lime: the same settled olive as the maples, dark in its heart
+            float bushL = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+            diffuseColor.rgb = mix(vec3(bushL), diffuseColor.rgb, 0.50) * vec3(1.02, 0.80, 0.86) * mix(0.42, 0.74, smoothstep(0.05, 0.5, bushL));` : cfg === SET.mushroom ? `
+            // lipstick red to a weathered toadstool; the white warts and stems go bone
+            float capL = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), capR = smoothstep(0.10, 0.35, diffuseColor.r - diffuseColor.g);
+            diffuseColor.rgb = mix(diffuseColor.rgb * vec3(0.62, 0.56, 0.46), mix(vec3(capL), diffuseColor.rgb, 0.62) * vec3(0.62, 0.60, 0.42), capR);` : ''}
             diffuseColor.rgb *= vLeafLight;`).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + (tree ? `
             #if NUM_DIR_LIGHTS > 0
             {
@@ -382,7 +388,7 @@
     };
     // Variants with the same shader can share a program. Three handles texture
     // and alpha defines, and each material retains its own sway/tint uniforms.
-    mat.customProgramCacheKey = () => 'envmodel3-' + tree + '-' + hasCard;
+    mat.customProgramCacheKey = () => 'envmodel4-' + (tree ? 'tree' : cfg === SET.bush ? 'bush' : cfg === SET.mushroom ? 'cap' : 'prop') + '-' + hasCard;
     return mat;
   }
 

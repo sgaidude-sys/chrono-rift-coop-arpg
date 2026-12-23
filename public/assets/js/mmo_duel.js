@@ -94,7 +94,10 @@
   const FIELDS = ['bend','lean','turn','nod','hat','hatR','sq','tg'];
 
   // which bosses fight like this (one entry per zone boss as the phases land)
+  // Optional per boss: moves, poses, leap, air(s), reel(s), pose(g,m,P,dt), grow(g,m), tick(g,m,D,dt), clear(g,D), special, arena, busy(g), light
   const DUELS = { 'sf/mycelord': { order: ['sweep','lash','crown','drop'], drop: .75, bodyR: .35 } };
+  const MV = (m) => (duelOf(m) || {}).moves || MOVES, LP = (m) => (duelOf(m) || {}).leap || LEAP, PO = (m) => (duelOf(m) || {}).poses || POSE;
+  const roomOf = (m) => duelOf(m).arena || (m._mqFung ? 11.5 : (m.arenaR || 24) - 3);
   const duelOf = (m) => m && m.bossDef && !m.isWorldBoss && !m._opWyrm && DUELS[m.modelKey];
   const solo = (g) => !g.remotePeers || g.remotePeers.size === 0;
   const active = (m) => m && !m.dead && m._duel;
@@ -256,6 +259,7 @@
     }
   }
   function dropArena(g, D) {
+    duelOf(D.m)?.clear?.(g, D);
     for (const S of D.stools) { S.mesh.parent?.remove(S.mesh); S.mesh.material.dispose(); }
     if (g.worldObstacles) g.worldObstacles = g.worldObstacles.filter((o) => !o._stool); g.obstacleGridDirty = true; D.stools.length = 0;
   }
@@ -282,19 +286,19 @@
   // ================================================================ the duel
   function start(g, m) {
     const D = m._duel = { st: 'wait', mv: null, t: 0, cd: 1, y: 0, phase: 0, last: '', lifts: 0, breaks: 0, stools: [], c: V(m.homePos?.x ?? m.pos.x, 0, m.homePos?.z ?? m.pos.z), pose: null, over: false, was: 0, waves: [], engaged: false, moving: false };
-    D.m = m; g._duelNow = { m, D }; warm(g); D.cur = {}; for (const f of FIELDS) D.cur[f] = 0; D.cur.hl = [...L0, 0]; D.cur.hr = [...R0, 0];
+    D.m = m; g._duelNow = { m, D }; (duelOf(m).warm || warm)(g); D.cur = {}; for (const f of FIELDS) D.cur[f] = 0; D.cur.hl = [...L0, 0]; D.cur.hr = [...R0, 0];
     if (m._mqFung) { const r = g.mqSites?.().ring; if (r) D.c.set(r.x, 0, r.z); }
     m._guard = T.guard; m._airDrop = duelOf(m).drop; m._bodyR = duelOf(m).bodyR;
     // open = the combo system may launch and juggle him. Read live, so nothing has to be kept in step
     Object.defineProperty(m, '_open', { configurable: true, get() { return !m.dead && ((m.staggerTimer > .05 && m._staggerSpan > 1) || !!(m.cc && m.cc.st)); } });
-    D.nextHit = () => { const mv = D.mv && MOVES[D.mv.id]; if (!mv) return null; const h = (D.mv.hits || []).find((q) => !q.done); return h ? { t: h.t, parry: !!h.parry, near: h.r + .6, flee: h.parry ? 0 : h.r + 1.5, jump: h.jump, key: h } : null; };
+    D.nextHit = () => { const mv = D.mv && MV(m)[D.mv.id]; if (!mv) return null; const h = (D.mv.hits || []).find((q) => !q.done); return h ? { t: h.t, parry: !!h.parry, near: h.r + .6, flee: h.parry ? 0 : h.r + 1.5, jump: h.jump, key: h } : null; };
     D.markedStool = () => D.stools.find((S) => S.mark > 0 && S.dead <= 0);
     return D;
   }
   const phaseOf = (m) => { const k = m.hp / m.maxHp; return k > .66 ? 0 : k > .33 ? 1 : 2; };
 
   function begin(g, m, id) {
-    const D = m._duel, d = MOVES[id]; stats.moves[id] = (stats.moves[id] || 0) + 1;
+    const D = m._duel, d = MV(m)[id]; stats.moves[id] = (stats.moves[id] || 0) + 1;
     D.st = 'attack'; D.t = 0; D.last = id;
     const mv = D.mv = { id, hits: (d.hits || []).map((h) => Object.assign({}, h)), leg: -1, yaw: m.yaw };
     if (d.leap) {
@@ -309,14 +313,15 @@
       mv.hits.push({ t: last.to, r: d.land.r, mult: d.land.mult, top: 1.4, land: true });
     }
     if (id === 'lash') { const f = V(Math.sin(m.yaw), 0, Math.cos(m.yaw)); rigOf(m)?.tgT.set(m.pos.x + f.x * 8, .3, m.pos.z + f.z * 8); }
+    d.begin?.(g, m, D, mv);
     sfx(g, 'fs_swing_heavy', m.pos, .7, .4);
   }
   function pick(g, m, d) {
     const D = m._duel, cfg = duelOf(m), ph = D.phase;
     if (ph > 0 && !D.ricAt) D.ricAt = 0;
-    if (ph > 0 && (D.count || 0) - D.ricAt >= (ph > 1 ? 4 : 5)) { D.ricAt = D.count; return 'ricochet'; }
+    if (ph > 0 && (D.count || 0) - D.ricAt >= (ph > 1 ? 4 : 5)) { const sp = cfg.special || 'ricochet'; if (!MV(m)[sp].can || MV(m)[sp].can(g, m, D)) { D.ricAt = D.count; return sp; } }
     let best = null, sum = 0; const L = [];
-    for (const id of cfg.order) { const v = MOVES[id]; if (d < v.range[0] || d > v.range[1]) continue; const w = v.w * (id === D.last ? .15 : 1); L.push([id, w]); sum += w; }
+    for (const id of cfg.order) { const v = MV(m)[id]; if (d < v.range[0] || d > v.range[1]) continue; const w = v.w * (id === D.last ? .15 : 1); L.push([id, w]); sum += w; }
     let r = Math.random() * sum; for (const [id, w] of L) { best = id; if ((r -= w) <= 0) break; }
     return best;
   }
@@ -346,7 +351,7 @@
   // golden glint for what can be parried; the ground is marked for what cannot
   function warn(g, m, D, mv, d, dt) {
     for (const h of mv.hits) if (h.parry && !h.done && !h.glint && D.t >= h.t - .3) { h.glint = true; g.glintFlash?.(m); }
-    const mark = (shape, o, t) => g.spawnBossTelegraph?.(shape, Object.assign({ spores: true }, o), t, 0xff4a3c, null);
+    const mark = (shape, o, t) => g.spawnBossTelegraph?.(shape, Object.assign({ spores: !duelOf(m).moves }, o), t, 0xff4a3c, null);
     if (d.mark && !mv.marked && D.t >= d.lock - .55) { mv.marked = true; mv.markYaw = m.yaw; const a = d.mark.at; mark('circle', { x: m.pos.x + Math.sin(m.yaw) * (a + .5), z: m.pos.z + Math.cos(m.yaw) * (a + .5), radius: d.mark.r }, d.mark.t - D.t); }
   }
   function strike(g, m, D, mv, h) {
@@ -354,6 +359,7 @@
     const f = V(Math.sin(m.yaw), 0, Math.cos(m.yaw)), hit = inHit(g, m, h), label = h.parry ? 'Lash' : 'Crush';
     if (h.parry) (m._meleeLabels = m._meleeLabels || new Set()).add(label);
     const p = g.player, was = D.parried;
+    MV(m)[mv.id].onHit?.(g, m, D, mv, h, hit);
     if (hit) g.bossHit(m, h.mult, label);
     if (h.shape === 'arc') { g.cameraKick?.(m.pos, .7); sfx(g, 'fs_swing_heavy', m.pos, .85, .7); g.vfxSparks?.(rigOf(m)?.tip.clone() || m.pos, 12, { cols: [0xd9e6b4, 0x9d8ac0], speed: [1, 5], life: [.3, .9], grav: -2, drag: 2, width: .05, jitter: .8 }); }
     if (h.shape === 'line') {
@@ -389,13 +395,13 @@
     // legs in turn: crouch, fly an arc, squash on what is underneath, go again
     let P = null; const t = D.t;
     for (let i = 0; i < mv.legs.length; i++) {
-      const l = mv.legs[i], prev = i ? mv.legs[i - 1].to : 0;
+      const l = mv.legs[i], prev = i ? mv.legs[i - 1].to : 0, LEAP = LP(m);
       if (t < l.from) { if (t >= prev) P = [i ? LEAP.land : LEAP.crouch, i ? .5 : .16]; D.y = i ? 1.35 * (d.leap[i - 1].stool != null ? 1 : 0) : 0; break; }
       if (t < l.to) {
         if (mv.leg !== i) {
           mv.leg = i; l.x0 = m.pos.x; l.z0 = m.pos.z; l.y0 = D.y; l.stoolRef = l.stool === 0 ? mv.a : l.stool === 1 ? mv.b : null;
           if (l.stoolRef) { l.x1 = l.stoolRef.x; l.z1 = l.stoolRef.z; l.y1 = 1.35; }
-          else { const p = g.player.pos, r = Math.min(1, 10.5 / Math.max(.1, dist(p, D.c))); l.x1 = D.c.x + (p.x - D.c.x) * r; l.z1 = D.c.z + (p.z - D.c.z) * r; l.y1 = 0; g.spawnBossTelegraph?.('circle', { x: l.x1, z: l.z1, radius: d.land.r + .3, spores: true }, l.to - t, 0xff4a3c, null); }
+          else { const p = g.player.pos, r = Math.min(1, (roomOf(m) - 1) / Math.max(.1, dist(p, D.c))); l.x1 = D.c.x + (p.x - D.c.x) * r; l.z1 = D.c.z + (p.z - D.c.z) * r; l.y1 = 0; g.spawnBossTelegraph?.('circle', { x: l.x1, z: l.z1, radius: d.land.r + .3, spores: !duelOf(m).moves }, l.to - t, 0xff4a3c, null); }
           if (i && mv.legs[i - 1].stoolRef) mv.legs[i - 1].stoolRef.sv -= 9;
           g.spawnDustBillow?.(m.pos.x, m.pos.z, 2, 1.4); sfx(g, 'fs_swing_heavy', m.pos, .6, .8);
         }
@@ -430,7 +436,7 @@
     if (g._opBeacon) g._opBeacon.g.visible = false;
   }
   function tick(g, m, dt) {
-    const D = m._duel, p = g.player, cc = m.cc ? m.cc.st : 0, broken = m.staggerTimer > .05 && m._staggerSpan > 1;
+    const D = m._duel, cfg = duelOf(m), POSE = PO(m), LEAP = LP(m), p = g.player, cc = m.cc ? m.cc.st : 0, broken = m.staggerTimer > .05 && m._staggerSpan > 1;
     D.clock = (D.clock || 0) + dt; D.moving = false;
     if (!D.engaged && m.hp >= m.maxHp && D.phase) { D.phase = 0; D.breaks = 0; m._guard = T.guard; m.enraged = false; }      // a fresh start after a wipe
     if (D.push) { const q = D.push, x = p.pos.x, z = p.pos.z; p.pos.x += q.x * q.v * dt; p.pos.z += q.z * q.v * dt; g.worldClampMove?.(p.pos, x, z); q.v -= 34 * dt; if (q.v < 1) D.push = null; }
@@ -442,9 +448,11 @@
       const s = D.clock;
       // he is heavy: after a few seconds up there gravity wins, and he comes down hard
       if (cc === 1) { D.airT = (D.airT || 0) + dt; if (D.airT > T.air) { D.tired = true; m.cc.slam = true; m.cc.hold = 0; m.cc.vy = Math.min(m.cc.vy, -13); if (g._blAirTarget === m) g._blAirT = 0; } }
-      if (cc === 1) { to = { bend: -.45 + .12 * Math.sin(s * 5), lean: .2 * Math.sin(s * 3.1), hat: .5 * Math.sin(s * 4), hatR: .3 * Math.sin(s * 3.3), nod: -.25, hl: [1.5, 1.9 + .3 * Math.sin(s * 9), .3], hr: [-1.5, 1.9 + .3 * Math.cos(s * 8), .3] }; rate = 14; }
+      if (cc === 1 && cfg.air) { to = cfg.air(s); rate = 14; }
+      else if (cc === 1) { to = { bend: -.45 + .12 * Math.sin(s * 5), lean: .2 * Math.sin(s * 3.1), hat: .5 * Math.sin(s * 4), hatR: .3 * Math.sin(s * 3.3), nod: -.25, hl: [1.5, 1.9 + .3 * Math.sin(s * 9), .3], hr: [-1.5, 1.9 + .3 * Math.cos(s * 8), .3] }; rate = 14; }
       else if (cc === 2) { to = POSE.down; rate = 16; }
       else if (D.fall > 0) { to = Object.assign({}, POSE.plunge, { bend: 1.9, sq: .2 }); rate = 18; }
+      else if (cfg.reel) to = cfg.reel(s);
       else to = { bend: .5 + .1 * Math.sin(s * 2.3), lean: .22 * Math.sin(s * 1.9), turn: .15 * Math.sin(s * 1.3), nod: .35, hat: .55 + .15 * Math.sin(s * 2.1), hatR: .25 * Math.sin(s * 1.7), hl: [.95, .75, .55], hr: [-.95, .7, .6] };
       D.was = cc || 3;
       return done(g, m, D, dt, to, rate, null);
@@ -457,13 +465,13 @@
       if (D.t > 1.15) { D.shoved = false; const ph = phaseOf(m); if (ph > D.phase) phase(g, m, ph); else endMove(g, m, .35); }
     } else if (D.st === 'bloom') {
       D.t += dt; to = D.t < .5 ? POSE.roar : D.t < 1.5 ? POSE.plunge : {}; rate = D.t < .5 ? 8 : 14;
-      if (D.t > .62 && !D.bloomed) { D.bloomed = true; g.impactGround?.(m.pos, 4, 0x7fe0a4, 1, 4); g.screenShake = Math.max(g.screenShake || 0, .5); sfx(g, 'fs_impact_low', m.pos, .6, .8); if (!D.grown) growArena(g, m); for (const S of D.stools) if (S.dead > 0) S.dead = .01; wave(g, m, D, A.set(m.pos.x, 0, m.pos.z), 10); }
+      if (D.t > .62 && !D.bloomed) { D.bloomed = true; g.impactGround?.(m.pos, 4, 0x7fe0a4, 1, 4); g.screenShake = Math.max(g.screenShake || 0, .5); sfx(g, 'fs_impact_low', m.pos, .6, .8); if (!D.grown) { if (cfg.grow) { D.grown = true; cfg.grow(g, m, D); } else growArena(g, m); } for (const S of D.stools) if (S.dead > 0) S.dead = .01; wave(g, m, D, A.set(m.pos.x, 0, m.pos.z), 10); }
       if (D.t > 1.9) { endMove(g, m, .3); if (D.phase) D.ricAt = D.count - 9; }
     } else if (D.st === 'parried') {
       D.t += dt; to = POSE.parried; rate = 20; m.pos.x -= Math.sin(m.yaw) * 2.4 * dt * Math.max(0, 1 - D.t / .5); m.pos.z -= Math.cos(m.yaw) * 2.4 * dt * Math.max(0, 1 - D.t / .5);
       if (D.t > .85) endMove(g, m, .35);
     } else if (D.st === 'attack' && D.mv) {
-      const mv = D.mv, d = MOVES[mv.id], t0 = D.t; D.t += dt;
+      const mv = D.mv, d = MV(m)[mv.id], t0 = D.t; D.t += dt;
       if (d.leap) {
         const r = leapTick(g, m, D, mv, d); if (!r || !D.mv) return done(g, m, D, dt, {}, 12, null); to = r[0]; rate = r[1] * 60;
         if (D.t < d.leap[0].from) face(4);
@@ -472,12 +480,13 @@
         const second = mv.hits[1] && mv.hits[0].done && D.t < mv.hits[1].t - .2;
         if (D.t < d.lock) face(T.turn); else if (second) face(1.6);
         if (d.lunge) for (const [a, b, len] of d.lunge) if (D.t > a && t0 < b) { const s = len * dt / (b - a), room = dist(p.pos, m.pos) - 2.1; if (room > 0) { m.pos.x += Math.sin(m.yaw) * Math.min(s, room); m.pos.z += Math.cos(m.yaw) * Math.min(s, room); } }
+        if (d.tick) { d.tick(g, m, D, mv, dt, t0, _P); if (D.mv !== mv) return done(g, m, D, dt, {}, 12, null); }
         if (mv.id === 'lash' && t0 < d.lock && D.t >= d.lock) { const R = rigOf(m), gy = g.terrainVisualHeight?.(m.pos.x, m.pos.z) || 0, l = clamp(dist(p.pos, m.pos) + 1.6, 5, 9); R?.tgT.set(m.pos.x + Math.sin(m.yaw) * l, gy + .12, m.pos.z + Math.cos(m.yaw) * l); }
       }
       warn(g, m, D, mv, d, dt);
       for (const h of mv.hits) if (!h.done && D.t >= h.t && D.mv === mv) strike(g, m, D, mv, h);
       if (D.st === 'attack' && D.t >= d.dur) endMove(g, m);
-    } else if (D.engaged && !g._mq?.shot) {
+    } else if (D.engaged && !g._mq?.shot && !cfg.busy?.(g, m)) {
       D.st = 'stalk'; const ph = phaseOf(m), d = dist(p.pos, m.pos);
       if (ph > D.phase) phase(g, m, ph);
       else if (!D.grown && D.count >= 2) { D.st = 'bloom'; D.t = 0; D.bloomed = false; }
@@ -494,12 +503,12 @@
     ease(D.cur, direct || to, k);
     if (!m.dead && !(m.cc && m.cc.st)) g.playEntityAnim(m, D.moving ? 'Jog_Fwd_Loop' : 'Idle_Loop');
     // inside the arena, always
-    const r = dist(m.pos, D.c), max = m._mqFung ? 11.5 : (m.arenaR || 24) - 3; if (r > max) { m.pos.x = D.c.x + (m.pos.x - D.c.x) * max / r; m.pos.z = D.c.z + (m.pos.z - D.c.z) * max / r; }
+    const r = dist(m.pos, D.c), max = roomOf(m); if (r > max) { m.pos.x = D.c.x + (m.pos.x - D.c.x) * max / r; m.pos.z = D.c.z + (m.pos.z - D.c.z) * max / r; }
     m.targetPos?.set(m.pos.x, m.targetPos.y, m.pos.z);
   }
   function phase(g, m, ph) { const D = m._duel; D.phase = ph; D.st = 'bloom'; D.t = 0; D.mv = null; D.bloomed = false; if (ph > 1) m.enraged = true; }
   // hits during an opening wear the guard down much faster
-  const stuck = (D) => { const mv = D.mv, d = mv && MOVES[mv.id]; return D.st === 'parried' || (D.st === 'attack' && d && ((d.stuck && D.t > d.stuck[0] && D.t < d.stuck[1]) || (d.leap && D.t > d.leap[d.leap.length - 1].to))); };
+  const stuck = (D) => { const mv = D.mv, d = mv && MV(D.m)[mv.id]; return D.st === 'parried' || (D.st === 'attack' && d && ((d.stuck && D.t > d.stuck[0] && D.t < d.stuck[1]) || (d.leap && D.t > d.leap[d.leap.length - 1].to))); };
 
   Object.assign(GP, {
     updateBossAI(m) {
@@ -515,12 +524,12 @@
       for (const m of this.monsters) {
         const D = m._duel; if (!D) continue;
         const h = m._hl > 0 ? dt * .1 : dt;
-        if (!m.dead && !this.cutsceneActive) { tick(this, m, h); if (!this._mq?.shot) frame(this, m, D, dt); }
+        if (!m.dead && !this.cutsceneActive) { tick(this, m, h); duelOf(m)?.tick?.(this, m, D, h); if (!this._mq?.shot && !duelOf(m)?.busy?.(this, m)) frame(this, m, D, dt); }
         if (m.dead && !D.over) { this._duelLift = 0; if (this._opBeacon) this._opBeacon.g.visible = true; D.over = true; D.y = 0; this._duelEnd = { D, t: 0 }; }
         if (!D.over) { tickStools(this, D, dt); tickWaves(this, D, dt); }
       }
       // he left without being beaten (streamed out, or the hero ran far away): put the meadow back
-      const L = this._duelNow; if (L && !L.D.over && !this.monsters.includes(L.m)) { dropArena(this, L.D); clearRing(this, false); this._duelNow = null; this._duelLift = 0; if (this._opBeacon) this._opBeacon.g.visible = true; }
+      const L = this._duelNow; if (L && !L.D.over && !this.monsters.includes(L.m)) { dropArena(this, L.D); if (this._duelRing) clearRing(this, false); this._duelNow = null; this._duelLift = 0; if (this._opBeacon) this._opBeacon.g.visible = true; }
       const E = this._duelEnd; if (E) { E.t += dt; tickStools(this, E.D, dt); if (E.t > 3.2) { dropArena(this, E.D); this._duelEnd = null; } }
       return r;
     },
@@ -530,7 +539,7 @@
       for (const m of this.monsters) {
         const D = m._duel; if (!D || m.dead || !m.meshRoot || !m.glbNode) continue;
         if (D.y > 0) m.meshRoot.position.y += D.y;
-        if (m.meshRoot.visible) pose(this, m, D.cur, m._hl > 0 ? dt * .15 : dt);
+        if (m.meshRoot.visible) (duelOf(m)?.pose || pose)(this, m, D.cur, m._hl > 0 ? dt * .15 : dt);
       }
     },
     staggerMob(m, dur) {
@@ -596,5 +605,6 @@
     },
     mqFinale() { const r = orig.mqFinale.apply(this, arguments); setTimeout(() => clearRing(this, false), 26000); return r; }
   });
-  window.CR_DUEL.kit = buildKit; window.CR_DUEL.MOVES = MOVES;
+  Object.assign(window.CR_DUEL, { kit: buildKit, MOVES, DUELS, add(key, cfg) { DUELS[key] = cfg; },
+    lib: { V, clamp, sm, wrap, dist, sfx, clearAt, twist, turnTo, at, setWorld, active, wave, endMove, unpose, solo } });
 })();

@@ -997,6 +997,10 @@
             if (d2 < bestD2) { bestD2 = d2; bestX = lm.cx; bestZ = lm.cz; bestIn = 7.6; bestOut = 9.8; }
           }
         }
+        for (const c of this._clearSites || []) {            // story places that own their ground (mmo_moonwell.js)
+          const d2 = (c.x - px) * (c.x - px) + (c.z - pz) * (c.z - pz);
+          if (d2 < bestD2) { bestD2 = d2; bestX = c.x; bestZ = c.z; bestIn = c.in; bestOut = c.out; }
+        }
         this.grassU.uClearSite.value.set(bestX, bestZ, bestIn, bestOut);
       }
       if (this.foliageU.uFlowerGlow && this.skyUniforms && this.skyUniforms.uNight) {

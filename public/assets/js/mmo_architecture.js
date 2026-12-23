@@ -2887,6 +2887,7 @@
     buildBossArena(z, isWorldBoss, glowTex, blueTex) {
       const pos = isWorldBoss ? z.worldBossPos : z.bossPos;
       if (!z || !pos || !this.scene) return false;
+      if (isWorldBoss && window.CR_THORN && CR_THORN.owns(z)) return true;                 // his ring of standing stones is built with the fight
       const cx = pos[0], cz = pos[1];
       const low = isLowTier(this);
       const mats = buildSharedMaterials(this);

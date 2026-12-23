@@ -28,7 +28,7 @@
     stuck: 4.2, stuckMax: 9, headTop: 4.6, headRoam: 2.6,
     order: ['bite','slam','bite','sweep','dive','bite','slam','bite','sweep','bite','dive'],
     cam: { zoom:14.6, pitch:.215, fov:56, yaw:.5 },
-    jawClear: .8, ankle: 1.15, stepAt: 1.35, stepTime: .36, stepLift: 1.15
+    jawClear: .8, ankle: 1.15, sink: .05, stepAt: 1.35, stepTime: .36, stepLift: 1.15
   };
   const stats = window.CR_WYRM = { T, bites:0, hits:0, launches:0, slams:0, steps:0 };
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -77,9 +77,25 @@
     root.updateMatrixWorld(true); m.meshRoot.updateMatrixWorld(true);
     const inv = new THREE.Quaternion(); m.meshRoot.matrixWorld.decompose(_d, inv, _s); inv.invert();
     const out = W.legs.map((L) => { const p = V(0,0,0).setFromMatrixPosition(L[3].matrixWorld).sub(m.meshRoot.position).applyQuaternion(inv); return { p, q: inv.clone().multiply(worldQ(L[3], new THREE.Quaternion())) }; });
+    const sole = W.legs.map((L) => soleOf(root, L[3]));
     a.stop(); mx.uncacheRoot(root); root.updateMatrixWorld(true);
-    const low = Math.min(...out.map((o) => o.p.y)) - T.ankle; for (const o of out) o.p.y -= low;     // he may be read in mid-air
+    // every paw rests on its own claws: the ankle stands exactly as high as this paw is deep
+    out.forEach((o, i) => { o.p.y = sole[i] - T.sink; });
+    W.sit = T.ankle - out.reduce((q, o) => q + o.p.y, 0) / 4;                                           // and the body comes down with them
     return out;
+  }
+  // how far the claws reach below the ankle joint, from the skinned vertices themselves (the very lowest tips may dig in)
+  function soleOf(root, ankle) {
+    const own = new Set(), ys = [], v = V(0,0,0); ankle.traverse((b) => own.add(b));
+    root.traverse((o) => {
+      if (!o.isSkinnedMesh) return; const I = o.geometry.attributes.skinIndex, K = o.geometry.attributes.skinWeight, B = o.skeleton.bones;
+      for (let i = 0; i < I.count; i++) {
+        let w = 0; if (own.has(B[I.getX(i)])) w += K.getX(i); if (own.has(B[I.getY(i)])) w += K.getY(i); if (own.has(B[I.getZ(i)])) w += K.getZ(i); if (own.has(B[I.getW(i)])) w += K.getW(i);
+        if (w > .6) { v.fromBufferAttribute(o.geometry.attributes.position, i); o.boneTransform(i, v); ys.push(v.applyMatrix4(o.matrixWorld).y); }
+      }
+    });
+    if (ys.length < 20) return T.ankle; ys.sort((a, b) => a - b);
+    return clamp(_d.setFromMatrixPosition(ankle.matrixWorld).y - ys[ys.length >> 4], .2, 2);
   }
   function unpose(W) {
     if (!W.saved) return;
@@ -195,7 +211,7 @@
     const hips = _a.set(rp.x - fx * 2, y0 + 3.6, rp.z - fz * 2).clone();
     _q.setFromAxisAngle(side, c.pitch + breathe * .06); _q2.setFromAxisAngle(fwd, c.roll + W.lag * .06); _q.multiply(_q2);
     rp.sub(hips).applyQuaternion(_q).add(hips).addScaledVector(fwd, c.lunge);
-    rp.y += -c.drop + breathe * (fly ? 0 : 1) + (fly ? 0 : Math.sin(W.t * 9) * .06 * run);
+    rp.y += -c.drop - (fly ? 0 : W.sit * c.ik) + breathe * (fly ? 0 : 1) + (fly ? 0 : Math.sin(W.t * 9) * .06 * run);
     rq.premultiply(_q);
     _m.copy(W.root.parent.matrixWorld).invert(); W.root.position.copy(rp).applyMatrix4(_m);
     worldQ(W.root.parent, _q2); W.root.quaternion.copy(_q2.invert()).multiply(rq);

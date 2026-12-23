@@ -44,7 +44,7 @@
       intro: 'Break both wings to cripple it, then topple it!'
     },
     thornback: {
-      height: 18, hover: 0,
+      height: 15, hover: 0,
       parts: [
         { id: 'legL', name: 'Left leg', icon: '🦵', side: 'left', hp: 0.09, effect: 'leg' },
         { id: 'legR', name: 'Right leg', icon: '🦵', side: 'right', hp: 0.09, effect: 'leg' },
@@ -118,7 +118,7 @@
     Zs.forEach((z) => {
       if (z.id === 'whisperwood' && !z.worldBoss) {
         z.worldBoss = {
-          type: 'thornback', model: RIGGED_ON ? 'giant/thornback' : ((golem && golem.model) || 'sf/frostmaw'), tint: RIGGED_ON ? 0 : 0x7fae5a, name: 'Thornback Behemoth', title: 'The Walking Grove — World Boss', lv: 12, height: RIGGED_ON ? 18 : 10, hover: 0, respawnMin: 10,
+          type: 'thornback', model: RIGGED_ON ? 'giant/thornback' : ((golem && golem.model) || 'sf/frostmaw'), tint: RIGGED_ON ? 0 : 0x7fae5a, name: 'Thornback Behemoth', title: 'The Walking Grove — World Boss', lv: 12, height: RIGGED_ON ? 15 : 10, hover: 0, respawnMin: 10,
           phases: [
             { hp: 1.0, gap: 3.0, rotation: ['charge', 'quake', 'slam', 'cleave'] },
             { hp: 0.55, gap: 2.6, rotation: ['quake', 'charge', 'meteors', 'slam'], say: 'The grove awakens!' },
@@ -868,6 +868,7 @@
     // a 13 m giant needs room: while one is in the fight the camera eases back and up, then returns
     // (if the player zooms by hand meanwhile, their choice is kept)
     giantCamera(m, dt) {
+      if (m && m._tb) { this._gzBase = null; return; }          // the Thornback fight frames itself
       const want = m ? Math.min(30, (this._gzBase != null ? this._gzBase : this.cameraZoom) + 9) : null;
       if (m && this._gzBase == null) { this._gzBase = this.cameraZoom; this._gzSet = this.cameraZoom; }
       if (this._gzBase == null) return;

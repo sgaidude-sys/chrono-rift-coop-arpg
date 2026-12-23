@@ -32,6 +32,7 @@
   const LY = ['Lyra · Signal', 'assets/icons/portrait_lyra.webp'];
   const SY = ['Ranger Sylwen', 'assets/icons/crest_ranger.webp'];
   const SG = ['The Signal', 'assets/icons/ui_sigil.webp'];
+  const HOLLOW = [-1092, 340];   // the ground is levelled and cleared here in world_core.js (LANDMARK_FLATS / LANDMARK_CLEARS)
   const GT = ['Grimtooth', 'assets/icons/ui_skull.webp'];
   const ZONE = 'whisperwood';
   const MEMORY = 'those_before';
@@ -252,71 +253,8 @@
     l.userData = { t: 0, life: 3.2, kind: 'silk' };
     scene.add(l); return l;
   }
-  // ---- the Moonwell: a still, dark pool ringed with old stone, a gold glint deep in it ----------
-  const POOL_V = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
-  const POOL_F = `
-    uniform float uTime; uniform float uGlint; varying vec2 vUv;
-    void main(){
-      vec2 p = vUv - 0.5; float r = length(p) * 2.0;
-      vec3 deep = vec3(0.012, 0.035, 0.05), edge = vec3(0.06, 0.13, 0.15);
-      vec3 col = mix(deep, edge, smoothstep(0.2, 1.0, r));
-      float rip = sin(r * 26.0 - uTime * 1.4) * 0.5 + 0.5;
-      col += vec3(0.55, 0.62, 0.75) * pow(rip, 18.0) * 0.08 * (1.0 - r);
-      vec2 mp = p - vec2(-0.16, 0.12);
-      col += vec3(0.62, 0.68, 0.82) * exp(-dot(mp, mp) * 60.0) * (0.22 + 0.05 * sin(uTime * 0.8));
-      float gl = exp(-r * r * 40.0) * uGlint * (0.75 + 0.25 * sin(uTime * 3.1));
-      col += vec3(1.0, 0.78, 0.35) * gl * 1.6;
-      float a = (1.0 - smoothstep(0.94, 1.0, r)) * 0.96;
-      gl_FragColor = vec4(col, a);
-    }`;
-  function makePool(scene, at, gy) {
-    const grp = new THREE.Group(); grp.position.set(at.x, gy, at.z); scene.add(grp);
-    const water = new THREE.Mesh(new THREE.CircleGeometry(3.8, 48), new THREE.ShaderMaterial({ uniforms: { uTime: { value: 0 }, uGlint: { value: 1 } }, vertexShader: POOL_V, fragmentShader: POOL_F, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
-    water.rotation.x = -Math.PI / 2; water.position.y = 0.08; grp.add(water);
-    // a ring of mossy, uneven stones
-    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x6a6f66, roughness: 0.95, flatShading: true });
-    const mossMat = new THREE.MeshStandardMaterial({ color: 0x48603a, roughness: 1, flatShading: true });
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2 + Math.random() * 0.12;
-      const s = new THREE.Mesh(new THREE.DodecahedronGeometry(0.45 + Math.random() * 0.25, 0), i % 3 ? stoneMat : mossMat);
-      s.scale.set(1.2, 0.45 + Math.random() * 0.25, 0.8);
-      s.position.set(Math.sin(a) * 4.1, 0.08, Math.cos(a) * 4.1); s.rotation.set(Math.random() * 0.4, a, Math.random() * 0.4);
-      s.castShadow = s.receiveShadow = true; grp.add(s);
-    }
-    const glint = new THREE.Sprite(new THREE.SpriteMaterial(addMat(0xffd27a, 0.6, tex().dot))); glint.scale.setScalar(1.4); glint.position.y = 0.25; grp.add(glint);
-    grp.traverse(fixedHeight);
-    grp.userData = { water, glint };
-    return grp;
-  }
-  // the broken starter blade, with Lyra's words cut into it
-  function makeBlade(scene, at, gy) {
-    const grp = new THREE.Group(); grp.position.set(at.x, gy - 0.6, at.z); scene.add(grp);
-    const steel = new THREE.MeshStandardMaterial({ color: 0xb9bec8, metalness: 0.85, roughness: 0.32 });
-    const dark = new THREE.MeshStandardMaterial({ color: 0x3b2a1e, roughness: 0.8 });
-    const gold = new THREE.MeshStandardMaterial({ color: 0xc9a050, metalness: 0.8, roughness: 0.4 });
-    const bg = new THREE.BoxGeometry(0.11, 0.78, 0.022, 1, 6, 1);
-    // a jagged break at the top: the last row of vertices is staggered
-    const pa = bg.attributes.position;
-    for (let i = 0; i < pa.count; i++) if (pa.getY(i) > 0.38) pa.setY(i, 0.39 - (pa.getX(i) > 0 ? 0.09 : 0.02));
-    bg.computeVertexNormals();
-    const blade = new THREE.Mesh(bg, steel); blade.position.y = 0.49;
-    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.055, 0.07), gold); guard.position.y = 0.08;
-    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, 0.3, 8), dark); grip.position.y = -0.1;
-    const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), gold); pommel.position.y = -0.27;
-    // the engraving: faint gold script down the fuller
-    const c = document.createElement('canvas'); c.width = 32; c.height = 256;
-    const x = c.getContext('2d'); x.fillStyle = 'rgba(255,214,140,1)';
-    for (let y = 14; y < 236; y += 9) { let px = 9; while (px < 23) { const w = 1 + Math.random() * 4; x.fillRect(px, y, w, 2); px += w + 1 + Math.random() * 2; } }
-    const etch = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 0.66), new THREE.MeshBasicMaterial(addMat(0xffd690, 0, new THREE.CanvasTexture(c))));
-    etch.position.set(0, 0.47, 0.0125);
-    const etch2 = etch.clone(); etch2.material = etch.material; etch2.position.z = -0.0125; etch2.rotation.y = Math.PI;
-    const halo = new THREE.Sprite(new THREE.SpriteMaterial(addMat(0xffd690, 0, tex().dot))); halo.scale.setScalar(1.6); halo.position.y = 0.35;
-    grp.add(blade, guard, grip, pommel, etch, etch2, halo);
-    grp.traverse(fixedHeight);
-    grp.scale.setScalar(1.72);
-    grp.userData = { etch, halo, t: 0, rise: 0, gy, sink: false };
-    return grp;
-  }
+  // the Moonwell itself (basin, water, rock, sword) stands in the world: mmo_moonwell.js
+  const well = () => window.CR_MOONWELL;
   function loadOak(g, at, gy, done) {
     const real = !LOW && !/[?&]real=0\b/.test(location.search);
     const url = 'assets/models/env/' + (real ? 'real_maple.glb?v=8' : 'oak.glb');
@@ -382,8 +320,8 @@
       // Keep the story arena outside camp patrols, including camps that
       // haven't streamed in. Search along the trail first, then the banks.
       const wg = this.worldGen, heading = Math.atan2(dir.z, dir.x);
-      let vault;
-      if (wg.campsNear) {
+      let vault = wg.zoneIdAt(HOLLOW[0], HOLLOW[1]) === ZONE ? V(HOLLOW[0], 0, HOLLOW[1]) : null;
+      if (!vault && wg.campsNear) {
         search: for (const radius of [d, d + 20, d - 15, d + 40]) {
           for (let i = 0; i < 24; i++) {
             const a = heading + (i % 2 ? -1 : 1) * Math.ceil(i / 2) * Math.PI / 12;
@@ -637,31 +575,17 @@
     },
 
     // ---- 3. Moonwell Glade ------------------------------------------------------------------------
-    wwBuildPool() {
-      const E = this._ww, S = this.wwSites();
-      if (E.pool) return;
-      // Keep the surface level even where the path crosses the glade.
-      let y = groundY(this, S.well.x, S.well.z);
-      for (let i = 0; i < 16; i++) {
-        const a = Math.PI * i / 8;
-        y = Math.max(y, groundY(this, S.well.x + 3.7 * Math.sin(a), S.well.z + 3.7 * Math.cos(a)));
-      }
-      const level = window.ChronoWorld && ChronoWorld.WATER_LEVEL != null ? ChronoWorld.WATER_LEVEL : M.WORLD.waterLevel;
-      E.pool = makePool(this.scene, S.well, Math.max(y, level + 0.10));
-    },
     wwWell() {
       const st = this.wwState(), E = this._ww, S = this.wwSites();
       st.s = 'matri'; st.choicePending = true; this.wwSave();
       this.wwExploreDone(1);
       if (this._autoRun && this.stopAutoRun) this.stopAutoRun();
       this.clearOpBeacon && this.clearOpBeacon(); hideBanner();
-      this.wwBuildPool();
-      const gy = E.pool.position.y;
-      if (E.blade) disposeObj(E.blade);
-      E.blade = makeBlade(this.scene, S.well, gy);
-      if (E.pool) E.pool.userData.glintWant = 0;
+      const W = well(), at = W && W.focus() || V(S.well.x, groundY(this, S.well.x, S.well.z) + 2.2, S.well.z);
+      W && W.ripple();
+      setTimeout(() => { const q = this.wwState(); if (W && q && q.s === 'matri') W.read(); }, 1500);        // the letters light, one after another
       bars(true);
-      E.shot = { at: V(S.well.x, gy + 1.5, S.well.z), t: 0, max: 16, pitch: 0.52, zoom: -2 };
+      E.shot = { at: at.clone(), t: 0, max: 16, pitch: 0.42, zoom: -5 };
       caption('MOONWELL GLADE', 'What the water kept', 3.2);
       if (this.storyObjective) this.storyObjective('THE MOONWELL');
       // The player reads the warning before deciding whether to share it.
@@ -704,7 +628,6 @@
     wwMatriarch(quick) {
       const st = this.wwState(), E = this._ww = this._ww || {}, S = this.wwSites(), p = this.player;
       if (!st || st.s !== 'matri' || (E.matri && !E.matri.dead && this.monsters.includes(E.matri))) return;
-      this.wwBuildPool();
       const gy = groundY(this, S.well.x, S.well.z);
       const L = Math.max(10, (p.level || 1) + 1);
       const away = V(S.well.x - p.pos.x, 0, S.well.z - p.pos.z); if (away.lengthSq() < 1) away.set(0, 0, 1); away.normalize();
@@ -714,6 +637,7 @@
       m._wwMatri = true; m.isAdd = true; m._alpha = true;
       m.dmg = Math.max(1, Math.round(m.dmg * 0.75));
       E.matri = m;
+      m.aggroTimer = 14;                               // she comes for the hero, she does not wait to be found
       const at = V(m.pos.x, groundY(this, m.pos.x, m.pos.z), m.pos.z);
       if (!quick) {
         bars(true);
@@ -729,8 +653,7 @@
       this.setOpBeacon && this.setOpBeacon(at);
       if (this.storyObjective) this.storyObjective('SLAY THE VENOMFANG MATRIARCH');
       this.wwMatriBanner(true);
-      if (E.blade) E.blade.userData.sink = true;
-      if (gy) { /* the pool stays */ }
+      const W = well(); if (W) { W.quiet(); W.glint(false); W.ripple(); }
     },
     wwMatriBanner(fresh) {
       const m = this._ww && this._ww.matri; if (!m || m.dead) return;
@@ -807,6 +730,7 @@
     },
     wwGrim(quick) {
       const st = this.wwState(), E = this._ww, S = this.wwSites(), p = this.player;
+      if (E.grim && !E.grim.dead && this.monsters.includes(E.grim)) return;          // one of him is plenty
       st.s = 'fight'; this.wwSave();
       if (this._autoRun && this.stopAutoRun) this.stopAutoRun();
       this.clearOpBeacon && this.clearOpBeacon(); hideBanner();
@@ -1119,7 +1043,7 @@
       } else if (s === 'well') {
         if (here && d(S.well) < 17) this.wwWell();
         else if (tick && here) this.wwNext(false);
-        if (d(S.well) < 120) this.wwBuildPool();
+        well()?.glint(true);
       } else if (s === 'matri') {
         const m = E.matri;
         if (E.matriLost || (m && !m.dead && !this.monsters.includes(m))) {
@@ -1170,27 +1094,6 @@
     wwTickFx(dt, t) {
       const E = this._ww; if (!E) return;
       if (E.uTime) E.uTime.value += dt;   // the cloaks' wind
-      if (E.pool) {
-        const U = E.pool.userData, W = U.water.material.uniforms;
-        W.uTime.value += dt;
-        const want = U.glintWant === 0 ? 0 : 1;
-        W.uGlint.value += (want - W.uGlint.value) * Math.min(1, dt * 1.5);
-        U.glint.material.opacity = (0.35 + 0.25 * Math.sin(t * 3.1)) * W.uGlint.value;
-        // far away: the pool goes (it is rebuilt when the hero comes back)
-        if (this.player && Math.hypot(this.player.pos.x - E.pool.position.x, this.player.pos.z - E.pool.position.z) > 260) { disposeObj(E.pool); E.pool = null; }
-      }
-      if (E.blade) {
-        const D = E.blade.userData; D.t += dt;
-        if (!D.sink) D.rise = Math.min(1, D.rise + dt / 2.6); else D.rise = Math.max(0, D.rise - dt / 3);
-        const e = D.rise * D.rise * (3 - 2 * D.rise);
-        E.blade.position.y = D.gy - 0.6 + e * 2.1 + Math.sin(t * 1.4) * 0.05 * e;
-        E.blade.rotation.y += dt * 0.35;
-        E.blade.rotation.z = Math.sin(t * 0.7) * 0.06;
-        const glow = Math.max(0, Math.min(1, (D.t - 2.4) / 1.2)) * (D.sink ? D.rise : 1);
-        D.etch.material.opacity = glow * (0.75 + 0.25 * Math.sin(t * 4));
-        D.halo.material.opacity = glow * 0.35;
-        if (D.sink && D.rise <= 0) { disposeObj(E.blade); E.blade = null; }
-      }
       if (E.oak && this.player && Math.hypot(this.player.pos.x - E.oak.position.x, this.player.pos.z - E.oak.position.z) > 300) { disposeObj(E.oak); E.oak = null; }
       if (E.vault) {
         E.vault.userData.glow.material.opacity = 0.35 + 0.2 * Math.sin(t * 2.4);

@@ -259,7 +259,7 @@
       const hamlets = [];
       wg.zones.forEach((z) => {
         arenas.push(new THREE.Vector4(z.bossPos[0], z.bossPos[1], 22, 0));
-        if (z.worldBossPos) arenas.push(new THREE.Vector4(z.worldBossPos[0], z.worldBossPos[1], 30, 1));
+        if (z.worldBossPos && !(window.CR_THORN && CR_THORN.owns(z))) arenas.push(new THREE.Vector4(z.worldBossPos[0], z.worldBossPos[1], 30, 1));
         const hStyle = (z.id === 'breach' || z.id === 'citadel') ? 1.0 : ((z.id === 'catacombs' || z.id === 'infernal') ? 0.5 : 0.0);
         hamlets.push(new THREE.Vector4(z.center[0], z.center[1], 23.5, hStyle));
       });

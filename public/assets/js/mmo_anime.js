@@ -286,6 +286,7 @@
   finish('qm/tm_pond_ooze qm/tm_thornwing', .27, 0xffcf94, 0, .6);
   finish('qm/basic_snake_angry', .29, 0xffb49f);
   finish('qm/blob_birb qm/basic_spider', .28, 0xffcf84);
+  finish('qm/tm_webspinner qm/tm_moss_viper qm/tm_matriarch qm/tm_birbling', .26, 0xd8dc9c, 0, .6);
   finish('qm/tm_rift_rat qm/tm_cluckbeast qm/tm_glade_pecker', .3, 0xf2c785, 0, .53);
   finish('qm/tm_prowler qm/tm_thicket_hound qm/tm_thumper qm/tm_monkroose', .31, 0x8ae4c6, 0, .53);
   finish('qm/tm_sporecap sf/mycelord', .28, 0x89f5df, 0, .65);

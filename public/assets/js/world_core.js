@@ -184,7 +184,9 @@
         const S = W.scale || 1;
         z.bossPos = this.pickSite(z, zr, 230 * S, 470 * S, 95, avoid, 230 * S, true, (z.id === 'meadows' ? 450 : 650) * S) || [z.center[0] + 200 * S, z.center[1]];
         avoid.push(z.bossPos);
-        if (z.worldBoss) {
+        // Whisperwood's world boss is added by mmo_giants.js, which the ground worker never loads: without this the
+        // baked ground, roads and minimap belonged to a different layout from the one the game walks on
+        if (z.worldBoss || z.id === 'whisperwood') {
           z.worldBossPos = this.pickSite(z, zr, 180 * S, 520 * S, 95, avoid, 320 * S, true, 800 * S) || [z.center[0] - 220 * S, z.center[1]];
           avoid.push(z.worldBossPos);
         }
@@ -266,6 +268,8 @@
       this.campsByMob = new Map();
       this.camps.forEach((c, i) => {
         c.id = i;
+        // nobody camps in Grimtooth's hollow (kept in the list, so every other camp keeps its number, level and pack)
+        if (!c.kind && dist2(c.x, c.z, -1092, 340) < 50 * 50) return;
         if (c.mob && !c.elite) {
           let group = this.campsByMob.get(c.mob.type);
           if (!group) this.campsByMob.set(c.mob.type, group = []);
@@ -408,9 +412,10 @@
           for (let k = 0; k < 7; k++) {
             const a = (k / 7) * Math.PI * 2;
             const px = s[0] + Math.cos(a) * 9, pzz = s[1] + Math.sin(a) * 9;
-            ch.props.push({ t: 'pillar', x: px, z: pzz, r: a, s: 0.9 + (k % 3) * 0.25, c: 0.3, zone: pz.idx });
+            if (pz.id !== 'whisperwood') ch.props.push({ t: 'pillar', x: px, z: pzz, r: a, s: 0.9 + (k % 3) * 0.25, c: 0.3, zone: pz.idx });
             ch.obstacles.push({ x: px, z: pzz, r: 0.75 });
           }
+          if (pz.id === 'whisperwood' && si === 1) ch.obstacles.push({ x: s[0], z: s[1], r: 4.3 });   // the Moonwell's basin (mmo_moonwell.js)
         });
       });
       this.chunkCache.set(key, ch);
@@ -425,6 +430,7 @@
     [26.0, 71.0, 8.2],        // Meadows Fairy Ring
     [16.5, 126.0, 10.0],      // Meadows Wayside Stone Arch
     [-1203.8, 740.5, 11.5],   // Whisperwood Gate
+    [-1092.0, 340.0, 21.0],   // Whisperwood Grimtooth's hollow (mmo_whisperwood.js HOLLOW)
     [-1431.0, 601.5, 11.0],   // Whisperwood Sylvan Shrine
     [-1489.3, -393.5, 11.5],  // Catacombs Crypt Gate
     [-1592.5, -239.4, 11.0],  // Catacombs Ossuary Shrine
@@ -442,6 +448,7 @@
   // Level ceremonial ground pads [cx, cz, flatIn, flatOut] for off-road shrine daises & wide aqueduct piers
   const LANDMARK_FLATS = [
     [-1431.0, 601.5, 11.0, 23.0],
+    [-1092.0, 340.0, 23.0, 40.0],   // Grimtooth's hollow: a level floor with the woods rising round it
     [-1592.5, -239.4, 11.0, 23.0],
     [-406.7, -1474.5, 20.0, 34.0],
     [-268.6, -1661.3, 11.0, 23.0],

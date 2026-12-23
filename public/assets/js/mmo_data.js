@@ -36,12 +36,12 @@
     // Whisperwood
     prowler:        { model: Q('tm_prowler'), height: 1.05, speed: 6.4, hp: 0.95, dmg: 1.1 },
     thicket_hound:  { model: Q('tm_thicket_hound'), height: 1.0, speed: 6.6, hp: 1.0, dmg: 1.05 },
-    webspinner:     { model: Q('basic_spider'), height: 1.0, speed: 5.6, hp: 1.0, dmg: 1.1, ranged: true },
-    moss_viper:     { model: Q('basic_snake'), height: 1.0, speed: 5.0, hp: 0.95, dmg: 1.15 },
-    venomfang:      { model: Q('basic_snake_angry'), height: 1.5, speed: 5.4, hp: 1.2, dmg: 1.25 },
+    webspinner:     { model: Q('tm_webspinner'), height: 1.15, speed: 5.6, hp: 1.0, dmg: 1.1, ranged: true },
+    moss_viper:     { model: Q('tm_moss_viper'), height: 1.25, speed: 5.0, hp: 0.95, dmg: 1.15 },
+    venomfang:      { model: Q('tm_matriarch'), height: 1.9, speed: 5.4, hp: 1.2, dmg: 1.25 },
     thumper:        { model: Q('tm_thumper'), height: 1.6, speed: 5.0, hp: 1.35, dmg: 1.2 },
     glade_pecker:   { model: Q('tm_glade_pecker'), height: 0.65, speed: 6.0, hp: 0.85, dmg: 1.0, hover: 1.3 },
-    birbling:       { model: Q('blob_birb'), height: 1.2, speed: 5.2, hp: 0.95, dmg: 1.0 },
+    birbling:       { model: Q('tm_birbling'), height: 1.3, speed: 5.2, hp: 0.95, dmg: 1.0 },
     monkroose:      { model: Q('tm_monkroose'), height: 2.6, speed: 5.4, hp: 1.3, dmg: 1.2 },
     // Catacombs
     restless_bones: { model: Q('more_skeleton'), height: 1.9, speed: 5.0, hp: 1.05, dmg: 1.1 },

@@ -63,6 +63,12 @@
     const rng = CW.mulberry32((W.seed * 31 + c.id * 7919 + (world ? 17 : 3)) >>> 0);
     const lair = [c.x, c.z];
     const pts = [lair];
+    // Thornback keeps to his ring of standing stones: the fight is built around them (mmo_thornback.js)
+    if (c.boss && c.boss.type === 'thornback') {
+      const legs = [], n = 8, R = 11, at = (k) => [lair[0] + Math.cos(k / n * 6.28318) * R, lair[1] + Math.sin(k / n * 6.28318) * R]; let total = 0;
+      for (let k = 0; k < n; k++) { const a = at(k), b = at(k + 1), len = Math.hypot(b[0] - a[0], b[1] - a[1]), walk = len / 2.2; legs.push({ a, b, t0: total, walk, len }); total += walk + (k % 3 ? 0 : 6); }
+      return { pts: [lair], legs, period: total, phase: 0, speed: 2.2 };
+    }
     const K = world ? 6 : 5;
     const okPoint = (x, z, margin) => {
       if (Math.abs(x) > W.half - 120 || Math.abs(z) > W.half - 120) return false;
