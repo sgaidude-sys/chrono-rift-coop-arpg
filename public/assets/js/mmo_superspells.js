@@ -30,6 +30,9 @@
   const QP = new URLSearchParams(location.search);
   const LAB = QP.has('superlab');
   const TERR = window.TERRAIN_GLSL || 'float terrainHeightAt(vec2 p){ return 0.0; }';
+  // Bright spells keep their hue: brightness is capped as a whole, and the white part is held back.
+  const LUSH = `vec3 lush(vec3 c) { float hi = max(c.r, max(c.g, c.b)); c -= min(c.r, min(c.g, c.b)) * 0.5;
+      return c * min(1.0, 1.15 / max(hi, 0.001)); }`;
   const TU = window.TERRAIN_UNIFORMS || {};
 
   const GP = ChronoRiftCoOpGame.prototype;
@@ -196,26 +199,26 @@
       g.shadowColor = '#ffffff'; g.shadowBlur = lw * 2.1;
     };
 
-    [[242, 7.5, 'rgba(255,255,255,0.98)'], [228, 3.0, 'rgba(255,255,255,0.82)'],
-     [180, 6.5, 'rgba(255,255,255,0.96)'], [166, 2.5, 'rgba(255,255,255,0.75)'],
-     [112, 4.5, 'rgba(255,255,255,0.92)'], [52, 3.5, 'rgba(255,255,255,0.95)']].forEach(([r, w, col]) => {
+    [[242, 3.4, 'rgba(255,255,255,0.98)'], [228, 1.4, 'rgba(255,255,255,0.82)'],
+     [180, 2.8, 'rgba(255,255,255,0.96)'], [166, 1.2, 'rgba(255,255,255,0.75)'],
+     [112, 2.0, 'rgba(255,255,255,0.92)'], [52, 1.8, 'rgba(255,255,255,0.95)']].forEach(([r, w, col]) => {
       glowStroke(w, col);
       g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke();
     });
 
     g.shadowBlur = 0;
     const rg = g.createRadialGradient(cx, cy, 45, cx, cy, 244);
-    rg.addColorStop(0.0, 'rgba(255,255,255,0.26)');
-    rg.addColorStop(0.45, 'rgba(255,255,255,0.12)');
-    rg.addColorStop(0.72, 'rgba(255,255,255,0.24)');
-    rg.addColorStop(0.92, 'rgba(255,255,255,0.26)');
+    rg.addColorStop(0.0, 'rgba(255,255,255,0.10)');
+    rg.addColorStop(0.45, 'rgba(255,255,255,0.03)');
+    rg.addColorStop(0.72, 'rgba(255,255,255,0.08)');
+    rg.addColorStop(0.92, 'rgba(255,255,255,0.14)');
     rg.addColorStop(1.0, 'rgba(255,255,255,0.0)');
     g.fillStyle = rg;
     g.beginPath(); g.arc(cx, cy, 244, 0, Math.PI * 2); g.fill();
 
     // 24 outer runes + 12 inner runes for authentic Shot-5 high-density magic seals
     const RUNES = 24;
-    glowStroke(3.2, 'rgba(255,255,255,0.98)');
+    glowStroke(2.0, 'rgba(255,255,255,0.98)');
     for (let i = 0; i < RUNES; i++) {
       const a = (i / RUNES) * Math.PI * 2;
       g.save(); g.translate(cx, cy); g.rotate(a); g.beginPath();
@@ -236,7 +239,7 @@
     }
 
     // Inner hexagram + octagram double star
-    glowStroke(2.8, 'rgba(255,255,255,0.88)');
+    glowStroke(1.5, 'rgba(255,255,255,0.8)');
     for (let sq = 0; sq < 2; sq++) {
       const rot = sq * Math.PI * 0.25;
       g.beginPath();
@@ -247,7 +250,7 @@
       }
       g.stroke();
     }
-    glowStroke(2.2, 'rgba(255,255,255,0.72)');
+    glowStroke(1.2, 'rgba(255,255,255,0.65)');
     for (let tr = 0; tr < 2; tr++) {
       const rot = tr * Math.PI / 3;
       g.beginPath();
@@ -352,6 +355,7 @@
     uniform vec3 uColMain;
     uniform vec3 uColCore;
     varying vec2 vUv;
+    ${LUSH}
     void main() {
       float x = vUv.x * 2.0 - 1.0;
       float edgeFade = smoothstep(1.0, 0.58, abs(x));
@@ -360,8 +364,83 @@
       float a = (razor * 1.4 + aura) * edgeFade * uAlpha;
       if (a < 0.01) discard;
       vec3 c = mix(uColMain, uColCore, razor);
-      gl_FragColor = vec4(min(c * 2.2, vec3(3.0)), clamp(a, 0.0, 1.0));
+      gl_FragColor = vec4(lush(c * 2.2), clamp(a, 0.0, 1.0));
     }`;
+
+  // Surface detail for the modelled pieces. The base models carry one flat colour each.
+  // look: 0 engraved metal, 1 crystal, 2 torn wind ribbon, 3 molten light
+  const ULT_LOOK = {
+    VG_OrnateGold: [0, 0.16, 0xffa83a, 0xe0a63a], VG_RoyalBronze: [0, 0.4, 0xffa030, 0x3a2614], VG_SolarCore: [3, 0.3, 0xffb83c, 0xffd98a],
+    ARC_AstrolabeGold: [0, 0.12, 0xa84cff, 0x57408f], ARC_CrystalVeins: [1, 0.06, 0x59c8ff, 0x2a5c9c],
+    BK_ObsidianBlade: [0, 0.095, 0xff4a14, 0x261c21], BK_MagmaEdge: [3, 0.5, 0xff4810, 0xff5a1c],
+    RNG_TempestEdge: [2, 0.14, 0x3cf0bc, 0x2f9c86]
+  };
+  function dressUltMat(m, base) {
+    const L = ULT_LOOK[m.name];
+    if (!L) return;
+    m.emissiveIntensity = L[1];
+    m.color.setHex(L[3]);
+    m.metalness = L[0] === 0 ? 0.55 : 0.05;
+    m.roughness = L[0] === 1 ? 0.12 : 0.34;
+    if (L[0]) { m.transparent = true; m.depthWrite = false; m.side = THREE.DoubleSide; m.userData.sheer = true; }
+    const u = { uLook: { value: L[0] }, uBase: { value: base }, uGlow: { value: new THREE.Color(L[2]) }, uTU: ULT_CLOCK };
+    m.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, u);
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vUltP;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvUltP = position;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+        varying vec3 vUltP; uniform float uLook, uBase, uTU; uniform vec3 uGlow;
+        float uh(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+        float un(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
+          return mix(mix(mix(uh(i), uh(i + vec3(1,0,0)), f.x), mix(uh(i + vec3(0,1,0)), uh(i + vec3(1,1,0)), f.x), f.y),
+                     mix(mix(uh(i + vec3(0,0,1)), uh(i + vec3(1,0,1)), f.x), mix(uh(i + vec3(0,1,1)), uh(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
+      .replace('#include <tonemapping_fragment>', `{
+        vec3 uv3 = vUltP, lit = gl_FragColor.rgb;
+        float a = gl_FragColor.a, fr = pow(1. - clamp(abs(dot(normalize(normal), normalize(vViewPosition))), 0., 1.), 2.4);
+        float n = un(uv3 * 1.7), fine = un(uv3 * 7.3 + n * 2.);
+        if (uLook < .5) {
+          // Worn metal: dark hollows, bright scratches, light running through the engraved lines
+          float line = 1. - smoothstep(.004, .018, abs(un(uv3 * vec3(1.6, .8, 1.6) + 7.) - .5));
+          float run = smoothstep(.35, 1., sin(uv3.y * 1.1 - uTU * 5. + n * 4.) * .5 + .5);
+          float brush = un(uv3 * 11.);
+          lit *= .72 + .34 * n + .2 * fine;
+          lit = mix(lit, lit * lit * 1.5 + lit * .45, .7);
+          lit = mix(lit, lit * .3, line * (1. - run));
+          lit += uGlow * (line * run * 1.3 + fr * .95 + pow(brush, 6.) * .35);
+        } else if (uLook < 1.5) {
+          // Ice: deep inside, fracture planes that catch light, bright rims
+          float plane = smoothstep(.47, .5, abs(fract(dot(uv3, vec3(1.9, 1.1, -1.4)) + n * .7) - .5));
+          float vein = 1. - smoothstep(.0, .045, abs(un(uv3 * 2.6 + 3.) - .5));
+          lit = lit * (.45 + .6 * fine) + uGlow * (.10 + plane * .35 + vein * .5 + fr * 1.15);
+          a *= clamp(.42 + fr * .6 + plane * .25 + vein * .2, 0., 1.);
+        } else if (uLook < 2.5) {
+          // Wind: torn streaks that race along the ribbon
+          float ang = atan(uv3.z, uv3.x);
+          vec3 q = vec3(cos(ang + uTU * 2.) * 2.4, uv3.y * 2.9, sin(ang + uTU * 2.) * 2.4);
+          float s = un(q) * .55 + un(q * vec3(1., 3.4, 1.)) * .45;
+          float tear = smoothstep(.36, .72, s);
+          lit = mix(lit * .5, uGlow, .35 + .4 * tear) + vec3(.55, .8, .72) * smoothstep(.66, .84, s) * .7;
+          a *= tear * .72 + fr * .1;
+        } else {
+          float boil = un(uv3 * 2.4 + vec3(0., -uTU * 2.6, uTU)) * .65 + fine * .35;
+          lit = mix(uGlow * .55, uGlow * 1.25 + .22, smoothstep(.3, .78, boil));
+          a *= .28 + .72 * smoothstep(.22, .62, boil + fr * .3);
+        }
+        // Leaves by burning away rather than fading
+        float keep = clamp(diffuseColor.a / max(uBase, .01), 0., 1.), eat = n * .6 + fine * .4;
+        if (keep < .985) {
+          if (eat > keep * 1.12) discard;
+          lit += uGlow * 1.6 * smoothstep(.12, .0, keep * 1.12 - eat);
+          a = max(a, .001) / max(keep, .2);
+        }
+        gl_FragColor = vec4(lit, min(a, 1.));
+      }
+      #include <tonemapping_fragment>`);
+    };
+    m.customProgramCacheKey = () => 'ult-surface' + (L[0] ? 1 : 0);
+    m.needsUpdate = true;
+  }
+  const ULT_CLOCK = { value: 0 };
 
   // 3D Sculpted Furrowed Earth Trench (Shots 2 & 3) + Radial Crater Fallback
   const FURROW_VERT = `
@@ -401,6 +480,7 @@
     float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
     float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
+    ${LUSH}
     void main() {
       float n = vn(vW * 1.15);
       float mask, seam;
@@ -434,16 +514,22 @@
         float edge = 1.0-smoothstep(.02,.103,abs(radius-uReach));
         float sand = 1.0-step(.48,abs(uMode-2.0));
         float leaf = step(2.5,uMode);
-        float branches = (1.0-smoothstep(.008,.047,abs(n-.5)))*smoothstep(.28,.64,spoke+rim*.39);
+        vec2 q = vW*1.5 + vec2(vn(vW*2.7),vn(vW*2.7+9.))*1.1;
+        float fine = vn(q*1.9), grit = vn(vW*9.);
+        float web = 1.0-smoothstep(.0,.035,abs(vn(q)-.5));
+        web = max(web, .6*(1.0-smoothstep(.0,.04,abs(fine-.5))));
+        spoke *= .25+.75*smoothstep(.25,.7,fine);
+        float branches = web*smoothstep(.95,.25,r)*(.35+.65*smoothstep(.3,.65,n));
         mask = (1.0-smoothstep(.78,1.0,radius))*(1.0-smoothstep(uReach,uReach+.085,radius));
         soil = mix(vec3(.055,.033,.023),vec3(.26,.119,.041),sand);
         soil = mix(soil,vec3(.044,.06,.024),leaf);
         soil *= .52+.82*n+.5*rim;
         mask *= mix(.82,.46,sand+leaf) + .32*spoke + .21*rim;
-        seam = (.16*(1.0-r) + .87*spoke + .58*branches + .26*rim + .72*edge)*(1.0-.58*sand);
+        soil *= .55+.8*grit;
+        seam = (.10*(1.0-r) + .30*spoke + .72*branches + .08*rim*grit + .5*edge)*(1.0-.58*sand);
       }
       vec3 col = soil + uGlowCol * (seam * uHeat * 1.78);
-      gl_FragColor = vec4(min(col, vec3(3.0)), clamp(mask * uAlpha, 0.0, 1.0));
+      gl_FragColor = vec4(lush(col), clamp(mask * uAlpha, 0.0, 1.0));
     }`;
 
   // Subtle Translucent Cel-Shaded Dust Puff (hugs ground outer banks without blocking split)
@@ -508,15 +594,18 @@
     void main() {
       float n1 = vn(vPosL.xy * 3.0 + vec2(vPosL.z * 1.8, -uTime * 1.5) + uSeed);
       float n2 = vn(vPosL.yz * 5.6 + vec2(-uTime * 2.1, vPosL.x * 2.4) - uSeed * 0.7);
-      float n = n1 * 0.68 + n2 * 0.32;
+      float n3 = vn(vPosL.zx * 13.0 + vec2(uTime * 1.2, vPosL.y * 5.0) + uSeed * 1.3);
+      float n = n1 * 0.52 + n2 * 0.30 + n3 * 0.18;
       float face = clamp(abs(vNormalV.z),0.,1.);
-      float mask = smoothstep(.06,.76,face)*smoothstep(.09,.66,n+.17*vRidge);
+      float torn = .16+uAge*.55;
+      float mask = smoothstep(.12,.92,face)*smoothstep(torn,torn+.3,n+.17*vRidge);
       float heat = (1.-smoothstep(.035,.58,uAge))*smoothstep(.16,.86,n+.12*face);
       float haze = 1.-smoothstep(.33,.95,uAge);
       float light = .54+.28*vNormalV.y+.18*vNormalV.x;
       vec3 ash = mix(vec3(.055,.052,.067),uDarkCol,.38)*(.64+light);
       vec3 c = mix(ash, uMidCol*1.28, heat);
-      c += uCoreCol*pow(heat,3.)*1.7 + uRimCol*(1.-face)*.42*haze;
+      c *= .62+.6*n3;
+      c += uCoreCol*pow(heat,4.)*.75 + uRimCol*(1.-face)*.3*haze*heat;
       gl_FragColor = vec4(c, uAlpha*mask*haze*(.48+.38*heat));
     }`;
 
@@ -528,6 +617,7 @@
     uniform vec3 uColB;
     varying vec3 vNormalV;
     varying vec2 vUv;
+    ${LUSH}
     void main() {
       float rim = 1.0 - max(0.0, abs(vNormalV.z));
       float shell = pow(rim, 2.4) * 1.15 + smoothstep(0.18, 0.0, abs(vUv.y - 0.55)) * 0.25;
@@ -536,7 +626,7 @@
       float a = clamp(shell * ribs * fade * uAlpha * 0.65, 0.0, 0.78);
       if (a < 0.01) discard;
       vec3 c = mix(uColA, uColB, pow(rim, 2.4));
-      gl_FragColor = vec4(min(c * 1.8, vec3(2.5)), a);
+      gl_FragColor = vec4(lush(c * 1.8), a);
     }`;
 
   // Sky-Piercing Divine Light Pillar (Vanguard Sovereign Judgement)
@@ -547,6 +637,7 @@
     uniform vec3 uColB;
     varying vec2 vUv;
     varying vec3 vNormalV;
+    ${LUSH}
     void main() {
       float rim = max(0.0, abs(vNormalV.z));
       float streak = 0.65 + 0.35 * sin(vUv.x * 36.0 - uTime * 14.0) * cos(vUv.y * 16.0 - uTime * 20.0);
@@ -555,7 +646,7 @@
       float a = clamp((core * 0.75 + 0.14) * streak * vEnv * uAlpha, 0.0, 0.85);
       if (a < 0.01) discard;
       vec3 c = mix(uColA, uColB, clamp(core * 1.1, 0.0, 1.0));
-      gl_FragColor = vec4(min(c * 2.0, vec3(2.6)), a);
+      gl_FragColor = vec4(lush(c * 2.0), a);
     }`;
 
   // Curved Interstellar Einstein Lensing Halo with Chromatic Dispersion
@@ -566,6 +657,7 @@
     uniform vec3 uColB;
     varying vec3 vNormalV;
     varying vec2 vUv;
+    ${LUSH}
     void main() {
       float rim = 1.0 - max(0.0, abs(vNormalV.z));
       float vertArc = 0.78 + 0.62 * abs(vNormalV.y);
@@ -576,7 +668,7 @@
       vec3 cyanShift = vec3(0.45, 0.92, 1.0);
       vec3 c = mix(uColA, uColB, smoothstep(0.62, 0.94, rim));
       c = mix(c, cyanShift, smoothstep(0.84, 0.99, rim) * 0.48) * glow;
-      gl_FragColor = vec4(min(c, vec3(2.8)), clamp(glow * uAlpha, 0.0, 0.95));
+      gl_FragColor = vec4(lush(c), clamp(glow * uAlpha, 0.0, 0.95));
     }`;
 
   // Swirling Plasma Accretion Swirl Disc around Black Hole Horizon
@@ -587,13 +679,15 @@
     float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
     float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
+    ${LUSH}
     void main() {
       vec2 p = vUv * 2.0 - 1.0;
       float r = length(p);
       if (r > 1.0 || r < 0.21) discard;
       float ang = atan(p.y, abs(p.x) > 1e-4 ? p.x : (p.x >= 0.0 ? 1e-4 : -1e-4));
       float sw = ang + (1.0 - r) * 6.5 - uTime * 5.4;
-      float n = vn(vec2(cos(sw) * 2.5, sin(sw) * 2.5) + r * 6.0);
+      vec2 sq = vec2(cos(sw), sin(sw));
+      float n = vn(sq * 2.5 + r * 6.0) * .6 + vn(sq * 5.0 + r * 34.0) * .4;
       float innerRim = smoothstep(0.38, 0.22, r);
       float outerFade = smoothstep(1.0, 0.42, r);
       float bands = smoothstep(0.28, 0.84, n + innerRim * 0.4);
@@ -601,8 +695,8 @@
       vec3 neonMag = vec3(0.88, 0.36, 1.0);
       vec3 hotWhite = vec3(1.0, 0.95, 0.88);
       vec3 c = mix(royalViolet, neonMag, bands);
-      c = mix(c, hotWhite, innerRim * 0.95);
-      gl_FragColor = vec4(min(c * 1.65, vec3(3.2)), clamp((bands * 0.78 + innerRim) * outerFade * uAlpha, 0.0, 1.0));
+      c = mix(c, hotWhite, pow(innerRim, 2.) * 0.7) * (.5 + .7 * n);
+      gl_FragColor = vec4(lush(c * 1.5), clamp((bands * 0.72 + innerRim * .7) * outerFade * uAlpha, 0.0, 1.0));
     }`;
 
   // 3D Einstein Spacetime Gravity-Well Funnel Beneath Black Hole
@@ -629,6 +723,7 @@
     uniform float uPull;
     varying vec2 vL;
     varying float vDepth;
+    ${LUSH}
     void main() {
       float r = length(vL);
       if (r > 13.8) discard;
@@ -645,7 +740,7 @@
       vec3 coreWhite = vec3(1.0, 0.92, 1.0);
       vec3 c = mix(outerCyan, innerMag, clamp(vDepth * 1.2, 0.0, 1.0));
       c = mix(c, coreWhite, pow(vDepth, 2.2) * 0.75);
-      gl_FragColor = vec4(min(c * 1.9, vec3(3.0)), a);
+      gl_FragColor = vec4(lush(c * 1.9), a);
     }`;
 
   // Outer Gravitational Refraction Ripple Sphere around Black Hole
@@ -653,6 +748,7 @@
     uniform float uTime;
     uniform float uAlpha;
     varying vec3 vNormalV;
+    ${LUSH}
     void main() {
       float rim = 1.0 - max(0.0, abs(vNormalV.z));
       float rings = pow(0.5 + 0.5 * sin(rim * 26.0 + uTime * 14.0), 3.0);
@@ -660,7 +756,7 @@
       float a = clamp((rings * 0.26 + edge * 0.22) * edge * uAlpha, 0.0, 0.45);
       if (a < 0.01) discard;
       vec3 c = mix(vec3(0.45, 0.88, 1.0), vec3(0.92, 0.42, 1.0), rim);
-      gl_FragColor = vec4(min(c * 1.4, vec3(2.4)), a);
+      gl_FragColor = vec4(lush(c * 1.4), a);
     }`;
 
   // Brooding Charcoal-Slate Supercell Storm Ceiling with Lightning Illumination
@@ -673,6 +769,7 @@
     float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
     float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 3; i++) { s += a * vn(p); p = p * 2.04 + 5.7; a *= 0.5; } return s; }
+    ${LUSH}
     void main() {
       vec2 p = vUv * 2.0 - 1.0;
       float r = length(p);
@@ -690,7 +787,7 @@
       c = mix(c, hiStorm, smoothstep(0.58, 0.88, n) * 0.65);
       c = mix(c, eyeRim, smoothstep(0.28, 0.05, r) * 0.48);
       c += vec3(0.55, 0.92, 1.0) * (uFlash * (0.45 + 0.55 * n) * (1.0 - r * 0.6));
-      gl_FragColor = vec4(min(c, vec3(2.4)), clamp(edge * uAlpha * 0.96, 0.0, 1.0));
+      gl_FragColor = vec4(lush(c), clamp(edge * uAlpha * 0.96, 0.0, 1.0));
     }`;
 
   // Violent F5 Coiled Storm Funnel (3x Faster Twist + Wider Flared Mouth + S-Whip)
@@ -704,8 +801,8 @@
       vec3 p = position;
       float h = clamp(uv.y, 0.0, 1.0);
       float ang = uv.x * 6.28318;
-      float coil = sin(h * 34.0 - uTime * 22.0 + ang * 2.0) * (0.18 + h * 0.24)
-                 + cos(h * 48.0 - uTime * 28.0 + ang * 3.0) * 0.08;
+      float coil = sin(h * 26.0 - uTime * 15.0 + ang * 2.0) * (0.06 + h * 0.10)
+                 + cos(h * 41.0 - uTime * 21.0 + ang * 3.0) * 0.035;
       float radial = (mix(1.35, 9.6, pow(h, 1.38)) + coil) * mix(0.45, 1.0, uRise);
       p.xz *= radial;
       p.x += sin(h * 5.2 - uTime * 7.5) * (0.65 + h * 1.55);
@@ -725,21 +822,28 @@
     float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
     float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
+    ${LUSH}
     void main() {
       float u = vUv.x * 6.28318;
       float h = vUv.y;
-      float spiral = vn(vec2(vUv.x * 9.0 + h * 7.5 - uTime * 11.5, h * 12.0 - uTime * 5.8));
-      float coilBand = 0.5 + 0.5 * sin(u * 3.0 + h * 30.0 - uTime * 28.0);
+      // Noise is sampled round a circle, so the funnel has no seam.
+      float tw = u + h * 7.0 - uTime * 6.5;
+      vec2 ring = vec2(cos(tw), sin(tw));
+      float s1 = vn(ring * 3.4 + vec2(h * 26.0 - uTime * 2.4, h * 11.0));
+      float s2 = vn(ring * 4.2 + vec2(h * 88.0 + s1 * 2.0, h * 41.0 + uTime * 3.0));
+      float s3 = vn(ring * 6.0 + vec2(h * 230.0 - uTime * 5.0, h * 97.0));
+      float spiral = s1 * .34 + s2 * .36 + s3 * .30;
+      float coilBand = 0.5 + 0.5 * sin(u * 3.0 + h * 30.0 - uTime * 19.0 + s1 * 5.0);
       float ndl = dot(normalize(vNormalV), normalize(vec3(0.45, 0.65, 0.55))) * 0.5 + 0.5;
-      float density = clamp(spiral * 0.52 + coilBand * 0.34 + ndl * 0.32, 0.0, 1.0);
+      float density = clamp(spiral * 0.98 + coilBand * 0.14 + ndl * 0.16 - .06, 0.0, 1.0);
       float env = smoothstep(0.0, 0.04, h) * smoothstep(1.0, 0.88, h);
       vec3 shadowStorm = vec3(0.06, 0.08, 0.12);
       vec3 midStorm    = vec3(0.18, 0.23, 0.30);
-      vec3 silverStorm = vec3(0.42, 0.50, 0.60);
+      vec3 silverStorm = vec3(0.40, 0.66, 0.62);
       vec3 c = mix(shadowStorm, midStorm, smoothstep(0.24, 0.58, density));
       c = mix(c, silverStorm, smoothstep(0.58, 0.88, density));
       c += vec3(0.45, 0.90, 1.0) * (uFlash * (0.4 + 0.6 * coilBand));
-      gl_FragColor = vec4(min(c, vec3(2.4)), clamp((0.80 + 0.20 * coilBand) * env * uAlpha, 0.0, 0.98));
+      gl_FragColor = vec4(lush(c), clamp(smoothstep(.22, .6, spiral + .12 * coilBand) * smoothstep(.02, .6, abs(vNormalV.z)) * env * uAlpha, 0.0, 0.94));
     }`;
 
   // High-Velocity Wind-Shear Outer Veil wrapping the F5 Funnel
@@ -751,13 +855,14 @@
     float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
     float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
+    ${LUSH}
     void main() {
       float h = vUv.y;
       float s = vn(vec2(vUv.x * 12.0 + h * 8.0 - uTime * 14.0, h * 14.0 - uTime * 6.5));
       float streak = smoothstep(0.52, 0.92, s) * smoothstep(0.0, 0.10, h) * smoothstep(1.0, 0.68, h);
       if (streak < 0.02) discard;
       vec3 c = mix(vec3(0.32, 0.92, 0.98), vec3(0.92, 0.98, 1.0), streak);
-      gl_FragColor = vec4(min(c * 1.4, vec3(2.2)), clamp(streak * 0.56 * uAlpha, 0.0, 1.0));
+      gl_FragColor = vec4(lush(c * 1.4), clamp(streak * 0.56 * uAlpha, 0.0, 1.0));
     }`;
 
   // Churning Ground Maelstrom Debris Collar Skirt around Tornado Base
@@ -941,7 +1046,7 @@
   // Narrow tapered 3D diamond/streak shard elongated along +Y (for Black Hole infall & Tornado wind streaks)
   function buildStreamGeo() {
     const g = new THREE.OctahedronGeometry(0.16, 0);
-    g.scale(0.55, 5.6, 0.55); // total height ~1.79m, slim width ~0.18m
+    g.scale(0.26, 5.6, 0.26); // total height ~1.79m, hair-thin
     return g;
   }
 
@@ -1107,6 +1212,7 @@
         // desktop (0.5 s+ on phones), and it lands in the opening fight
         const all = grp.children.slice();
         all.forEach((c) => grp.remove(c));
+        all.push(...this.ultWarmSet());
         this._superWarmQ = { all, grp, i: 0 };
       } catch (e) { /* compiles on first cast instead */ }
       this._superKeep = made;      // never disposed: they hold the compiled shaders in three's cache
@@ -1158,6 +1264,18 @@
       const debGeo = buildShardGeometry();
       const debMat = new THREE.MeshStandardMaterial({ roughness: 0.84, metalness: 0.05 });
       debMat.userData.noTerrain = true;
+      debMat.onBeforeCompile = (sh) => {
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDeb;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDeb = position * 9. + instanceMatrix[0].xyz * 3.;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+          varying vec3 vDeb;
+          float dh(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+          float dn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
+            return mix(mix(mix(dh(i), dh(i + vec3(1,0,0)), f.x), mix(dh(i + vec3(0,1,0)), dh(i + vec3(1,1,0)), f.x), f.y),
+                       mix(mix(dh(i + vec3(0,0,1)), dh(i + vec3(1,0,1)), f.x), mix(dh(i + vec3(0,1,1)), dh(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
+          .replace('#include <color_fragment>', '#include <color_fragment>\nfloat dk = dn(vDeb * .6) * .6 + dn(vDeb * 2.2) * .4;\ndiffuseColor.rgb *= .38 + .95 * dk;');
+      };
+      debMat.customProgramCacheKey = () => 'ult-debris';
       const debInst = new THREE.InstancedMesh(debGeo, debMat, maxDebris);
       for (let i = 0; i < maxDebris; i++) debInst.setColorAt(i, new THREE.Color(1, 1, 1));
       debInst.count = 0;
@@ -1268,8 +1386,61 @@
             });
             S.ultMeshes[n] = obj;
           });
+          // Compile these surfaces ahead of the first cast, two per frame like the other spells.
+          if (this._superWarm) {
+            const all = this.ultWarmSet();
+            if (this._superWarmQ) this._superWarmQ.all.push(...all); else this._superWarmQ = { all, grp: new THREE.Group(), i: 0 };
+          }
         }, undefined, () => { /* graceful fallback to procedural Ult geometries */ });
       } catch (e) { /* GLTFLoader optional */ }
+    },
+
+    // One of each modelled piece. Their materials stay referenced so three.js keeps the programs.
+    ultWarmSet() {
+      if (this._ultKeep) return [];
+      const all = [], keep = [];
+      Object.keys(this._super.ultMeshes).forEach((n) => { const c = this.cloneUltMesh(n); if (c) { all.push(c.group); keep.push(...c.mats); } });
+      if (all.length) this._ultKeep = keep;
+      return all;
+    },
+
+    // The Cove lights its scene with a reflection map and the mainland does not. That changes the
+    // program, and a material holds only one, so ashore a second set is linked in the background
+    // and compiled once the driver has finished. Otherwise the first ultimate stalls a third of a second.
+    ultAshoreStep() {
+      const r = this.renderer, cam = this.camera;
+      if (this._ultAshore === 'done' || !r || !cam || !this._ultKeep || this._cvPending) return;
+      if (this.scene.environment || (this.inCove && this.inCove())) return;
+      let W = this._ultAshore;
+      const lights = () => { const l = []; this.scene.traverseVisible((o) => { if (o.isLight) l.push(o); }); return l; };
+      const tm = r.toneMapping;
+      r.toneMapping = this.composer && this.fxOn ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+      try {
+        if (!W) {
+          W = this._ultAshore = { t: performance.now(), held: new Map(), stage: new THREE.Scene(), objs: [], mats: [] };
+          const seen = new Set();
+          Object.keys(this._super.ultMeshes).forEach((n) => {
+            const c = this.cloneUltMesh(n);
+            if (c) c.group.traverse((o) => {
+              const m = o.isMesh && [].concat(o.material)[0], k = m && m.customProgramCacheKey();
+              if (!m || seen.has(k)) return;
+              seen.add(k);
+              const p = new THREE.Mesh(o.geometry, m); p.frustumCulled = false;
+              W.objs.push(p); W.mats.push(m);
+            });
+          });
+          W.stage.fog = this.scene.fog;
+          W.stage.children = lights();
+          if (r.prelink) r.prelink(W.stage, cam, W.objs, W.held);
+        } else if (performance.now() - W.t > 1500) {
+          W.stage.children = lights().concat(W.objs);
+          r.compile(W.stage, cam);
+          W.held.forEach((release) => release());
+          this._ultKeepAshore = W.mats;
+          this._ultAshore = 'done';
+        }
+      } catch (e) { this._ultAshore = 'done'; }
+      finally { r.toneMapping = tm; }
     },
 
     cloneUltMesh(name, alphaScale = 1.0) {
@@ -1301,8 +1472,9 @@
             cm.emissive.setHex(0xff4810);
             cm.emissiveIntensity=1.45;
           }
+          dressUltMat(cm, alphaScale);
           cm.fog = false;
-          cm.transparent = alphaScale < 0.99;
+          cm.transparent = cm.transparent || alphaScale < 0.99;
           cm.opacity = alphaScale;
           mats.push(cm);
           return cm;
@@ -1368,6 +1540,25 @@
         cam.fov = desiredFov;
         cam.updateProjectionMatrix();
       }
+    },
+
+    // An ultimate lands on the enemies it is aimed at. With nobody near it lands at full reach.
+    ultSpot(ent, fwd, reach) {
+      let x = 0, z = 0, w = 0;
+      for (const m of this.monsters || []) {
+        if (m.dead) continue;
+        const dx = m.pos.x - ent.pos.x, dz = m.pos.z - ent.pos.z, d = Math.hypot(dx, dz);
+        if (d > reach + 4 || (d > 3 && dx * fwd.x + dz * fwd.z < 0)) continue;
+        const k = 1 / (2 + d); x += dx * k; z += dz * k; w += k;
+      }
+      const at = ent.pos.clone();
+      if (!w) return at.addScaledVector(fwd, reach);
+      x /= w; z /= w;
+      // Never on top of the hero
+      const d = Math.hypot(x, z);
+      if (d < 4.5) { const s = d > 0.5 ? 4.5 / d : 0; if (s) { x *= s; z *= s; } else { x = fwd.x * 4.5; z = fwd.z * 4.5; } }
+      at.x += x; at.z += z;
+      return at;
     },
 
     // Temporary smooth low-angle anime camera framing (returns cleanly after hold)
@@ -2299,7 +2490,7 @@
             this.spawnGroundGouge(slashMid, { yaw, width: 4.8, length, color: seamHex, dur: 11.0 });
             const flashGeo = new THREE.PlaneGeometry(length, 9.0);
             const flashMat = new THREE.MeshBasicMaterial({
-              color: opts.flashCol || 0xff9266, transparent: true, opacity: 0.42 * alphaScale,
+              color: opts.flashCol || 0xff9266, transparent: true, opacity: 0.12 * alphaScale,
               blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false
             });
             flashMat.userData.noTerrain = true;
@@ -2310,7 +2501,7 @@
             flashMesh.rotation.x = 0.58;
             flashMesh.renderOrder = 19;
             this.scene.add(flashMesh);
-            S.flashPlanes.push({ mesh: flashMesh, geo: flashGeo, mat: flashMat, age: 0, dur: 0.32, baseOp: 0.42 * alphaScale });
+            S.flashPlanes.push({ mesh: flashMesh, geo: flashGeo, mat: flashMat, age: 0, dur: 0.32, baseOp: 0.12 * alphaScale });
 
             const hitCount = this.cleaveAllEnvironmentInCorridor(origin, fwd, length, halfWidth, seamHex);
             // 2 staggered crisp crimson-magma anime explosion bursts erupting down the cleaved corridor
@@ -2398,7 +2589,7 @@
         });
       } else if (cls === 'vanguard') {
         // ---- VANGUARD: SOVEREIGN JUDGEMENT (Golden Sky Seals + Colossal Paladin Warhammer + Epic Detonation) ----
-        const center = ent.pos.clone().addScaledVector(fwd, 13.5);
+        const center = this.ultSpot(ent, fwd, 13.5);
         const gy = this.superGroundY(center.x, center.z);
         if (local) this.triggerSuperCamera(0.22, 15.0, 2.7);
 
@@ -2421,9 +2612,9 @@
         let hammer;
         if (bkHm) {
           hammer = new THREE.Group();
-          bkHm.group.scale.setScalar(1.22);
+          bkHm.group.scale.setScalar(0.8);
           const auraMat = new THREE.MeshBasicMaterial({
-            color: 0xffb830, transparent: true, opacity: 0.34 * alphaScale,
+            color: 0xffb830, transparent: true, opacity: 0.05 * alphaScale,
             blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false
           });
           auraMat.userData.noTerrain = true;
@@ -2458,15 +2649,15 @@
                 this.triggerSuperQuake(1.65, 1.25, { freq: 52, roll: 0.055, verticalBias: 1.65 });
                 this._superFovPunch = 9.5;
                 const fl = ensureImpactFlashOverlay('radial-gradient(circle at 50% 48%, rgba(255,252,224,0.82) 0%, rgba(255,190,60,0.38) 46%, rgba(255,140,20,0) 84%)');
-                fl.style.opacity = '0.55';
+                fl.style.opacity = '0.2';
                 S.slashTimers.push({ age: 0, dur: 0.24, el: fl, noScale: true });
                 const glowOv = ensureCataclysmGlowOverlay();
-                glowOv.style.opacity = '0.65';
+                glowOv.style.opacity = '0.3';
                 S.slashTimers.push({ age: 0, dur: 0.75, el: glowOv, noScale: true });
                 this.damageEnemiesInRadius && this.damageEnemiesInRadius(center, 13.0, Math.round(this.getWeaponStats().dmg * 0.60), true, ent);
               }
               this.spawnSuperPillar(center, 48.0, 3.4, 1.8, 1.15, 0xffb824, 0xfffce0, alphaScale * 0.62);
-              this.spawnShockDome(center, 24.0, 0.64, 0xffaa20, 0xfffbe0, alphaScale);
+              this.spawnShockDome(center, 24.0, 0.64, 0xffa020, 0xffe2a0, alphaScale * 0.4);
               this.spawnCelExplosion(center, {
                 radius: 7.4, hollowCenter: 3.2, puffScaleMult: 0.64, alphaScale,
                 coreCol: 0xfff7cc, midCol: 0xff5a10, darkCol: 0x3b0b04, rimCol: 0xffd24c,
@@ -2474,8 +2665,7 @@
                 debrisCount: lite ? 32 : 72, debrisUp: 21.0, debrisSpeed: 22.0
               });
               if (this.vfxShock) {
-                this.vfxShock(_v.set(center.x, 0, center.z), 28.0, 6.2, 0xffb824, 0xfff8d0, { r0: 1.8, dur: 0.85 });
-                this.vfxShock(_v.set(center.x, 4.0, center.z), 21.0, 4.4, 0xffe066, 0xffffff, { r0: 1.2, dur: 0.68 });
+                this.vfxShock(_v.set(center.x, 0, center.z), 28.0, 2.4, 0xffa820, 0xffe9b0, { r0: 1.8, dur: 0.85 });
               }
               if (this.vfxSparks) {
                 this.vfxSparks(_v.set(center.x, 1.8, center.z), lite ? 34 : 70, {
@@ -2495,7 +2685,7 @@
         });
       } else if (cls === 'arcanist') {
         // ---- ARCANIST: SINGULARITY CATACLYSM (Spacetime Gravity Well + Infall Streams + Supernova Collapse) ----
-        const center = ent.pos.clone().addScaledVector(fwd, 11.0);
+        const center = this.ultSpot(ent, fwd, 11.0);
         const gy = this.superGroundY(center.x, center.z);
         if (local) this.triggerSuperCamera(0.24, 15.0, 3.6);
 
@@ -2585,7 +2775,7 @@
         const extraMats = [];
         if (cageOuter) { cageOuter.group.scale.setScalar(1.18); group.add(cageOuter.group); extraMats.push(...cageOuter.mats); }
         if (cageInner) { cageInner.group.scale.setScalar(1.18); group.add(cageInner.group); extraMats.push(...cageInner.mats); }
-        if (crysOrbit) { crysOrbit.group.scale.setScalar(1.15); group.add(crysOrbit.group); extraMats.push(...crysOrbit.mats); }
+        if (crysOrbit) { crysOrbit.group.scale.setScalar(0.72); group.add(crysOrbit.group); extraMats.push(...crysOrbit.mats); }
 
         group.add(coreMesh, lensMesh, accMesh, ringMesh, warpShellMesh, jetTop, jetBot);
         this.scene.add(group);
@@ -2627,7 +2817,7 @@
         });
       } else if (cls === 'ranger') {
         // ---- RANGER: TEMPEST SOVEREIGN (Brooding Supercell + Violent F5 Multi-Vortex Tornado + Lightning) ----
-        const center = ent.pos.clone().addScaledVector(fwd, 10.5);
+        const center = this.ultSpot(ent, fwd, 10.5);
         if (local) this.triggerSuperCamera(0.22, 15.2, 4.0);
         this.spawnSkyMagicCircles(center, {
           colors: [0x38f2b8, 0x55e8ff, 0x22c8ff],
@@ -2662,7 +2852,7 @@
         });
         funMat.userData.noTerrain = true;
         const funMesh = new THREE.Mesh(S.tornadoGeo, funMat);
-        funMesh.scale.set(1.28, 1.22, 1.28);
+        funMesh.scale.set(0.9, 1.16, 0.9);
         funMesh.renderOrder = 14;
         this.scene.add(funMesh);
 
@@ -2674,7 +2864,7 @@
         });
         veilMat.userData.noTerrain = true;
         const veilMesh = new THREE.Mesh(S.tornadoGeo, veilMat);
-        veilMesh.scale.set(1.56, 1.24, 1.56);
+        veilMesh.scale.set(1.1, 1.18, 1.1);
         veilMesh.renderOrder = 16;
         this.scene.add(veilMesh);
 
@@ -2700,7 +2890,7 @@
         const subCount = lite ? 1 : 2;
         for (let k = 0; k < subCount; k++) {
           const sf = new THREE.Mesh(S.tornadoGeo, funMat);
-          sf.scale.set(0.28, 0.85, 0.28);
+          sf.scale.set(0.15, 0.62, 0.15);
           sf.renderOrder = 14;
           this.scene.add(sf);
           subFunnels.push({ mesh: sf, phase: k * Math.PI });
@@ -2858,6 +3048,7 @@
         }
       }
 
+      ULT_CLOCK.value = (ULT_CLOCK.value + dt) % 600;
       // Sky-High Stacked Magic Circles
       for (let i = S.skyCircles.length - 1; i >= 0; i--) {
         const c = S.skyCircles[i];
@@ -2869,7 +3060,7 @@
         c.mesh.scale.setScalar(sc);
         c.mesh.rotation.y += c.rotSpeed * dt;
         const fadeOut = u > 0.72 ? (1 - (u - 0.72) / 0.28) : 1;
-        c.mat.opacity = Math.min(1, easeIn * 1.4) * fadeOut * 0.92 * c.alphaScale;
+        c.mat.opacity = Math.min(1, easeIn * 1.4) * fadeOut * 0.55 * c.alphaScale;
         if (c.age >= c.dur) {
           if (c.mesh.parent) c.mesh.parent.remove(c.mesh);
           c.mat.dispose();
@@ -3012,10 +3203,10 @@
           hm.group.position.set(hm.x, gy + 0.5, hm.z);
           hm.group.rotation.z = jib;
           hm.group.scale.setScalar(1.02);
-          hm.group.userData.auraMat.opacity = (0.36 + 0.18 * Math.sin(hm.age * 11)) * hm.alphaScale;
+          hm.group.userData.auraMat.opacity = (0.05 + 0.02 * Math.sin(hm.age * 11)) * hm.alphaScale;
         } else {
           const fk = Math.max(0, 1 - (hm.age - hm.holdUntil) / (hm.dur - hm.holdUntil));
-          hm.group.userData.mats.forEach(m => { m.transparent = true; m.opacity = fk * hm.alphaScale; });
+          hm.group.userData.mats.forEach(m => { m.transparent = true; m.opacity = fk * hm.alphaScale * (m === hm.group.userData.auraMat ? 0.05 : 1); });
           hm.group.position.y += dt * 2.6;
           if (hm.age >= hm.dur) {
             if (hm.group.parent) hm.group.parent.remove(hm.group);
@@ -3042,7 +3233,7 @@
         const env = open * pinch;
         const gy = this.superGroundY(bh.cx, bh.cz);
         bh.group.position.set(bh.cx, gy + bh.cy, bh.cz);
-        bh.group.scale.setScalar((0.35 + 0.65 * open) * (0.25 + 0.75 * pinch));
+        bh.group.scale.setScalar(0.62 * (0.35 + 0.65 * open) * (0.25 + 0.75 * pinch));
         bh.accMesh.rotation.z -= dt * (pinching ? 6.5 : 3.2);
         bh.ringMesh.rotation.z += dt * 2.4;
         const spinMult = pinching ? 2.4 : 1.0;
@@ -3056,7 +3247,7 @@
         bh.ringMat.opacity = env * 0.94 * bh.alphaScale;
         bh.warpMat.uniforms.uTime.value = nowT;
         bh.warpMat.uniforms.uAlpha.value = env * bh.alphaScale;
-        bh.jetMat.opacity = env * 0.36 * bh.alphaScale;
+        bh.jetMat.opacity = env * 0.10 * bh.alphaScale;
         const jetPulse = 0.85 + 0.25 * Math.sin(nowT * 11.0);
         bh.jetTop.scale.set(1, jetPulse, 1);
         bh.jetBot.scale.set(1, jetPulse, 1);
@@ -3195,7 +3386,7 @@
         tn.funMat.uniforms.uTime.value = nowT;
         tn.funMat.uniforms.uRise.value = rise;
         tn.funMat.uniforms.uAlpha.value = fade * tn.alphaScale;
-        tn.funMat.uniforms.uFlash.value = tn.flash;
+        tn.funMat.uniforms.uFlash.value = tn.flash * 0.3;
 
         tn.veilMesh.position.set(tn.x, gy + 0.15, tn.z);
         tn.veilMesh.rotation.y -= dt * 11.5;
@@ -3205,13 +3396,13 @@
 
         tn.collarMesh.position.set(tn.x, gy + 0.05, tn.z);
         tn.collarMesh.rotation.y += dt * 12.0;
-        tn.collarMesh.scale.setScalar(1.15 * (0.85 + 0.25 * rise));
+        tn.collarMesh.scale.setScalar(0.84 * (0.85 + 0.25 * rise));
         tn.collarMat.uniforms.uTime.value = nowT;
         tn.collarMat.uniforms.uAlpha.value = fade * rise * tn.alphaScale;
         if (tn.bladesGroup) {
           tn.bladesGroup.position.set(tn.x, gy + 0.2, tn.z);
           tn.bladesGroup.rotation.y -= dt * 9.0;
-          tn.bladesGroup.scale.set(1.18, 0.2 + 0.98 * rise, 1.18);
+          tn.bladesGroup.scale.set(0.84, 0.2 + 0.94 * rise, 0.84);
           tn.bladesMats.forEach(m => { m.transparent = true; m.opacity = fade * rise * tn.alphaScale; });
         }
 
@@ -3235,7 +3426,7 @@
           tn.nextBolt = 0.32 + Math.random() * 0.24;
           tn.flash = 1.0;
           this.spawnStormLightning(tn.x, tn.z, gy + 14.5, gy + 0.4, 0xb4f8ff);
-          if (this.vfxFlash) this.vfxFlash(_v.set(tn.x, 0.8, tn.z), 7.5, 0x99ffff, 0xffffff, 0.24);
+          if (this.vfxFlash) this.vfxFlash(_v.set(tn.x, 0.8, tn.z), 3.2, 0x2fe0a8, 0x9ff5d6, 0.2);
           if (this.vfxShock) this.vfxShock(_v.set(tn.x, 0, tn.z), 10.5, 2.4, 0x55e8ff, 0xffffff, { r0: 0.8, dur: 0.42 });
           if (this.vfxSparks) this.vfxSparks(_v.set(tn.x, 0.6, tn.z), lite ? 12 : 24, { cols: [0x80f4ff, 0x38f2b8, 0xffffff], speed: [8, 20], life: [0.25, 0.55], grav: 12, width: 0.05 });
           if (tn.local && !tn.cued) {
@@ -3579,7 +3770,9 @@
         } else {
           _q.identity();
         }
-        _s.set(d.s * fade, d.s * fade * stretch, d.s * fade);
+        // A streak passing close to the lens must stay a streak, not a sheet of colour
+        const near = Math.min(1, this.camera.position.distanceTo(_v) / 15), k = d.s * fade * near * near;
+        _s.set(k, k * stretch, k);
         _m4.compose(_v, _q, _s);
         stInst.setMatrixAt(i, _m4);
         _c.setRGB(d.r * fade, d.g * fade, d.b * fade);
@@ -3631,6 +3824,7 @@
         if (this._superWarmT > 1.5) this.superPrewarm();
       }
       if (this._superWarmQ && !this._cvPending) this.superWarmStep();
+      if (this._ultAshore !== 'done') this.ultAshoreStep();
       this.updateSuperSpells(dt);
       if (LAB) this.updateSuperLab(dt);
     },

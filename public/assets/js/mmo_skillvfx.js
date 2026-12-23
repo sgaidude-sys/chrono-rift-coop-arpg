@@ -80,9 +80,10 @@
       float cross4 = exp(-abs(p.x) * (20.0 + 18.0 * d)) * exp(-abs(p.y) * 2.4)
                    + exp(-abs(p.y) * (20.0 + 18.0 * d)) * exp(-abs(p.x) * 2.4);
       float diag = pow(max(1e-4, 1.0 - abs(sin((a + uSeed * 0.5) * 2.0 + 0.7854))), 22.0) * exp(-d * 3.0);
-      // Snappy inner shock-halo ring
+      // Fine uneven rays thrown outwards. A closed ring here read as a white bubble.
       float haloR = clamp(uT * 0.85, 0.04, 0.92);
-      float halo = (1.0-smoothstep(0.0, 0.08, abs(d - haloR))) * (1.0 - smoothstep(0.55, 1.0, uT)) * 0.95;
+      float spread = pow(abs(sin(a * 6.5 + uSeed) * sin(a * 10.5 - uSeed * 2.3)), 5.0) * (0.55 + 0.45 * sin(a * 3.0 + uSeed * 4.0));
+      float halo = max(spread, 0.0) * smoothstep(haloR + 0.12, haloR - 0.05, d) * smoothstep(haloR * 0.25, haloR * 0.8, d) * (1.0 - smoothstep(0.45, 1.0, uT)) * 1.1;
       float star = (cross4 * 1.15 + diag * 0.8) * snap;
       vec3 col = uCore * (core * 1.65 + cross4 * snap * 0.65 + halo * 0.5) + uColor * (glow * 0.65 + star * 1.45 + halo * 1.05);
       gl_FragColor = vec4(min(col * (1.0-smoothstep(0.72, 1.0, d)), vec3(3.2)), 1.0);

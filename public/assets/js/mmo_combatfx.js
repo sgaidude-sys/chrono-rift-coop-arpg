@@ -829,7 +829,7 @@
         else if (ic && ic.visible) {
           const age = (now - (ic.userData.born || now)) / 1000;
           const left = (m._elAura.until - now) / 1000;
-          ic.scale.setScalar(0.85 * (age < 0.15 ? 0.6 + age / 0.15 * 0.6 : 1 + 0.06 * Math.sin(age * 6)));
+          ic.scale.setScalar((window.CR_IMPACT ? 0.4 : 0.85) * (age < 0.15 ? 0.6 + age / 0.15 * 0.6 : 1 + 0.06 * Math.sin(age * 6)));
           ic.material.opacity = left < 1.5 ? 0.35 + 0.65 * Math.abs(Math.sin(left * 9)) : 1;
         }
         if (soak && getDepth && !m.dead && (!m._elAura || m._elAura.el === 'hydro')) {

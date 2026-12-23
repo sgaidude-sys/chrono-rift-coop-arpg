@@ -36,7 +36,7 @@
 
   const T = {
     phalanxStandard: true, vanguardFracture: true, berserkerFracture: true,
-    breakerFxRadius: 3.6, seismicFxRadius: 4.7, faultTime: 1.05,
+    breakerFxRadius: 3.6, seismicFxRadius: 4.7, faultTime: 1.9,
     rangedCues: true, spellWidth: 1.14, spellOpacity: .95, iceIntensity: .29,
     ink: true, inkOpacity: .74, inkWidth: .68, inkAirTime: .115,
     links: true, linkWindow: .58, linkGap: .19,
@@ -790,6 +790,7 @@
     const ranged=bow||arc,fin=!!(hit&&(hit.index===2||hit.beat===3||hit.order===2));
     // The rig already traces both blades during the juggle. Don't draw a
     // second swing, or leave an arc suspended after the downward strike.
+    if(game.fxSwing&&!ranged)return; // mmo_slashfx draws the blade's path
     const air=!!(hit?.air||hit?.beat||hit?.order||p.pos.y>.35||hit?.m?.cc?.y>.35);
     if(air && (!ranged || !hit))return;
     const ult=slot===5,special=slot>=2;
@@ -1462,7 +1463,8 @@
       // The victim owns the airborne chain. The ground ABC index can be
       // out of phase when switching targets or picking up a rebound.
       const beats = T.airFrames[p.classId];
-      const beat = air && !rise ? Math.min((m.cc.blChain||0)+1,beats.length-1) : 0;
+      const chain = m.cc?.blChain || 0, pattern = T.airPattern;
+      const beat = !air || rise ? 0 : pattern && MELEE[p.classId] ? pattern[Math.min(chain,pattern.length-1)] : Math.min(chain+1,beats.length-1);
       const action = !air && !rise ? p.actions?.['Sword_Regular_' + 'ABC'[index]] : null;
       const airRates = p.classId === 'berserker' ? T.axeAirSpeed : T.airSpeed;
       const rate = rise ? 1 : (air ? airRates : T.groundSpeed)[index];
@@ -1567,7 +1569,7 @@
       // can kick the hero back up after the primary hit has started the dive.
       // A lethal blade contact skips crowd control but the hero must still
       // finish her dive and land instead of hanging over a defeated target.
-      const lethalFinish = hit.landed && !live(m) && hit.beat === (axe ? T.axeSpike : T.autoSpike);
+      const lethalFinish = hit.landed && !live(m) && hit.beat === T.airFrames[p.classId].length-1;
       if (lethalFinish && !hit.counted) {
         stats.airHits++;
         stats.maxAirChain = Math.max(stats.maxAirChain,hit.beat);
@@ -2766,50 +2768,57 @@
     this._blHitFx = attacker === this.player;
     try { return contact.apply(this, arguments); } finally { this._blHitFx = false; }
   };
-  // A single reusable terrain-following mesh. Each fissure branches off a
-  // joint of the main fault, with an amber lip and a narrow hot core.
+  // Two reusable terrain-following layers: broken, scorched ground, and the heat inside it.
+  // The heat cools and dies first, so the scar outlives the flash.
   function makeFault(scene,red) {
-    const pos=[], rgb=[], indices=[];
-    const stops=[-1,-.73,-.48,-.23,.23,.48,.73,1];
-    const tones=(red?[0x230e0d,0x46100e,0xff320a,0xffb336,0xffd57c,0xeb3b0a,0x390d06,0x220800]:
-      [0x211817,0x351e14,0xe8890c,0xfff3a1,0xffffff,0xffb12a,0x402516,0x170e0b])
-      .map(c=>new THREE.Color(c).convertSRGBToLinear());
+    const S=1024,dark=document.createElement('canvas'),hot=document.createElement('canvas');
+    dark.width=dark.height=hot.width=hot.height=S;
+    const D=dark.getContext('2d'),H=hot.getContext('2d');
     let seed=183;
-    const noise=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)-.5;
-    function fault(x,z,yaw,len,width,steps,fork){
-      const s=Math.sin(yaw),c=Math.cos(yaw),start=pos.length/3;
-      for(let i=0;i<=steps;i++){
-        const t=i/steps,off=i?noise()*.132*(fork?.54:1):0;
-        const r=len*t,px=x+s*r+c*off,pz=z+c*r-s*off;
-        const w=width*(1-t)*(.92+noise()*.91);
-        for(let k=0;k<8;k++){
-          const d=stops[k]*w,col=tones[k];
-          pos.push(px+c*d,.012,pz-s*d);
-          rgb.push(col.r,col.g,col.b,(k===0||k===7)?0:1);
-          if(i<steps&&k<7){
-            const a=start+i*8+k;
-            indices.push(a,a+8,a+1,a+1,a+8,a+9);
-          }
-        }
+    const rnd=()=>(seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296;
+    const soot=D.createRadialGradient(S/2,S/2,0,S/2,S/2,S*.4);
+    soot.addColorStop(0,'rgba(14,9,7,.62)');soot.addColorStop(.45,'rgba(14,9,7,.30)');soot.addColorStop(1,'rgba(14,9,7,0)');
+    D.fillStyle=soot;D.fillRect(0,0,S,S);
+    const paths=[];
+    const walk=(x,y,a,len,w,depth)=>{
+      const pts=[[x,y,w]],n=Math.max(4,Math.round(len/13));let dir=a;
+      for(let i=1;i<=n;i++){
+        dir+=(rnd()-.5)*1.15;dir+=(a-dir)*.42;
+        x+=Math.cos(dir)*len/n;y+=Math.sin(dir)*len/n;
+        const k=1-i/n;
+        pts.push([x,y,w*(k*.86+.05)*(.55+rnd()*.9)]);
+        if(depth<3&&i>1&&i<n&&rnd()<(depth?.16:.24))walk(x,y,dir+(rnd()<.5?-1:1)*(.55+rnd()*.7),len*k*(.35+rnd()*.35)+16,w*k*.6,depth+1);
       }
-      if(!fork){
-        for(const i of [3,6]){
-          const p=(start+i*8+3)*3;
-          fault(pos[p],pos[p+2],yaw+(i===3?1:-1)*(.89+noise()*.46),.24+noise()*.18,width*.46,4,true);
-        }
+      paths.push(pts);
+    };
+    for(let i=0;i<8;i++)walk(S/2,S/2,Math.PI*2*(i+rnd()*.7)/8,S*(.30+rnd()*.13),17,0);
+    // Short arcs join the arms and lift loose plates of ground between them.
+    for(let i=0;i<9;i++){const a=rnd()*6.28,r=S*(.09+rnd()*.17);walk(S/2+Math.cos(a)*r,S/2+Math.sin(a)*r,a+1.57,S*(.05+rnd()*.07),6,2);}
+    const stroke=(c,scale,add,style,dx=0,dy=0)=>{
+      c.strokeStyle=style;c.lineCap='round';
+      for(const q of paths)for(let i=1;i<q.length;i++){
+        const w=q[i][2]*scale+(q[i][2]>1.2?add:add*.3);if(w<.35)continue;
+        c.lineWidth=w;c.beginPath();c.moveTo(q[i-1][0]+dx,q[i-1][1]+dy);c.lineTo(q[i][0]+dx,q[i][1]+dy);c.stroke();
       }
-    }
-    for(let i=0;i<9;i++)fault(0,0,Math.PI*2*i/9+noise()*.43,.92+noise()*.15,.069,10,false);
-    const geo=new THREE.BufferGeometry();
-    geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
-    geo.setAttribute('color',new THREE.Float32BufferAttribute(rgb,4));
-    geo.setIndex(indices);
-    const mat=new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,
-      side:THREE.DoubleSide,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
-    const mesh=new THREE.Mesh(geo,mat);
-    mesh.name='Vanguard ground fracture';mesh.frustumCulled=false;mesh.renderOrder=2;
-    mesh.visible=false;scene.add(mesh);
-    return {mesh,red,age:0};
+    };
+    stroke(D,1.5,7,'rgba(18,12,9,.20)');
+    stroke(D,1.1,2.5,'rgba(196,176,150,.34)',-2.4,-2.4); // lit lip on one side gives the crack depth
+    stroke(D,1,1.6,'rgba(9,6,5,.95)');
+    H.globalCompositeOperation='lighter';
+    H.filter='blur(9px)';stroke(H,1.6,4,red?'rgba(255,46,8,.34)':'rgba(255,120,16,.32)');
+    H.filter='blur(2px)';stroke(H,.62,0,red?'rgba(255,74,14,.75)':'rgba(255,150,34,.75)');
+    H.filter='none';stroke(H,.26,0,red?'rgba(255,190,110,.85)':'rgba(255,232,170,.85)');
+    const geo=new THREE.PlaneGeometry(2.5,2.5,26,26);geo.rotateX(-Math.PI/2);geo.translate(0,.012,0);
+    const layer=(cv,extra)=>{
+      const map=new THREE.CanvasTexture(cv);map.encoding=THREE.sRGBEncoding;map.anisotropy=4;
+      return new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2,...extra});
+    };
+    const mesh=new THREE.Mesh(geo,layer(dark,{}));
+    const glow=new THREE.Mesh(geo,layer(hot,{blending:THREE.AdditiveBlending,fog:false}));
+    for(const o of [mesh,glow])o.frustumCulled=false;
+    mesh.name='Vanguard ground fracture';mesh.renderOrder=2;glow.renderOrder=3;
+    mesh.add(glow);mesh.visible=false;scene.add(mesh);
+    return {mesh,glow,red,age:0};
   }
 
   function tickFault(g,dt){
@@ -2824,7 +2833,8 @@
     mesh.scale.set(r,1,r);
     const u=fx.age/T.faultTime;
     mesh.material.opacity=Math.min(1,(1-u)*1.64);
-    mesh.material.color.setRGB(1.45-.55*u,1.36-1.1*u,1.21-1.12*u);
+    const heat=Math.pow(Math.max(0,1-u*1.5),1.9);
+    fx.glow.material.color.setRGB(1.3*heat,1.3*Math.pow(heat,1.35),1.3*Math.pow(heat,1.8));
   }
 
   GP.blFractureHero=function(ent){
@@ -3181,7 +3191,7 @@
     if (g.scene && !g._ultraLow) {
       const old=g._blFault;
       if(old&&old.red!==red){
-        old.mesh.parent?.remove(old.mesh);old.mesh.geometry.dispose();old.mesh.material.dispose();g._blFault=null;
+        old.mesh.parent?.remove(old.mesh);old.mesh.geometry.dispose();for(const o of [old.mesh,old.glow]){o.material.map.dispose();o.material.dispose();}g._blFault=null;
       }
       const fx=g._blFault||(g._blFault=makeFault(g.scene,red));
       fx.p=g.player;fx.age=0;fx.radius=radius;
