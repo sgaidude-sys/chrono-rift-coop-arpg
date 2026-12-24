@@ -213,7 +213,10 @@
         // live mobs get their root y reset every frame by the core loop; corpses don't, so set it absolutely
         if (m.dead) m.meshRoot.position.y = c.y;
         else m.meshRoot.position.y += c.y + (c.st === ST_DOWN ? 0.12 : 0);
-        if (c.tilt > 0.01) m.meshRoot.rotation.x = -c.tilt;
+        // a turn past 90 degrees can come back from the quaternion as (pi, y, pi); leaning only x of that
+        // would draw the body upside down in the ground, so write the same heading the plain way first
+        const R = m.meshRoot.rotation; if (Math.abs(R.z) > 1.6) R.set(0, Math.PI - R.y, 0);
+        if (c.tilt > 0.01) R.x = -c.tilt;
       }
     },
 

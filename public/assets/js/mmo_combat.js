@@ -884,6 +884,7 @@
       const g = this._glints.find(x => !x.sp.visible) || this._glints[0];
       const h = (m.plateY !== undefined ? m.plateY - 0.6 : (m.desiredHeight || 1.8)) * hFrac / 0.8;
       g.sp.position.set(m.pos.x + (Math.random() - 0.5) * 0.4, Math.max(0.6, h), m.pos.z + (Math.random() - 0.5) * 0.4);
+      if (m.cc && m.cc.y > 0) g.sp.position.y += m.cc.y;                       // with the body when it is in the air
       g.sp.material.color.setHex(color || 0xffe2a0);
       g.base = (size || 1) * (m.isBoss ? 2.4 : 1.4);
       g.t = 0; g.dur = 0.3;

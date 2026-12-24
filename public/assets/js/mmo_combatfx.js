@@ -874,7 +874,7 @@
       const guard = ent.classId === 'vanguard' && (slot === 4 ||
         (slot === 3 && /shield/i.test(ent.offhandId || '')));
       ent._swingSerial = (ent._swingSerial || 0) + 1;
-      ent._swingUntil = guard || ent.classId === 'ranger' ? 0 :
+      ent._swingUntil = guard || ent.classId === 'ranger' || (slot === 1 && ent.classId === 'arcanist') ? 0 :   // the staff throws a crescent; no flat sheet behind it
         performance.now() + (slot === 1 ? (ent.frenzyTimer > 0 ? 270 : 340) : slot === 5 ? 900 : 620);
     },
 

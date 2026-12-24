@@ -1,6 +1,7 @@
 /* =============================================================================
  * Chrono-Rift — MOVE SETS: moves that belong to one hero, a move list and a
- * training ring. Vanguard first; the other heroes get theirs in SET below.
+ * training ring. This file runs them and holds Vanguard's set. The other three
+ * sets are in mmo_moveset2.js. Every hero has the same six inputs ("roles").
  *
  *  The guard button doubles as a modifier, so no new keys are needed:
  *    guard + F ............. COME AT ME      a taunt; pays style if nobody stops it
@@ -25,7 +26,7 @@
   const GP = ChronoRiftCoOpGame.prototype;
 
   const T = {
-    delayFrom: .5, delayTo: 1.35,          // Daybreak: seconds after the second cut
+    delayFrom: .5, delayTo: 1.35, shotFrom: .62, shotTo: 1.6,          // Daybreak: seconds after the second cut
     mash: 2, mashFor: .6, mashGap: .3,    // Thousand Dawns: taps after a Lunge, and the longest gap between them
     tiers: [.45, 1.05, 1.75], keep: .75, blockGain: .5,   // Retribution
     stepDist: 5.4, stepTime: .2, stepHome: 8,
@@ -44,20 +45,25 @@
     { id: 'lift', at: 'Air', name: 'Rise Together', in: ['S', '+', 'atk', 'air'], text: 'Carry the foe higher and start the air string again.', how: 'Launch a foe first. Then hold back and attack. Twice per jump.' },
     { id: 'hop', at: 'Air', name: 'Enemy Step', in: ['dodge', 'near'], text: 'Jump off a foe in the air. Your air string starts again.', how: 'Launch a foe first. Dodge right beside it.' }
   ];
+  const HOP = AIRBORNE[2];
   const SET = {
     vanguard: [
-      { id: 'ms_taunt', at: 'Special', name: 'Come at Me', in: ['guard', '+', 'F'], lv: 3, text: 'Drop your guard and dare them. Style rises and foes rush you, if nobody hits you first.', how: 'Hold guard, then press the Breaker button. Pick a safe second.' },
-      { id: 'ms_delay', at: 'Ground', name: 'Daybreak', in: ['atk', 'atk', 'wait', 'atk'], lv: 4, text: 'Pause before the third blow for a wide finish that throws a whole pack.', how: 'Two attacks, wait for the glint on your blade, then attack.' },
-      { id: 'ms_step', at: 'Air', name: 'Sky Step', in: ['dir', '+', 'dodge', 'air'], lv: 6, text: 'Dash through the air, straight to a foe if one is that way. Nothing hits you on the way.', how: 'Jump or launch, hold a direction and dodge. Once per jump. Enemy Step refills it.' },
-      { id: 'ms_wheel', at: 'Air', name: 'Sunwheel', in: ['guard', 'air'], lv: 10, md: 2, text: 'Spin with your blade out. Every foe around you stays in the air with you.', how: 'Launch a foe, follow it up and press guard. Once per jump.' },
-      { id: 'ms_flurry', at: 'Ground', name: 'Thousand Dawns', in: ['W', '+', 'atk', 'mash'], lv: 14, md: 5, text: 'A storm of thrusts out of a Lunge. The last one sends them flying.', how: 'Lunge at a foe, then tap attack as fast as you can.' },
-      { id: 'ms_release', at: 'Special', name: 'Retribution', in: ['hold', '+', 'atk'], lv: 18, md: 9, text: 'Your shield stores force while you guard. Three stages. Blocks fill it faster and a Perfect Guard gives two at once.', how: 'Hold guard until it flashes, then attack while you still hold it.' }
+      { id: 'ms_taunt', role: 'taunt', at: 'Special', name: 'Come at Me', in: ['guard', '+', 'F'], lv: 3, text: 'Drop your guard and dare them. Style rises and foes rush you, if nobody hits you first.', how: 'Hold guard, then press the Breaker button. Pick a safe second.' },
+      { id: 'ms_delay', role: 'delay', at: 'Ground', name: 'Daybreak', in: ['atk', 'atk', 'wait', 'atk'], lv: 4, text: 'Pause before the third blow for a wide finish that throws a whole pack.', how: 'Two attacks, wait for the glint on your blade, then attack.' },
+      { id: 'ms_step', role: 'step', at: 'Air', name: 'Sky Step', in: ['dir', '+', 'dodge', 'air'], lv: 6, text: 'Dash through the air, straight to a foe if one is that way. Nothing hits you on the way.', how: 'Jump or launch, hold a direction and dodge. Once per jump. Enemy Step refills it.' },
+      { id: 'ms_wheel', role: 'wheel', at: 'Air', name: 'Sunwheel', in: ['guard', 'air'], lv: 10, md: 2, text: 'Spin with your blade out. Every foe around you stays in the air with you.', how: 'Launch a foe, follow it up and press guard. Once per jump.' },
+      { id: 'ms_flurry', role: 'flurry', at: 'Ground', name: 'Thousand Dawns', in: ['W', '+', 'atk', 'mash'], lv: 14, md: 5, text: 'A storm of thrusts out of a Lunge. The last one sends them flying.', how: 'Lunge at a foe, then tap attack as fast as you can.' },
+      { id: 'ms_release', role: 'release', at: 'Special', name: 'Retribution', in: ['hold', '+', 'atk'], lv: 18, md: 9, text: 'Your shield stores force while you guard. Three stages. Blocks fill it faster and a Perfect Guard gives two at once.', how: 'Hold guard until it flashes, then attack while you still hold it.' }
     ]
   };
   const BY = {}; [COMMON, AIRBORNE, ...Object.values(SET)].forEach((l) => l.forEach((m) => { BY[m.id] = m; }));
-  window.CR_MOVESET = { T, SET, stats, revision: 1 };
+  window.CR_MOVESET = { T, SET, stats, revision: 2 };
 
-  const GOLD = 0xf3c86b, PALE = 0xfff3cf, BLUE = 0x1f9dff;
+  // ring and spark colours per hero; the blade colours come from mmo_slashfx.js
+  const TINT = { vanguard: [0xf3c86b, 0xfff3cf, 0x1f9dff], berserker: [0xff7a4a, 0xffe2c4, 0xff2a12], ranger: [0x5fe0a2, 0xeafff2, 0x18d68c], arcanist: [0xb48cff, 0xf1e8ff, 0x9145ff] };
+  const tint = (e) => TINT[e && e.classId] || TINT.vanguard;
+  const inks = (e) => (window.CR_SLASHFX && CR_SLASHFX.LOOK[e.classId]) || {};
+  const SHOOTS = { ranger: 1, arcanist: 1 };
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const _v = new THREE.Vector3();
   const fwdOf = (e) => new THREE.Vector3(Math.sin(e.yaw), 0, Math.cos(e.yaw));
@@ -94,12 +100,12 @@
       ]
     },
     ms_step: {
-      dur: .32, free: .17, air: true,
+      dur: .32, free: .17, air: true, step: { dist: T.stepDist, time: T.stepTime, home: T.stepHome },
       pose: [[0, 'Sword_Dash', .4], [.2, 'Sword_Dash', .62], [.32, 'Sword_Dash', .9]],
       beats: []
     },
     ms_wheel: {
-      dur: .92, free: .8, air: true, spin: [.06, .74, 3], lean: .2,
+      dur: .92, free: .8, air: true, spin: [.06, .74, 3], lean: .2, near: T.wheelNear, tick: (g, a, d) => g.msWheelHold(a, d),
       pose: [[0, 'Sword_Heavy_Combo', 1.7], [.08, 'Sword_Heavy_Combo', 1.92], [.74, 'Sword_Heavy_Combo', 2.02], [.92, 'Sword_Heavy_Combo', 2.3]],
       beats: [.12, .24, .36, .48, .6].map((t, i) => [t, (g, a) => {
         g.msArc(a, { yaw: a.ent.yaw + i * 2.4, tilt: i % 2 ? -.16 : .16, r: 2.9 + i * .08, sweep: 5.6, dir: 1, width: .42, life: .34 });
@@ -131,6 +137,8 @@
     }
   };
 
+  Object.assign(window.CR_MOVESET, { ACTS, add(cls, list, acts) { SET[cls] = list; list.forEach((m) => { BY[m.id] = m; }); Object.assign(ACTS, acts); }, tint, fwdOf, flat, high, real, clamp });
+
   const orig = {};
   ['initMMOWorld', 'updateMMOWorld', 'useSkill', 'triggerInteract', 'dodgeRoll', 'jump', 'startBlock', 'perfectParry', 'blockFx', 'dirMoveTry', 'dirMovePlay',
     'blConnect', 'playEntityAnim', 'updateEntityPose', 'damagePlayer', 'vfxLight', 'chalEnd', 'openChallenges'].forEach((k) => { orig[k] = GP[k]; });
@@ -139,6 +147,7 @@
     // ---- what this hero knows ----------------------------------------------------------------
     msList() { return SET[this.player && this.player.classId] || []; },
     msMedals() { const C = this.chal && this.chal(); return C ? Object.values(C.medal).reduce((a, v) => a + (v || 0), 0) : 0; },
+    msMove(role) { const m = this.msList().find((x) => x.role === role); return m && this.msKnows(m.id) ? m.id : null; },
     msKnows(id) {
       const m = BY[id], p = this.player;
       if (!m || !p || !this.msList().includes(m)) return false;
@@ -155,20 +164,22 @@
     msStart(id, ent, local, tier) {
       const def = ACTS[id]; if (!def) return null;
       if (ent._ms) this.msStop(ent._ms, true);
-      const a = ent._ms = { id, def, ent, local, tier: tier || 0, t: 0, beat: 0, seg: 0, clip: null };
+      const a = ent._ms = { id, role: BY[id].role, def, ent, local, tier: tier || 0, t: 0, beat: 0, seg: 0, clip: null, dur: def.dur, free: def.free };
       (this._msActs || (this._msActs = [])).push(a);
-      if (!local) return a;
+      if (!local) { if (def.start) def.start(this, a); return a; }
       a.foe = this._msMark || null; this._msMark = null; a.yaw = ent.yaw;
       const v = this._blRise;                                            // give the skeleton back to the clips
       if (v && v.applied && v.rig) { v.applied = false; for (const c of v.rig) c.bone.quaternion.copy(c.base); v.rig[0].bone.position.copy(v.hip); }
       this._blRise = this._blStrike = this._blQueued = this._blApproach = this._blChase = this._blLink = this._blBuffer = null;
+      if (this._blVault || this._blDraw) { this._blDraw = null; if (this.blStopVault) this.blStopVault(); }
+      if (this._blLift && this.blEndLift) this.blEndLift();
       if (this._blocking) this.endBlock(true);
       if (this._combat) this._combat.buffer = null;
       this._msDelayAt = null; this._msLunge = null; this._msWant = null;
-      ent._swingUntil = 0; ent.attackTimer = def.dur;
-      ent._saUntil = Math.max(ent._saUntil || 0, performance.now() + def.dur * 1000);
-      if (id !== 'ms_taunt') this._blFightAt = performance.now();
-      if (this.styleNoteCast && id !== 'ms_step' && id !== 'ms_taunt') this.styleNoteCast(id);
+      ent._swingUntil = 0; if (def.start) def.start(this, a); ent.attackTimer = a.dur;
+      ent._saUntil = Math.max(ent._saUntil || 0, performance.now() + a.dur * 1000);
+      if (a.role !== 'taunt') this._blFightAt = performance.now();
+      if (this.styleNoteCast && a.role !== 'step' && a.role !== 'taunt') this.styleNoteCast(id);
       if (this.broadcastCombatAction) this.broadcastCombatAction(id + (tier ? ':' + tier : ''));
       return a;
     },
@@ -176,14 +187,15 @@
       const e = a.ent;
       if (e._ms === a) e._ms = null;
       const i = this._msActs.indexOf(a); if (i >= 0) this._msActs.splice(i, 1);
-      if (e.glbNode && (a.def.spin || a.def.lean)) { e.glbNode.rotation.x = 0; e.glbNode.rotation.y = 0; }
+      if (e.glbNode && (a.def.spin || a.def.lean || a.def.flip)) { e.glbNode.rotation.x = 0; e.glbNode.rotation.y = 0; if (a.root) e.glbNode.position.copy(a.root); }
+      if (a.def.stop) a.def.stop(this, a, cut);
       if (a.act) a.act.paused = false;
       if (!a.local) return;
       e.attackTimer = 0;
       if (cut) { stats.cancelled++; return; }
       if (!e.dead && !this._roll) this.playEntityAnim(e, e.grounded ? this.getEntityIdleAnim(e) : (e.actions && e.actions.Jump_Loop ? 'Jump_Loop' : this.getEntityIdleAnim(e)), true);
     },
-    msFree(a) { return !a || a.t >= a.def.free; },
+    msFree(a) { return !a || a.t >= a.free; },
 
     msTick(dt) {
       const L = this._msActs; if (!L) return;
@@ -192,8 +204,13 @@
         if (e.dead || !this.isInWorld || (a.local && (e !== this.player || this.cutsceneActive || this._cvLock || this._roll || (e._flinchT || 0) > 0 || this._guardBrokenT > 0))) { this.msStop(a, true); continue; }
         const d = a.local ? dt * (this._iPace == null ? 1 : this._iPace) : dt;
         a.t += d;
+        // a diving move waits in its fall until the ground arrives
+        if (a.def.fall && !a.down) {
+          a.air = (a.air || 0) + d;
+          if (a.air > .1 && (e.pos.y < .12 || (a.local && e.grounded)) || a.air > 1.8) { a.down = true; a.t = a.def.fall; } else a.t = Math.min(a.t, a.def.fall - .001);
+        }
         if (a.local) {
-          e.attackTimer = Math.max(.1, a.def.dur - a.t);
+          e.attackTimer = Math.max(.1, a.dur - a.t);
           // An attack normally turns the hero to the mouse every frame. A move stays on its foe.
           if (!a.def.air) {
             if (a.foe && real(a.foe) && flat(a.foe.pos, e.pos) > .5) {
@@ -204,16 +221,17 @@
           }
           if (a.move) this.msStepMove(a, d);
         }
-        if (a.id === 'ms_wheel') this.msWheelHold(a, d);
+        if (a.def.tick) a.def.tick(this, a, d);
+        if (e._ms !== a) continue;
         while (a.beat < a.def.beats.length && a.t >= a.def.beats[a.beat][0]) { a.def.beats[a.beat++][1](this, a); if (e._ms !== a) break; }
         if (e._ms !== a) continue;
         const w = this._msWant;
-        if (a.local && w != null && a.t >= a.def.free) {
+        if (a.local && w != null && a.t >= a.free) {
           this.msStop(a, true); this._msWant = null; e.cooldowns[1] = Math.min(e.cooldowns[1] || 0, .02);
           this._msPass = true; try { this.useSkill(w); } finally { this._msPass = false; }
           continue;
         }
-        if (a.t >= a.def.dur) this.msStop(a);
+        if (a.t >= a.dur) this.msStop(a);
       }
     },
 
@@ -235,7 +253,11 @@
       if (a && ent._ms === a && ent.glbNode) {
         const s = a.def.spin;
         if (s) { const u = clamp((a.t - s[0]) / (s[1] - s[0]), 0, 1); ent.glbNode.rotation.y = (u * .82 + u * (2 - u) * .18) * s[2] * Math.PI * 2; }
-        if (a.def.lean) ent.glbNode.rotation.x = a.def.lean * Math.sin(Math.PI * clamp(a.t / a.def.dur, 0, 1));
+        if (a.def.flip) {                                                   // turn over about the hips, not the feet
+          const N = ent.glbNode, x = a.def.flip(a); if (!a.root) a.root = N.position.clone();
+          N.rotation.x = x; N.position.set(a.root.x, a.root.y + .95 * (1 - Math.cos(x)), a.root.z - .95 * Math.sin(x));
+        }
+        if (a.def.lean) ent.glbNode.rotation.x = a.def.lean * Math.sin(Math.PI * clamp(a.t / a.dur, 0, 1));
       }
       return r;
     },
@@ -246,33 +268,77 @@
     },
 
     // ---- a beat that hurts --------------------------------------------------------------------
+    // o.at: centre of the blow when it is not the hero
     msHit(a, o) {
-      const p = a.ent, f = fwdOf(p), w = a.local ? this.getWeaponStats().dmg : 0, host = this.isSimHost();
+      const p = a.ent, c = o.at || p.pos, f = fwdOf(p), y0 = o.at ? (o.y || 0) : (p.pos.y || 0);
       let n = 0;
       for (const m of [...this.monsters]) {
         if (!real(m)) continue;
-        const dx = m.pos.x - p.pos.x, dz = m.pos.z - p.pos.z, d = Math.hypot(dx, dz) || .01, body = (m._bodyR || 0) + (m.isBoss ? 1.2 : .35);
+        const dx = m.pos.x - c.x, dz = m.pos.z - c.z, d = Math.hypot(dx, dz) || .01, body = (m._bodyR || 0) + (m.isBoss ? 1.2 : .35);
         if (o.line) { const al = dx * f.x + dz * f.z; if (al < -.8 || al > o.r + body || Math.abs(dx * f.z - dz * f.x) > o.line + body) continue; }
-        else if (d > o.r + body || (d > 1.1 && (dx * f.x + dz * f.z) / d < o.dot)) continue;
-        if (Math.abs(high(m) - (p.pos.y || 0)) > (o.air || 1.9) + (m.isBoss ? 2.4 : 0)) continue;
+        else if (d > o.r + body || (!o.at && d > 1.1 && (dx * f.x + dz * f.z) / d < o.dot)) continue;
+        if (Math.abs(high(m) - y0) > (o.air || 1.9) + (m.isBoss ? 2.4 : 0)) continue;
         n++;
-        if (a.local) {
-          this._blSlot = 0; this._blSlotAt = performance.now();
-          this.applyDamageToMonster(m, Math.round(w * o.dmg), !!o.heavy, p, false, null, { noKnockback: true });
-        }
-        if (m.dead) continue;
-        const fixed = m.isBoss && !m._open, air = m.cc && m.cc.st === 1;
-        if (o.cc) this.ccApply(m, o.cc, Object.assign({ x: p.pos.x, z: p.pos.z }, o.opts), p);
-        if (fixed || !host) continue;                                      // the host moves the bodies, for a partner's cast too
-        if (o.stun) m.stunTimer = Math.max(m.stunTimer || 0, o.stun * (m.isElite ? .4 : 1));
-        if (o.pin && !air && m.kbVel) { const g = (o.pin - d) * (m.isElite ? 3 : 7); m.kbVel.set(dx / d * g, 0, dz / d * g); }
-        if (o.hurl && !air && !m.isElite && this.ccApply(m, 'launch', {}, p) && m.cc) { m.cc.vy = o.hurl; m.cc.blRise = false; m._msThrow = .5; }
-        if (o.kb && !air && m.kbVel) { const k = m.isElite ? .45 : 1; m.kbVel.set(dx / d * o.kb * k, 0, dz / d * o.kb * k); if (o.bowl && !m.isElite) m._blBowl = o.bowl; }
-        if (o.pop && air) { m.cc.vy = o.pop; m.cc.blChain = 0; m.cc.air = 0; m.cc.hold = 0; }
+        this.msHurt(a, m, o, dx, dz, d);
       }
-      if (a.local && n) { if (o.did) this.msDid(a.id); this._lastCombatTime = performance.now(); if (!this._msFoe || !real(this._msFoe)) this._msFoe = this.msNearest(5); }
+      if (n) this.msHitDone(a, o);
       return n;
     },
+    msHitDone(a, o) {
+      if (!a.local) return;
+      if (o.did) this.msDid(a.id);
+      this._lastCombatTime = performance.now(); if (!this._msFoe || !real(this._msFoe)) this._msFoe = this.msNearest(5);
+    },
+    msHurt(a, m, o, dx, dz, d) {
+      const p = a.ent;
+      if (a.local) {
+        this._blSlot = 0; this._blSlotAt = performance.now();
+        this.applyDamageToMonster(m, Math.round(this.getWeaponStats().dmg * o.dmg), !!o.heavy, p, false, null, { noKnockback: true });
+      }
+      if (m.dead) return;
+      const fixed = m.isBoss && !m._open, air = m.cc && m.cc.st === 1;
+      if (o.cc) this.ccApply(m, o.cc, Object.assign({ x: p.pos.x, z: p.pos.z }, o.opts), p);
+      if (fixed || !this.isSimHost()) return;                             // the host moves the bodies, for a partner's cast too
+      if (o.stun) m.stunTimer = Math.max(m.stunTimer || 0, o.stun * (m.isElite ? .4 : 1));
+      if (o.pin != null && !air && m.kbVel) { const g = (o.pin - d) * (m.isElite ? 3 : 7); m.kbVel.set(dx / d * g, 0, dz / d * g); }
+      if (o.hurl && !air && !m.isElite && this.ccApply(m, 'launch', {}, p) && m.cc) { m.cc.vy = o.hurl; m.cc.blRise = false; m._msThrow = .5; }
+      if (o.kb && !air && m.kbVel) { const k = m.isElite ? .45 : 1; m.kbVel.set(dx / d * o.kb * k, 0, dz / d * o.kb * k); if (o.bowl && !m.isElite) m._blBowl = o.bowl; }
+      if (o.pop && air && !m.cc.slam) { m.cc.vy = o.pop; m.cc.blChain = 0; m.cc.air = 0; m.cc.hold = 0; }
+    },
+    // foes a hero could shoot at, the marked one first, then the nearest
+    msFoes(a, r, dot) {
+      const p = a.ent, f = fwdOf(p), l = [];
+      for (const m of this.monsters) { if (!real(m)) continue; const dx = m.pos.x - p.pos.x, dz = m.pos.z - p.pos.z, d = Math.hypot(dx, dz); if (d < r + (m._bodyR || 0) && (dot == null || d < 1.2 || (dx * f.x + dz * f.z) / d > dot)) l.push([m === a.foe ? d - 3 : d, m]); }
+      return l.sort((x, y) => x[0] - y[0]).map((x) => x[1]);
+    },
+    // a bolt that follows its foe and hurts it on arrival
+    msShoot(a, m, o) {
+      const p = a.ent, L = inks(p), f = fwdOf(p), at = o.from || new THREE.Vector3(p.pos.x + f.x * .5, (p.pos.y || 0) + 1.2, p.pos.z + f.z * .5);
+      const h = m ? this.msChest(m) : 0, dir = m ? new THREE.Vector3(m.pos.x - at.x, h - at.y, m.pos.z - at.z) : (o.dir || f).clone(), n = this.projectiles.length;
+      dir.normalize(); if (o.fan) dir.applyAxisAngle(_v.set(0, 1, 0), o.fan);
+      this.spawnProjectile(at, dir, o.speed || 44, 0, L.body, true, true, { actor: p, modelKey: o.wave ? '' : 'weapon_Arrow', isCrescent: !!o.wave, trailColor: L.body, life: o.life || (m ? 1 : .35) });
+      const pr = this.projectiles[n]; if (!pr) return;
+      if (o.wave) pr.mesh.scale.setScalar(o.wave);
+      (this._msShots || (this._msShots = [])).push({ pr, m, a, o, t: 0 });
+    },
+    msChest(m) { return high(m) + (m._hy || 0) + Math.min(1.55, (m.desiredHeight || 1.4) * .52); },
+    msShotTick(dt) {
+      const L = this._msShots; if (!L || !L.length) return;
+      for (let i = L.length - 1; i >= 0; i--) {
+        const S = L[i], { pr, m, a, o } = S; S.t += dt;
+        if (!m || !real(m) || pr.life <= 0 || !this.projectiles.includes(pr) || !this.monsters.includes(m)) { L.splice(i, 1); continue; }
+        const q = pr.mesh.position, y = this.msChest(m); _v.set(m.pos.x - q.x, y - q.y, m.pos.z - q.z); const d = _v.length();
+        pr.dir.lerp(_v.normalize(), Math.min(1, S.t * 9)).normalize();       // it curves in, then flies true
+        if (o.wave) { pr.mesh.rotation.y = Math.atan2(pr.dir.x, pr.dir.z); pr.mesh.rotation.x = -Math.asin(clamp(pr.dir.y, -1, 1)); } else pr.mesh.lookAt(m.pos.x, y, m.pos.z);
+        if (d > dt * pr.speed + .6) continue;
+        const dx = m.pos.x - a.ent.pos.x, dz = m.pos.z - a.ent.pos.z;
+        this.msHurt(a, m, o, dx, dz, Math.hypot(dx, dz) || .01); this.msHitDone(a, o);
+        pr.life = 0; L.splice(i, 1);
+      }
+    },
+    // things that go on after the hero is free again
+    msLater(sec, fn) { (this._msQ || (this._msQ = [])).push([(this._msT || 0) + sec, fn]); },
+    msLaterTick() { const Q = this._msQ; if (!Q || !Q.length) return; for (let i = 0; i < Q.length; i++) if (this._msT >= Q[i][0]) { const f = Q.splice(i--, 1)[0][1]; f(); } },
     msNearest(r, air) {
       const p = this.player; let b = null, bd = r;
       for (const m of this.monsters) { if (!real(m) || (air && !(m.cc && m.cc.st === 1 && !m.cc.slam))) continue; const d = flat(m.pos, p.pos); if (d < bd) { bd = d; b = m; } }
@@ -299,16 +365,19 @@
     // ---- drawing -----------------------------------------------------------------------------
     msArc(a, o) {
       const p = a.ent;
-      if (this.fxCrescent) this.fxCrescent(Object.assign({ x: p.pos.x, z: p.pos.z, yaw: p.yaw, pitch: -.05, width: .46, life: .5 }, o, { y: (p.pos.y || 0) + (o.y || 1.02) }));
+      const L = inks(p);
+      if (this.fxCrescent) this.fxCrescent(Object.assign({ x: p.pos.x, z: p.pos.z, yaw: p.yaw, pitch: -.05, width: .46, life: .5, body: L.body, edge: L.edge }, o, { y: (o.abs ? 0 : p.pos.y || 0) + (o.y == null ? 1.02 : o.y) }));
     },
     msThrust(a, i, len, w) {
       if (!this.fxCut) return;
       const p = a.ent, f = fwdOf(p), side = Math.sin(i * 2.4) * .55, up = Math.cos(i * 3.7) * .42, l = len || 4.2;
       const s = new THREE.Vector3(p.pos.x + f.x * .7 + f.z * side * .5, (p.pos.y || 0) + 1.05 + up * .5, p.pos.z + f.z * .7 - f.x * side * .5);
-      this.fxCut(s, new THREE.Vector3(p.pos.x + f.x * l + f.z * side, (p.pos.y || 0) + 1.05 + up, p.pos.z + f.z * l - f.x * side), w || .085, .2, { hold: .05 });
+      this.fxCut(s, new THREE.Vector3(p.pos.x + f.x * l + f.z * side, (p.pos.y || 0) + 1.05 + up, p.pos.z + f.z * l - f.x * side), w || .085, .2, this.msInk(a, { hold: .05 }));
     },
-    msLand(a, ahead, k) {
-      const p = a.ent, f = fwdOf(p), at = new THREE.Vector3(p.pos.x + f.x * ahead, .06, p.pos.z + f.z * ahead);
+    msInk(a, o) { const L = inks(a.ent); return Object.assign({ body: L.body, edge: L.edge }, o); },
+    msCut(a, x, y, z, x2, y2, z2, w, life, o) { if (this.fxCut) this.fxCut(new THREE.Vector3(x, y, z), new THREE.Vector3(x2, y2, z2), w, life, this.msInk(a, o)); },
+    msLand(a, ahead, k, to) {
+      const p = a.ent, [GOLD, PALE] = tint(p), f = fwdOf(p), at = to ? new THREE.Vector3(to.x, .06, to.z) : new THREE.Vector3(p.pos.x + f.x * ahead, .06, p.pos.z + f.z * ahead);
       if (this.vfxGroundRing) this.vfxGroundRing(at, .4, 3.4 * k + .6, GOLD, PALE, .3);
       if (this.vfxSparks) this.vfxSparks(at, Math.round(10 + 8 * k), { dir: new THREE.Vector3(f.x * .5, 1, f.z * .5), cone: .8, cols: [GOLD, PALE, 0xb9a888], speed: [4, 9 + 5 * k], life: [.18, .46], grav: 11, drag: 2.4, width: .034, jitter: .3 });
       if (!a.local) return;
@@ -326,11 +395,11 @@
     // ---- Come at Me ----------------------------------------------------------------------------
     msTaunt() {
       this.msMark(18);
-      const a = this.msStart('ms_taunt', this.player, true); if (!a) return;
+      const a = this.msStart(this.msMove('taunt'), this.player, true); if (!a) return;
       this.player._saUntil = 0;                                           // the risk is the point
     },
     msTauntPay(a) {
-      const p = a.ent, at = new THREE.Vector3(p.pos.x, .06, p.pos.z);
+      const p = a.ent, [GOLD, PALE] = tint(p), at = new THREE.Vector3(p.pos.x, .06, p.pos.z);
       if (this.vfxGroundRing) this.vfxGroundRing(at, .4, 4.2, GOLD, PALE, .42);
       if (!a.local) return;
       if (this.audio && this.audio.playSample) { this.audio.playSample('chime', .72, .26); this.audio.playSample('chime', 1.08, .2, .08); }
@@ -338,13 +407,14 @@
       if (!n) return;
       const now = this.cNow(), S = this._style, fresh = now - (this._msTauntAt || -99) > T.tauntCd;
       this._msTauntAt = now;
-      const same = S ? S.hist.filter((k) => k === 'ms_taunt').length : 0;
-      if (this.styleNoteCast) this.styleNoteCast('ms_taunt');
+      const same = S ? S.hist.filter((k) => k === a.id).length : 0;
+      if (this.styleNoteCast) this.styleNoteCast(a.id);
       if (fresh && this.styleAdd) this.styleAdd(T.tauntPts * [1, .5, .25][Math.min(2, same)]);
       p.synergy = Math.min(100, (p.synergy || 0) + (fresh ? 5 : 0));
       for (const m of foes) { m.aggroTimer = Math.max(m.aggroTimer || 0, 10); if (!m.isBoss) m.attackCd = Math.min(m.attackCd || 0, .35 + Math.random() * .5); }
-      this.spawnFloatingText(new THREE.Vector3(p.pos.x, 2.5, p.pos.z), 'COME AT ME!', '#ffdf8a', 19);
-      this.msDid('ms_taunt');
+      this.spawnFloatingText(new THREE.Vector3(p.pos.x, 2.5, p.pos.z), BY[a.id].shout || 'COME AT ME!', '#ffdf8a', 19);
+      if (fresh && a.def.pay) a.def.pay(this, p);
+      this.msDid(a.id);
     },
 
     // ---- Sky Step -------------------------------------------------------------------------------
@@ -357,41 +427,43 @@
       return { x: x * c + z * s, z: -x * s + z * c };
     },
     msStep(dir) {
-      const p = this.player; let foe = null, best = .55;
+      const p = this.player, id = this.msMove('step'), D = ACTS[id].step, [, PALE, BLUE] = tint(p); let foe = null, best = .55;
       for (const m of this.monsters) {
-        if (!real(m) || !m.cc || m.cc.st !== 1 || m.cc.slam || (m.isBoss && !m._open)) continue;
+        if (!D.home || !real(m) || (!D.any && (!m.cc || m.cc.st !== 1)) || (m.cc && m.cc.slam) || (m.isBoss && !m._open && !D.any)) continue;
         const dx = m.pos.x - p.pos.x, dz = m.pos.z - p.pos.z, d = Math.hypot(dx, dz) || .01, dot = (dx * dir.x + dz * dir.z) / d;
-        if (d < T.stepHome && dot > best) { best = dot; foe = m; }
+        if (d < D.home && dot > best) { best = dot; foe = m; }
       }
-      let dist = T.stepDist;
-      if (foe) { const dx = foe.pos.x - p.pos.x, dz = foe.pos.z - p.pos.z, d = Math.hypot(dx, dz); dir = { x: dx / d, z: dz / d }; dist = Math.max(.6, d - 1.45); }
+      let dist = D.dist;
+      if (foe) { const dx = foe.pos.x - p.pos.x, dz = foe.pos.z - p.pos.z, d = Math.hypot(dx, dz); dir = { x: dx / d, z: dz / d }; dist = D.past ? d + D.past + (foe._bodyR || 0) : Math.max(.6, d - 1.45 - (foe._bodyR || 0)); }
       p.yaw = Math.atan2(dir.x, dir.z); if (p.meshRoot) p.meshRoot.rotation.y = p.yaw;
       this._blAirT = 0; p.attackTimer = 0;
       if (this.fxGhost) this.fxGhost(.36);
-      const a = this.msStart('ms_step', p, true); if (!a) return;
+      const a = this.msStart(id, p, true); if (!a) return;
       this._msStepped = true;
       a.move = { x: dir.x, z: dir.z, dist, done: 0, foe, y0: p.pos.y, from: p.pos.clone() };
       p.dodgeTimer = Math.max(p.dodgeTimer || 0, .28); this._wasDodging = true;
       if (this.spendStamina) this.spendStamina(12);
       if (this.audio && this.audio.playSwing) this.audio.playSwing(false);
       if (this.vfxGroundRing && this.vfxSparks) this.vfxSparks(p.pos.clone().setY(p.pos.y + .5), 9, { dir: new THREE.Vector3(-dir.x, .1, -dir.z), cone: .5, cols: [PALE, BLUE], speed: [3, 8], life: [.14, .32], grav: 2, width: .03 });
-      if (!this.monsters.some((m) => real(m) && flat(m.pos, p.pos) < 14)) this.msDid('ms_step'); else this.msDid('ms_step');
+      this.msDid(id);
     },
     msStepMove(a, dt) {
-      const M = a.move, p = a.ent, u = Math.min(1, a.t / T.stepTime), k = 1 - (1 - u) * (1 - u), s = (k - M.done) * M.dist, x = p.pos.x, z = p.pos.z;
+      const M = a.move, p = a.ent, D = a.def.step, u = Math.min(1, a.t / D.time), k = 1 - (1 - u) * (1 - u), s = (k - M.done) * M.dist, x = p.pos.x, z = p.pos.z;
       M.done = k;
       const lim = typeof crWLim === 'function' ? crWLim() : 1e6;
       p.pos.x = clamp(x + M.x * s, -lim, lim); p.pos.z = clamp(z + M.z * s, -lim, lim);
       if (this.worldClampMove) this.worldClampMove(p.pos, x, z);
       if (this.resolveObstacleCollisions) this.resolveObstacleCollisions(p.pos, .55);
-      const ty = M.foe && real(M.foe) && M.foe.cc ? Math.max(1, M.foe.cc.y - .1) : M.y0 + .25;
+      const ty = M.foe && real(M.foe) && high(M.foe) ? Math.max(1, M.foe.cc.y - .1) : M.foe && D.any ? Math.min(M.y0, 1.3) : M.y0 + .25;
       p.vy = u < 1 ? clamp((ty - p.pos.y) * 9, -7, 9) : Math.max(p.vy, 1.2);
       if (p.meshRoot) { p.meshRoot.position.x = p.pos.x; p.meshRoot.position.z = p.pos.z; }
       if (u >= .5 && !M.ghost) { M.ghost = true; if (this.fxGhost) this.fxGhost(.3); }
+      if (D.during) D.during(this, a, u);
       if (u < 1) return;
       a.move = null;
-      if (this.fxCut) { const b = p.pos.clone(); b.y += 1; M.from.y += 1; this.fxCut(M.from, b, .07, .3, { hold: .1 }); }
-      if (M.foe && real(M.foe) && flat(M.foe.pos, p.pos) < 2.6) { this.blFace(M.foe); this._blLast = M.foe; this._blAirTarget = M.foe; this._blAirT = .55; M.foe.cc.vy = Math.max(M.foe.cc.vy, 1); }
+      { const b = p.pos; this.msCut(a, M.from.x, M.from.y + 1, M.from.z, b.x, b.y + 1, b.z, .07, .3, { hold: .1 }); }
+      if (M.foe && real(M.foe) && flat(M.foe.pos, p.pos) < 2.6) { this.blFace(M.foe); this._blLast = M.foe; this._blAirTarget = M.foe; this._blAirT = .55; if (M.foe.cc) M.foe.cc.vy = Math.max(M.foe.cc.vy, 1); }
+      if (D.arrive) D.arrive(this, a, M);
       p.cooldowns[1] = Math.min(p.cooldowns[1] || 0, .04);
     },
 
@@ -418,30 +490,30 @@
     // ---- Retribution ------------------------------------------------------------------------------
     msTier(c) { let n = 0; T.tiers.forEach((t, i) => { if (c >= t) n = i + 1; }); return n; },
     msCharge(add, floor) {
-      if (!this.msKnows('ms_release')) return;
+      if (!this.msMove('release')) return;
       const was = this.msTier(this._msC || 0);
       this._msC = Math.min(T.tiers[2], Math.max((this._msC || 0) + add, floor || 0)); this._msCt = T.keep;
       const now = this.msTier(this._msC); if (now <= was) return;
-      const p = this.player, f = fwdOf(p);
+      const p = this.player, f = fwdOf(p), [GOLD, PALE] = tint(p);
       this._guardShieldImpact = Math.max(this._guardShieldImpact || 0, .35 + now * .2);
       if (this.vfxGroundRing) this.vfxGroundRing(new THREE.Vector3(p.pos.x, .06, p.pos.z), .3, .9 + now * .45, now === 3 ? PALE : GOLD, PALE, .3);
       if (this.vfxSparks) this.vfxSparks(new THREE.Vector3(p.pos.x + f.x * .7, 1.15, p.pos.z + f.z * .7), 4 + now * 4, { cols: [GOLD, PALE], speed: [2, 5 + now * 2], life: [.16, .36], grav: 3, width: .028 });
       if (this.audio && this.audio.playSample) this.audio.playSample('chime', .85 + now * .22, .1 + now * .05);
     },
     msRelease(tier) {
-      const p = this.player; this.msMark(8);
-      const a = this.msStart('ms_release', p, true, tier); if (!a) return;
-      this._msC = 0; this.msForward(a, tier === 3 ? 1.5 : 3.2);
+      const p = this.player, id = this.msMove('release'), D = ACTS[id]; this.msMark(D.mark || 8);
+      const a = this.msStart(id, p, true, tier); if (!a) return;
+      this._msC = 0; if (!D.mark) this.msForward(a, tier === 3 ? 1.5 : 3.2);
       if (tier === 3 && this.fxDim) this.fxDim(.5, .22, .5);
       if (this.fxGhost) this.fxGhost(.3);
     },
     msReleaseHit(a) {
-      const n = a.tier || 1, p = a.ent, f = fwdOf(p);
+      const n = a.tier || 1, p = a.ent, f = fwdOf(p), [GOLD, PALE] = tint(p);
       this.msArc(a, { tilt: 1.42, r: 2.6 + n * .45, sweep: 3.7, width: .46 + n * .1, life: .5 });
       if (n > 1) this.msArc(a, { tilt: .12, y: .7, r: 2.8 + n * .5, sweep: 3.2, width: .4, life: .5, at: .03 });
       if (n === 3 && this.fxCut) for (let i = -2; i <= 2; i++) {
         const s = i * .62, o = new THREE.Vector3(p.pos.x + f.x * .8 + f.z * s * .4, .35 + Math.abs(i) * .22, p.pos.z + f.z * .8 - f.x * s * .4);
-        this.fxCut(o, new THREE.Vector3(p.pos.x + f.x * (10 - Math.abs(i) * 1.3) + f.z * s, .3 + Math.abs(i) * .3, p.pos.z + f.z * (10 - Math.abs(i) * 1.3) - f.x * s), .2 - Math.abs(i) * .05, .42, { hold: .16, at: Math.abs(i) * .02 });
+        this.fxCut(o, new THREE.Vector3(p.pos.x + f.x * (10 - Math.abs(i) * 1.3) + f.z * s, .3 + Math.abs(i) * .3, p.pos.z + f.z * (10 - Math.abs(i) * 1.3) - f.x * s), .2 - Math.abs(i) * .05, .42, this.msInk(a, { hold: .16, at: Math.abs(i) * .02 }));
       }
       if (this.vfxShock) this.vfxShock(new THREE.Vector3(p.pos.x + f.x * 1.2, 1, p.pos.z + f.z * 1.2), 1.4 + n * .7, .7, GOLD, PALE, { axis: f.clone(), dur: .3, r0: .25 });
       if (n === 1) this.msHit(a, { r: 4, dot: .1, dmg: 1.5, heavy: true, kb: 15, stun: .7, did: 1 });
@@ -477,31 +549,37 @@
       if (slot === 1 && !this.isAnyModalOpen && !this.cutsceneActive && SET[p.classId]) {
         const L = this._msLunge;
         // The first tap still attacks at once. A quick second one turns it into the flurry.
-        if (L && press && this.msKnows('ms_flurry')) {
+        if (L && press && this.msMove('flurry')) {
           L.n = L.n && L.t - L.at <= T.mashGap ? L.n + 1 : 1; L.at = L.t;
           if (L.n >= T.mash) { L.go = true; return; }
         }
         const tier = this.msTier(this._msC || 0);
-        if (tier && press && p.grounded && this.msKnows('ms_release') && this.msReady() && !(this._moves && this._moves.dash)) { this.msRelease(tier); return; }
+        if (tier && press && p.grounded && this.msMove('release') && this.msReady() && !(this._moves && this._moves.dash)) { this.msRelease(tier); return; }
         const d = this._msDelayAt == null ? 0 : this._msT - this._msDelayAt;
-        if (press && d >= T.delayFrom && d <= T.delayTo && (p.attackCombo || 0) % 3 === 2 && this.msKnows('ms_delay') && this.msReady() && !this._blStrike && !this._blApproach && !(this.keys.w || this.keys.s || this.keys.arrowup || this.keys.arrowdown)) {
-          const m = this.msMark(6);
-          if (m) { p.attackCombo = 0; this.msStart('ms_delay', p, true); this.msForward(p._ms, 3); return; }
+        const bow = SHOOTS[p.classId];
+        if (press && d >= (bow ? T.shotFrom : T.delayFrom) && d <= (bow ? T.shotTo : T.delayTo) && (p.attackCombo || 0) % 3 === 2 && p.grounded && this.msMove('delay') && this.msReady() && !this._blStrike && !this._blApproach && !(this.keys.w || this.keys.s || this.keys.arrowup || this.keys.arrowdown)) {
+          const id = this.msMove('delay'), far = ACTS[id].mark, m = this.msMark(far || 6);
+          if (m) { p.attackCombo = 0; this.msStart(id, p, true); if (!far) this.msForward(p._ms, 3); return; }
         }
       }
-      return orig.useSkill.apply(this, arguments);
+      const was = p.attackCombo || 0, out = orig.useSkill.apply(this, arguments);
+      // bows and staves: the second shot opens the pause (melee does it on contact, in blConnect)
+      if (slot === 1 && SHOOTS[p.classId]) { if ((p.attackCombo || 0) !== was) { this._msDelayAt = was % 3 === 1 && p.attackCombo === 2 && p.grounded ? this._msT : null; this._msGlint = false; } }
+      else if (slot !== 1) this._msDelayAt = null;
+      return out;
     },
     triggerInteract() {
       const p = this.player;
       if (p && p._ms) return;
-      if (this._blocking && !this.activeInteractable && this.msKnows('ms_taunt') && this.msReady()) { this.msTaunt(); return; }
+      if (this._blocking && !this.activeInteractable && this.msMove('taunt') && this.msReady()) { this.msTaunt(); return; }
       return orig.triggerInteract.apply(this, arguments);
     },
     startBlock() {
       const p = this.player, a = p && p._ms;
       if (a && !this.msFree(a)) return;
-      if (p && !p.grounded && p.pos.y > .5 && !this._msWheeled && this.isInWorld && !this.isAnyModalOpen && !this.cutsceneActive && this.msKnows('ms_wheel') && this.msReady(true) && this.msNearest(T.wheelNear)) {
-        const w = this.msStart('ms_wheel', p, true);
+      if (p && !p.grounded && p.pos.y > .5 && !this._msWheeled && this.isInWorld && !this.isAnyModalOpen && !this.cutsceneActive && this.msMove('wheel') && this.msReady(true) && this.msNearest(ACTS[this.msMove('wheel')].near)) {
+        { const W = ACTS[this.msMove('wheel')]; if (SHOOTS[p.classId] || W.fall) this.msMark(W.near); }
+        const w = this.msStart(this.msMove('wheel'), p, true);
         if (w) { this._msWheeled = true; w.y0 = Math.max(p.pos.y, 1.3); this._msFoe = null; if (this.audio && this.audio.playSwing) this.audio.playSwing(true); }
         return;
       }
@@ -520,7 +598,7 @@
         }
         const toward = near && dir ? ((near.pos.x - p.pos.x) * dir.x + (near.pos.z - p.pos.z) * dir.z) / (flat(near.pos, p.pos) || 1) > .1 : !!near;
         const hop = near && toward && hops < CR_IMPACT.T.hops;
-        if (!hop && dir && !this._msStepped && this.msKnows('ms_step') && this.msReady(true)) { this.msStep(dir); return; }
+        if (!hop && dir && !this._msStepped && this.msMove('step') && this.msReady(true)) { this.msStep(dir); return; }
       }
       if (p && p._ms) this.msStop(p._ms, true);
       const n = CR_IMPACT.stats.hops, r = orig.dodgeRoll.apply(this, arguments);
@@ -538,7 +616,7 @@
       const r = orig.dirMoveTry.apply(this, arguments);
       if (r && !this._cvLock) {
         this._msDelayAt = null;
-        if (id === 'mv_lunge' && this.msKnows('ms_flurry')) this._msLunge = { t: 0, n: 0, at: 0 };
+        if (id === 'mv_lunge' && this.msMove('flurry')) this._msLunge = { t: 0, n: 0, at: 0 };
         this.msDid(id);
       }
       return r;
@@ -551,7 +629,7 @@
       const I = CR_IMPACT.stats, l = I.lifts, s = I.passes, r = orig.blConnect.apply(this, arguments);
       if (I.lifts > l) this.msDid('lift');
       if (I.passes > s) this.msDid('pass');
-      if (!hit.air && !hit.rise && hit.index === 1 && hit.landed && hit.p.classId === 'vanguard') { this._msDelayAt = this._msT; this._msGlint = false; } else this._msDelayAt = null;
+      if (!hit.air && !hit.rise && hit.index === 1 && hit.landed) { this._msDelayAt = this._msT; this._msGlint = false; } else this._msDelayAt = null;
       return r;
     },
     blockFx() { const r = orig.blockFx && orig.blockFx.apply(this, arguments); this.msCharge(T.blockGain); return r; },
@@ -562,26 +640,26 @@
       if (!p || !this.isInWorld) return r;
       this._msT = (this._msT || 0) + dt;
       if (p.grounded) { this._msStepped = false; this._msWheeled = false; }
-      this.msTick(dt);
+      this.msTick(dt); this.msLaterTick(); this.msShotTick(dt);
       for (const m of this.monsters) if (m._msThrow > 0) { m._msThrow -= dt; if (m.kbVel && !m.dead && !(m._hl > 0)) m.kbVel.multiplyScalar(1 + 6.5 * dt); }   // drag is 10/s
       if (SET[p.classId]) {
         // Thousand Dawns: count the taps, then either start or give the plain attack back
         const L = this._msLunge;
         if (L) {
           L.t += dt; const dash = this._moves && this._moves.dash;
-          if (L.go) { if (!dash) { this._msLunge = null; if (p.grounded && this.msReady() && this.msMark(5.5)) { this.msStart('ms_flurry', p, true); } } }
+          if (L.go) { if (!dash) { this._msLunge = null; const F = this.msMove('flurry'); if (F && p.grounded && this.msReady() && this.msMark(ACTS[F].mark || 5.5)) this.msStart(F, p, true); } }
           else if (L.t > (L.n ? L.at + T.mashGap : T.mashFor)) this._msLunge = null;
         }
         if (this._blocking) this.msCharge(dt);
         else if (this._msC > 0 && (this._msCt = (this._msCt || 0) - dt) <= 0) this._msC = 0;
         // the glint: now the third blow becomes Daybreak
-        if (this._msDelayAt != null && !this._msGlint && this._msT - this._msDelayAt >= T.delayFrom && p.grounded && !p._ms && this.msKnows('ms_delay')) {
-          this._msGlint = true;
+        if (this._msDelayAt != null && !this._msGlint && this._msT - this._msDelayAt >= (SHOOTS[p.classId] ? T.shotFrom : T.delayFrom) && p.grounded && !p._ms && this.msMove('delay')) {
+          this._msGlint = true; const PALE = tint(p)[1];
           const f = fwdOf(p), at = new THREE.Vector3(p.pos.x + f.x * .55 - f.z * .5, 1.35, p.pos.z + f.z * .55 + f.x * .5);
           if (this.vfxFlash) this.vfxFlash(at, .55, PALE, 0xffffff, .16);
           if (this.audio && this.audio.playSample) this.audio.playSample('chime', 1.7, .09);
         }
-        if (this._msDelayAt != null && this._msT - this._msDelayAt > T.delayTo) this._msDelayAt = null;
+        if (this._msDelayAt != null && this._msT - this._msDelayAt > (SHOOTS[p.classId] ? T.shotTo : T.delayTo)) this._msDelayAt = null;
       }
       this._msTell = (this._msTell == null ? 6 : this._msTell) - dt;
       if (this._msTell <= 0) { this._msTell = 2.5; this.msAnnounce(); }
@@ -624,7 +702,7 @@
       let l = m.in; if (touch && (l[0] === 'W' || l[0] === 'S') && l[2] === 'atk') l = [l[0], ...l.slice(3)];
       return l.map((k) => (plain[k] ? `<i>${plain[k]}</i>` : `<kbd>${N[k] || k}</kbd>`)).join('');
     },
-    msMoves() { return [...COMMON, ...(this.player.classId === 'vanguard' || this.player.classId === 'berserker' ? AIRBORNE : []), ...this.msList()]; },
+    msMoves() { return [...COMMON, ...(SHOOTS[this.player.classId] ? [HOP] : AIRBORNE), ...this.msList()]; },
     openMoves() {
       css();
       let m = document.getElementById('moves-modal');

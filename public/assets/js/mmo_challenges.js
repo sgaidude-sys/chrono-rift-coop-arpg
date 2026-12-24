@@ -401,7 +401,7 @@
       try { r = orig.applyDamageToMonster.apply(this, arguments); } finally { this._chalIn--; }
       const hit = mob.dead || mob.hp < (falls ? 1 : 1e12);
       if (mob.dead) { this.chalFell(mob); return r; }
-      if (hit && first) { mob._chalLife = left; const cast = this._style && this._style.cast, spin = cast && cast.kind === 'ms_wheel'; if ((air || (mob.cc && mob.cc.st === 1)) && !(spin && mob._skyCast === cast)) mob._sky++; mob._skyCast = cast; }
+      if (hit && first) { mob._chalLife = left; const cast = this._style && this._style.cast, spin = cast && /^ms_\w*wheel$/.test(cast.kind); if ((air || (mob.cc && mob.cc.st === 1)) && !(spin && mob._skyCast === cast)) mob._sky++; mob._skyCast = cast; }
       mob.hp = life ? Math.max(1, Math.round(mob.maxHp * Math.max(0.02, mob._chalLife / life))) : mob.maxHp;
       return r;
     },
