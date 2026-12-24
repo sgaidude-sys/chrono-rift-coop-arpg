@@ -76,7 +76,7 @@
         if (c.st !== ST_AIR || c.slam) return false;
         c.jug++;
         c.vy = Math.max(c.vy, STALL_VY * Math.pow(0.94, c.jug) * (elite ? 0.6 : 1));
-        if (local && this.player && !this.player.grounded && this.player.pos.y > 0.4) {
+        if (local && this.player && !this.player.grounded && this.player.pos.y > 0.4 && !(this.player._ms && this.player._ms.role === 'wheel')) {   // an air wheel flies its own path; a hop on every cut made it stutter
           this.player.vy = Math.max(this.player.vy || 0, 2.6);        // the hero hangs in the air with it
         }
         if (local && c.jug >= 2) this.ccText(m, c.jug >= 6 ? `SKY JUGGLE ×${c.jug}!` : 'SKY JUGGLE!', '#7fe3ff', 15);

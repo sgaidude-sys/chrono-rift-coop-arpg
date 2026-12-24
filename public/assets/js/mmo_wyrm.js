@@ -134,6 +134,7 @@
 
   // One leg: the shoulder gives a little, then two bones solved exactly. The joint always folds the same way
   // (pole, a world direction), so it can neither flip nor cross; a paw out of reach is met at full stretch.
+  const LQ = [0, 1, 2, 3].map(() => new THREE.Quaternion());
   const J0 = V(0,0,0), J1 = V(0,0,0), J2 = V(0,0,0), J3 = V(0,0,0), D = V(0,0,0), K = V(0,0,0), N = V(0,0,0);
   function leg(L, to, paw, pole, give) {
     const at = (b, v) => v.setFromMatrixPosition(b.matrixWorld);
@@ -162,6 +163,8 @@
     const c = W.cur, w = W.want, k = 1 - Math.exp(-dt * W.rate);
     for (const key in c) c[key] += (w[key] - c[key]) * k;
     const fly = (m.hover || 0) > .25;
+    // legs let go of the sand and take hold of it again over a few frames, never in one
+    W.gnd = W.gnd == null ? (fly ? 0 : 1) : W.gnd + ((fly ? 0 : 1) - W.gnd) * (1 - Math.exp(-dt * (fly ? 13 : 9)));
     m.meshRoot.position.x = m.pos.x; m.meshRoot.position.z = m.pos.z; m.meshRoot.rotation.y = m.yaw;
     if (!W.saved) { for (let i = 0; i < W.touched.length; i++) W.keep[i].copy(W.touched[i].quaternion); W.rootPos.copy(W.root.position); W.saved = true; }
     m.meshRoot.updateMatrixWorld(true);
@@ -211,7 +214,7 @@
     const hips = _a.set(rp.x - fx * 2, y0 + 3.6, rp.z - fz * 2).clone();
     _q.setFromAxisAngle(side, c.pitch + breathe * .06); _q2.setFromAxisAngle(fwd, c.roll + W.lag * .06); _q.multiply(_q2);
     rp.sub(hips).applyQuaternion(_q).add(hips).addScaledVector(fwd, c.lunge);
-    rp.y += -c.drop - (fly ? 0 : W.sit * c.ik) + breathe * (fly ? 0 : 1) + (fly ? 0 : Math.sin(W.t * 9) * .06 * run);
+    rp.y += -c.drop + W.gnd * (breathe - W.sit * c.ik + Math.sin(W.t * 9) * .06 * run);
     rq.premultiply(_q);
     _m.copy(W.root.parent.matrixWorld).invert(); W.root.position.copy(rp).applyMatrix4(_m);
     worldQ(W.root.parent, _q2); W.root.quaternion.copy(_q2.invert()).multiply(rq);
@@ -229,23 +232,40 @@
     // ---- neck: the head goes where the fight puts it, blows knock it aside
     W.joltV.addScaledVector(W.jolt, -150 * dt).multiplyScalar(Math.exp(-dt * 9)); W.jolt.addScaledVector(W.joltV, dt);
     const skull = W.neck[5];
-    if (W.hasAim && c.nod) { twist(skull, side, -c.nod); skull.updateMatrixWorld(true); }          // chin up: the face stays readable
+    // the aim is let go through c.neck, not on the frame a scene stops asking for it
+    const aim = W.hasAim || (W.aimed && c.neck > .02), chin = aim ? c.nod * Math.min(1, c.neck * 1.6) : 0;
+    const raw = V(0,0,0).copy(JAW).applyMatrix4(skull.matrixWorld);
+    // In a scene the solver starts from last frame's neck. From the clip alone, the thrashing roar made it jump
+    // between two equally good bends, and his head span up to 80 degrees in a frame.
+    if (W.calm && W.held) { for (let i = 0; i < 6; i++) W.neck[i].quaternion.slerp(W.held[i], .85); W.neck[0].updateMatrixWorld(true); }
+    if (chin) { twist(skull, side, -chin * (W.calm && W.held ? .15 : 1)); skull.updateMatrixWorld(true); }          // chin up: the face stays readable
     const end = V(0,0,0).copy(JAW).applyMatrix4(skull.matrixWorld);
-    if (W.hasAim) {
+    W.aimed = aim;
+    if (aim) {
       // aim heights are measured from the sand under the head, not under his feet: the beach slopes
       const sand = g.terrainVisualHeight?.(W.aim.x, W.aim.z) || 0, to = V(W.aim.x, W.aim.y + sand, W.aim.z);
-      to.lerpVectors(end, to, c.neck).add(W.jolt); to.y = Math.max(sand + T.jawClear, to.y);
+      to.lerpVectors(raw, to, c.neck).add(W.jolt); to.y = Math.max(sand + T.jawClear, to.y);
       reach(W.neck.slice(0, 5), end, to, 10, .2 + .1 * c.neck);
       W.jaw.copy(E);
     } else W.jaw.copy(end);
+    if (W.calm && W.held) {
+      const e = 1 - Math.exp(-dt * 11);
+      for (let i = 0; i < 6; i++) { _q.copy(W.held[i]).slerp(W.neck[i].quaternion, e); W.neck[i].quaternion.copy(_q); }
+      W.neck[0].updateMatrixWorld(true); W.jaw.copy(JAW).applyMatrix4(skull.matrixWorld);
+    }
+    W.held = W.held || W.neck.slice(0, 6).map(() => new THREE.Quaternion());
+    for (let i = 0; i < 6; i++) W.held[i].copy(W.neck[i].quaternion);
 
     // ---- legs reach back to the planted feet. Last: the neck starts at the spine, and the arms hang from it
     W.root.updateMatrixWorld(true);
-    if (!fly) for (let i = 0; i < 4; i++) {
-      const L = W.legs[i], wt = c.ik * (i < 2 ? c.front : 1); if (wt < .02) continue;
+    if (W.gnd > .02) for (let i = 0; i < 4; i++) {
+      const L = W.legs[i], wt = c.ik * W.gnd * (i < 2 ? c.front : 1); if (wt < .02) continue;
       const end = V(0,0,0).setFromMatrixPosition(L[3].matrixWorld), to = end.lerp(W.feet[i].p, wt), out = i % 2 ? -1 : 1;
       const paw = worldQ(L[3], new THREE.Quaternion()).slerp(_q3.copy(yawQ).multiply(W.stance[i].q), wt);
-      const o = out * (i < 2 ? .5 : .16); leg(L, to, paw, V(fz * o - fx, i < 2 ? .22 : 0, -fx * o - fz).normalize(), i < 2 ? .45 : .3);
+      const o = out * (i < 2 ? .5 : .16); const mix = Math.min(1, wt * 2.5);
+      if (mix < 1) L.forEach((b, n) => LQ[n].copy(b.quaternion));
+      leg(L, to, paw, V(fz * o - fx, i < 2 ? .22 : 0, -fx * o - fz).normalize(), i < 2 ? .45 : .3);
+      if (mix < 1) L.forEach((b, n) => b.quaternion.copy(_q.copy(LQ[n]).slerp(b.quaternion, mix)));      // the solved knee takes over gradually too
     }
   }
 
@@ -722,13 +742,16 @@
         if (W) {
           const ly = this.aiAllies && this.aiAllies[0] && this.aiAllies[0].pos || this.player.pos;
           if (B.state === 'climax') {
-            const br = this._slState && this._slState.breath, k = br ? sm(br.age / .5) : 0;
-            Object.assign(W.want, { ik: 1, front: 1, drop: .5 + 1.1 * k, lunge: 1.2 * k, pitch: .05 + .05 * k, flare: .3 * k, neck: .8, roll: 0 }); W.rate = 4;
-            _a.set(ly.x - m.pos.x, 0, ly.z - m.pos.z).normalize(); W.hasAim = true; W.aim.set(m.pos.x + _a.x * 10.8 + Math.sin(W.t * 7) * .12 * k, 7.6 - 1.6 * k, m.pos.z + _a.z * 10.8 + Math.cos(W.t * 8) * .12 * k);
-          } else { Object.assign(W.want, { ik: B.state === 'broken' && (m.hover || 0) < .2 ? 1 : 0, neck: 0, drop: 0, lunge: 0, pitch: 0, flare: 0, roll: 0, front: 1 }); W.hasAim = false; W.rate = 5; }
+            const br = this._slState && this._slState.breath, k = W.br = (W.br || 0) + ((br ? 1 : 0) - (W.br || 0)) * (1 - Math.exp(-dt * 3.5));
+            // He rears, then drives his neck out and down at the dome. The roar clip throws the head about under the flame, so he
+            // stands in his own stance; and the mouth stays ahead of his chest, or the neck has to fold back on itself.
+            const far = clamp(dist(ly, m.pos) - 4.2, 12.6, 14.6);
+            Object.assign(W.want, { ik: 1, front: 1, drop: -.2 + .9 * k, lunge: -.6 + 1.1 * k, pitch: -.06 + .12 * k, flare: .5 - .2 * k, neck: .9, roll: 0, nod: .1, wide: 0 }); W.rate = 4;
+            _a.set(ly.x - m.pos.x, 0, ly.z - m.pos.z).normalize(); W.hasAim = true; const out = 11.4 + (far - 11.4) * k; W.aim.set(m.pos.x + _a.x * out + Math.sin(W.t * 2.6) * .14 * k, 11.6 - 5.4 * k, m.pos.z + _a.z * out + Math.cos(W.t * 2.1) * .14 * k);
+          } else { Object.assign(W.want, { ik: B.state === 'broken' && (m.hover || 0) < .2 ? 1 : 0, neck: 0, drop: 0, lunge: 0, pitch: 0, flare: 0, roll: 0, front: 1, wide: 0 }); W.hasAim = false; W.rate = 5; W.br = 0; }
         }
       } else if (m._wr && B.state !== 'stand') { Object.assign(m._wr.want, { ik: 0, neck: 0, drop: 0, lunge: 0, pitch: 0, flare: 0, roll: 0 }); m._wr.hasAim = false; }
-      if (m._wr) poseWyrm(this, m, dt);
+      if (m._wr) { m._wr.calm = B.state !== 'stand'; poseWyrm(this, m, dt); }
       return r;
     },
 

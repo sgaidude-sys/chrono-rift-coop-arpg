@@ -105,7 +105,7 @@
     riseStop: { vanguard:.042, berserker:.057, ranger:.029, arcanist:.038 },
     riseColor: { vanguard:0xffbd58, berserker:0xff6434, ranger:0x51eeb0, arcanist:0xb77bff },
     riseFree: .235, riseStep: 1.31, riseFxTime: .34, catchDist: 1.86, swingGrace: 0.07,
-    airDist: 1.42, axeDist: 1.27, airHold: 0.74, airReach: 1.2, airTether: 15, followTime: 0.8,
+    airDist: 1.42, axeDist: 1.27, airHold: 0.74, airReach: 1.2, airTether: 15, tetherMax: 11, followTime: 0.8,
     airSpikeSpeed: 18, meleeFinisher: 1.35, riseDamage: 1.15,
     // Ranged strings. Timings use simulation seconds, including slow motion.
     rangedReach: 16, aimDot: .76, lockDot: .12, aimWeight: 14, wellChain: 2, volleyChain: 2, rangedPosture: 30,
@@ -2266,7 +2266,8 @@
           // Do not erase the impulse on the launch frame. Blend into the
           // tether as the player catches up instead of capping speed at takeoff.
           if (!c.blRise || c.air >= T.riseFree) {
-            c.y += (ty - c.y) * k;
+            // The tether pulls, it does not snap: an enemy still rising used to drop a third of a metre in one frame.
+            c.y += clamp((ty - c.y) * k, -T.tetherMax*dt, T.tetherMax*dt);
             c.vy = Math.max(-1, Math.min(c.vy, 1.5)); c.air = Math.min(c.air, 1.5);
           }
         } else this._blAirT = 0;

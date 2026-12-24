@@ -25,6 +25,7 @@
     // seconds both bodies hold on contact
     lag: { light:.050, second:.058, finish:.105, rise:.085, air:.066, spike:.118, skill:.052, splash:.03, kill:.095, land:.05 },
     weight: { vanguard:1, berserker:1.24, ranger:.82, arcanist:.9 },
+    holdShare:.16, holdRest:.25,
     shake: .062, shakeHz: 31,
     // impulse into the skeleton: spine, head, limbs (radians per second)
     blow: { light:.72, second:.8, finish:1.3, rise:1.15, air:.92, spike:1.35, skill:.95, splash:.5 },
@@ -362,13 +363,22 @@
     if (strike.air || strike.order) return 'air';
     return strike.index === 2 ? 'finish' : strike.index === 1 ? 'second' : 'light';
   }
-  function hold(g, ent, sec) {
+  // A hold only reads as weight when there is movement on both sides of it. Moves that cut ten times a
+  // second used to stop both bodies on every cut, so a spin ran stop-go-stop-go and looked like dropped
+  // frames at a steady 60. A quick follow-up may now hold for a share of the time since the last blow;
+  // big blows keep their full hold unless one has only just ended.
+  function hold(g, ent, sec, big) {
     if (!(sec > 0) || !freezeOn(g)) return;
+    const now = performance.now(), since = (now-(big ? ent._hGave ?? -1e9 : ent._hBlow ?? -1e9))/1000;
+    ent._hBlow = now;
+    if (!big || since < T.holdRest) sec = Math.min(sec,since*T.holdShare);
+    if (sec < .03) return;   // one stopped frame is a hitch, not a hold
+    ent._hGave = now;
     ent._hl = Math.max(ent._hl || 0,sec);
     ent._hn = (ent._hn || 0)+1;
     stats.lags++;
   }
-  function blow(g, m, kind, strike, dir, broke) {
+  function blow(g, m, kind, strike, dir, broke, hard) {
     const p = g.player, dead = m.dead, big = m.isBoss && !m._open, heavy = m.isElite || m.isBoss;
     const w = T.weight[p.classId] || 1, sec = T.lag[kind]*w+(dead ? T.lag.kill*.5 : 0);
     const s = (T.blow[kind] || .6)*(big ? .2 : heavy ? .55 : 1)*Math.sqrt(w);
@@ -379,12 +389,13 @@
       const K = m._ik, sign = kind === 'rise' ? 1 : -1;
       if (K) { K.s[2].v.addScaledVector(_a.set(dir.z,0,-dir.x),sign*9*s); K.s[1].v.addScaledVector(_a,sign*7*s); }
     }
-    hold(g,m,big ? Math.min(sec,.045) : sec);
+    const full = dead || hard || sec >= .1;
+    hold(g,m,big ? Math.min(sec,.045) : sec,full);
     m._shv = { x:dir.x, z:dir.z, s:big ? .35 : heavy ? .7 : 1.1, span:Math.max(.03,m._hl || .03) };
     // Projectiles and splash never stop the hero in their tracks.
-    if (strike && !strike.ranged && !strike.bow && strike.m === m) hold(g,p,sec*(dead ? 1 : .94));
+    if (strike && !strike.ranged && !strike.bow && strike.m === m) hold(g,p,sec*(dead ? 1 : .94),full);
     else if (kind === 'skill' && !(p._hl > 0) && near(g,m) < 5 && performance.now()-(g._iSkillAt||0) > 260) {
-      g._iSkillAt = performance.now(); hold(g,p,.045);
+      g._iSkillAt = performance.now(); hold(g,p,.045,full);
     }
     if (!dead && !big && (m.cc?.st === 1 || kind === 'rise')) reshape(m,strike?.lift ? 'lift' : kind);
     if (!dead && !big && !m._duel) knock(m,strike?.lift ? 'lift' : kind,dir);
@@ -435,7 +446,7 @@
       if (m.hp < hp || m.dead) {
         m._iAt = performance.now();
         if (!m.isBoss) { this.hitStopTimer = stop; this.screenShake = Math.min(this.screenShake || 0,Math.max(shake,.05)); }
-        blow(this,m,m._body?.kind || kindOf(this,m,strike),strike,dir,(m.staggerTimer || 0) > stagger+.8);
+        blow(this,m,m._body?.kind || kindOf(this,m,strike),strike,dir,(m.staggerTimer || 0) > stagger+.8,heavy);
         if (m.dead) lastFoe(this,m);
       }
       return r;
@@ -607,7 +618,7 @@
       if (kind === 'slam' && m && (!m.isBoss || m._open) && !story(this)) {
         this.hitStopTimer = stop;
         whip(m,Math.sin(m.yaw||0),Math.cos(m.yaw||0),1.05,.3);
-        hold(this,m,T.lag.land);
+        hold(this,m,T.lag.land,true);
         m._shv = { x:0, z:1, s:.8, span:T.lag.land };
         thud(this,m,15);
         if (!m.isBoss && !m._duel && ours) { rebound(m,T.rebound[0]*sizeOf(m),1); bowl(this,m); if (near(this,m) < 12) this.spawnDustBillow?.(m.pos.x,m.pos.z,2,1.15); }

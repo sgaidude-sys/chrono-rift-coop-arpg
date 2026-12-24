@@ -771,7 +771,7 @@
           }
           const ly = (this.aiAllies && this.aiAllies[0]) || p;
           if (m) {
-            this.opAnim(m, 'Roar');
+            this.opAnim(m, m._wr ? 'Idle_Loop' : 'Roar');                 // mmo_wyrm.js poses the breath; the roar clip threw his head about under the flame
             if (this.audio && this.audio.playDragonSfx) this.audio.playDragonSfx('dragon_roar_fierce', 0.84, 0.90);
             if (this.storyStartWyrmBreath) this.storyStartWyrmBreath(m, ly);
           }

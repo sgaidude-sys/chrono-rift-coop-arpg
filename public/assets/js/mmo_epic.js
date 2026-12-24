@@ -171,6 +171,10 @@
         return real * E.ts;
       };
       clock.getDelta._epic = true;
+      // Asking a three.js clock for the elapsed time also restarts its frame timer, so every effect that
+      // looked at the time mid-frame cut the work done so far out of the next step: the busier the frame,
+      // the less the fight moved (22% of frames in an air combo). Looking at the time now changes nothing.
+      clock.getElapsedTime = () => clock.elapsedTime + (clock.running ? (performance.now() - clock.oldTime) / 1000 : 0);
     },
 
     // ---- primitives ---------------------------------------------------------

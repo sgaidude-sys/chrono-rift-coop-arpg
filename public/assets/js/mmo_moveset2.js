@@ -210,7 +210,7 @@
         const top = Math.max(a.y0 || 0, 3.4), m = a.foe && real(a.foe) ? a.foe : (a.foe = g.msNearest(10));
         if (a.t > 1.1) return; p.vy = clamp((top - p.pos.y) * 8, -2, 11) + 26 * d;
         if (!m) return; const dx = m.pos.x - p.pos.x, dz = m.pos.z - p.pos.z, l = Math.hypot(dx, dz), x = p.pos.x, z = p.pos.z;
-        if (l > .8) { const s = Math.min(6.5 * d, l - .8) / l; p.pos.x += dx * s; p.pos.z += dz * s; if (g.worldClampMove) g.worldClampMove(p.pos, x, z); }
+        if (l > .8) { a.go = (a.go || 0) + (1 - (a.go || 0)) * (1 - Math.exp(-14 * d)); const s = Math.min(6.5 * a.go * d, l - .8) / l; p.pos.x += dx * s; p.pos.z += dz * s; if (g.worldClampMove) g.worldClampMove(p.pos, x, z); }
       },
       beats: [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => [.17 + i * .1, (g, a) => {
         const p = a.ent, y = (p.pos.y || 0) + .7, l = g.msFoes(a, 5), last = i === 8;
