@@ -52,7 +52,7 @@
           #ifdef SET2
             gGl = smoothstep(.45, .85, b); gIc = step(.03, b) * step(b, .1) * step(uKind.z, -.5); gBo = gWo = gCl = gCa = gSp = 0.; base = mix(base, mix(vec3(.17, .175, .20), base, .05), uKind.x); if (uKind.y > .5 && uKind.x > .5) base = vec3(.27, .30, .35);
           #endif
-          vec3 r1 = rtri(uRock, vRp, rN, .30), r2 = rtri(uRock, vRp + 3., rN, 1.15); float g1 = dot(r1, vec3(.3,.59,.11)), g2 = dot(r2, vec3(.3,.59,.11)), big = rn(vRp * .55), fine = rn(vRp * 19.);
+          vec3 rkA = rtri(uRock, vRp, rN, .30), r2 = rtri(uRock, vRp + 3., rN, 1.15); float g1 = dot(rkA, vec3(.3,.59,.11)), g2 = dot(r2, vec3(.3,.59,.11)), big = rn(vRp * .55), fine = rn(vRp * 19.);
           // stone: the zone's colour, broken up by the scan, by beds of darker rock and by streaks of water
           float hue = rn(vec3(vRp.x * .22, vRp.y * 1.15 + big * .9, vRp.z * .22));
           vec3 st = base * (.42 + 1.7 * (g1 * .62 + g2 * .58)) * (.80 + .36 * big); st = mix(st, st * vec3(1.16, .92, .78), smoothstep(.52, .72, hue) * .55); st = mix(st, st * vec3(.72, .74, .78), smoothstep(.42, .26, hue) * .5);

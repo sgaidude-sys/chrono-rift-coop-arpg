@@ -28,7 +28,7 @@
     stuck: 4.2, stuckMax: 9, headTop: 4.6, headRoam: 2.6,
     order: ['bite','slam','bite','sweep','dive','bite','slam','bite','sweep','bite','dive'],
     cam: { zoom:14.6, pitch:.215, fov:56, yaw:.5 },
-    jawClear: .8, ankle: 1.15, sink: .05, stepAt: 1.35, stepTime: .36, stepLift: 1.15
+    jawClear: .8, gape: .68, ankle: 1.15, sink: .05, stepAt: 1.35, stepTime: .36, stepLift: 1.15
   };
   const stats = window.CR_WYRM = { T, bites:0, hits:0, launches:0, slams:0, steps:0 };
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -51,6 +51,10 @@
   const LEGS = [['bone_14','bone_15','bone_16','bone_17'],['bone_26','bone_27','bone_28','bone_29'],['bone_1','bone_2','bone_3','bone_4'],['bone_43','bone_44','bone_45','bone_46']];
   const JAW = V(-.03467, .08140, -.00648);           // between the teeth, in Head_2's space (mmo_storylive.js)
 
+  // what he acts with, on top of where the fight puts him; every value is asked for again each frame and lets go by itself
+  const XK = ['jaw', 'span', 'high', 'back', 'down', 'arms', 'lash', 'heat'];
+  const kick = (W, d, p = 0, r = 0, l = 0) => { const v = W && W.kv; if (v) { v.d += d; v.p += p; v.r += r; v.l += l; } };
+
   function rigOf(m) {
     if (m._wr) return m._wr;
     const root = m.glbNode; if (!root) return null;
@@ -64,7 +68,13 @@
     W.cur = { drop: 0, lunge: 0, pitch: 0, roll: 0, flare: 0, neck: 0, ik: 0, front: 1, nod: 0, wide: 0 };
     W.want = Object.assign({}, W.cur); W.rate = 7;
     W.target = V(0,0,0); W.aim = V(0,0,0); W.hasAim = false; W.jaw = V(0,0,0); W.jolt = V(0,0,0); W.joltV = V(0,0,0);
+    W.jawB = get('bone_23'); W.jawX = V(1, 0, 0);
+    root.traverse((o) => { if (o.isSkinnedMesh) { const i = o.skeleton.bones.indexOf(W.neck[5]); if (i >= 0) W.jawX.set(1, 0, 0).transformDirection(o.skeleton.boneInverses[i]); } });   // side to side, as his skull sees it
+    W.x = {}; W.xw = {}; W.xv = {}; W.xr = 9; for (const k of XK) W.x[k] = W.xw[k] = W.xv[k] = 0;
+    W.k = { d: 0, p: 0, r: 0, l: 0 }; W.kv = { d: 0, p: 0, r: 0, l: 0 }; W.sway = 0;
     W.stance = stanceOf(m, W); if (!W.stance) return null;
+    wingsOf(m, W); W.touched.push(...W.wb.map((q) => q.b).filter((b) => !W.touched.includes(b))); if (W.jawB) W.touched.push(W.jawB);
+    W.keep = W.touched.map(() => new THREE.Quaternion());
     W.lastYaw = m.yaw || 0; W.lag = 0; W.lagV = 0; W.t = 0; W.vel = V(0,0,0); W.last = V(m.pos.x, 0, m.pos.z);
     m._jawWorld = W.jaw;
     return (m._wr = W);
@@ -83,6 +93,21 @@
     out.forEach((o, i) => { o.p.y = sole[i] - T.sink; });
     W.sit = T.ankle - out.reduce((q, o) => q + o.p.y, 0) / 4;                                           // and the body comes down with them
     return out;
+  }
+  // His own flight clips hold the wing shapes the fight borrows: raised, spread, beaten down, swept back.
+  // Each joint out from the shoulder follows the one before it, so a wing rolls open like a sail instead of turning like a door.
+  const WSHAPE = { span: ['Land', .21], high: ['Roar', 1.02], back: ['Sword_Heavy_Combo', .71], down: ['TakeOff', .58] }, WK = Object.keys(WSHAPE);
+  const WDEPTH = { 31: 0, 32: 1, 33: 2, 34: 3, 35: 4, 36: 5, 37: 6, 38: 4, 39: 1, 40: 2, 41: 3, 42: 4 };
+  function wingsOf(m, W) {
+    const root = m.glbNode; W.wb = []; W.wl = Array.from({ length: 7 }, () => ({ span: 0, high: 0, back: 0, down: 0 }));
+    for (const n in WDEPTH) for (const s of ['', 'R_']) { const b = root.getObjectByName(s + 'bone_' + n); if (b) W.wb.push({ b, d: WDEPTH[n], q: {} }); }
+    const keep = []; root.traverse((o) => { if (o.isBone) keep.push([o, o.position.clone(), o.quaternion.clone()]); });
+    for (const k of WK) {
+      const act = m.actions && m.actions[WSHAPE[k][0]]; if (!act) { W.wb.length = 0; break; }
+      const mx = new THREE.AnimationMixer(root), a = mx.clipAction(act.getClip()); a.play(); mx.setTime(WSHAPE[k][1]);
+      for (const w of W.wb) w.q[k] = w.b.quaternion.clone(); a.stop(); mx.uncacheRoot(root);
+    }
+    for (const [o, p, q] of keep) { o.position.copy(p); o.quaternion.copy(q); } root.updateMatrixWorld(true);
   }
   // how far the claws reach below the ankle joint, from the skinned vertices themselves (the very lowest tips may dig in)
   function soleOf(root, ankle) {
@@ -157,11 +182,41 @@
     L[3].quaternion.copy(_q.copy(q2).invert()).multiply(paw);
   }
 
+  // A new move asks for a new point at once, and the solver would obey in one frame. The gap is carried over and closed
+  // on a curve that starts at the speed his head already had; a point that merely moves is followed exactly.
+  const G0 = V(0,0,0);
+  function easeAim(W, dt) {
+    const S = W.ea || (W.ea = { last: V(0,0,0), v: V(0,0,0), x0: V(0,0,0), v0: V(0,0,0), out: V(0,0,0), t: 0, d: 0 });
+    if (!W.aimed) { S.last.copy(W.aim); S.v.set(0,0,0); S.d = 0; return S.out.copy(W.aim); }
+    if (dt > 1e-4) {
+      if (S.last.distanceTo(W.aim) > Math.max(.6, dt * 42)) {
+        S.x0.subVectors(S.out, W.aim); S.v0.copy(S.v); S.t = 0; S.d = clamp(2.7 / W.rate, .13, .42);
+        S.v0.clampLength(0, S.x0.length() / S.d);
+      }
+      S.last.copy(W.aim); G0.copy(S.out);
+      if (S.d && (S.t += dt) < S.d) {
+        const u = S.t / S.d, a = 1 + u * u * (2 * u - 3), b = u * (1 - u) * (1 - u) * S.d;
+        S.out.copy(W.aim).addScaledVector(S.x0, a).addScaledVector(S.v0, b);
+      } else { S.d = 0; S.out.copy(W.aim); }
+      S.v.subVectors(S.out, G0).divideScalar(dt);
+    }
+    return S.out;
+  }
+
   function poseWyrm(g, m, dt) {
     const W = rigOf(m); if (!W || !m.meshRoot.visible) return;
     dt = Math.min(dt, .05); W.t += dt;
     const c = W.cur, w = W.want, k = 1 - Math.exp(-dt * W.rate);
-    for (const key in c) c[key] += (w[key] - c[key]) * k;
+    if (W.calm) { W.cv = null; for (const key in c) c[key] += (w[key] - c[key]) * k; }
+    else {                                                                          // in a fight his weight builds up and settles, as fast as before but never from one frame to the next
+      const cv = W.cv || (W.cv = {}), o = W.rate * 1.6, q = Math.exp(-o * dt);
+      for (const key in c) { const x = c[key] - w[key], v = cv[key] || 0, b = v + o * x; c[key] = w[key] + (x + b * dt) * q; cv[key] = (v - o * b * dt) * q; }
+    }
+    const X = W.x, xo = W.xr, xq = Math.exp(-xo * dt);
+    for (const key of XK) { const x = X[key] - W.xw[key], b = W.xv[key] + xo * x; X[key] = W.xw[key] + (x + b * dt) * xq; W.xv[key] = (W.xv[key] - xo * b * dt) * xq; W.xw[key] = 0; }
+    W.xr = 9;
+    // a blow, a landing, a wrench: the weight swings through and settles, instead of stopping dead
+    for (const key in W.k) { W.kv[key] += (-150 * W.k[key] - 8 * W.kv[key]) * dt; W.k[key] += W.kv[key] * dt; }
     const fly = (m.hover || 0) > .25;
     // legs let go of the sand and take hold of it again over a few frames, never in one
     W.gnd = W.gnd == null ? (fly ? 0 : 1) : W.gnd + ((fly ? 0 : 1) - W.gnd) * (1 - Math.exp(-dt * (fly ? 13 : 9)));
@@ -193,12 +248,13 @@
       }
       const off = Math.hypot(at.x - f.p.x, at.z - f.p.z), late = off > 2.5;
       if (f.t >= 0) {
+        f.lift = Math.sin(clamp(f.t, 0, 1) * Math.PI);
         f.t += dt / (late ? T.stepTime * .62 : T.stepTime);
         f.to.lerp(_a.copy(at).addScaledVector(W.vel, T.stepTime * .5), late ? .6 : .3);
         const u = Math.min(1, f.t), e = sm(u);
         f.p.lerpVectors(f.from, f.to, e); f.p.y += Math.sin(u * Math.PI) * T.stepLift * Math.min(1, f.from.distanceTo(f.to) / 2);
         if (u >= 1) {
-          f.t = -1; f.idle = 0; f.p.copy(f.to); f.p.y = ground(f.p.x, f.p.z) + W.stance[i].p.y; stats.steps++;
+          f.t = -1; f.idle = 0; f.lift = 0; if (!W.calm) kick(W, i < 2 ? .7 : .4, 0, (i % 2 ? -1 : 1) * .05); f.p.copy(f.to); f.p.y = ground(f.p.x, f.p.z) + W.stance[i].p.y; stats.steps++;
           if (f.from.distanceTo(f.to) > 1.1) footfall(g, f.p, i < 2 ? 1 : .8);
         }
       } else {
@@ -212,9 +268,12 @@
     const breathe = Math.sin(W.t * 1.9) * .10, run = Math.min(1, W.vel.length() / 5);
     const rp = V(0,0,0), rq = new THREE.Quaternion(); W.root.matrixWorld.decompose(rp, rq, _s);
     const hips = _a.set(rp.x - fx * 2, y0 + 3.6, rp.z - fz * 2).clone();
-    _q.setFromAxisAngle(side, c.pitch + breathe * .06); _q2.setFromAxisAngle(fwd, c.roll + W.lag * .06); _q.multiply(_q2);
-    rp.sub(hips).applyQuaternion(_q).add(hips).addScaledVector(fwd, c.lunge);
-    rp.y += -c.drop + W.gnd * (breathe - W.sit * c.ik + Math.sin(W.t * 9) * .06 * run);
+    // the leg in the air is carried by the ones that stand: he leans off it
+    let lean = 0, dip = 0; if (!fly && c.ik > .5) for (let i = 0; i < 4; i++) { const l = W.feet[i].lift || 0; lean += (i % 2 ? -1 : 1) * l * (i < 2 ? .05 : .035); dip += l * .1; }
+    W.sway += (lean - W.sway) * (1 - Math.exp(-dt * 12));
+    _q.setFromAxisAngle(side, c.pitch + W.k.p + breathe * .06); _q2.setFromAxisAngle(fwd, c.roll + W.k.r + W.sway + W.lag * .06); _q.multiply(_q2);
+    rp.sub(hips).applyQuaternion(_q).add(hips).addScaledVector(fwd, c.lunge + W.k.l);
+    rp.y += -c.drop - W.k.d - dip + W.gnd * (breathe - W.sit * c.ik + Math.sin(W.t * 9) * .06 * run);
     rq.premultiply(_q);
     _m.copy(W.root.parent.matrixWorld).invert(); W.root.position.copy(rp).applyMatrix4(_m);
     worldQ(W.root.parent, _q2); W.root.quaternion.copy(_q2.invert()).multiply(rq);
@@ -222,11 +281,18 @@
     // ---- tail drags behind the turn and never stops moving; wings open with intent
     W.root.updateMatrixWorld(true);
     for (let i = 0; i < W.tail.length; i++) {
-      twist(W.tail[i], UP, W.lag * .24 + Math.sin(W.t * 1.35 - i * .75) * (.05 + .02 * i));
-      twist(W.tail[i], side, Math.sin(W.t * 1.0 - i * .6) * .03 - c.drop * .015);
+      twist(W.tail[i], UP, W.lag * .24 + Math.sin(W.t * 1.35 - i * .75) * (.05 + .02 * i) + Math.sin(W.lashT - i * .85) * X.lash * (.05 + .035 * i));
+      twist(W.tail[i], side, Math.sin(W.t * 1.0 - i * .6) * .03 - c.drop * .015 - W.k.d * .03 * (i + 1) + Math.sin(W.lashT * .5 - i * .7) * X.lash * .04);
       W.tail[i].updateMatrixWorld(true);
     }
-    twist(W.wings[0], fwd, -c.flare + breathe * .22 + W.lag * .1); twist(W.wings[1], fwd, c.flare - breathe * .22 + W.lag * .1);
+    W.lashT = (W.lashT || 0) + dt * (2.2 + 3.4 * X.lash);
+    const wl = W.wl, we = 1 - Math.exp(-dt * 24); for (const q of WK) wl[0][q] = X[q];
+    for (let d = 1; d < 7; d++) for (const q of WK) wl[d][q] += (wl[d - 1][q] - wl[d][q]) * we;
+    for (const w of W.wb) for (const q of WK) { const a = clamp(wl[w.d][q], -.12, 1.08); if (Math.abs(a) > .004) w.b.quaternion.slerp(w.q[q], a); }
+    W.root.updateMatrixWorld(true);
+    const stiff = 1 - .75 * clamp(Math.max(X.high, X.down, X.span, X.back), 0, 1), fl = c.flare * stiff, bk = W.k.r * 1.6;
+    twist(W.wings[0], fwd, -fl + breathe * .22 + W.lag * .1 - W.k.d * .1 + bk); twist(W.wings[1], fwd, fl - breathe * .22 + W.lag * .1 + W.k.d * .1 + bk);
+    if (W.jawB && Math.abs(X.jaw) > .004) { _q.setFromAxisAngle(W.jawX, X.jaw * T.gape); W.jawB.quaternion.premultiply(_q); }
 
     W.root.updateMatrixWorld(true);
     // ---- neck: the head goes where the fight puts it, blows knock it aside
@@ -237,19 +303,22 @@
     const raw = V(0,0,0).copy(JAW).applyMatrix4(skull.matrixWorld);
     // In a scene the solver starts from last frame's neck. From the clip alone, the thrashing roar made it jump
     // between two equally good bends, and his head span up to 80 degrees in a frame.
-    if (W.calm && W.held) { for (let i = 0; i < 6; i++) W.neck[i].quaternion.slerp(W.held[i], .85); W.neck[0].updateMatrixWorld(true); }
-    if (chin) { twist(skull, side, -chin * (W.calm && W.held ? .15 : 1)); skull.updateMatrixWorld(true); }          // chin up: the face stays readable
+    const warm = W.held && W.calm;                       // never in a fight: it slowly curls his head under
+    if (warm) { for (let i = 0; i < 6; i++) W.neck[i].quaternion.slerp(W.held[i], .85); W.neck[0].updateMatrixWorld(true); }
+    if (chin) { twist(skull, side, -chin * (warm ? .15 : 1)); skull.updateMatrixWorld(true); }          // chin up: the face stays readable
     const end = V(0,0,0).copy(JAW).applyMatrix4(skull.matrixWorld);
+    const go = W.hasAim ? easeAim(W, dt) : (W.ea ? W.ea.out : W.aim);
     W.aimed = aim;
     if (aim) {
       // aim heights are measured from the sand under the head, not under his feet: the beach slopes
-      const sand = g.terrainVisualHeight?.(W.aim.x, W.aim.z) || 0, to = V(W.aim.x, W.aim.y + sand, W.aim.z);
+      const sand = g.terrainVisualHeight?.(go.x, go.z) || 0, to = V(go.x, go.y + sand, go.z);
       to.lerpVectors(raw, to, c.neck).add(W.jolt); to.y = Math.max(sand + T.jawClear, to.y);
       reach(W.neck.slice(0, 5), end, to, 10, .2 + .1 * c.neck);
       W.jaw.copy(E);
     } else W.jaw.copy(end);
-    if (W.calm && W.held) {
-      const e = 1 - Math.exp(-dt * 11);
+    if (warm || (W.held && aim)) {                          // in a fight he only trails while he moves to a new point; a juggled head is followed closely
+      W.trail = W.calm ? 11 : W.ea && W.ea.d ? 30 : Math.min(75, (W.trail || 30) + dt * 220);
+      const e = 1 - Math.exp(-dt * W.trail);
       for (let i = 0; i < 6; i++) { _q.copy(W.held[i]).slerp(W.neck[i].quaternion, e); W.neck[i].quaternion.copy(_q); }
       W.neck[0].updateMatrixWorld(true); W.jaw.copy(JAW).applyMatrix4(skull.matrixWorld);
     }
@@ -260,13 +329,98 @@
     W.root.updateMatrixWorld(true);
     if (W.gnd > .02) for (let i = 0; i < 4; i++) {
       const L = W.legs[i], wt = c.ik * W.gnd * (i < 2 ? c.front : 1); if (wt < .02) continue;
-      const end = V(0,0,0).setFromMatrixPosition(L[3].matrixWorld), to = end.lerp(W.feet[i].p, wt), out = i % 2 ? -1 : 1;
-      const paw = worldQ(L[3], new THREE.Quaternion()).slerp(_q3.copy(yawQ).multiply(W.stance[i].q), wt);
+      const end = V(0,0,0).setFromMatrixPosition(L[3].matrixWorld), foot = V(0,0,0).copy(W.feet[i].p), out = i % 2 ? -1 : 1, up = i < 2 ? X.arms : 0;
+      const paw = worldQ(L[3], new THREE.Quaternion()), lay = _q3.copy(yawQ).multiply(W.stance[i].q).clone();
+      // a paw that is lifted trails its claws; two raised ones open, ready to come down
+      let tip = (W.feet[i].lift || 0) * .5;
+      if (up > .01) {
+        _a.copy(W.stance[i].p); _a.x = _a.x * 1.12 + out * .5; _a.y += 7.2; _a.z += 2.4 + c.lunge * .6; _a.applyQuaternion(yawQ);
+        foot.lerp(_b.set(m.pos.x + _a.x, y0 + _a.y, m.pos.z + _a.z), clamp(up, 0, 1)); tip = tip * (1 - up) - .95 * up;
+      }
+      if (Math.abs(tip) > .01) lay.premultiply(_q.setFromAxisAngle(side, tip));
+      const to = end.lerp(foot, wt); paw.slerp(lay, wt);
       const o = out * (i < 2 ? .5 : .16); const mix = Math.min(1, wt * 2.5);
       if (mix < 1) L.forEach((b, n) => LQ[n].copy(b.quaternion));
       leg(L, to, paw, V(fz * o - fx, i < 2 ? .22 : 0, -fx * o - fz).normalize(), i < 2 ? .45 : .3);
       if (mix < 1) L.forEach((b, n) => b.quaternion.copy(_q.copy(LQ[n]).slerp(b.quaternion, mix)));      // the solved knee takes over gradually too
     }
+    glow(m, W, dt);
+  }
+
+  // ================================================================ acting
+  // One performance for both of his fights (this beach, and his crater): what the mouth, wings, arms, tail and the
+  // fire under the plates do in each move. Runs after the move has said where the body goes. o: up, hit, air, lit, crash
+  function act(g, m, F, step, dt, o) {
+    const W = m._wr, w = W && W.xw, t = F.t; if (!w) return;
+    const fx = Math.sin(m.yaw), fz = Math.cos(m.yaw), sg = F.asg || (F.asg = 1), fresh = F.ast !== step || t < F.at; if (fresh) { F.ast = step; F.asg = -sg; F.aw = 0; F.ak = 0; } F.at = t;
+    const once = (n, fn) => { if (!(F.ak & n)) { F.ak |= n; fn(); } }, n1 = Math.sin(W.t * 31) * .6 + Math.sin(W.t * 47.3) * .4;
+    if (step === 'roar' || step === 'rage') {
+      // breath in, head low; then the whole neck throws the roar at the hero, face first
+      const inn = sm(t / .4) * (1 - sm((t - .5) / .16)), out = sm((t - .5) / .2) * (1 - sm((t - 1.5) / .35)), k = clamp(inn + out, 0, 1);
+      W.want.neck = .92 * k; W.want.nod = .42 * out; if (k > .02 || W.hasAim) { W.hasAim = true; const far = 8.4 + 4.2 * out, s = Math.sin(t * 2.6) * .8 * out; W.aim.set(m.pos.x + fx * far + fz * s, 6.4 + 3.4 * out + n1 * .16 * out, m.pos.z + fz * far - fx * s); }
+      W.want.pitch += .1 * inn - .1 * out; W.want.lunge = -1.1 * inn + .7 * out; w.heat = .5 * inn + 1.2 * out; w.lash = .5 + .6 * out; w.jaw = .12 * out; W.xr = 11;
+      if (t > .58) once(1, () => kick(W, 2.2, -.5, 0, 3));
+      if (out > .5) W.kv.r += n1 * dt * 5;
+    } else if (step === 'stalk') {
+      const snarl = Math.pow(Math.max(0, Math.sin(W.t * 1.7)), 6);
+      w.jaw = .08 + .06 * Math.sin(W.t * 1.9) + .5 * snarl; w.back = .22 + .1 * Math.sin(W.t * .95); w.span = .12 * snarl; w.lash = .45; w.heat = .22 + .16 * Math.sin(W.t * 1.9) + .3 * snarl; W.xr = 5;
+      W.want.roll = Math.sin(W.t * 1.1) * .03; W.want.nod = .16;
+    } else if (step === 'bite') {
+      if (t < o.up) {
+        // coils back on one shoulder, wings up, and the mouth is already open before it falls
+        const k = sm(t / (o.up * .7)), late = sm((t - o.up * .42) / (o.up * .4)), side = F.asg * Math.sin(Math.min(1, t / o.up) * Math.PI * .8) * 2.1;
+        w.high = .72 * k; w.span = .25 * k; w.jaw = .95 * late; w.lash = .9 * k; w.heat = .3 + .6 * late; W.xr = 10; W.want.roll = -F.asg * .075 * k; W.want.nod = .3 * k;
+        W.aim.x += fz * side + n1 * .05 * late; W.aim.z -= fx * side;
+      } else {
+        W.want.roll = F.asg * .05; W.want.nod = .1; W.xr = 24; w.jaw = t > o.hit - .035 ? 0 : 1; w.back = .9; w.down = .25; w.lash = .3; w.heat = .9;
+        once(2, () => kick(W, 0, .35, 0, 5));
+      }
+    } else if (step === 'stuck' || step === 'open') {
+      once(4, () => { kick(W, 5.5, .8, F.asg * .35, 3); });
+      w.heat = .35; w.lash = .7;
+      if (o.air) {                                      // in the air he has nothing to push against: wings beat, claws rake, the mouth gapes
+        const f = Math.sin(W.t * 13); w.high = .32 + .42 * f; w.down = Math.max(0, -f) * .5; w.jaw = .5 + .22 * Math.sin(W.t * 9); w.lash = 1.2; w.heat = .75; W.xr = 16; W.kv.d += f * dt * 9;
+      } else if (F.slam) { w.span = .35; w.jaw = .55 * (1 - sm(F.slam / .8)); W.xr = 12; }
+      else {
+        // wedged: he sets his feet, heaves back, slips, and heaves again from the other shoulder
+        const T0 = .95, s = Math.max(0, t - .5), n = Math.floor(s / T0), u = s / T0 - n, on = s > 0 ? 1 : 0, side = n % 2 ? 1 : -1, pull = on * sm(u / .55) * (1 - sm((u - .66) / .12)), e = o.crash ? .5 : 1;
+        W.want.lunge -= 1.5 * pull * e; W.want.drop -= .75 * pull * e; W.want.pitch -= .17 * pull * e; W.want.roll = side * .085 * pull * e; W.want.nod += .12 * pull;
+        w.high = .5 * pull * e; w.span = .3 * pull; w.down = on * (u > .66 ? .5 : 0) * e; w.jaw = .1 + .22 * pull; w.heat += .45 * pull; W.xr = 11;
+        W.aim.x += fz * side * .22 * pull + n1 * .07 * pull; W.aim.z -= fx * side * .22 * pull; W.aim.y += .28 * pull;
+        if (on && F.aw !== n + 1 && u > .67) {
+          F.aw = n + 1; kick(W, 2.6 * e, .45 * e, -side * .25, 3.2 * e); const H = m._head, f = W.feet[n % 2];
+          if (f && f.set && f.t < 0) { f.t = 0; f.from.copy(f.p); f.to.copy(f.p); f.p.x += fx * .02; }
+          if (H) { g.spawnDustBillow?.(H.pos.x, H.pos.z, 1, 1); g.spawnDebrisBurst?.(H.pos.x, H.pos.z, g.bfxLite?.() ? 2 : 7, 3.4, o.dirt || 0xb99a6c, { up: 3.6, scale: .17, spread: 1.1, startY: .1, spreadY: .3, life: .8 }); }
+          if (n % 2 === 0) sfx(g, 'dragon_growl', .32, 1.3);
+        }
+      }
+    } else if (step === 'recover') {
+      const k = 1 - sm(t / .75); w.jaw = .7 * k * (.6 + .4 * Math.sin(t * 24)); w.span = .75 * k; w.high = .2 * k; w.lash = .8; w.heat = .5 * k; W.xr = 12;
+      once(8, () => { kick(W, -3, -.7, 0, -3); });
+    } else if (step === 'slam') {
+      W.want.front = 1;
+      if (t < o.hit - .13) {
+        const k = sm(t / .62); w.arms = t > o.hit - .19 ? 0 : k * (.94 + .1 * sm((t - .45) / .4)) + n1 * .012 * k; W.want.lunge -= .5 * sm((t - .5) / .35); w.high = sm(t / .5); w.jaw = .85 * sm((t - .25) / .35); w.lash = .6; w.heat = .3 + .7 * k; W.want.nod = .35 * k; W.xr = t > o.hit - .19 ? 20 : 9.5;
+      } else if (t < o.hit) { w.down = 1; w.jaw = .5; w.heat = 1; W.xr = 25; }
+      else {
+        const s = t - o.hit; w.down = 1 - sm(s / .3); w.back = .35 * sm(s / .3); w.jaw = .35 * (1 - sm(s / .7)); w.heat = 1 - sm(s / .9); w.lash = .5; W.xr = 11;
+        once(16, () => kick(W, 7.5, .9, 0, 2));
+      }
+    } else if (step === 'sweep') {
+      if (t < o.up) {                                   // the chest fills and the light climbs his throat
+        const k = sm(t / (o.up * .85)); w.jaw = .14 * k + .5 * sm((t - o.up + .16) / .16); w.span = .6 * k; w.high = .25 * k; w.heat = 1.5 * k; w.lash = .4; W.want.drop -= .5 * k; W.want.nod = .22 * k; W.xr = 9;
+      } else if (o.lit) {                               // and the fire pushes back
+        once(32, () => kick(W, -2.4, -.5, 0, -4)); W.want.nod = .55; w.jaw = .96 + n1 * .05; w.span = .35; w.back = .3; w.heat = 1.25 + n1 * .2; w.lash = .7; W.xr = 18; W.kv.p += n1 * dt * 3.2; W.kv.l -= dt * 5;
+      } else { w.jaw = .28; w.heat = .3; W.want.nod = .3; W.xr = 7; }
+    } else if (step === 'dive') {
+      w.heat = .6; if ((m.hover || 0) > 1) { w.jaw = o.pass ? .85 : .2 + .1 * n1; W.xr = 12; }
+      else if (o.land) once(64, () => kick(W, 8, .8, 0, 2));
+    }
+  }
+  // the light under his plates, once a frame for the one dragon that is awake
+  function glow(m, W, dt) {
+    const a = W.x.heat; W.beat = (W.beat || 0) + dt * (2.4 + 5 * a);
+    for (const mt of m.materials || []) { const u = mt._animeLocal && mt._animeLocal.uWyrm; if (u) { u.value.x = a; u.value.y = W.beat; } }
   }
 
   function footfall(g, p, k) {
@@ -692,7 +846,8 @@
       if (F.gauge >= T.half && !F.angry && F.step === 'stalk') F.go('rage');
 
       const first = !F.once; F.once = true; if (F.step !== 'stuck') m._wr.want.nod = .15; m._wr.want.wide = F.step === 'stuck' || (F.step === 'bite' && F.t > .3) ? 1 : 0;
-      STEPS[F.step](this, B, F, dt, first);
+      const at = F.step; STEPS[at](this, B, F, dt, first);
+      if (F.step === at) act(this, m, F, at, dt, { up: at === 'bite' ? .92 * (F.angry ? .86 : 1) : 1, hit: at === 'bite' ? .92 * (F.angry ? .86 : 1) + .15 : 1.02, lit: F.lit && !F.off, air: H && H.cc && H.cc.st === 1, pass: F.ph === 2, land: F.ph === 3 && F.a });
       if (!B.fight) return;
       B.step = F.step === 'dive' ? ['takeoff','aim','dive','land'][F.ph || 0] : F.step; B.dir = F.dir; B.from = F.from;
       if (F.step !== 'stuck' && F.step !== 'rage') banner('BREAK IGNAROTH', F.step === 'slam' ? 'Jump the wave' : F.step === 'sweep' ? 'Roll through the fire' : F.step === 'dive' ? 'Get off the red line' : F.step === 'bite' ? 'Dodge, then hit the head' : 'Cut its claws · wait for the bite', F.gauge, 'gold');
@@ -733,7 +888,10 @@
         tickArena(this, B.arena, dt);
         if (B.arena.gone) B.arena = null;
       }
-      if (B.state === 'climax' && !B.swept) { B.swept = true; for (const q of (this._super && this._super.gouges) || []) q.dur = Math.min(q.dur, q.age + 2.6); }   // the light takes the burns with it
+      // the light takes the burns with it: those of the fight as the climax starts, and what the last blow cut before the beach is calm again
+      if ((B.state === 'climax' && !B.swept) || ((B.state === 'retreat' || B.state === 'done') && B.swept !== 2)) {
+        B.swept = B.state === 'climax' ? 1 : 2; for (const q of (this._super && this._super.gouges) || []) q.dur = Math.min(q.dur, q.age + 2.6);
+      }
       if (B.state !== 'stand' && B.fight) { B.fight = null; dropHead(this, m); }
       if (!m || m.dead || !m.glbNode || B.state === 'done') return r;
       // the body layer also carries the scenes around the stand: planted feet, a head that looks where it breathes
@@ -795,7 +953,7 @@
       const k = (F.head ? T.headK : T.clawK) * (/ranger|arcanist/.test(this.player.classId) ? T.rangedK : 1); F.dmg += dealt * k;
       F.gauge = clamp(F.dmg / (m.maxHp * T.gauge), 0, 1); m.hp = Math.max(1, F.hp0 - (F.hp0 - m.maxHp * .34) * F.gauge); m.aggroTimer = 5;
       const W = m._wr, from = (attacker && attacker.pos) || this.player.pos;
-      if (W && F.head) { _a.set(H.pos.x - from.x, 0, H.pos.z - from.z).normalize(); W.joltV.addScaledVector(_a, 7 + Math.min(9, dealt * .05)).y += (Math.random() - .3) * 4; }
+      if (W && F.head) { _a.set(H.pos.x - from.x, 0, H.pos.z - from.z).normalize(); W.joltV.addScaledVector(_a, 7 + Math.min(9, dealt * .05)).y += (Math.random() - .3) * 4; const s = _a.x * Math.cos(m.yaw) - _a.z * Math.sin(m.yaw); kick(W, .5, 0, -s * .3, _a.x * Math.sin(m.yaw) + _a.z * Math.cos(m.yaw)); }
       return r;
     }
   });
@@ -885,5 +1043,5 @@
   };
   window.CR_WYRM.landed = wyrmLand;
   // the same body and the same rock, for the fight in his crater (mmo_ignaroth.js)
-  window.CR_WYRM.lib = { rigOf, pose: poseWyrm, unpose, sandburst, sfx, shardGeo, makeArena, tickArena };
+  window.CR_WYRM.lib = { rigOf, pose: poseWyrm, unpose, act, kick, sandburst, sfx, shardGeo, makeArena, tickArena };
 })();

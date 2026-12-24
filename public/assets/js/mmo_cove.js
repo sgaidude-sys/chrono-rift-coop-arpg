@@ -502,6 +502,12 @@ vec3 cvTriN(sampler2D t, float s) {
 }`)
         .replace('#include <map_fragment>', `
 cvW = vSplat / max(0.001, vSplat.x + vSplat.y + vSplat.z + vSplat.w);
+#ifndef CV_SAND_LOW
+{ // the beach ends at the foot of the cliffs: the ground that shows between their ledges is rock
+  float up = smoothstep(2.5, 4.3, vWP.y + (cvGN(vWP.xz * .55) - .5) * 1.7) * cvW.x * .86;
+  cvW.x -= up; cvW.z += up;
+}
+#endif
 vec3 cS = sRGBToLinear(cvPlanar(tC0, tile.x)).rgb;
 vec3 cW = sRGBToLinear(cvPlanar(tC1, tile.y)).rgb;
 vec3 cR = sRGBToLinear(cvTri(tC2, tile.z)).rgb * vec3(0.62, 0.55, 0.47);
@@ -603,6 +609,15 @@ cvN += vec3(cvRd.x, 0.0, cvRd.y) * (-cos(cvPh) * mix(.07, .10, CV_RIPPLE) * cvRi
     + mix(.25,.47,texture2D(tR1,vWP.xz/tile.y).g) * (1.-.42*film) * cvW.y                                                   // wet sand
     + 0.88 * cvW.z + .86 * cvW.w;
 roughnessFactor = mix(roughnessFactor, .29 + .18*wash, damp);`)
+        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+{ // low light on wet sand is a broken streak of glints with a ceiling, never a flat white strip
+  vec3 sp = reflectedLight.directSpecular; float l = max(sp.r, max(sp.g, sp.b));
+  #ifndef CV_SAND_LOW
+  float br = cvGN(vWP.xz * 6.3) * .35 + cvGN(vWP.xz * 17.) * .40 + cvGN(vWP.xz * vec2(.23, .41)) * .25;
+  sp *= mix(1., mix(.45, 1.15, smoothstep(.30, .72, br)), cvNear * smoothstep(.05, .5, l));
+  #endif
+  reflectedLight.directSpecular = sp / (1. + l * 1.9);
+}`)
         .replace('#include <normal_fragment_maps>', `normal = normalize((viewMatrix * vec4(normalize(normalize(vWN) + cvN), 0.0)).xyz);`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 #ifndef CV_SAND_LOW
@@ -1450,7 +1465,7 @@ vec4 surf(vec2 xz, out float wet) {
       float lv = s < 1.6 ? R * sin(s / 1.6 * 1.5708) : R * (1.0 - pow(clamp((s - 1.6) / 3.4, 0.0, 1.0), 1.25));
       lv -= 0.12 * smoothstep(4.2, 5.4, s) * (1.0 - smoothstep(5.8, 9.0, s));
       L = max(L, lv);
-      wet = max(wet, step(hl, R) * smoothstep(0.3, 1.2, s) * exp(-max(s - 2.0, 0.0) / 9.0));
+      wet = max(wet, (1.0 - smoothstep(R * 0.45, R, hl)) * smoothstep(0.3, 1.2, s) * exp(-max(s - 2.0, 0.0) / 9.0));
     }
   }
   float ground = hl - d;
@@ -1467,7 +1482,9 @@ void main() {
   vNrm = normalize(vec3(-(hx - s0.x) / 0.35, 1.0, -(hz - s0.x) / 0.35));
   w.y = s0.x;
   vWP = w.xyz; vF = vec4(s0.y, s0.z, s0.w, wet); vDep = depthLand(w.xz).x;
-  gl_Position = projectionMatrix * viewMatrix * w;
+  // the last film of water lies closer to the sand than the two grids agree: a hand's breadth toward the eye keeps it whole
+  vec4 e = viewMatrix * w; e.xyz *= 1.0 - 0.08 * (1.0 - smoothstep(0.0, 0.25, vDep)) / max(1.0, length(e.xyz));
+  gl_Position = projectionMatrix * e;
 }`,
       fragmentShader: `
 ${COVE_LIGHT_GLSL}
@@ -1498,6 +1515,8 @@ void main() {
     vec3 rr = reflect(-vd, vec3(0.0, 1.0, 0.0));
     float fr = 0.02 + 0.98 * pow(1.0 - max(vd.y, 0.0), 5.0);
     vec3 sheen = coveSky(uSky, rr) * fr * 0.6;
+    float torn = texture2D(uFoam, p / 6.1).r * .6 + texture2D(uFoam, p / 1.9).g * .4;     // dries in patches, not along the grid
+    wet *= smoothstep(.02, .55, wet + (torn - .5) * .7);
     gl_FragColor = linearToOutputTexel(vec4(sheen, wet * (0.32 + fr * 0.3) * smoothstep(.0,.12,hl)));
     return;
   }
@@ -1509,8 +1528,12 @@ void main() {
   // far out one pixel covers many ripples: their slopes average out, so the sea reads as a sheet with a glitter path, not as patches
   calm *= mix(1., .13, smoothstep(14., 80., distance(vWP, cameraPosition)));
   vec3 nn = normalize(n0 * 2.2 + vec3(n1.x + n2.x * 0.6 + n3.x * 0.25, 0.0, n1.y + n2.y * 0.6 + n3.y * 0.25) * calm);
-  vec3 r = reflect(-vd, nn); r.y = abs(r.y);
-  float fres = 0.02 + 0.98 * pow(1.0 - max(dot(nn, vd), 0.0), 5.0);
+  // the finest ripples, only where one can see them
+  float close = 1. - smoothstep(12., 46., distance(vWP, cameraPosition));
+  if (close > .01) { vec3 n4 = texture2D(uN, p / 1.17 + vec2(-uTime * .06, uTime * .05)).xyz * 2. - 1.; nn = normalize(nn + vec3(n4.x, 0., n4.y) * .16 * close * calm); }
+  // a ripple tilted past the horizon still looks at low sky: ease it back up instead of folding, or the sea breaks into flat patches
+  vec3 r = reflect(-vd, nn); r.y = sqrt(r.y * r.y + .0062); r = normalize(r);
+  float fres = 0.02 + 0.98 * pow(1.0 - max(dot(normalize(mix(n0, nn, .62)), vd), 0.0), 5.0);
   vec3 refl = coveSky(uSky, r) + cvRiftRefl(r);
   vec3 deep = vec3(.009,.065,.135), shallow = vec3(.032,.43,.415);
   float k = 1.0 - exp(-dep * 0.32);
@@ -1530,7 +1553,8 @@ void main() {
   vec3 fA = texture2D(uFoam, p / 7.5 + fd).rgb, fB = texture2D(uFoam, p / 2.6 - fd * 1.7).rgb;
   float lace = fA.r * 0.6 + fB.r * 0.55;
   float cover = clamp(vF.x * mix(0.5, 1.3, fA.g), 0.0, 1.3);           // patchy: thick streaks and thin lace
-  float white = smoothstep(1.15 - cover, 1.35 - cover, lace);
+  float white = smoothstep(1.08 - cover, 1.44 - cover, lace);
+  white *= .72 + .28 * smoothstep(.25, .75, fB.g + fA.b * .4);            // bubbles, thick and thin
   float crestF = smoothstep(.09, .72, vF.y) * (0.55 + 0.6 * fB.r);
   float edge = (1.0 - smoothstep(0.0, 0.069, thick)) * step(dep, 0.35) * smoothstep(0.25, 0.7, fA.r + fB.b * 0.5);
   float fo = clamp(max(max(white, crestF), edge * 0.9), 0.0, 1.0);
@@ -3424,6 +3448,7 @@ void main() {
             frameCove('prepare');
           }
           this.warmDamageDigits?.();
+          try { window.CR_SMOOTH?.warmHud?.(1300); } catch (e) { console.warn('[cove] hud warm-up', e); }
           u.banner?.(footing, 'Walk to the glowing marker', .1, 'pop');
         }
         prepared = true;

@@ -43,7 +43,7 @@
   const fwdOf = (m) => ({ x: Math.sin(m.yaw), z: Math.cos(m.yaw) });
   const ground = (g, x, z) => (g.terrainVisualHeight ? g.terrainVisualHeight(x, z) || 0 : 0);
   const say = (g, name, hint, m, dur) => g.showBossCast?.(m, name, hint, dur);
-  const clip = (g, m, n, force) => { m._ig.want = /^(Fly|Glide|Dive|Idle_Loop)$/.test(n) ? n : null; g.playEntityAnim(m, n, force !== false); };
+  const clip = (g, m, n, force) => { m._ig.want = /^(Fly|Glide|Dive|Idle_Loop)$/.test(n) ? n : null; g.playEntityAnim(m, n, force !== false && !(m._ig.want && m.activeAction && m.actions[n] === m.activeAction && m.activeAction.isRunning())); };
 
   // ================================================================ the crater
   const R = { built: null, tick: 0, mute: 0 };
@@ -343,7 +343,8 @@
     const F = m._ig, W = L.rigOf(m); if (!W) return;
     if (m.dead) { dying(g, m, F, dt, W); hold(g, m, F); return; }
     if (F.engaged && !g.cutsceneActive) {
-      if (!m._head) makeTarget(g, m); if (F.st === 'wait') F.go('roar'); F.t += dt; if (F.st !== 'open') W.want.nod = .15; W.want.wide = F.st === 'open' || (F.st === 'bite' && F.t > .3) ? 1 : 0; S[F.st](g, m, F, dt, W); if (m._ig !== F) return;
+      if (!m._head) makeTarget(g, m); if (F.st === 'wait') F.go('roar'); F.t += dt; if (F.st !== 'open') W.want.nod = .15; W.want.wide = F.st === 'open' || (F.st === 'bite' && F.t > .3) ? 1 : 0; const at = F.st; S[at](g, m, F, dt, W); if (m._ig !== F) return;
+      if (F.st === at) L.act(g, m, F, at, dt, { up: at === 'bite' ? [.92, .82, .74][F.ph] : 1.05, hit: at === 'bite' ? [.92, .82, .74][F.ph] + .15 : 1.02, lit: F.a === 2 && F.fire, air: m._head && m._head.cc && m._head.cc.st === 1, crash: F.why === 'crash', pass: F.a === 3, land: F.a === 4 && F.once, dirt: 0x4a3a30 });
       m.yaw += F.w * dt; m.targetYaw = m.yaw; const f = fwdOf(m); m.pos.x += f.x * F.v * dt; m.pos.z += f.z * F.v * dt; bound(m, F.st === 'dive' || F.st === 'storm' || F.why === 'crash' && F.st === 'open' ? 5 : 12); placeTarget(g, m, F); keepClear(g, m, F);
     } else {
       if (m._head) dropTarget(g, m); if (F.fire) { F.fire = false; g.storyStopWyrmBreath?.(); } if (F.st !== 'wait') { F.st = 'wait'; F.ph = F.i = 0; m.enraged = false; clip(g, m, 'Idle_Loop'); if (R.built) R.built.hot = .8; } m.hover = Math.max(0, (m.hover || 0) - dt * 5); F.v = F.w = 0; W.hasAim = false; set(W, 3, { drop: 0, lunge: 0, pitch: 0, roll: 0, flare: 0, neck: 0, nod: 0, wide: 0, ik: 1, front: 1 });

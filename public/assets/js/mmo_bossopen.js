@@ -301,7 +301,8 @@
     },
     opAnim(m, clip, force) {
       if (!m || !m.mixer || !this.playEntityAnim) return;
-      this.playEntityAnim(m, clip, force !== false);
+      // a loop that is already running keeps its place: starting it over showed one frame of the bare rig, tail first
+      this.playEntityAnim(m, clip, force !== false && !(m.activeAction && m.actions && m.actions[clip] === m.activeAction && m.activeAction.isRunning() && /^(Fly|Glide|Idle_Loop)$/.test(clip)));
       const B = this._op && this._op.boss;
       if (B) B.want = /^(Fly|Glide|Dive|Idle_Loop)$/.test(clip) ? clip : null;     // loops are held every frame
     },

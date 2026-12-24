@@ -113,8 +113,11 @@
   // 3D Sculpted Furrowed Earth Trench Geometry (raised side berms + central scar)
   // ---------------------------------------------------------------------------
   function buildFurrowGeometry() {
-    const nx = 20, nz = 64;
+    // Slabs of crust heaved up along both banks: each breaks off steep toward the trench, tips
+    // outward and ends in a crack before the next one.
+    const nx = 26, nz = 132;
     const g = new THREE.PlaneGeometry(1, 1, nx, nz);
+    const rn = (k) => { const v = Math.sin(k * 127.1) * 43758.5453; return v - Math.floor(v); };
     g.rotateX(-Math.PI / 2);
     const pos = g.attributes.position;
     for (let i = 0; i < pos.count; i++) {
@@ -127,14 +130,13 @@
       if (ax < 0.14) {
         y = 0.02; // deep carved center floor
       } else if (ax < 0.38) {
-        // jagged raised dirt berm along both banks
-        const arch = Math.sin(((ax - 0.14) / 0.24) * Math.PI);
-        // Fracture the banks in the same draw as the seam.
-        const block = Math.max(0, Math.sin(z*41 + Math.sign(x)*2.3) + .33*n);
-        const split = .5 + .5*Math.cos(i*73.1);
-        y = (.26 + .18*n + block*(.49 + 1.05*split))*arch;
-        pos.setX(i, x + Math.sign(x)*.038*y);
-        pos.setZ(i, z + .005*arch*Math.sin(i*14.5));
+        const sd = Math.sign(x), out = (ax - 0.14) / 0.24;
+        const q = (z + .5) * 17 + (sd > 0 ? 3.7 : 0) + .35 * Math.sin(z * 19 + sd), id = Math.floor(q), f = q - id;
+        const tall = .22 + .80 * Math.pow(rn(id + sd * 31), 1.6), tip = (rn(id * 1.7 + 9) - .5) * .7;
+        const cut = Math.min(1, Math.min(f, 1 - f) / .11);                       // the crack between two slabs
+        const prof = Math.min(1, out / .16) * Math.pow(1 - out, .75 + .7 * rn(id + 5));
+        y = (.05 + tall * (1 + tip * (f - .5) * 2) * (.25 + .75 * cut)) * prof + .05 * n * (1 - out);
+        pos.setX(i, x + sd * (.012 + .03 * y) * (1 - out));
       } else {
         y = 0.0;
       }
@@ -448,7 +450,7 @@
         w.y -= vY*(1.-rise);
       }
       w.y += terrainHeightAt(w.xz) + uLift;
-      vW = w.xz;
+      vW = w.xz - floor(modelMatrix[3].xz);      // small numbers: the noise falls apart thousands of metres out
       gl_Position = projectionMatrix * viewMatrix * w;
     }`;
 
@@ -456,6 +458,7 @@
     uniform float uAlpha;
     uniform float uHeat;
     uniform float uMode; // 0 trench, 1 crater, 2 sand, 3 fractured turf
+    uniform vec4 uEarth; // the ground it was cut in: colour, and how much of it
     uniform float uReach;
     uniform vec3 uGlowCol;
     varying vec2 vL;
@@ -473,7 +476,8 @@
       if (uMode < 0.5) {
         float ax = abs(vL.x) * 2.0;
         float az = abs(vL.y) * 2.0;
-        mask = (1.0 - smoothstep(0.72, 0.99, ax + (n - 0.5) * 0.24)) * (1.0 - smoothstep(0.84, 0.99, az));
+        float crumb = vn(vW * 5.3) * .6 + vn(vW * 14.) * .4;
+        mask = (1.0 - smoothstep(0.78, 0.93, ax + (n - 0.5) * 0.24 + (crumb - .5) * .34)) * (1.0 - smoothstep(0.84, 0.97, az + (crumb - .5) * .1));
         if (mask < 0.03) discard;
         // Lighting across upturned soil banks + deep trench floor
         vec3 facet = normalize(cross(dFdx(vec3(vW.x,vY,vW.y)), dFdy(vec3(vW.x,vY,vW.y))));
@@ -484,6 +488,7 @@
         soil = mix(deepSoil, warmBank, clamp(bermLit * 1.15 + n * 0.35, 0.0, 1.0));
         float grain = vn(vW*6.8+vY*2.5);
         soil = mix(soil,vec3(.08,.066,.067)+vec3(.27,.235,.204)*ndl,smoothstep(.12,.55,vY))*(.58+.66*grain);
+        soil = mix(soil, uEarth.rgb * (.34 + .78*ndl) * (.62+.55*grain) * mix(.45, 1., smoothstep(.02,.2,vY)), uEarth.a);
         float vein = (1.-smoothstep(.005,.045,abs(n+.15*grain-.59)))*smoothstep(.03,.24,vY);
         float hotLine = 1.0-smoothstep(.015,.15,abs(vL.x*2.0+(n-.5)*.16));
         seam = (hotLine + .68*vein + .19*bermLit*n) * (1.0-smoothstep(.85,.98,az));
@@ -515,7 +520,8 @@
         seam = (.10*(1.0-r) + .30*spoke + .72*branches + .08*rim*grit + .5*edge)*(1.0-.58*sand);
       }
       vec3 col = soil + uGlowCol * (seam * uHeat * 1.78);
-      gl_FragColor = vec4(lush(col), clamp(mask * uAlpha, 0.0, 1.0));
+      col = mix(lush(col), soil + lush(uGlowCol * (seam * uHeat * 1.78)), uEarth.a);
+      gl_FragColor = vec4(col, clamp(mask * uAlpha, 0.0, 1.0));
     }`;
 
   // Subtle Translucent Cel-Shaded Dust Puff (hugs ground outer banks without blocking split)
@@ -1831,6 +1837,7 @@
           uHeat: { value: 1.0 },
           uMode: { value: opts.radial ? (opts.surface || 1) : 0 },
           uReach: { value: 0 },
+          uEarth: { value: this.inCove?.() ? new THREE.Vector4(.50, .415, .315, .9) : new THREE.Vector4(0, 0, 0, 0) },
           uGlowCol: { value: new THREE.Color(opts.color || 0xffaa33) }
         }),
         vertexShader: FURROW_VERT,

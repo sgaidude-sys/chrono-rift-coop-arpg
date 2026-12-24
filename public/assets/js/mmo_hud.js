@@ -391,8 +391,7 @@
       b.querySelector('.rb-kicker').textContent = first ? '◆  Region Discovered  ◆' : 'Entering';
       b.querySelector('.rb-title').textContent = String(title).toUpperCase();
       b.querySelector('.rb-sub').textContent = sub || '';
-      b.classList.remove('play');
-      void b.offsetWidth;
+      if (b.classList.contains('play')) { b.classList.remove('play'); void b.offsetWidth; }      // only a banner that is still up has to be started over
       b.classList.add('play');
       if (first && this.heroBark && this._regionsSeen.size > 1) this.heroBark('zone', 1.4);   // the hero reacts to new lands
     },

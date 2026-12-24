@@ -143,6 +143,8 @@
   ${D} #skill-bar .skill-slot {border:1px solid #d8ba7b99!important;box-shadow:0 0 0 3px #0a0f18b8,0 5px 14px #01040899!important}
   ${D} #skill-bar .skill-key {background:#090e16!important;color:var(--cv-gold)!important;border:1px solid #cba5697d!important}
   ${D} #ui-vitals {width:clamp(234px,21vw,360px)}
+  /* below the round buttons, not across them */
+  ${D} #cr-story-obj {top:calc(106px + env(safe-area-inset-top))}
   /* Keep the centre of the shot clear for Ignaroth's face and breath tell. */
   @media(min-width:880px) {
     ${D}.cr-boss-hud-on #cr-story-obj {display:none!important}

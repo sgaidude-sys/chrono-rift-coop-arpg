@@ -47,6 +47,7 @@
       mat._animeLocal = {
         uHeroRim: { value: 0.0 },
         uWyrmHeat: { value: 0.0 },
+        uWyrm: { value: new THREE.Vector4() },        // Ignaroth: fury, heartbeat, -, stone detail
         uMycelium: { value: 0.0 },
         uHeroCol: { value: new THREE.Color(0xf6ecd6) },
         uTemperLv: { value: 0.0 },
@@ -76,6 +77,12 @@
     uniform float uAnimeTime;
     uniform float uHeroRim;
     uniform float uWyrmHeat;
+    uniform vec4 uWyrm;
+    float wyH(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+    float wyN(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+      return mix(mix(mix(wyH(i), wyH(i + vec3(1,0,0)), f.x), mix(wyH(i + vec3(0,1,0)), wyH(i + vec3(1,1,0)), f.x), f.y),
+                 mix(mix(wyH(i + vec3(0,0,1)), wyH(i + vec3(1,0,1)), f.x), mix(wyH(i + vec3(0,1,1)), wyH(i + vec3(1,1,1)), f.x), f.y), f.z); }
+    float wyWing(vec3 p) { return smoothstep(.115, .17, abs(p.x)) * smoothstep(.075, .13, p.y); }
     uniform float uMycelium;
     uniform vec3 uHeroCol;
     uniform float uTemperLv;
@@ -138,6 +145,18 @@
         totalEmissiveRadiance += uWyrmHeat * (diffuseColor.rgb * fire * 1.45
                                + vec3(0.62, 0.18, 0.035) * rimMask);
       }
+      // awake, the fire under the plates moves: pulses run from the heart up the throat, and the sun comes through his wings
+      if (uWyrm.w > 0.) {
+        float fire = smoothstep(.10, .50, diffuseColor.r - diffuseColor.b) * smoothstep(.10, .55, diffuseColor.r);
+        float wing = wyWing(vAnimePos), heart = 1. - smoothstep(.05, .34, distance(vAnimePos, vec3(0., .22, .25)));
+        float run = .5 + .5 * sin(distance(vAnimePos, vec3(0., .20, .16)) * 34. - uWyrm.y * 2.1);
+        float churn = wyN(vAnimePos * 46. + vec3(0., -uWyrm.y * .55, uWyrm.y * .2));
+        float maw = 1. - smoothstep(.022, .042, distance(vAnimePos * vec3(1., 1., .8), vec3(0., .358, .266)));      // the mouth: embers in the dark, not a lamp
+        float hot = fire * (1. - wing * .65) * mix(1., .16 + .5 * churn * churn, maw) * (.30 + .75 * churn) * (.35 + uWyrm.x * (.55 + 1.25 * heart + .9 * run * run * run)); hot /= 1. + .32 * hot;
+        totalEmissiveRadiance += (vec3(1.25, .30, .045) + vec3(.55, .62, .22) * smoothstep(.55, 1.5, hot)) * hot;
+        float through = pow(clamp(dot(-nV, uAnimeSunV) * .5 + .5, 0., 1.), 2.) * (.35 + .65 * backlit);
+        totalEmissiveRadiance += wing * diffuseColor.rgb * uAnimeSunCol * through * vec3(1.5, .62, .42) * .55;
+      }
       // Hero Silhouette 360-degree Fresnel Rim-Light (makes heroes pop cleanly day & midnight!)
       if (uHeroRim > 0.01) {
         float hFres = pow(max(1e-4, 1.0 - ndv), 2.15);
@@ -189,7 +208,26 @@
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\n' + PARS)
       .replace('#include <lights_physical_pars_fragment>', physPars.replace(DOT_DIRECT, RAMP_DIRECT))
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        if (uWyrm.w > 0.) {                             // pitted stone close up; it melts away before it can shimmer
+          float wyPx = length(fwidth(vAnimePos)), wyK = uWyrm.w * (1. - wyWing(vAnimePos) * .8);
+          float wyA = wyK * (1. - smoothstep(.0012, .0045, wyPx)), wyB = wyK * (1. - smoothstep(.0004, .0016, wyPx));
+          if (wyA > 0.) {
+            float wyHt = wyN(vAnimePos * 130.) * .0030 * wyA + wyN(vAnimePos * 330.) * .0013 * wyB;
+            vec3 wyDx = dFdx(vAnimePos), wyDy = dFdy(vAnimePos), wySx = dFdx(-vViewPosition), wySy = dFdy(-vViewPosition);
+            float wySc = length(wySx) / max(1e-7, length(wyDx));
+            vec3 wyR1 = cross(wySy, normal), wyR2 = cross(normal, wySx); float wyDet = dot(wySx, wyR1);
+            vec3 wyGr = sign(wyDet) * (dFdx(wyHt) * wySc * wyR1 + dFdy(wyHt) * wySc * wyR2);
+            normal = normalize(abs(wyDet) * normal - wyGr);
+          }
+        }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
+        if (uWyrm.w > 0.) {
+          float px = length(fwidth(vAnimePos)), b = uWyrm.w * (1. - smoothstep(.0012, .0045, px)) * (1. - wyWing(vAnimePos) * .7);
+          float g = wyN(vAnimePos * 130.) * .62 + wyN(vAnimePos * 330.) * .38, cold = 1. - smoothstep(.05, .3, diffuseColor.r - diffuseColor.b);
+          diffuseColor.rgb *= 1. + b * (g - .46) * (.25 + .40 * cold);
+          diffuseColor.rgb += b * cold * smoothstep(.60, .82, g) * vec3(.030, .026, .028);     // ash caught in the pits
+        }
         // Keep the painted markings and baked creases. Regrade the sugar-pink
         // cap spots to the same muted verdigris as the Fairy Ring gills.
         if (uMycelium > 0.0) {
@@ -322,6 +360,7 @@
     mat.userData.creatureFinished = true;
     const local = ensureAnimeLocal(mat);
     local.uWyrmHeat.value = profile.heat;
+    if (key === 'giant/ignaroth' && detailedMaps) local.uWyrm.value.w = 1;
     if (mat.normalMap && mat.normalScale) mat.normalScale.multiplyScalar(profile.detail);
     if (key === 'qm/more_dragon' && mat.name === 'Volcanic hide') {
       // Whelp and Brood Mother share the skin. Keep an extra highlight on the crown bearer.

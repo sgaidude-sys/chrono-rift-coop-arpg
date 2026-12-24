@@ -94,13 +94,17 @@
       if (behind <= 0.) discard;
       float across = abs(vL.x) * 2.0;
       float n = fbm(vW * 0.35 + uSeed);
-      float shape = (1.-smoothstep(.55,1.,across+(n-.5)*.7)) *
-        smoothstep(0.,1.,min(vL.y*uSize.y,behind));
+      // burnt ground has no ruled edge: it breaks into tongues and islands, and the ends fray like the sides
+      float m = fbm(vW * 1.15 + uSeed * 2.0);
+      float ends = 1. - smoothstep(0., 4.5, min(vL.y, 1. - vL.y) * uSize.y);
+      float far = max(across, ends * .95) + (n - .5) * 1.25 + (m - .5) * .75;
+      float shape = (1. - smoothstep(.50, .82, far)) * (1. - smoothstep(.86, 1., across)) * smoothstep(0., 1., behind);
+      shape *= .55 + .45 * smoothstep(.34, .60, m + .25 * (1. - across));
       if (shape < 0.01) discard;
-      float cracks = 1. - smoothstep(0.0, 0.035, abs(fbm(vW * 0.9 + uSeed * 3.0) - 0.5));
+      float cracks = (1. - smoothstep(0.0, 0.022, abs(fbm(vW * 0.9 + uSeed * 3.0) - 0.5))) * smoothstep(.35, .8, shape);
       float heat = exp(-uAge * 0.52);                       // the glow cools first, the char stays
       vec3 glow = mix(vec3(1.0, 0.28, 0.04), vec3(1.0, 0.82, 0.34), cracks) * (cracks * 1.9 + 0.3) * heat;
-      vec3 c = vec3(0.07, 0.04, 0.03) + glow;
+      vec3 c = mix(vec3(0.075, 0.045, 0.035), vec3(.20, .165, .145), smoothstep(.50, .68, m) * (1. - heat)) + glow * (.4 + .6 * shape);   // ash settles as it cools
       gl_FragColor = vec4(min(c, vec3(2.8)), clamp(shape * uAlpha * (0.88 + 0.12 * heat), 0.0, 1.0));
     }`;
 
