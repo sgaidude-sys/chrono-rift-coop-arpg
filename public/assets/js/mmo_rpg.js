@@ -109,7 +109,7 @@
       add({ tier: 3, kind: 'elite', target: z.elites[1].name, count: 1, title: `Bounty: ${z.elites[1].name}`, text: `${z.elites[1].name} must fall. This one is worth a fortune.` });
       add({ tier: 3, kind: 'collect', target: src(2, mobs.length - 2).type, targetName: src(2, mobs.length - 2).name, item: items[2], count: 10, chance: 0.4, title: `${items[2]}`, text: `Ten ${items[2]} — the final ingredient for the ward I'm building against ${z.boss.name}.` });
       // Retain the original target key for episode credit and existing saves.
-      add({ tier: 4, kind: 'boss', target: z.boss.name, fieldTarget: M.fieldBoss(z).name, count: 1, title: `☠ ${z.boss.name}, ${z.boss.title}`, text: `It's time. ${z.boss.name} roams the zone; the ☠ on your map marks where it was last seen. Hunt it down, then learn its rotation — every ability has a tell. Watch the cast bar and move.` });
+      add({ tier: 4, kind: 'boss', target: z.boss.name, fieldTarget: M.fieldBoss(z).name, count: 1, title: `☠ ${z.boss.name}, ${z.boss.title}`, text: `It's time. The ☠ on your map marks the ground it holds. Go there, learn how it fights, and parry or dodge until its guard breaks: that is your moment to launch it.` });
       const next = M.ZONES[zi + 1];
       if (next) {
         add({ tier: 5, kind: 'travel', target: next.id, count: 1, title: `Onward to ${next.name}`, text: `You've outgrown these lands. Follow the road through the mountain pass to ${next.name} and report to ${M.QUEST_GIVERS[next.id].name}. (Recommended level ${next.lv[0]})` });

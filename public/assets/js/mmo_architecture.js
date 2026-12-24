@@ -212,18 +212,30 @@
       }
     }, { aniso });
 
-    // 7) Striped woven canvas (Navy-Cream & Crimson-Cream)
-    const mkCanvasStripe = (hexA, hexB) => mkCanvasTex(sz, (ctx, S) => {
-      const stripes = 6, sw = S / stripes;
-      for (let i = 0; i < stripes; i++) {
-        ctx.fillStyle = i % 2 === 0 ? hexA : hexB;
-        ctx.fillRect(i * sw, 0, sw + 0.5, S);
+    // 7) Heavy dyed canvas: sun-faded, stitched in widths, stained at the hem
+    const mkDyedCanvas = (hex, trim) => mkCanvasTex(sz, (ctx, S) => {
+      ctx.fillStyle = hex; ctx.fillRect(0, 0, S, S);
+      for (let i = 0; i < 26; i++) {                                      // fading and stains, wrapped so the cloth still tiles
+        const x = rng() * S, y = rng() * S, r = S * (0.08 + rng() * 0.2), up = i % 3 !== 0;
+        for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) {
+          const g = ctx.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
+          g.addColorStop(0, up ? 'rgba(214,190,150,0.13)' : 'rgba(24,16,10,0.20)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = g; ctx.fillRect(x + ox - r, y + oy - r, r * 2, r * 2);
+        }
       }
-      ctx.fillStyle = 'rgba(20,16,12,0.14)';
-      ctx.fillRect(0, S * 0.86, S, S * 0.14);
+      for (let q = 0; q < S; q += 2) {                                    // the weave
+        ctx.fillStyle = `rgba(255,236,205,${0.025 + rng() * 0.05})`; ctx.fillRect(0, q, S, 1);
+        ctx.fillStyle = `rgba(18,12,8,${0.03 + rng() * 0.07})`; ctx.fillRect(q, 0, 1, S);
+      }
+      for (let i = 0; i < 3; i++) {                                       // seams between the widths
+        const x = (i + 0.5) * S / 3; ctx.fillStyle = 'rgba(16,10,6,0.42)'; ctx.fillRect(x, 0, Math.max(1, S * 0.008), S);
+        ctx.fillStyle = 'rgba(236,214,172,0.34)'; for (let y = 0; y < S; y += S * 0.045) ctx.fillRect(x - S * 0.012, y, S * 0.008, S * 0.022);
+      }
+      ctx.fillStyle = trim; ctx.fillRect(0, S * 0.90, S, S * 0.045);
+      ctx.fillStyle = 'rgba(20,14,9,0.26)'; ctx.fillRect(0, S * 0.95, S, S * 0.05);
     }, { aniso });
-    const canvasNavyTex = mkCanvasStripe('#283b62', '#e7dbc0');
-    const canvasCrimsonTex = mkCanvasStripe('#9e332a', '#eadec4');
+    const canvasNavyTex = mkDyedCanvas('#3a4660', '#a08a5c');
+    const canvasCrimsonTex = mkDyedCanvas('#6b3a2c', '#b0925c');
 
     // 8) Warm glowing leaded window panes
     const windowTex = mkCanvasTex(sz, (ctx, S) => {
@@ -2887,7 +2899,9 @@
     buildBossArena(z, isWorldBoss, glowTex, blueTex) {
       const pos = isWorldBoss ? z.worldBossPos : z.bossPos;
       if (!z || !pos || !this.scene) return false;
-      if (isWorldBoss && window.CR_THORN && CR_THORN.owns(z)) return true;                 // his ring of standing stones is built with the fight
+      if (window.CR_TITAN && CR_TITAN.owns(z, isWorldBoss)) return true;
+      if (isWorldBoss && ((window.CR_THORN && CR_THORN.owns(z)) || (window.CR_IGNAROTH && CR_IGNAROTH.owns(z)))) return true;                 // his ring of standing stones is built with the fight
+      if (!isWorldBoss && window.CR_RUINS && CR_RUINS.owns(z)) return true;                    // mmo_ruins.js: the chapel and the war camp
       const cx = pos[0], cz = pos[1];
       const low = isLowTier(this);
       const mats = buildSharedMaterials(this);

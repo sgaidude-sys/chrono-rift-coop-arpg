@@ -95,6 +95,10 @@
       if (out[i * 3 + 1] < cut) out[i * 3 + 1] = cut + (out[i * 3 + 1] - cut) * 0.15;
       out[i * 3 + 1] -= cut + o.sink;
     }
+    if (o.flare) {                                             // a crag stands on a wide foot, it does not balance on its point
+      let yM = 0; for (let i = 0; i < cnt; i++) yM = Math.max(yM, out[i * 3 + 1]); const h0 = yM * 0.62;
+      for (let i = 0; i < cnt; i++) { const y = out[i * 3 + 1], t = Math.min(1, Math.max(0, (h0 - y) / (h0 + o.sink))), a = Math.atan2(out[i * 3 + 2], out[i * 3]), f = 1 + o.flare * t * t * (1 + 0.35 * Math.sin(a * 5 + seed) + 0.2 * Math.sin(a * 11)); out[i * 3] *= f; out[i * 3 + 2] *= f; }
+    }
     // rescale to the old prop footprint (keeps collision radii valid)
     let rMax = 0;
     for (let i = 0; i < cnt; i++) rMax = Math.max(rMax, Math.hypot(out[i * 3], out[i * 3 + 2]));
@@ -253,9 +257,9 @@
   // ---- variants (footprints match the old props -> collision unchanged) -------
   const VARIANTS = {
     rock:     { detail: 3, cuts: 6, freq: 1.5, amp: 0.32, strata: 5, sx: 1.0, sy: 0.7, sz: 0.88, sink: 0.08, footprint: 0.9, crease: 34, seed: 101 },
-    boulder:  { detail: DET4, cuts: 8, freq: 1.3, amp: 0.36, strata: 6, sx: 1.15, sy: 0.85, sz: 1.0, sink: 0.12, footprint: 1.75, crease: 32, seed: 202 },
+    boulder:  { detail: DET4, cuts: 8, freq: 1.3, amp: 0.36, strata: 6, sx: 1.15, sy: 0.85, sz: 1.0, sink: 0.12, flare: 0.5, footprint: 1.8, crease: 32, seed: 202 },
     lavarock: { detail: 3, cuts: 7, freq: 1.8, amp: 0.4, strata: 4, sx: 1.0, sy: 0.75, sz: 0.95, sink: 0.08, footprint: 1.0, crease: 30, seed: 303 },
-    ridge:    { detail: DET4, cuts: 9, freq: 1.2, amp: 0.42, strata: 8, sx: 1.0, sy: 1.0, sz: 0.85, sink: 0.25, footprint: 1.0, crease: 30, seed: 404 },
+    ridge:    { detail: DET4, cuts: 9, freq: 1.2, amp: 0.42, strata: 8, sx: 1.0, sy: 1.0, sz: 0.85, sink: 0.25, flare: 1.5, footprint: 1.12, crease: 30, seed: 404 },
     mesa:     { detail: DET4, cuts: 7, freq: 1.1, amp: 0.3, strata: 9, sx: 1.0, sy: 0.75, sz: 0.95, sink: 0.3, footprint: 8.0, height: 7.6, topCut: 0.42, crease: 30, seed: 505 }
   };
 

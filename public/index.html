@@ -1834,6 +1834,19 @@
 
   <script>
     const ASSET_ROOT = 'assets/';
+    // Shipped models carry packed vertex data (tools/glb_slim.js). Hand it on as floats, exactly as the source files have it.
+    (() => {
+      const P = THREE.GLTFLoader && THREE.GLTFLoader.prototype; if (!P || P._crUnpack) return; P._crUnpack = true; const parse = P.parse;
+      P.parse = function (data, path, onLoad, onError) {
+        return parse.call(this, data, path, (gltf) => {
+          if (gltf.asset && gltf.asset.extras && gltf.asset.extras.crSlim) {
+            const seen = new Map(), flat = (a) => { if (seen.has(a)) return seen.get(a); const S = a.isInterleavedBufferAttribute ? a.data.stride : a.itemSize, o = a.isInterleavedBufferAttribute ? a.offset : 0, src = a.array, k = 1 / (src instanceof Uint8Array ? 255 : src instanceof Int16Array ? 32767 : 65535), n = a.itemSize, d = new Float32Array(a.count * n); for (let i = 0; i < a.count; i++) for (let c = 0; c < n; c++) d[i * n + c] = src[i * S + o + c] * k; const r = new THREE.BufferAttribute(d, n); seen.set(a, r); return r; };
+            gltf.scene.traverse((m) => { const A = m.geometry && m.geometry.attributes; if (A) for (const k of ['skinWeight', 'normal', 'uv']) if (A[k] && A[k].normalized) m.geometry.setAttribute(k, flat(A[k])); });
+          }
+          onLoad(gltf);
+        }, onError);
+      };
+    })();
     // =========================================================================
     // 1. SUPABASE CONFIGURATION & CONNECTION
     // =========================================================================
@@ -11818,24 +11831,24 @@
     });
   </script>
   <script src="assets/js/mmo_icons.js?v=5"></script>
-  <script src="assets/js/mmo_data.js?v=29"></script>
+  <script src="assets/js/mmo_data.js?v=30"></script>
   <script src="assets/js/world_core.js?v=28"></script>
-  <script src="assets/js/mmo_architecture.js?v=25"></script>
-  <script src="assets/js/mmo_world.js?v=86"></script>
-  <script src="assets/js/mmo_rpg.js?v=48"></script>
+  <script src="assets/js/mmo_architecture.js?v=26"></script>
+  <script src="assets/js/mmo_world.js?v=87"></script>
+  <script src="assets/js/mmo_rpg.js?v=49"></script>
   <script src="assets/js/mmo_audio.js?v=17"></script>
   <script src="assets/js/mmo_vfx.js?v=21"></script>
   <script src="assets/js/mmo_mobile.js?v=30"></script>
   <script src="assets/js/mmo_sky.js?v=42"></script>
-  <script src="assets/js/mmo_terrain.js?v=44"></script>
-  <script src="assets/js/mmo_foliage.js?v=56"></script>
-  <script src="assets/js/mmo_rocks.js?v=5"></script>
+  <script src="assets/js/mmo_terrain.js?v=46"></script>
+  <script src="assets/js/mmo_foliage.js?v=57"></script>
+  <script src="assets/js/mmo_rocks.js?v=6"></script>
   <script src="assets/js/mmo_props.js?v=6"></script>
   <script src="assets/js/mmo_water.js?v=11"></script>
   <script src="assets/js/mmo_music.js?v=3"></script>
   <script src="assets/js/mmo_combatfx.js?v=18"></script>
   <script src="assets/js/mmo_grounding.js?v=12"></script>
-  <script src="assets/js/mmo_anime.js?v=19"></script>
+  <script src="assets/js/mmo_anime.js?v=20"></script>
   <script src="assets/js/mmo_polish.js?v=23"></script>
   <script src="assets/js/mmo_realism.js?v=5"></script>
   <script src="assets/js/mmo_hud.js?v=8"></script>
@@ -11845,21 +11858,21 @@
   <script src="assets/js/mmo_ui.js?v=27"></script>
   <script src="assets/js/mmo_tutorial.js?v=10"></script>
   <script src="assets/js/mmo_social.js?v=21"></script>
-  <script src="assets/js/mmo_epic.js?v=11"></script>
+  <script src="assets/js/mmo_epic.js?v=12"></script>
   <script src="assets/js/mmo_travel.js?v=16"></script>
   <script src="assets/js/mmo_party.js?v=8"></script>
-  <script src="assets/js/mmo_envmodels.js?v=31"></script>
-  <script src="assets/js/mmo_bossmodels.js?v=5"></script>
+  <script src="assets/js/mmo_envmodels.js?v=32"></script>
+  <script src="assets/js/mmo_bossmodels.js?v=6"></script>
   <script src="assets/js/mmo_sfx.js?v=8"></script>
   <script src="assets/js/mmo_roles.js?v=2"></script>
-  <script src="assets/js/mmo_hunt.js?v=7"></script>
+  <script src="assets/js/mmo_hunt.js?v=8"></script>
   <script src="assets/js/mmo_cc.js?v=4"></script>
   <script src="assets/js/mmo_style.js?v=5"></script>
   <script src="assets/js/mmo_flow.js?v=1"></script>
   <script src="assets/js/mmo_moves.js?v=11"></script>
   <script src="assets/js/mmo_kits.js?v=3"></script>
   <script src="assets/js/mmo_overdrive.js?v=7"></script>
-  <script src="assets/js/mmo_superspells.js?v=21"></script>
+  <script src="assets/js/mmo_superspells.js?v=22"></script>
   <script src="assets/js/mmo_phonebatch.js?v=1"></script>
   <script src="assets/js/mmo_finishers.js?v=3"></script>
   <script src="assets/js/mmo_feel.js?v=5"></script>
@@ -11878,7 +11891,7 @@
   <script src="assets/js/mmo_frontend.js?v=13"></script>
   <script src="assets/js/mmo_offline.js?v=4"></script>
   <script src="assets/js/mmo_daily.js?v=9"></script>
-  <script src="assets/js/mmo_prologue.js?v=84"></script>
+  <script src="assets/js/mmo_prologue.js?v=85"></script>
   <script src="assets/js/mmo_friends.js?v=17"></script>
   <script src="assets/js/mmo_engage.js?v=20"></script>
   <script src="assets/js/mmo_sets.js?v=17"></script>
@@ -11887,7 +11900,7 @@
   <script src="assets/js/mmo_fame.js?v=21"></script>
   <script src="assets/js/mmo_ascend.js?v=4"></script>
   <script src="assets/js/mmo_bossfx.js?v=19"></script>
-  <script src="assets/js/mmo_giants.js?v=22"></script>
+  <script src="assets/js/mmo_giants.js?v=23"></script>
   <script src="assets/js/mmo_mobfx.js?v=7"></script>
   <script src="assets/js/mmo_bossopen.js?v=57"></script>
   <script src="assets/js/mmo_storylive.js?v=29"></script>
@@ -11945,12 +11958,22 @@
   <script src="assets/js/cine/revive.js?v=1"></script>
   <script src="assets/js/mmo_cine_pilot.js?v=6"></script>
   <!-- Combat V2 defaults on in the web bundle. -->
-  <script src="assets/js/mmo_breakloop.js?v=29"></script>
+  <script src="assets/js/mmo_breakloop.js?v=30"></script>
   <script src="assets/js/mmo_impact.js?v=4"></script>
   <script src="assets/js/mmo_slashfx.js?v=3"></script>
-  <script src="assets/js/mmo_wyrm.js?v=3"></script>
-  <script src="assets/js/mmo_duel.js?v=2"></script>
+  <script src="assets/js/mmo_wyrm.js?v=4"></script>
+  <script src="assets/js/mmo_duel.js?v=3"></script>
   <script src="assets/js/mmo_duel_grim.js?v=1"></script>
+  <script src="assets/js/mmo_duel_brutes.js?v=1"></script>
+  <script src="assets/js/mmo_duel_rift.js?v=1"></script>
+  <script src="assets/js/mmo_duel_azhazel.js?v=1"></script>
+  <script src="assets/js/mmo_fieldlooks.js?v=1"></script>
   <script src="assets/js/mmo_thornback.js?v=1"></script>
+  <script src="assets/js/mmo_ignaroth.js?v=1"></script>
+  <script src="assets/js/mmo_ruins.js?v=2"></script>
+  <script src="assets/js/mmo_titans.js?v=1"></script>
+  <script src="assets/js/mmo_hywirl.js?v=1"></script>
+  <script src="assets/js/mmo_leviathan.js?v=1"></script>
+  <script src="assets/js/mmo_malakor.js?v=1"></script>
 </body>
 </html>

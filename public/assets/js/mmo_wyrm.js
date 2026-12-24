@@ -293,7 +293,7 @@
     }
     g.deleteAttribute('uv'); g.computeVertexNormals(); return g;
   }
-  function makeArena(g, cx, cz, at) {
+  function makeArena(g, cx, cz, at, opt) {
     const lite = g.bfxLite ? g.bfxLite() : false, grp = new THREE.Group(), A = { grp, t: 0, heat: { value: 0 }, time: { value: 0 }, cx, cz, rocks: [], end: 0 };
     const mat = new THREE.MeshStandardMaterial({ color: 0x1c1a19, roughness: .88, metalness: 0 });
     mat.userData.noTerrain = true;
@@ -304,7 +304,7 @@
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uHeat, uTm; varying float vRy;\n' + ROCK_F)
         .replace('#include <color_fragment>', `#include <color_fragment>
           float rk = kn(vRk * vec3(1.3, .55, 1.3)) * .55 + kn(vRk * 4.3) * .3 + kn(vRk * 13.) * .15;
-          float seam = 1. - smoothstep(0., .035, abs(kn(vRk * vec3(.75, .45, .75) + 5.) - .5));
+          float seam = (1. - smoothstep(0., .035, abs(kn(vRk * vec3(.75, .45, .75) + 5.) - .5))) * smoothstep(.42, .62, kn(vRk * 1.9 + 11.));
           diffuseColor.rgb *= .45 + 1.1 * rk; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.30, .23, .16), smoothstep(.3, .0, vRy) * .7 * smoothstep(.3, .6, rk));`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
           totalEmissiveRadiance += vec3(1.5, .34, .05) * seam * smoothstep(.75, .05, vRy) * uHeat * (.65 + .35 * sin(uTm * 1.7 + vRk.x * .6 + vRk.z * .4));`);
@@ -312,8 +312,8 @@
     mat.customProgramCacheKey = () => 'wyrm-basalt';
     // tall at the back and along the cliff, knee-high where the camera and the sea are
     let s = 77; const rnd = () => ((s = Math.imul(s, 1664525) + 1013904223 >>> 0) / 4294967296);
-    const list = [];
-    const n = lite ? 9 : 17;
+    const list = opt ? opt.list(rnd, lite) : [];
+    const n = opt ? 0 : lite ? 9 : 17;
     for (let i = 0; i < n; i++) {
       // groups of columns leaning out from the blow: tall behind him and along the cliff, none on the camera's side
       const a = Math.PI * (.86 + .98 * (i + rnd() * .6) / n), c = Math.cos(a), si = Math.sin(a), k = 1.05 + rnd() * .22;
@@ -326,7 +326,7 @@
         list.push({ x, z, h, r, yaw: rnd() * 6.28, lx: si * lean, lz: -c * lean, at: .04 + Math.hypot(x - at.x, z - at.z) * .021 + rnd() * .12, seen: false });
       }
     }
-    for (let i = 0; i < (lite ? 8 : 26); i++) {                                        // rubble, low enough to see over
+    for (let i = 0; i < (opt ? 0 : lite ? 8 : 26); i++) {                                        // rubble, low enough to see over
       const a = rnd() * 6.28, k = .98 + rnd() * .4, h = .25 + rnd() * .5;
       list.push({ x: cx + Math.cos(a) * T.arena[0] * k, z: cz + Math.sin(a) * T.arena[1] * k, h, r: .5 + rnd() * .8, yaw: rnd() * 6.28, lx: rnd() * .5, lz: rnd() * .5, at: .2 + rnd() * .3, seen: false });
     }
@@ -336,13 +336,13 @@
       A.rocks.push({ im, mine }); grp.add(im);
     }
     // the sand he landed on: scorched, split, still hot underneath
-    const N = lite ? 26 : 52, R = 21, geo = new THREE.PlaneGeometry(R * 2, R * 2, N, N); geo.rotateX(-Math.PI / 2);
+    const N = (lite ? 26 : 52) + (opt ? 24 : 0), R = opt ? opt.R : 21, geo = new THREE.PlaneGeometry(R * 2, R * 2, N, N); geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position;
     for (let i = 0; i < pos.count; i++) pos.setY(i, (g.terrainVisualHeight?.(at.x + pos.getX(i), at.z + pos.getZ(i)) || 0) + .045);
     const sm2 = new THREE.ShaderMaterial({
-      uniforms: { uT: A.time, uHeat: A.heat, uOpen: { value: 0 }, uFade: { value: 1 } }, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, fog: false,
+      uniforms: { uT: A.time, uHeat: A.heat, uOpen: { value: 0 }, uFade: { value: 1 }, uReach: { value: opt ? opt.reach : 13.5 } }, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, fog: false,
       vertexShader: 'varying vec2 vP; void main(){ vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      fragmentShader: `uniform float uT, uHeat, uOpen, uFade; varying vec2 vP;
+      fragmentShader: `uniform float uT, uHeat, uOpen, uFade, uReach; varying vec2 vP;
         vec2 h2(vec2 p){ p = vec2(dot(p, vec2(127.1,311.7)), dot(p, vec2(269.5,183.3))); return fract(sin(p)*43758.5453); }
         float h1(vec2 p){ return fract(sin(dot(p, vec2(41.3,289.1)))*43758.5453); }
         float n2(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y); }
@@ -351,7 +351,7 @@
           md=8.; for(int j=-2;j<=2;j++)for(int i=-2;i<=2;i++){ vec2 g=mg+vec2(i,j), r=g+h2(n+g)-f; if(dot(mr-r,mr-r)>.00001) md=min(md,dot(.5*(mr+r),normalize(r-mr))); } return md; }
         void main(){
           float r = length(vP), w = n2(vP*.32)*3.2 + n2(vP*1.1)*1.2;
-          float reach = mix(1., 13.5, uOpen), burn = smoothstep(reach, reach*.25, r + w - 2.);
+          float reach = mix(1., uReach, uOpen), burn = smoothstep(reach, reach*.25, r + w - 2.);
           vec2 q = vP*.42 + vec2(n2(vP*.7), n2(vP*.7+9.))*.9;
           float e = cell(q), wide = mix(.012, .055, smoothstep(12., 1., r));
           float crack = smoothstep(wide*2.2, wide*.5, e) * smoothstep(reach, reach*.45, r + w*.8 - 1.5);
@@ -861,4 +861,6 @@
     warm(g, [A.rocks[0].im, A.ground, ...S]);
   };
   window.CR_WYRM.landed = wyrmLand;
+  // the same body and the same rock, for the fight in his crater (mmo_ignaroth.js)
+  window.CR_WYRM.lib = { rigOf, pose: poseWyrm, unpose, sandburst, sfx, shardGeo, makeArena, tickArena };
 })();

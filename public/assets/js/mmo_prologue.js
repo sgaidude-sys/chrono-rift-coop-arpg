@@ -676,7 +676,7 @@
     const RET_LIGHT = !isCoarse && !window.CR_FIRST_RUN && !/[?&]retlight=0\b/.test(location.search);
     const q = this._deferredLoads || (this._deferredLoads = []);
     // the opening's own monsters (the Ember Imps of the prologue fight) load now, or they spawn as placeholders
-    const openingMob = /models\/monsters\/monster_imp\.glb/;
+    const openingMob = /models\/monsters\/qm\/tm_imp/;
     L.load = function (url) {
       const u = String(url);
       // Lyra's companion rig is needed for the first fight, before the town queue drains.

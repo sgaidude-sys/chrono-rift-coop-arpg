@@ -322,6 +322,12 @@ if (require.main === module) (async () => {
 
   fs.writeFileSync(idxF, html);
 
+  // Portals cap the folder at 250 MB: leave out the old monster models that no creature in mmo_data.js names any more.
+  const qm = path.join(OUT, 'assets/models/monsters/qm'), named = new Set([...fs.readFileSync(path.join(SRC, 'assets/js/mmo_data.js'), 'utf8').matchAll(/Q\('([a-z_0-9]+)'\)/g)].map(m => m[1]));
+  const stale = fs.readdirSync(qm).filter(f => f.endsWith('.glb') && !named.has(f.replace(/(_lite)?\.glb$/, '')));
+  stale.forEach(f => fs.rmSync(path.join(qm, f)));
+  console.log(`old monster models left out: ${stale.length}`, stale.filter(f => f.startsWith('tm_')).join(' '));
+  require('./glb_slim.js').slimFolder(path.join(OUT, 'assets/models'));
   // report anything still pointing outside the folder
   const ext = [...html.matchAll(/(?:src|href)="(https?:\/\/[^"]+)"/g)].map(m => m[1]).filter(u => u !== CG_SDK);
   if (CRAZY) console.log('CrazyGames SDK: ' + (html.includes(CG_SDK) ? 'added' : 'MISSING'));

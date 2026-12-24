@@ -397,8 +397,7 @@
       if (this.vfxFlash) this.vfxFlash(_v.set(m.pos.x, 2.2, m.pos.z), world ? 7.5 : 5.5, C, 0xffffff, 0.35);
       if (this.vfxLight) this.vfxLight(m.pos, 18, C, 1.7, 0.8);
       if (this.vfxShock) {
-        this.vfxShock(_v.set(m.pos.x, 0, m.pos.z), m.arenaR || 24, 4, C, 0xffffff, { r0: 3, dur: 0.9 });
-        this.vfxShock(_v.set(base.x, 0, base.z), m.arenaR || 24, 9, C, 0xffffff, { r0: (m.arenaR || 24) * 0.4, dur: 1.4 });
+        this.vfxShock(_v.set(m.pos.x, 0, m.pos.z), 13, 1.1, 0xd9c7a4, 0xe9dcc4, { r0: 2, dur: 0.7 });   // a low push of dust off his roar
       }
       if (this.vfxSparks) this.vfxSparks(_v.set(m.pos.x, (m.desiredHeight || 4) * 0.6, m.pos.z), 70, { cols: [0xffffff, C], speed: [8, 22], life: [0.4, 0.9], grav: 6, width: 0.07, upBias: 0.4 });
     },
@@ -499,6 +498,7 @@
     },
 
     epicBarrier(m, on) {
+      if (on && !(this.inCove && this.inCove())) return;                  // the arenas have real walls now, not a ring of light
       const E = this._epic; if (!E || !m) return;
       let B = E.barriers.get(m.id);
       if (!on) { if (B) B.dying = true; return; }

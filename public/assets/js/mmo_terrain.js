@@ -355,6 +355,41 @@ gl_Position = projectionMatrix * mvPosition;`;
     col *= 1.0 - smoothstep(wl + 0.15, wl - 0.35, terrH) * 0.38;
     float snow = smoothstep(40.0, 48.0, terrH + n1 * 4.0) * (1.0 - rockW * 0.4);   // only the tallest peaks
     col = mix(col, vec3(0.93, 0.95, 1.0), snow);
+    // Frostpeak lies under wind-packed snow, the Breach on split slate that something shines through, the Infernal Rift
+    // on ash: read from the control map, so each fades in with its zone.
+    float veilW = 1.0 - smoothstep(0.0, 1.0, max(rockW * 0.55, beach));
+    snowW = smoothstep(1.04, 1.15, zoneTint.b) * smoothstep(0.90, 0.99, zoneTint.g) * veilW;
+    riftW = smoothstep(0.62, 0.86, cb.b / wsum) * veilW * (1.0 - roadShoulder);
+    ashW = smoothstep(0.08, 0.18, ca.r - ca.g) * smoothstep(0.34, 0.24, ca.g) * veilW * (1.0 - roadShoulder);
+    col *= mix(vec3(1.0), vec3(0.50, 0.50, 0.74), roadShoulder * smoothstep(0.62, 0.86, cb.b / wsum));
+    col *= mix(vec3(1.0), vec3(0.62, 0.52, 0.50), roadShoulder * smoothstep(0.08, 0.18, ca.r - ca.g) * smoothstep(0.34, 0.24, ca.g));
+    if (snowW > 0.003) {
+      vec2 wq = vec2(gUv.x * 0.80 + gUv.y * 0.60, gUv.y * 0.80 - gUv.x * 0.60);
+      float rip = gNoise(vec2(wq.x * 0.55 + n1 * 3.0, wq.y * 2.3 + gNoise(wq * 0.3) * 2.6)), big = gNoise(gUv * 0.021 + 3.0);
+      float lie = smoothstep(0.20, 0.42, big * 0.5 + n1 * 0.32 + n2 * 0.18 + rip * 0.10 - roadShoulder * 0.10);
+      vec3 sn = mix(vec3(0.50, 0.61, 0.77), vec3(0.86, 0.90, 0.95), smoothstep(0.15, 0.85, rip * 0.55 + n1 * 0.45));
+      sn *= 0.90 + 0.10 * n3 + 0.06 * gravDet.g;
+      sn = mix(sn, vec3(0.56, 0.58, 0.62) * (0.75 + 0.25 * dirtDet.g), roadCore * 0.42 * (0.6 + 0.4 * n2));    // trodden
+      col = mix(mix(col, vec3(dot(col, vec3(0.33))) * vec3(0.86, 0.95, 1.08), snowW * 0.6), sn, snowW * lie * 0.94);
+    }
+    float gap = 1.0, idr = 0.0;
+    if (riftW + ashW > 0.003) {
+      vec2 rq = gUv * 0.13 + vec2(gNoise(gUv * 0.55), gNoise(gUv * 0.55 + 9.0)) * 0.20 + vec2(gNoise(gUv * 2.3), gNoise(gUv * 2.3 + 4.0)) * 0.035, ri = floor(rq), rf = fract(rq); float d1 = 9.0, d2 = 9.0;
+      for (int yy = -1; yy <= 1; yy++) for (int xx = -1; xx <= 1; xx++) { vec2 c = vec2(float(xx), float(yy)), o = c + 0.15 + 0.7 * vec2(gHash(ri + c), gHash(ri + c + 17.3)) - rf; float d = dot(o, o); if (d < d1) { d2 = d1; d1 = d; idr = gHash(ri + c + 5.1); } else if (d < d2) d2 = d; }
+      gap = sqrt(d2) - sqrt(d1); veinW = smoothstep(0.034, 0.006, gap) * smoothstep(0.44, 0.66, gNoise(gUv * 0.043 + 21.0));
+    }
+    if (riftW > 0.003) {
+      float lip = smoothstep(0.12, 0.05, gap);
+      vec3 slate = mix(vec3(0.115, 0.125, 0.185), vec3(0.225, 0.215, 0.33), idr * 0.6 + n2 * 0.4) * (0.55 + 0.5 * gravDet.g);
+      vec3 lichen = mix(vec3(0.13, 0.16, 0.30), vec3(0.24, 0.20, 0.42), n3);
+      slate = mix(slate, lichen, smoothstep(0.46, 0.72, n1 * 0.6 + n2 * 0.4) * 0.8); slate *= 1.0 - 0.72 * smoothstep(0.055, 0.012, gap); slate += vec3(0.05, 0.05, 0.075) * lip * (1.0 - smoothstep(0.055, 0.035, gap));
+      col = mix(col, slate, riftW * 0.92);
+    }
+    if (ashW > 0.003) {
+      vec3 ash = mix(vec3(0.105, 0.092, 0.090), vec3(0.30, 0.265, 0.250), smoothstep(0.30, 0.78, n1 * 0.55 + n2 * 0.45)) * (0.5 + 0.55 * gravDet.g);
+      ash = mix(ash, vec3(0.060, 0.052, 0.054) * (0.6 + 0.6 * gravDet.g), smoothstep(0.35, 0.7, idr) * 0.6) * (1.0 - 0.7 * smoothstep(0.07, 0.015, gap));
+      col = mix(col, ash, ashW * 0.92);
+    }
     col *= 0.94 + n3 * 0.12;
 
     // Ashenvale Bastion plaza: procedural flagstones aligned cleanly inside fortress walls (x=±23.5, z=-9.5..30.5)
@@ -440,14 +475,10 @@ gl_Position = projectionMatrix * mvPosition;`;
   const GROUND_EMISSIVE = `
     float dSanct = length(gUv - vec2(0.0, 8.0));
     totalEmissiveRadiance += vec3(0.92, 0.68, 0.22) * (smoothstep(0.2, 0.0, abs(dSanct - 7.4)) + smoothstep(0.13, 0.0, abs(dSanct - 4.2))) * 0.42;
-    for (int k = 0; k < 12; k++) {
-      vec4 ar = uArenas[k];
-      float dA = length(gUv - ar.xy);
-      float ringA = smoothstep(0.35, 0.0, abs(dA - ar.z)) + smoothstep(0.25, 0.0, abs(dA - ar.z * 0.55)) * 0.7;
-      totalEmissiveRadiance += mix(vec3(1.0, 0.3, 0.22), vec3(0.85, 0.3, 1.0), ar.w) * ringA * (0.55 + 0.25 * sin(uTime * 2.0 + float(k)));
-    }
-    float cracks = smoothstep(0.62, 0.95, gNoise(gUv * 0.9 + vec2(uTime * 0.05, 0.0)));
-    totalEmissiveRadiance += vec3(1.0, 0.32, 0.06) * lavaW * cracks * (0.7 + 0.3 * sin(uTime * 1.7 + gUv.x * 0.1));
+    float seep = (0.55 + 0.45 * gNoise(gUv * 0.7 + vec2(uTime * 0.12, -uTime * 0.07))) * ashW;
+    totalEmissiveRadiance += (vec3(1.9, 0.62, 0.12) * veinW * veinW + vec3(0.55, 0.10, 0.015) * smoothstep(0.11, 0.0, gap) * step(0.002, veinW + 0.6 * smoothstep(0.44, 0.66, gNoise(gUv * 0.043 + 21.0)))) * seep;
+    totalEmissiveRadiance += mix(vec3(0.10, 0.42, 0.62), vec3(0.42, 0.16, 0.80), gNoise(gUv * 0.03)) * veinW * veinW * riftW * (0.9 + 0.25 * sin(uTime * 0.8 + gUv.x * 0.22 + gUv.y * 0.17));
+    if (snowW > 0.01) { vec2 sg = floor(gUv * 34.0); float sk = gHash(sg); totalEmissiveRadiance += vec3(0.55, 0.62, 0.70) * step(0.9965, sk) * snowW * smoothstep(26.0, 6.0, length(vViewPosition)) * pow(max(0.0, sin(sk * 900.0 + dot(normalize(vTerrW - cameraPosition), vec3(41.0, 23.0, 37.0)))), 6.0); }
     float dPlr = length(gUv - uPlayerPos.xz);
     float torchGlow = max(0.0, 1.0 - dPlr * 0.075);
     totalEmissiveRadiance += vec3(0.05, 0.034, 0.014) * torchGlow * torchGlow;
@@ -588,7 +619,7 @@ gl_Position = projectionMatrix * mvPosition;`;
           .replace('#include <project_vertex>', '#include <project_vertex>\n            vTerrW = terrW.xyz;');
         shader.fragmentShader = shader.fragmentShader
           .replace('#include <common>', '#include <common>\n' + GROUND_FRAG_PARS)
-          .replace('#include <color_fragment>', '#include <color_fragment>\n float rockW = 0.0; float lavaW = 0.0;\n' + GROUND_ALBEDO)
+          .replace('#include <color_fragment>', '#include <color_fragment>\n float rockW = 0.0, lavaW = 0.0, snowW = 0.0, riftW = 0.0, ashW = 0.0, veinW = 0.0;\n' + GROUND_ALBEDO)
           .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
             vec3 facetW = normalize(cross(dFdx(vTerrW), dFdy(vTerrW)));
             if (facetW.y < 0.0) facetW = -facetW;

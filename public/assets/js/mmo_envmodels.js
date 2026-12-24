@@ -265,14 +265,18 @@
       {
         shader.uniforms.uCanopyField = field;
         shader.uniforms.uGrassland = grassland;
-        shader.vertexShader = 'uniform vec2 uGrassland; varying float vGrove; uniform float uCanopyField; varying vec3 vLeafLight;\n' +
+        shader.vertexShader = 'uniform vec2 uGrassland; varying float vGrove; varying vec4 vSnowy; varying float vSnowN; uniform float uCanopyField; varying vec3 vLeafLight;\n' +
           shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
             float crown = smoothstep(1.4,7.5,position.y);
             vec3 leafLight = mix(vec3(.72,1.02,1.27),vec3(1.17,1.13,.94),crown);
             // Low shrubs and loose rocks collect cool dirt in sheltered creases.
             vec3 footing = mix(vec3(.71,.79,.88), vec3(1.07,1.04,.99),
               smoothstep(-.05,.64,position.y + .13*normal.y));
-            vLeafLight = mix(vec3(1.),${tree ? 'leafLight' : 'footing'},uCanopyField);
+            vLeafLight = mix(vec3(1.),${tree ? 'leafLight' : 'footing'},uCanopyField);${tree ? '' : `
+            vSnowy = vec4(position, 0.); vSnowN = normal.y;
+            #ifdef USE_INSTANCING_COLOR
+              vSnowy.w = smoothstep(.09, .15, instanceColor.b - instanceColor.r) * smoothstep(.36, .46, instanceColor.g);
+            #endif`}
             vGrove = 0.0;${tree ? `
             #ifdef USE_INSTANCING
               // every tree keeps its own age and sun: olive, gold-green or deep green
@@ -280,7 +284,7 @@
               vGrove = min(1.0, uGrassland.x + uGrassland.y);
               vLeafLight *= mix(vec3(1.0), mix(vec3(0.92, 0.98, 0.96), vec3(1.42, 1.12, 0.80), kin), vGrove);
             #endif` : ''}`);
-        shader.fragmentShader = 'varying vec3 vLeafLight; varying float vGrove;\n' +
+        shader.fragmentShader = 'varying vec3 vLeafLight; varying float vGrove; varying vec4 vSnowy; varying float vSnowN;\n' +
           shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
             ${tree ? `float leafy = smoothstep(0.0, 0.05, diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) * vGrove;
             float leafL = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
@@ -292,7 +296,8 @@
             // lipstick red to a weathered toadstool; the white warts and stems go bone
             float capL = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), capR = smoothstep(0.10, 0.35, diffuseColor.r - diffuseColor.g);
             diffuseColor.rgb = mix(diffuseColor.rgb * vec3(0.62, 0.56, 0.46), mix(vec3(capL), diffuseColor.rgb, 0.62) * vec3(0.62, 0.60, 0.42), capR);` : ''}
-            diffuseColor.rgb *= vLeafLight;`).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + (tree ? `
+            diffuseColor.rgb *= vLeafLight;${tree ? '' : `
+            if (vSnowy.w > .01) { float sl = dot(diffuseColor.rgb, vec3(.3, .59, .11)); vec3 sq = vSnowy.xyz * 3.; float sb = sin(sq.x * 2.1 + sin(sq.z * 1.7)) * sin(sq.z * 2.3 + sin(sq.x * 1.3)) * .16 + (sl - .2) * .5; diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(sl) * vec3(.86, .95, 1.08), vec3(.80, .86, .94), smoothstep(.42, .62, vSnowN + sb)), vSnowy.w); }`}`).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + (tree ? `
             #if NUM_DIR_LIGHTS > 0
             {
               // sun wraps round the crown and glows through leaves seen against the light

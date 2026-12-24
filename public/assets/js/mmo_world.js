@@ -169,12 +169,12 @@
     default: { pine: 0x3f7a3a, snowpine: 0xffffff, oak: 0x5f9a3c, deadtree: 0x5a4a3c, rock: 0x7a7e86, boulder: 0x6f747c, ridge: 0x5d5a58, flower: 0xffd06b, mushroom: 0xd8433a, cactus: 0x4f8a3e, grave: 0x8a8f96, pillar: 0xb8b4aa, crystal: 0x6fb8ff, icespike: 0xbfe6ff, lavarock: 0x2a1c1a, bones: 0xffffff, mesa: 0xc98a54, pylon: 0x5ff0ff },
     meadows: { oak: 0x6aa83e, ridge: 0x6e6a60 },
     whisperwood: { pine: 0x2c5e34, oak: 0x3e7a32, mushroom: 0x8a4fd8, ridge: 0x4a4f44 },
-    catacombs: { deadtree: 0x3e3a36, rock: 0x5a6466, ridge: 0x3a4044, crystal: 0x2ee68a, pillar: 0x8a948e },
+    catacombs: { boulder: 0x565d60, deadtree: 0x3e3a36, rock: 0x5a6466, ridge: 0x3a4044, crystal: 0x2ee68a, pillar: 0x8a948e },
     badlands: { rock: 0xb07a4a, boulder: 0xa86c3e, ridge: 0x9a5e36, deadtree: 0x7a5a3c },
     frostpeak: { rock: 0xc8d6e6, boulder: 0xb8c8dc, ridge: 0xdde8f4 },
     breach: { rock: 0x4a4e6a, boulder: 0x3c4060, ridge: 0x2e2c48, crystal: 0x38e8ff },
-    infernal: { deadtree: 0x2a1a16, rock: 0x3a2a26, ridge: 0x2a1614, crystal: 0xff6a2a, bones: 0xd8c8b0 },
-    citadel: { pillar: 0xc8b8e8, crystal: 0xc84bff, rock: 0x6a5a7a, ridge: 0x3a2c48 }
+    infernal: { deadtree: 0x2a1a16, boulder: 0x46332d, rock: 0x3a2a26, ridge: 0x2a1614, crystal: 0xff6a2a, bones: 0xd8c8b0 },
+    citadel: { boulder: 0x6f6280, pillar: 0xc8b8e8, crystal: 0xc84bff, rock: 0x6a5a7a, ridge: 0x3a2c48 }
   };
   const FLOWER_COLORS = [0xffd06b, 0xff7aa8, 0xb48cff, 0xffffff, 0x7ad0ff];
 
@@ -459,13 +459,13 @@
       const ox = z.bossPos[0] - 0, oz = z.bossPos[1] - (-50);
       (this.bossCrystalPylons || []).forEach((py) => {
         const g = py.crystal.parent;
-        if (g) { g.position.x += ox; g.position.z += oz; }
+        if (g) { g.position.x += ox; g.position.z += oz; g.visible = !window.CR_MALAKOR; }   // his clock floor (mmo_malakor.js) has no place for them
       });
       this.worldObstacles = (this.worldObstacles || []).filter(o => !(o.z < -36 && o.z > -62 && Math.abs(o.x) < 20));
       (this.flameGlowSprites || []).forEach((fg) => {
         const obj = fg && (fg.sprite || fg.mesh);
         if (obj && obj.position.z < -36 && obj.position.z > -62) {
-          obj.position.x += ox; obj.position.z += oz;
+          obj.position.x += ox; obj.position.z += oz; if (window.CR_MALAKOR) obj.position.y = -80;
         }
       });
     },

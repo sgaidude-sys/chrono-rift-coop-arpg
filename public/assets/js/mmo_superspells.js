@@ -524,7 +524,7 @@
     uniform float uAge;
     uniform float uSeed;
     uniform float uAlpha;
-    uniform float uLit;
+    uniform float uLit; uniform vec3 uTint;
     varying vec3 vNormalV;
     varying vec3 vPosL;
     float h21(vec2 p) { p = fract(p * vec2(127.1, 311.7)); p += dot(p, p + 34.5); return fract(p.x * p.y); }
@@ -535,7 +535,7 @@
       float n = vn(q + uAge * 0.7) * 0.55 + vn(q * 2.3 - uAge * 0.9) * 0.29 + vn(q * 5.1) * 0.16;
       vec3 N = normalize(vNormalV);
       float ndl = smoothstep(0.1, 0.95, dot(N, normalize(vec3(0.35, 0.8, 0.45))) * 0.5 + 0.5 + (n - 0.5) * 0.7);
-      vec3 c = mix(vec3(0.20, 0.165, 0.13), vec3(0.56, 0.49, 0.40), ndl) * uLit;
+      vec3 c = mix(vec3(0.20, 0.165, 0.13), vec3(0.56, 0.49, 0.40), ndl) * uLit * uTint;
       float body = smoothstep(0.12, 0.95, abs(N.z) + (n - 0.5) * 0.9);
       float eaten = smoothstep(uAge * 0.95 - 0.12, uAge * 0.95 + 0.34, n + 0.12);
       gl_FragColor = vec4(c, clamp((1.0 - smoothstep(0.35, 1.0, uAge)) * 0.5 * body * body * eaten * uAlpha, 0.0, 1.0));
@@ -1641,7 +1641,7 @@
           old.mat.dispose();
         }
         const mat = new THREE.ShaderMaterial({
-          uniforms: { uAge: { value: 0 }, uSeed: { value: Math.random() * 20 }, uAlpha: { value: 1.0 }, uLit: { value: 1 - .58 * (this.skyUniforms?.uNight?.value || 0) } },
+          uniforms: { uAge: { value: 0 }, uSeed: { value: Math.random() * 20 }, uAlpha: { value: 1.0 }, uLit: { value: 1 - .58 * (this.skyUniforms?.uNight?.value || 0) }, uTint: { value: new THREE.Vector3(1, 1, 1) } },
           vertexShader: SIMPLE_VERT, fragmentShader: DUST_FRAG,
           transparent: true, depthWrite: false, side: THREE.FrontSide
         });

@@ -272,7 +272,8 @@
             float onCard = step(1.5, vLeafUv.x);
             float snowK = onCard * (1.0 - smoothstep(0.18, 0.55, uN)) * (0.6 + 0.4 * h)
                         + (1.0 - onCard) * smoothstep(0.55, 0.85, vFolN.y);
-            leaf = mix(leaf, vec3(0.9, 0.94, 1.0) * 1.05, clamp(snowK, 0.0, 1.0) * 0.82);
+            leaf = mix(vec3(dot(leaf, vec3(0.3, 0.59, 0.11))), leaf, 0.42) * vec3(0.34, 0.42, 0.42);      // old spruce, nearly black under its load
+            leaf = mix(leaf, vec3(0.84, 0.90, 0.98), clamp(snowK * 1.15, 0.0, 1.0) * 0.9);
           #endif
           // bark: per-material colour, darker at the roots (vCanopyH carries the tube parameter)
           vec3 bark = uBark * (0.62 + 0.38 * vCanopyH);
@@ -697,9 +698,9 @@
     whisperwood: { cfg: [0.00, 1.00, 0.00, 1.00], base: 0x1b6634, tip: 0x62d67a, bloom: 0x4ef4cc },
     catacombs:   { cfg: [0.54, 0.92, 0.46, 0.78], base: 0x1a283c, tip: 0x467c8c, bloom: 0x52f6ee },
     badlands:    { cfg: [0.56, 0.96, 0.08, 1.08], base: 0x544a22, tip: 0xd0a24c, bloom: 0xffb838 },
-    frostpeak:   { cfg: [0.54, 0.88, 0.44, 0.58], base: 0x245270, tip: 0x9ce6ff, bloom: 0x74f8ff },
-    breach:      { cfg: [0.46, 0.88, 0.68, 0.42], base: 0x24265c, tip: 0x6278f2, bloom: 0x50f8ff },
-    infernal:    { cfg: [0.52, 0.92, 0.92, 0.68], base: 0x261412, tip: 0xd84e14, bloom: 0xff9a28 },
+    frostpeak:   { cfg: [0.54, 0.88, 0.44, 0.58], base: 0x4a5a64, tip: 0xd4e2ea, bloom: 0xf4fbff },
+    breach:      { cfg: [0.46, 0.88, 0.68, 0.42], base: 0x1c1c38, tip: 0x6a66a8, bloom: 0x8fdcf0 },
+    infernal:    { cfg: [0.52, 0.92, 0.92, 0.68], base: 0x1d1412, tip: 0x8a4a2a, bloom: 0xff9a28 },
     citadel:     { cfg: [0.46, 0.84, 0.56, 0.48], base: 0x5c5038, tip: 0xf0cc6a, bloom: 0x60f6ff }
   };
   ChronoRiftCoOpGame.splitWorldInit?.('terrain');

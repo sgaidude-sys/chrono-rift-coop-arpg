@@ -70,4 +70,5 @@ for (const file of fs.readdirSync(jsDir)) {
   if (/^(core_game|game)\.[a-f0-9]{16}\.js$/.test(file) &&
       ![engine.url,game.url].includes('assets/js/'+file)) fs.unlinkSync(path.join(jsDir,file));
 }
+require('./glb_slim.js').slimFolder(path.join(out,'assets/models'));
 console.log('Web build',scripts.length,'scripts bundled. HTML bytes',Buffer.byteLength(html),'->',Buffer.byteLength(page),engine.url,game.url);

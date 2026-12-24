@@ -1069,7 +1069,7 @@
     if (m._blFamily) return m._blFamily;
     const id = (m.typeKey || '') + '/' + (m.modelKey || '');
     return m._blFamily = /slime|ooze|greenblob|pinkblob|prickleblob/.test(id) ? 'slime' :
-      /puglin|monster_imp|skeleton|restless_bones|bandit|big_orc|big_tribal/.test(id) ? 'humanoid' :
+      /puglin|monster_imp|skeleton|restless_bones|bandit|big_orc|big_tribal|tm_(bones|raider|orc|warchief|cactus|yeti|yetiling|golem|goleling|frostmaw|cyclops|stalker|fiend|azhazel|imp|cryoimp|assassin|magus|shade)/.test(id) ? 'humanoid' :
       /rat|bat|wasp|cluckbeast|pecker|birb|wing|bird|bee/.test(id) || m.hover ? 'light' : 'beast';
   }
   const ease = value => { const v = clamp(value,0,1); return v*v*(3-2*v); };

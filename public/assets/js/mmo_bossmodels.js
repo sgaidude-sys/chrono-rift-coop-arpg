@@ -19,7 +19,7 @@
       clips: { Idle_Loop: 'Idle', Jog_Fwd_Loop: 'Walk', Walk_Loop: 'Walk', Sword_Attack: 'Attack', Sword_Heavy_Combo: 'Attack', Taunt: 'Attack', Hit_Chest: 'Idle', Death01: 'Die' }
     },
     'sf/frostmaw': {
-      file: 'frostmaw_golem.glb', zone: 'frostpeak', rotY: 0, tint: [0xd6f0ff, 0.35],
+      file: 'frostmaw_golem.glb', zone: '', rotY: 0, tint: [0xd6f0ff, 0.35],
       clips: { Idle_Loop: 'Idle', Jog_Fwd_Loop: 'Walk', Walk_Loop: 'Walk', Sword_Attack: 'Attack1', Sword_Heavy_Combo: 'Attack3', Taunt: 'Attack2', Hit_Chest: 'Defence1', Death01: 'Defence3' }
     }
   };

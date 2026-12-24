@@ -89,7 +89,7 @@
     (M.ZONES || []).forEach((z) => {
       const wb = z.worldBoss;
       if (wb && wb.type === 'ember_wyrm') { wb.model = 'giant/ignaroth'; wb.height = 16; wb.hover = 0; delete wb.tint; }
-      if (z.boss && z.boss.type === 'malakor') { z.boss.model = 'giant/malakor_knight'; delete z.boss.legacy; delete z.boss.scale; z.boss.height = 9; }
+      if (z.boss && z.boss.type === 'malakor') { z.boss.model = 'giant/malakor_knight'; delete z.boss.legacy; delete z.boss.scale; z.boss.height = 5.8; }
       // Hywirl (a serpent that slithers on the ground) and the Leviathan (tentacles on the ground): rigged, grounded
       if (wb && wb.type === 'storm_sovereign') { wb.model = 'giant/hywirl'; wb.height = 9; wb.hover = 0; delete wb.tint; delete wb.legacy; delete wb.scale; }
       if (wb && wb.type === 'leviathan') { wb.model = 'giant/leviathan'; wb.height = 12; wb.hover = 0; delete wb.tint; delete wb.legacy; delete wb.scale; }
@@ -490,7 +490,7 @@
         const LEN = 0.6, GRIP = 0.5;                                        // model units (he is ~1 tall); grip height on the sword
         const k = LEN / Math.max(sz.y, 1e-4);
         w.scale.setScalar(k); w.position.set(0, -GRIP * k, 0);
-        const g = new THREE.Group(); g.name = 'crKnightSword'; g.add(w);
+        const g = new THREE.Group(); g.name = 'crKnightSword'; g.userData.weaponId = 'Sword_Golden'; g.add(w);
         g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z));
         g.position.set(0.005, 0.085, 0.02);                                  // centre of the fist (hand bone space)
         hand.add(g);
@@ -561,7 +561,7 @@
           m.hp = m.maxHp; m._plateDirty = true;
           if (m.nameplateSprite) m.nameplateSprite.userData.lastKey = '';
         } else {
-          m.desiredHeight = 9; if (m._knightSpeed) m.speed = m._knightSpeed;
+          m.desiredHeight = 5.8; if (m._knightSpeed) m.speed = m._knightSpeed;
         }
         m.modelKey = key;
         this.applyMobModel(m);
