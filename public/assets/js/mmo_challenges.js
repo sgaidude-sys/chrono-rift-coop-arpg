@@ -131,10 +131,10 @@
     chalUnlocked() { return !!(this.player && (this.player.level || 1) >= UNLOCK); },
 
     // why a challenge cannot start now ('' = it can)
-    chalBlocked() {
+    chalBlocked(train) {
       const p = this.player;
       if (!p || p.dead || !this.isInWorld || !this.mmoState) return 'You cannot start a challenge right now.';
-      if (!this.chalUnlocked()) return `Combat Challenges unlock at Level ${UNLOCK}.`;
+      if (!train && !this.chalUnlocked()) return `Combat Challenges unlock at Level ${UNLOCK}.`;
       if (this._op || this._dp || orig.riftStoryBusy.call(this)) return 'Finish the story encounter first.';
       if (this._rift && this._rift.phase === 'wave') return 'Finish the open rift first.';
       if (this.remotePeers && this.remotePeers.size && !this.isRoomHost) return "Only the realm's host can start a challenge.";
@@ -166,9 +166,9 @@
 
     // ---- one attempt ----------------------------------------------------------------
     chalStart(id) {
-      const c = BY[id], p = this.player; if (!c) return;
+      const c = id && id.train ? id : BY[id], p = this.player; if (!c) return;   // the training ring (mmo_moveset.js) uses the same stage
       if (this._chal) this.chalClear();
-      const why = this.chalBlocked();
+      const why = this.chalBlocked(c.train);
       if (why) { this.showLootToast && this.showLootToast(why); return; }
       css();
       document.querySelectorAll('#cr-chal-end').forEach((x) => x.remove());
@@ -189,7 +189,7 @@
       const g = new THREE.RingGeometry(RING, RING + 0.28, 80); g.rotateX(-Math.PI / 2);
       R.ring = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xf3d478, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide }));
       R.ring.position.set(R.x, 0.09, R.z); this.scene.add(R.ring);
-      R.ban = document.createElement('div'); R.ban.id = 'cr-chal-ban'; R.ban.dataset.id = id; document.body.appendChild(R.ban);
+      R.ban = document.createElement('div'); R.ban.id = 'cr-chal-ban'; R.ban.dataset.id = c.id; document.body.appendChild(R.ban);
       document.body.classList.add('cr-chal');
       this.chalHud(true);
     },
@@ -303,6 +303,7 @@
 
     chalHud(force) {
       const R = this._chal; if (!R) return;
+      if (R.c.train) { this.msTrainHud(force); return; }
       const c = R.c, run = R.phase === 'run';
       const v = c.low ? R.down : R.score, live = c.id === 'sky' || c.id === 'float' || c.id === 'clean';
       const md = c.low ? medalOf(c, R.t || 0.01) : medalOf(c, R.score);
@@ -375,6 +376,7 @@
           this.chalFoe(R, x, z);
         }
       }
+      if (c.train) { this.msTrainTick(dt); return; }
       if (R.left <= 0 || (c.total && R.down >= c.total)) { this.chalEnd('time'); return; }
       this.chalHud();
     },
@@ -389,7 +391,7 @@
       let left = was;
       if (life && first) {
         const S = this._style && this._style.cast, k = S && performance.now() - S.at < 1500 ? S.kind : 'b';
-        left = was - (k === 'ult' ? 5 : k === 'b' ? 1 : 2);
+        left = was - (k === 'ult' ? 5 : k === 'b' || k.startsWith('ms_') ? 1 : 2);
       }
       const falls = life && left <= 0;
       mob.hp = falls ? 1 : 1e12;
@@ -399,7 +401,7 @@
       try { r = orig.applyDamageToMonster.apply(this, arguments); } finally { this._chalIn--; }
       const hit = mob.dead || mob.hp < (falls ? 1 : 1e12);
       if (mob.dead) { this.chalFell(mob); return r; }
-      if (hit && first) { mob._chalLife = left; if (air || (mob.cc && mob.cc.st === 1)) mob._sky++; }
+      if (hit && first) { mob._chalLife = left; const cast = this._style && this._style.cast, spin = cast && cast.kind === 'ms_wheel'; if ((air || (mob.cc && mob.cc.st === 1)) && !(spin && mob._skyCast === cast)) mob._sky++; mob._skyCast = cast; }
       mob.hp = life ? Math.max(1, Math.round(mob.maxHp * Math.max(0.02, mob._chalLife / life))) : mob.maxHp;
       return r;
     },

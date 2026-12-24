@@ -34,7 +34,7 @@
   ];
   const PER_RANK = 100, MAX = PER_RANK * RANKS.length - 1;
   const FRESH = [1, 0.6, 0.35, 0.2, 0.12];
-  const BASE = { b: 4, s2: 9, s3: 9, s4: 9, ult: 14, mv_lunge: 8, mv_rise: 9, mv_break: 9 };
+  const BASE = { b: 4, s2: 9, s3: 9, s4: 9, ult: 14, mv_lunge: 8, mv_rise: 9, mv_break: 9, ms_delay: 10, ms_wheel: 8, ms_flurry: 6, ms_release: 14 };
   const CAST_CAP = 40;
   // per rank D … SSS: bonus gold, bonus XP, chance of one extra item from a kill
   const PAY = { gold: [0, 0.1, 0.2, 0.3, 0.5, 0.75, 1], xp: [0, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4], item: [0, 0, 0, 0, 0.04, 0.07, 0.1] };
