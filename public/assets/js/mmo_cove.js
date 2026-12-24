@@ -313,7 +313,7 @@
   function makeMoteTex() {
     if (_moteTex) return _moteTex;
     const cv = document.createElement('canvas'); cv.width = 64; cv.height = 64;
-    const x = cv.getContext('2d');
+    const x = cv.getContext('2d', { willReadFrequently: true });
     const rg = x.createRadialGradient(32, 32, 2, 32, 32, 30);
     rg.addColorStop(0, 'rgba(255,252,225,1)');
     rg.addColorStop(0.35, 'rgba(255,214,108,0.75)');

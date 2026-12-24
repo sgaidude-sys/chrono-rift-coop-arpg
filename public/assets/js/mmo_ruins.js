@@ -216,7 +216,7 @@
     const out = step0.apply(this, arguments); if (!this.isInWorld || S.failed) return out; FU.uTime.value += dt; U2.uTime.value += dt;
     if ((S.tick = (S.tick || 0) - dt) > 0) return out; S.tick = .5; const p = this.player && this.player.pos, Z = this.worldGen && this.worldGen.zoneById; if (!p || !Z) return out;
     try {
-      const away = this.inCove && this.inCove(); if (!S.P) { if (!away) load(this); return out; }
+      const away = this.inCove && this.inCove(); if (!S.P) { if (!away && !(window.CR_FIRST_RUN && window.CR_COVE && !this._worldArtReleased)) load(this); return out; }
       if (!S.swapped && !(this._envm && this._envm.finishing)) S.swapped = swap(this);
       for (const Q of SITES) { const z = Z[Q.zone], at = z && z[Q.at]; if (!at || !window.CR_TITAN || !CR_TITAN.owns(z, Q.at === 'worldBossPos')) continue; const d = Math.hypot(p.x - at[0], p.z - at[1]); if (!S.arenas[Q.id] && d < 210) S.arenas[Q.id] = arena(this, { id: Q.id, bossPos: at, R: Q.R }); const A = S.arenas[Q.id]; if (A) A.visible = d < 180; }
       for (const id of Object.keys(OWN)) { const z = Z[id]; if (!z || !z.bossPos) continue; const d = Math.hypot(p.x - z.bossPos[0], p.z - z.bossPos[1]); if (!S.arenas[id] && d < 200) S.arenas[id] = arena(this, z); const A = S.arenas[id]; if (A) A.visible = d < 170; }

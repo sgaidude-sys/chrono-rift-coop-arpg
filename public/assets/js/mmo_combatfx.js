@@ -64,7 +64,7 @@
   function makeIconTexture(el) {
     const S = 128, c = document.createElement('canvas');
     c.width = c.height = S;
-    const g = c.getContext('2d');
+    const g = c.getContext('2d', { willReadFrequently: true });
     const col = ELEM[el].css;
     const halo = g.createRadialGradient(64, 64, 8, 64, 64, 62);
     halo.addColorStop(0, col + 'aa'); halo.addColorStop(0.55, col + '33'); halo.addColorStop(1, col + '00');
@@ -306,7 +306,7 @@
   function makeRuneTexture() {
     const S = 512, c = document.createElement('canvas');
     c.width = c.height = S;
-    const g = c.getContext('2d');
+    const g = c.getContext('2d', { willReadFrequently: true });
     g.translate(S / 2, S / 2);
     g.strokeStyle = '#fff'; g.lineWidth = 6; g.lineCap = 'round';
     g.beginPath(); g.arc(0, 0, 236, 0, Math.PI * 2); g.stroke();

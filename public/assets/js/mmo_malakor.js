@@ -29,7 +29,7 @@
 
   // ================================================================ the great clock: floor, hands, falling wheels
   function face() {
-    const N = 2048, mk = () => { const c = document.createElement('canvas'); c.width = c.height = N; return c; }, A = mk(), B = mk(), x = A.getContext('2d'), h = B.getContext('2d'), r = rnd(77), C = N / 2, R = C * .985;
+    const N = 2048, mk = () => { const c = document.createElement('canvas'); c.width = c.height = N; return c; }, A = mk(), B = mk(), x = A.getContext('2d', { willReadFrequently: true }), h = B.getContext('2d', { willReadFrequently: true }), r = rnd(77), C = N / 2, R = C * .985;
     x.fillStyle = '#3d3a47'; x.fillRect(0, 0, N, N); h.fillStyle = '#9a9a9a'; h.fillRect(0, 0, N, N);
     const rings = [0, .13, .3, .47, .64, .8, .93, 1], seg = [1, 12, 12, 24, 24, 36, 48];
     // dark marble, every slab cut from a different block

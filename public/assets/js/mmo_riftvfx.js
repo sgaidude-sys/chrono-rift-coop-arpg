@@ -14,7 +14,7 @@
     if (_sparkTex) return _sparkTex;
     const c = document.createElement('canvas');
     c.width = 64; c.height = 64;
-    const ctx = c.getContext('2d');
+    const ctx = c.getContext('2d', { willReadFrequently: true });
     const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
     g.addColorStop(0.0, 'rgba(255,255,255,1.0)');
     g.addColorStop(0.28, 'rgba(255,235,200,0.85)');

@@ -30,7 +30,7 @@
     if (kit) return kit;
     let s = 41; const r = () => ((s = (Math.imul(s, 1664525) + 1013904223) | 0) >>> 0) / 4294967296;
     const tex = (base, dark, light, strata) => {
-      const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d'); x.fillStyle = base; x.fillRect(0, 0, 512, 512);
+      const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = base; x.fillRect(0, 0, 512, 512);
       for (let i = 0; i < 90; i++) { const px = r() * 512, py = r() * 512, R = 20 + r() * 90, G = x.createRadialGradient(px, py, 0, px, py, R); G.addColorStop(0, r() > .5 ? dark : light); G.addColorStop(1, 'rgba(0,0,0,0)'); x.globalAlpha = .22; x.fillStyle = G; x.fillRect(px - R, py - R, R * 2, R * 2); }
       x.globalAlpha = 1;
       if (strata) for (let y = 0; y < 512; y += 4 + r() * 13) { x.fillStyle = r() > .5 ? dark : light; x.globalAlpha = .1 + r() * .3; x.beginPath(); x.moveTo(0, y); for (let k = 0; k <= 16; k++) x.lineTo(k * 32, y + Math.sin(k * .785 + y) * 3); for (let k = 16; k >= 0; k--) x.lineTo(k * 32, y + 2 + r() * 5 + Math.sin(k * .785 + y) * 3); x.fill(); }

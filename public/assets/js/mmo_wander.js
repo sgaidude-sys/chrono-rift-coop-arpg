@@ -32,7 +32,7 @@
   // nameplate: name + "Wandering Ranger · NPC" in slate tones (players' plates are white/gold)
   function plate(name, cls) {
     const c = document.createElement('canvas'); c.width = 256; c.height = 72;
-    const x = c.getContext('2d');
+    const x = c.getContext('2d', { willReadFrequently: true });
     x.textAlign = 'center'; x.textBaseline = 'middle';
     x.font = '800 26px Inter, sans-serif'; x.lineWidth = 5; x.strokeStyle = 'rgba(0,0,0,.85)';
     x.strokeText(name, 128, 22); x.fillStyle = '#b9c7d6'; x.fillText(name, 128, 22);

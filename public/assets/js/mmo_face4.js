@@ -353,7 +353,7 @@ function skinTest(geo,map,cls){
   const f=i=>{const v=vote.get(keys[i]);return v[1]>=v[0];};f.hair=i=>!!hairy[i];return f;
 }
 // The new surface replaces the old low-poly face: its skin triangles come out, every hair triangle stays exactly as modelled.
-function strip(geo,toRest,o,isSkin,cls,head){
+function* strip(geo,toRest,o,isSkin,cls,head){
   const D=o.D,J=o.J,R=o.rest,nu=J.nu,s0=J.side,s1=nu-1-J.side,nr=J.nv-5,mid=nu>>1,P=geo.attributes.position,n=P.count,q=D.q,p=new THREE.Vector3();
   const skin=(X,Z)=>{const x=X/.05,z=(Z-(D.ez+(D.bz||D.mz))/2)/.05,x2=x*x;return q[0]+q[1]*x2+q[2]*x2*x2+q[3]*z+q[4]*z*z+q[5]*z*z*z+q[6]*x2*z+q[7]*x2*z*z+q[8]*z*z*z*z;};
   const V=new Float32Array(n*3),K=new Uint8Array(n);
@@ -372,6 +372,7 @@ function strip(geo,toRest,o,isSkin,cls,head){
     if(cls==='vanguard'&&ax<.034&&y>-.04&&y<.0355&&z<D.bot+.004&&z>D.bot-.024)drop=true;                       // what was left of her old chin, in front of the new neck
     if(cls==='berserker'&&ax<.056&&y>-.02&&y<.056&&z>(D.b0||D.bot)-.002&&z<D.mz+.004)drop=true;                         // red shards under the jaw
     if(drop){gone++;cut[t/3]=1;}}
+  yield;
   // trim the slivers left hanging along the cut: triangles that lost two or more neighbours
   const ids=new Map(),W=new Int32Array(n);for(let i=0;i<n;i++){const k=[V[i*3],V[i*3+1],V[i*3+2]].map(v=>v.toFixed(5)).join();let q=ids.get(k);if(q===undefined)ids.set(k,q=ids.size);W[i]=q;}
   const ek=(a,b)=>a<b?a*1e6+b:b*1e6+a,open=new Set(),edges=t=>{const a=W[src[t*3]],b=W[src[t*3+1]],c=W[src[t*3+2]];return [ek(a,b),ek(b,c),ek(c,a)];};
@@ -379,12 +380,15 @@ function strip(geo,toRest,o,isSkin,cls,head){
   for(let it=0;it<3;it++){const more=[];for(let t=0;t<cut.length;t++){if(cut[t])continue;const a=src[t*3]*3,b=src[t*3+1]*3,c=src[t*3+2]*3,z=(V[a+2]+V[b+2]+V[c+2])/3,y=(V[a+1]+V[b+1]+V[c+1])/3;
      if(z>D.ez-.004||z<D.bot-.012||y>.052)continue;if(Math.abs(V[a]+V[b]+V[c])/3<.040&&!K[src[t*3]]&&!K[src[t*3+1]]&&!K[src[t*3+2]])continue;if(edges(t).filter(e=>open.has(e)).length>=2)more.push(t);}
     if(!more.length)break;for(const t of more){cut[t]=1;gone++;edges(t).forEach(e=>open.add(e));}}
+  yield;
   {const par=new Int32Array(ids.size).map((_,i)=>i),find=i=>{while(par[i]!==i)i=par[i]=par[par[i]];return i;},size=new Map(),hit=new Set();      // loose shards: little islands the cut left behind
    for(let t=0;t<cut.length;t++)if(!cut[t]){const a=find(W[src[t*3]]);par[find(W[src[t*3+1]])]=a;par[find(W[src[t*3+2]])]=find(a);}
    for(let t=0;t<cut.length;t++)if(!cut[t]){const r=find(W[src[t*3]]);size.set(r,(size.get(r)||0)+1);if(edges(t).some(e=>open.has(e)))hit.add(r);}
    for(let t=0;t<cut.length;t++)if(!cut[t]){const r=find(W[src[t*3]]);if(hit.has(r)&&size.get(r)<26&&V[src[t*3]*3+1]<.06&&(size.get(r)<6||Math.abs(V[src[t*3]*3])>.040)){cut[t]=1;gone++;}}}
   for(let t=0;t<cut.length;t++)if(!cut[t])out.push(src[t*3],src[t*3+1],src[t*3+2]);
+  yield;
   growLocks(o,V,K,out,skin);
+  yield;
   // smooth hair normal and strand direction, shared by vertices at the same spot
   const NA=geo.attributes.normal,sn=new Float32Array(ids.size*3),hN=new Float32Array(n*3),hT=new Float32Array(n*3),toO=new THREE.Matrix3().setFromMatrix4(toRest.clone().invert()),v=new THREE.Vector3(),A=new THREE.Vector3(),B=new THREE.Vector3(),C=new THREE.Vector3(),nR=new THREE.Matrix3().setFromMatrix4(toRest);
   for(let t=0;t<cut.length;t++){const i=[0,1,2].map(k=>src[t*3+k]);A.fromArray(V,i[0]*3);B.fromArray(V,i[1]*3).sub(A);C.fromArray(V,i[2]*3).sub(A);v.crossVectors(B,C);
@@ -392,6 +396,7 @@ function strip(geo,toRest,o,isSkin,cls,head){
   for(let it=0;it<2;it++){const s2=sn.slice();for(let t=0;t<cut.length;t++)for(const [a,b] of [[0,1],[1,2],[2,0]]){const x=W[src[t*3+a]]*3,y=W[src[t*3+b]]*3,d=sn[x]*sn[y]+sn[x+1]*sn[y+1]+sn[x+2]*sn[y+2];if(d>0)for(let k=0;k<3;k++){s2[x+k]+=sn[y+k]*.35;s2[y+k]+=sn[x+k]*.35;}}sn.set(s2);}
   for(let i=0;i<n;i++){const k=W[i]*3;v.set(sn[k],sn[k+1],sn[k+2]).normalize();A.set(V[i*3+1]-.045,-V[i*3],0).normalize();B.crossVectors(v,A).normalize();if(B.z>0)B.negate();
     v.applyMatrix3(toO).normalize().toArray(hN,i*3);B.applyMatrix3(toO).normalize().toArray(hT,i*3);}
+  yield;
   const g=geo.clone();g.setAttribute('hN',new THREE.BufferAttribute(hN,3));g.setAttribute('hT',new THREE.BufferAttribute(hT,3));
   const hh=new Float32Array(n),si=geo.attributes.skinIndex,sw=geo.attributes.skinWeight,wk=sw.normalized?1/(sw.array instanceof Uint8Array?255:65535):1;
   for(let i=0;i<n;i++){let w=0;if(si.getX(i)===head)w+=sw.getX(i);if(si.getY(i)===head)w+=sw.getY(i);if(si.getZ(i)===head)w+=sw.getZ(i);if(si.getW(i)===head)w+=sw.getW(i);
@@ -405,11 +410,11 @@ function strip(geo,toRest,o,isSkin,cls,head){
    g.setAttribute('position',flt);}
   g.setAttribute('hHair',new THREE.BufferAttribute(hh,1));g.setIndex(out);g.clearGroups();return {g,gone};
 }
-const CR_FACE4=window.CR_FACE4={STYLE,attachSync(g,f,cls,data){
+const CR_FACE4=window.CR_FACE4={STYLE,attachSync(g,f,cls,data){const it=this.steps(g,f,cls,data);while(!it.next().done);},*steps(g,f,cls,data){
   let mesh;g.scene.traverse(o=>{if(!mesh&&o.isSkinnedMesh)mesh=o;});const u=f.uniforms,rest=u.hfRest.value;
   const U={fA:{value:new THREE.Vector4()},fB:{value:new THREE.Vector4()},fC:{value:new THREE.Vector4()},fD:{value:new THREE.Vector4()},fFill:{value:1},cSkin:{value:u.hfL0.value.clone().lerp(u.hfL1.value,.5).multiply(new THREE.Color(u.hfVC.value.x,u.hfVC.value.y,u.hfVC.value.z))}};
   if(STYLE[cls].tone)U.cSkin.value.multiply(new THREE.Color(...STYLE[cls].tone));
-  const o=build(cls,data,U);{const mt=[].concat(mesh.material)[0],r=strip(mesh.geometry,rest,o,skinTest(mesh.geometry,mt.map,cls),cls,mesh.skeleton.bones.findIndex(b=>b.name==='Head'));mesh.geometry=r.g;o.stripped=r.gone;}u.hfIrisOn.value=0;
+  const o=build(cls,data,U);yield;{const mt=[].concat(mesh.material)[0],test=skinTest(mesh.geometry,mt.map,cls);yield;const r=yield* strip(mesh.geometry,rest,o,test,cls,mesh.skeleton.bones.findIndex(b=>b.name==='Head'));mesh.geometry=r.g;o.stripped=r.gone;}u.hfIrisOn.value=0;
   const sk=mesh.skeleton,i=sk.bones.findIndex(b=>b.name==='Head');
   const toBl=new THREE.Matrix4().set(1,0,0,0,0,0,-1,0,0,1,0,0,0,0,0,1);
   o.matrixAutoUpdate=false;o.matrix.copy(sk.boneInverses[i]).multiply(mesh.bindMatrix).multiply(rest.clone().invert()).multiply(toBl);
@@ -469,9 +474,11 @@ float hBand(float s,float z,float f,float zf,float w){return mix(.5,hNoise(vec2(
 // Films: the face data travels with the film's other files, then follows the same expression tracks as the older face.
 let faces4=null,loading=null;
 CR_FACE4.load=()=>loading||(loading=fetch('assets/models/heroes/hero_faces4.json?v=5').then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json();}).then(d=>faces4=d).catch(e=>{loading=null;console.warn('[face4]',e);return null;}));
-CR_FACE4.wear=(model,f,cls,fill=1)=>{
+CR_FACE4.wear=(model,f,cls,fill=1)=>{const it=CR_FACE4.wearSteps(model,f,cls,fill);let r;while(!(r=it.next()).done);return r.value;};
+// The same work in slices of a few milliseconds, for a film that is prepared while the player is still fighting.
+CR_FACE4.wearSteps=function*(model,f,cls,fill=1){
   if(!faces4?.faces?.[cls]||!STYLE[cls])return false;
-  try{CR_FACE4.attachSync({scene:model},f,cls,faces4);}catch(e){console.warn('[face4]',e);return false;}
+  try{yield* CR_FACE4.steps({scene:model},f,cls,faces4);}catch(e){console.warn('[face4]',e);return false;}
   const u=f.uniforms;f.uniforms4.fFill.value=fill;
   f.mesh4.onBeforeRender=()=>{const a=u.hfA.value,b=u.hfB.value,w=u.hfBrow.value,g=u.fmAim.value;
     f.pose({br:a.x,bl:a.y,sq:a.z,open:a.w*.75,smile:b.x,frown:Math.min(1,b.y*1.7),wide:b.z,round:b.w,up:w.x,inn:Math.max(-1,Math.min(1,w.y)),x:g.x,y:g.y-.11,tear:Math.max(0,w.y-.6)*1.2});};

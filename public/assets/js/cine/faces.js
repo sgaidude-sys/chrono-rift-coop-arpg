@@ -79,12 +79,13 @@
     };
   }
 
-  function heroine(S,plate,voiceFile){
+  async function heroine(S,plate,voiceFile,pause){
     if(!plate||S.def.id==='the_oath')return null;
     const actor=S.champ,film=S.def.id;
     const face=window.CR_HEROFACE.attach(actor.model,S.cls,{plate,fitSockets:true});
     if(!face)return null;
-    window.CR_FACE4?.wear(actor.model,face,S.cls,film==='those_before'?.8:1);
+    await pause();
+    if(window.CR_FACE4){const it=CR_FACE4.wearSteps(actor.model,face,S.cls,film==='those_before'?.8:1);while(!it.next().done)await pause();}
     const u=face.uniforms,voice=tracks(S,'hero',voiceFile);
     u.fmFill.value=({berserker:1.4,ranger:1.1,arcanist:1,vanguard:.98}[S.cls]||1)*(film==='those_before'?.8:1);
     return t=>{
@@ -232,9 +233,9 @@
 
   window.CR_FILM_FACES={
     hasLyra:id=>Object.hasOwn(lyraLines,id),
-    attach(S,plate,voiceFile){
+    async attach(S,plate,voiceFile,pause=async()=>{}){
       const oath=S.def.id==='the_oath';
-      const hero=heroine(S,plate,voiceFile);
+      const hero=await heroine(S,plate,voiceFile,pause);
       const lyra=morphActor(S,oath?S.champ:S.lyra,'lyra',voiceFile);
       const human=oath?morphActor(S,S.lyra,'human',voiceFile):null;
       return t=>{hero?.(t);lyra?.(t);human?.(t);};

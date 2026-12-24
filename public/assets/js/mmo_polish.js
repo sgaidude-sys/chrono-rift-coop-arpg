@@ -239,7 +239,7 @@
       }
       // ---- shard pool ----
       const geo = new THREE.OctahedronGeometry(1, 0);
-      geo.scale(0.45, 1.35, 0.45);
+      geo.scale(0.34, 1.05, 0.26);
       const mat = new THREE.MeshPhongMaterial({
         color: 0xffffff,
         specular: 0xffffff,
@@ -251,7 +251,7 @@
       mat.onBeforeCompile = function (shader, r) {
         if (prevShardCompile) prevShardCompile.call(this, shader, r);
         const OUT = 'gl_FragColor = vec4( outgoingLight, diffuseColor.a );';
-        shader.fragmentShader = shader.fragmentShader.replace(OUT, `outgoingLight += diffuseColor.rgb * 0.72;\n${OUT}`);
+        shader.fragmentShader = shader.fragmentShader.replace(OUT, `outgoingLight = outgoingLight * 0.9 + diffuseColor.rgb * 0.30;\n${OUT}`);
       };
       mat.customProgramCacheKey = () => 'cr-shard-phong1';
       const inst = new THREE.InstancedMesh(geo, mat, 320);
@@ -316,9 +316,9 @@
         s.vx = x * out; s.vy = 3.2 + Math.random() * 4.2; s.vz = z * out;
         s.ax.set(Math.random() - .5, Math.random() - .5, Math.random() - .5).normalize();
         s.rot = Math.random() * 6.28; s.spin = (Math.random() - .5) * 18;
-        s.size = (.1 + Math.random() * .14) * Math.min(2.2, .6 + h * .25) * big;
+        s.size = (.06 + Math.random() * Math.random() * .17) * Math.min(2.2, .6 + h * .25) * big;
         s.t = 0; s.life = .85 + Math.random() * .45;
-        s.col.copy(base).lerp(this._shardWhite, Math.random() * .3).multiplyScalar(1.15 + Math.random() * .55);
+        s.col.copy(base).lerp(this._shardWhite, Math.random() * .2).multiplyScalar(.75 + Math.random() * .5);
         this._shards.push(s);
       }
       if ((mob.isBoss || mob.isElite) && this.spawnLightPillar) this.spawnLightPillar(mob.pos, color, mob.isBoss ? 1.6 : 0.9, mob.isBoss ? 1.2 : 0.6, mob.isBoss ? 22 : 12);
@@ -355,8 +355,9 @@
         if (s.y < s.size * 0.6) { s.y = s.size * 0.6; s.vy = Math.abs(s.vy) * 0.32; s.vx *= 0.6; s.vz *= 0.6; s.spin *= 0.5; }
         s.rot += s.spin * dt;
         const k = s.t / s.life;
-        const sc = s.size * (k < 0.08 ? k / 0.08 : (k > 0.6 ? 1 - (k - 0.6) / 0.4 : 1));
+        let sc = s.size * (k < 0.08 ? k / 0.08 : (k > 0.6 ? 1 - (k - 0.6) / 0.4 : 1));
         _p.set(s.x, s.y, s.z);
+        const cd = this.camera ? this.camera.position.distanceTo(_p) : 99; if (cd < 7) sc *= Math.max(0, (cd - 2.2) / 4.8);   // never a card across the lens
         _q.setFromAxisAngle(s.ax, s.rot);
         _s.set(sc, sc, sc);
         _m.compose(_p, _q, _s);

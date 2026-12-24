@@ -126,7 +126,7 @@
       // The old rotating 170vmax conic mask was larger than five 16:9 screens.
       const rays = root.querySelector('.lines');
       rays.width = 1600; rays.height = 900;
-      const ctx = rays.getContext('2d');
+      const ctx = rays.getContext('2d', { willReadFrequently: true });
       if (ctx) {
         ctx.translate(800,450);
         const ink = ctx.createRadialGradient(0,0,205,0,0,790);

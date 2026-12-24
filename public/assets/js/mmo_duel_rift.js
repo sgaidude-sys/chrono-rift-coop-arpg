@@ -91,7 +91,7 @@
   }
   // broken ice: flat faces, white bruises, a little of its own light
   function iceKit() {
-    if (rockMat) return; const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'), r = seed(7); x.fillStyle = '#8fb6c8'; x.fillRect(0, 0, 256, 256);
+    if (rockMat) return; const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d', { willReadFrequently: true }), r = seed(7); x.fillStyle = '#8fb6c8'; x.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 70; i++) { const px = r() * 256, py = r() * 256, R = 14 + r() * 60, G = x.createRadialGradient(px, py, 0, px, py, R); G.addColorStop(0, r() > .5 ? 'rgba(44,92,118,.4)' : 'rgba(236,248,252,.5)'); G.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = G; x.fillRect(px - R, py - R, R * 2, R * 2); }
     for (let i = 0; i < 34; i++) { let px = r() * 256, py = r() * 256; x.strokeStyle = 'rgba(240,250,255,' + (.25 + r() * .5) + ')'; x.lineWidth = .5 + r() * 1.3; x.beginPath(); x.moveTo(px, py); for (let j = 0; j < 5; j++) { px += (r() - .5) * 60; py += (r() - .5) * 60; x.lineTo(px, py); } x.stroke(); }
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding;

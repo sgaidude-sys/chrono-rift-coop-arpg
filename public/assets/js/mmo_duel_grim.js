@@ -20,7 +20,7 @@
   function logKit() {
     if (kit) return kit;
     let s = 77; const r = () => ((s = (Math.imul(s, 1664525) + 1013904223) | 0) >>> 0) / 4294967296;
-    const c = document.createElement('canvas'); c.width = 512; c.height = 1024; const x = c.getContext('2d');
+    const c = document.createElement('canvas'); c.width = 512; c.height = 1024; const x = c.getContext('2d', { willReadFrequently: true });
     x.fillStyle = '#6a5642'; x.fillRect(0, 0, 512, 1024);
     for (let i = 0; i < 230; i++) {                                     // plates of bark between dark, wandering cracks
       let px = r() * 512, py = r() * 1024; const n = 5 + r() * 10, dark = r() > .4;

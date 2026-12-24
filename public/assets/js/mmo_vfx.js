@@ -102,7 +102,7 @@
   function softDotTexture() {
     const c = document.createElement('canvas');
     c.width = c.height = 64;
-    const g = c.getContext('2d');
+    const g = c.getContext('2d', { willReadFrequently: true });
     const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
     gr.addColorStop(0, 'rgba(255,255,255,1)');
     gr.addColorStop(0.25, 'rgba(255,255,255,0.8)');

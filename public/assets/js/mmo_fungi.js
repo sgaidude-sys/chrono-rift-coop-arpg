@@ -15,7 +15,7 @@
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   const _a = V(0,0,0), _b = V(0,0,0);
   const rnd = (seed) => { let s = seed * 7919 + 17; return () => ((s = (Math.imul(s, 1664525) + 1013904223) | 0) >>> 0) / 4294967296; };
-  const tex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.encoding = THREE.sRGBEncoding; return t; };
+  const tex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d', { willReadFrequently: true }), w, h); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.encoding = THREE.sRGBEncoding; return t; };
 
   // Cap skin in the top 60% of the sheet, gills in the next 20%, stem at the bottom: one map, one material.
   let kit = null;

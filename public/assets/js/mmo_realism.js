@@ -128,6 +128,37 @@
         float strokes = gNoise(vec2(gUv.x * 7.0 + gUv.y * 2.0, gUv.y * 1.6));
         col *= mix(1.0, 0.9 + strokes * 0.2, detailK * (1.0 - dirtW) * (1.0 - rockW) * (1.0 - townPave));
       }
+      // close up: a second, finer scan and its own relief, so bare ground stays crisp under the hero
+      float fineK = uFine * uRealGround * (1.0 - smoothstep(13.0, 40.0, camD)) * (1.0 - townPave);
+      if (fineK > 0.01) {
+        float bare = clamp(1.0 - cb.r / wsum, 0.0, 1.0) * (1.0 - 0.7 * snowW) * (1.0 - rockW), wet = cb.g / wsum;
+        mat2 fr = mat2(0.6, -0.8, 0.8, 0.6);
+        float fh = dot(texture2D(uRealGravel, fr * gUv * 0.92).rgb, vec3(0.42)) * 1.25 + dot(texture2D(uRealDirt, gUv * 1.31 + 0.2).rgb, vec3(0.42)) * 1.2;
+        float gapF = 1.0, cell = 0.5, slabs = 0.0;
+        if (uFine > 0.8 && bare > 0.05 && riftW + ashW < 0.5 && snowW < 0.5) {
+          // old paving pressed into the dirt of the stone lands, baked mud in the desert
+          float wide = mix(1.25, 0.62, wet);
+          slabs = smoothstep(0.47, 0.60, gNoise(gUv * 0.085 + 51.0) * 0.7 + n2 * 0.3) * bare * (1.0 - road) * (1.0 - smoothstep(18.0, 40.0, camD));
+          if (slabs > 0.01) {
+            vec2 q = gUv * wide + (vec2(gNoise(gUv * 1.3), gNoise(gUv * 1.3 + 8.0)) - 0.5) * 0.24, qi = floor(q), qf = fract(q); float a1 = 9.0, a2 = 9.0;
+            for (int yy = -1; yy <= 1; yy++) for (int xx = -1; xx <= 1; xx++) {
+              vec2 c = vec2(float(xx), float(yy)), o = c + 0.12 + 0.76 * vec2(gHash(qi + c + 3.0), gHash(qi + c + 29.7)) - qf; float d = dot(o, o);
+              if (d < a1) { a2 = a1; a1 = d; cell = gHash(qi + c + 61.0); } else if (d < a2) a2 = d;
+            }
+            gapF = smoothstep(0.015, 0.10, sqrt(a2) - sqrt(a1));
+          }
+        }
+        float rough = clamp(pow(max(fh, 0.02), 1.5) * 1.55, 0.30, 1.85);
+        col *= mix(1.0, rough, fineK * mix(0.18, 0.55, bare));
+        col *= mix(vec3(1.0), mix(vec3(0.34, 0.31, 0.29), mix(vec3(0.86), vec3(1.26, 1.22, 1.16), cell), gapF), slabs * fineK * 0.85);
+        float H = fh * 0.9 + gapF * slabs * 1.5;
+        vec3 px = dFdx(vTerrW), py = dFdy(vTerrW), r1 = cross(py, vec3(0.0, 1.0, 0.0)), r2 = cross(vec3(0.0, 1.0, 0.0), px);
+        float dt3 = dot(px, r1);
+        vec3 slopeG = sign(dt3) * (dFdx(H) * r1 + dFdy(H) * r2) / max(abs(dt3), 1e-6);
+        vec3 sF = normalize(uSunDirG);
+        float lit = dot(normalize(vec3(0.0, 1.0, 0.0) - clamp(slopeG * 0.030, -0.7, 0.7)), sF) / max(0.3, sF.y);
+        col *= mix(1.0, clamp(lit, 0.55, 1.45), fineK * mix(0.35, 0.85, bare));
+      }
       // cavity: low-frequency dips sit a little darker at any distance
       col *= 0.9 + 0.1 * smoothstep(0.2, 0.75, n1);
     }
@@ -150,13 +181,14 @@
       if (mat && U && !mat.userData.detailPatched) {
         mat.userData.detailPatched = true;
         U.uSunDirG = U.uSunDirG || { value: new THREE.Vector3(0.5, 0.6, 0.6) };
+        U.uFine = U.uFine || { value: 0 };
         const prev = mat.onBeforeCompile;
         mat.onBeforeCompile = (shader, r) => {
           prev.call(mat, shader, r);
-          shader.uniforms.uSunDirG = U.uSunDirG;
+          shader.uniforms.uSunDirG = U.uSunDirG; shader.uniforms.uFine = U.uFine;
           if (shader.fragmentShader.indexOf('diffuseColor.rgb = col * uAlbedoScale;') < 0) return;
           shader.fragmentShader = shader.fragmentShader
-            .replace('#include <common>', '#include <common>\nuniform vec3 uSunDirG;')
+            .replace('#include <common>', '#include <common>\nuniform vec3 uSunDirG; uniform float uFine;')
             .replace('diffuseColor.rgb = col * uAlbedoScale;', DETAIL);
         };
         mat.needsUpdate = true;
@@ -201,6 +233,7 @@
       // the sky's real sun direction (the key light switches to the moon at night)
       const SU = this.skyUniforms;
       if (SU && SU.uSunDir) _sd.copy(SU.uSunDir.value); else _sd.copy(sl.position).sub(sl.target.position).normalize();
+      if (this.groundUniforms && this.groundUniforms.uFine) this.groundUniforms.uFine.value = this._ultraLow || this.gfxQuality === 'low' ? 0 : this.gfxQuality === 'medium' ? .7 : 1;
       if (this.groundUniforms && this.groundUniforms.uSunDirG) {
         const g = this.groundUniforms.uSunDirG.value;
         g.copy(sl.position).sub(sl.target.position).normalize();

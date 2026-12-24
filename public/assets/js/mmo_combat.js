@@ -101,7 +101,7 @@
   function starTexture() {
     const S = 128, c = document.createElement('canvas');
     c.width = c.height = S;
-    const g = c.getContext('2d');
+    const g = c.getContext('2d', { willReadFrequently: true });
     const grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
     grd.addColorStop(0, 'rgba(255,255,255,1)'); grd.addColorStop(0.18, 'rgba(255,236,170,0.9)'); grd.addColorStop(0.5, 'rgba(255,200,90,0.25)'); grd.addColorStop(1, 'rgba(255,190,80,0)');
     g.fillStyle = grd; g.fillRect(0, 0, S, S);

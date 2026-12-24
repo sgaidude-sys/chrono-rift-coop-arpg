@@ -64,7 +64,7 @@
   function mkCanvasTex(size, drawFn, opts) {
     const c = document.createElement('canvas');
     c.width = c.height = size;
-    const ctx = c.getContext('2d');
+    const ctx = c.getContext('2d', { willReadFrequently: true });
     drawFn(ctx, size);
     const tex = new T.CanvasTexture(c);
     tex.wrapS = opts && opts.clampS ? T.ClampToEdgeWrapping : T.RepeatWrapping;
@@ -658,7 +658,7 @@
   function bastionFootings(batch) {
     const mask=document.createElement('canvas'), blur=document.createElement('canvas');
     mask.width=mask.height=blur.width=blur.height=256;
-    const ctx=mask.getContext('2d'), out=blur.getContext('2d');
+    const ctx=mask.getContext('2d', { willReadFrequently: true }), out=blur.getContext('2d', { willReadFrequently: true });
     if (!ctx || !out || !('filter' in out)) return null;
     ctx.setTransform(4,0,0,4,128,128);
     ctx.lineWidth=.48;

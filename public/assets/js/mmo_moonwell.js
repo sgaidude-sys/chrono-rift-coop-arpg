@@ -70,7 +70,7 @@
 
   // Lyra's hand down the fuller: loose cursive strokes, not a bar code
   function scriptTex() {
-    const c = document.createElement('canvas'); c.width = 48; c.height = 512; const x = c.getContext('2d'); let s = 5; const r = () => ((s = Math.imul(s, 1664525) + 1013904223 >>> 0) / 4294967296);
+    const c = document.createElement('canvas'); c.width = 48; c.height = 512; const x = c.getContext('2d', { willReadFrequently: true }); let s = 5; const r = () => ((s = Math.imul(s, 1664525) + 1013904223 >>> 0) / 4294967296);
     x.strokeStyle = '#fff'; x.lineCap = 'round'; x.lineJoin = 'round';
     for (let y = 16; y < 494;) {
       if (r() < .16) { y += 13; continue; }

@@ -46,10 +46,18 @@
     hops:3, hopVy:9.6, hopReach:3,               // Space next to an airborne enemy jumps off it
     cd:{ mv_rise:1.4, mv_lunge:1.7, mv_break:2.4 }, airBreak:1.1,
     // Every air hit throws the body into a new shape: [pitch, roll]
+    // A body in the air is knocked along the blow and swings back: [along the blow, up, sideways] in m/s
+    shove:{ air:[10.5,3.2,4.2], rise:[1.4,0,0], lift:[2,0,0], spike:[3.2,0,1], skill:[7.5,3,3], splash:[5,2.4,2.6], finish:[9,3,2], light:[7,2,3], second:[7,2,3] },
+    shoveK:78, shoveC:9.5, shoveMax:1.15,
+    // It gives like flesh: + stretches along the body, - crushes it
+    flesh:{ rise:4.6, lift:3.6, air:-4.1, spike:5.4, skill:-3, splash:-1.6, finish:-4.4, light:-2.2, second:-2.4 }, fleshK:430, fleshC:15,
+    // Slammed bodies come off the ground once more before they lie still; the crowd around them loses its feet
+    rebound:[6.6,2.6], reboundG:27, reboundSpin:6.2832, bowl:3.4, bowlHop:4.1, bowlStun:.42,
+    streakEvery:.022,
     shapes:[[-.55,.8],[.95,-.7],[-1.35,-.45],[.5,1.2],[-2,.35],[.2,-1.25]], shapeK:150, shapeC:13
   };
   const AXES = { vanguard:1, berserker:1 };
-  const stats = { lifts:0, passes:0, hops:0, lags:0, blows:0, bodies:0, bounces:0, last:0 };
+  const stats = { shoves:0, rebounds:0, bowled:0, streaks:0, lifts:0, passes:0, hops:0, lags:0, blows:0, bodies:0, bounces:0, last:0 };
   window.CR_IMPACT = { T, stats };
   B.groundSpeed = T.strike; B.airSpeed = T.airStrike;
   B.airCamZoom = T.airZoom; B.airCamPitch = .44; B.airPattern = T.airPattern; B.autoSpike = B.axeSpike = T.airPattern.length; B.swordAirGap = T.airGap;
@@ -162,6 +170,7 @@
   // ---- offsets on the model node, undone before anything else writes to it -----------------
   function lift(m) {
     const o = m._io, n = m.glbNode;
+    if (n && m._fs) { n.scale.copy(m._fs); m._fs = null; }
     if (!o || !n) return;
     n.position.x -= o.x; n.position.y -= o.y || 0; n.position.z -= o.z; n.rotation.x -= o.p || 0; n.rotation.z -= o.r;
     m._io = null;
@@ -205,6 +214,65 @@
     n.position.x += x; n.position.y += y; n.position.z += z; n.rotation.x = p1; n.rotation.z = r1;
   }
   let this_t = 0;
+
+  // ---- knocked, crushed, bounced ----------------------------------------------------------------
+  const flying = (m) => m._fly || (m._fly = { x:0, y:0, z:0, vx:0, vy:0, vz:0, f:0, fv:0, h:0, hv:0, hops:0, spin:0, turn:0, st:0, side:1 });
+  const sizeOf = (m) => clamp(1.9/Math.max(.8,m.desiredHeight || 1.6),.45,1.15)*(m.isElite || m.isBoss ? .55 : 1);
+  function knock(m, kind, dir) {
+    const R = T.shove[kind] || T.shove.light, k = sizeOf(m), F = flying(m), air = m.cc?.st === 1 || kind === 'rise';
+    F.fv += (T.flesh[kind] || 0)*Math.min(1,k*1.1);
+    if (!air) return;
+    F.side = -F.side; stats.shoves++;
+    // Old motion is mostly cancelled, so each blow is read on its own.
+    F.vx = F.vx*.25+(dir.x*R[0]+dir.z*R[2]*F.side)*k; F.vz = F.vz*.25+(dir.z*R[0]-dir.x*R[2]*F.side)*k; F.vy = F.vy*.25+R[1]*k;
+  }
+  // The landing of a slam: this body leaves the ground again, turning once.
+  function rebound(m, vy, turns) {
+    const F = flying(m); F.hv = vy; F.h = Math.max(F.h,.01); F.hops = 0; F.fv -= 6; F.turn = T.reboundSpin*turns*(Math.random() < .5 ? -1 : 1); F.spin = 0; F.T = 2*vy/T.reboundG; F.t = 0;
+    stats.rebounds++;
+  }
+  function tickFlying(g, m, dt) {
+    const F = m._fly, n = m.glbNode; if (!F || !n) return;
+    const steps = Math.max(1,Math.ceil(dt/.01)), h = dt/steps;
+    for (let i=0;i<steps;i++) {
+      for (const a of ['x','y','z']) { const v = 'v'+a; F[v] += (-F[a]*T.shoveK-F[v]*T.shoveC)*h; F[a] = clamp(F[a]+F[v]*h,-T.shoveMax,T.shoveMax); }
+      F.fv += (-F.f*T.fleshK-F.fv*T.fleshC)*h; F.f = clamp(F.f+F.fv*h,-.3,.34);
+      if (F.h > 0 || F.hv > 0) {
+        F.t += h; F.hv -= T.reboundG*h; F.h += F.hv*h;
+        if (F.h <= 0) {
+          F.h = 0; const hard = -F.hv; F.hv = 0; F.fv -= Math.min(5,hard*.7);
+          if (F.hops++ < 1 && hard > 4) { F.hv = T.rebound[1]*sizeOf(m); F.h = .01; F.t = 0; F.T = 9; F.turn = 0; }
+          if (hard > 2.4 && near(g,m) < 16) thud(g,m,hard*1.3);
+        }
+      }
+    }
+    const roll = F.turn && F.h > 0 ? F.turn*(1-(1-Math.min(1,F.t/F.T))**1.6) : 0;
+    if (Math.abs(F.x)+Math.abs(F.y)+Math.abs(F.z)+Math.abs(F.f)+F.h < .004 && Math.abs(F.vx)+Math.abs(F.vz)+Math.abs(F.vy)+Math.abs(F.fv)+Math.abs(F.hv) < .05) { m._fly = null; return; }
+    const yaw = m.meshRoot.rotation.y, s = Math.sin(-yaw), c = Math.cos(-yaw), o = m._io || (m._io = { x:0, y:0, z:0, p:0, r:0 });
+    const x = F.x*c+F.z*s, z = F.z*c-F.x*s; let y = Math.max(F.y,-(m.cc?.y || 0)*.6)+F.h, dy = 0, dz = 0;
+    if (roll) { const q = (m.desiredHeight || 1.4)*B.pivot; dy = q*(1-Math.cos(roll)); dz = -q*Math.sin(roll); }
+    o.x += x; o.y += y+dy; o.z += z+dz; o.p += roll; n.position.x += x; n.position.y += y+dy; n.position.z += z+dz; n.rotation.x += roll;
+    if (Math.abs(F.f) > .004) { m._fs = n.scale.clone(); const e = 1+F.f, w = 1/Math.sqrt(e); n.scale.set(n.scale.x*w,n.scale.y*e,n.scale.z*w); }
+  }
+  // Air torn open behind a body that is thrown up or driven down.
+  function streaks(g, m, dt) {
+    const v = m.cc.vy, F = flying(m); if (Math.abs(v) < 6.5 || near(g,m) > 18) return;
+    F.st -= dt; if (F.st > 0) return; F.st = T.streakEvery; stats.streaks++;
+    const h = Math.min(3,m.desiredHeight || 1.6), y = m.cc.y+h*(v > 0 ? .15 : .85), a = Math.random()*6.283, r = h*(.18+Math.random()*.2);
+    const x = m.pos.x+F.x+Math.cos(a)*r, z = m.pos.z+F.z+Math.sin(a)*r, l = clamp(Math.abs(v)*.085,.7,2.1);
+    const mine = g._iDraw; g._iDraw = true;
+    try { g.fxCut?.(_a.set(x,Math.max(.05,y-Math.sign(v)*l),z).clone(),_b.set(x,Math.max(.05,y),z).clone(),v < 0 ? .055 : .038,.2,{ hold:.02, body:0xbfd4e6, edge:0xffffff }); } finally { g._iDraw = mine; }
+  }
+  function bowl(g, m) {
+    if (!g.isSimHost()) return;
+    for (const o of g.monsters) {
+      if (o === m || o.dead || o.hp <= 0 || o.isBoss || o.cc?.st || o._body || !o.meshRoot?.visible) continue;
+      const x = o.pos.x-m.pos.x, z = o.pos.z-m.pos.z, d = Math.hypot(x,z); if (d > T.bowl+(m.desiredHeight || 1.6)*.3 || d < .01) continue;
+      const k = 1-d/(T.bowl+1.6); rebound(o,T.bowlHop*(.55+k)*sizeOf(o),0); whip(o,x/d,z/d,.9*k+.3,Math.random()-.5);
+      o.stunTimer = Math.max(o.stunTimer || 0,o.isElite ? T.bowlStun*.5 : T.bowlStun); o.windupTimer = 0; o._windup = false;
+      if (o.kbVel) { o.kbVel.x += x/d*3.2*k; o.kbVel.z += z/d*3.2*k; } stats.bowled++;
+    }
+  }
 
   // ---- thrown bodies --------------------------------------------------------------------------
   function throwBody(g, m, dir, kind) {
@@ -319,6 +387,7 @@
       g._iSkillAt = performance.now(); hold(g,p,.045);
     }
     if (!dead && !big && (m.cc?.st === 1 || kind === 'rise')) reshape(m,strike?.lift ? 'lift' : kind);
+    if (!dead && !big && !m._duel) knock(m,strike?.lift ? 'lift' : kind,dir);
     g.fxHit?.(m,dir,kind,dead,strike,broke);
     if (strike && strike.m === m) sound(g,kind,dead);
     const kick = dead && kind !== 'spike' ? T.kick.kill : T.kick[kind];
@@ -381,7 +450,7 @@
         // The blow that ends an air string drives the body into the ground.
         const spike = s && s.m === m && s.beat === 3;
         const kind = k ? spike ? 'spike' : kindOf(this,m,s) : 'remote';
-        lift(m); m._tum = null;
+        lift(m); m._tum = m._fly = null;
         throwBody(this,m,dir,kind);
       }
       const dying = this._iDying;
@@ -414,7 +483,7 @@
       return orig.playEntityAnim.apply(this,arguments);
     },
     resetMonsterVisualState(m) {
-      if (m) { unpose(m); m._body = m._io = m._shv = m._tum = null; m._hl = 0; if (m._ik) m._ik.live = false; }
+      if (m) { unpose(m); if (m._fs && m.glbNode) m.glbNode.scale.copy(m._fs); m._body = m._io = m._shv = m._tum = m._fly = m._fs = null; m._hl = 0; if (m._ik) m._ik.live = false; }
       return orig.resetMonsterVisualState.apply(this,arguments);
     },
 
@@ -541,6 +610,7 @@
         hold(this,m,T.lag.land);
         m._shv = { x:0, z:1, s:.8, span:T.lag.land };
         thud(this,m,15);
+        if (!m.isBoss && !m._duel && ours) { rebound(m,T.rebound[0]*sizeOf(m),1); bowl(this,m); if (near(this,m) < 12) this.spawnDustBillow?.(m.pos.x,m.pos.z,2,1.15); }
       }
       return r;
     },
@@ -609,6 +679,8 @@
         }
         if (m._tum && !m._body) tumble(m,held ? dt*.25 : dt,air);
         if (held && !m._body) shiver(m,0);
+        if (air && !held && !m._duel) streaks(this,m,dt);
+        if (m._fly && !m._body) tickFlying(this,m,held ? dt*.12 : dt);
       }
     },
 

@@ -494,7 +494,7 @@
   function ravenFeatherTex() {
     if (RAVEN_TEX.t) return RAVEN_TEX.t;
     const cv = document.createElement('canvas'); cv.width = 256; cv.height = 512;
-    const x = cv.getContext('2d');
+    const x = cv.getContext('2d', { willReadFrequently: true });
     x.clearRect(0, 0, 256, 512);
     // tapered feather silhouette
     x.save();
@@ -569,7 +569,7 @@
     if (CAPE_TEX[styleId]) return CAPE_TEX[styleId];
     const W = 512, H = 512;
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-    const x = cv.getContext('2d');
+    const x = cv.getContext('2d', { willReadFrequently: true });
     x.clearRect(0, 0, W, H);
 
     // Custom lower hem silhouette clip
@@ -952,7 +952,7 @@
   function emberMembraneTex() {
     if (EMBER_MEM_TEX.t) return EMBER_MEM_TEX.t;
     const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256;
-    const x = cv.getContext('2d');
+    const x = cv.getContext('2d', { willReadFrequently: true });
     x.clearRect(0, 0, 256, 256);
     x.save();
     x.beginPath();

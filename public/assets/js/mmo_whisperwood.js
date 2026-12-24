@@ -120,7 +120,7 @@
     if (TX) return TX;
     const soft = (inner, outer) => {
       const c = document.createElement('canvas'); c.width = c.height = 64;
-      const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+      const x = c.getContext('2d', { willReadFrequently: true }), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
       g.addColorStop(0, inner); g.addColorStop(0.45, outer); g.addColorStop(1, 'rgba(0,0,0,0)');
       x.fillStyle = g; x.fillRect(0, 0, 64, 64);
       return new THREE.CanvasTexture(c);
@@ -128,7 +128,7 @@
     // a leaf: a pointed oval with a midrib, white so it takes the point colour
     const leaf = (() => {
       const c = document.createElement('canvas'); c.width = c.height = 32;
-      const x = c.getContext('2d');
+      const x = c.getContext('2d', { willReadFrequently: true });
       x.translate(16, 16); x.rotate(0.6);
       x.fillStyle = '#fff'; x.beginPath(); x.ellipse(0, 0, 6, 13, 0, 0, Math.PI * 2); x.fill();
       x.strokeStyle = 'rgba(0,0,0,.35)'; x.lineWidth = 1; x.beginPath(); x.moveTo(0, -12); x.lineTo(0, 12); x.stroke();
@@ -144,7 +144,7 @@
   // a worn champion's cloak: faded class colour, stains, a torn hem and the crest, stitched in tarnished gold
   function cloakTexture(cls, fresh) {
     const W = 128, H = 256, c = document.createElement('canvas'); c.width = W; c.height = H;
-    const x = c.getContext('2d');
+    const x = c.getContext('2d', { willReadFrequently: true });
     const [r, g, b] = CLOTH[cls] || CLOTH.vanguard;
     const fade = fresh ? 1 : 0.62;
     const grd = x.createLinearGradient(0, 0, 0, H);
@@ -675,7 +675,7 @@
       const p = this.player, vg = new THREE.Group();
       const tx = cloakTexture(clsOf(this), true);
       const name = String((p && p.name) || this.mmoState.name || 'Hero').toUpperCase();
-      const stitch = tx.image.getContext('2d');
+      const stitch = tx.image.getContext('2d', { willReadFrequently: true });
       stitch.fillStyle = '#ffe3a0'; stitch.textAlign = 'center';
       stitch.font = 'bold 14px Georgia, serif'; stitch.fillText(name, 64, 122, 108);
       tx.needsUpdate = true;

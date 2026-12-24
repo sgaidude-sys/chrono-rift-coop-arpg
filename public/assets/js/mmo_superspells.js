@@ -174,7 +174,7 @@
     const S = 512, cx = 256, cy = 256;
     const cv = document.createElement('canvas');
     cv.width = S; cv.height = S;
-    const g = cv.getContext('2d');
+    const g = cv.getContext('2d', { willReadFrequently: true });
     g.clearRect(0, 0, S, S);
     g.lineCap = 'round';
     g.lineJoin = 'round';
@@ -270,7 +270,7 @@
   function buildRuneCardTex() {
     const cv = document.createElement('canvas');
     cv.width = 64; cv.height = 96;
-    const g = cv.getContext('2d');
+    const g = cv.getContext('2d', { willReadFrequently: true });
     g.clearRect(0, 0, 64, 96);
     g.strokeStyle = '#ffffff';
     g.lineWidth = 6;

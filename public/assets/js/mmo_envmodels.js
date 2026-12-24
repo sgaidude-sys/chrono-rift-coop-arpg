@@ -296,7 +296,7 @@
             // lipstick red to a weathered toadstool; the white warts and stems go bone
             float capL = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), capR = smoothstep(0.10, 0.35, diffuseColor.r - diffuseColor.g);
             diffuseColor.rgb = mix(diffuseColor.rgb * vec3(0.62, 0.56, 0.46), mix(vec3(capL), diffuseColor.rgb, 0.62) * vec3(0.62, 0.60, 0.42), capR);` : ''}
-            diffuseColor.rgb *= vLeafLight;${tree ? '' : `
+            ${cfg.real ? 'diffuseColor.rgb = pow(diffuseColor.rgb, vec3(0.72)) * 1.55;   // light thrown back by the ground: scanned rocks never go black\n            ' : ''}diffuseColor.rgb *= vLeafLight;${tree ? '' : `
             if (vSnowy.w > .01) { float sl = dot(diffuseColor.rgb, vec3(.3, .59, .11)); vec3 sq = vSnowy.xyz * 3.; float sb = sin(sq.x * 2.1 + sin(sq.z * 1.7)) * sin(sq.z * 2.3 + sin(sq.x * 1.3)) * .16 + (sl - .2) * .5; diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(sl) * vec3(.86, .95, 1.08), vec3(.80, .86, .94), smoothstep(.42, .62, vSnowN + sb)), vSnowy.w); }`}`).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + (tree ? `
             #if NUM_DIR_LIGHTS > 0
             {

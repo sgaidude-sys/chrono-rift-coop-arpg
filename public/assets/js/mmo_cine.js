@@ -399,7 +399,17 @@
     }
     return effects.get(reverse?'reverse':'bell');
   }
-  function synthBell(ctx, reverse) {
+  // A piece at a time between frames: the whole bell takes 60 ms, one partial about 10.
+  async function castBell(ctx){
+    if(effects.has('bell'))return;
+    const it=bellParts(ctx);let r;while(!(r=it.next()).done)await idle();
+    if(effects.has('bell'))return;
+    const back=ctx.createBuffer(1,r.value.length,ctx.sampleRate);back.getChannelData(0).set(r.value.getChannelData(0));back.getChannelData(0).reverse();
+    effects.set('bell',r.value);effects.set('reverse',back);
+  }
+  async function castClink(ctx){ if(effects.has('clink'))return;const it=clinkParts(ctx);let r;while(!(r=it.next()).done)await idle();effects.set('clink',r.value); }
+  function synthBell(ctx) { const it=bellParts(ctx);let r;while(!(r=it.next()).done);return r.value; }
+  function* bellParts(ctx) {
     const secs = 6, len = Math.floor(ctx.sampleRate * secs), buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
     const parts = [[220, 1], [440 * 1.19, .5], [660 * 1.003, .35], [880 * 1.51, .22], [1320 * 1.32, .12]];
     for(let k=0;k<parts.length;k++){
@@ -408,6 +418,7 @@
       const mul=2*decay*Math.cos(omega),sq=decay*decay;
       let x=0,y=a*Math.sin(omega)*decay;
       for(let i=0;i<len;i++){d[i]+=x*.22*Math.min(1,i*200/ctx.sampleRate);const z=mul*y-sq*x;x=y;y=z;}
+      yield;
     }
     return buf;
   }
@@ -417,13 +428,18 @@
     return buf;
   }
   function clinkBuffer(ctx) {
-    if(effects.has('clink'))return effects.get('clink');
+    if(!effects.has('clink')){const it=clinkParts(ctx);let r;while(!(r=it.next()).done);effects.set('clink',r.value);}
+    return effects.get('clink');
+  }
+  function* clinkParts(ctx) {
     const secs = 1.6, len = Math.floor(ctx.sampleRate * secs), buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
-    [[2410, 1], [3170, .6], [4890, .4], [6120, .25], [1830, .5]].forEach(([f, a], k) => {
+    const P = [[2410, 1], [3170, .6], [4890, .4], [6120, .25], [1830, .5]];
+    for (let k = 0; k < P.length; k++) {
+      const [f, a] = P[k];
       for (let i = 0; i < len; i++) { const t = i / ctx.sampleRate; d[i] += a * Math.sin(2 * Math.PI * f * t) * Math.exp(-t * (3 + k * 1.3)); }
-    });
+      yield;
+    }
     for (let i = 0; i < len; i++) d[i] *= .16;
-    effects.set('clink',buf);
     return buf;
   }
   function thudBuffer(ctx) {
@@ -776,7 +792,7 @@
   const idle=()=>new Promise(r=>window.requestIdleCallback ? requestIdleCallback(()=>r(),{timeout:400}) : setTimeout(r,32));
   function assets(D,cls,background){
     const ctx=new OfflineAudioContext(2,1,48000);
-    if(background)idle().then(()=>{bellBuffer(ctx,false);return idle();}).then(()=>clinkBuffer(ctx));
+    if(background)idle().then(()=>castBell(ctx)).then(()=>castClink(ctx));
     // Each GLTFLoader also parses the file on the main thread. A single
     // idle slot for all four requests can otherwise bunch the work together.
     let queue=Promise.resolve();
@@ -944,7 +960,7 @@
     S.lines=D.LINES.map(l=>({...l}));
     // Attach once, after casting and all other material hooks, before prelink.
     await stage();
-    S.faces=window.CR_FILM_FACES?.attach(S,plate,voiceFile);
+    S.faces=await window.CR_FILM_FACES?.attach(S,plate,voiceFile,()=>stage(true));
     if(!opt.capture && renderer.prelink){
       await stage(true);
       const held=new Map(), batch=[];
