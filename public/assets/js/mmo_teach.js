@@ -191,6 +191,7 @@
 
     teachUpdate(dt) {
       const T = this._tips; if (!T) return;
+      if (this._chal) { if (T.showing > 0) { T.showing = 0; this.teachHideTip(); } return; }   // a trial shows its own how-to
       if (T.showing > 0) { T.showing -= dt; if (T.showing <= 0) this.teachHideTip(); }
       if (T.gap > 0) T.gap -= dt;
       T.check -= dt; if (T.check > 0) return;

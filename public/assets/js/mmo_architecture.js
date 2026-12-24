@@ -512,9 +512,9 @@
             const damp = Math.max(0,1-h/1.45);
             const shade = 1 + Math.min(0,ny)*.23;
             const bleach = Math.max(0,ny)*Math.min(1,h*.13);
-            B.c[i]   *= red * shade * (1 - damp*.39 + bleach*.13);
-            B.c[i+1] *= green * shade * (1 - damp*.22 + bleach*.07);
-            B.c[i+2] *= blue * shade * (1 - damp*.17 + bleach*.01);
+            B.c[i]   *= red * shade * (1 - damp*.26 + bleach*.13);
+            B.c[i+1] *= green * shade * (1 - damp*.15 + bleach*.07);
+            B.c[i+2] *= blue * shade * (1 - damp*.11 + bleach*.01);
           }
         }
         const geo = new T.BufferGeometry();

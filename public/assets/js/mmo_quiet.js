@@ -32,7 +32,7 @@
   // ------------------------------------------------------------------------------------------------
   // The card queue
   // ------------------------------------------------------------------------------------------------
-  const CARD_SEL = ['.cr-eng-card', '#cr-lvl-card', '#cr-unlock.on', '#cr-ahoffer.on', '#cr-daily.on', '#cr-lyra-intro.on',
+  const CARD_SEL = ['#cr-chal-ban', '#cr-chal-end', '.cr-eng-card', '#cr-lvl-card', '#cr-unlock.on', '#cr-ahoffer.on', '#cr-daily.on', '#cr-lyra-intro.on',
     '#cr-dp-inv', '#cr-dp-card', '#cr-wb-card', '#cr-trial-card', '#cr-join-card'].join(',');
   const GAP_MS = 6000, LULL_MS = 2000, MAX_WAIT_MS = 12000, MAX_QUEUE = 5;
   const Q = [];

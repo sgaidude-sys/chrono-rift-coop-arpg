@@ -98,9 +98,7 @@
   }
   #cr-mp-pill.live::before {content:'';display:inline-block;width:6px;height:6px;margin:0 8px 1px 0;
     transform:rotate(45deg);border:1px solid #a8f4c5;background:#56c891;box-shadow:0 0 7px #61efb272}
-  body:not(.touch-ui):not(.cr-in-cove) #style-rank {top:clamp(185px,34vh,410px);left:3vw;right:auto;text-align:left}
-  body:not(.touch-ui) #style-rank .gauge {margin-left:0;margin-right:auto}
-  body:not(.touch-ui) #style-rank .l {transform-origin:0 70%}
+  body:not(.touch-ui):not(.cr-in-cove) :is(#style-rank,#style-pay) {top:clamp(88px,13vh,150px);right:3vw} /* clear of the quest panel and the loot feed */
   body[data-episode]:not(.touch-ui) #cr-equip-card.on {
     left:auto;right:18px;bottom:31%;transform:none;animation:none;max-width:min(300px,28vw)
   }

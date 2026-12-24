@@ -1315,6 +1315,8 @@
       if (idx < 0) return;
       if (m.meshRoot) this.scene.remove(m.meshRoot);
       if (m.mixer) m.mixer.stopAllAction();
+      // Every actor owns its skeleton. Its bone texture stays on the GPU until it is released.
+      if (m.meshRoot) m.meshRoot.traverse((o) => { if (o.isSkinnedMesh && o.skeleton?.boneTexture) o.skeleton.dispose(); });
       if (m.nameplateSprite) {
         m.nameplateSprite.material.map.dispose();
         m.nameplateSprite.material.dispose();

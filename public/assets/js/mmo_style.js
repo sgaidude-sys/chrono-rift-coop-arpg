@@ -16,6 +16,10 @@
  *
  *  Rank bonuses: +3% attack speed and +2.5% move speed per rank above D (SSS:
  *  +18% / +15%), and your weapon trail burns brighter, turning crimson at S.
+ *
+ *  Style pays: every kill adds bonus gold to a pot (C +10% … SSS +100% of the foe's gold) and gives
+ *  extra XP at once (up to +40%). From S up, a kill can drop one extra item. The pot is paid out with
+ *  a short "Style bonus" line when the fight dies down. Tuning: PAY below. Grey foes pay nothing.
  * ============================================================================= */
 (function () {
   'use strict';
@@ -32,6 +36,8 @@
   const FRESH = [1, 0.6, 0.35, 0.2, 0.12];
   const BASE = { b: 4, s2: 9, s3: 9, s4: 9, ult: 14, mv_lunge: 8, mv_rise: 9, mv_break: 9 };
   const CAST_CAP = 40;
+  // per rank D … SSS: bonus gold, bonus XP, chance of one extra item from a kill
+  const PAY = { gold: [0, 0.1, 0.2, 0.3, 0.5, 0.75, 1], xp: [0, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4], item: [0, 0, 0, 0, 0.04, 0.07, 0.1] };
   const SHOW_AT = 6;                         // points before the gauge appears
 
   const css = `
@@ -48,6 +54,15 @@
   #style-rank .gauge i { display: block; height: 100%; width: 100%; transform-origin: left; transform: scaleX(0); border-radius: 3px; transition: transform .12s linear; box-shadow: 0 0 10px currentColor; }
   #style-rank .hits { font: 700 11px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: 3px; color: rgba(245,242,235,.6); margin-top: 6px; }
   #style-rank .hits b { font-size: 15px; color: #f5f2eb; letter-spacing: 0; margin-right: 4px; }
+  #style-rank .pay { font: 700 11px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .6px; color: #f3d478; margin-top: 4px; min-height: 14px; }
+  #style-pay { position: fixed; right: 4.2vw; top: 33%; text-align: right; pointer-events: none; z-index: 59; opacity: 0; transform: translateY(6px); transition: opacity .35s, transform .35s; }
+  #style-pay.on { opacity: 1; transform: none; }
+  #style-pay .t { font: 700 11px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: 2.4px; text-transform: uppercase; color: rgba(245,242,235,.72); }
+  #style-pay .g { font: 800 24px/1.25 'Cinzel', Georgia, serif; color: #f3d478; text-shadow: 0 2px 8px rgba(0,0,0,.7); }
+  body.epic-cine #style-pay, body.cr-title-on #style-pay { opacity: 0 !important; }
+  body.touch-ui #style-pay { top: 172px; right: 10px; }
+  body.touch-ui #style-pay .g { font-size: 17px; }
+  body.touch-ui #style-rank .pay { font-size: 9.5px; margin-top: 2px; }
   #epic-combo { display: none !important; }
   body.epic-cine #style-rank, body.cr-title-on #style-rank { opacity: 0 !important; }
   body.touch-ui #style-rank { top: 172px; right: 10px; }
@@ -64,7 +79,8 @@
   const orig = {
     initMMOWorld: GP.initMMOWorld, updateMMOWorld: GP.updateMMOWorld, useSkill: GP.useSkill,
     applyDamageToMonster: GP.applyDamageToMonster, damagePlayer: GP.damagePlayer, perfectParry: GP.perfectParry,
-    getMoveSpeedMult: GP.getMoveSpeedMult, ccApply: GP.ccApply, updateWeaponTrails: GP.updateWeaponTrails
+    getMoveSpeedMult: GP.getMoveSpeedMult, ccApply: GP.ccApply, updateWeaponTrails: GP.updateWeaponTrails,
+    grantKillRewards: GP.grantKillRewards, gainXP: GP.gainXP
   };
   const _c = new THREE.Color(), _gold = new THREE.Color(0xfff2cc), _crim = new THREE.Color(0xff2a5a);
 
@@ -77,11 +93,14 @@
       let el = document.getElementById('style-rank');
       if (!el) {
         el = document.createElement('div'); el.id = 'style-rank';
-        el.innerHTML = '<span class="l">D</span><div class="nm"></div><div class="gauge"><i></i></div><div class="hits"><b>0</b>HITS</div>';
+        el.innerHTML = '<span class="l">D</span><div class="nm"></div><div class="gauge"><i></i></div><div class="hits"><b>0</b>HITS</div><div class="pay"></div>';
         document.body.appendChild(el);
       }
+      let pay = document.getElementById('style-pay');
+      if (!pay) { pay = document.createElement('div'); pay.id = 'style-pay'; document.body.appendChild(pay); }
       this._style = {
         el, L: el.querySelector('.l'), nm: el.querySelector('.nm'), bar: el.querySelector('.gauge i'), hits: el.querySelector('.hits b'),
+        payTag: el.querySelector('.pay'), payEl: pay, pot: 0, top: 0, kills: 0,
         pts: 0, rank: -1, shown: false, hitN: 0, idle: 0, hist: [], cast: null, castPts: 0
       };
       this.styleRender(true);
@@ -109,8 +128,10 @@
       const r = this.styleRank(), R = RANKS[r];
       if (r !== S.rank || force) {
         const up = r > S.rank;
+        S.el.dataset.rank = r;
         S.L.textContent = R.l; S.L.style.color = R.c; S.nm.textContent = R.name; S.nm.style.color = R.c;
         S.bar.style.background = R.c; S.bar.style.color = R.c;
+        S.payTag.textContent = PAY.gold[r] ? `+${Math.round(PAY.gold[r] * 100)}% gold` : '';
         if (!force) {
           if (S.L.animate) {
             S.rankAnim?.cancel();
@@ -230,10 +251,53 @@
       else if (r >= 2) { tr.uniforms.uColor.value.lerp(_gold, 0.2); }
     },
 
+    // ---- rewards ----------------------------------------------------------------------
+    grantKillRewards(mob) {
+      const S = this._style, p = this.player;
+      if (!S || !mob || !p) return orig.grantKillRewards.apply(this, arguments);
+      const r = this.styleRank(), L = mob.level || 1;
+      const near = Math.hypot(p.pos.x - mob.pos.x, p.pos.z - mob.pos.z) <= (mob.isBoss ? 110 : 75);
+      const pays = near && r > 0 && !p.dead && L - (p.level || 1) >= -5;
+      this._styleXp = pays ? 1 + PAY.xp[r] : 1;
+      let out;
+      try { out = orig.grantKillRewards.apply(this, arguments); } finally { this._styleXp = 1; }
+      if (!pays) return out;
+      S.pot += (2 + L * 1.6) * (mob.isWorldBoss ? 30 : mob.isBoss ? 12 : mob.isElite ? 4 : 1) * PAY.gold[r];
+      S.kills++; S.top = Math.max(S.top, r);
+      if (!mob.isAdd && Math.random() < PAY.item[r] && this.generateItem && this.spawnItemDrop) {
+        const it = this.generateItem({ ilvl: L, minRarity: 'uncommon' });
+        if (it) this.spawnItemDrop(mob.pos.clone(), it, 0, null);
+      }
+      return out;
+    },
+
+    gainXP(amount, showText) {
+      const k = this._styleXp || 1;
+      return orig.gainXP.call(this, k > 1 && amount > 0 ? Math.round(amount * k) : amount, showText);
+    },
+
+    // the fight is over: pay the pot
+    stylePayout() {
+      const S = this._style; if (!S) return 0;
+      const gold = Math.round(S.pot), top = S.top;
+      S.pot = 0; S.top = 0; S.kills = 0;
+      if (gold < 1) return 0;
+      this.player.gold = (this.player.gold || 0) + gold;
+      S.payEl.innerHTML = `<div class="t">Style bonus · ${RANKS[top].l}</div><div class="g">+${gold} gold</div>`;
+      S.payEl.dataset.rank = top;
+      S.payEl.classList.add('on');
+      S.payT = 2.6;
+      if (this.audio && this.audio.playSample) this.audio.playSample('chime', 1.2, 0.16);
+      if (this.saveMMOState) this.saveMMOState();
+      return gold;
+    },
+
     // ---- decay ------------------------------------------------------------------------
     updateMMOWorld(dt) {
       orig.updateMMOWorld.call(this, dt);
       const S = this._style; if (!S) return;
+      if (S.payT > 0 && (S.payT -= dt) <= 0) S.payEl.classList.remove('on');
+      if (S.pot > 0 && (S.pts <= 0 || this.player.dead)) this.stylePayout();
       if (this.player.dead && S.pts > 0) { S.pts = 0; S.hitN = 0; S.hist.length = 0; this.styleRender(); return; }
       if (S.pts <= 0) { if (S.hitN) { S.hitN = 0; this.styleRender(); } return; }
       S.idle += dt;
@@ -246,5 +310,5 @@
     }
   });
 
-  window.CR_STYLE = { RANKS, PER_RANK };
+  window.CR_STYLE = { RANKS, PER_RANK, PAY };
 })();

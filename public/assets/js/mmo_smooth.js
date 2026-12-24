@@ -61,6 +61,9 @@
   GP.renderFrame = function () {
     hook(this); if (!warmed) warmPage();
     if (S.stats) { S.stats.frame++; S.stats.spent = 0; S.stats.made = 0; }
+    // The sky and the ground never wait: a short stop is better than a black world.
+    if (this.skyDome) this.skyDome._lkAt = -1e9;
+    if (this.groundMesh) { this.groundMesh._lkAt = -1e9; for (const c of this.groundMesh.children) c._lkAt = -1e9; }
     S.live = !!(this.isInWorld && !document.body.classList.contains('cr-veiled') && !document.body.classList.contains('cr-title-on'));
     try { return orig.apply(this, arguments); } finally { S.live = false; }
   };
