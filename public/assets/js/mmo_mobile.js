@@ -158,6 +158,7 @@
     display: none; align-items: center; gap: 8px; padding: 7px 8px 7px 11px; border-radius: 2px;
     background: rgba(11,14,22,.96); border: 1px solid rgba(154,164,184,.25); border-left: 2px solid var(--rc, #2ee68a);
     box-shadow: 0 8px 24px rgba(0,0,0,.65); color: #F5F2EB; font-family: 'Plus Jakarta Sans', Inter, sans-serif; }
+  body:not(.touch-ui):has(#combat-tip.on) #cr-equip-card { bottom: calc(284px + env(safe-area-inset-bottom)); }   /* above the tip, not on it */
   #cr-equip-card.on { display: flex; animation: crEqIn .24s cubic-bezier(.2,.8,.2,1); }
   @keyframes crEqIn { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translateX(-50%); } }
   #cr-equip-card .eq-info { flex: 1; min-width: 0; }
