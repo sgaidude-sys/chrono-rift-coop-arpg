@@ -71,7 +71,7 @@
     { id: 'armor', name: 'Armor', icon: '🥋', test: it => ['head', 'chest', 'hands', 'legs', 'feet'].includes(it.slot) },
     { id: 'jewelry', name: 'Jewelry', icon: '💍', test: it => it.slot === 'neck' || it.slot === 'ring' },
     { id: 'upgrades', name: 'Upgrades', icon: '▲', test: (it, g) => g.isUpgrade(it) },
-    { id: 'junk', name: 'Junk', icon: '🪙', test: (it, g) => (it.rarity === 'common' || (it.clsList && !it.clsList.includes(g.player.classId) && RAR[it.rarity].idx < 2)) && !g.isUpgrade(it) }   // what Sell junk sells
+    { id: 'sack', name: 'Loot sack', icon: '🪙', test: () => false }   // its own list: see mmo_sack.js
   ];
   if (!M.BAG_SIZE) M.BAG_SIZE = 80;
   const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -512,6 +512,7 @@
     },
 
     itemIconFile(it) { return itemIconFile(it); },
+    lootIcon(it) { return iconSrc(itemIconFile(it)); },
 
     canEquip(it) {
       if (!it) return false;
@@ -592,33 +593,6 @@
       this.saveMMOState();
     },
 
-    sellItem(uidStr) {
-      const st = this.mmoState;
-      const idx = st.bag.findIndex(i => i.uid === uidStr);
-      if (idx < 0) return;
-      const it = st.bag[idx];
-      st.bag.splice(idx, 1);
-      this.player.gold += it.value;
-      if (RAR[it.rarity].idx >= 2) this.player.shards += RAR[it.rarity].idx - 1;
-      this.audio.playSample('ui_select', 1.2, 0.3);
-      this.renderInventoryModal();
-      this.saveMMOState();
-    },
-
-    sellJunk() {
-      const st = this.mmoState;
-      let gold = 0, n = 0;
-      st.bag = st.bag.filter((it) => {
-        const junk = it.rarity === 'common' || (it.clsList && !it.clsList.includes(this.player.classId) && RAR[it.rarity].idx < 2);
-        if (junk && !this.isUpgrade(it)) { gold += it.value; n++; return false; }
-        return true;
-      });
-      this.player.gold += gold;
-      if (n) this.showLootToast(`🪙 Sold ${n} junk items for ${gold} gold`);
-      this.renderInventoryModal();
-      this.saveMMOState();
-    },
-
     applyEquipmentVisuals() {
       const eq = this.mmoState ? this.mmoState.equip : {};
       const p = this.player;
@@ -635,7 +609,7 @@
         const now = performance.now();
         if (now - (this._bagFullToast || 0) > 4000) {
           this._bagFullToast = now;
-          this.showLootToast('🎒 Bag full! Sell items in your inventory [I].');
+          this.showLootToast('🎒 Bag full! Move spare gear to your loot sack [I].');
         }
         return false;
       }
@@ -1570,29 +1544,30 @@
       <div style="font-size:10.5px;color:var(--text-muted);margin-top:6px;">Hover to inspect • Double-click to unequip • Click a bag item to equip</div>`;
       const cat = INV_CATS.find(c => c.id === this.invCategory()) || INV_CATS[0];
       const sortBy = this.invSort();
-      const order = new Map(st.bag.map((it, i) => [it, i]));
+      const order = new Map(st.bag.concat(this.sackItems()).map((it, i) => [it, i]));
       const sorters = {
         rarity: (a, b) => (RAR[b.rarity].idx - RAR[a.rarity].idx) || (b.ilvl - a.ilvl),
         ilvl: (a, b) => (b.ilvl - a.ilvl) || (RAR[b.rarity].idx - RAR[a.rarity].idx),
         slot: (a, b) => (SLOT_ORDER[a.slot] - SLOT_ORDER[b.slot]) || (RAR[b.rarity].idx - RAR[a.rarity].idx) || (b.ilvl - a.ilvl),
         newest: (a, b) => order.get(b) - order.get(a)
       };
-      const bag = st.bag.filter(it => cat.test(it, this)).sort(sorters[sortBy] || sorters.rarity);
+      const inSack = cat.id === 'sack', sack = this.sackItems();
+      const bag = (inSack ? sack.slice() : st.bag.filter(it => cat.test(it, this))).sort(sorters[sortBy] || sorters.rarity);
       if (countEl) countEl.textContent = `${st.bag.length}/${M.BAG_SIZE}`;
       const tabs = INV_CATS.map((c) => {
-        const n = st.bag.filter(it => c.test(it, this)).length;
+        const n = c.id === 'sack' ? sack.length : st.bag.filter(it => c.test(it, this)).length;
         return `<button class="inv-cat${c.id === cat.id ? ' on' : ''}" onclick="window.game.setInvCategory('${c.id}')">${c.name} <b>${n}</b></button>`;
       }).join('');
-      const full = st.bag.length / M.BAG_SIZE;
+      const full = st.bag.length / M.BAG_SIZE, spare = inSack ? 0 : this.bagSpare().length;
       gridEl.innerHTML = `<div class="inv-cat-bar">${tabs}</div>
         <div class="inv-tools">
           <div class="inv-fill" title="${st.bag.length} of ${M.BAG_SIZE} slots used"><i style="width:${Math.round(full * 100)}%;background:${full >= 0.9 ? '#ff5c5c' : (full >= 0.7 ? '#ffb347' : 'var(--emerald)')}"></i></div>
           <label class="inv-sort">Sort <select onchange="window.game.setInvSort(this.value)">
             ${[['rarity', 'Rarity'], ['ilvl', 'Item level'], ['slot', 'Slot'], ['newest', 'Newest']].map(([v, l]) => `<option value="${v}"${v === sortBy ? ' selected' : ''}>${l}</option>`).join('')}
           </select></label>
-          <button class="mini-btn" onclick="window.game.sellJunk()">Sell Junk</button>
+          ${spare ? `<button class="mini-btn" onclick="window.game.sackTidy()">Move ${spare} spare to sack</button>` : ''}
           <button class="mini-btn" onclick="window.game.openModal('forge-modal')">Relic Forge</button>
-        </div>` + (bag.length ? bag.map((it) => {
+        </div>${inSack ? `<div class="sk-note">Spare gear waits here. <b>Kaelen</b> in town and every zone's <b>quest giver</b> will sell or dismantle the lot.</div>` : ''}` + (bag.length ? bag.map((it) => {
         const R = RAR[it.rarity];
         const up = this.isUpgrade(it);
         const usable = this.canEquip(it);
@@ -1600,15 +1575,16 @@
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:4px;">
             <div class="mmo-item-ic lg" style="border-color:${R.color};box-shadow:0 0 12px ${R.color}38;"><img src="${iconSrc(itemIconFile(it))}" alt="" decoding="async"/></div>
             ${up ? '<span class="mmo-up">▲</span>' : ''}
-          </div>
+          </div>${this.lockBtn(it)}
           <div style="font-size:11.5px;font-weight:700;color:${R.color};line-height:1.2;min-height:28px;">${esc(it.name)}</div>
           <div style="font-size:10px;color:var(--text-muted);">${SLOT[it.slot].name} • iLvl ${it.ilvl}</div>
           <div style="display:flex;gap:4px;margin-top:4px;">
-            <button class="mini-btn" style="flex:1;padding:3px;font-size:10.5px;" ${usable ? '' : 'disabled'} onclick="window.game.equipItem('${it.uid}')">Equip</button>
-            <button class="mini-btn" style="padding:3px 6px;font-size:10.5px;" onclick="window.game.sellItem('${it.uid}')">Sell · ${it.value}g</button>
+            ${inSack ? `<button class="mini-btn" style="flex:1;padding:3px;font-size:10.5px;" onclick="window.game.sackTake('${it.uid}')">Take back</button>`
+              : `<button class="mini-btn" style="flex:1;padding:3px;font-size:10.5px;" ${usable ? '' : 'disabled'} onclick="window.game.equipItem('${it.uid}')">Equip</button>
+            <button class="mini-btn" style="padding:3px 6px;font-size:10.5px;" ${it.lock ? 'disabled' : ''} onclick="window.game.sackPut('${it.uid}')">To sack</button>`}
           </div>
         </div>`;
-      }).join('') : `<div style="color:var(--text-muted);font-size:12px;grid-column:1/-1;">${st.bag.length ? `No ${cat.name.toLowerCase()} in your bag.` : 'Your bag is empty. Monsters, elites, bosses and quests drop gear.'}</div>`);
+      }).join('') : `<div style="color:var(--text-muted);font-size:12px;grid-column:1/-1;">${inSack ? 'Your loot sack is empty.' : st.bag.length ? `No ${cat.name.toLowerCase()} in your bag.` : 'Your bag is empty. Monsters, elites, bosses and quests drop gear.'}</div>`);
     },
 
     invCategory() {
@@ -1633,7 +1609,7 @@
 
     showItemTip(uidStr, ev) {
       const st = this.mmoState;
-      const it = st.bag.find(i => i.uid === uidStr) || Object.values(st.equip).find(i => i && i.uid === uidStr);
+      const it = this.lootFind(uidStr) || Object.values(st.equip).find(i => i && i.uid === uidStr);
       const tip = document.getElementById('mmo-item-tip');
       if (!it || !tip) return;
       tip.innerHTML = this.itemTooltipHtml(it, true);
@@ -1743,6 +1719,7 @@
       this.player.gold -= g; this.player.shards -= s;
       const slot = kind === 'weapon' ? (Math.random() < 0.8 ? 'weapon' : 'offhand') : (kind === 'jewel' ? pick(['neck', 'ring']) : pick(['head', 'chest', 'hands', 'legs', 'feet']));
       const it = this.generateItem({ ilvl: L + 1, rarity, slot, cls: this.player.classId });
+      it.crafted = true;
       this.pickupItem(it);
       this.audio.playVoice('kaelen_forge', 2);
       this.renderForgeModal();

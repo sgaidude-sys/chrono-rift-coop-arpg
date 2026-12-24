@@ -56,6 +56,7 @@
     if (i >= 3) return { mats: { essence: 1, dust: 1 }, gold: 30 + L * 8 };
     return { mats: { dust: 2 }, gold: 15 + L * 5 };
   };
+  window.CR_CRAFT.YIELD = YIELD; window.CR_CRAFT.MATS = MATS;
   const BREW = { mats: { scrap: 3 }, gold: (L) => 10 + L * 2, n: 3 };
 
   const CSS = `
@@ -81,20 +82,14 @@
   .cr-cb .row .n { font-size: 12px; font-weight: 700; }
   .cr-cb .row .n small { font-weight: 600; color: var(--text-muted, #a9a59b); }
   .cr-cb .none { font-size: 12px; color: var(--text-muted, #a9a59b); padding: 4px 0; }
-  .mmo-bag-item.cr-has-salv { position: relative; }
   .mmo-bag-item .mini-btn { padding-left: 4px !important; padding-right: 4px !important; background-image: none !important; white-space: nowrap; min-width: 0; }
-  .mmo-bag-item .cr-salv { position: absolute; top: 6px; right: 6px; z-index: 2; width: 28px; height: 28px; min-width: 0 !important; padding: 0 !important; font-size: 13px !important; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
-  .mmo-bag-item.cr-has-salv .mmo-up { margin-right: 32px; }
-  .cr-salv.sure { border-color: #ff8a5c !important; color: #ffc6a8 !important; }
-  body.touch-ui .cr-cb .chip { min-height: 40px; font-size: 12.5px; }
-  body.touch-ui .mmo-bag-item .cr-salv { width: 34px; height: 34px; }
-  body.touch-ui .mmo-bag-item.cr-has-salv .mmo-up { margin-right: 38px; }`;
+  body.touch-ui .cr-cb .chip { min-height: 40px; font-size: 12.5px; }`;
   const ensureCss = () => {
     if (document.getElementById('cr-craft-css')) return;
     const st = document.createElement('style'); st.id = 'cr-craft-css'; st.textContent = CSS; document.head.appendChild(st);
   };
 
-  const orig = { renderForgeModal: GP.renderForgeModal, renderInventoryModal: GP.renderInventoryModal, itemTooltipHtml: GP.itemTooltipHtml };
+  const orig = { renderForgeModal: GP.renderForgeModal, itemTooltipHtml: GP.itemTooltipHtml };
 
   const costHtml = (mats, gold) => Object.keys(mats).map((k) => `${mats[k]}${MAT[k].icon}`).concat(gold ? [`${gold}🪙`] : []).join(' ');
 
@@ -119,7 +114,7 @@
       const C = this.craftState() || { mats: {} };
       const miss = Object.keys(mats).filter((k) => (C.mats[k] || 0) < mats[k]).map((k) => `${mats[k] - (C.mats[k] || 0)} more ${MAT[k].icon} ${MAT[k].name}`);
       if ((this.player.gold || 0) < (gold || 0)) miss.push(`${gold - this.player.gold} more 🪙`);
-      return miss.length ? `Need ${miss.join(', ')}. Salvage gear in your bag for materials.` : '';
+      return miss.length ? `Need ${miss.join(', ')}. Dismantle loot at Kaelen or any quest giver for materials.` : '';
     },
     craftRefresh() {
       this._craftMsg = null;
@@ -161,40 +156,6 @@
       C.salvaged++;
       return y;
     },
-    salvageItem(uid, btn) {
-      const st = this.mmoState; if (!st) return;
-      const idx = st.bag.findIndex((i) => i.uid === uid); if (idx < 0) return;
-      const it = st.bag[idx];
-      if (!YIELD[it.rarity]) { if (this.showLootToast) this.showLootToast('Chrono gear cannot be salvaged'); return; }
-      // epic and better: a second tap confirms
-      if (RAR[it.rarity].idx >= 3 && btn && !btn.classList.contains('sure')) {
-        btn.classList.add('sure'); btn.textContent = 'Sure?';
-        setTimeout(() => { if (btn.isConnected) { btn.classList.remove('sure'); btn.textContent = '🔨'; } }, 2600);
-        return;
-      }
-      st.bag.splice(idx, 1);
-      const y = this.salvageOne(it);
-      if (this.hideItemTip) this.hideItemTip();
-      if (this.showLootToast) this.showLootToast(`🔨 Salvaged ${it.name}: ${costHtml(y, 0)}`);
-      if (this.audio && this.audio.playSample) this.audio.playSample('ui_select', 0.8, 0.35);
-      this.craftRefresh();
-    },
-    salvageJunk() {
-      const st = this.mmoState; if (!st) return;
-      const got = {}; let n = 0;
-      st.bag = st.bag.filter((it) => {
-        const R = RAR[it.rarity]; if (!R || !YIELD[it.rarity]) return true;
-        const wrong = it.clsList && !it.clsList.includes(this.player.classId);
-        const junk = R.idx <= 1 || (wrong && R.idx < 3);
-        if (!junk || (this.isUpgrade && this.isUpgrade(it))) return true;
-        const y = this.salvageOne(it); n++;
-        Object.keys(y || {}).forEach((k) => { got[k] = (got[k] || 0) + y[k]; });
-        return false;
-      });
-      if (this.showLootToast) this.showLootToast(n ? `🔨 Salvaged ${n} junk items: ${costHtml(got, 0)}` : 'No junk to salvage (common and uncommon items that are not upgrades)');
-      if (n && this.audio && this.audio.playSample) this.audio.playSample('ui_select', 0.8, 0.35);
-      this.craftRefresh();
-    },
 
     // ---- craft ----
     craftPick(kind, v) {
@@ -208,7 +169,7 @@
       const L = this.player.level, gold = R.gold(L);
       if (L < R.lvl) { this.craftWarn('craft', `Legendary crafting opens at Level ${R.lvl}`); return; }
       if (!this.craftHas(R.mats, gold)) { this.craftWarn('craft', this.craftNeedMsg(R.mats, gold)); return; }
-      if (this.mmoState.bag.length >= M.BAG_SIZE) { this.craftWarn('craft', '🎒 Bag is full! Salvage or sell something first.'); return; }
+      if (this.mmoState.bag.length >= M.BAG_SIZE) { this.craftWarn('craft', '🎒 Bag is full! Move something to your loot sack first.'); return; }
       this.craftPay(R.mats, gold);
       const it = this.generateItem({ ilvl: L + 1, rarity, slot: U.slot, cls: this.player.classId });
       if (U.aff) this.craftForceAffix(it, U.aff);
@@ -293,7 +254,7 @@
         const warn = (w) => (W && W.where === w ? `<div class="warn">⚠️ ${esc(W.text)}</div>` : '');
         const card = document.createElement('div');
         card.className = 'weapon-card cr-cb';
-        card.innerHTML = `<div class="h"><b>⚒️ Crafting Bench</b><span class="d" style="margin:0;">Salvage gear in your bag (🔨) for materials</span></div>
+        card.innerHTML = `<div class="h"><b>⚒️ Crafting Bench</b><span class="d" style="margin:0;">Dismantle loot at Kaelen or any quest giver for materials</span></div>
           <div class="mats">${mats}</div>
           <div class="sec">Craft · item level ${L + 1}, made for your class</div>
           <div class="d">1. Pick a slot</div><div class="chips">${slots}</div>
@@ -309,41 +270,13 @@
       return r;
     },
 
-    // ---- salvage buttons in the bag ----
-    renderInventoryModal() {
-      const r = orig.renderInventoryModal.apply(this, arguments);
-      try {
-        const gridEl = document.getElementById('inv-backpack-grid'); if (!gridEl || !this.mmoState) return r;
-        ensureCss();
-        const tools = gridEl.querySelector('.inv-tools');
-        if (tools && !tools.querySelector('.cr-salvjunk')) {
-          const sell = [...tools.querySelectorAll('button')].find((b) => /sellJunk/.test(b.getAttribute('onclick') || ''));
-          const b = document.createElement('button'); b.className = 'mini-btn cr-salvjunk'; b.textContent = '🔨 Salvage Junk';
-          b.title = 'Break common and uncommon items that are not upgrades into crafting materials';
-          b.onclick = () => this.salvageJunk();
-          if (sell && sell.nextSibling) tools.insertBefore(b, sell.nextSibling); else tools.appendChild(b);
-        }
-        gridEl.querySelectorAll('.mmo-bag-item').forEach((el) => {
-          const sb = [...el.querySelectorAll('button')].find((b) => /sellItem\('/.test(b.getAttribute('onclick') || ''));
-          if (!sb || el.querySelector('.cr-salv')) return;
-          const uid = (sb.getAttribute('onclick').match(/sellItem\('([^']+)'/) || [])[1]; if (!uid) return;
-          const it = this.mmoState.bag.find((i) => i.uid === uid); if (!it || !YIELD[it.rarity]) return;
-          const b = document.createElement('button'); b.className = 'mini-btn cr-salv'; b.textContent = '🔨';
-          b.title = 'Salvage for materials';
-          b.onclick = (ev) => { ev.stopPropagation(); this.salvageItem(uid, b); };
-          el.classList.add('cr-has-salv'); el.appendChild(b);
-        });
-      } catch (e) { console.warn('[craft] bag', e); }
-      return r;
-    },
-
     itemTooltipHtml(it) {
       let h = orig.itemTooltipHtml.apply(this, arguments);
       try {
         if (it && YIELD[it.rarity]) {
           const y = YIELD[it.rarity];
           const line = Object.keys(y).map((k) => `${y[k] < 1 ? 'maybe ' : (y[k] % 1 ? '' + Math.floor(y[k]) + '+' : y[k])}${MAT[k].icon}`).join(' ');
-          h += `<div style="font-size:11px;color:#c9c2ae;">🔨 Salvages into ${line}</div>`;
+          h += `<div style="font-size:11px;color:#c9c2ae;">🔨 Dismantles into ${line}</div>`;
         }
         if (it && it.crafted) h += '<div style="font-size:11px;color:#ffd56b;">⚒️ Crafted at Kaelen\'s forge</div>';
       } catch (e) { /* tooltip */ }

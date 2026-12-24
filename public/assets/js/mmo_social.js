@@ -944,7 +944,7 @@
       const p = this.player;
       const rate = CHIME[o.rid] || 1.2;
       if (this.vfxSparks) this.vfxSparks(new THREE.Vector3(p.pos.x, 1.1, p.pos.z), o.item ? 14 : 5, { cols: [o.color.getHex(), 0xffffff], speed: [2, 5], life: [0.2, 0.4], grav: -2, width: 0.03 });
-      if (o.item && this.mmoState && this.mmoState.bag && this.mmoState.bag.length >= (window.MMO.BAG_SIZE || 80)) {
+      if (o.item && this.mmoState && this.mmoState.bag && !this.lootFits(o.item)) {
         if (this.pickupItem) this.pickupItem(o.item);       // shows the 'bag full' notice, returns false
         return false;
       }

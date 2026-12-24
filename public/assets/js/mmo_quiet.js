@@ -16,9 +16,8 @@
  *  LESS LOOT, LESS NOISE
  *   • Normal monsters drop an item 9% of the time (was 20%), affixed monsters' extra items are halved,
  *     elites' extra items 70%. Bosses, chests and rewards are unchanged.
- *   • Junk is sold on pickup (common items, and uncommon / off-class items below Rare that aren't an
- *     upgrade): the gold goes straight to the purse with a small "+12g" over the hero. Can be turned
- *     off in the bag ("Auto-sell junk"). A full bag sells its worst junk to fit a Rare or better.
+ *   • Common / Uncommon gear the hero has outgrown no longer drops from monsters or bosses: its worth is
+ *     added to the gold. Spare gear of any colour goes to the loot sack (mmo_sack.js), nothing sells itself.
  *   • Common / Uncommon upgrades are put on automatically; only Rare or better asks with the equip card.
  *   • Loot toasts only for Rare or better (or an upgrade), and loot lines in chat only for Epic or better.
  * ============================================================================= */
@@ -112,20 +111,17 @@
   const RANK = { common: 0, uncommon: 1, rare: 2, epic: 3, legendary: 4, mythic: 5, chrono: 6 };
   const rank = (it) => (it && RANK[it.rarity] != null ? RANK[it.rarity] : 0);
   const KEEP_NORMAL = 0.45, KEEP_AFFIX = 0.5, KEEP_ELITE = 0.7;  // 20% -> 9% on normal monsters
-  const PREF = 'cr_autosell';
-  const autoSellOn = () => { try { return localStorage.getItem(PREF) !== '0'; } catch (e) { return true; } };
 
   const orig = {
     rollMobLoot: GP.rollMobLoot, spawnItemDrop: GP.spawnItemDrop, pickupItem: GP.pickupItem,
-    showLootToast: GP.showLootToast, addChatMessage: GP.addChatMessage, queueEquipCard: GP.queueEquipCard,
-    renderInventoryModal: GP.renderInventoryModal
+    showLootToast: GP.showLootToast, addChatMessage: GP.addChatMessage, queueEquipCard: GP.queueEquipCard
   };
 
   Object.assign(GP, {
     rollMobLoot(mob) {
-      if (!mob || mob.isBoss || mob.isWorldBoss) return orig.rollMobLoot.apply(this, arguments);
-      this._calmMob = mob; this._calmFirst = true;
-      try { return orig.rollMobLoot.apply(this, arguments); } finally { this._calmMob = null; }
+      this._calmRoll = true; this._calmFirst = true;
+      this._calmMob = !mob || mob.isBoss || mob.isWorldBoss ? null : mob;
+      try { return orig.rollMobLoot.apply(this, arguments); } finally { this._calmMob = null; this._calmRoll = false; }
     },
 
     spawnItemDrop(pos, item, gold, trophy) {
@@ -139,37 +135,12 @@
           return orig.spawnItemDrop.call(this, pos, null, gold, trophy);
         }
       }
+      if (this._calmRoll && item && this.lootOutgrown?.(item)) return orig.spawnItemDrop.call(this, pos, null, (gold || 0) + Math.max(1, item.value || 1), trophy);
       return orig.spawnItemDrop.apply(this, arguments);
-    },
-
-    calmIsJunk(it) {
-      if (!it || !it.slot || rank(it) >= 2) return false;
-      if (it.power || it.setId || it.set) return false;                    // legendary powers / set pieces are never junk
-      if (this.isUpgrade && this.isUpgrade(it)) return false;
-      if (it.rarity === 'common') return true;
-      const offClass = it.clsList && this.player && !it.clsList.includes(this.player.classId);
-      return it.rarity === 'uncommon' || offClass;
-    },
-
-    calmSell(it, quiet) {
-      const g = Math.max(1, Math.round(it.value || 1));
-      this.player.gold += g;
-      this._calmSold = (this._calmSold || 0) + g;
-      if (!quiet && this.spawnFloatingText && this.player) this.spawnFloatingText(this.player.pos, `+${g}g`, '#e8c66a', 13);
-      return g;
     },
 
     pickupItem(it) {
       const st = this.mmoState;
-      if (it && st && st.bag && autoSellOn()) {
-        if (this.calmIsJunk(it)) { this.calmSell(it); if (this.saveMMOState) this.saveMMOState(); return true; }
-        // a full bag makes room for a Rare or better by selling its worst junk
-        if (st.bag.length >= (M.BAG_SIZE || 80) && rank(it) >= 2) {
-          let worst = -1, ws = Infinity;
-          st.bag.forEach((b, i) => { if (this.calmIsJunk(b)) { const s = (this.itemScore ? this.itemScore(b) : 0); if (s < ws) { ws = s; worst = i; } } });
-          if (worst >= 0) this.calmSell(st.bag.splice(worst, 1)[0], true);
-        }
-      }
       // quiet pickups: no toast / chat line unless Rare or better, or an upgrade
       const up = !!(it && this.isUpgrade && this.isUpgrade(it));
       this._calmQuiet = !!it && rank(it) < 2 && !up;
@@ -205,26 +176,7 @@
     addChatMessage(from, text) {
       if (this._calmQuietChat && /Looted /.test(String(text || ''))) return undefined;
       return orig.addChatMessage ? orig.addChatMessage.apply(this, arguments) : undefined;
-    },
-
-    // the bag gets an "Auto-sell junk" switch next to its sell button
-    renderInventoryModal() {
-      const r = orig.renderInventoryModal ? orig.renderInventoryModal.apply(this, arguments) : undefined;
-      try {
-        const modal = document.getElementById('inventory-modal');
-        if (modal && !modal.querySelector('#cr-autosell')) {
-          const anchor = [...modal.querySelectorAll('button')].find((b) => /sell junk/i.test(b.textContent || ''));
-          const lab = document.createElement('label');
-          lab.id = 'cr-autosell';
-          lab.title = 'Sell Common items, and Uncommon or other-class items below Rare that are not an upgrade, as soon as you pick them up';
-          lab.style.cssText = 'display:inline-flex;align-items:center;gap:6px;margin:0 8px;font-size:12px;color:#d9cfb4;cursor:pointer;user-select:none';
-          lab.innerHTML = `<input type="checkbox" ${autoSellOn() ? 'checked' : ''} style="accent-color:#e8c66a;cursor:pointer"> Auto-sell junk`;
-          lab.querySelector('input').addEventListener('change', (e) => { try { localStorage.setItem(PREF, e.target.checked ? '1' : '0'); } catch (x) { /* storage blocked */ } });
-          if (anchor && anchor.parentElement) anchor.parentElement.insertBefore(lab, anchor.nextSibling);
-          else { const head = modal.querySelector('.modal-header, h2, .inv-head'); if (head) head.appendChild(lab); }
-        }
-      } catch (e) { /* cosmetic */ }
-      return r;
     }
+
   });
 })();
