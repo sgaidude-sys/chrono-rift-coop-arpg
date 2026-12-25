@@ -1,0 +1,12 @@
+const L=require('../../cb/lib_d.cjs');const [,,cls,off]=process.argv;(async()=>{const sv=await L.serve(),b=await L.launch();try{const p=await L.enter(b,sv.address().port,cls,off?'&toon=0':'',[1280,720]);
+await p.addStyleTag({content:'body>*:not(canvas):not(:has(canvas)){opacity:0!important}'});
+await p.evaluate(()=>{const g=game;for(const m of g.monsters)m.pos.x+=400;window.AZ=.9;const rf=g.renderFrame;g.renderFrame=function(){const q=g.player.pos,y=(g.terrainVisualHeight?.(q.x,q.z)||0),r=g.player.meshRoot.rotation.y+AZ;g.camera.fov=36;g.camera.updateProjectionMatrix();g.camera.position.set(q.x+Math.sin(r)*5,y+1.9,q.z+Math.cos(r)*5);g.camera.lookAt(q.x,y+1.05,q.z);g.camera.updateMatrixWorld();return rf.apply(this,arguments);};});
+const shot=n=>p.screenshot({path:`r_${cls}${off||''}_${n}.jpg`,type:'jpeg',quality:90});
+await p.waitForTimeout(700);
+await p.evaluate(()=>{const g=game,P=g.player;g.spawnHeroAfterimage(P,P.pos.clone().add(new THREE.Vector3(.9,0,.2)),P.meshRoot.rotation.y,0xf3c86b,3);});await p.waitForTimeout(250);await shot('ghost');
+await p.waitForTimeout(3200);await p.evaluate(()=>game.triggerEntityHitFlash(game.player));await shot('hit');
+await p.evaluate(()=>{game.setTimeOfDay?.(.95);window.AZ=.3;});await p.waitForTimeout(1500);await shot('night');
+await p.evaluate(()=>{game.setTimeOfDay?.(.42);window.AZ=Math.PI-.5;game.keys.w=true;});await p.waitForTimeout(900);await shot('run');
+await p.evaluate(()=>{game.keys={};game.useSkill(1);window.AZ=1.2;});await p.waitForTimeout(260);await shot('atk');
+await p.evaluate(()=>{game.player.synergy=100;game.useSkill(5);});await p.waitForTimeout(900);await shot('ult');
+console.log(cls,'errs',p.errs.slice(0,4));}catch(e){console.log('FAIL',e.message.slice(0,500));}finally{await b.close();sv.close();}})();

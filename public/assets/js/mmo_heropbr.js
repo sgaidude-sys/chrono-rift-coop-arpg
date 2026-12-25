@@ -248,7 +248,7 @@
     let e = masks[cls];
     if (!e) {
       const M = { value: white }, W = { value: new THREE.Vector4(0, 0, 0, 0) };
-      e = masks[cls] = { U: bodyU([0, 0, 0], [0, 0, .85, 1], 1, M, W) };
+      e = masks[cls] = { U: bodyU([0, 0, 0], [0, 0, .85, window.CR_TOON ? .3 : 1], 1, M, W) };
       new THREE.TextureLoader().load('assets/models/heroes/surf/hero_' + cls + '.webp?v=1', (t) => {
         t.encoding = THREE.LinearEncoding; t.flipY = false; t.anisotropy = 2; M.value = t; W.value.w = 1;
       }, undefined, () => { /* no map: she is all cloth, close to today's look */ });
@@ -393,5 +393,5 @@
   }
   hookFilms(); if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', hookFilms); else setTimeout(hookFilms, 0);
 
-  window.CR_HEROPBR = { dress, weapon, person, film, HK, masks, hookFilms };
+  window.CR_HEROPBR = { arm, dress, weapon, person, film, HK, masks, hookFilms };
 })();

@@ -378,7 +378,7 @@ vec3 hfSmooth(vec3 n){
         blank.dispose(); U.hfPlate.value=t; U.hfPlateOn.value=1; return true;
       });
     }
-    for (const m of [].concat(mesh.material)) {
+    const dress = (m) => {
       const prev = m.onBeforeCompile;
       m.onBeforeCompile = (s, r) => {
         if (prev) prev.call(m, s, r);
@@ -395,8 +395,9 @@ vec3 hfSmooth(vec3 n){
       const key = m.customProgramCacheKey ? m.customProgramCacheKey.bind(m) : () => '';
       m.customProgramCacheKey = () => key() + '|heroface';
       m.needsUpdate = true;
-    }
-    const F = controller(U); F.ready = ready; F.uniforms = U; return F;
+    };
+    if (!opt.bare) [].concat(mesh.material).forEach(dress);
+    const F = controller(U); F.ready = ready; F.uniforms = U; F.dress = dress; F.bare = !!opt.bare; return F;
   }
 
   // Values ease toward a target mix; blinks and talking are layered on top.
