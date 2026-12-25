@@ -70,7 +70,7 @@
     U.crSh = { value: V }; U.crShG = { value: ZERO };
   }
 
-  const GP = ChronoRiftCoOpGame.prototype, SUN = .034, MOON = .044, WIDE = .55;   // metres of blur per metre of distance; widest blur
+  const GP = ChronoRiftCoOpGame.prototype, SUN = .018, MOON = .022, WIDE = .30;   // metres of blur per metre of distance; widest blur
   function aim(g) {
     const t = K.tier(g), L = g.sunLight;
     if (!t || !L || !L.castShadow) { V[0] = G[0] = 0; return; }
