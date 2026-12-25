@@ -33,7 +33,7 @@
   const MAX = 420, rnd = (a, b) => a + Math.random() * (b - a);
   const KIND = {
     //        id  albedo    hue       heat size       life        grav  drag alpha speed
-    dust:   [0, 0x8a7558, 0xffffff, 0,   [.35, 1.3], [.55, 1.1],  -.35, 3.4, .50, [1.5, 4]],
+    dust:   [0, 0xa89f8f, 0xffffff, 0,   [.35, 1.3], [.55, 1.1],  -.35, 3.4, .50, [1.5, 4]],
     smoke:  [0, 0x857c74, 0xff7a28, .6,  [.45, 1.7], [.7, 1.5],   -1.5, 2.4, .60, [1, 3]],
     mist:   [0, 0xcfe4ee, 0x9fdcff, 0,   [.4, 1.6],  [.6, 1.2],   -.1,  3.2, .34, [1, 3.5]],
     flame:  [1, 0x2a1c14, 0xff6a1c, 1.1, [.35, 1.0], [.22, .5],   -3.5, 3,   .85, [1.5, 5]],
@@ -442,8 +442,8 @@
   const lin = (c, hex) => c.setHex(hex).convertSRGBToLinear();
 
   // colour of the earth under a point, so dust belongs to the place it came from
-  const EARTH = { meadows: 0x8b7a58, whisperwood: 0x5d5340, catacombs: 0x77746e, badlands: 0xa8714a, frostpeak: 0xd5e2ea, breach: 0x5b5266, infernal: 0x6a4438, citadel: 0x7b7a80 };
-  K.earth = (g, x, z) => { try { if (g.inCove && g.inCove()) return 0xb9a27c; const w = g.worldGen, Z = w.zones[w.zoneAt(x, z).i]; return EARTH[Z.id] || EARTH[Z.theme] || 0x857458; } catch (e) { return 0x857458; } };
+  const EARTH = { meadows: 0xaaa190, whisperwood: 0x958f82, catacombs: 0x979694, badlands: 0xbfa288, frostpeak: 0xdfe6ef, breach: 0x82819a, infernal: 0x776d6a, citadel: 0x979499 };   // dry dust is paler than the ground it left
+  K.earth = (g, x, z) => { try { if (g.inCove && g.inCove()) return 0xc3b49c; const w = g.worldGen, Z = w.zones[w.zoneAt(x, z).i]; return EARTH[Z.id] || EARTH[Z.theme] || 0xa89f8f; } catch (e) { return 0xa89f8f; } };
 
   Object.assign(GP, {
     vfxMatter(pos, n, o = {}) {

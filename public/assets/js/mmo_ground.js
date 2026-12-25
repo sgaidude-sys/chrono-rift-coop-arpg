@@ -241,7 +241,7 @@
       gLay(1., R1 * gUv * .093 + .57, R1 * gX * .093, R1 * gY * .093, 0.); vec3 farC = lC; float farH = lH;
       gLay(0., gUv * .42, gX * .42, gY * .42, .42 * .030 * rel);
       vec3 det = mix(lC, farC * vec3(1.05, 1., .92), .30 + .35 * smoothstep(8., 40., camD)); turfS = lS; turfH = lH;
-      turfC = mix(vec3(.085, .20, .055), vec3(.15, .25, .075), clover) * clamp(det * sqrt(det), 0., 2.8);
+      turfC = mix(vec3(.096, .176, .062), vec3(.15, .225, .080), clover) * clamp(det * sqrt(det), 0., 2.8);
       float wornG = gOver(smoothstep(.66, .86, z1.b * .72 + n3 * .28), dirtH, lH); turfC = mix(turfC, vec3(.17, .115, .06) * dirtC, wornG * .7);
       vec3 meadow = mix(vec3(.062, .150, .078), vec3(.215, .305, .092), clover) * mix(vec3(.88, 1.02, 1.08), vec3(1.36, 1.10, .84), oats);
       turfC = mix(turfC, turfC * .52 + meadow * .60 * mix(vec3(dot(det, vec3(.33))), det, .55), uField.x);

@@ -168,7 +168,7 @@
   // ================================================================ what the ground is made of
   // deep: down in the crack · soil: what is thrown out · top: a lifted piece seen from above · [soil cover, crack width m, plates, bowl, glow] · chips
   const SURF = [
-    { id: 'soil', deep: [.016, .012, .009], soil: [.108, .080, .054], top: [.070, .092, .034], p: [.95, .115, .30, .30, 0], chip: [[.105, .078, .052], [.070, .052, .036], [.075, .095, .036]], slab: .8 },
+    { id: 'soil', deep: [.016, .012, .009], soil: [.108, .080, .054], top: [.036, .058, .020], p: [.95, .115, .30, .30, 0], chip: [[.105, .078, .052], [.070, .052, .036], [.075, .095, .036]], slab: .8 },
     { id: 'stone', deep: [.018, .016, .015], soil: [.250, .225, .190], top: [.300, .275, .235], p: [.30, .075, 1, .22, 0], chip: [[.33, .30, .26], [.25, .23, .20], [.40, .37, .32]], slab: 1 },
     { id: 'sand', deep: [.110, .070, .036], soil: [.285, .195, .108], top: [.32, .225, .13], p: [1.30, .010, .04, 1, 0], chip: [[.33, .235, .14], [.26, .18, .10]], slab: 0 },
     { id: 'snow', deep: [.130, .185, .290], soil: [.330, .385, .465], top: [.40, .45, .52], p: [1.30, .018, .20, 1, 0], chip: [[.46, .51, .58], [.38, .44, .54]], slab: .35 },
@@ -290,7 +290,7 @@
         varying vec4 rxS; varying vec3 rxO; float rxh(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
         float rxn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(rxh(i), rxh(i + vec3(1,0,0)), f.x), mix(rxh(i + vec3(0,1,0)), rxh(i + vec3(1,1,0)), f.x), f.y), mix(mix(rxh(i + vec3(0,0,1)), rxh(i + vec3(1,0,1)), f.x), mix(rxh(i + vec3(0,1,1)), rxh(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
         .replace('#include <color_fragment>', `#include <color_fragment>
-        float rxg = rxn(rxO * 7.0) * 0.55 + rxn(rxO * 21.0) * 0.45; diffuseColor.rgb = mix(rxS.rgb, diffuseColor.rgb, smoothstep(0.35, 0.75, rxS.a + (rxg - 0.5) * 0.7)) * (0.55 + 0.9 * rxg);`);
+        float rxg = rxn(rxO * 7.0) * 0.55 + rxn(rxO * 21.0) * 0.45; diffuseColor.rgb = mix(rxS.rgb, diffuseColor.rgb, smoothstep(0.35, 0.75, rxS.a + (rxg - 0.5) * 0.7)) * (0.35 + 1.3 * rxg);`);
     };
     M.customProgramCacheKey = () => 'cr-react-slab1';
     const m = new THREE.InstancedMesh(G, M, NS); m.setColorAt(0, new THREE.Color(1, 1, 1)); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.name = 'react_slabs'; m.count = 0; g.scene.add(m);
