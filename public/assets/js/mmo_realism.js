@@ -197,11 +197,12 @@
     },
 
     installShaftPass() {
-      // Immediately after the scene render, before bloom.
+      // Immediately after the scene render (and its contact shadows), before bloom.
       if (this.composer && THREE.ShaderPass && !this.shaftPass) {
         this.shaftPass = new THREE.ShaderPass(ShaftShader);
         halfResShafts(this.shaftPass);
-        this.composer.insertPass ? this.composer.insertPass(this.shaftPass, 1) : this.composer.passes.splice(1, 0, this.shaftPass);
+        const at = this.aoPass ? 2 : 1;
+        this.composer.insertPass ? this.composer.insertPass(this.shaftPass, at) : this.composer.passes.splice(at, 0, this.shaftPass);
         this.applyShaftQuality();
       }
     },

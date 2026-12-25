@@ -192,6 +192,9 @@
         this.composer.addPass(this.gradePass);                  // after bloom + ACES final
         if (this.finalPass) this.finalPass.renderToScreen = false;
         this.gradePass.renderToScreen = true;
+        // the photographic finish grades inside the final pass: this pass stays only as the place where zones set their values
+        const F = this.finalPass && this.finalPass.uniforms, G = this.gradePass.uniforms;
+        if (F && F.gSat) { F.gSat = G.uSat; F.gMid = G.uMidSat; F.gCon = G.uContrast; this.gradePass.enabled = false; }
       }
       if (this.bloomPass) {
         this.bloomPass.threshold = this.hdrPipeline ? 1.1 : 0.92;
