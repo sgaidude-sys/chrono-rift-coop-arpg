@@ -190,7 +190,7 @@
   // ---------------------------------------------------------------------------
   const GAIT = {
     Walk_Loop: { pace: { arcanist: 1.03, vanguard: 1.0, berserker: 1.1, ranger: 1.06 }, max: 2.2, down: [.04, .42, .54, .92] },
-    Jog_Fwd_Loop: { pace: { arcanist: 5.8, vanguard: 5.7, berserker: 6.2, ranger: 6.0 }, max: 2, down: [.02, .175, .526, .684] },
+    Jog_Fwd_Loop: { pace: { arcanist: 5.8, vanguard: 5.7, berserker: 6.2, ranger: 6.0 }, max: 2, down: [.014, .175, .52, .684] },
     Sprint_Loop: { pace: { arcanist: 8.9, vanguard: 8.6, berserker: 9.5, ranger: 9.1 }, max: 2, down: [.038, .181, .598, .742], skim: .055 }
   };
   const PIN_MAX = .3, PIN_SLOPE = .2;
