@@ -5,7 +5,7 @@
   if(!pilot||!M||!B?.presence||!H||!N)return;
   const T=THREE,{V3:v,lerp,smooth:s,clamp,phone,rotBone,palm,
     makeMotes,bellBuffer,clinkBuffer,thudBuffer,noiseBuffer}=C.tools;
-  const {relic,rise,presence}=B,{hall,act,DY,CZ}=H;
+  const {relic,rise,presence,acting}=B,{hall,act,DY,CZ}=H;
   const END=30,BASE='assets/cine/cycle/',tau=Math.PI*2,X=[1,0,0],Y=[0,1,0];
   const pulse=(a,b,c,d,t)=>s(a,b,t)*(1-s(c,d,t)),during=(a,b,t)=>t>=a&&t<b?1:0;
   const LINES=[{t:13.87,file:'../../../assets/audio/voice/arc_anchor.mp3',text:'You took his place. Then let me stay. No one should have to hold time alone.'}];
@@ -74,10 +74,17 @@
     S.cloaks.forEach((g,i)=>{g.rotation.x=.018*Math.sin(t*.9+i*1.3)*(1+2.5*pulse(WAKE,11.2,11.6,13.4,t));g.rotation.z=.014*Math.sin(t*.7+i*2.1);});
 
     const weight=pulse(CROWNED-.1,CROWNED+.22,CROWNED+.5,WAKE+1.2,t);
-    stand(A,dt,0,DY,HZ,.10*touch,4*(1-s(6,7.4,t))+8*weight+5*during(HEAR,BESIDE,t)+2*touch,beside?16*touch:0);
+    // Two people, never in step. One takes a breath, the other lets hers go; one looks, and is looked at a moment later.
+    const down=pulse(22.45,23.0,23.55,24.3,t),lyra=s(23.35,24.35,t),lift=s(18.0,19.1,t)*during(HEAR,BESIDE,t);
+    stand(A,dt,0,DY,HZ,.10*touch,4*(1-s(6,7.4,t))+8*weight+(5-7*lift)*during(HEAR,BESIDE,t)+2*touch+6*down,beside?16*touch*(1-.35*down):0);
+    acting.breathe(A,acting.breath(t,8.15,9.0,9.95,.7,1.3)+acting.breath(t,18.05,18.75,19.0)+acting.breath(t,20.6,21.6,22.4,.9,1.2)+acting.breath(t,24.2,25.1,25.4,.9,1.3)+acting.breath(t,27.4,28.3,28.5));
+    acting.tilt(A,-2.6*lift-3.2*lyra*during(BESIDE,LAST,t));
     // She waits at the foot of the steps, then climbs them.
     const born=s(12.7,14.3,t);
-    if(beside)stand(L,dt,.70,DY,HZ+.10,-.12,2,-9);
+    if(beside){
+      stand(L,dt,.70,DY,HZ+.10,-.12,2+8*pulse(20.75,21.6,22.6,23.5,t),-9-9*lyra);
+      acting.breathe(L,acting.breath(t,21.9,22.8,23.3,1,1.4)+acting.breath(t,25.8,26.6,26.9));acting.tilt(L,2.8*lyra);
+    }
     else stand(L,dt,.10,0,-2.05,Math.PI,-9,0);
     S.presence.value=beside?1:born;L.root.visible=born>.002&&!during(HEAR,BESIDE,t);
     A.root.visible=!during(LYRA,HEAR,t);
@@ -149,7 +156,16 @@
     take(LAST,END,48,[.35,DY+1.5,-.6],[.10,2.9,6.6],[.2,DY+1.7,HZ],[0,5.2,CZ]);
     return list;
   }
+  // Eyes first, then heads. She finds Lyra; their hands meet; she looks down at them; Lyra looks up; she answers.
+  function eyes(S,t){
+    acting.gaze(S,
+      .10*pulse(17.75,17.9,19.6,19.75,t)-.20*pulse(22.2,22.36,23.7,23.86,t)+.12*s(23.7,23.86,t),
+      -.16*pulse(17.1,17.2,17.72,17.88,t)+.18*pulse(17.72,17.88,19.6,19.75,t)-.24*pulse(22.2,22.36,23.7,23.86,t)+.06*s(23.7,23.86,t));
+    const hands=pulse(20.35,20.5,22.95,23.1,t),meet=s(22.95,23.1,t);
+    acting.lyraGaze(S,-.34*hands-.36*meet,-.22*hands+.04*meet,acting.blink(t,22.9));
+  }
   function overlay(S,t){
+    eyes(S,t);
     const f=S.UI.fade.style,flash=S.flash||0,black=Math.max(1-s(.1,1.8,t),s(28.2,29.85,t));
     f.background=flash>black?'#e6e2ff':'#000';f.opacity=Math.max(black,flash);
     if(t>.45&&t<3.95)return ['CLAIM THE THRONE','Sovereign of the Rift',pulse(.45,1.25,3.05,3.95,t)];
