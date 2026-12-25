@@ -246,7 +246,7 @@
       F.v = F.w = 0;
       if (F.a === 1) {
         F.a = 2; const d = clamp(dist(p.pos, m.pos), 12.5, 18), h = 11.5; F.from = V(m.pos.x + f.x * d - f.z * h * F.sgn, 0, m.pos.z + f.z * d + f.x * h * F.sgn); F.dir = V(f.z * F.sgn, 0, -f.x * F.sgn); F.len = h * 2; F.spot.pos.copy(F.from);
-        g.storyStartWyrmBreath?.(m, F.spot); const br = g._slState && g._slState.breath; if (br) br.free = true; F.fire = true; g.bfxFire?.(F.from, F.dir, F.len, 4.2, 3.4, run, 0); g.bfxScorch?.(F.from, F.dir, F.len, 4.4, run, 0); sfx(g, 'dragon_fire', .85, 1);
+        g.storyStartWyrmBreath?.(m, F.spot); const br = g._slState && g._slState.breath; if (br) br.free = true; F.fire = true; g.worldReact?.(F.from, { r: 4.2, force: .7, kind: 'fire', dir: F.dir }); g.bfxFire?.(F.from, F.dir, F.len, 4.2, 3.4, run, 0); g.bfxScorch?.(F.from, F.dir, F.len, 4.4, run, 0); sfx(g, 'dragon_fire', .85, 1);
       }
       const u = clamp((F.t - wind) / run, 0, 1); F.spot.pos.copy(F.from).addScaledVector(F.dir, F.len * u); set(W, 7, { drop: 1.1, lunge: .7, pitch: .08, flare: .18, neck: 1 }); _a.subVectors(F.spot.pos, m.pos).setY(0).normalize(); W.aim.set(m.pos.x + _a.x * 11, 5.2, m.pos.z + _a.z * 11); if (u < 1) shake(g, .09);
       if (!F.struck && u < 1 && p.pos.y < 2 && dist(p.pos, F.spot.pos) < 2.7) { F.struck = true; const S = shelter(g, m); if (S) { stats.sheltered++; S.sh = .8; g.spawnFloatingText?.(V(p.pos.x, 2.4, p.pos.z), 'SHELTERED', '#ffe2a8', 18); } else g.bossHit(m, 1.6, 'Ember Tide'); }

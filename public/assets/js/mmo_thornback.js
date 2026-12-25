@@ -365,7 +365,7 @@
     m.targetPos?.set(m.pos.x, m.targetPos.y, m.pos.z); if (m.meshRoot) { m.meshRoot.position.x = m.pos.x; m.meshRoot.position.z = m.pos.z; }
   }
   const say = (g, name, hint, m, dur) => g.showBossCast?.(m, name, hint, dur);
-  const dirt = (g, x, z, k) => { g.spawnDustBillow?.(x, z, Math.round(4 * k), 1.9 * k); g.spawnDebrisBurst?.(x, z, Math.round(14 * k), 7 * k, 0x4c3c28, { rim: 1, spread: 1.2, startY: .2, up: 7 * k, scale: .6, life: 1.5 }); };
+  const dirt = (g, x, z, k) => { if (k >= .6) g.worldReact?.(V(x, 0, z), { r: 3 * k, force: .55 * k, kind: 'slam' }); g.spawnDustBillow?.(x, z, Math.round(4 * k), 1.9 * k); g.spawnDebrisBurst?.(x, z, Math.round(14 * k), 7 * k, 0x4c3c28, { rim: 1, spread: 1.2, startY: .2, up: 7 * k, scale: .6, life: 1.5 }); };
   function next(g, m, F) { const O = ORDER[F.ph]; for (let n = 0; n < 6; n++) { const k = O[F.i++ % O.length]; if (k === 'gore' && dist(g.player.pos, m.pos) > 14.5) continue; return k; } return 'rush'; }
   function rushLine(g, m, F) {                                    // where the rush will end: in a stone if one is close to his line
     const p = g.player.pos, A = R.built; let yaw = Math.atan2(p.x - m.pos.x, p.z - m.pos.z); F.stone = null; let best = T.assist;

@@ -347,6 +347,8 @@
   }
 
   function makeWarpVortexMat(cA, cB, cGold) {
+    // photoreal pass: a real opening with depth (mmo_worldvfx.js); it takes the same uniforms
+    if (window.CR_PORTAL) return window.CR_PORTAL.mat({ a: cA, b: cB, g: cGold });
     return new THREE.ShaderMaterial({
       uniforms: {
         uTime: { value: 0 },

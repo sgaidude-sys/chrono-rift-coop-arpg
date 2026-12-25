@@ -597,7 +597,7 @@
     const lite = g.bfxLite?.();
     g.spawnDebrisBurst?.(x, z, lite ? 8 : Math.round(26 * k), 8 * k, 0xc2a273, { up: 9 * k, scale: .27, spread: 1.6, startY: .2, life: 1.7 });
     g.spawnDebrisBurst?.(x, z, lite ? 3 : 9, 7 * k, 0x4d4034, { up: 8 * k, scale: .55, spread: 1.6, startY: .2, life: 1.8 });
-    g.spawnDustBillow?.(x, z, lite ? 1 : 4, 2.1 * k);
+    g.spawnDustBillow?.(x, z, lite ? 1 : 4, 2.1 * k); g.worldReact?.(V(x, 0, z), { r: 3.6 * k, force: Math.min(1, .62 * k), kind: 'slam' });
     g.vfxSparks?.(V(x, .5, z), lite ? 8 : 26, { cols: [0xffb05a, 0xff6a2a, 0xffe0a0], speed: [5, 13], life: [.3, .8], width: .055, grav: 14 });
     g.vfxLight?.(V(x, 1, z), 11, 0xff7a2a, 1.3 * k, .4);
   }
@@ -749,7 +749,7 @@
         F.from = V(m.pos.x + f.x * d - f.z * half * F.sgn, 0, m.pos.z + f.z * d + f.x * half * F.sgn); F.dir = V(f.z * F.sgn, 0, -f.x * F.sgn); F.len = half * 2;
         F.spot.pos.copy(F.from); g.storyStartWyrmBreath?.(m, F.spot);
         const br = g._slState && g._slState.breath; if (br) br.free = true;
-        g.bfxFire?.(F.from, F.dir, F.len, 4.2, 3.4, run, 0); g.bfxScorch?.(F.from, F.dir, F.len, 4.4, run, 0);
+        g.worldReact?.(F.from, { r: 4.2, force: .7, kind: 'fire', dir: F.dir }); g.bfxFire?.(F.from, F.dir, F.len, 4.2, 3.4, run, 0); g.bfxScorch?.(F.from, F.dir, F.len, 4.4, run, 0);
         sfx(g, 'dragon_fire', .85, 1);
       }
       const u = clamp((F.t - wind) / run, 0, 1);
