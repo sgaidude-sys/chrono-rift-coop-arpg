@@ -5,8 +5,10 @@
  *  its textures sent to the GPU. three r128 does both inside the frame, which froze the
  *  game for 60-300 ms each time. The renderer (tools/build_three_prelink.js) can now let
  *  a new object wait a few frames instead; this file says when that is allowed: only for
- *  the live world's own camera, only while the player is actually playing. Loading
- *  screens, films, portraits and full-screen passes prepare everything up front as before.
+ *  the live world's own camera, only while the player is actually playing. Films,
+ *  portraits and full-screen passes prepare everything up front as before. Behind a travel
+ *  loading screen (mmo_loadveil.js sets S.veil) nothing waits for the driver at all, so the
+ *  screen itself keeps moving.
  *  ?smooth=0 restores the old behaviour.   window.CR_SMOOTH shows the counters.
  * ============================================================================= */
 (function () {
@@ -29,16 +31,17 @@
     }
     return set.call(this, name, a);
   };
-  const GP = ChronoRiftCoOpGame.prototype, S = window.CR_SMOOTH = { stats: null, live: false };
+  const GP = ChronoRiftCoOpGame.prototype, S = window.CR_SMOOTH = { stats: null, live: false, veil: false };
   function hook(g) {
     const r = g.renderer;
     if (!r || !r.linkReady || r._crSmooth) return;
     r._crSmooth = true; S.stats = r.linkStats;
     const draw = r.render;
     const wrapped = function (scene, camera) {
-      const was = r.linkLater;
-      r.linkLater = S.live && scene === g.scene && camera === g.camera;
-      try { return draw.apply(this, arguments); } finally { r.linkLater = was; }
+      const was = r.linkLater, veil = r.linkVeil, world = scene === g.scene && camera === g.camera;
+      r.linkLater = (S.live || S.veil) && world;
+      r.linkVeil = S.veil && world ? 2 : 0;
+      try { return draw.apply(this, arguments); } finally { r.linkLater = was; r.linkVeil = veil; }
     };
     wrapped._crProfileWrapped = draw._crProfileWrapped;
     r.render = wrapped;

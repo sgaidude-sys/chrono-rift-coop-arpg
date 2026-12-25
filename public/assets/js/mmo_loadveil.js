@@ -6,7 +6,10 @@
  *  entering the world as a new hero, fast travel (waypoints, death, resume) and the first frames
  *  after loading. A dark loading screen now covers those moments:
  *
- *   • it appears at once (the move itself stays instant, so callers that act right after it work)
+ *   • it appears at once (the move itself stays instant, so callers that act right after it work), and
+ *     nothing heavy happens until it has been painted: no drawing of the new place, no building of it
+ *   • on fast travel (waypoints, death) the shaders link in the background, a few at a time, so the
+ *     screen keeps moving; the new place is first drawn when they are ready (lvLinker)
  *   • behind it: the destination zone's monster models are loaded (up to 2.5 s), every shader the
  *     scene needs is compiled (renderer.compile) and every texture is uploaded (renderer.initTexture)
  *   • it fades out only once the frames run smoothly (8 frames in a row under 40 ms), at most 4 s
@@ -223,6 +226,97 @@
       return Math.round(performance.now() - t0);
     },
 
+    // Can this browser link shaders in the background? If not, lvWarm does it all in one go, as before.
+    lvCanLink() {
+      const r = this.renderer;
+      return !!(window.CR_SMOOTH && r?.linkSome && r.linkParallel && !this._ultraLow && !/[?&]shaderdebug/.test(location.search));
+    },
+
+    // What lvWarm does, in slices of a few milliseconds, never waiting for the driver. In sight first.
+    // While it is open, anyone else's renderer.compile() joins the queue instead of stopping the page
+    // (the ultimates, the boss effects: a returning hero prepares them under this same screen).
+    lvLinker() {
+      const r = this.renderer, scene = this.scene, cam = this.camera, compile = r.compile;
+      const seen = new Set(), images = new Set(), known = new Set(), jobs = { todo: [], wait: [] }, pics = [];
+      let total = 0, open = true;
+      const add = (o, list, pictures) => {
+        for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+          if (!m) continue;
+          const c = o.geometry?.attributes?.color;
+          const key = m.id + (o.isInstancedMesh ? (o.instanceColor ? 'c' : 'i') : '') + (o.isSkinnedMesh ? 's' + o.skeleton?.bones.length : '') + (o.receiveShadow ? 'r' : '') + (c?.itemSize === 4 ? 'a' : '');
+          if (!seen.has(key)) { seen.add(key); list.push([o, m]); }
+          if (!pictures || images.has(m)) continue;
+          images.add(m);
+          for (const k of TEX_KEYS) {
+            const t = m[k], img = t?.image;
+            if (!t?.isTexture || t.isCubeTexture || t.isRenderTargetTexture || images.has(t)) continue;
+            images.add(t);
+            if (img && (img.width || img.videoWidth || img.data)) pics.push(t);
+          }
+        }
+      };
+      const queue = list => { jobs.todo.unshift(...list.reverse()); total += list.length; return list.length; };   // taken from the end
+      const collect = () => {
+        const beach = this._cove?.G, near = [], rest = [];
+        this.patchNewWorldProps?.();
+        scene.traverseVisible(o => { if (o.material) add(o, near, true); });
+        for (const c of scene.children) { known.add(c); if (c !== beach || beach.visible) c.traverse(o => { if (o.material) add(o, rest); }); }
+        return queue(near.concat(rest));
+      };
+      const late = r.compile = stage => {
+        const extra = [];
+        for (const c of stage.children) if (stage !== scene || !known.has(c)) c.traverse(o => { if (o.material) add(o, extra); });
+        queue(extra);
+      };
+      return {
+        // resolves when every shader is linked and every texture is up (and `ready` says no more is coming), or after `limit`
+        run: async (limit, stop, ready, show) => {
+          const t0 = performance.now();
+          let left = 1, again = 3;
+          collect();
+          while (open && performance.now() - t0 < limit && !(stop && stop()) && !r.getContext().isContextLost()) {
+            const tone = r.toneMapping, at = performance.now();
+            r.toneMapping = (this.composer && this.fxOn) ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+            try { left = r.linkSome(scene, cam, jobs, 5, 2); } finally { r.toneMapping = tone; }
+            while (pics.length && performance.now() - at < 8) r.initTexture(pics.pop());
+            if (show && show()) P.real = 1 - (left + pics.length) / Math.max(1, total + images.size);
+            // models and props that arrived meanwhile
+            if (!left && !pics.length && (!this._superWarmQ || performance.now() - t0 > 3000) && ready() && (!again-- || !collect())) break;
+            await frames(1);
+          }
+          return left;
+        },
+        close: () => { open = false; if (r.compile === late) r.compile = compile; }
+      };
+    },
+
+    // The move put the hero down at once; the props, walls and stalls around them are built here, after the
+    // loading screen has been painted. Then turn the camera if one of them stands in its way.
+    async lvSettleIn() {
+      if (this.ensureNearbyOutposts) { this.ensureNearbyOutposts(true); await frames(1); }
+      if (this.buildPropRows && this.propInst && this._chunkCache) {
+        let at = performance.now();
+        for (const _ of this.buildPropRows(true)) {
+          if (performance.now() - at < 8) continue;
+          await frames(1); at = performance.now();
+        }
+      }
+      if (this.updatePropStreaming) this.updatePropStreaming(false);
+      const p = this.player.pos;
+      if (Math.hypot(p.x, p.z - 10) < 1 || !this.cameraCollisionT || !this.terrainVisualHeight) return;
+      const pitch = this.cameraPitch ?? .6454, radius = this.cameraZoom * 1.064 * (this._phoneZoomK || 1);
+      const h = radius * Math.cos(pitch), yaw = this.cameraYaw;
+      const end = new THREE.Vector3(0, this.terrainVisualHeight(p.x, p.z) + Math.max(.7, radius * Math.sin(pitch)), 0);
+      const clear = a => { end.x = p.x + Math.sin(a) * h; end.z = p.z + Math.cos(a) * h; return this.cameraCollisionT(end); };
+      let best = clear(yaw);
+      if (best < .65) for (let i = 1; i <= 12 && best < .94; i++) {
+        const a = yaw + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI / 6, t = clear(a);
+        if (t > best) { best = t; this.cameraYaw = a; }
+      }
+      this._rigYaw = this.cameraYaw;
+      this._camColT = best;
+    },
+
     // load the monster models of a zone (resolves when all are in, or after capMs)
     lvPreloadZone(zoneId, capMs) {
       if (this._cvPending || this.inCove?.() || (window.CR_FIRST_RUN && window.CR_COVE && !this._cvStarted)) return Promise.resolve(0);
@@ -267,14 +361,23 @@
       // The beach is still in the last presented frame. Once the opaque
       // veil is up, avoid a full town draw while its models and programs
       // are being prepared. Leave ordinary teleports and the wake alone.
-      if (info.hunt) this._lvOffscreen = true;
+      // Travel: the same, and the first drawing waits until its shaders are linked in the background.
+      const bg = info.bg = !!opts.travel && !info.hunt && this.lvCanLink() && !this._cvPending && !this.inCove?.() && !(window.CR_FIRST_RUN && window.CR_COVE && !this._cvStarted);
+      if (info.hunt || bg) this._lvOffscreen = true;
+      const linker = bg ? this.lvLinker() : null;
       if (work) { try { work(); } catch (e) { console.warn('[veil] work failed', e); } }
       this._lv = (async () => {
         try {
           await frames(2);                                           // the new place is in the scene
+          info.painted = Math.round(performance.now() - info.t0);
+          if (opts.settle) await opts.settle();
           const zone = this._cvPending ? null : (opts.zone || this.lvZoneAt());
           pPhase(8, opts.until ? 30 : 55, 'Loading monsters');
+          let modelsIn = !zone, linking = null;
+          const begun = performance.now(), more = () => !!(this._lvExtra && this._lvExtra.length);
+          if (linker) linking = linker.run(opts.linkCap || 9000, more, () => modelsIn, () => modelsIn);   // shaders and models load side by side
           if (zone) info.models = await this.lvPreloadZone(zone, opts.preloadCap || 2500);
+          modelsIn = true;
           if (opts.until) { pPhase(P.cur, 82, 'Loading'); await Promise.race([opts.until(), wait(opts.untilCap || 4000)]); }
           const queued = () => !!(this._lvExtra && this._lvExtra.length);
           const settle = async () => {
@@ -282,11 +385,34 @@
             if (this.inCove && this.inCove()) {
               // The cove compiled its own scene. Allow the first rendered frames to
               // settle, without penalising machines that cannot sustain 25 fps.
+              if (bg) this._lvOffscreen = false;
               pPhase(90, 99, 'Bringing in the tide');
               await frames(1);
               return smooth(120, 650, opts.ok, queued);
             }
             pPhase(opts.until ? 84 : 60, opts.until ? 90 : 80, 'Compiling shaders');
+            if (bg) {
+              const S = window.CR_SMOOTH, st = this.renderer.linkStats;
+              this._lvOffscreen = true;
+              info.left = await (linking || linker.run(opts.linkCap || 9000, queued, () => true, () => true));
+              linking = null;
+              info.linked = Math.round(performance.now() - begun);
+              if (queued()) return 0;
+              pPhase(P.cur, 99, 'Warming up');
+              // Drawn for real now, still covered. Whatever is not ready yet (a shadow, a late model) is
+              // skipped for a few frames instead of stopping the page, and the screen waits for it.
+              S.veil = true; this._lvOffscreen = false;
+              let waits = -1;
+              try {
+                return await smooth(opts.min || 350, opts.cap || 4000, () => {
+                  const calm = waits === st.waits; waits = st.waits;
+                  return calm && (!opts.ok || opts.ok());
+                }, queued);
+              } finally {
+                S.veil = false;
+                if (this.renderer.shadowMap?.enabled) this.renderer.shadowMap.needsUpdate = true;
+              }
+            }
             const settleFrames = frames(2);
             if (info.hunt && this._cove?.stage?.finishLinks) {
               try { await this._cove.stage.finishLinks(() => frames(1)); }
@@ -367,7 +493,7 @@
             info.smooth2 = await settle();
           }
         } catch (e) { console.warn('[veil]', e); }
-        finally { if (info.hunt) this._lvOffscreen = false; }
+        finally { if (linker) linker.close(); if (info.hunt || bg) this._lvOffscreen = false; }
         // The asset timeout may fire just as the bounded combat warm-up starts.
         // Block new rehearsals and let any existing one remove its temporary actors.
         info.closing = true;
@@ -408,8 +534,15 @@
       const legacy = { ashenvale_bastion: 'town', bestiary_catacombs: 'wp_catacombs', astral_breach: 'wp_breach', boss_citadel: 'wp_citadel' };
       const wid = legacy[zoneId] || (zoneId && String(zoneId).startsWith('wp_') ? zoneId : (zoneId === 'town' ? 'town' : 'wp_' + zoneId));
       const zone = wid === 'town' ? null : wid.slice(3);
-      const args = arguments; let r;
-      this.loadVeil(this.lvZoneName(wid), 'Travelling', () => { r = orig.warpToZone.apply(this, args); }, { zone, cap: 4000 });
+      const args = arguments, late = this.lvCanLink() && !this.inCove?.(); let r;
+      // The hero stands in the new place when this returns, as callers expect. Building that place (up to
+      // 0.1 s) waits for the loading screen to be painted: nothing sees or touches it before.
+      const HOLD = { updatePropStreaming: () => {}, ensureNearbyOutposts: () => {}, cameraCollisionT: () => 1 };
+      const release = () => { for (const k in HOLD) if (this[k] === HOLD[k]) delete this[k]; };
+      this.loadVeil(this.lvZoneName(wid), 'Travelling', () => {
+        if (late) Object.assign(this, HOLD);
+        r = orig.warpToZone.apply(this, args);
+      }, { zone, cap: 4000, travel: late, settle: () => { release(); return this.lvSettleIn(); } }).finally(release);
       return r;
     };
   }
@@ -442,7 +575,7 @@
             // loadVeil puts it straight back with its own timing; a place already loading behind it (the prologue
             // cove) keeps it up: dropping it here showed the hero standing on the beach before the scene began
             if (!this._lv) v.classList.remove('on');
-            this.loadVeil('Ashenvale', 'Entering the world', null, { cap: 6000, min: 500, ok: () => this.isInWorld });
+            this.loadVeil('Ashenvale', 'Entering the world', null, { cap: 6000, min: 500, travel: true, ok: () => this.isInWorld });
             return;
           }
           if (performance.now() - t0 > 1500) { if (!this._lv) v.classList.remove('on'); return; }   // account screen etc.
@@ -466,8 +599,9 @@
     GP.acctRevealWhenSmooth = function () {
       const r = orig.acctRevealWhenSmooth.apply(this, arguments);
       try {
-        frames(2).then(() => { const z = !this._cvPending && this.lvZoneAt(); return z ? this.lvPreloadZone(z, 2500) : 0; })
-          .then(() => frames(2)).then(() => { this.lvWarm(); return frames(3); }).then(() => this.lvWarm());
+        // a veil that links in the background is already up behind this screen, and does the same
+        frames(3).then(() => { if (this._lv && this._lvInfo?.bg) throw 0; }).then(() => { const z = !this._cvPending && this.lvZoneAt(); return z ? this.lvPreloadZone(z, 2500) : 0; })
+          .then(() => frames(2)).then(() => { this.lvWarm(); return frames(3); }).then(() => this.lvWarm()).catch(() => {});
       } catch (e) { /* best effort */ }
       return r;
     };
