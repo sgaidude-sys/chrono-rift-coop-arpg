@@ -102,6 +102,7 @@
             // Skylight and light off the ground reach the side turned from the sun: shaded walls keep their stone.
             .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
               reflectedLight.indirectDiffuse *= 2.1 - 1.0 * clamp(3.0 * dot(reflectedLight.directDiffuse, vec3(.3, .59, .11)), 0.0, 1.0);`);
+          if (window.CR_MATTER) CR_MATTER.masonry(shader, key);
         };
         m.customProgramCacheKey=()=>cache+'-masonry-5';
         m.roughnessMap = tex(R.k + '_rough');

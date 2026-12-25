@@ -393,9 +393,10 @@
 
   function makePropMaterial(SU) {
     const F = window.CR_FLORA;
-    const mat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: F.softRamp() });
+    const PB = !!(window.CR_PBR && window.CR_PBR.on);
+    const mat = PB ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0 }) : new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: F.softRamp() });
     const U = { uNight: SU && SU.uNight ? SU.uNight : { value: 0 }, uPropAlbedo: { value: 0.62 } };
-    mat.customProgramCacheKey = () => 'cr-prop-v1';
+    mat.customProgramCacheKey = () => 'cr-prop-v1' + (PB ? 'p' : '');
     mat.onBeforeCompile = function (shader) {
       if (window.injectTerrain) window.injectTerrain(shader, mat);
       Object.assign(shader.uniforms, U);
@@ -406,6 +407,11 @@
         .replace('#include <common>', '#include <common>\n' + PROP_FRAG_PARS)
         .replace('#include <color_fragment>', '#include <color_fragment>\n' + PROP_COLOR)
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += propGlow;');
+      if (PB) shader.fragmentShader = shader.fragmentShader
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+          float grit = pH(floor(vObj * 22.0)), pt = floor(vPart + 0.5);
+          roughnessFactor = pt == 4.0 ? 0.10 + 0.16 * pH(floor(vObj * 5.0)) : pt == 7.0 ? 0.42 : pt == 1.0 ? 0.55 : 0.80;
+          diffuseColor.rgb *= (pt == 4.0 ? 1.0 : 0.92 + 0.14 * grit) * mix(0.62, 1.0, smoothstep(0.0, 0.35, vObj.y));`);
     };
     return mat;
   }

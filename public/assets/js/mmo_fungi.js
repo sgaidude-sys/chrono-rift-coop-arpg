@@ -45,6 +45,21 @@
     };
     const map = tex(1024, 1024, paint(false)), em = tex(512, 512, paint(true));
     const mat = new THREE.MeshStandardMaterial({ map, emissiveMap: em, emissive: 0xffffff, emissiveIntensity: .55, bumpMap: map, bumpScale: .035, roughness: .92, metalness: 0 });
+    if (window.CR_PBR && CR_PBR.on) {                                         // thin flesh lets the sun through at the rim; the skin is waxy where it is dark, dry where pale
+      const prev = mat.onBeforeCompile; mat.envMapIntensity = .8;
+      mat.onBeforeCompile = function (S, r) {
+        prev.call(this, S, r);
+        S.fragmentShader = S.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+          float capL = dot(diffuseColor.rgb, vec3(.3, .59, .11)), under = 1. - smoothstep(.40, .44, vUv.y);
+          roughnessFactor = mix(.42, .92, smoothstep(.08, .34, capL)); diffuseColor.rgb *= mix(1., .62, under * smoothstep(.18, .34, vUv.y));`)
+          .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+          #if NUM_DIR_LIGHTS > 0
+            { float nl = dot(geometry.normal, directionalLights[0].direction), tr = pow(clamp(dot(-geometry.viewDir, directionalLights[0].direction), 0., 1.), 3.);
+              reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * (vec3(.20, .12, .08) * max(0., (nl + .6) / 1.6 - max(nl, 0.)) + vec3(.55, .30, .16) * tr * smoothstep(.40, .55, vUv.y)); }
+          #endif`);
+      };
+      mat.customProgramCacheKey = () => 'cr-cap-p' + !!mat.userData.noTerrain;
+    }
     // profile: radius, height, place on the sheet
     const rows = [[0, 1.0, 0.004], [.16, .985, .05], [.36, .93, .14], [.58, .82, .26], [.78, .66, .4], [.93, .48, .52], [1, .33, .59], [.985, .26, .6], [.93, .25, .605], [.7, .33, .68], [.45, .37, .74], [.2, .36, .79],
       [.19, .34, .81], [.16, .1, .87], [.17, -.4, .92], [.21, -.8, .97], [.3, -1, .995]];
