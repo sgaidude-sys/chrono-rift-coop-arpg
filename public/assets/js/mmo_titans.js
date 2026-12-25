@@ -22,6 +22,7 @@
   const mark = (g, x, z, r, t) => g.spawnBossTelegraph?.('circle', { x, z, radius: r }, t, 0xff3b2c, null);
   function burst(g, D, x, z, k) {
     g.spawnDebrisBurst?.(x, z, Math.round(22 * k), 8 * k, D.dirt, { up: 9 * k, scale: .3, spread: 1.6, startY: .2, life: 1.6 }); g.spawnDebrisBurst?.(x, z, 8, 7 * k, D.rock, { up: 8 * k, scale: .6, spread: 1.6, startY: .2, life: 1.8 }); g.spawnDustBillow?.(x, z, Math.round(4 * k), 1.9 * k);
+    g.worldReact?.(V(x, 0, z), { r: 3.4 * k, force: Math.min(1, .6 * k), kind: D.zone === 'frostpeak' ? 'frost' : 'slam' });
   }
   const glint = (g, at) => { const s = g.glintAt && g.glintAt({ pos: at, plateY: 2, desiredHeight: 2, isBoss: true }, .5, 0xffe2a0, 1.4); if (s) s.copy(at); };
 

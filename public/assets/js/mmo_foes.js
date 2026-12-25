@@ -489,6 +489,7 @@
         GEO.fire = g;
       }
       const mat = new THREE.ShaderMaterial({
+        defines: window.CR_PBR?.on ? { COALS: 1 } : {},
         uniforms: { uTime: { value: 0 }, uAlpha: { value: 1 }, uSeed: { value: Math.random() * 50 } },
         vertexShader: `
           #include <common>
@@ -512,6 +513,15 @@
             float n = n1 * 0.65 + n2 * 0.35;
             float edge = smoothstep(1.0, 0.62, r + (n - 0.5) * 0.35);
             if (edge < 0.02) discard;
+            #ifdef COALS
+              // a bed of coals: black crust, fire in the cracks, small flames licking along the edge
+              vec2 q = vL * 5.2 + uSeed; vec2 qi = floor(q), qf = fract(q); float d1 = 9., d2 = 9.;
+              for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(float(x), float(y)); vec2 o = g + vec2(h21(qi + g), h21(qi + g + 7.7)) - qf; float d = dot(o, o); if (d < d1) { d2 = d1; d1 = d; } else d2 = min(d2, d); }
+              float seam = 1. - smoothstep(.02, .22, sqrt(d2) - sqrt(d1)), glow = .45 + .55 * n1;
+              float lick = smoothstep(.16, .02, abs(r - .86 + (n - .5) * .16)) * smoothstep(.34, .62, n2);
+              vec3 k = vec3(.030, .022, .019) * (.6 + n) + vec3(1.5, .34, .045) * (seam * glow * (1.15 - .5 * r)) + vec3(.34, .045, .006) * (1. - r * .6) * n1 + vec3(1.7, .62, .10) * lick;
+              gl_FragColor = vec4(k * uAlpha, edge * .93 * uAlpha); return;
+            #endif
             float fissure = smoothstep(0.45, 0.85, n);
             float rim = smoothstep(0.08, 0.0, abs(r - 0.82)) * 0.65;
             vec3 crust = vec3(0.22, 0.05, 0.02);
