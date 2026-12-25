@@ -794,7 +794,8 @@
       this.cameraKick(pos, 4.6 * power);
       if (this.triggerImpact) this.triggerImpact(0.32 * power, 0);
       // once per cast: bypasses the per-hit freeze throttle so the heavy freeze always lands
-      this.hitStopTimer = Math.max(this.hitStopTimer || 0, 0.07);
+      // Two frames later: the struck bodies have to give before the world holds its breath, or the hold looks like a dropped frame.
+      this.vfxLater(0.03, () => { this.hitStopTimer = Math.max(this.hitStopTimer || 0, 0.05); });
     },
 
     // =========================================================================
@@ -834,7 +835,8 @@
 
     fxGroundSlam(pos, C, scale, local, opts = {}) {
       const p = new THREE.Vector3(pos.x, 0, pos.z);
-      this.vfxFlash(_v2.set(p.x, 0.7, p.z), 3.4 * scale, C.elem, C.core, 0.28);
+      // small and short: the blade in the ground and the bodies it threw must stay visible
+      this.vfxFlash(_v2.set(p.x, 0.5, p.z), 2.1 * scale, C.elem, C.main, 0.14);
       this.vfxRune(p, 4.3 * scale, C.main, C.core, 1.0);
       this.vfxShock(p, 5.4 * scale, 1.5 * Math.sqrt(scale), C.elem, C.core, { dur: 0.5 });
       this.vfxShock(p, 3.2 * scale, 0.6, C.core, C.core, { dur: 0.3 });
@@ -845,7 +847,7 @@
         this.vfxPillar(_v2.set(p.x + Math.cos(a) * rr, 0, p.z + Math.sin(a) * rr), rnd(3.0, 5.0) * Math.sqrt(scale), rnd(0.28, 0.45) * Math.sqrt(scale), i % 2 ? C.main : C.elem, C.core, i * 0.035);
       }
       this.vfxPillar(p, 6.0 * Math.sqrt(scale), 0.55 * Math.sqrt(scale), C.elem, C.core, 0);
-      this.vfxSparks(_v2.set(p.x, 0.4, p.z), 60 * Math.min(1.6, scale), { dir: new THREE.Vector3(0, 1, 0), cone: 0.25, cols: [C.core, C.main, C.elem], speed: [7, 17], life: [0.35, 0.8], grav: 14, width: 0.06, jitter: 1.2 * scale });
+      this.vfxSparks(_v2.set(p.x, 0.4, p.z), 34 * Math.min(1.6, scale), { dir: new THREE.Vector3(0, 1, 0), cone: 0.25, cols: [C.main, C.main, C.elem], speed: [7, 17], life: [0.35, 0.8], grav: 14, width: 0.06, jitter: 1.2 * scale });
       this.vfxSparks(_v2.set(p.x, 0.25, p.z), 34 * Math.min(1.6, scale), { dir: new THREE.Vector3(0, 0.15, 0).normalize(), cone: -0.2, cols: [C.main, C.elem], speed: [10, 20], life: [0.2, 0.4], grav: 3, drag: 5, width: 0.045 });
       this.vfxLight(p, 12 * scale, C.elem, 1.6, 0.55);
       if (opts.camera !== false) this.heavyImpact(p, Math.min(1.6, scale), local);

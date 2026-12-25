@@ -94,7 +94,7 @@
     contact: [0.242, 0.252, 0.188], groundSpeed: [1, 1, 1.5], airSpeed: [1.28, 1.28, 1.55],
     // Times in each Blender action (centiseconds), then the last safe pose
     // before the next attack. Slot zero is the launcher.
-    airFrames: { vanguard:[0,39,82,117], berserker:[0,39,82,124], arcanist:[0,45,95], ranger:[0,36,67] },
+    airFrames: { vanguard:[0,39,88,117], berserker:[0,39,85,124], arcanist:[0,45,95], ranger:[0,36,67] },
     airRest: { vanguard:[27,58,100], berserker:[26,63,104], arcanist:[29,74], ranger:[24,55,80] },
     // Signed pitch impulse for each cut or cast. Recoil stays on the visual
     // pivot, never the hitbox, so the next attack still connects.
@@ -2716,16 +2716,16 @@
         }
         if (rx) {
           rx.t += dt;
-          const w = rx.t < T.recoilPeak ? ease(rx.t/T.recoilPeak) : Math.exp((T.recoilPeak - rx.t) / T.recoilDecay);
+          const w = rx.t < T.recoilPeak ? ease(rx.t/T.recoilPeak) : Math.exp((T.recoilPeak - rx.t) / (rx.d || T.recoilDecay));
           const strength = (rx.pop ? 1 : rx.s) * w;
           if (air && rx.bend) {
             pitch += rx.bend * w;
             lift -= rx.bend * w * .13;
           }
-          squash += profile.squash * strength;
+          squash += profile.squash * strength + (rx.q || 0) * w;
           if (rx.x || rx.z) R.rotateOnWorldAxis(_ax.set(rx.z, 0, -rx.x).normalize(), profile.lean * strength);
           if (rx.tw) R.rotateOnWorldAxis(_up, rx.tw * w * profile.twist);
-          if (rx.t > T.recoilTime) m._rx = null;
+          if (rx.t > (rx.life || T.recoilTime)) m._rx = null;
         }
         if (m._blLand !== undefined) {
           m._blLand += dt;

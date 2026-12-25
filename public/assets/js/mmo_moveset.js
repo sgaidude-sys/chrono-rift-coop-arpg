@@ -57,7 +57,7 @@
     ]
   };
   const BY = {}; [COMMON, AIRBORNE, ...Object.values(SET)].forEach((l) => l.forEach((m) => { BY[m.id] = m; }));
-  window.CR_MOVESET = { T, SET, stats, revision: 2 };
+  window.CR_MOVESET = { T, SET, stats, revision: 3 };
 
   // ring and spark colours per hero; the blade colours come from mmo_slashfx.js
   const TINT = { vanguard: [0xf3c86b, 0xfff3cf, 0x1f9dff], berserker: [0xff7a4a, 0xffe2c4, 0xff2a12], ranger: [0x5fe0a2, 0xeafff2, 0x18d68c], arcanist: [0xb48cff, 0xf1e8ff, 0x9145ff] };
@@ -70,6 +70,90 @@
   const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
   const high = (m) => (m.cc && m.cc.st === 1 ? m.cc.y : 0);
   const real = (m) => m && !m.dead && m.hp > 0;
+
+  /* ---- the body behind the blow ---------------------------------------------------------------
+   * Small corrections on top of the clip: hips, chest, arms and planted feet.
+   * h: hips [side, up, ahead] in metres   p: pelvis [yaw, pitch, roll]   c: chest [yaw, pitch, roll]
+   * l r: upper arms [swing, lift]         a b: left and right foot [side, up, ahead] in metres
+   * A cue is written around its contact (time 0) or on the clock of an act. Nothing here is allocated per frame.
+   */
+  const PART = { h: 0, p: 3, c: 6, l: 9, r: 11, a: 13, b: 16 }, NC = 19, TURN = [0, 3, 5, 6, 8];   // the channels that mirror
+  const cue = (keys, o) => {
+    const k = new Float32Array(keys.length * (NC + 1));
+    keys.forEach((q, i) => { k[i * (NC + 1)] = q[0]; const v = q[1] || {}; for (const n in v) v[n].forEach((x, j) => { k[i * (NC + 1) + 1 + PART[n] + j] = x; }); });
+    return Object.assign({ k, n: keys.length, end: keys[keys.length - 1][0] }, o);
+  };
+  const CUES = {
+    v_cut: cue([[-.16, { p: [-.12], c: [-.1] }], [0, { h: [0, -.03, 0], p: [.08], c: [.08, .05], b: [0, 0, .04] }], [.05, { h: [0, -.07, .03], p: [.12], c: [.14, .1], b: [0, 0, .06] }], [.2, { h: [0, -.04, .02], c: [.08, .05], b: [0, 0, .04] }], [.34]], { still: 1 }),
+    v_end: cue([[-.12, { p: [-.12], c: [-.12] }], [0, { h: [0, -.08, .02], c: [.06, .06], a: [.06, -.16, 0] }], [.06, { h: [0, -.2, .04], p: [.06], c: [.1, .14], a: [.22, -.4, -.06], b: [-.04, 0, .12] }], [.24, { h: [0, -.18, .04], c: [.06, .12], a: [.22, -.4, -.06], b: [-.04, 0, .12] }], [.4]], { still: 1 }),
+    v_slam: cue([[-.22], [-.08, { h: [0, .03, -.02], c: [0, -.08] }], [0, { h: [0, -.03, .03], c: [0, .08], b: [0, 0, .06] }], [.05, { h: [0, -.1, .06], c: [-.06, .14], l: [-.9, 0], b: [0, 0, .1] }], [.3, { h: [0, -.08, .05], c: [-.06, .12], l: [-1, 0], b: [0, 0, .1] }], [.55]], { clip: 'Sword_Attack', rate: 1.45, slow: [.06, .3, .32] }),
+    v_land: cue([[0, { h: [0, -.08, 0] }], [.055, { h: [0, -.25, .04], c: [-.28, .2], l: [-.75, 0], r: [.45, 0], a: [.04, 0, .15], b: [-.05, 0, -.16] }], [.24, { h: [0, -.19, .03], c: [-.24, .14], l: [-.7, 0], r: [.4, 0], a: [.04, 0, .15], b: [-.05, 0, -.16] }], [.5]], { still: 1 }),
+    b_cut: cue([[-.2], [-.08, { p: [.3, 0], c: [-.34, 0], l: [.3, 0] }], [0, { h: [0, -.04, .02], p: [.28], c: [-.04, .04], l: [.5, 0] }], [.06, { h: [0, -.09, .04], p: [.2], c: [.2, .11], l: [.6, 0], b: [0, 0, .06] }], [.2, { h: [0, -.05, .02], p: [.08], c: [.12, .06], l: [.35, 0], b: [0, 0, .04] }], [.36]], { still: 1 }),
+    b_end: cue([[-.18], [-.07, { p: [.32], c: [-.34] }], [0, { h: [0, -.08, .03], p: [.26], c: [-.02, .06], l: [.5, 0], a: [.06, -.16, 0] }], [.06, { h: [0, -.22, .06], p: [.16], c: [.2, .18], l: [.6, 0], a: [.24, -.4, -.08], b: [-.05, 0, .14] }], [.24, { h: [0, -.18, .05], p: [.08], c: [.12, .14], l: [.4, 0], a: [.24, -.4, -.08], b: [-.05, 0, .14] }], [.42]], { still: 1 }),
+    b_land: cue([[0, { h: [0, -.08, 0] }], [.055, { h: [0, -.27, .05], c: [.15, .28], l: [.5, 0], r: [-.2, 0], a: [.08, 0, .14], b: [-.08, 0, -.14] }], [.22, { h: [0, -.2, .04], c: [.1, .2], l: [.4, 0], a: [.08, 0, .14], b: [-.08, 0, -.14] }], [.48]], { still: 1 }),
+    r_land: cue([[0, { h: [0, -.06, 0], c: [-.2, 0] }], [.06, { h: [0, -.23, .02], c: [-.32, .16], l: [-.3, 0], a: [0, 0, .12], b: [-.03, .05, -.2] }], [.22, { h: [0, -.16, .01], c: [-.26, .1], l: [-.25, 0], a: [0, 0, .12], b: [-.03, .04, -.2] }], [.48]], { still: 1 }),
+    a_land: cue([[0, { h: [0, -.04, 0] }], [.08, { h: [0, -.15, 0], c: [0, .1], a: [0, 0, .08], b: [0, .03, -.16] }], [.24, { h: [0, -.1, 0], c: [0, .05], a: [0, 0, .08], b: [0, .02, -.16] }], [.54]], { still: 1 })
+  };
+  const LAND = { vanguard: CUES.v_land, berserker: CUES.b_land, ranger: CUES.r_land, arcanist: CUES.a_land };
+  const RIG = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head', 'upperarm_l', 'upperarm_r', 'thigh_l', 'calf_l', 'foot_l', 'thigh_r', 'calf_r', 'foot_r'];
+  const qn = () => new THREE.Quaternion(), vn = () => new THREE.Vector3();
+  const _root = qn(), _w = qn(), _d = qn(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _t = qn(), _p0 = qn(), _p1 = qn(), _th = qn(), _ca = qn(), _fo = qn();
+  const _hip = vn(), _h0 = vn(), _k0 = vn(), _f0 = vn(), _h1 = vn(), _k1 = vn(), _f1 = vn(), _x = vn(), _y = vn();
+  function bodyOf(ent) {
+    const n = ent.glbNode, B = ent._mb;
+    if (!n) return null;
+    if (B && B.node === n) return B.bones ? B : null;
+    const bones = RIG.map((k) => n.getObjectByName(k));
+    return (ent._mb = { node: n, bones: bones.every(Boolean) ? bones : null, base: RIG.map(qn), hip: vn(), on: false, cur: new Float32Array(NC), from: new Float32Array(NC),
+      cue: null, act: null, t: 0, age: 1, side: 1, busy: false, up: false, hot: 0, x: 0, z: 0 }).bones ? ent._mb : null;
+  }
+  function unbody(ent) {
+    const B = ent && ent._mb; if (!B || !B.on) return;
+    B.on = false; if (B.node !== ent.glbNode) return;
+    for (let i = 0; i < RIG.length; i++) B.bones[i].quaternion.copy(B.base[i]);
+    B.bones[0].position.copy(B.hip);
+  }
+  // turn a bone about the hero's own axes, whatever its parent does
+  const turn = (bone, parent, yaw, pitch, roll) => { if (!yaw && !pitch && !roll) return; _d.setFromEuler(_e.set(pitch, yaw, roll)); bone.quaternion.premultiply(parent).premultiply(_d).premultiply(_t.copy(parent).conjugate()); };
+  function leg(B, o, foot, sc, ground) {
+    const T_ = B.bones[o], C = B.bones[o + 1], F = B.bones[o + 2], cur = B.cur;
+    _th.copy(_p0).multiply(T_.quaternion); _ca.copy(_th).multiply(C.quaternion); _fo.copy(_ca).multiply(F.quaternion);
+    _h0.copy(T_.position).multiplyScalar(sc).applyQuaternion(_p0);
+    _k0.copy(C.position).multiplyScalar(sc).applyQuaternion(_th).add(_h0);
+    _f0.copy(F.position).multiplyScalar(sc).applyQuaternion(_ca).add(_k0);
+    _h1.copy(T_.position).multiplyScalar(sc).applyQuaternion(_p1).add(_hip);
+    _f1.set(_f0.x + cur[foot], _f0.y + cur[foot + 1], _f0.z + cur[foot + 2]);
+    if (ground != null) _f1.y = Math.max(_f1.y, Math.min(_f0.y, ground));
+    const a = C.position.length() * sc, b = F.position.length() * sc;
+    _x.subVectors(_f1, _h1); let l = _x.length(); if (l < 1e-4) return; _x.divideScalar(l); l = clamp(l, Math.abs(a - b) + .02, (a + b) * .998); _f1.copy(_h1).addScaledVector(_x, l);
+    _y.subVectors(_k0, _h0); _y.addScaledVector(_x, -_y.dot(_x)); if (_y.lengthSq() < 1e-6) { _y.set(0, 0, 1); _y.addScaledVector(_x, -_y.dot(_x)); } _y.normalize();
+    const c = clamp((a * a + l * l - b * b) / (2 * a * l), -1, 1);
+    _k1.copy(_h1).addScaledVector(_x, a * c).addScaledVector(_y, a * Math.sqrt(1 - c * c));
+    _d.setFromUnitVectors(_x.subVectors(_k0, _h0).normalize(), _y.subVectors(_k1, _h1).normalize()); _th.premultiply(_d);
+    _d.setFromUnitVectors(_x.subVectors(_f0, _k0).normalize(), _y.subVectors(_f1, _k1).normalize()); _ca.premultiply(_d);
+    T_.quaternion.copy(_t.copy(_p1).conjugate()).multiply(_th);
+    C.quaternion.copy(_t.copy(_th).conjugate()).multiply(_ca);
+    F.quaternion.copy(_t.copy(_ca).conjugate()).multiply(_fo);                 // the sole keeps its angle to the ground
+  }
+  function body(B, ent) {
+    const b = B.bones, c = B.cur;
+    for (let i = 0; i < RIG.length; i++) B.base[i].copy(b[i].quaternion);
+    B.hip.copy(b[0].position); B.on = true;
+    let sc = 1; _root.identity(); for (let p = b[0].parent; p && p !== B.node; p = p.parent) { _root.premultiply(p.quaternion); sc *= p.scale.x; }
+    _p0.copy(_root).multiply(b[0].quaternion);
+    _x.copy(B.hip).multiplyScalar(sc).applyQuaternion(_root); const high0 = _x.y;
+    _hip.set(c[0], Math.max(c[1], Math.min(0, .42 - high0)), c[2]);
+    // arms first: their parents are still where the clip put them
+    _w.copy(_p0); for (let i = 1; i < 4; i++) _w.multiply(b[i].quaternion);
+    if (c[9] || c[10]) { _p1.copy(_w).multiply(b[6].parent.quaternion); turn(b[6], _p1, 0, c[9], c[10]); }
+    if (c[11] || c[12]) { _p1.copy(_w).multiply(b[7].parent.quaternion); turn(b[7], _p1, 0, c[11], c[12]); }
+    _w.copy(_p0);                                                              // chest over three joints, the head stays on the foe
+    for (let i = 1; i < 6; i++) { _th.copy(_w); _w.multiply(b[i].quaternion); const k = i < 4 ? 1 / 3 : -.32; turn(b[i], _th, c[6] * k, c[7] * k, c[8] * k); }
+    turn(b[0], _root, c[3], c[4], c[5]); _p1.copy(_root).multiply(b[0].quaternion);
+    _x.copy(_hip).applyQuaternion(_t.copy(_root).conjugate()).divideScalar(sc); b[0].position.add(_x);
+    const ground = (ent.pos.y || 0) < .1 ? .09 - high0 : null;
+    leg(B, 8, 13, sc, ground); leg(B, 11, 16, sc, ground);
+  }
 
   /* ---- acts -------------------------------------------------------------------------------
    * pose:  [time, clip, clip time]   beats: [time, function(game, act)]
@@ -86,8 +170,11 @@
     },
     ms_delay: {
       dur: 1.3, free: .98,
-      pose: [[0, 'Sword_Heavy_Combo', .1], [.16, 'Sword_Heavy_Combo', .42], [.27, 'Sword_Heavy_Combo', .8], [.38, 'Sword_Heavy_Combo', 1.18], [.52, 'Sword_Heavy_Combo', 1.66],
-        [.7, 'Sword_Heavy_Combo', 2.3], [.8, 'Sword_Heavy_Combo', 2.56], [.9, 'Sword_Heavy_Combo', 2.78], [1.3, 'Sword_Heavy_Combo', 3.3]],
+      // the edge is in front of her on .2, .46 and .8, when the cuts land
+      pose: [[0, 'Sword_Heavy_Combo', .1], [.13, 'Sword_Heavy_Combo', .4], [.2, 'Sword_Heavy_Combo', .49], [.27, 'Sword_Heavy_Combo', .6], [.37, 'Sword_Heavy_Combo', 1.0], [.46, 'Sword_Heavy_Combo', 1.135], [.54, 'Sword_Heavy_Combo', 1.24],
+        [.56, 'Sword_Attack', .24], [.7, 'Sword_Attack', .33], [.8, 'Sword_Attack', .455], [.86, 'Sword_Attack', .54], [1.12, 'Sword_Attack', .7], [1.3, 'Sword_Attack', .84]],
+      body: cue([[0], [.14, { p: [-.12], c: [-.12] }], [.2, { h: [0, -.03, 0], p: [.08], c: [.08, .05] }], [.28, { h: [0, -.06, .02], c: [.12, .08] }], [.4, { p: [.12], c: [.12] }], [.46, { h: [0, -.03, 0], p: [-.06], c: [-.1, .05] }],
+        [.66, { h: [0, .04, -.03], c: [0, -.12] }], [.8, { h: [0, -.03, .04], c: [0, .08], b: [0, 0, .08] }], [.86, { h: [0, -.11, .06], c: [-.06, .16], l: [-.9, 0], b: [0, 0, .12] }], [1.1, { h: [0, -.09, .05], c: [-.06, .13], l: [-1, 0], b: [0, 0, .12] }], [1.3]]),
       beats: [
         [.2, (g, a) => { g.msArc(a, { tilt: .22, r: 2.9, sweep: 5, dir: 1 }); g.msHit(a, { r: 3.9, dot: -.35, dmg: .8, pin: 1.75, stun: .7 }); g.msForward(a, .7); }],
         [.46, (g, a) => { g.msArc(a, { tilt: -.3, r: 3.1, sweep: 5, dir: -1 }); g.msHit(a, { r: 4.1, dot: -.35, dmg: .8, pin: 1.75, stun: .7 }); g.msForward(a, .7); }],
@@ -133,15 +220,17 @@
     ms_release: {
       dur: .92, free: .62,
       pose: [[0, 'Sword_Attack', .2], [.13, 'Sword_Attack', .34], [.21, 'Sword_Attack', .47], [.27, 'Sword_Attack', .58], [.6, 'Sword_Attack', .74], [.92, 'Sword_Attack', 1.1]],
+      body: cue([[0], [.12, { h: [0, .03, -.02], c: [0, -.1] }], [.2, { h: [0, -.03, .04], c: [0, .08], b: [0, 0, .08] }], [.26, { h: [0, -.11, .06], c: [-.06, .16], l: [-.9, 0], b: [0, 0, .12] }], [.6, { h: [0, -.08, .05], c: [-.06, .12], l: [-1, 0], b: [0, 0, .12] }], [.92]]),
       beats: [[.2, (g, a) => g.msReleaseHit(a)]]
     }
   };
 
-  Object.assign(window.CR_MOVESET, { ACTS, add(cls, list, acts) { SET[cls] = list; list.forEach((m) => { BY[m.id] = m; }); Object.assign(ACTS, acts); }, tint, fwdOf, flat, high, real, clamp });
+  Object.assign(window.CR_MOVESET, { ACTS, CUES, cue, add(cls, list, acts) { SET[cls] = list; list.forEach((m) => { BY[m.id] = m; }); Object.assign(ACTS, acts); }, tint, fwdOf, flat, high, real, clamp });
+
 
   const orig = {};
   ['initMMOWorld', 'updateMMOWorld', 'useSkill', 'triggerInteract', 'dodgeRoll', 'jump', 'startBlock', 'perfectParry', 'blockFx', 'dirMoveTry', 'dirMovePlay',
-    'blConnect', 'playEntityAnim', 'updateEntityPose', 'damagePlayer', 'vfxLight', 'chalEnd', 'openChallenges'].forEach((k) => { orig[k] = GP[k]; });
+    'blConnect', 'blStartHit', 'playEntityAnim', 'updateEntityPose', 'damagePlayer', 'applyDamageToMonster', 'vfxLight', 'chalEnd', 'openChallenges'].forEach((k) => { orig[k] = GP[k]; });
 
   Object.assign(GP, {
     // ---- what this hero knows ----------------------------------------------------------------
@@ -168,6 +257,7 @@
       (this._msActs || (this._msActs = [])).push(a);
       if (!local) { if (def.start) def.start(this, a); return a; }
       a.foe = this._msMark || null; this._msMark = null; a.yaw = ent.yaw;
+      unbody(ent);
       const v = this._blRise;                                            // give the skeleton back to the clips
       if (v && v.applied && v.rig) { v.applied = false; for (const c of v.rig) c.bone.quaternion.copy(c.base); v.rig[0].bone.position.copy(v.hip); }
       this._blRise = this._blStrike = this._blQueued = this._blApproach = this._blChase = this._blLink = this._blBuffer = null;
@@ -246,8 +336,50 @@
       if (n && n[1] === k[1]) t += (n[2] - k[2]) * clamp((a.t - k[0]) / (n[0] - k[0]), 0, 1);
       a.act.paused = true; a.act.time = Math.min(t, a.act.getClip().duration - .001);
     },
+    // ---- the body layer: started on a blow, blended from wherever it was ---------------------------
+    msBody(ent, c, t, side, act) {
+      const B = c && ent && bodyOf(ent); if (!B) return;
+      B.cue = c; B.act = act || null; B.t = t || 0; B.side = side || 1; B.age = 0; B.busy = true; B.from.set(B.cur);
+    },
+    msBodyTick(ent, dt) {
+      const a = ent._ms, me = ent === this.player; let B = ent._mb;
+      if (a && a.def.body && !(B && B.act === a)) { this.msBody(ent, a.def.body, a.t, 1, a); B = ent._mb; }
+      if (!me && !a && !(B && B.busy)) return;                                 // idle partners cost nothing
+      if (!(B = bodyOf(ent)) || !(dt > 0)) return;
+      const p = this.player, y = ent.pos.y || 0, off = ent.dead || this._cvLock || this.cutsceneActive || ent._mount || ent._swim || (me && (this._roll || this._blVault)) || (!me && flat(ent.pos, p.pos) > 25);
+      const v = Math.hypot(ent.pos.x - B.x, ent.pos.z - B.z) / dt; B.x = ent.pos.x; B.z = ent.pos.z;
+      const d = me && this._iPace != null ? dt * this._iPace : dt;
+      // coming down from an air fight: every hero lands in a stance of their own
+      if (y > .45) { B.up = true; if ((a && a.def.air) || (me && this._blAirT > 0)) B.hot = .9; } else if (B.up && y < .07) {
+        B.up = false; if (B.hot > 0 && !off && !(a && a.def.fall) && !(me && this._blRise && this._blRise.weight > .4)) this.msBody(ent, LAND[ent.classId], 0, 1);
+        B.hot = 0;
+      }
+      if (B.hot > 0) B.hot -= dt;
+      const c = B.cue, cur = B.cur;
+      if (!B.busy) return;
+      let live = false;
+      if (c && !off && !(B.act && B.act !== a)) {
+        B.t = B.act ? a.t : B.t + d; B.age += d;
+        const k = c.k, w = NC + 1, t = B.t; let i = 0; while (i < c.n - 2 && t >= k[(i + 1) * w]) i++;
+        const o = i * w, n = Math.min(c.n - 1, i + 1) * w; let u = clamp((t - k[o]) / Math.max(1e-4, k[n] - k[o]), 0, 1); u *= u * (3 - 2 * u);
+        const b = Math.min(1, B.age / .06), m = c.still && !B.act ? 1 - clamp((v - 3) / 3, 0, 1) : 1;
+        for (let j = 0; j < NC; j++) { let x = (k[o + 1 + j] + (k[n + 1 + j] - k[o + 1 + j]) * u) * m; if (B.side < 0 && TURN.includes(j)) x = -x; cur[j] = B.from[j] + (x - B.from[j]) * b; }
+        if (c.slow) { const A = ent.actions && ent.actions[c.clip]; if (A && ent.activeAction === A) A.setEffectiveTimeScale(c.rate * (t > c.slow[0] && t < c.slow[1] ? c.slow[2] : 1)); }
+        live = t < c.end; if (!live) B.cue = null;
+      } else { B.cue = null; B.act = null; const q = Math.exp(-dt * 16); for (let j = 0; j < NC; j++) cur[j] *= q; }
+      let sum = 0; for (let j = 0; j < NC; j++) sum += cur[j] * cur[j];
+      if (sum < 1e-6) { if (!live) { B.busy = false; cur.fill(0); } return; }
+      if (!off || me) body(B, ent);
+    },
+    blStartHit(p, index, dmg, rise) {
+      unbody(p);
+      const r = orig.blStartHit.apply(this, arguments), h = this._blStrike;
+      if (h && h.p === p && !h.rise && !h.beat) this.msBody(p, CUES[(p.classId === 'berserker' ? 'b_' : 'v_') + (index === 2 ? 'end' : 'cut')], -h.delay, index === 1 ? -1 : 1);
+      return r;
+    },
     updateEntityPose(ent, dt) {
       const a = ent && ent._ms;
+      if (ent && ent._mb) unbody(ent);
       if (a && ent.glbNode) this.msPose(a);
       const r = orig.updateEntityPose.apply(this, arguments);
       if (a && ent._ms === a && ent.glbNode) {
@@ -259,6 +391,7 @@
         }
         if (a.def.lean) ent.glbNode.rotation.x = a.def.lean * Math.sin(Math.PI * clamp(a.t / a.dur, 0, 1));
       }
+      if (ent && SET[ent.classId] && ent.glbNode && !ent.typeKey) this.msBodyTick(ent, dt);
       return r;
     },
     playEntityAnim(ent, name) {
@@ -271,16 +404,17 @@
     // o.at: centre of the blow when it is not the hero
     msHit(a, o) {
       const p = a.ent, c = o.at || p.pos, f = fwdOf(p), y0 = o.at ? (o.y || 0) : (p.pos.y || 0);
-      let n = 0;
+      let n = 0, far = 0;
       for (const m of [...this.monsters]) {
         if (!real(m)) continue;
         const dx = m.pos.x - c.x, dz = m.pos.z - c.z, d = Math.hypot(dx, dz) || .01, body = (m._bodyR || 0) + (m.isBoss ? 1.2 : .35);
         if (o.line) { const al = dx * f.x + dz * f.z; if (al < -.8 || al > o.r + body || Math.abs(dx * f.z - dz * f.x) > o.line + body) continue; }
         else if (d > o.r + body || (!o.at && d > 1.1 && (dx * f.x + dz * f.z) / d < o.dot)) continue;
         if (Math.abs(high(m) - y0) > (o.air || 1.9) + (m.isBoss ? 2.4 : 0)) continue;
-        n++;
+        n++; if (d > far) far = d;
         this.msHurt(a, m, o, dx, dz, d);
       }
+      if (n && !o.at && !o.line && this.fxReach && a.arcT === a.t) this.fxReach(a.arcs, Math.min(o.r, far + .2));
       if (n) this.msHitDone(a, o);
       return n;
     },
@@ -366,7 +500,9 @@
     msArc(a, o) {
       const p = a.ent;
       const L = inks(p);
-      if (this.fxCrescent) this.fxCrescent(Object.assign({ x: p.pos.x, z: p.pos.z, yaw: p.yaw, pitch: -.05, width: .46, life: .5, body: L.body, edge: L.edge }, o, { y: (o.abs ? 0 : p.pos.y || 0) + (o.y == null ? 1.02 : o.y) }));
+      if (a.arcT !== a.t) { a.arcT = a.t; (a.arcs || (a.arcs = [])).length = 0; }
+      const i = this.fxCrescent ? this.fxCrescent(Object.assign({ x: p.pos.x, z: p.pos.z, yaw: p.yaw, pitch: -.05, width: .46, life: .5, body: L.body, edge: L.edge }, o, { y: (o.abs ? 0 : p.pos.y || 0) + (o.y == null ? 1.02 : o.y) })) : null;
+      if (i != null && !o.abs && !o.fixed) a.arcs.push(i);
     },
     msThrust(a, i, len, w) {
       if (!this.fxCut) return;
@@ -533,6 +669,12 @@
       window.addEventListener('keydown', (e) => { if (!e.repeat && (e.key === '1' || e.key === 'j' || e.key === 'J')) hit(); }, true);
     },
     useSkill(slot, remote, actor) {
+      const e = actor || this.player, slam = slot === 2 && e && e.classId === 'vanguard', mine = e === this.player && !remote, was = slam && e.cooldowns ? e.cooldowns[2] || 0 : 0, held = mine && e && e._ms;
+      const r = this.msUseSkill(slot, remote, actor);
+      if (slam && !held && (!mine || (e.cooldowns[2] || 0) > was + .05)) this.msSlam(e, .22);
+      return r;
+    },
+    msUseSkill(slot, remote, actor) {
       if (typeof slot === 'string' && slot.slice(0, 3) === 'ms_') {
         const [id, tier] = slot.split(':');
         if (actor && actor !== this.player) this.msStart(id, actor, false, +tier || 0);
@@ -623,13 +765,48 @@
     },
     dirMovePlay(id, ent, local) {
       if (local) this._blFightAt = performance.now();                       // an opening Lunge is already a fight, and draws like one
-      return orig.dirMovePlay.apply(this, arguments);
+      const up = local && ent && ent.pos.y > .5, r = orig.dirMovePlay.apply(this, arguments);
+      if (id === 'mv_break' && ent && !SHOOTS[ent.classId]) this.msSlam(ent, up ? .14 : .23);
+      return r;
+    },
+    // The blow lands on a timer. Start the overhead clip where its edge meets the ground on that very frame.
+    msSlam(ent, at) {
+      if (!ent.actions || !ent.actions.Sword_Attack || ent.dead) return;
+      if (ent.activeAction !== ent.actions.Sword_Attack) this.playEntityAnim(ent, 'Sword_Attack', true);
+      const A = ent.activeAction; if (A !== ent.actions.Sword_Attack) return;
+      A.setEffectiveTimeScale(1.45); A.time = Math.max(0, .47 - at * 1.45);
+      this.msBody(ent, CUES.v_slam, -at, 1);
     },
     blConnect(hit) {
+      const B = hit.p._mb; if (B && B.cue && !B.act && !hit.air && !hit.rise) B.t = 0;
       const I = CR_IMPACT.stats, l = I.lifts, s = I.passes, r = orig.blConnect.apply(this, arguments);
       if (I.lifts > l) this.msDid('lift');
       if (I.passes > s) this.msDid('pass');
       if (!hit.air && !hit.rise && hit.index === 1 && hit.landed) { this._msDelayAt = this._msT; this._msGlint = false; } else this._msDelayAt = null;
+      return r;
+    },
+    /* A pack must not nod in unison. The blow pushes each body along the line it came from, bent toward the
+     * path of the blade; its build decides how far it goes and how long it takes to come back. The first
+     * frame of the reaction is never delayed. Boss rigs with a flinch of their own are left alone. */
+    applyDamageToMonster(m, dmg, heavy, attacker, fromNetwork) {
+      const hp = m ? m.hp : 0, r = orig.applyDamageToMonster.apply(this, arguments);
+      if (!m || !(m.hp < hp) || m.dead || !m._rx || fromNetwork || this._cvLock || this.cutsceneActive || (attacker && attacker !== this.player) || m._scripted || m._duel || m._dr || m._head || m._wyrmHead || m._ig || m._igHead || m._tb || m._thornOf) return r;
+      const p = this.player, x = m._rx, a = p._ms, h = this._blContact, big = m.isBoss, build = big ? 0 : m.isElite ? .5 : 1;
+      if (flat(m.pos, p.pos) > 22) return r;
+      if (m._rs == null) m._rs = Math.random();
+      const side = h ? (h.rise || h.spiked ? 0 : h.index === 1 ? -1 : 1) : a ? (a.beat % 2 ? 1 : -1) : 0, lat = side * (.35 + .5 * m._rs) * (SHOOTS[p.classId] ? .4 : 1);
+      if (!big) { const c = Math.cos(lat), n = Math.sin(lat), nx = x.x * c + x.z * n, nz = x.z * c - x.x * n; x.x = nx; x.z = nz; }
+      const kind = m._blFamily; x.d = (kind === 'slime' ? .062 : kind === 'light' ? .07 : kind === 'beast' ? .1 : .085) * (.85 + .35 * m._rs) * (big ? 1.7 : m.isElite ? 1.35 : 1);
+      x.life = Math.max(.3, x.d * 4.4);
+      const K = m._ik; if (!K || !K.s) return r;
+      const now = performance.now(), gap = Math.min(1, (now - (m._rsAt || 0)) / 260); m._rsAt = now;      // a flurry leans on the body, it does not rattle it
+      if (big || m.isElite) {
+        // Feet stay where they are. The mass sinks, the chest gives, then the head follows.
+        const w = (heavy ? 1 : .6) * gap * (big ? 1 : .6); x.q = Math.max(x.q || 0, w * (big ? .075 : .06));
+        _v.set(x.z, 0, -x.x); K.s[0].v.addScaledVector(_v, 5.2 * w); K.s[1].v.addScaledVector(_v, -6.5 * w); K.s[1].v.y += side * 1.6 * w; K.s[2].v.addScaledVector(_v, -2.6 * w); K.live = true;
+      } else if (side) {
+        _v.set(x.z, 0, -x.x); K.s[0].v.addScaledVector(_v, (m._rs - .35) * 5 * gap * build); K.s[0].v.y += side * (1 + 2 * m._rs) * gap; K.s[1].v.y -= side * 2.4 * m._rs * gap; K.live = true;
+      }
       return r;
     },
     blockFx() { const r = orig.blockFx && orig.blockFx.apply(this, arguments); this.msCharge(T.blockGain); return r; },

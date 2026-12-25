@@ -15,7 +15,7 @@
   'use strict';
   const MS = window.CR_MOVESET;
   if (!MS || !MS.add) return;
-  const { tint, fwdOf, flat, high, real, clamp } = MS;
+  const { tint, fwdOf, flat, high, real, clamp, cue } = MS;
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   const at = { taunt: 'Special', delay: 'Ground', step: 'Air', wheel: 'Air', flurry: 'Ground', release: 'Special' };
   const keys = { taunt: ['guard', '+', 'F'], delay: ['atk', 'atk', 'wait', 'atk'], step: ['dir', '+', 'dodge', 'air'], wheel: ['guard', 'air'], flurry: ['W', '+', 'atk', 'mash'], release: ['hold', '+', 'atk'] };
@@ -85,11 +85,12 @@
     },
     ms_b_delay: {
       dur: 1.18, free: .84,
+      body: cue([[0], [.1, { h: [0, -.06, 0], p: [.2], c: [-.2, .1] }], [.28, { h: [0, .05, -.03], p: [.16], c: [-.16, -.16] }], [.43, { h: [0, -.04, .04], c: [0, .1], b: [0, 0, .06] }], [.49, { h: [0, -.14, .07], c: [0, .22], b: [0, 0, .1] }], [.78, { h: [0, -.11, .05], c: [0, .16], b: [0, 0, .1] }], [1.18]]),
       pose: [[0, 'Sword_Regular_Combo', 1.04], [.16, 'Sword_Regular_Combo', 1.24], [.34, 'Sword_Regular_Combo', 1.43], [.44, 'Sword_Regular_Combo', 1.6], [.86, 'Sword_Regular_Combo', 1.92], [1.18, 'Sword_Regular_Combo', 2.25]],
       beats: [
         [.1, (g, a) => { swing(g, a, true); g.msForward(a, 2.4); if (a.local && g.fxGhost) g.fxGhost(.3); }],
         [.43, (g, a) => {
-          g.msArc(a, { tilt: 1.3, r: 3.3, sweep: 3.5, dir: 1, width: .5, life: .6 }); g.msArc(a, { tilt: 1.75, r: 3.1, sweep: 3.4, dir: 1, width: .42, life: .55, at: .03 });
+          g.msArc(a, { tilt: 1.3, r: 3.3, sweep: 3.5, dir: 1, width: .5, life: .6 }); g.msArc(a, { tilt: 1.75, r: 3.1, sweep: 3.4, dir: 1, width: .24, life: .34, at: .03 });
           g.msHit(a, { r: 4.6, dot: -.2, dmg: 2.7, heavy: true, cc: 'launch', opts: { vy: 11.6 }, did: 1 });
           g.msLand(a, 1.9, 1.2);
           const p = a.ent, f = fwdOf(p);
@@ -110,6 +111,7 @@
       dur: 1.0, free: .72, air: true, near: 7, fall: .42,
       flip: (a) => (a.down ? 0 : Math.min(1, (a.air || 0) / .1) * (a.air || 0) * 19),
       pose: [[0, 'Sword_Heavy_Combo', 2.5], [.4, 'Sword_Heavy_Combo', 2.52], [.42, 'Sword_Heavy_Combo', 2.74], [.7, 'Sword_Heavy_Combo', 3.05], [1.0, 'Sword_Heavy_Combo', 3.5]],
+      body: cue([[0], [.4], [.42, { h: [0, -.06, 0], c: [0, .1] }], [.475, { h: [0, -.2, .05], c: [.1, .26], l: [.35, 0], a: [.06, 0, .08], b: [-.06, 0, -.1] }], [.72, { h: [0, -.15, .04], c: [.08, .18], l: [.25, 0], a: [.06, 0, .08], b: [-.06, 0, -.1] }], [1.0]]),
       start: (g, a) => { a.saw = 0; if (a.local) a.ent.vy = 5; },
       tick: (g, a, d) => {
         const p = a.ent; if (a.down) return;
@@ -132,6 +134,7 @@
         g.msHit(a, { r: 3.1, dot: -2, air: 2.3, dmg: .26, stun: .4 }); sound(g, a, 'sfx_swipe', 1 + (a.cut % 4) * .1, .12);
       },
       beats: [[.42, (g, a) => {
+        if (g.fxThin) g.fxThin();
         g.msArc(a, { tilt: 1.4, r: 3.4, sweep: 3.5, dir: 1, width: .56, life: .6 });
         g.msHit(a, { r: 4.8, dot: -2, air: 3, dmg: 1.5, heavy: true, cc: 'slam', opts: { down: 1 }, did: 1 }); g.msLand(a, .9, 1.4);
       }]]
@@ -140,10 +143,12 @@
       dur: 1.42, free: 1.16,
       pose: [[0, 'Sword_Heavy_Combo', .1], [.9, 'Sword_Heavy_Combo', 2.02], [.94, 'Sword_Attack', .7], [1.06, 'Sword_Attack', .9], [1.42, 'Sword_Attack', 1.2]],
       beats: [0, 1, 2, 3, 4, 5].map((i) => [.1 + i * .135, (g, a) => {
+        if (g.fxThin) g.fxThin();
         const s = i % 2 ? -1 : 1; g.msArc(a, { tilt: s * (.2 + (i % 3) * .2), y: .9 + (i % 3) * .14, r: 2.5, sweep: 4, dir: s, width: .44, life: .32 });
         g.msHit(a, { r: 3.9, dot: -.15, dmg: .42, pin: 1.8, stun: .5, did: i === 2 ? 1 : 0 }); g.msForward(a, .45); swing(g, a, i % 2);
       }]).concat([[1.0, (g, a) => {
-        g.msArc(a, { tilt: 1.35, r: 3.2, sweep: 3.6, dir: -1, width: .56, life: .6 }); g.msArc(a, { tilt: 1.75, r: 2.9, sweep: 3.4, dir: -1, width: .4, life: .5, at: .04 });
+        if (g.fxThin) g.fxThin();
+        g.msArc(a, { tilt: 1.35, r: 3.2, sweep: 3.6, dir: -1, width: .56, life: .6 }); g.msArc(a, { tilt: 1.75, r: 2.9, sweep: 3.4, dir: -1, width: .22, life: .32, at: .04 });
         g.msHit(a, { r: 4.6, dot: -.1, dmg: 1.5, heavy: true, cc: 'launch', opts: { vy: 12.6 } }); g.msLand(a, 1.3, .7);
       }]])
     },
@@ -202,8 +207,11 @@
       beats: []
     },
     ms_r_wheel: {
-      dur: 1.24, free: 1.12, air: true, near: 10, spin: [.12, 1.02, 3.4],
-      flip: (a) => { const u = a.t < .16 ? a.t / .16 : a.t > 1.02 ? Math.max(0, 1 - (a.t - 1.02) / .18) : 1; return Math.PI * u * u * (3 - 2 * u); },
+      dur: 1.24, free: 1.12, air: true, near: 10, spin: [.12, .97, 3],
+      // the turn back starts early enough to put her feet under her hips before the ground does
+      flip: (a) => { const u = a.t < .16 ? a.t / .16 : a.t > .93 ? Math.max(0, 1 - (a.t - .93) / .2) : 1; return Math.PI * u * u * (3 - 2 * u); },
+      body: cue([[0], [.14, { c: [-.42, .12], l: [-.35, 0], a: [.02, .34, .2], b: [-.02, -.06, -.1] }], [.55, { c: [-.34, .1], l: [-.3, 0], a: [.02, .4, .22], b: [-.02, -.08, -.08] }], [.93, { c: [-.42, .12], l: [-.35, 0], a: [.02, .34, .2], b: [-.02, -.06, -.1] }],
+        [1.1, { h: [0, .02, 0], c: [-.2, .1], a: [0, .1, .16], b: [0, .02, .1] }], [1.24, { c: [-.16, .08], a: [0, .04, .12], b: [0, 0, .04] }]]),
       pose: [[0, 'Melee_Hook', .04]].concat(...[0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => [[.14 + i * .1, 'Melee_Hook', .0], [.19 + i * .1, 'Melee_Hook', .05]])),
       tick: (g, a, d) => {
         const p = a.ent; if (!a.local) return; g._blAirT = 0; g._blFightAt = performance.now();
@@ -240,6 +248,7 @@
     ms_r_release: {
       dur: .92, free: .6, mark: 16,
       pose: draw.concat([[.2, 'OverhandThrow', .225], [.24, 'Melee_Hook', .0], [.92, 'Melee_Hook', .03]]),
+      body: cue([[0], [.2, { h: [0, -.05, .02], c: [0, -.03] }], [.24, { h: [0, -.05, 0], c: [0, -.04] }], [.3, { h: [0, -.1, -.06], c: [.1, -.15], r: [.3, 0], b: [0, 0, -.1] }], [.6, { h: [0, -.07, -.04], c: [.06, -.08], r: [.15, 0], b: [0, 0, -.1] }], [.92]]),
       beats: [[.24, (g, a) => {
         const n = a.tier || 1, p = a.ent, f = fwdOf(p), t = tint(p), L = 15, w = [1, 1.4, 1.9][n - 1], y = 1.2;
         g.msCut(a, p.pos.x + f.x * .7, y, p.pos.z + f.z * .7, p.pos.x + f.x * L, y, p.pos.z + f.z * L, .1 + n * .06, .42 + n * .08, { hold: .22 });
@@ -261,7 +270,14 @@
   });
 
   /* =========================== ARCANIST ======================================== */
-  const well = (g, a, c, r, k, y) => { for (let i = 0; i < 3; i++) g.msArc(a, { x: c.x, z: c.z, abs: true, y, yaw: k * 1.7 + i * 2.1, tilt: [.25, -1.0, 1.15][i], pitch: i * .4, r: r * (1 - i * .16), sweep: 4.6, dir: 1, width: .34, life: .34 }); };
+  // An arc drawn around a foe leaves its gap on the camera's side, so the foe is never behind it.
+  const away = (g, c) => Math.atan2(c.x - g.camera.position.x, c.z - g.camera.position.z);
+  // While the star pulls, one arc leads and a thin one trails it. The full halo belongs to the burst.
+  const well = (g, a, c, r, k, y) => {
+    const s = k % 2 ? 1 : -1, w = away(g, c);
+    g.msArc(a, { x: c.x, z: c.z, abs: true, y, yaw: w + s * .5, tilt: s * .3, r, sweep: 4.2, dir: s, width: .32, life: .36 });
+    g.msArc(a, { x: c.x, z: c.z, abs: true, y, yaw: w - s * .4, tilt: -s * 1.05, r: r * .82, sweep: 3.4, dir: -s, width: .15, life: .22, at: .02 });
+  };
   MS.add('arcanist', [
     mv('a', 'taunt', 'Is That All', 'Yawn at them. Style rises, foes rush you and your spells come back 2 seconds sooner.', 'Hold guard, then press the Breaker button. Pick a safe second.', { shout: 'IS THAT ALL?' }),
     mv('a', 'delay', 'Hollow Star', 'Tear a hole that drags everyone together, then bursts. You are free to move while it pulls.', 'Two attacks, wait for the glint on your staff, then attack.'),
@@ -276,13 +292,14 @@
     },
     ms_a_delay: {
       dur: .7, free: .42, mark: 13,
+      body: cue([[0], [.14, { h: [0, .02, -.03], p: [-.1], c: [-.22, -.1] }], [.24, { h: [0, -.05, .04], p: [.06], c: [.12, .1] }], [.3, { h: [0, -.09, .05], c: [.16, .14], a: [0, 0, 0], b: [0, 0, .06] }], [.5, { h: [0, -.05, .03], c: [.08, .08], b: [0, 0, .04] }], [.7]]),
       pose: [[0, 'Sword_Attack', .14], [.16, 'Sword_Attack', .32], [.26, 'Sword_Attack', .46], [.5, 'Sword_Attack', .62], [.7, 'Sword_Attack', .95]],
       beats: [[.24, (g, a) => {
         const p = a.ent, f = fwdOf(p), m = a.foe || g.msFoes(a, 13, .2)[0], c = m ? V(m.pos.x, 0, m.pos.z) : V(p.pos.x + f.x * 6, 0, p.pos.z + f.z * 6), R = 6.2;
         swing(g, a, true); ring(g, a, c, R, .6, .5); if (g.ccArea) g.ccArea(c, R, 'vacuum', { dur: .85, str: 24, stop: .8 }, p);
         for (let k = 0; k < 8; k++) g.msLater(k * .1, () => { well(g, a, c, 1.25 + (k % 2) * .15, k, 1.25); if (k % 2) g.msHit(a, { at: c, r: 3.4, y: 1, air: 3.4, dmg: .28, stun: .6, did: k === 1 ? 1 : 0 }); if (k % 3 === 0) { ring(g, a, c, 3.6, .5, .3); sound(g, a, 'sfx_swipe', .7 + k * .05, .12); } });
         g.msLater(.9, () => {
-          const t = tint(p); for (let i = 0; i < 4; i++) g.msArc(a, { x: c.x, z: c.z, abs: true, y: 1.1, yaw: i * 1.6, tilt: [0, .7, -.7, 1.5][i], r: 3.4, sweep: 5.4, dir: 1, width: .4, life: .5, at: i * .015 });
+          const t = tint(p); for (let i = 0; i < 4; i++) g.msArc(a, { x: c.x, z: c.z, abs: true, y: 1.1, yaw: away(g, c) + [0, .35, -.35, .1][i], tilt: [0, .7, -.7, 1.5][i], r: 3.4, sweep: [5.4, 4.4, 4.4, 3.6][i], dir: i % 2 ? -1 : 1, width: [.4, .3, .3, .2][i], life: [.5, .36, .36, .28][i], at: i * .015 });
           if (g.vfxShock) g.vfxShock(V(c.x, 0, c.z), 4.2, 1.4, t[0], t[1], { dur: .36 }); g.msHit(a, { at: c, r: 4.2, y: 1, air: 4, dmg: 1.7, heavy: true, cc: 'launch', opts: { vy: 11 }, stun: .6 }); g.msLand(a, 0, 1, c);
         });
       }]]
@@ -300,6 +317,7 @@
     },
     ms_a_wheel: {
       dur: 1.12, free: .92, air: true, near: 11,
+      body: cue([[0], [.2, { h: [0, .03, 0], c: [-.12, -.14], a: [.02, .24, .16], b: [0, -.04, -.08] }], [.62, { h: [0, .04, 0], c: [-.14, -.18], a: [.02, .28, .18], b: [0, -.06, -.08] }], [.78, { h: [0, -.04, .04], c: [.08, .2], a: [0, .06, .06], b: [0, 0, -.1] }], [.95, { c: [.04, .1], a: [0, .04, .04], b: [0, 0, -.06] }], [1.12]]),
       pose: [[0, 'Sword_Attack', .1], [.18, 'Sword_Attack', .31], [.62, 'Sword_Attack', .335], [.72, 'Sword_Attack', .47], [.9, 'Sword_Attack', .6], [1.12, 'Sword_Attack', .8]],
       start: (g, a) => { const m = a.foe || g.msFoes(a, 11)[0]; a.foe = m; a.c = m ? V(m.pos.x, 0, m.pos.z) : a.ent.pos.clone().addScaledVector(fwdOf(a.ent), 4); a.m = 0; },
       tick: (g, a, d) => {
@@ -308,11 +326,14 @@
         if (a.t < .6 && a.foe && real(a.foe)) { c.x += (a.foe.pos.x - c.x) * Math.min(1, d * 8); c.z += (a.foe.pos.z - c.z) * Math.min(1, d * 8); }
         if (a.t > .8 || (a.m -= d) > 0) return; a.m = .045; a.n = (a.n || 0) + 1;
         const u = clamp((a.t - .62) / .16, 0, 1), y = 5.2 - 4 * u * u, r = .5 + 1.2 * clamp(a.t / .5, 0, 1);
-        for (let i = 0; i < 3; i++) g.msArc(a, { x: c.x, z: c.z, abs: true, y, yaw: a.n * 1.3 + i * 2.1, tilt: [.1, 1.1, -1.1][i], pitch: a.n * .3, r, sweep: 5.8, dir: 1, width: .5, life: .2 });
+        // one crescent gathers it; the other two close the moon only once it falls
+        const w = away(g, c), full = a.t >= .6;
+        g.msArc(a, { x: c.x, z: c.z, abs: true, y, yaw: w + Math.sin(a.n * .9) * .5, tilt: a.n * .42, r, sweep: full ? 5.4 : 3.6, dir: 1, width: .5, life: .2 });
+        if (full) for (let i = 0; i < 2; i++) g.msArc(a, { x: c.x, z: c.z, abs: true, y, yaw: w, tilt: i ? 1.1 : -1.1, r: r * .94, sweep: 4.4, dir: i ? 1 : -1, width: .26, life: .15 });
       },
       beats: [[.1, (g, a) => { ring(g, a, a.c, 4.2, .8, .55); swing(g, a); if (g.ccArea) g.ccArea(a.c, 5, 'vacuum', { dur: .55, str: 14, stop: 1 }, a.ent); }], [.78, (g, a) => {
         const c = a.c, t = tint(a.ent); g.msHit(a, { at: c, r: 4.6, y: 2, air: 7, dmg: 2.5, heavy: true, cc: 'slam', opts: { down: 1.2 }, did: 1 }); g.msLand(a, 0, 1.5, c);
-        for (let i = 0; i < 3; i++) g.msArc(a, { x: c.x, z: c.z, abs: true, y: .4 + i * .3, yaw: i * 2.1, tilt: (i - 1) * .16, r: 3.2 + i * .5, sweep: 5.8, dir: 1, width: .4, life: .5, at: i * .03 });
+        for (let i = 0; i < 3; i++) g.msArc(a, { x: c.x, z: c.z, abs: true, y: .4 + i * .3, yaw: away(g, c) + (i - 1) * .3, tilt: (i - 1) * .16, r: 3.2 + i * .6, sweep: 5.6 - i * .5, dir: i % 2 ? -1 : 1, width: [.42, .3, .2][i], life: [.5, .38, .3][i], at: i * .03 });
         if (g.vfxShock) g.vfxShock(V(c.x, 0, c.z), 5, 1.5, t[0], t[1], { dur: .4 });
       }]]
     },

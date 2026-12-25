@@ -19,7 +19,7 @@
   if (!window.CR_IMPACT) return;
   const GP = ChronoRiftCoOpGame.prototype;
   const T = {
-    arcLife:.46, arcRadius:{ vanguard:2.35, berserker:2.6 }, arcWidth:.36,
+    arcLife:.46, reachEnd:5, arcRadius:{ vanguard:2.35, berserker:2.6 }, arcWidth:.36,
     skillDim:.42, ultDim:.74, ultHold:1.55, clutter:.36,
     cuts:22, cutSpread:7.5
   };
@@ -160,6 +160,7 @@
       a.needsUpdate = true;
     }
     pool.until = Math.max(pool.until,now+life); pool.mesh.visible = true;
+    return i;
   }
   const rgb = hex => { _c.setHex(hex).convertSRGBToLinear(); return [_c.r,_c.g,_c.b]; };
 
@@ -207,9 +208,20 @@
       const F = fx(this); if (!F) return;
       const L = look(this), life = o.life || T.arcLife, t = F.time.value+(o.at || 0);
       _q.setFromEuler(_e.set(o.pitch || 0,o.yaw || 0,o.tilt || 0));
-      put(F.arcs,t,life,{ aPos:[o.x,o.y+ground(this,o.x,o.z),o.z], aRot:[_q.x,_q.y,_q.z,_q.w],
+      return put(F.arcs,t,life,{ aPos:[o.x,o.y+ground(this,o.x,o.z),o.z], aRot:[_q.x,_q.y,_q.z,_q.w],
         aA:[t,life,o.r || 2.2,o.sweep || 3.1], aB:[o.dir || 1,o.width || T.arcWidth,Math.random()*30,o.bow || 0],
         aCol:rgb(o.body || L.body), aEdge:rgb(o.edge || L.edge) });
+    },
+    // Arcs drawn on this blow stretch to the farthest foe it struck, never past its real range.
+    fxReach(list, r) {
+      const A = this._slash?.arcs.a.aA; if (!A || !list) return;
+      for (const i of list) if (A.array[i*4+2] < r) { A.array[i*4+2] = r; A.needsUpdate = true; }
+    },
+    // The edge has connected: what is left of earlier arcs dissolves within a few frames.
+    fxThin(keep = .11) {
+      const F = this._slash, A = F?.arcs.a.aA; if (!A || !F.arcs.mesh.visible) return;
+      const t = F.time.value, a = A.array;
+      for (let i=0;i<F.arcs.n;i++) { const age = t-a[i*4]; if (age > .012 && age < a[i*4+1] && a[i*4+1] > age+keep) { a[i*4+1] = age+keep; A.needsUpdate = true; } }
     },
     fxCut(a, b, w, life, o = {}) {
       const F = fx(this); if (!F) return;
@@ -224,21 +236,27 @@
     },
     // The visible half of a swing, drawn at contact
     fxSwing(hit) {
-      const p = hit.p, axe = p.classId === 'berserker', R = T.arcRadius[p.classId];
+      const p = hit.p, axe = p.classId === 'berserker';
+      let R = T.arcRadius[p.classId];
       if (!R) return;
       const i = hit.beat || hit.index+1, air = !!hit.beat, end = hit.index === 2 || hit.spiked;
+      if (axe) this.fxThin();
+      // The arc reaches as far as the blow did: out to the last foe it has just struck.
+      let far = 0; const now = performance.now();
+      for (const m of this.monsters) if (now-(m._iAt || 0) < 12) far = Math.max(far,Math.hypot(m.pos.x-p.pos.x,m.pos.z-p.pos.z));
+      R = Math.max(R,Math.min(end ? T.reachEnd : axe ? 4 : 3.8,far+.2)/(end && !air ? 1.16 : 1));
       const at = { x:p.pos.x, y:p.pos.y+1.02, z:p.pos.z, yaw:p.yaw };
       if (hit.rise || hit.lift) { this.fxCrescent({ ...at, y:p.pos.y+1.25, tilt:1.38, r:R*1.12, sweep:3.5, dir:-1, width:.42, life:.6 }); return; }
       if (hit.spiked || i === 3 && air) {
         this.fxCrescent({ ...at, y:p.pos.y+.9, tilt:1.46, r:R*1.18, sweep:3.3, dir:1, width:.46, life:.6 });
-        if (axe) this.fxCrescent({ ...at, y:p.pos.y+.9, tilt:1.05, r:R*1.05, sweep:2.9, dir:1, width:.32, life:.5, at:.03 });
+        if (axe) this.fxCrescent({ ...at, y:p.pos.y+.9, tilt:1.05, r:R*1.05, sweep:2.9, dir:1, width:.18, life:.26, at:.03 });
         return;
       }
       const flip = i%2 ? 1 : -1;
       this.fxCrescent({ ...at, tilt:flip*(air ? .62 : .3), pitch:-.06, r:R*(end ? 1.16 : 1), sweep:end ? 4.3 : 3.3, dir:flip,
         width:end ? .46 : .36, life:end ? .62 : .46 });
       if (axe || end) this.fxCrescent({ ...at, y:at.y-.1, tilt:-flip*(air ? .5 : .24), r:R*(end ? .98 : .86), sweep:end ? 3.6 : 2.7,
-        dir:-flip, width:.28, life:.42, at:.035 });
+        dir:-flip, width:axe ? .17 : .28, life:axe ? .24 : .42, at:.035 });
     },
     // Everything the struck body shows. Runs with the older layers muted.
     fxHit(m, dir, kind, dead, strike, broke) {
