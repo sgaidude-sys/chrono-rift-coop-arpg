@@ -296,6 +296,7 @@
   // ---------------------------------------------------------------------------
   // GLSL Shaders (strictly GLSL ES 1.00, userData.noTerrain = true)
   // ---------------------------------------------------------------------------
+  const ULT = window.CR_VFXKIT?.FX?.ult || {};       // physically based look: same meshes, other pictures (mmo_vfxkit.js)
   const SIMPLE_VERT = `
     #include <common>
     varying vec2 vUv;
@@ -309,7 +310,7 @@
     }`;
 
   // 3-Layer Ink + Vivid Color Graphic Anime Crescent Blade (Berserker / Cleave)
-  const CLEAVE_INK_FRAG = `
+  const CLEAVE_INK_FRAG = ULT.cleave || `
     uniform float uAlpha;
     uniform float uTime;
     uniform vec3 uColMain;
@@ -337,7 +338,7 @@
       gl_FragColor = vec4(col, clamp(mask * uAlpha, 0.0, 0.98));
     }`;
 
-  const CLEAVE_CORE_FRAG = `
+  const CLEAVE_CORE_FRAG = ULT.cleaveEdge || `
     uniform float uAlpha;
     uniform vec3 uColMain;
     uniform vec3 uColCore;
@@ -603,7 +604,7 @@
     }`;
 
   // Expanding Fresnel Plasma Shockwave Dome (Vanguard Impact & Arcanist Supernova)
-  const SHOCK_DOME_FRAG = `
+  const SHOCK_DOME_FRAG = ULT.dome || `
     uniform float uAge;
     uniform float uAlpha;
     uniform vec3 uColA;
@@ -636,7 +637,7 @@
   }
 
   // Sky-Piercing Divine Light Pillar (Vanguard Sovereign Judgement)
-  const PILLAR_FRAG = `
+  const PILLAR_FRAG = ULT.column || `
     uniform float uTime;
     uniform float uAlpha;
     uniform vec3 uColA;
@@ -656,7 +657,7 @@
     }`;
 
   // Curved Interstellar Einstein Lensing Halo with Chromatic Dispersion
-  const BH_LENS_FRAG = `
+  const BH_LENS_FRAG = ULT.lens || `
     uniform float uTime;
     uniform float uAlpha;
     uniform vec3 uColA;
@@ -678,7 +679,7 @@
     }`;
 
   // Swirling Plasma Accretion Swirl Disc around Black Hole Horizon
-  const BH_ACCRETION_FRAG = `
+  const BH_ACCRETION_FRAG = ULT.disc || `
     uniform float uTime;
     uniform float uAlpha;
     varying vec2 vUv;
@@ -723,7 +724,7 @@
       gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
     }`;
 
-  const SPACETIME_GRID_FRAG = `
+  const SPACETIME_GRID_FRAG = ULT.well || `
     uniform float uTime;
     uniform float uAlpha;
     uniform float uPull;
@@ -750,7 +751,7 @@
     }`;
 
   // Outer Gravitational Refraction Ripple Sphere around Black Hole
-  const WARP_SHELL_FRAG = `
+  const WARP_SHELL_FRAG = ULT.warp || `
     uniform float uTime;
     uniform float uAlpha;
     varying vec3 vNormalV;
@@ -1586,6 +1587,12 @@
     spawnFloatingRunes(x, z, radius, heightMin, heightMax, count, colHex) {
       const S = this._super;
       if (!S) return;
+      if (ULT.dome && CR_PBR.tier(this)) {
+        // embers of the spell drift up instead of floating signs
+        this.vfxSparks?.(new THREE.Vector3(x, heightMin + .3, z), count, { dir: _up, cone: .8, cols: [colHex], speed: [1.5, 6], life: [1, 2.2], grav: -1.2, drag: .8, width: .03, jitter: radius * 1.3 });
+        this.vfxMatter?.({ x, y: heightMin + .3, z }, Math.round(count * .35), { kind: 'arcane', hue: colHex, ring: radius * .75, rise: 1.4, speed: [1, 3], size: [.4, 1.4], life: [.8, 1.6], heat: .6, alpha: .4, jitter: radius * .5 });
+        return;
+      }
       const col = _c.setHex(colHex);
       for (let i = 0; i < count; i++) {
         if (S.runeItems.length >= S.maxRunes) S.runeItems.shift();
@@ -1638,6 +1645,7 @@
     spawnDustBillow(x, z, count, scale = 1.4) {
       const S = this._super;
       if (!S) return;
+      if (window.CR_VFXKIT && CR_VFXKIT.on && CR_PBR.tier(this)) { this.vfxDust({ x, z }, Math.max(.6, scale * .95), { force: count / 4, chips: count * 2 }); return; }
       const cap = this.isSuperLite() ? 10 : 22;
       const gy = this.superGroundY(x, z);
       for (let i = 0; i < count; i++) {
@@ -1680,11 +1688,13 @@
       const colList = Array.isArray(opts.colors) ? opts.colors : null;
       const heights = Array.isArray(opts.heights) ? opts.heights : null;
       const radii = Array.isArray(opts.radii) ? opts.radii : null;
-      const alphaScale = opts.alphaScale || (opts.isBoss ? 0.78 : 1.0);
+      const calm = ULT.dome && !opts.isBoss;            // the sky keeps one seal, faint, and the ground keeps the other
+      const alphaScale = (opts.alphaScale || (opts.isBoss ? 0.78 : 1.0)) * (calm ? .45 : 1);
       const gy = this.superGroundY(pos.x, pos.z);
       const hScale = opts.heightScale || 1.0;
 
       for (let i = 0; i < layers; i++) {
+        if (calm && i && i < layers - 1) continue;
         const col = colList ? new THREE.Color(colList[i % colList.length]) : baseCol;
         const mat = new THREE.MeshBasicMaterial({
           map: S.magicTex, color: col, transparent: true, opacity: 0,
@@ -1784,6 +1794,18 @@
       const rBot = 1.0 + Math.random() * 4.5;
       const top = new THREE.Vector3(cx + Math.cos(a1) * rTop, topY, cz + Math.sin(a1) * rTop);
       const bot = new THREE.Vector3(cx + Math.cos(a2) * rBot, botY, cz + Math.sin(a2) * rBot);
+      if (ULT.dome && this._arcs?.length && CR_PBR.tier(this)) {
+        // a forked bolt: leader in three broken lengths, with side branches, then its after-image
+        const ground = this.superGroundY(cx, cz); let from = top.clone().setY(topY - ground);
+        for (let i = 1; i <= 3; i++) {
+          const to = i === 3 ? bot.clone().setY(botY - ground) : top.clone().lerp(bot, i / 3 + (Math.random() - .5) * .12).setY((topY + (botY - topY) * i / 3) - ground);
+          if (i < 3) { to.x += (Math.random() - .5) * 2.6; to.z += (Math.random() - .5) * 2.6; }
+          this.spawnLightningArc(from, to, colHex || 0xb4f8ff, { width: .26 - .03 * i, dur: .22, ay: 0, by: 0 }); from = to.clone();
+        }
+        this.vfxLight?.(bot, 22, colHex || 0x7ceeff, 2.5, .18);
+        this.vfxDust?.(bot, 1.6, { force: 1, chips: 12 });
+        return;
+      }
       const geo = buildLightningBoltGeo(top, bot);
       const mat = new THREE.MeshBasicMaterial({
         color: colHex || 0xb4f8ff, transparent: true, opacity: 0.98,
@@ -1817,7 +1839,7 @@
           vx: tanX * spd * (0.7 + Math.random() * 0.6),
           vy: opts.upSpeed || (Math.random() - 0.5) * 2.0,
           vz: tanZ * spd * (0.7 + Math.random() * 0.6),
-          s: (opts.scale || 1.0) * (0.7 + Math.random() * 0.7),
+          s: (opts.scale || 1.0) * (0.7 + Math.random() * 0.7) * (ULT.dome ? .6 : 1),
           r: _c.r, g: _c.g, b: _c.b,
           age: 0, life: opts.life || 1.6,
           vortex: opts.vortex || null,
@@ -1872,6 +1894,13 @@
       const hollow = opts.hollowCenter || 0;
       const puffMult = .92*(opts.puffScaleMult || 1.0);
       const alphaScale = opts.alphaScale || 1.0;
+      if (this.realExplosion && CR_PBR.tier(this)) {
+        this.realExplosion(pos, opts);
+        if (opts.debrisCount !== 0) this.spawnDebrisBurst(pos.x, pos.z, opts.debrisCount || (lite ? 24 : 56), opts.debrisSpeed || 18.5, 0x5c3e2e, {
+          spread: radius*.23, rim:radius*.31, startY:.28, spreadY:.84, up:(opts.debrisUp || 17)*.71, scale:.73, life:2.25
+        });
+        return;
+      }
       const gy = this.superGroundY(pos.x, pos.z);
       const coreCol = new THREE.Color(opts.coreCol || 0xfff8c4);
       const midCol = new THREE.Color(opts.midCol || 0xeb3a08);
@@ -3208,7 +3237,7 @@
         bh.lensMat.uniforms.uAlpha.value = env * bh.alphaScale;
         bh.accMat.uniforms.uTime.value = nowT;
         bh.accMat.uniforms.uAlpha.value = env * bh.alphaScale;
-        bh.ringMat.opacity = env * 0.94 * bh.alphaScale;
+        bh.ringMat.opacity = env * (ULT.dome ? 0.22 : 0.94) * bh.alphaScale;
         bh.warpMat.uniforms.uTime.value = nowT;
         bh.warpMat.uniforms.uAlpha.value = env * bh.alphaScale;
         bh.jetMat.opacity = env * 0.10 * bh.alphaScale;
