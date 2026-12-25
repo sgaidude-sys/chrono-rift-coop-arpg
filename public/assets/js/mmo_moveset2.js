@@ -275,7 +275,7 @@
   // While the star pulls, one arc leads and a thin one trails it. The full halo belongs to the burst.
   const well = (g, a, c, r, k, y) => {
     const s = k % 2 ? 1 : -1, w = away(g, c);
-    g.msArc(a, { x: c.x, z: c.z, abs: true, y, yaw: w + s * .5, tilt: s * .3, r, sweep: 4.2, dir: s, width: .32, life: .36 });
+    g.msArc(a, { x: c.x, z: c.z, abs: true, y, yaw: w + s * .5, tilt: s * .3, r: r * 1.35, sweep: 4.4, dir: s, width: .4, life: .42 });
     g.msArc(a, { x: c.x, z: c.z, abs: true, y, yaw: w - s * .4, tilt: -s * 1.05, r: r * .82, sweep: 3.4, dir: -s, width: .15, life: .22, at: .02 });
   };
   MS.add('arcanist', [

@@ -796,7 +796,7 @@
      * frame of the reaction is never delayed. Boss rigs with a flinch of their own are left alone. */
     applyDamageToMonster(m, dmg, heavy, attacker, fromNetwork) {
       const hp = m ? m.hp : 0, r = orig.applyDamageToMonster.apply(this, arguments);
-      if (!m || !(m.hp < hp) || m.dead || !m._rx || fromNetwork || this._cvLock || this.cutsceneActive || (attacker && attacker !== this.player) || m._scripted || m._duel || m._dr || m._head || m._wyrmHead || m._ig || m._igHead || m._tb || m._thornOf) return r;
+      if (!m || !(m.hp < hp) || m.dead || !m._rx || fromNetwork || this._cvLock || this.cutsceneActive || (attacker && attacker !== this.player) || m._scripted || m._head || m._wyrmHead || m._ig || m._igHead || m._tb || m._thornOf) return r;
       const p = this.player, x = m._rx, a = p._ms, h = this._blContact, big = m.isBoss, build = big ? 0 : m.isElite ? .5 : 1;
       if (flat(m.pos, p.pos) > 22) return r;
       if (m._rs == null) m._rs = Math.random();
@@ -808,7 +808,7 @@
       const now = performance.now(), gap = Math.min(1, (now - (m._rsAt || 0)) / 260); m._rsAt = now;      // a flurry leans on the body, it does not rattle it
       if (big || m.isElite) {
         // Feet stay where they are. The mass sinks, the chest gives, then the head follows.
-        const w = (heavy ? 1 : .6) * gap * (big ? 1 : .6); x.q = Math.max(x.q || 0, w * (big ? .115 : .07));
+        const w = (heavy ? 1 : .6) * gap * (big ? (m._duel ? .8 : 1) : .6); x.q = Math.max(x.q || 0, w * (big ? .115 : .07));
         _v.set(x.z, 0, -x.x); K.s[0].v.addScaledVector(_v, 9 * w); K.s[1].v.addScaledVector(_v, -2.4 * w); K.s[1].v.y += side * 1.6 * w; K.s[2].v.addScaledVector(_v, -2.6 * w); K.live = true;
       } else if (side) {
         _v.set(x.z, 0, -x.x); K.s[0].v.addScaledVector(_v, (m._rs - .35) * 5 * gap * build); K.s[0].v.y += side * (1 + 2 * m._rs) * gap; K.s[1].v.y -= side * 2.4 * m._rs * gap; K.live = true;
