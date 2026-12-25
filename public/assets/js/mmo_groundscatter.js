@@ -42,6 +42,7 @@
     for (const k in G) {
       const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: k === 'shard' ? .32 : .93, metalness: 0, flatShading: k !== 'stick' });
       if (k === 'shard') mat.emissive.setHex(0x0c0c14);
+      if (window.CR_PBR) CR_PBR.detail(mat, k === 'stick' ? 'grain' : 'stone', { scale: k === 'stick' ? 5 : 1.1, strength: k === 'shard' ? .012 : .035 });
       const m = new THREE.InstancedMesh(G[k], mat, CFG.high.cap);
       m.setColorAt(0, new THREE.Color(1, 1, 1)); m.count = 0; m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true; m.name = 'scatter_' + k;
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor.setUsage(THREE.DynamicDrawUsage);
