@@ -94,6 +94,8 @@
     r_land: cue([[0, { h: [0, -.06, 0], c: [-.2, 0] }], [.06, { h: [0, -.23, .02], c: [-.32, .16], l: [-.3, 0], a: [0, 0, .12], b: [-.03, .05, -.2] }], [.22, { h: [0, -.16, .01], c: [-.26, .1], l: [-.25, 0], a: [0, 0, .12], b: [-.03, .04, -.2] }], [.48]], { still: 1 }),
     a_land: cue([[0, { h: [0, -.04, 0] }], [.08, { h: [0, -.15, 0], c: [0, .1], a: [0, 0, .08], b: [0, .03, -.16] }], [.24, { h: [0, -.1, 0], c: [0, .05], a: [0, 0, .08], b: [0, .02, -.16] }], [.54]], { still: 1 })
   };
+  // Hanging in an air fight between two blows: one knee up, the other leg long, eyes down on the foe.
+  const HANG = CUES.hang = cue([[0], [.14, { h: [0, .02, 0], c: [-.1, .14], l: [-.3, 0], a: [.02, .3, .2], b: [-.02, .02, -.16] }], [.7, { c: [-.08, .12], l: [-.25, 0], a: [.02, .25, .18], b: [-.02, .03, -.2] }], [60, { c: [-.08, .12], l: [-.25, 0], a: [.02, .25, .18], b: [-.02, .03, -.2] }]]);
   const LAND = { vanguard: CUES.v_land, berserker: CUES.b_land, ranger: CUES.r_land, arcanist: CUES.a_land };
   const RIG = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head', 'upperarm_l', 'upperarm_r', 'thigh_l', 'calf_l', 'foot_l', 'thigh_r', 'calf_r', 'foot_r'];
   const qn = () => new THREE.Quaternion(), vn = () => new THREE.Vector3();
@@ -355,6 +357,10 @@
         B.hot = 0;
       }
       if (B.hot > 0) B.hot -= dt;
+      if (me) {
+        const hang = !off && !a && y > .7 && !ent.grounded && this._blAirT > .05 && !this._blStrike && !(this._blRise && this._blRise.weight > .3);
+        if (hang && !B.cue) this.msBody(ent, HANG, 0, 1); else if (!hang && B.cue === HANG) B.cue = null;
+      }
       const c = B.cue, cur = B.cur;
       if (!B.busy) return;
       let live = false;
@@ -802,8 +808,8 @@
       const now = performance.now(), gap = Math.min(1, (now - (m._rsAt || 0)) / 260); m._rsAt = now;      // a flurry leans on the body, it does not rattle it
       if (big || m.isElite) {
         // Feet stay where they are. The mass sinks, the chest gives, then the head follows.
-        const w = (heavy ? 1 : .6) * gap * (big ? 1 : .6); x.q = Math.max(x.q || 0, w * (big ? .075 : .06));
-        _v.set(x.z, 0, -x.x); K.s[0].v.addScaledVector(_v, 5.2 * w); K.s[1].v.addScaledVector(_v, -6.5 * w); K.s[1].v.y += side * 1.6 * w; K.s[2].v.addScaledVector(_v, -2.6 * w); K.live = true;
+        const w = (heavy ? 1 : .6) * gap * (big ? 1 : .6); x.q = Math.max(x.q || 0, w * (big ? .115 : .07));
+        _v.set(x.z, 0, -x.x); K.s[0].v.addScaledVector(_v, 9 * w); K.s[1].v.addScaledVector(_v, -2.4 * w); K.s[1].v.y += side * 1.6 * w; K.s[2].v.addScaledVector(_v, -2.6 * w); K.live = true;
       } else if (side) {
         _v.set(x.z, 0, -x.x); K.s[0].v.addScaledVector(_v, (m._rs - .35) * 5 * gap * build); K.s[0].v.y += side * (1 + 2 * m._rs) * gap; K.s[1].v.y -= side * 2.4 * m._rs * gap; K.live = true;
       }
