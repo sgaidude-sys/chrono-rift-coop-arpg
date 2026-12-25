@@ -133,6 +133,8 @@
   #gacha-modal .gc-banner { border-radius: 3px; padding: 14px 16px; border: 1px solid rgba(255,255,255,.09); border-left: 2px solid #c9a452; background: linear-gradient(120deg, rgba(201,164,82,.08), rgba(10,13,20,.94)); position: relative; overflow: hidden; }
   #gacha-modal .gc-banner::after { content: ''; position: absolute; inset: -40% auto -40% -30%; width: 30%; background: linear-gradient(100deg, transparent, rgba(255,240,190,.12), transparent); transform: rotate(12deg); animation: gcSweep 4s ease-in-out infinite; }
   @keyframes gcSweep { 0% { left: -30%; } 60%, 100% { left: 130%; } }
+  #gacha-modal .gc-banner.art { min-height: 178px; background: linear-gradient(90deg, rgba(8,10,18,.90) 0%, rgba(8,10,18,.62) 42%, rgba(8,10,18,0) 72%), url('${ICON_BASE}banner_phantom.webp') 100% 34% / cover no-repeat; }
+  #gacha-modal .gc-banner.art .d { max-width: 46%; text-shadow: 0 1px 6px #000; }
   #gacha-modal .gc-banner .t { font: 800 10px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: 2.5px; color: #D4AF37; }
   #gacha-modal .gc-banner .n { font: 700 22px 'Cinzel', serif; color: #F5F2EB; margin: 3px 0 4px; text-shadow: 0 2px 12px rgba(0,0,0,.6); }
   #gacha-modal .gc-banner .d { font: 500 12.5px/1.4 'Plus Jakarta Sans', Inter, sans-serif; color: rgba(245,242,235,.82); max-width: 520px; }
@@ -515,7 +517,7 @@
       const freeOk = G.free !== today();
       const bonusFree = G.bonusFree || 0;
       body.innerHTML = `
-        <div class="gc-banner"><div class="t">FEATURED THIS WEEK · ★5 LEGENDARY POWER</div><div class="n">✦ ${F ? esc(F.name) : '—'}</div>
+        <div class="gc-banner${fid === 'phantomstep' ? ' art' : ''}"><div class="t">FEATURED THIS WEEK · ★5 LEGENDARY POWER</div><div class="n">✦ ${F ? esc(F.name) : '—'}</div>
           <div class="d">${F ? esc(F.desc(1)) : ''}</div><div class="w">Banner rotates in ${days} day${days === 1 ? '' : 's'} · ${G.guar ? '<b style="color:#ffcf5a">Next ★5 is GUARANTEED featured</b>' : '50/50 on your next ★5'}</div></div>
         <div class="gc-pity">★5 guaranteed in <b>${left5}</b> pull${left5 === 1 ? '' : 's'} · ★4 in <b>${PITY4 - G.p4}</b><div class="bar"><i style="width:${Math.round(100 * G.p5 / HARD5)}%"></i></div></div>
         <div class="gc-pulls">

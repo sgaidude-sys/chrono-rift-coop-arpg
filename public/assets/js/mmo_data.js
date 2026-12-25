@@ -172,7 +172,7 @@
       }
     },
     {
-      id: 'catacombs', name: 'Bestiary Catacombs', icon: '💀', lv: [12, 18], center: [-960, -300], weight: 1.0,
+      id: 'catacombs', name: 'Bestiary Catacombs', icon: '⚰️', lv: [12, 18], center: [-960, -300], weight: 1.0,
       ground: [0.15, 1, 0, 0], tint: [0.74, 0.8, 0.82], tint2: [0.56, 0.66, 0.64],
       sky: { horizon: 0xd2bf94, zenith: 0x3c6390, nebula: 0xe2ebe6, fog: 0x93a7a3, density: 0.0068 },
       music: 'catacombs', amb: 'catacombs', step: 'stone',
@@ -233,7 +233,7 @@
       }
     },
     {
-      id: 'frostpeak', name: 'Frostpeak Tundra', icon: '❄️', lv: [25, 32], center: [640, -820], weight: 1.0,
+      id: 'frostpeak', name: 'Frostpeak Tundra', icon: '🏔️', lv: [25, 32], center: [640, -820], weight: 1.0,
       ground: [0.25, 0.9, 0, 0.2], tint: [1.2, 1.25, 1.35], tint2: [0.92, 1.0, 1.15],
       sky: { horizon: 0xffd9b4, zenith: 0x58a8f2, nebula: 0xffffff, fog: 0xdbe7f3, density: 0.0058 },
       music: 'catacombs', amb: 'wild', step: 'stone',
@@ -293,7 +293,7 @@
       }
     },
     {
-      id: 'infernal', name: 'Infernal Rift', icon: '🔥', lv: [39, 46], center: [760, 860], weight: 1.0,
+      id: 'infernal', name: 'Infernal Rift', icon: '🌋', lv: [39, 46], center: [760, 860], weight: 1.0,
       ground: [0, 1, 0.15, 0.25], tint: [0.62, 0.36, 0.32], tint2: [0.42, 0.24, 0.24],
       sky: { horizon: 0xff9152, zenith: 0x6a3c8e, nebula: 0xffd4b4, fog: 0xb88070, density: 0.0060 },
       music: 'catacombs', amb: 'citadel', step: 'gravel',
@@ -328,7 +328,7 @@
       }
     },
     {
-      id: 'citadel', name: 'Chrono Citadel', icon: '⏳', lv: [46, 50], center: [60, 1300], weight: 0.85,
+      id: 'citadel', name: 'Chrono Citadel', icon: '🕰️', lv: [46, 50], center: [60, 1300], weight: 0.85,
       ground: [0, 0.6, 0.6, 0.2], tint: [0.8, 0.72, 0.96], tint2: [0.64, 0.56, 0.82],
       sky: { horizon: 0xf2b4da, zenith: 0x4a4cbc, nebula: 0xf6e6ff, fog: 0xbcabd8, density: 0.0054 },
       music: 'town', amb: 'citadel', step: 'stone',

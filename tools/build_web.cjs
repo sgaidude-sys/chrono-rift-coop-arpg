@@ -31,13 +31,15 @@ function asset(name, code) {
   const url = 'assets/js/'+name+'.'+hash+'.js';
   return {url,code};
 }
-const engine = asset('core_game', core[1]);
+// Icons are cached for a year under their name. When their pictures change, raise ICONS: the site then asks for a new folder.
+const ICONS = 'icons.v2', fresh = text => text.replace(/\bicons\//g, ICONS+'/');
+const engine = asset('core_game', fresh(core[1]));
 // Enable the new combat kit on the web without changing saved URLs, room
 // selection or the separately packaged portal build.
-const game = asset('game', 'window.CR_COMBAT_DEFAULT="v2";\n' + modules);
+const game = asset('game', 'window.CR_COMBAT_DEFAULT="v2";\n' + fresh(modules));
 const preload = [engine,game].map(x=>'<link rel="preload" as="script" href="'+x.url+'">').join('\n  ');
 const tags = [engine,game].map(x=>'<script src="'+x.url+'"></script>').join('\n  ');
-let page = html.slice(0,core.index).replace('</head>',preload+'\n</head>')+tags+'\n</body>\n</html>\n';
+let page = fresh(html.slice(0,core.index)).replace('</head>',preload+'\n</head>')+tags+'\n</body>\n</html>\n';
 // An explicitly requested Vercel combat preview should still work when a
 // tester opens the bare deployment URL. Set the query before game startup.
 const playtest = process.env.VERCEL_ENV === 'preview' &&
@@ -57,6 +59,7 @@ if (playtest) {
 // Workers import mmo_data.js and world_core.js separately. Preserve all
 // originals and versioned URLs, including assets used by returning heroes.
 fs.cpSync(src,out,{recursive:true,filter:f=>!['mockups','cine.html','cine_pilot.html','voice_audition.html','assets/audio/voice_audition'].includes(path.relative(src,f).split(path.sep).join('/'))});
+fs.cpSync(path.join(src,'assets/icons'),path.join(out,'assets',ICONS),{recursive:true});
 // The standalone viewer uses the very same scene scripts as the campaign.
 // Keep unlocked films out of the public build, including after a local preview.
 const viewer = path.join(out, 'cine.html');
