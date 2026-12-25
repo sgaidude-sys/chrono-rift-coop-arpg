@@ -83,10 +83,19 @@ function firstSight() {
     return true;
   };
   // Two new programs per frame at most: the driver's front end translates them one after another.
-  this.linkMake = o => { if (o._lk || stats.made < 2 || late(o)) return true; stats.waits++; return false; };
+  this.linkMake = o => { if (this.linkVeil) { if (stats.made < this.linkVeil) return true; stats.waits++; return false; } if (o._lk || stats.made < 2 || late(o)) return true; stats.waits++; return false; };
   this.linkReady = (prog, o, m, props, lights) => {
     if (prog._lkDone) return true;
     const bit = m.isMeshDepthMaterial || m.isMeshDistanceMaterial ? 2 : 1;
+    // Behind a loading screen nothing on screen can blink out, so nothing at all waits: ask once a frame, else come back.
+    if (this.linkVeil) {
+      if (prog._lkAsk !== stats.frame && (prog._lkF === undefined || stats.frame - prog._lkF >= 3)) {
+        prog._lkAsk = stats.frame;
+        if (!ext || pt.getProgramParameter(prog.program, 0x91B1)) { o._lkAt = 0; return prog._lkDone = true; }
+      }
+      stats.waits++; stats.last = prog;
+      return false;
+    }
     // Even asking "are you done?" waits for everything queued before it, so give the driver a few frames first.
     const young = prog._lkF !== undefined && stats.frame - prog._lkF < 5;
     if (!ext || !young && pt.getProgramParameter(prog.program, 0x91B1)) { o._lkAt = 0; return prog._lkDone = true; }
@@ -96,6 +105,45 @@ function firstSight() {
     if (late(o)) { stats.forced++; return true; }
     stats.waits++;
     return false;
+  };
+  this.linkParallel = !!ext;
+  // The same preparation compile() makes, a few milliseconds at a time and without ever waiting for the driver.
+  // jobs = { todo: [[object, material], ...], wait: [] } for `scene`, whose lights must already be the final ones.
+  // Works for about `ms`, starts at most `fresh` new programs, returns how many jobs are left.
+  let turn = -1;
+  this.linkSome = (scene, camera, jobs, ms, fresh) => {
+    const end = performance.now() + ms, was = [this.linkLater, this.linkVeil, this.debug.checkShaderErrors, d];
+    if (stats.frame === turn) stats.frame++;      // no frame was drawn since the last call
+    turn = stats.frame;
+    try {
+      this.linkLater = true; this.linkVeil = fresh; this.debug.checkShaderErrors = false; stats.made = 0;
+      d = rt.get(scene); d.init();
+      scene.traverseVisible(l => { if (l.isLight && l.layers.test(camera.layers)) { d.pushLight(l); if (l.castShadow) d.pushShadow(l); } });
+      d.setupLights();
+      const link = job => {
+        stats.last = null;
+        if (Pt(job[1], scene, job[0]) !== null) return true;
+        Z.get(job[1]).__version = -1;             // half prepared: a draw in between must look again
+        job[2] = stats.last;
+        return false;
+      };
+      let k = 0;
+      for (const job of jobs.wait) {
+        if (performance.now() < end) {
+          const p = job[2];
+          if ((p._lkDone || p._lkAsk !== stats.frame && !(stats.frame - p._lkF < 3)) && link(job)) continue;
+        }
+        jobs.wait[k++] = job;
+      }
+      jobs.wait.length = k;
+      while (jobs.todo.length && performance.now() < end) {
+        const job = jobs.todo.pop();
+        if (link(job)) continue;
+        if (job[2]) jobs.wait.push(job);
+        else { jobs.todo.push(job); break; }      // enough new programs for this frame
+      }
+    } finally { [this.linkLater, this.linkVeil, this.debug.checkShaderErrors, d] = was; }
+    return jobs.todo.length + jobs.wait.length;
   };
 }
 const swaps = [

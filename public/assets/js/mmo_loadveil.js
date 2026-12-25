@@ -6,7 +6,10 @@
  *  entering the world as a new hero, fast travel (waypoints, death, resume) and the first frames
  *  after loading. A dark loading screen now covers those moments:
  *
- *   • it appears at once (the move itself stays instant, so callers that act right after it work)
+ *   • it appears at once (the move itself stays instant, so callers that act right after it work), and
+ *     nothing heavy happens until it has been painted: no drawing of the new place, no building of it
+ *   • on fast travel (waypoints, death) the shaders link in the background, a few at a time, so the
+ *     screen keeps moving; the new place is first drawn when they are ready (lvPrepare)
  *   • behind it: the destination zone's monster models are loaded (up to 2.5 s), every shader the
  *     scene needs is compiled (renderer.compile) and every texture is uploaded (renderer.initTexture)
  *   • it fades out only once the frames run smoothly (8 frames in a row under 40 ms), at most 4 s
@@ -223,6 +226,86 @@
       return Math.round(performance.now() - t0);
     },
 
+    // Can this browser link shaders in the background? If not, lvWarm does it all in one go, as before.
+    lvCanLink() {
+      const r = this.renderer;
+      return !!(window.CR_SMOOTH && r?.linkSome && r.linkParallel && !this._ultraLow && !/[?&]shaderdebug/.test(location.search));
+    },
+
+    // What lvWarm does, in slices of a few milliseconds, never waiting for the driver. In sight first.
+    // Resolves when every shader is linked and every texture is up, or after `limit`.
+    async lvPrepare(limit, stop) {
+      const r = this.renderer, scene = this.scene, cam = this.camera, t0 = performance.now();
+      const seen = new Set(), images = new Set(), jobs = { todo: [], wait: [] }, pics = [];
+      let total = 0;
+      const collect = () => {
+        const beach = this._cove?.G, near = [], rest = [];
+        this.patchNewWorldProps?.();
+        const add = (o, list) => {
+          for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+            if (!m) continue;
+            const c = o.geometry?.attributes?.color;
+            const key = m.id + (o.isInstancedMesh ? (o.instanceColor ? 'c' : 'i') : '') + (o.isSkinnedMesh ? 's' + o.skeleton?.bones.length : '') + (o.receiveShadow ? 'r' : '') + (c?.itemSize === 4 ? 'a' : '');
+            if (!seen.has(key)) { seen.add(key); list.push([o, m]); }
+            if (list === near && !images.has(m)) {
+              images.add(m);
+              for (const k of TEX_KEYS) {
+                const t = m[k], img = t?.image;
+                if (!t?.isTexture || t.isCubeTexture || t.isRenderTargetTexture || images.has(t)) continue;
+                images.add(t);
+                if (img && (img.width || img.videoWidth || img.data)) pics.push(t);
+              }
+            }
+          }
+        };
+        scene.traverseVisible(o => { if (o.material) add(o, near); });
+        for (const c of scene.children) if (c !== beach || beach.visible) c.traverse(o => { if (o.material) add(o, rest); });
+        jobs.todo.unshift(...rest.reverse(), ...near.reverse());      // taken from the end
+        total += near.length + rest.length;
+        return near.length + rest.length;
+      };
+      collect();
+      let left = 1, again = 2;
+      while (performance.now() - t0 < limit && !(stop && stop()) && !r.getContext().isContextLost()) {
+        const tone = r.toneMapping, at = performance.now();
+        r.toneMapping = (this.composer && this.fxOn) ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+        try { left = r.linkSome(scene, cam, jobs, 5, 2); } finally { r.toneMapping = tone; }
+        while (pics.length && performance.now() - at < 8) r.initTexture(pics.pop());
+        P.real = 1 - (left + pics.length) / Math.max(1, total + images.size);
+        // models and props that arrived meanwhile
+        if (!left && !pics.length && (!again-- || !collect())) break;
+        await frames(1);
+      }
+      return left;
+    },
+
+    // The move put the hero down at once; the props, walls and stalls around them are built here, after the
+    // loading screen has been painted. Then turn the camera if one of them stands in its way.
+    async lvSettleIn() {
+      if (this.ensureNearbyOutposts) { this.ensureNearbyOutposts(true); await frames(1); }
+      if (this.buildPropRows && this.propInst && this._chunkCache) {
+        let at = performance.now();
+        for (const _ of this.buildPropRows(true)) {
+          if (performance.now() - at < 8) continue;
+          await frames(1); at = performance.now();
+        }
+      }
+      if (this.updatePropStreaming) this.updatePropStreaming(false);
+      const p = this.player.pos;
+      if (Math.hypot(p.x, p.z - 10) < 1 || !this.cameraCollisionT || !this.terrainVisualHeight) return;
+      const pitch = this.cameraPitch ?? .6454, radius = this.cameraZoom * 1.064 * (this._phoneZoomK || 1);
+      const h = radius * Math.cos(pitch), yaw = this.cameraYaw;
+      const end = new THREE.Vector3(0, this.terrainVisualHeight(p.x, p.z) + Math.max(.7, radius * Math.sin(pitch)), 0);
+      const clear = a => { end.x = p.x + Math.sin(a) * h; end.z = p.z + Math.cos(a) * h; return this.cameraCollisionT(end); };
+      let best = clear(yaw);
+      if (best < .65) for (let i = 1; i <= 12 && best < .94; i++) {
+        const a = yaw + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI / 6, t = clear(a);
+        if (t > best) { best = t; this.cameraYaw = a; }
+      }
+      this._rigYaw = this.cameraYaw;
+      this._camColT = best;
+    },
+
     // load the monster models of a zone (resolves when all are in, or after capMs)
     lvPreloadZone(zoneId, capMs) {
       if (this._cvPending || this.inCove?.() || (window.CR_FIRST_RUN && window.CR_COVE && !this._cvStarted)) return Promise.resolve(0);
@@ -267,11 +350,15 @@
       // The beach is still in the last presented frame. Once the opaque
       // veil is up, avoid a full town draw while its models and programs
       // are being prepared. Leave ordinary teleports and the wake alone.
-      if (info.hunt) this._lvOffscreen = true;
+      // Travel: the same, and the first drawing waits until its shaders are linked in the background.
+      const bg = info.bg = !!opts.travel && !info.hunt && this.lvCanLink() && !this._cvPending && !this.inCove?.();
+      if (info.hunt || bg) this._lvOffscreen = true;
       if (work) { try { work(); } catch (e) { console.warn('[veil] work failed', e); } }
       this._lv = (async () => {
         try {
           await frames(2);                                           // the new place is in the scene
+          info.painted = Math.round(performance.now() - info.t0);
+          if (opts.settle) await opts.settle();
           const zone = this._cvPending ? null : (opts.zone || this.lvZoneAt());
           pPhase(8, opts.until ? 30 : 55, 'Loading monsters');
           if (zone) info.models = await this.lvPreloadZone(zone, opts.preloadCap || 2500);
@@ -287,6 +374,25 @@
               return smooth(120, 650, opts.ok, queued);
             }
             pPhase(opts.until ? 84 : 60, opts.until ? 90 : 80, 'Compiling shaders');
+            if (bg) {
+              const S = window.CR_SMOOTH, st = this.renderer.linkStats, start = performance.now();
+              info.left = await this.lvPrepare(opts.linkCap || 9000, queued);
+              info.linked = Math.round(performance.now() - start);
+              pPhase(P.cur, 99, 'Warming up');
+              // Drawn for real now, still covered. Whatever is not ready yet (a shadow, a late model) is
+              // skipped for a few frames instead of stopping the page, and the screen waits for it.
+              S.veil = true; this._lvOffscreen = false;
+              let waits = -1;
+              try {
+                return await smooth(opts.min || 350, opts.cap || 4000, () => {
+                  const calm = waits === st.waits; waits = st.waits;
+                  return calm && (!opts.ok || opts.ok());
+                }, queued);
+              } finally {
+                S.veil = false;
+                if (this.renderer.shadowMap?.enabled) this.renderer.shadowMap.needsUpdate = true;
+              }
+            }
             const settleFrames = frames(2);
             if (info.hunt && this._cove?.stage?.finishLinks) {
               try { await this._cove.stage.finishLinks(() => frames(1)); }
@@ -367,7 +473,7 @@
             info.smooth2 = await settle();
           }
         } catch (e) { console.warn('[veil]', e); }
-        finally { if (info.hunt) this._lvOffscreen = false; }
+        finally { if (info.hunt || bg) this._lvOffscreen = false; }
         // The asset timeout may fire just as the bounded combat warm-up starts.
         // Block new rehearsals and let any existing one remove its temporary actors.
         info.closing = true;
@@ -408,8 +514,15 @@
       const legacy = { ashenvale_bastion: 'town', bestiary_catacombs: 'wp_catacombs', astral_breach: 'wp_breach', boss_citadel: 'wp_citadel' };
       const wid = legacy[zoneId] || (zoneId && String(zoneId).startsWith('wp_') ? zoneId : (zoneId === 'town' ? 'town' : 'wp_' + zoneId));
       const zone = wid === 'town' ? null : wid.slice(3);
-      const args = arguments; let r;
-      this.loadVeil(this.lvZoneName(wid), 'Travelling', () => { r = orig.warpToZone.apply(this, args); }, { zone, cap: 4000 });
+      const args = arguments, late = this.lvCanLink() && !this.inCove?.(); let r;
+      // The hero stands in the new place when this returns, as callers expect. Building that place (up to
+      // 0.1 s) waits for the loading screen to be painted: nothing sees or touches it before.
+      const HOLD = { updatePropStreaming: () => {}, ensureNearbyOutposts: () => {}, cameraCollisionT: () => 1 };
+      const release = () => { for (const k in HOLD) if (this[k] === HOLD[k]) delete this[k]; };
+      this.loadVeil(this.lvZoneName(wid), 'Travelling', () => {
+        if (late) Object.assign(this, HOLD);
+        r = orig.warpToZone.apply(this, args);
+      }, { zone, cap: 4000, travel: late, settle: () => { release(); return this.lvSettleIn(); } }).finally(release);
       return r;
     };
   }
