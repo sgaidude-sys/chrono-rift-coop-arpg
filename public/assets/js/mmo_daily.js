@@ -35,10 +35,10 @@
   ];
 
   const CSS = `
-  #cr-daily { position: fixed; inset: 0; z-index: 4200; display: none; align-items: center; justify-content: center; background: rgba(4,6,12,.72); backdrop-filter: blur(5px); }
+  #cr-daily { position: fixed; inset: 0; z-index: 4200; display: none; align-items: center; justify-content: center; background: rgba(4,6,12,.8); }
   #cr-daily.on { display: flex; animation: crDlyIn .35s ease; }
   @keyframes crDlyIn { from { opacity: 0; } }
-  #cr-daily .card { width: min(580px, calc(100vw - 28px)); padding: 20px 20px 18px; border-radius: 3px; color: #F5F2EB; text-align: center;
+  #cr-daily .card { box-sizing: border-box; width: min(660px, calc(100vw - 28px)); max-height: calc(100vh - 16px); overflow-y: auto; padding: 20px 20px 18px; border-radius: 3px; color: #F5F2EB; text-align: center;
     background:
       linear-gradient(90deg, rgba(201,164,82,.72) 0 0) top left / 14px 1px no-repeat,
       linear-gradient(180deg, rgba(201,164,82,.72) 0 0) top left / 1px 14px no-repeat,
@@ -55,20 +55,24 @@
   #cr-daily .k { font: 800 10.5px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .34em; color: #D4AF37; }
   #cr-daily h3 { margin: 5px 0 4px; font: 600 20px 'Cinzel', serif; letter-spacing: .14em; color: #ebd396; }
   #cr-daily .sub { font-size: 12.5px; color: rgba(245,242,235,.72); margin-bottom: 14px; }
-  #cr-daily .days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
+  #cr-daily .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 7px; }
   #cr-daily .d { position: relative; padding: 9px 4px 8px; border-radius: 3px; background: rgba(8,11,18,.74); border: 1px solid rgba(255,255,255,.08); display: flex; flex-direction: column; align-items: center; gap: 5px; }
-  #cr-daily .d .n { font: 800 9px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: .12em; color: rgba(245,242,235,.55); }
-  #cr-daily .d .i { width: 42px; height: 42px; border-radius: 3px; overflow: hidden; border: 1px solid var(--dc, rgba(255,255,255,.16)); background: #090c14; box-shadow: 0 2px 8px rgba(0,0,0,.45); }
+  #cr-daily .d .n { font: 600 11px 'Plus Jakarta Sans', Inter, sans-serif; color: rgba(245,242,235,.6); }
+  #cr-daily .d .i { width: 42px; height: 42px; border-radius: 3px; overflow: hidden; border: 1px solid var(--dc, rgba(255,255,255,.16)); background: #090c14; }
   #cr-daily .d .i img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  #cr-daily .d .t { font: 700 9.5px/1.2 'Plus Jakarta Sans', Inter, sans-serif; color: rgba(245,242,235,.88); }
+  #cr-daily .d .t { max-width: 100%; overflow-wrap: anywhere; font: 600 11px/1.25 'Plus Jakarta Sans', Inter, sans-serif; color: rgba(245,242,235,.88); }
   #cr-daily .d.got { opacity: .45; }
   #cr-daily .d.got::after { content: '✓'; position: absolute; top: 3px; right: 6px; font: 900 12px Inter, sans-serif; color: #5be39b; }
-  #cr-daily .d.now { border-color: rgba(201,164,82,.7); background: rgba(201,164,82,.1); box-shadow: 0 0 16px rgba(201,164,82,.24); animation: crDlyPulse 1.4s ease-in-out infinite; }
-  #cr-daily .d.next { border-color: rgba(127,227,255,.55); }
-  #cr-daily .d.next .n { color: #7fe3ff; }
+  #cr-daily .d.now { border-color: #d8b45a; outline: 1px solid rgba(216,180,90,.45); outline-offset: 2px; background: #211b10; }
+  #cr-daily .d.now .n { color: #f3d99a; }
+  #cr-daily .d.next { border-color: rgba(201,169,104,.38); }
+  #cr-daily .d.next .n { color: #e6e1d6; }
   #cr-daily .d.big .t { color: #ffd56b; }
-  @keyframes crDlyPulse { 50% { box-shadow: 0 0 26px rgba(212,175,55,.52); } }
-  #cr-daily .msg { min-height: 18px; margin-top: 12px; font: 700 13px 'Plus Jakarta Sans', Inter, sans-serif; color: #5be39b; }
+  #cr-daily .msg { min-height: 18px; margin-top: 12px; font: 700 13px/1.4 'Plus Jakarta Sans', Inter, sans-serif; color: #f0dcae; }
+  #cr-daily .msg .it { display: inline-flex; align-items: center; gap: 11px; text-align: left; max-width: 100%; }
+  #cr-daily .msg .it img { width: 42px; height: 42px; flex: none; border: 1px solid var(--rc); background: #090c14; }
+  #cr-daily .msg .it b { color: var(--rc); overflow-wrap: anywhere; }
+  #cr-daily .msg .it small { display: block; font-size: 11.5px; font-weight: 500; color: #a9aebb; }
   #cr-daily .btns { margin-top: 12px; display: flex; gap: 10px; justify-content: center; }
   #cr-daily button { all: unset; cursor: pointer; padding: 10px 24px; border-radius: 2px; font: 600 12px 'Cinzel', serif; letter-spacing: .16em; touch-action: manipulation; transition: background .18s ease, border-color .18s ease, color .18s ease, box-shadow .18s ease; }
   #cr-daily .claim { color: #f5e2ae; background: linear-gradient(180deg, #3c2e16 0%, #241b0c 54%, #161007 100%);
@@ -81,11 +85,14 @@
     #cr-daily .days { grid-template-columns: repeat(4, 1fr); }
     #cr-daily h3 { font-size: 18px; }
   }
+  @media (max-height: 420px) { #cr-daily .card { padding: 12px 18px; } #cr-daily .sub { margin-bottom: 8px; } #cr-daily .msg { margin-top: 8px; } #cr-daily .btns { margin-top: 8px; } }
   .cr-daily-trk { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(243,200,107,.18); font: 600 11px/1.4 'Plus Jakarta Sans', Inter, sans-serif; color: #e9e4d8; }
   .cr-daily-trk .ready { color: #ffd56b; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; pointer-events: auto; }
   .cr-daily-trk .nx { color: #7fe3ff; }
   `;
 
+  const ensureCss = () => { if (document.getElementById('cr-daily-css')) return; const st = document.createElement('style'); st.id = 'cr-daily-css'; st.textContent = CSS; document.head.appendChild(st); };
+  ensureCss();      // at load, so the loading screen can prepare how it looks (mmo_smooth.js)
   const orig = { updateMMOWorld: GP.updateMMOWorld, bountyPay: GP.bountyPay, updateStoryTrackerUI: GP.updateStoryTrackerUI };
 
   Object.assign(GP, {
@@ -97,7 +104,10 @@
       const p = this.player;
       const it = this.generateItem({ ilvl: Math.max(2, L), rarity, minRarity: rarity, cls: p.classId });
       it.req = Math.min(it.req || 1, p.level || 1);
-      this.pickupItem(it);
+      // a reward is never lost: with the bag and the sack both full it still goes into the sack
+      const S = this.mmoState, kept = this.pickupItem(it), sack = this.sackItems ? this.sackItems() : S.bag;
+      if (kept === false) { sack.push(it); this.saveMMOState && this.saveMMOState(); }
+      this._dlyGot = { it, at: sack !== S.bag && sack.includes(it) ? 'In your loot sack' : 'In your bag' };
       return `${it.name}`;
     },
 
@@ -122,11 +132,20 @@
     dlyUi() {
       let el = document.getElementById('cr-daily');
       if (el) return el;
-      const st = document.createElement('style'); st.id = 'cr-daily-css'; st.textContent = CSS; document.head.appendChild(st);
+      ensureCss();
       el = document.createElement('div'); el.id = 'cr-daily';
-      el.innerHTML = '<div class="card"><div class="k">DAILY</div><h3>LYRA\'S SUPPLY CACHE</h3><div class="sub"></div><div class="days"></div><div class="msg"></div><div class="btns"></div></div>';
+      el.innerHTML = '<div class="card" tabindex="-1" role="dialog" aria-label="Lyra\'s Supply Cache"><div class="k">DAILY</div><h3>LYRA\'S SUPPLY CACHE</h3><div class="sub"></div><div class="days"></div><div class="msg"></div><div class="btns"></div></div>';
       document.body.appendChild(el);
-      ['pointerdown', 'keydown', 'wheel'].forEach((ev) => el.addEventListener(ev, (e) => e.stopPropagation()));
+      ['pointerdown', 'wheel'].forEach((ev) => el.addEventListener(ev, (e) => e.stopPropagation()));
+      // Enter takes the reward, Escape puts it off, Tab stays on the card; every other key still reaches the game
+      el.addEventListener('keydown', (e) => {
+        const main = el.querySelector('.btns button'), on = document.activeElement === main;
+        if (e.key === 'Escape') { e.preventDefault(); this.dlyClose(); }
+        else if (e.key === 'Tab') { e.preventDefault(); if (main) main.focus(); }
+        else if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat && main) main.click(); }
+        else if (!(on && e.key === ' ')) return;
+        e.stopPropagation();
+      });
       el.addEventListener('click', (e) => {
         e.stopPropagation();
         const b = e.target.closest('button');
@@ -148,14 +167,20 @@
       el.querySelector('.days').innerHTML = DAYS.map((d, i) => {
         const got = (i < cur || (!can && i === cur)) && !(!can && i === nextIdx);
         const cls = ['d', got ? 'got' : '', can && i === cur ? 'now' : '', i === nextIdx ? 'next' : '', i === 6 ? 'big' : ''].join(' ');
-        const lbl = can && i === cur ? 'TODAY' : (i === nextIdx ? 'TOMORROW' : `DAY ${i + 1}`);
+        const lbl = can && i === cur ? 'Today' : (i === nextIdx ? 'Tomorrow' : `Day ${i + 1}`);
         const st = d.col ? ` style="--dc:${d.col}"` : '';
         return `<div class="${cls}"${st}><div class="n">${lbl}</div><div class="i"><img src="${ICON_BASE}${d.img}.webp" alt="" decoding="async"/></div><div class="t">${d.name}</div></div>`;
       }).join('');
-      el.querySelector('.msg').textContent = msg || '';
+      const line = el.querySelector('.msg'), got = msg && this._dlyGot; line.textContent = msg || '';
+      if (got) {
+        const R = (window.MMO.RARITIES || []).find((r) => r.id === got.it.rarity) || {}, esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+        line.innerHTML = `<span class="it" style="--rc:${R.color || '#f0dcae'}">${this.lootIcon ? `<img src="${this.lootIcon(got.it)}" alt=""/>` : ''}<span><b>${esc(got.it.name)}</b><small>${esc(R.name || '')} · ${got.at}</small></span></span>`;
+      }
+      const kb = document.activeElement && el.contains(document.activeElement) && document.activeElement.tagName === 'BUTTON' && document.activeElement.matches(':focus-visible');
       el.querySelector('.btns').innerHTML = can
         ? '<button data-a="claim" class="claim">CLAIM</button>'
         : '<button data-a="close" class="close">SEE YOU TOMORROW</button>';
+      if (el.classList.contains('on')) (kb ? el.querySelector('.btns button') : el.querySelector('.card')).focus({ preventScroll: true });
     },
 
     dlyOpen(opts) {
@@ -165,13 +190,14 @@
       this._dlyAfter = (opts && opts.after) || null;
       const S = this.dlyState(); S.shown = dayKey(); this.dlySave();
       this.dlyRender();
-      this.dlyUi().classList.add('on');
+      const el = this.dlyUi(), a = document.activeElement; el.classList.add('on');
+      if (!a || !/^(INPUT|TEXTAREA)$/.test(a.tagName)) el.querySelector('.card').focus({ preventScroll: true });      // not while the player is typing
       if (this.audio && this.audio.playUI) this.audio.playUI('open');
     },
 
     dlyClose() {
       const el = document.getElementById('cr-daily');
-      if (el) el.classList.remove('on');
+      if (el) { if (el.contains(document.activeElement)) document.activeElement.blur(); el.classList.remove('on'); }
       const f = this._dlyAfter; this._dlyAfter = null;
       if (f) setTimeout(f, 300);
     },
@@ -179,7 +205,7 @@
     dlyClaim() {
       if (!this.dlyClaimable()) return;
       const S = this.dlyState(), d = DAYS[S.step % 7], L = (this.player && this.player.level) || 1;
-      let got = '';
+      let got = ''; this._dlyGot = null;
       try { got = d.give(this, L); } catch (e) { console.warn('[daily]', e); }
       S.step++; S.claimed = dayKey(); this.dlySave();
       this.saveMMOState && this.saveMMOState();

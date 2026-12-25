@@ -1514,34 +1514,38 @@
       const cls = HERO_CLASSES[p.classId] || HERO_CLASSES.vanguard;
       const w = this.getWeaponStats();
       const st = this.mmoState;
-      const need = M.xpToNext(p.level);
+      const need = M.xpToNext(p.level), num = (n) => Math.round(n || 0).toLocaleString('en-US'), pc = (v) => Math.round((v || 0) * 100);
+      // three numbers a player compares gear by, then the quiet ones, then the purse
+      const minor = [['Critical', `${pc(w.crit)}%`, w.crit, `Critical hits deal ×${(p.critMult || 1.65).toFixed(2)} damage`], ['Haste', `${pc(p.haste)}%`, p.haste, 'Shortens skill cooldowns'],
+        ['Lifesteal', `${pc(p.leech)}%`, p.leech, 'Share of damage returned as health'], ['Speed', `+${pc(p.moveBonus)}%`, p.moveBonus, 'Movement speed']];
       summaryEl.innerHTML = `
-        <div class="inv-stat-row"><span>Class</span><b style="color:var(--gold-bright);">${cls.title}</b></div>
-        <div class="inv-stat-row"><span>Level</span><b>Lv. ${p.level} <span style="color:var(--text-muted);font-weight:400;">(${Math.floor(p.xp)}/${need} XP)</span></b></div>
-        <div class="inv-stat-row"><span>Attack Power</span><b style="color:#ff9966;">${w.dmg}</b></div>
-        <div class="inv-stat-row"><span>Critical Strike</span><b style="color:var(--gold);">${Math.round(w.crit * 100)}% <span style="color:var(--text-muted);font-weight:400;">(×${(p.critMult || 1.65).toFixed(2)})</span></b></div>
-        <div class="inv-stat-row"><span>Max HP</span><b style="color:var(--emerald);">${Math.round(p.hp)} / ${p.maxHp}</b></div>
-        <div class="inv-stat-row"><span>Armor</span><b style="color:#9ef0ff;">${p.armor || 0} <span style="color:var(--text-muted);font-weight:400;">(${Math.round(this.mitigation(p.level) * 100)}% vs Lv ${p.level})</span></b></div>
-        <div class="inv-stat-row"><span>Haste • Lifesteal • Speed</span><b>${Math.round((p.haste || 0) * 100)}% • ${Math.round((p.leech || 0) * 100)}% • +${Math.round((p.moveBonus || 0) * 100)}%</b></div>
-        <div class="inv-stat-row"><span>Currency</span><span><b style="color:#ffd56b;">${p.gold} gold</b> · <b style="color:var(--cyan);">${p.shards} shards</b> · ${p.potions} elixirs</span></div>`;
-      slotsEl.innerHTML = `<div class="mmo-equip-grid">${M.EQUIP_SLOTS.map((s) => {
-        const it = st.equip[s.id];
-        const ph = SLOT_ICON_FILE[s.id] || 'gear_sword';
-        if (!it) return `<div class="mmo-eq empty"><div class="mmo-eq-row"><div class="mmo-item-ic empty"><img src="${iconSrc(ph)}" alt="" decoding="async"/></div><div class="mmo-eq-meta"><div class="mmo-eq-slot">${s.name}</div><div class="mmo-eq-name" style="color:var(--text-muted);">Empty</div></div></div></div>`;
-        const R = RAR[it.rarity];
-        const icFile = itemIconFile(it);
-        return `<div class="mmo-eq" style="border-color:${R.color}66;" onmouseenter="window.game.showItemTip('${it.uid}', event)" onmouseleave="window.game.hideItemTip()" tabindex="0" onfocus="window.game.showItemTip('${it.uid}', event)" onblur="window.game.hideItemTip()" ${s.id !== 'weapon' ? `ondblclick="window.game.unequipItem('${s.id}')"` : ''}>
+        <div class="iv-id"><img src="${window.CR_ICONS ? CR_ICONS.url('crest_' + p.classId) : ICON_BASE + 'crest_vanguard.webp'}" alt="" decoding="async"/><div><b>${esc(p.name || cls.title)}</b><span>${cls.title} · Level ${p.level}</span>
+          <i class="iv-xp" title="${num(p.xp)} of ${num(need)} XP"><u style="width:${Math.max(0, Math.min(100, 100 * p.xp / need)) || 0}%"></u></i></div></div>
+        <div class="iv-key"><div><b>${num(w.dmg)}</b><span>Attack</span></div>
+          <div title="${num(p.hp)} of ${num(p.maxHp)} left"><b>${num(p.maxHp)}</b><span>Health</span></div>
+          <div title="Blocks ${pc(this.mitigation(p.level))}% of damage from level ${p.level} foes"><b>${num(p.armor)}</b><span>Armor</span></div></div>
+        <div class="iv-min">${minor.map(([n, v, on, tip]) => `<div class="${on > 0 ? '' : 'nil'}" title="${tip}"><span>${n}</span><b>${v}</b></div>`).join('')}</div>
+        <div class="iv-purse"><span title="Gold"><img src="${ICON_BASE}ui_coin.webp" alt="Gold" decoding="async"/>${num(p.gold)}</span><span title="Rift shards"><img src="${ICON_BASE}ui_shard.webp" alt="Shards" decoding="async"/>${num(p.shards)}</span><span>${p.potions} elixir${p.potions === 1 ? '' : 's'}</span></div>`;
+      const worn = M.EQUIP_SLOTS.filter((s) => st.equip[s.id]), open = M.EQUIP_SLOTS.filter((s) => !st.equip[s.id]);
+      // open slots are one line that says what to do about them, not a row of empty boxes
+      const fits = open.length ? st.bag.filter((it) => !st.equip[it.slot] && this.canEquip(it)).length : 0;
+      const openHtml = !open.length ? '' : `<div class="iv-open"><div class="ics" aria-hidden="true">${open.map((s) => `<img src="${iconSrc(SLOT_ICON_FILE[s.id] || 'gear_sword')}" alt="" title="${s.name}" decoding="async"/>`).join('')}</div>
+        <p><b>Open: ${open.map((s) => s.name.toLowerCase()).join(', ')}.</b> ${fits ? `${fits} piece${fits === 1 ? '' : 's'} in your bag would fit.` : 'Foes, elites and quests drop pieces for these.'}</p>
+        ${fits ? `<button class="mini-btn" onclick="window.game.setInvCategory('upgrades')">Show</button>` : ''}</div>`;
+      slotsEl.innerHTML = `<div class="mmo-equip-grid">${worn.map((s) => {
+        const it = st.equip[s.id], R = RAR[it.rarity];
+        const val = it.dmg ? `${num(it.dmg * (1 + (it.temper || 0) * 0.06))} dmg` : (it.armor ? `${num(it.armor)} armor` : Object.keys(it.affixes).length + ' bonuses');
+        return `<div class="mmo-eq" style="--rc:${R.color};" onmouseenter="window.game.showItemTip('${it.uid}', event)" onmouseleave="window.game.hideItemTip()" tabindex="0" onfocus="window.game.showItemTip('${it.uid}', event)" onblur="window.game.hideItemTip()" ${s.id !== 'weapon' ? `ondblclick="window.game.unequipItem('${s.id}')"` : ''}>
           <div class="mmo-eq-row">
-            <div class="mmo-item-ic" style="border-color:${R.color};box-shadow:0 0 10px ${R.color}33;"><img src="${iconSrc(icFile)}" alt="" decoding="async"/></div>
+            <div class="mmo-item-ic"><img src="${iconSrc(itemIconFile(it))}" alt="" decoding="async"/></div>
             <div class="mmo-eq-meta">
-              <div class="mmo-eq-slot">${s.name}</div>
-              <div class="mmo-eq-name" style="color:${R.color};">${esc(it.name)}${it.temper ? ` +${it.temper}` : ''}</div>
-              <div class="mmo-eq-stat">${it.dmg ? `${Math.round(it.dmg * (1 + (it.temper || 0) * 0.06))} dmg` : (it.armor ? `${it.armor} armor` : Object.keys(it.affixes).length + ' bonuses')} • iLvl ${it.ilvl}</div>
+              <div class="mmo-eq-slot">${s.name}<span>${val}</span></div>
+              <div class="mmo-eq-name">${esc(it.name)}${it.temper ? ` +${it.temper}` : ''}</div>
             </div>
           </div>
         </div>`;
-      }).join('')}</div>
-      <div style="font-size:10.5px;color:var(--text-muted);margin-top:6px;">Hover to inspect • Double-click to unequip • Click a bag item to equip</div>`;
+      }).join('')}</div>${openHtml}
+      <div class="iv-hint">Hover to inspect. Double-click a worn piece to take it off.</div>`;
       const cat = INV_CATS.find(c => c.id === this.invCategory()) || INV_CATS[0];
       const sortBy = this.invSort();
       const order = new Map(st.bag.concat(this.sackItems()).map((it, i) => [it, i]));
@@ -1559,32 +1563,43 @@
         return `<button class="inv-cat${c.id === cat.id ? ' on' : ''}" onclick="window.game.setInvCategory('${c.id}')">${c.name} <b>${n}</b></button>`;
       }).join('');
       const full = st.bag.length / M.BAG_SIZE, spare = inSack ? 0 : this.bagSpare().length;
-      gridEl.innerHTML = `<div class="inv-cat-bar">${tabs}</div>
+      const pane = gridEl.closest('.inv-panel'), key = cat.id + sortBy, top = pane && this._invKey === key ? pane.scrollTop : 0; this._invKey = key;
+      const back = this.keepFocus ? this.keepFocus(gridEl) : null;
+      if (!st.bag.length && !sack.length) {
+        gridEl.innerHTML = `<div class="iv-empty"><img src="${ICON_BASE}gear_pack.webp" alt="" decoding="async"/><b>Nothing in your pack yet</b>
+          <p>Gear from foes, bosses and quests lands here. A green ▲ marks anything stronger than what you wear.</p><button class="mini-btn" onclick="window.game.openModal('forge-modal')">Relic Forge</button></div>`;
+        if (back) back();
+        return;
+      }
+      gridEl.innerHTML = `<div class="iv-bar"><div class="inv-cat-bar">${tabs}</div>
         <div class="inv-tools">
-          <div class="inv-fill" title="${st.bag.length} of ${M.BAG_SIZE} slots used"><i style="width:${Math.round(full * 100)}%;background:${full >= 0.9 ? '#ff5c5c' : (full >= 0.7 ? '#ffb347' : 'var(--emerald)')}"></i></div>
+          <div class="inv-fill${full >= 1 ? ' full' : ''}" title="${st.bag.length} of ${M.BAG_SIZE} slots used"><i style="width:${Math.round(full * 100)}%"></i></div>
           <label class="inv-sort">Sort <select onchange="window.game.setInvSort(this.value)">
             ${[['rarity', 'Rarity'], ['ilvl', 'Item level'], ['slot', 'Slot'], ['newest', 'Newest']].map(([v, l]) => `<option value="${v}"${v === sortBy ? ' selected' : ''}>${l}</option>`).join('')}
           </select></label>
           ${spare ? `<button class="mini-btn" onclick="window.game.sackTidy()">Move ${spare} spare to sack</button>` : ''}
           <button class="mini-btn" onclick="window.game.openModal('forge-modal')">Relic Forge</button>
-        </div>${inSack ? `<div class="sk-note">Spare gear waits here. <b>Kaelen</b> in town and every zone's <b>quest giver</b> will sell or dismantle the lot.</div>` : ''}` + (bag.length ? bag.map((it) => {
+        </div></div>${full >= 1 && !inSack ? `<div class="sk-note">Your bag is full. New finds go to your loot sack until you make room.</div>` : ''}${inSack ? `<div class="sk-note">Spare gear waits here. <b>Kaelen</b> in town and every zone's <b>quest giver</b> will sell or dismantle the lot.</div>` : ''}` + (bag.length ? bag.map((it) => {
         const R = RAR[it.rarity];
         const up = this.isUpgrade(it);
         const usable = this.canEquip(it);
-        return `<div class="mmo-bag-item ${usable ? '' : 'unusable'}" style="border-color:${R.color}88;" onmouseenter="window.game.showItemTip('${it.uid}', event)" onmouseleave="window.game.hideItemTip()" tabindex="0" onfocus="window.game.showItemTip('${it.uid}', event)" onblur="window.game.hideItemTip()">
+        return `<div class="mmo-bag-item ${usable ? '' : 'unusable'}" style="--rc:${R.color};" onmouseenter="window.game.showItemTip('${it.uid}', event)" onmouseleave="window.game.hideItemTip()" tabindex="0" onfocus="window.game.showItemTip('${it.uid}', event)" onblur="window.game.hideItemTip()">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:4px;">
-            <div class="mmo-item-ic lg" style="border-color:${R.color};box-shadow:0 0 12px ${R.color}38;"><img src="${iconSrc(itemIconFile(it))}" alt="" decoding="async"/></div>
-            ${up ? '<span class="mmo-up">▲</span>' : ''}
+            <div class="mmo-item-ic lg"><img src="${iconSrc(itemIconFile(it))}" alt="" decoding="async"/></div>
+            ${up ? '<span class="mmo-up" title="Stronger than what you wear">▲</span>' : ''}
           </div>${this.lockBtn(it)}
-          <div style="font-size:11.5px;font-weight:700;color:${R.color};line-height:1.2;min-height:28px;">${esc(it.name)}</div>
-          <div style="font-size:10px;color:var(--text-muted);">${SLOT[it.slot].name} • iLvl ${it.ilvl}</div>
-          <div style="display:flex;gap:4px;margin-top:4px;">
-            ${inSack ? `<button class="mini-btn" style="flex:1;padding:3px;font-size:10.5px;" onclick="window.game.sackTake('${it.uid}')">Take back</button>`
-              : `<button class="mini-btn" style="flex:1;padding:3px;font-size:10.5px;" ${usable ? '' : 'disabled'} onclick="window.game.equipItem('${it.uid}')">Equip</button>
-            <button class="mini-btn" style="padding:3px 6px;font-size:10.5px;" ${it.lock ? 'disabled' : ''} onclick="window.game.sackPut('${it.uid}')">To sack</button>`}
+          <div class="iv-name">${esc(it.name)}</div>
+          <div class="iv-sub">${SLOT[it.slot].name} · ${it.ilvl}</div>
+          <div class="iv-act">
+            ${inSack ? `<button class="mini-btn" onclick="window.game.sackTake('${it.uid}')">Take back</button>`
+              : `<button class="mini-btn" ${usable ? '' : 'disabled'} onclick="window.game.equipItem('${it.uid}')">Equip</button>
+            <button class="mini-btn" ${it.lock ? 'disabled' : ''} onclick="window.game.sackPut('${it.uid}')">To sack</button>`}
           </div>
         </div>`;
-      }).join('') : `<div style="color:var(--text-muted);font-size:12px;grid-column:1/-1;">${inSack ? 'Your loot sack is empty.' : st.bag.length ? `No ${cat.name.toLowerCase()} in your bag.` : 'Your bag is empty. Monsters, elites, bosses and quests drop gear.'}</div>`);
+      }).join('') : `<div class="iv-empty"><img src="${ICON_BASE}gear_pack.webp" alt="" decoding="async"/><b>${inSack ? 'Your loot sack is empty' : st.bag.length ? (cat.id === 'upgrades' ? 'Nothing stronger in your bag' : `No ${cat.name.toLowerCase()} in your bag`) : 'Your bag is empty'}</b>
+          <p>${inSack ? 'Gear that doesn\'t beat what you wear is kept here, out of the way.' : cat.id === 'upgrades' ? 'You already wear the best of what you carry.' : `${sack.length ? `${sack.length} spare piece${sack.length === 1 ? ' is' : 's are'} in your loot sack.` : 'Foes, bosses and quests drop more.'}`}</p></div>`);
+      if (pane) pane.scrollTop = top;
+      if (back) back();
     },
 
     invCategory() {
@@ -1867,35 +1882,86 @@
         .mmo-quest-card { border: 1px solid rgba(255,255,255,0.09); border-left: 2px solid #c9a452; border-radius: 3px; padding: 11px 13px; margin-bottom: 9px; background: rgba(8,11,18,0.78); box-shadow: inset 0 1px 0 rgba(255,255,255,0.04); }
         .mmo-quest-card.ready { border-color: rgba(46,230,138,0.65); box-shadow: 0 0 14px rgba(46,230,138,0.14); }
         .mmo-quest-sec { font-family: 'Cinzel', serif; font-weight: 900; font-size: 12px; color: var(--cyan); margin: 12px 0 6px; letter-spacing: 1px; text-transform: uppercase; }
-        .mmo-equip-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; width: 100%; min-width: 0; }
-        .mmo-eq { min-width: 0; overflow: hidden; border: 1px solid rgba(255,255,255,0.09); border-radius: 3px; padding: 7px 8px; background: rgba(12,15,22,0.82); cursor: default; min-height: 54px; transition: border-color .15s; box-shadow: inset 0 1px 0 rgba(255,255,255,0.04); }
-        .mmo-eq:hover:not(.empty) { border-color: rgba(201,164,82,0.62); }
-        .mmo-eq.empty { opacity: 0.5; }
+        /* character & inventory: ink and antique gold, as on the map. Rarity colours the art and the name only. */
+        #inventory-modal { --au: #c9a968; --au-hi: #f0dcae; --dim: #969cab; --ln: rgba(201,169,104,.24); }
+        #inventory-modal .modal-hero-banner { padding: 2px 4px 12px !important; margin-bottom: 12px; }
+        #inventory-modal .modal-hero-banner > div:first-child > div:nth-child(2), #inventory-modal .inv-panel:last-child > div:first-child > div:last-child { display: none; }
+        #inventory-modal .inv-panel:first-child > div:first-child { display: none; }
+        #inventory-modal .inv-panel > div:nth-child(3), #inventory-modal .inv-panel:last-child > div:first-child > div:first-child { color: var(--au) !important; font-size: 13px !important; margin: 0 !important; }
+        #inventory-modal .modal-hero-banner > .cr-j-btn { border-color: var(--ln) !important; color: var(--au-hi) !important; }
+        #inv-hero-summary { display: flex; flex-direction: column; gap: 11px; }
+        .iv-id { display: flex; align-items: center; gap: 12px; min-width: 0; }
+        .iv-id > img { width: 46px; height: 46px; flex: none; border-radius: 50%; border: 1px solid var(--au); background: #0a0e17; }
+        .iv-id > div { flex: 1; min-width: 0; }
+        .iv-id b { display: block; font: 600 17px/1.25 Cinzel, serif; color: #f3ecdc; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .iv-id span { font-size: 12px; color: var(--dim); }
+        .iv-xp { display: block; height: 3px; margin-top: 6px; background: rgba(201,169,104,.18); }
+        .iv-xp u { display: block; height: 100%; background: var(--au); }
+        .iv-key { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 11px 0 10px; border: solid var(--ln); border-width: 1px 0; }
+        .iv-key > div { text-align: center; min-width: 0; }
+        .iv-key > div + div { border-left: 1px solid var(--ln); }
+        .iv-key b { display: block; font: 700 23px/1.1 'Plus Jakarta Sans', Inter, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -.01em; color: #f6efde; }
+        .iv-key span { display: block; margin-top: 3px; font-size: 11.5px; color: var(--au); }
+        .iv-min { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+        .iv-min > div { text-align: center; }
+        .iv-min span { display: block; font-size: 11px; color: var(--dim); }
+        .iv-min b { font-weight: 600; font-size: 12.5px; color: #cfd2da; font-variant-numeric: tabular-nums; }
+        .iv-min .nil b { font-weight: 500; color: #747a88; }
+        .iv-purse { display: flex; flex-wrap: wrap; gap: 4px 16px; justify-content: center; font-size: 12px; color: #cfd2da; font-variant-numeric: tabular-nums; }
+        .iv-purse span { display: inline-flex; align-items: center; gap: 5px; }
+        .iv-purse img { width: 17px; height: 17px; border-radius: 50%; }
+        #inv-hero-summary .inv-stat-row { border: 0; border-top: 1px solid rgba(255,255,255,.06); padding: 8px 0 0; color: var(--dim); }
+        .iv-pw { display: flex; flex-wrap: wrap; gap: 5px; border: 0 !important; padding: 0 !important; justify-content: center !important; }
+        .iv-pw div { padding: 3px 9px; font-size: 11.5px; font-weight: 600; color: #e9b676; border: 1px solid rgba(233,182,118,.32); border-radius: 2px; }
+        .mmo-equip-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; width: 100%; min-width: 0; }
+        .mmo-eq { min-width: 0; overflow: hidden; border: 1px solid rgba(255,255,255,.08); border-radius: 2px; padding: 7px 8px; background: #0c1018; cursor: default; }
+        .mmo-eq:hover { border-color: rgba(201,164,82,0.62); }
         .mmo-eq-row { display: flex; align-items: center; gap: 8px; min-width: 0; width: 100%; }
-        .mmo-eq-meta { flex: 1 1 0; min-width: 0; overflow: hidden; }
-        .mmo-item-ic { width: 38px; height: 38px; border-radius: 3px; overflow: hidden; border: 1px solid rgba(255,255,255,0.16); background: #090c14; flex: none; display: grid; place-items: center; }
+        .mmo-eq-meta { flex: 1 1 0; min-width: 0; }
+        .mmo-item-ic { width: 38px; height: 38px; border-radius: 2px; overflow: hidden; border: 1px solid var(--rc, rgba(255,255,255,0.16)); background: #090c14; flex: none; display: grid; place-items: center; }
         .mmo-item-ic.lg { width: 46px; height: 46px; }
         .mmo-item-ic.empty { opacity: 0.38; filter: grayscale(0.85); }
         .mmo-item-ic img { width: 100%; height: 100%; object-fit: cover; display: block; }
-        .mmo-eq-slot { font-size: 9px; color: #c9a452; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .mmo-eq-name { font-size: 11px; font-weight: 700; line-height: 1.2; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .mmo-eq-stat { font-size: 9.5px; color: var(--text-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        #inv-backpack-grid { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)) !important; min-width: 0; }
-        .mmo-bag-item { min-width: 0; overflow: hidden; border: 1px solid rgba(255,255,255,0.1); border-radius: 3px; padding: 8px; background: rgba(12,15,22,0.82); display: flex; flex-direction: column; gap: 4px; box-shadow: inset 0 1px 0 rgba(255,255,255,0.04); }
-        .mmo-bag-item.unusable { opacity: 0.55; }
-        .inv-cat-bar { grid-column: 1/-1; display: flex; gap: 5px; flex-wrap: wrap; }
+        .mmo-eq-slot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 6px; font-size: 10.5px; color: #969cab; }
+        .mmo-eq-slot span { color: #cfd2da; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .mmo-eq-name { font-size: 11.5px; font-weight: 700; line-height: 1.25; margin-top: 2px; color: var(--rc); overflow-wrap: anywhere; }
+        .iv-open { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px 10px; align-items: center; padding: 9px 11px; border: 1px dashed rgba(201,169,104,.34); border-radius: 2px; }
+        .iv-open .ics { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+        .iv-open .ics img { width: 26px; height: 26px; opacity: .5; filter: grayscale(1); }
+        .iv-open p { margin: 0; font-size: 12px; line-height: 1.45; color: #a9aebb; }
+        .iv-open p b { font-weight: 600; color: #ddd6c6; }
+        .iv-hint { font-size: 11px; color: #7f8593; }
+        .iv-empty { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 34px 20px 30px; }
+        .iv-empty img { width: 76px; height: 76px; margin-bottom: 6px; border-radius: 50%; border: 1px solid rgba(201,169,104,.4); }
+        .iv-empty b { font: 600 16px/1.3 Cinzel, serif; color: #f0dcae; }
+        .iv-empty p { margin: 0 0 8px; max-width: 40ch; font-size: 12.5px; line-height: 1.55; color: #a9aebb; }
+        #inv-backpack-grid { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)) !important; min-width: 0; align-content: start; }
+        .mmo-bag-item { min-width: 0; overflow: hidden; border: 1px solid rgba(255,255,255,.08); border-radius: 2px; padding: 8px; background: #0c1018; display: flex; flex-direction: column; gap: 4px; }
+        #inventory-modal .mmo-bag-item { content-visibility: auto; contain-intrinsic-size: auto 134px; }      /* eighty cards, a dozen in view: only those are laid out */
+        .mmo-bag-item.unusable .mmo-item-ic, .mmo-bag-item.unusable .iv-name { opacity: 0.62; }
+        .iv-name { font-size: 11.5px; font-weight: 700; line-height: 1.25; min-height: 29px; color: var(--rc); overflow-wrap: anywhere; }
+        .iv-sub { font-size: 11px; color: #969cab; margin-top: auto; }
+        .iv-act { display: flex; gap: 4px; margin-top: 3px; }
+        .iv-act .mini-btn { flex: 1 1 auto; padding: 4px 4px !important; font-size: 11px; box-shadow: none !important; }
+        /* the flair on worn gear in the world stays; in a list of eighty it only hides the names */
+        #inventory-modal :is(.fl-epic,.fl-legendary,.fl-mythic,.fl-chrono) { animation: none; box-shadow: none !important; }
+        #inventory-modal :is(.fl-legendary,.fl-mythic,.fl-chrono) { background: linear-gradient(color-mix(in srgb, var(--rc) 9%, #0c1018), #0c1018); border-color: color-mix(in srgb, var(--rc) 32%, #1b202c); }
+        #inventory-modal :is(.fl-legendary,.fl-mythic,.fl-chrono)::after { display: none; }
+        .iv-bar { grid-column: 1/-1; display: flex; flex-direction: column; gap: 6px; }
+        .inv-cat-bar { display: flex; gap: 5px; flex-wrap: wrap; }
         .inv-cat { font: 600 11.5px 'Plus Jakarta Sans', Inter, sans-serif; color: rgba(245,242,235,0.75); background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.1); border-radius: 3px; padding: 5px 10px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
-        .inv-cat b { margin-left: 2px; color: var(--text-muted); font-weight: 700; }
+        .inv-cat b { margin-left: 2px; color: var(--text-muted); font-weight: 600; }
         .inv-cat:hover { border-color: rgba(201,164,82,0.55); color: #F5F2EB; }
         .inv-cat.on { background: rgba(201,164,82,0.14); border-color: rgba(201,164,82,0.7); color: #f6dc8f; }
         .inv-cat.on b { color: #f6dc8f; }
-        .inv-tools { grid-column: 1/-1; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 2px 0 6px; }
-        .inv-fill { flex: 1 1 90px; min-width: 70px; height: 6px; border-radius: 3px; background: rgba(255,255,255,0.1); overflow: hidden; }
-        .inv-fill i { display: block; height: 100%; }
+        .inv-tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 2px 0; }
+        .inv-fill { flex: 1 1 90px; min-width: 70px; height: 3px; background: rgba(201,169,104,.18); overflow: hidden; }
+        .inv-fill i { display: block; height: 100%; background: #c9a968; }
+        .inv-fill.full i { background: #d9694f; }
         .inv-sort { font-size: 11px; color: var(--text-muted); display: flex; align-items: center; gap: 4px; }
         .inv-sort select { background: rgba(0,0,0,0.45); color: #e8eefc; border: 1px solid rgba(255,255,255,0.14); border-radius: 3px; font-size: 11px; padding: 3px 4px; }
         .mmo-bag-item button:disabled { opacity: 0.4; cursor: not-allowed; }
-        .mmo-up { color: #2ee68a; font-weight: 900; font-size: 14px; text-shadow: 0 0 6px rgba(46,230,138,0.7); }
+        .mmo-up { color: #7fd6a4; font-weight: 900; font-size: 14px; }
         #mmo-item-tip .gear-title {display:flex;gap:10px;align-items:center;font:700 15px/1.2 Cinzel,serif;margin-bottom:9px}
         #mmo-item-tip .gear-title img {background:#111a29;outline:1px solid currentColor;flex-shrink:0}
         #mmo-item-tip .gear-title small {display:block;font:500 11px/1.4 Inter,sans-serif;margin-top:3px;color:#c1c9d7}
@@ -1909,12 +1975,22 @@
         #mmo-item-tip .gear-foot b {color:#f2cc83}
         body:not(.touch-ui) #mmo-item-tip {width:306px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);
           overflow:auto;box-sizing:border-box;font:500 12px/1.6 Inter,sans-serif;padding:14px 16px;z-index:10001}
-        body:not(.touch-ui) #inventory-modal .inv-panel {border:1px solid #dabb8236;background:linear-gradient(145deg,#141e2ae6,#090d17e8);border-radius:2px}
+        body:not(.touch-ui) #inventory-modal .inv-panel {border:1px solid #dabb8236;background:#0a0e16;border-radius:2px;box-shadow:none}
         body:not(.touch-ui) #inventory-modal .inv-cat {font:600 11px Inter,sans-serif;padding:6px 8px;border:0;border-radius:0;border-bottom:1px solid #ceb98030}
         body:not(.touch-ui) #inventory-modal .inv-cat.on {color:#ffe2a3;background:#ce9d4524;border-bottom-color:#ebbf79}
         body:not(.touch-ui) #inventory-modal :is(.mmo-bag-item,.mmo-eq) {transition:background-color .16s,box-shadow .16s}
         body:not(.touch-ui) #inventory-modal :is(.mmo-bag-item,.mmo-eq):is(:hover,:focus-visible) {
-          background:#202a38;outline:1px solid #e5c489;outline-offset:1px;box-shadow:0 3px 10px #04060a70;opacity:1}
+          background:#182030;border-color:#e5c489;opacity:1}
+        #inventory-modal :is(.mmo-bag-item,.mmo-eq):focus-visible {outline:2px solid #f3d478;outline-offset:-2px}
+        /* wide enough for two columns: the window stands still and each side scrolls by itself */
+        @media (min-width: 881px) {
+          body:not(.touch-ui) #inventory-modal .modal-box {display:flex;flex-direction:column;overflow:hidden;padding:18px 22px 20px}
+          body:not(.touch-ui) #inventory-modal .modal-hero-banner {flex:none}
+          body:not(.touch-ui) #inventory-modal .inv-layout {flex:0 1 auto;min-height:0;margin:0;align-items:stretch;grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(320px,390px) minmax(0,1fr)}
+          body:not(.touch-ui) #inventory-modal .inv-panel {overflow-y:auto;min-height:0}
+          body:not(.touch-ui) #inventory-modal .inv-panel > * {flex:none}
+          body:not(.touch-ui) #inventory-modal .iv-bar {position:sticky;top:-13px;z-index:3;background:#0a0e16;margin:0 -13px;padding:6px 13px 8px;border-bottom:1px solid var(--ln)}
+        }
         #mmo-item-tip { position: fixed; z-index: 220; display: none; max-width: 290px; background: rgba(10,13,20,0.98); border: 1px solid rgba(154,164,184,0.28); border-top: 2px solid #c9a452; border-radius: 3px; padding: 10px 12px; font-size: 12px; color: var(--text-main); line-height: 1.5; pointer-events: none; box-shadow: 0 0 0 1px rgba(4,5,9,0.9), 0 14px 36px rgba(0,0,0,0.78); }
         @media (max-width: 640px) { .mmo-equip-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
       `;

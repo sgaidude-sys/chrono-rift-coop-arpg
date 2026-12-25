@@ -45,26 +45,29 @@
   .sk-note { grid-column: 1 / -1; font: 500 12.5px/1.5 'Plus Jakarta Sans', Inter, sans-serif; color: #bdb7aa; }
   .sk-note b { color: #f1ece0; }
   #cr-sack-modal .modal-box { max-width: 880px; width: min(95vw, 880px); }
+  #cr-sack-modal .modal-hero-banner { padding: 2px 4px 12px !important; margin-bottom: 6px; }
   #cr-sack-body { font: 500 13px/1.45 'Plus Jakarta Sans', Inter, sans-serif; color: #e6e1d6; text-align: left; }
   .sk-rows { display: flex; flex-direction: column; }
-  .sk-row { display: grid; grid-template-columns: minmax(130px, 1fr) auto minmax(150px, 1.1fr); gap: 14px; align-items: center; padding: 9px 2px; border-bottom: 1px solid rgba(255,255,255,.07); }
+  .sk-row { display: grid; grid-template-columns: minmax(130px, .8fr) auto minmax(150px, 1.3fr); gap: 14px; align-items: center; padding: 6px 2px; border-bottom: 1px solid rgba(255,255,255,.07); }
   .sk-row .nm { font-weight: 700; }
   .sk-row .nm small { font-weight: 600; color: #a9a59b; margin-left: 6px; }
-  .sk-row .gt { text-align: right; color: #d9cfb4; font-variant-numeric: tabular-nums; }
+  .sk-row .gt { text-align: right; font-size: 12px; line-height: 1.35; color: #d9cfb4; font-variant-numeric: tabular-nums; }
   .sk-seg { display: inline-flex; border: 1px solid rgba(255,255,255,.14); border-radius: 3px; overflow: hidden; }
   .sk-seg button { all: unset; box-sizing: border-box; cursor: pointer; min-height: 34px; padding: 7px 13px; font-weight: 600; font-size: 12px; color: #a9a59b; }
   .sk-seg button + button { border-left: 1px solid rgba(255,255,255,.1); }
   .sk-seg button:hover, .sk-seg button:focus-visible { color: #fff; background: rgba(255,255,255,.06); }
   .sk-seg button.on { color: #ffe9b0; background: rgba(150,112,36,.42); }
   .sk-seg button[disabled] { opacity: .35; cursor: not-allowed; }
-  .sk-foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin: 14px 0 6px; }
+  .sk-foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin: 12px 0 6px; }
   .sk-foot .tot { flex: 1 1 300px; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .sk-foot .tot small { display: block; font-size: 12px; font-weight: 500; color: #a9a59b; }
   .sk-foot .btns { display: flex; gap: 8px; flex-wrap: wrap; }
   .sk-foot .mini-btn, .sk-done .mini-btn { min-height: 40px; padding: 8px 14px; }
   .sk-done { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 12px; margin-bottom: 10px; border-left: 3px solid #86dbbf; background: rgba(30,66,58,.45); }
   .sk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 6px; margin-top: 8px; max-height: 42vh; overflow: auto; scrollbar-width: thin; }
-  .sk-it { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px; border: 1px solid rgba(255,255,255,.09); border-radius: 3px; background: rgba(12,15,22,.7); }
+  .sk-it { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px; border: 1px solid rgba(255,255,255,.09); border-radius: 2px; background: #0c1018; }
+  .sk-it { content-visibility: auto; contain-intrinsic-size: auto 54px; }
+  .sk-it:is(:hover,:focus-within) { border-color: rgba(201,169,104,.6); }
   .sk-it img { width: 34px; height: 34px; flex: none; }
   .sk-it .tx { flex: 1; min-width: 0; }
   .sk-it .tx b { font-size: 11.5px; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
@@ -72,15 +75,26 @@
   .sk-it .sk-lock { width: 30px; height: 30px; flex: none; }
   .sk-it.safe { border-color: rgba(134,219,191,.4); }
   .sk-it.safe .tx small { color: #9fdcc6; }
+  :is(.sk-lock, .sk-take, .sk-seg button):focus-visible { outline: 2px solid #f3d478; outline-offset: -1px; }
   .sk-take { all: unset; cursor: pointer; font-size: 11px; font-weight: 700; color: #d8b45a; padding: 6px 4px; }
   .sk-take:hover, .sk-take:focus-visible { color: #ffe9b0; text-decoration: underline; }
   .sk-visit .jq-action { flex: none; width: auto; }
   .sk-visit { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0; padding: 10px 14px; border-left: 3px solid #d8b45a; background: linear-gradient(100deg, rgba(70,54,20,.5), transparent); }
+  /* the rules and the button stay put; only the list scrolls */
+  @media (min-width: 881px) {
+    body:not(.touch-ui) #cr-sack-modal .modal-box { display: flex; flex-direction: column; overflow: hidden; padding: 18px 22px 20px; }
+    body:not(.touch-ui) #cr-sack-modal .modal-hero-banner { flex: none; }
+    body:not(.touch-ui) #cr-sack-body { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
+    body:not(.touch-ui) #cr-sack-body > * { flex: none; }
+    body:not(.touch-ui) #cr-sack-body > .sk-grid { flex: 0 1 auto; min-height: 118px; max-height: none; align-content: start; }
+  }
+  @media (max-height: 620px) and (min-width: 641px) { .sk-row { padding: 2px; } .sk-seg button { min-height: 30px; padding: 4px 13px; } .sk-foot { margin: 7px 0 2px; } }
   @media (max-width: 640px) { .sk-row { grid-template-columns: 1fr auto; } .sk-row .gt { grid-column: 1 / -1; text-align: left; } }`;
   const ensureCss = () => {
     if (document.getElementById('cr-sack-css')) return;
     const st = document.createElement('style'); st.id = 'cr-sack-css'; st.textContent = CSS; document.head.appendChild(st);
   };
+  ensureCss();      // at load, so the loading screen can prepare how it looks (mmo_smooth.js)
   const LOCK = (on) => `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.2" ${on ? 'fill="currentColor"' : ''}/><path d="${on ? 'M5 7V5a3 3 0 0 1 6 0v2' : 'M5 7V4.6a3 3 0 0 1 5.8-1'}"/></svg>`;
 
   // what a clear-out returns, with the range where a dismantle has a chance of one more
@@ -110,6 +124,14 @@
   }
 
   Object.assign(GP, {
+    // Redrawing a list throws away the button a keyboard player stands on. Take note of it, and go back to it after
+    // (or to its neighbour if the piece is gone). A mouse player never sees any of this.
+    keepFocus(root) {
+      const a = document.activeElement; if (!root || !a || a === root || !root.contains(a) || !a.matches(':focus-visible')) return null;
+      const all = () => [...root.querySelectorAll('button:not([disabled]),select,[tabindex="0"]')], id = (e) => e.getAttribute('onclick') || e.getAttribute('onfocus') || e.tagName;
+      const at = all().indexOf(a), me = id(a);
+      return () => { const l = all(), e = l.find((x) => id(x) === me) || l[Math.min(at, l.length - 1)]; if (e) e.focus(); };
+    },
     sackItems() { const S = this.mmoState; if (!S) return []; if (!Array.isArray(S.sack)) S.sack = []; return S.sack; },
 
     // ---- the rules -------------------------------------------------------------------------------
@@ -248,7 +270,7 @@
       this.sackRefresh();
     },
 
-    openSack(from) {
+    sackUi() {
       ensureCss();
       if (!document.getElementById('cr-sack-modal')) {
         const el = document.createElement('div'); el.id = 'cr-sack-modal'; el.className = 'modal-backdrop';
@@ -256,6 +278,9 @@
           <div style="display:flex;gap:8px;"><button class="mini-btn" onclick="window.game.sackBack()">Back</button><button class="mini-btn" onclick="window.game.closeModals()">Close</button></div></div><div id="cr-sack-body"></div></div>`;
         (document.getElementById('inventory-modal')?.parentElement || document.body).appendChild(el);
       }
+    },
+    openSack(from) {
+      this.sackUi();
       this._skFrom = from; this._skWarn = '';
       this.openModal('cr-sack-modal'); this.renderSack();
     },
@@ -278,9 +303,9 @@
         const why = this.lootReason(it), cmp = it.clsList && !it.clsList.includes(this.player.classId) ? 'Other class' : `Item level ${it.ilvl}`;
         return `<div class="sk-it${why ? ' safe' : ''}" onmouseenter="window.game.showItemTip('${it.uid}', event)" onmouseleave="window.game.hideItemTip()"><img src="${this.lootIcon(it)}" alt="">
           <div class="tx"><b style="color:${RAR[it.rarity].color}">${esc(it.name)}</b><small>${why ? 'Safe: ' + why.toLowerCase() : cmp}</small></div>
-          <button type="button" class="sk-take" onclick="window.game.sackTake('${it.uid}')" title="Move back to your bag and lock it">Take</button>${this.lockBtn(it)}</div>`;
+          <button type="button" class="sk-take" onclick="window.game.sackTake('${it.uid}')" onfocus="window.game.showItemTip('${it.uid}', event)" onblur="window.game.hideItemTip()" aria-label="Take ${esc(it.name)}" title="Move back to your bag and lock it">Take</button>${this.lockBtn(it)}</div>`;
       }).join('');
-      const top = body.querySelector('.sk-grid')?.scrollTop || 0;
+      const top = body.querySelector('.sk-grid')?.scrollTop || 0, back = this.keepFocus(body);
       body.innerHTML = `${B ? `<div class="sk-done"><div>Cleared ${B.items.length} piece${B.items.length === 1 ? '' : 's'} for <b>${gains(g0)}</b>.</div><button class="mini-btn" onclick="window.game.sackUndo()">Buy it all back</button></div>` : ''}
         ${this._skWarn ? `<div class="sk-note" style="color:#ffb4b4;margin-bottom:8px;">${esc(this._skWarn)}</div>` : ''}
         ${sack.length ? `<div class="sk-rows">${rows}</div>
@@ -289,6 +314,7 @@
         <div class="sk-grid">${list}</div>` : `<div class="sk-note" style="padding:14px 0;">Your sack is empty. Gear that doesn't beat what you wear lands here as you fight.</div>${spare ? `<button class="mini-btn" style="min-height:40px;padding:8px 14px;" onclick="window.game.sackTidy()">Add ${spare} spare from bag</button>` : ''}`}`;
       this._skWarn = '';
       const grid = body.querySelector('.sk-grid'); if (grid) grid.scrollTop = top;
+      if (back) back();
     },
     lockBtn(it) { ensureCss(); return `<button type="button" class="sk-lock${it.lock ? ' on' : ''}" aria-pressed="${!!it.lock}" aria-label="${it.lock ? 'Unlock' : 'Lock'}" title="${it.lock ? 'Locked: never cleared out. Click to unlock' : 'Lock: keep it out of every clear-out'}" onclick="event.stopPropagation();window.game.lootLock('${it.uid}')">${LOCK(it.lock)}</button>`; },
 
