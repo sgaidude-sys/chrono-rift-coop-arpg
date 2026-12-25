@@ -7,10 +7,10 @@ const F4=window.CR_FACE4;if(!F4)return;
 const Q=new URLSearchParams(location.search),K=window.CR_PBR;
 if(K?!K.on:(Q.get('pbr')==='0'||Q.get('fx')==='low'||!!(window.matchMedia&&matchMedia('(pointer: coarse)').matches)))return;
 const STYLE={ // metres. eye: x, half width, upper, lower, tilt; iris rx, ry; lash; wing; brow: height, thick, tilt, length; mouth: half width, corner; lips: upper, lower, fullness
- vanguard:{eye:[.0320,.0170,.0088,.0048,.09],iris:[.0088,.0100],lash:[.0017,.0030],brow:[.0160,.0021,.03,.0190],mouth:[.0186,.95],lips:[.0063,.0080,.90],mid:[.86,.55,.20],dark:[.36,.16,.05],glow:[1,.80,.42],lashC:[.17,.09,.07],browC:[.52,.37,.23],lip:[.82,.52,.53],lid:.09,nose:[.0052,.0056]},
- arcanist:{eye:[.0320,.0174,.0085,.0044,.15],iris:[.0088,.0099],lash:[.0017,.0044],brow:[.0158,.0018,.07,.0192],mouth:[.0174,.9],lips:[.0060,.0076,.85],mid:[.56,.33,.86],dark:[.20,.08,.40],glow:[.86,.68,1],lashC:[.15,.10,.22],browC:[.46,.40,.57],lip:[.79,.49,.56],lid:.14,nose:[.0052,.0056]},
- berserker:{eye:[.0318,.0172,.0081,.0043,.17],iris:[.0085,.0095],lash:[.0020,.0044],brow:[.0142,.0026,-.10,.0196],mouth:[.0190,1],lips:[.0061,.0076,.85],mid:[.90,.47,.13],dark:[.40,.12,.04],glow:[1,.72,.30],lashC:[.11,.05,.05],browC:[.30,.15,.12],lip:[.76,.44,.44],lid:.13,nose:[.0052,.0056]},
- ranger:{eye:[.0314,.0168,.0085,.0044,.09],iris:[.0086,.0098],lash:[.0017,.0032],brow:[.0148,.0021,.02,.0186],mouth:[.0180,1.05],lips:[.0058,.0073,.85],mid:[.28,.64,.42],dark:[.05,.25,.16],glow:[.70,.95,.55],lashC:[.13,.08,.06],browC:[.34,.24,.17],tone:[1.03,.955,.95],lip:[.79,.50,.50],lid:.10,nose:[.0052,.0056]}
+ vanguard:{eye:[.0320,.0170,.0088,.0048,.09],iris:[.0088,.0100],lash:[.0017,.0030],brow:[.0160,.0021,.03,.0190],mouth:[.0186,.95],lips:[.0063,.0080,.90],mid:[.86,.55,.20],dark:[.36,.16,.05],glow:[1,.80,.42],lashC:[.17,.09,.07],browC:[.52,.37,.23],lip:[.82,.52,.53],lid:.09,nose:[.0044,.0050]},
+ arcanist:{eye:[.0320,.0174,.0085,.0044,.15],iris:[.0088,.0099],lash:[.0017,.0044],brow:[.0158,.0018,.07,.0192],mouth:[.0174,.9],lips:[.0060,.0076,.85],mid:[.56,.33,.86],dark:[.20,.08,.40],glow:[.86,.68,1],lashC:[.15,.10,.22],browC:[.46,.40,.57],lip:[.79,.49,.56],lid:.14,nose:[.0044,.0050]},
+ berserker:{eye:[.0318,.0172,.0081,.0043,.17],iris:[.0085,.0095],lash:[.0020,.0044],brow:[.0142,.0026,-.10,.0196],mouth:[.0190,1],lips:[.0061,.0076,.85],mid:[.90,.47,.13],dark:[.40,.12,.04],glow:[1,.72,.30],lashC:[.11,.05,.05],browC:[.30,.15,.12],lip:[.76,.44,.44],lid:.13,nose:[.0044,.0050]},
+ ranger:{eye:[.0314,.0168,.0085,.0044,.09],iris:[.0086,.0098],lash:[.0017,.0032],brow:[.0148,.0021,.02,.0186],mouth:[.0180,1.05],lips:[.0058,.0073,.85],mid:[.28,.64,.42],dark:[.05,.25,.16],glow:[.70,.95,.55],lashC:[.13,.08,.06],browC:[.34,.24,.17],tone:[1.03,.955,.95],lip:[.79,.50,.50],lid:.10,nose:[.0044,.0050]}
 };
 // Two more locks a side, where the skull now turns away and the cut ends of the old fringe would show. Same units as LOCKS.
 const TEMPLE=[[-44,72,-49,-4,9,-4],[-49,68,-53,-20,8.5,-5],[44,72,49,-4,9,4],[49,68,53,-20,8.5,5]];
@@ -219,7 +219,7 @@ F4.build6=function(cls,J,U){
       // a little painted form, so pale skin keeps its shape in flat light
       float hollow=exp(-pow((ax-.040+.16*(fG.x-.032-fp.y))/.0115,2.)-pow((fp.y-fG.x+.040)/.0105,2.));
       sk*=1.-sV*vec3(.13,.21,.215)*clamp(hollow*.55+ss(.040,.058,ax)*.75,0.,1.);
-      sk*=1.-vec3(.42,.52,.50)*exp(-pow((ax-sN.x)/.0017,2.)-pow((nq.y+sN.y-.16*(ax-sN.x))/.00085,2.));    // nostrils
+      sk*=1.-vec3(.42,.52,.50)*exp(-pow((ax-sN.x)/.0019,2.)-pow((nq.y+sN.y-.16*(ax-sN.x))/.00115,2.));    // nostrils
       sk=eyeDraw(sk,fp,1.,fA.x);sk=eyeDraw(sk,fp,-1.,fA.y);sk=mouthDraw(sk,fp);
       diffuseColor.rgb=sk;
       // The hairline: overlapping points of the fringe, instead of the edge of the surface.
