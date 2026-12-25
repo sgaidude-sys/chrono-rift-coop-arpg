@@ -2034,11 +2034,17 @@
           A.cape.position.copy(_v).addScaledVector(_f2, -topPull).addScaledVector(_u, 0.03);
           if (A.capeFit.tilt) A.cape.rotateX(A.capeFit.tilt);
         }
-        A.cape.visible = !!(ent.meshRoot && ent.meshRoot.visible) && !ent.dead && !ent._mount;
+        A.cape.visible = !!(ent.meshRoot && ent.meshRoot.visible) && !ent.dead;
 
         const moving = !!(ent.isMovingNow || ent.isMoving || (ent === this.player && this.keys && (this.keys.w || this.keys.a || this.keys.s || this.keys.d)));
-        const lift = moving ? 0.62 : (A.isAnimeHero ? 0.13 : 0.16);
-        A._lift = (A._lift || 0) + (lift - (A._lift || 0)) * Math.min(1, dt * 4.5);
+        // In the saddle the cloth lies over the mount's back. Everywhere it rises and falls on a soft
+        // spring: it lags the hero, swings a little past, then settles.
+        const lift = ent._mount ? (moving ? 0.86 : 0.6) : moving ? 0.62 : (A.isAnimeHero ? 0.13 : 0.16);
+        for (let left = Math.min(dt, 0.1); left > 1e-4;) {
+          const h = Math.min(left, 0.02); left -= h;
+          A._liftV = ((A._liftV || 0) + (lift - (A._lift || 0)) * 34 * h) / (1 + 6.4 * h);
+          A._lift = Math.max(0.04, (A._lift || 0) + A._liftV * h);
+        }
         const pos = A.cape.geometry.attributes.position, base = A.cape.userData.base;
         for (let i = 0; i < pos.count; i++) {
           const bx = base[i * 3], by = base[i * 3 + 1], d = -by / 0.96;

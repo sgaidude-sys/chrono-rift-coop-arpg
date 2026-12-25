@@ -47,6 +47,8 @@
 
   const orig = { updateMMOWorld: GP.updateMMOWorld };
 
+  const STROLL = 1.7;                                                       // m/s, a brisk town walk
+
   Object.assign(GP, {
     // how many wanderers this device and this moment can afford
     wanderBudget() {
@@ -126,7 +128,15 @@
       w.st = 'rest'; w.dur = rnd(5, 10); w.restAnim = pick(['Idle_FoldArms_Loop', 'Idle_Talking_Loop', 'Idle_Loop', 'Dance_Loop']);
     },
 
-    wanderAnim(w, name) { if (w.anim !== name) { w.anim = name; try { this.playEntityAnim(w, name, true); } catch (e) { /* no mixer yet */ } } },
+    wanderAnim(w, name) {
+      if (w.anim === name) return;
+      w.anim = name;
+      try { this.playEntityAnim(w, name, true); } catch (e) { return; /* no mixer yet */ }
+      const a = w.activeAction;
+      if (!a || !/_Loop$/.test(name)) return;
+      a.time = Math.random() * a.getClip().duration;                        // nobody breathes or steps in time with a neighbour
+      if (name === 'Walk_Loop') a.timeScale = STROLL / 1.05;                // the walk covers 1.05 m/s at its own pace: no sliding
+    },
 
     updateWanderers(dt) {
       const list = this._wander || (this._wander = []);
@@ -147,7 +157,7 @@
           const dx = w.goal.x - w.pos.x, dz = w.goal.z - w.pos.z, d = Math.hypot(dx, dz);
           if (d < 1.2 || w.t > w.dur) this.wanderNext(w);
           else {
-            const sp = 3.4 * dt;
+            const sp = STROLL * dt;
             w.pos.x += dx / d * sp; w.pos.z += dz / d * sp;
             w.yaw = Math.atan2(dx, dz);
             if (near) this.wanderAnim(w, 'Walk_Loop');

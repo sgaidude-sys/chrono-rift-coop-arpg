@@ -3,9 +3,10 @@
  *
  *  Swimming
  *   • In water deeper than ~1.3 m the hero floats at the surface instead of
- *     walking on the lake bed: a full-body breaststroke blends into a standing scull,
- *     with spray and a filtered splash timed to each pull. No attacks, dodges or jumps while swimming. The camera
- *     stays above the surface. Remote heroes swim too (derived from position).
+ *     walking on the lake bed: a front crawl (one shoulder rolls out of the water, then the other) blends
+ *     into a standing scull, with spray, a wake and a filtered splash as each hand goes in. No attacks,
+ *     dodges or jumps while swimming. The camera stays above the surface and comes closer.
+ *     Remote heroes swim too (derived from position).
  *
  *  Mounts (two per player, unlocked by level)
  *   • B  Ashen Steed  (land, Lv 5)  — ×1.9 speed, follows the ground.
@@ -24,6 +25,7 @@
   const M = window.MMO || {};
   const W = M.WORLD || {};
   const WL = W.waterLevel !== undefined ? W.waterLevel : -2.0;
+  const SWIM_CAM = 5.9;                       // the camera's boom while swimming (m)
   const SWIM_IN = 1.32, SWIM_OUT = 1.18;      // water depth hysteresis (m)
   // phones load the lighter copies (fewer triangles, smaller textures)
   const PHONE = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || new URLSearchParams(location.search).get('fx') === 'low';
@@ -68,7 +70,7 @@
   const swimDir = new THREE.Vector3(), swimAxis = new THREE.Vector3(0,1,0);
   const swimParent = new THREE.Quaternion(), swimDelta = new THREE.Quaternion();
   const swimNoise = new WeakMap();
-  const swimDrops = { cols:[0xe6fbff,0xbfeaff,0x92cfe2], speed:[.56,1.58], life:[.17,.36], grav:8, width:.014, upBias:.72 };
+  const swimDrops = { cols:[0xe6fbff,0xbfeaff,0x92cfe2], speed:[.8,2.3], life:[.2,.42], grav:8, width:.018, upBias:.72 };
   const entryDrops = { ...swimDrops, speed:[1.6,4.1], life:[.26,.53], grav:10, width:.027 };
 
   // Override locomotion from the bind pose. The rig's local +Y follows
@@ -83,6 +85,8 @@
   function swimJoint(b, rest, x=0, y=0, z=0) {
     if (b && rest) b.quaternion.copy(rest.q).multiply(swimQ.setFromEuler(swimEuler.set(x,y,z)));
   }
+  const swimBend = (b, x, y) => { if (b) b.quaternion.multiply(swimQ.setFromEuler(swimEuler.set(x,y,0))); };
+  const rideStill = ['pelvis','clavicle_l','clavicle_r'];
   const swimSides = ['l','r'];
   const wetWeapons = (hand, wet) => {
     if (!hand) return;
@@ -142,13 +146,9 @@
     const anchY = (R.isFly ? 1.44 : 1.88) + bob * 0.4;
     const anchZ = R.isFly ? 0.96 : 0.86;
     const anchX = R.isFly ? 0.22 : 0.14;
-    const hands = [
-      { bone: hl, sx: anchX },
-      { bone: hr, sx: -anchX }
-    ];
     for (let s = 0; s < 2; s++) {
-      hands[s].bone.getWorldPosition(_r0);
-      _r1.set(hands[s].sx, anchY, anchZ).applyMatrix4(mt.root.matrixWorld);
+      (s ? hr : hl).getWorldPosition(_r0);
+      _r1.set(s ? -anchX : anchX, anchY, anchZ).applyMatrix4(mt.root.matrixWorld);
       const mesh = R.sides[s];
       const attr = mesh.geometry.attributes.position;
       const arr = attr.array;
@@ -493,7 +493,7 @@
       ent._mount = null;
       if (fx && this.near(ent, 60)) this.mountPuff(ent, mt.d, false);
       this.disposeMount(mt);
-      if (ent.glbNode) { ent.glbNode.position.z = ent.glbNode.rotation.x = ent.glbNode.rotation.z = 0; }
+      if (ent.glbNode) { ent.glbNode.position.x = ent.glbNode.position.z = ent.glbNode.rotation.x = ent.glbNode.rotation.z = 0; }
       if (ent.meshRoot) ent.meshRoot.position.y = ent.pos.y || 0;
       this.stowWeapons(ent, false);
     },
@@ -693,21 +693,25 @@
         const sw = ent._swimK = Math.min(1,(ent._swimK || 0)+dt*3.6);
         const prev = ent._swimPhase;
         const phase = ent._swimPhase = (prev + dt*(2.15 + 2.32*blend)) % (Math.PI*2);
-        // Lift for the breath at the end of the pull, lengthen into the glide.
-        const lift = .5-.5*Math.cos(phase);
+        // The body lies along the water and rolls towards the pulling arm.
         const reach = sw*sw*(3-2*sw);
-        const pitch = reach*(.14+blend*(1.01-.21*lift));
-        const bob = .04*Math.sin(phase)+.055*blend*lift;
+        const roll = Math.sin(phase);
+        const pitch = reach*(.14+blend*1.13);
+        const bob = .04*roll*(1-blend)+.022*blend*Math.cos(phase*2);
         const height = 1.39*(node?.scale.y || 1);
-        ent.meshRoot.position.y = Math.max(0, depth-height*Math.cos(pitch)+.16-.13*blend+bob);
+        ent.meshRoot.position.y = Math.max(0, depth-height*Math.cos(pitch)+.16-.07*blend+bob);
         if (node) {
           node.rotation.x = pitch;
-          node.rotation.z = .038*reach*blend*Math.sin(phase);
+          node.rotation.z = .03*reach*blend*roll;
           // Pivot about the upper chest. The head stays near the actual player.
           node.position.z = -height*.84*Math.sin(pitch);
           this.swimPose(ent,phase,blend);
         }
-        if (local && prev < 1.65 && phase >= 1.65) this.splash(ent,false,depth);
+        // a splash as each hand goes in ahead of its own shoulder (left, then right half a cycle later)
+        if (local || this.near(ent,22)) {
+          if (prev < .34 && phase >= .34) this.splash(ent,false,depth,1);
+          else if (prev < 3.48 && phase >= 3.48) this.splash(ent,false,depth,-1);
+        }
       } else if (ent._swimK) {
         if (was) {
           wetWeapons(ent.handLeftBone,false); wetWeapons(ent.handRightBone,false);
@@ -735,15 +739,18 @@
         }
         mt.alt += (alt - mt.alt) * Math.min(1, dt * 2.5);
         mt.root.position.set(ent.pos.x, mt.alt, ent.pos.z);
-        const yaw = ent.meshRoot.rotation.y;
+        // The hero's heading can flip in one frame. A mount has weight: it swings round after it
+        // (the path itself is unchanged) and leans into the bend.
+        const aim = ent.meshRoot.rotation.y, was = mt.lastYaw ?? aim;
+        const swing = Math.atan2(Math.sin(aim-was),Math.cos(aim-was))*(1-Math.exp(-(d.alt ? 7 : 11)*dt));
+        const yaw = mt.lastYaw = ent.meshRoot.rotation.y = was+swing;
         const animMoving = moving || !!(local && this._qaMountMove);
         const pace = mt.pace = (mt.pace || 0) + ((animMoving ? 1 : 0)-(mt.pace || 0))*(1-Math.exp(-8*dt));
-        const delta = yaw - (mt.lastYaw ?? yaw);
-        mt.lastYaw = yaw;
-        const turn = Math.atan2(Math.sin(delta),Math.cos(delta));
-        const bank = mt.bank = Math.max(-.13, Math.min(.13,
-          (mt.bank || 0)*Math.exp(-7*dt) - .16*turn*pace));
-        mt.root.rotation.set(d.alt ? .12*pace : 0, yaw, d.alt ? bank : 0, 'YXZ');
+        const turn = mt.turn = (mt.turn || 0)+(swing/Math.max(dt,1e-3)-(mt.turn || 0))*(1-Math.exp(-10*dt));
+        const most = d.alt ? .24 : .12;
+        const lean = -Math.max(-most,Math.min(most,turn*(d.alt ? .11 : .065)))*pace;
+        const bank = mt.bank = (mt.bank || 0)+(lean-(mt.bank || 0))*(1-Math.exp(-7*dt));
+        mt.root.rotation.set(d.alt ? .12*pace : 0, yaw, bank, 'YXZ');
         if (mt.ready) {
           const want = animMoving ? 'move' : 'idle';
           const a = mt.actions[want] || mt.actions.idle;
@@ -763,8 +770,9 @@
           node.rotation.x = (d.alt ? .1 : .065)*pace;
           node.rotation.z = bank;
           node.position.z = d.seatZ;
+          node.position.x = -Math.sin(bank)*d.seat;       // stay in the saddle as it tips
         }
-        this.ridePose(ent);
+        this.ridePose(ent, dt, pace, bob, turn);
         updateMountReins(this, mt, ent, bob);
         this.stowWeapons(ent, true);
         // Phase 7: Update cel-shaded rim dye harmony, hoof-sigil halo, and continuous GPU elemental trail
@@ -886,7 +894,7 @@
     // Seated riding pose, set ABSOLUTELY from the rig's rest pose:
     // upright torso, eyes forward, legs straddling the mount with shins vertical in stirrups,
     // both hands poised cleanly forward holding the reins.
-    ridePose(ent) {
+    ridePose(ent, dt = 0, pace = 0, bob = 0, turn = 0) {
       const B = this.travelBones(ent); if (!B.thigh_l || !B.calf_l || !B.pelvis) return;
       const rest = this.travelRestPose(ent); if (!rest) return;
       const SETS = this._ridePoseSets || (this._ridePoseSets = (() => {
@@ -917,9 +925,18 @@
         return out;
       })());
       const RIDE = SETS[(ent._mount && ent._mount.id) || 'land'] || SETS.land;
-      ['pelvis', 'clavicle_l', 'clavicle_r'].forEach((k) => { if (B[k] && rest[k]) B[k].quaternion.copy(rest[k].q); });
+      for (let i = 0; i < rideStill.length; i++) { const k = rideStill[i]; if (B[k] && rest[k]) B[k].quaternion.copy(rest[k].q); }
       if (rest.pelvis) B.pelvis.position.copy(rest.pelvis.p);
-      Object.keys(RIDE).forEach((k) => { if (B[k] && rest[k]) B[k].quaternion.copy(rest[k].q).multiply(RIDE[k]); });
+      for (const k in RIDE) if (B[k] && rest[k]) B[k].quaternion.copy(rest[k].q).multiply(RIDE[k]);
+      // The seat rides the saddle, the back takes up the beat a moment later, the eyes stay level and
+      // look into the bend. The arms give the same amount back, so the hands stay on the reins.
+      const mt = ent._mount;
+      if (!mt || !(dt > 0)) return;
+      mt.give = (mt.give || 0)+(bob-(mt.give || 0))*(1-Math.exp(-9*dt));
+      const rock = Math.max(-.14,Math.min(.14,(bob-mt.give)*1.5))*pace, look = Math.max(-.32,Math.min(.32,turn*.16));
+      swimBend(B.spine_01,.035*pace+rock,0); swimBend(B.spine_03,rock*.5,look*.25);
+      swimBend(B.neck_01,-rock*.7,look*.35); swimBend(B.Head,-.03*pace-rock*.8,look*.6);
+      swimBend(B.upperarm_l,-rock,0); swimBend(B.upperarm_r,-rock,0);
     },
 
     // rest (bind) pose of the entity's model, read once from the un-animated template
@@ -936,36 +953,42 @@
     swimPose(ent, a, move) {
       const b = this.travelBones(ent), r = this.travelRestPose(ent);
       if (!r || !b.pelvis || !r.pelvis) return;
-      const reach = Math.cos(a), sweep = Math.max(0,Math.sin(a));
-      const fold = .5-.5*reach, kick = .5-.5*Math.cos(a-.92);
-      const idle = 1-move, paddle = Math.sin(a);
+      const idle = 1-move, paddle = Math.sin(a), lift = Math.cos(a), roll = .2*move*paddle;
       b.pelvis.position.copy(r.pelvis.p);
-      swimJoint(b.pelvis,r.pelvis,0,.055*idle*paddle);
-      swimJoint(b.spine_01,r.spine_01,-.06*move);
-      swimJoint(b.spine_02,r.spine_02,-.07*move);
-      swimJoint(b.spine_03,r.spine_03,-.10*move);
-      swimJoint(b.neck_01,r.neck_01,-.1-.29*move);
-      swimJoint(b.Head,r.Head,-.22*move+.045*reach);
+      swimJoint(b.pelvis,r.pelvis,0,.055*idle*paddle+.1*move*paddle);
+      swimJoint(b.spine_01,r.spine_01,-.05*move,roll);
+      swimJoint(b.spine_02,r.spine_02,-.06*move,roll);
+      swimJoint(b.spine_03,r.spine_03,-.08*move,roll);
+      // the head stays level and forward while the shoulders roll under it
+      swimJoint(b.neck_01,r.neck_01,-.1-.34*move,-1.5*roll);
+      swimJoint(b.Head,r.Head,-.3*move+.045*idle*lift,-1.5*roll);
       for (const side of swimSides) {
         const sign = side==='l' ? 1 : -1;
         const scull = sign*paddle;
         const upper = 'upperarm_'+side, lower = 'lowerarm_'+side, hand='hand_'+side;
         const clav = 'clavicle_'+side, thigh='thigh_'+side, calf='calf_'+side, foot='foot_'+side;
-        swimJoint(b[clav],r[clav]);
-        // Breaststroke: open outwards, tuck elbows under the chest, then
-        // recover with the hands together. Treading uses a shallow scull.
+        // Crawl, in hero space (+y ahead, +z down into the water): c = 0 the arm is stretched out ahead,
+        // half pi it pulls down, pi it is back at the hip, then it swings forward over the water with a
+        // high elbow. It waits ahead a little and hurries over the top.
+        const p = side==='l' ? a : a+Math.PI, c = p-.4*Math.sin(p)+.3*Math.cos(p);
+        const pull = Math.max(0,Math.sin(c)), over = Math.max(0,-Math.sin(c));
+        const f = c+.62*pull+1.15*over;
+        swimJoint(b[clav],r[clav],0,0,-sign*.16*move*over);
+        // treading water uses a shallow scull
         aimSwim(b[upper],r[upper],ent.glbNode,
-          sign*(idle*.77 + move*(.14+.85*sweep+.32*fold)),
-          idle*(-.23+.09*reach)+move*(.88-1.37*fold),
-          idle*(.18+.33*paddle)+move*(.32+.13*fold));
+          sign*(idle*.77 + move*(.2+.12*pull+.5*over)),
+          idle*(-.23+.09*lift)+move*Math.cos(c),
+          idle*(.18+.33*paddle)+move*(.9*Math.sin(c)));
         aimSwim(b[lower],r[lower],ent.glbNode,
-          sign*(idle*(.38-.26*paddle) + move*(-.36-.38*fold+.9*sweep)),
-          idle*(.18+.18*reach)+move*(.88-.64*sweep),
-          idle*.82+move*(.44-.44*fold+.29*sweep));
-        swimJoint(b[hand],r[hand],.09*reach);
-        swimJoint(b[thigh],r[thigh],idle*(-.38-.29*scull)+move*(-.04-.51*kick),0,sign*(-.16-.31*kick));
-        swimJoint(b[calf],r[calf],idle*(.81+.38*scull)+move*(.18+1.18*kick*kick),0,sign*.17*kick);
-        swimJoint(b[foot],r[foot],-.32+.21*kick);
+          sign*(idle*(.38-.26*paddle) + move*(.02-.24*pull+.12*over)),
+          idle*(.18+.18*lift)+move*Math.cos(f),
+          idle*.82+move*Math.sin(f));
+        swimJoint(b[hand],r[hand],.09*idle*lift+.18*move*over);
+        // flutter kick, three beats to each arm
+        const k = sign*Math.sin(a*3);
+        swimJoint(b[thigh],r[thigh],idle*(-.38-.29*scull)+move*(-.06-.24*k),0,sign*(-.16*idle-.03*move));
+        swimJoint(b[calf],r[calf],idle*(.81+.38*scull)+move*(.22+.2*Math.max(0,k)));
+        swimJoint(b[foot],r[foot],-.32*idle+.42*move);
       }
     },
 
@@ -986,18 +1009,16 @@
       return ent._trvBones;
     },
 
-    splash(ent, big, depth) {
+    splash(ent, big, depth, hand) {
       const power = big ? 1 : ent._swimMove || 0;
       const yaw = ent.meshRoot.rotation.y, dx = Math.sin(yaw), dz = Math.cos(yaw);
       const y = Math.max(0,depth)+.03;
       if (big) this.vfxSparks?.(_v.set(ent.pos.x,y,ent.pos.z),23,entryDrops);
       else if (power>.28) {
-        for (let side=-1; side<=1; side+=2) {
-          const x = ent.pos.x+.25*dx+.48*side*dz, z = ent.pos.z+.25*dz-.48*side*dx;
-          this.vfxSparks?.(_v.set(x,y,z),4,swimDrops);
-        }
+        const x = ent.pos.x+.86*dx+.27*hand*dz, z = ent.pos.z+.86*dz-.27*hand*dx;
+        this.vfxSparks?.(_v.set(x,y,z),7,swimDrops);
       }
-      if (ent===this.player) this.splashSound(big,power);
+      if (ent===this.player) this.splashSound(big,big ? power : power*.72);
     },
 
     // A low displacement sound followed by the higher, shorter wash. One
@@ -1058,6 +1079,17 @@
           this._camTerrY = (this._camTerrY || 0) + T.camLift;
           if (this._desiredCam) this._desiredCam.y += T.camLift;
           T.camLiftApplied = T.camLift;
+        }
+        // In the water the hero is a head and two shoulders: come close enough to see them roll,
+        // and look down on them a little more. The player's own zoom and angle are never overwritten.
+        const near = p._swim && !this.cutsceneActive ? 1 : 0;
+        T.swimCam = (T.swimCam || 0) + (near-(T.swimCam || 0))*(1-Math.exp(-1.8*dt));
+        if (T.swimCam > .002 && this._desiredCam) {
+          const d = this._desiredCam, e = T.swimCam*T.swimCam*(3-2*T.swimCam), y0 = this._camTerrY+.9;
+          const ox = d.x-p.pos.x, oy = d.y-y0, oz = d.z-p.pos.z, R = Math.hypot(ox,oy,oz) || 1;
+          const k = 1+e*(Math.min(1,SWIM_CAM/R)-1), flat = Math.hypot(ox,oz) || 1e-3;
+          const a = Math.min(1.35,Math.atan2(oy,flat)+.1*e), h = Math.cos(a)*R*k/flat;
+          d.set(p.pos.x+ox*h,y0+Math.sin(a)*R*k,p.pos.z+oz*h);
         }
       }
       return orig.cameraRig.apply(this, arguments);

@@ -137,14 +137,17 @@
       // extra work to a few metres of the existing water surface.
       if (uStroke.z>.01 && dl<4.5) {
         float tail=-dot(dp,uStroke.xy);
-        float lateral=abs(dot(dp,vec2(uStroke.y,-uStroke.x)));
+        float sideways=dot(dp,vec2(uStroke.y,-uStroke.x)), lateral=abs(sideways);
         float froth=wn(p*8.+vec2(uTime*.74,-uTime*.96));
         float wedge=abs(lateral-(.33+.34*tail)+.16*(froth-.5)+.11*(n-.5));
         float fade=smoothstep(-.4,.34,tail)*(1.-smoothstep(.3,3.9,tail));
         float trail=(1.-smoothstep(.025,.23,wedge))*fade;
-        float pull=max(0.,sin(uStroke.w));
-        float hand=length(vec2(lateral-.54*pull,tail+.32));
-        wake+=uStroke.z*(trail*.56+pull*.68*(1.-smoothstep(.08,.39,hand)))*smoothstep(.19,.86,froth);
+        // one hand at a time: foam where it goes in, left behind as the body passes
+        float beat=mod(uStroke.w-.34,3.14159)/3.14159;
+        float left=step(.5,fract((uStroke.w-.34)/6.28318))*-2.+1.;
+        float hand=length(vec2(sideways-left*(.3+.12*beat),tail+.8-1.9*beat));
+        float dip=(1.-beat)*smoothstep(0.,.08,beat);
+        wake+=uStroke.z*(trail*.56+dip*.8*(1.-smoothstep(.06+.2*beat,.3+.4*beat,hand)))*smoothstep(.19,.86,froth);
       }
       float foam = clamp(max(edge, max(lines, wake)), 0.0, 1.0);
       vec3 foamC = vec3(0.96, 0.99, 1.0) * (uKeyCol * 0.45 + uAmbCol * 0.9 + 0.08);
