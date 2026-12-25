@@ -356,7 +356,10 @@
       return s;
     }`;
 
+  // the physically based look draws the same meshes with other shaders (mmo_vfxkit.js)
+  const NEW = window.CR_VFXKIT && CR_VFXKIT.on ? CR_VFXKIT.FX : null;
   function addMat(vs, fs, uniforms, opts) {
+    if (NEW) { vs = opts.key === 'spark' ? NEW.sparkV : vs; fs = opts.key === 'spark' ? NEW.sparkF : NEW[opts.key] || fs; }
     const m = new THREE.ShaderMaterial({
       uniforms: Object.assign({}, TU, uniforms),
       vertexShader: vs, fragmentShader: fs,
@@ -364,6 +367,7 @@
       side: (opts && opts.side) || THREE.FrontSide,
       depthTest: !(opts && opts.noDepth)
     });
+    if (NEW) Object.assign(m, CR_VFXKIT.blend);
     m.userData.noTerrain = true;                    // we displace onto the terrain ourselves
     m.customProgramCacheKey = () => 'cr-skillvfx-' + opts.key;
     return m;
@@ -657,7 +661,8 @@
         const dx = z*ax + u*bx + v*cx, dz = z*az + u*bz + v*cz;
         const dy = directed ? z*ay + v*cy : z*(o.upBias ?? .8)+.15;
         const s = rnd(sp[0], sp[1]), life = rnd(lf[0], lf[1]);
-        const hex = cols?.length ? cols[(Math.random() * cols.length) | 0] : 0xffffff;
+        let hex = cols?.length ? cols[(Math.random() * cols.length) | 0] : 0xffffff;
+        if (NEW && hex === 0xffffff) hex = cols?.length ? cols[0] === hex ? cols[1] || hex : cols[0] : 0xffa050;   // every spark starts white by itself
         sparkColor.set(hex);
         S.P0B.setXYZW(k, pos.x + (Math.random()-.5)*j, pos.y + (Math.random()-.5)*j, pos.z + (Math.random()-.5)*j, V.t);
         S.VL.setXYZW(k, dx*s, dy*s, dz*s, life);
@@ -810,6 +815,7 @@
     fxDashSlash(ent, from, to, C, local, opts = {}) {
       const progressive = ent.leapTimer > 0;
       this.vfxRibbon(ent, C.main, C.core, progressive ? { follow: ent.leapTimer + 0.05 } : { from, to });
+      if (NEW && this.realDash) this.realDash(from, progressive ? ent.leapEnd || to : to, C);
       // sparks peel off along the path
       const steps = 5;
       for (let i = 0; i <= steps; i++) {
@@ -835,6 +841,12 @@
 
     fxGroundSlam(pos, C, scale, local, opts = {}) {
       const p = new THREE.Vector3(pos.x, 0, pos.z);
+      if (NEW && CR_PBR.tier(this) && this.realSlam) {
+        this.realSlam(p, C, scale, opts);
+        if (opts.camera !== false) this.heavyImpact(p, Math.min(1.6, scale), local);
+        if (local && opts.fov) this.fovPunch(opts.fov);
+        return;
+      }
       // small and short: the blade in the ground and the bodies it threw must stay visible
       this.vfxFlash(_v2.set(p.x, 0.5, p.z), 2.1 * scale, C.elem, C.main, 0.14);
       this.vfxRune(p, 4.3 * scale, C.main, C.core, 1.0);
@@ -857,6 +869,8 @@
     fxChargedBurst(ent, dir, C, local, opts = {}) {
       const muzzle = _v.copy(ent.pos).addScaledVector(dir, 0.9); muzzle.y = (ent.pos.y || 0) + 1.2;
       const m = muzzle.clone();
+      const real = NEW && CR_PBR.tier(this) && this.realMuzzle;
+      if (real) this.realMuzzle(ent, dir, C, opts); else {
       this.vfxFlash(m, 3.2, C.elem, C.core, 0.24);
       this.vfxShock(m, 2.2, 0.5, C.elem, C.core, { axis: dir.clone().normalize(), dur: 0.3, r0: 0.2 });
       this.vfxShock(m.clone().addScaledVector(dir, 1.2), 1.4, 0.35, C.core, C.core, { axis: dir.clone().normalize(), dur: 0.26, r0: 0.1 });
@@ -866,6 +880,7 @@
       if (opts.target) {
         this.vfxRune(opts.target, opts.targetR || 4.2, C.main, C.core, 1.1);
         this.vfxLight(opts.target, 10, C.main, 1.0, 0.8, 0.6);
+      }
       }
       if (local) {
         this.fovPunch(3);

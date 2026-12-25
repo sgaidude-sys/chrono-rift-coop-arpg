@@ -696,7 +696,16 @@
       index[offset++]=a+1;index[offset++]=b;index[offset++]=b+1;
     }
     g.setIndex(new THREE.BufferAttribute(index,1));g.setAttribute('position',xyz);g.setAttribute('color',rgba);
-    const mat=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,transparent:true,
+    const real=window.CR_VFXKIT?.FX?.ink;
+    if(real){
+      // where each vertex lies in its strip: along, across, lane. Written once.
+      const uv=new Float32Array(count*3);
+      for(let l=0,v=0;l<strokeMax;l++)for(let i=0;i<=strokeSteps;i++)for(let j=0;j<strokeBands;j++){uv[v++]=i/strokeSteps;uv[v++]=cross[j];uv[v++]=l;}
+      g.setAttribute('aU',new THREE.BufferAttribute(uv,3));
+    }
+    const mat=real?new THREE.ShaderMaterial({...CR_VFXKIT.blend,uniforms:{uHue:{value:new THREE.Color(0x2fe08e)},uTime:{value:0}},
+      vertexShader:real.vs,fragmentShader:real.fs,side:THREE.DoubleSide,transparent:true,depthWrite:false,fog:false})
+      :new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,transparent:true,
       depthWrite:false,toneMapped:false,fog:false});
     const mesh=new THREE.Mesh(g,mat);mesh.frustumCulled=false;mesh.visible=false;
     mesh.name='Elemental brushwork';mesh.renderOrder=6;scene.add(mesh);
@@ -838,6 +847,7 @@
     const dur=slot===2?(bow?.52:.58):slot===3?(bow?.43:.32):slot===4?(bow?1.22:.62):.39;
     const air=from.y>.25;
     if(fx.spells.length===3)fx.spells.shift();
+    g.realSpell?.(p,slot,from,aim);
     fx.spells.push({p,slot,bow,t:0,dur,lite,air,from:from.clone(),end:end.clone(),yaw:p.yaw});
   }
 
@@ -937,6 +947,10 @@
     if(fx.spells.length)tickSpells(g,fx,dt);
     fx.mesh.visible=fx.lanes>0;
     if(!fx.lanes)return;
+    if(fx.mesh.material.uniforms){
+      const u=fx.mesh.material.uniforms;u.uTime.value=(u.uTime.value+dt)%60;
+      u.uHue.value.setHex(CR_VFXKIT.FX.ink.hue[g.player.classId]||0xffa526);
+    }
     fx.mesh.geometry.setDrawRange(0,fx.lanes*strokeSteps*(strokeBands-1)*6);
     for(const attr of [fx.xyz,fx.rgba]){
       attr.updateRange.count=fx.lanes*(strokeSteps+1)*strokeBands*attr.itemSize;

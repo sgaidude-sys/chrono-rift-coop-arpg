@@ -32,6 +32,7 @@
   window.CR_SLASHFX = { T, LOOK };
   const look = g => LOOK[g.player?.classId] || LOOK.vanguard;
   const _c = new THREE.Color(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _u = new THREE.Vector3(0,1,0);
+  const KIT = window.CR_VFXKIT && CR_VFXKIT.on ? CR_VFXKIT : null;      // physically based look: other shaders, real debris
   const _q = new THREE.Quaternion(), _e = new THREE.Euler(0,0,0,'YXZ');
 
   const NOISE = `
@@ -64,10 +65,11 @@
       const m = new THREE.ShaderMaterial({ uniforms:{ uT:time }, vertexShader:vs, fragmentShader:fs, transparent:true,
         depthWrite:false, side:THREE.DoubleSide, toneMapped:false, fog:false,
         blending:THREE.CustomBlending, blendSrc:THREE.OneFactor, blendDst:THREE.OneMinusSrcAlphaFactor });
+      if (KIT) m.extensions.derivatives = true;
       m.userData.noTerrain = true;
       return m;
     };
-    const arcs = instanced(grid(40,1),18,{ aPos:3, aRot:4, aA:4, aB:4, aCol:3, aEdge:3 });
+    const arcs = instanced(grid(40,KIT ? 4 : 1),18,{ aPos:3, aRot:4, aA:4, aB:4, aCol:3, aEdge:3 });
     // aA: birth, life, radius, sweep. aB: direction, width, seed, bow
     const arcM = mat(`
       attribute vec3 aPos,aCol,aEdge; attribute vec4 aRot,aA,aB; uniform float uT;
@@ -79,9 +81,19 @@
         float x=position.x, w=pow(max(0.,sin(3.14159*pow(x,1.25))),.62);
         float a=(x-.5)*aA.w*aB.x, r=aA.z*(1.+.05*age);
         r*=1.-aB.y*w*(1.-position.y);
-        vec3 p=vec3(sin(a)*r,aB.w*sin(3.14159*x),cos(a)*r);
+        vec3 p=vec3(sin(a)*r,aB.w*sin(3.14159*x),cos(a)*r);${KIT ? `
+        p.y-=(1.-position.y)*w*aA.z*aB.y*(.16+.20*sin(x*7.+aB.z)+.30*age);              // the torn air curls off the plane of the cut` : ''}
         gl_Position=projectionMatrix*viewMatrix*vec4(aPos+rot(aRot,p),1.);
-      }`,`
+      }`,KIT ? `
+      varying vec2 vUv; varying float vAge,vSeed; varying vec3 vCol,vEdge; ${KIT.GLSL.hot} ${KIT.GLSL.noise} ${KIT.GLSL.slash}
+      void main(){
+        float x=vUv.x,y=vUv.y,head=min(1.06,vAge*8.5+.14); if(x>head)discard;
+        float born=clamp((vAge-x/8.5)/(1.-x/8.5),0.,1.);
+        vec4 s=crSlash(x,y,clamp(born*.98+(1.-x)*.26*smoothstep(0.,.25,vAge),0.,1.),vAge,vSeed,vCol,fwidth(y)*.8);
+        float tip=smoothstep(.13,.0,head-x)*step(vAge,.12)*smoothstep(.55,.93,y)*smoothstep(1.,.95,y);
+        s+=vec4(crHot(vCol,.9)*tip*.6,tip*.3)*smoothstep(1.,.86,x);
+        gl_FragColor=s*(1.-smoothstep(.75,1.,vAge))*smoothstep(0.,.10,x)*smoothstep(1.,.90,x);
+      }` : `
       varying vec2 vUv; varying float vAge,vSeed; varying vec3 vCol,vEdge; ${NOISE}
       void main(){
         float x=vUv.x,y=vUv.y;
@@ -118,7 +130,7 @@
         float w=min(aA.z,max(.012,-p.z*.011))*k*pow(max(0.,sin(3.14159*clamp(x,.004,.996))),.7);
         p.xy+=vec2(-d.y,d.x)*(position.y-.5)*2.*w;
         gl_Position=projectionMatrix*p;
-      }`,`
+      }`,KIT ? KIT.FX.cut : `
       varying vec2 vUv; varying vec3 vCol,vEdge; varying float vK;
       void main(){
         float d=abs(vUv.y-.5)*2., core=smoothstep(.42,.16,d), glow=pow(1.-d,1.7);
@@ -267,7 +279,7 @@
       const i = strike ? strike.beat || strike.index+1 : Math.floor(Math.random()*4), flip = i%2 ? 1 : -1;
       const up = kind === 'rise' ? 3 : kind === 'spike' ? -3 : flip*(.25+.5*Math.random());
       _s.set(dir.z*flip,up,-dir.x*flip).normalize();
-      const len = (splash ? .7 : heavy ? 2.3 : 1.45)*Math.min(1.5,.7+h*.2);
+      const len = (splash ? .7 : heavy ? 2.3 : 1.45)*Math.min(1.5,.7+h*.2)*(KIT ? .74 : 1);
       _p.set(m.pos.x-dir.x*.2,y,m.pos.z-dir.z*.2);
       const line = (s,l,w,t,o) => this.fxCut(_p.clone().addScaledVector(s,-l),_p.clone().addScaledVector(s,l),w,t,o);
       line(_s,len,splash ? .05 : heavy ? .15 : .095,heavy ? .3 : .2);
@@ -275,11 +287,28 @@
       const contact = this._blContact, fight = this._blHitFx, mine = this._iDraw;
       this._blContact = null; this._blHitFx = false; this._iDraw = true;
       try {
-        const cols = [L.edge,L.body,0xffffff];
+        const steel = KIT && (this.player.classId === 'vanguard' || this.player.classId === 'berserker');
+        const cols = steel ? [0xffb060,0xff9238,L.body] : [L.edge,L.body,0xffffff];
         const g = this.terrainVisualHeight ? _p.clone() : _p;
         if (!splash) this.vfxSparks?.(g,heavy ? 15 : 8,{ dir:_s, cone:.86, cols, speed:heavy ? [9,21] : [7,15], life:[.10,.26], grav:9, drag:3.6, width:.026, jitter:.12 });
         this.vfxSparks?.(g,dead ? 20 : heavy ? 11 : 5,{ dir:_u.clone().multiplyScalar(.45).add(dir), cone:.3, cols, speed:heavy ? [5,16] : [4,10], life:[.18,dead ? .62 : .4], grav:15, drag:2.6, width:.03, jitter:.22 });
         if (heavy && !calm()) this.vfxLight?.(m.pos,4.4,L.body,.9,.16,y);
+        else if (KIT && !splash && !calm()) this.vfxLight?.(m.pos,2.8,L.body,.45,.10,y);
+        if (KIT && this.vfxMatter && !splash && !steel) {
+          const arc = this.player.classId === 'arcanist';
+          this.vfxMatter(_p,arc ? 7 : 5,arc ? { kind:'arcane', hue:L.body, dir, cone:-.2, speed:[1.5,6], drag:4, size:[.18,heavy ? .85 : .6], life:[.2,.45] }
+            : { kind:'mist', col:0xc9dccf, dir, cone:.45, speed:[3,10], drag:5, size:[.1,.55], life:[.2,.45], alpha:.32 });
+          this.vfxSparks(_p,heavy ? 14 : 8,{ dir, cone:.3, cols:[L.body], speed:[6,16], life:[.15,.38], grav:9, drag:3, width:.034 });
+        }
+        if (KIT && this.vfxMatter && !splash) {
+          // what comes off the body, and the earth the blow drives it across
+          const bone = /bone|skel/.test((m.typeKey || '')+(m.modelKey || ''));
+          this.vfxMatter(_p,heavy ? 9 : 4,{ kind:'chip', col:bone ? 0xcfc2a4 : 0x6b6156, dir:{ x:dir.x+_s.x*.5, y:.55+Math.max(0,_s.y)*.4, z:dir.z+_s.z*.5 }, cone:.62, speed:heavy ? [4,11] : [3,7], size:[heavy ? .05 : .035,.1], jitter:.25 });
+          if (heavy) this.vfxMatter(_p,5,{ kind:'dust', col:bone ? 0xb9ad93 : 0x7d7264, dir, cone:.55, speed:[2,6], drag:5, size:[.14,.62], life:[.3,.65], alpha:.34, jitter:.3 });
+          if (heavy && y < 2.1 && kind !== 'rise') this.vfxDust(m.pos,dead ? 1.5 : 1.1,{ dir, force:dead ? 1 : .7, chips:4 });
+          else if (kind === 'rise') this.vfxDust(m.pos,1.2,{ force:.8, chips:6 });
+          else if (kind === 'spike') { this.vfxDust(m.pos,2,{ force:1.2 }); this.worldReact?.(m.pos,{ r:2.6, force:.7, kind:'slam', dir }); }
+        }
       } finally { this._blContact = contact; this._blHitFx = fight; this._iDraw = mine; }
     },
     // Leave a silhouette where the hero was

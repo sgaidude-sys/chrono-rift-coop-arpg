@@ -198,9 +198,10 @@
       geo.setDrawRange(0, 0);
       this.uniforms = { uColor: { value: new THREE.Color(1, 1, 1) }, uAlpha: { value: 1 }, uTime: { value: 0 } };
       const mat = new THREE.ShaderMaterial({
-        uniforms: this.uniforms, vertexShader: TRAIL_VERT, fragmentShader: TRAIL_FRAG,
+        uniforms: this.uniforms, vertexShader: TRAIL_VERT, fragmentShader: window.CR_VFXKIT?.FX?.trail || TRAIL_FRAG,
         transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending
       });
+      if (window.CR_VFXKIT?.FX) Object.assign(mat, CR_VFXKIT.blend);
       this.mesh = new THREE.Mesh(geo, mat);
       this.mesh.frustumCulled = false;
       this.mesh.castShadow = false;
@@ -414,9 +415,10 @@
         g.setIndex(boltIdx);
         const u = { uColor: { value: new THREE.Color(0xd2a8ff) }, uAlpha: { value: 1 }, uFlicker: { value: 1 } };
         const mat = new THREE.ShaderMaterial({
-          uniforms: u, vertexShader: BOLT_VERT, fragmentShader: BOLT_FRAG,
+          uniforms: u, vertexShader: BOLT_VERT, fragmentShader: window.CR_VFXKIT?.FX?.bolt || BOLT_FRAG,
           transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
         });
+        if (window.CR_VFXKIT?.FX) Object.assign(mat, CR_VFXKIT.blend);
         const mesh = new THREE.Mesh(g, mat);
         mesh.frustumCulled = false; mesh.visible = false; mesh.renderOrder = 14;
         this.scene.add(mesh);
@@ -785,7 +787,7 @@
       slot.ay = opts.ay !== undefined ? opts.ay : 1.2;
       slot.by = opts.by !== undefined ? opts.by : 1.2;
       slot.width = opts.width || 0.14;
-      slot.dur = opts.dur || 0.28;
+      slot.dur = (opts.dur || 0.28) * (window.CR_VFXKIT?.FX ? 1.5 : 1);
       slot.t = slot.dur;
       slot.rejittered = false;
       slot.uniforms.uColor.value.setHex(color);
@@ -847,8 +849,15 @@
           s.rejittered = true;
           this._fillBoltSlot(s);
         }
+        if (window.CR_VFXKIT?.FX) {
+          // strike, a gap, a second strike down the same path, then only the after-image
+          const q = 1 - s.t / s.dur;
+          s.uniforms.uAlpha.value = q < .16 ? 1 : q < .27 ? .5 : q < .42 ? .92 : .55 * (1 - (q - .42) / .58);
+          s.uniforms.uFlicker.value = 1;
+        } else {
         s.uniforms.uAlpha.value = Math.min(1, s.t / (s.dur * 0.45));
         s.uniforms.uFlicker.value = 0.72 + Math.random() * 0.45;
+        }
       }
       // the hero's own infusion icon
       const inf = this.player._infusion;
