@@ -5,8 +5,8 @@
   if(!pilot||!M||!B)return;
   const T=THREE,{V3:v,rnd,lerp,smooth:s,clamp,phone,rotBone,palm,makeActor,canvasTex,
     makeMotes,bellBuffer,clinkBuffer,thudBuffer,noiseBuffer}=C.tools;
-  const {dress,BUMP,relic,rise}=B;
-  const END=36,BASE='assets/cine/cycle/',tau=Math.PI*2,X=[1,0,0],Y=[0,1,0];
+  const {dress,BUMP,relic,rise,acting}=B;
+  const END=36,BASE='assets/cine/cycle/',tau=Math.PI*2,X=[1,0,0],Y=[0,1,0],Z=[0,0,1];
   const pulse=(a,b,c,d,t)=>s(a,b,t)*(1-s(c,d,t)),during=(a,b,t)=>t>=a&&t<b?1:0;
   const LINES=[
     {t:8.27,key:'throne',text:'Every time you reach this room, you ask me the same question.'},
@@ -284,7 +284,10 @@ ${at?`
     // Wreckage of earlier visits, kept to the edges.
     for(let i=0;i<(phone?30:70);i++){const sd=i%2?1:-1,z=11-rnd()*20,x=sd*(4.0+rnd()*4.6),k=.05+.34*rnd()**3;K.put(box,stone,x,k*.35,z,k*1.5,k,k,rnd(),rnd()*6,rnd());}
     // A chandelier of gears long since fallen dark, and chains into the vault.
-    for(const [x,z] of [[-2.7,-7.2],[2.7,-7.2],[-3.4,-9.6],[3.4,-9.6]])K.put(cyl,iron,x,9.5,z,.028,9,.028);
+    S.chains=[];for(const [x,z] of [[-2.7,-7.2],[2.7,-7.2],[-3.4,-9.6],[3.4,-9.6]]){
+      if(!opt.loose){K.put(cyl,iron,x,9.5,z,.028,9,.028);continue;}
+      const c=new T.Mesh(cyl,iron);c.position.set(x,9.5,z);c.scale.set(.028,9,.028);c.castShadow=c.receiveShadow=true;root.add(c);S.chains.push(c);
+    }
     // The door she came in by, still burning from the other side.
     for(const sd of [-1,1]){K.put(box,stone,sd*6.6,6.5,17.5+end,8,13,1);K.put(cyl,stone,sd*2.7,3,17+end,.3,6,.3);}
     K.put(box,stone,0,10.2,17.5+end,6,6,1);
@@ -375,14 +378,21 @@ ${at?`
     const B_=n=>A.bones[K_+n],hips=B_('Hips').getWorldPosition(v()),feet=['Left','Right'].map(n=>B_(n+'Foot').getWorldPosition(v()));
     const seat=v(0,DY+.86,-5.46),to=hips.clone().lerp(seat,sit);to.z+=.24*rock;
     A.root.position.add(to.sub(hips));A.root.updateMatrixWorld(true);
-    // Bowed until he is spoken to; bowed again when she answers.
-    const wake=s(6.4,8.3,t)*.45+s(18.4,20.2,t)*.55,grief=pulse(26.3,28.4,WAKE,WAKE+.6,t);
+    // Bowed until he is spoken to; bowed again when she answers. The eyes behind the visor kindle first.
+    const wake=s(7.0,8.7,t)*.45+s(18.4,20.2,t)*.55,grief=pulse(26.3,28.4,WAKE,WAKE+.6,t);
     rotBone(A,K_+'Spine',X,sit*2+26*rock);rotBone(A,K_+'Spine2',X,sit*(7-5*wake)+5*grief);
     rotBone(A,K_+'Neck',X,sit*9*(1-wake)+7*grief-6*up);rotBone(A,K_+'Head',X,sit*13*(1-wake)+11*grief+2*wake*sit);
+    // He asks, and then he listens: the helm leans, one pauldron drops, and the breath he took is not let go.
+    const listen=s(23.0,24.2,t)*(1-s(WAKE-.1,WAKE+.4,t)),told=s(29.1,30.2,t)*(1-s(WAKE-.1,WAKE+.4,t)),hold=.55*pulse(7.3,8.2,9.1,10.1,t)+pulse(22.7,23.8,29.6,30.8,t);
+    rotBone(A,K_+'Spine1',Z,-1.6*listen);rotBone(A,K_+'Spine2',Y,2.2*listen);rotBone(A,K_+'Spine2',X,-2.0*hold+3*told);
+    rotBone(A,K_+'LeftShoulder',Z,3.0*hold-5*told);rotBone(A,K_+'RightShoulder',Z,-3.0*hold+3.5*listen);
+    rotBone(A,K_+'Neck',Z,-2.4*listen);rotBone(A,K_+'Head',Z,-5.2*listen);rotBone(A,K_+'Head',Y,3.5*listen);
     feet[0].x=Math.max(feet[0].x,.27)+.05*sit;feet[1].x=Math.min(feet[1].x,-.27)-.05*sit;
     ['Left','Right'].forEach((n,i)=>reach(A,K_+n+'UpLeg',K_+n+'Leg',K_+n+'Foot',feet[i],v((i?-1:1)*.75,DY+1.2,-2.6),s(0,.12,sit),true));
     // Left hand on the arm of the throne, right hand on the sword.
-    const L=v(1.00,DY+1.16,-5.00),R=v(-1.04,DY+1.36,-4.80);
+    // The gauntlet bears down on the arm of the throne before he speaks, and once more before it opens.
+    const press=pulse(6.75,7.35,8.5,9.5,t)+pulse(HAND-.4,HAND-.1,29.15,29.75,t);
+    const L=v(1.00,DY+1.16-.028*press,-5.00+.012*press),R=v(-1.04,DY+1.36,-4.80);
     reach(A,K_+'LeftArm',K_+'LeftForeArm',K_+'LeftHand',L,v(1.5,DY+.5,-6.9),s(0,.45,sit));
     reach(A,K_+'RightArm',K_+'RightForeArm',K_+'RightHand',R,v(-1.5,DY+.5,-6.9),s(0,.45,sit));
     const hand=B_('RightHand'),blade=S.knightSword;
@@ -392,7 +402,7 @@ ${at?`
     // The fist: it loosens finger by finger while the clock holds, then closes.
     const open=s(28.9,30.6,t)*(1-s(WAKE-.12,WAKE+.12,t));
     S.fist=open;
-    ['Index','Middle','Ring','Pinky'].forEach((f,i)=>{for(let j=1;j<=3;j++){const b=B_('LeftHand'+f+j);if(b){const o=clamp(open*1.5-i*.13,0,1),c=lerp([1.05,1.25,.85][j-1],[.12,.20,.12][j-1],o);b.quaternion.setFromAxisAngle(_e.set(1,0,0),c*(sit>.2?1:1));}}});
+    ['Index','Middle','Ring','Pinky'].forEach((f,i)=>{for(let j=1;j<=3;j++){const b=B_('LeftHand'+f+j);if(b){const o=clamp(open*1.5-i*.13,0,1),slack=sit*.34*(1-clamp(press*1.35-i*.11,0,1))*(1-s(28,28.3,t)),c=lerp([1.05,1.25,.85][j-1],[.12,.20,.12][j-1],Math.max(o,slack))+[.10,.14,.10][j-1]*press*(1-o);b.quaternion.setFromAxisAngle(_e.set(1,0,0),c*(sit>.2?1:1));}}});
     A.root.updateMatrixWorld(true);
   }
 
@@ -446,8 +456,12 @@ ${at?`
 
     let z=HZ,walk=0;const ox=t<KING?(S.camera.aspect<1?.45:-.95):0;
     if(t<KING){z=lerp(9.4,4.6,clamp(t/6.3,0,1));walk=1;}
-    const heed=s(ANSWER-.1,ANSWER+.9,t)*during(ANSWER,HAND,t),ready=during(READY,END,t);
-    act(A,dt,ox,z,Math.PI,(t<KING?-4:-7)+16*heed+9*ready,-9*heed,walk);
+    // The voice in the relic takes her eyes first; the head follows late, and is slow to come back to him.
+    const heed=(.35+.65*s(ANSWER+.35,ANSWER+1.5,t))*(1-.30*s(27.5,28.6,t))*during(ANSWER,HAND,t),ready=during(READY,END,t);
+    const heard=pulse(15.35,16.2,16.75,17.6,t);
+    act(A,dt,ox,z,Math.PI,(t<KING?-4:-7)+16*heed+5*heard+9*ready*(1-.62*s(34.35,35.2,t)),-9*heed-3*heard,walk);
+    acting.breathe(A,acting.breath(t,14.2,15.0,15.3)+acting.breath(t,16.3,17.1,17.4)+acting.breath(t,25.7,26.5,27.0,.9,1.3)+.9*acting.breath(t,33.9,34.5,34.8,.5,.9));
+    acting.tilt(A,3.4*heard-4.2*heed);
     A.root.visible=!(during(KING,HERO,t)||during(ASK,ANSWER,t)||during(HAND,WAKE,t));
     const up_=t<ANSWER?0:t<HAND?s(ANSWER-.6,ANSWER+.7,t):t<READY?.62:.86;
     const dir=v(.12,-.52,-.85).lerp(v(.26,.95,-.10),up_).normalize(),left=v(-1,0,0);left.addScaledVector(dir,-left.dot(dir)).normalize();
@@ -468,7 +482,7 @@ ${at?`
     const hd=A.headPos(v());
     if(S.king){
       const H=S.king.bones.mixamorigHead,q=H.getWorldQuaternion(new T.Quaternion()),c=H.getWorldPosition(v());
-      const burn=(.35+.65*s(18.4,20.3,t))*(1-.55*pulse(26.4,28.4,WAKE,WAKE+.3,t))+.7*during(WAKE,END,t)*s(WAKE,WAKE+.3,t);
+      const burn=(.35+.35*pulse(6.5,6.95,9.6,10.4,t)+.65*s(18.4,20.3,t))*(1-.55*pulse(26.4,28.4,WAKE,WAKE+.3,t))+.7*during(WAKE,END,t)*s(WAKE,WAKE+.3,t);
       S.gaze.forEach((e,i)=>{e.position.copy(v((i?1:-1)*S.eyeAt[0],S.eyeAt[1],S.eyeAt[2]).applyQuaternion(q.clone().multiply(S.headRest)).add(c));e.quaternion.copy(S.camera.quaternion);e.scale.setScalar(.10);e.material.uniforms.power.value=burn*(.92+.08*Math.sin(t*7));});
       S.mint.position.copy(c).add(v(.0,-.62,.75));S.mint.color.setRGB(1,.46,.16);S.mint.distance=3.0;S.mint.intensity=(.5+.55*burn);if(t>=HAND&&t<WAKE){S.mint.position.set(1.35,DY+2.0,-3.3);S.mint.distance=6;S.mint.color.setRGB(1,.76,.56);S.mint.intensity=2.6;}
     }
@@ -505,7 +519,13 @@ ${at?`
     take(READY,END,31,at(-.12,-.05,-1.22),at(-.05,-.03,-.98),at(.04,-.07,0),at(.02,-.05,0));
     return list;
   }
+  // Where she looks, a moment before the head agrees.
+  function eyes(S,t){
+    acting.gaze(S,-.10*pulse(14.95,15.1,16.5,16.64,t)-.16*pulse(24.95,25.08,27.55,27.7,t),
+      .13*during(HERO,ACROSS,t)-.34*pulse(14.95,15.1,16.5,16.64,t)-.22*pulse(24.95,25.08,25.3,25.65,t)-.04*pulse(25.3,25.65,27.55,27.7,t)+.16*s(27.55,27.7,t)*during(ANSWER,HAND,t)+.15*s(34.02,34.16,t));
+  }
   function overlay(S,t){
+    eyes(S,t);
     const f=S.UI.fade.style,flash=S.flash||0,black=Math.max(1-s(.1,1.8,t),s(34.9,35.85,t));
     f.background=flash>black?'#dfe4ff':'#000';f.opacity=Math.max(black,flash);
     if(t>.45&&t<3.95)return ['VIII   ·   THE CHRONO CITADEL','Architect of Hours',pulse(.45,1.25,3.05,3.95,t)];
