@@ -19,6 +19,7 @@
   const FX_LOW = params.get('fx') === 'low';
   // overhaul phase 1 (desktop): natural meadow greens and fewer wildflowers, to sit with the photo-real trees
   const REALG = !isTouch && !FX_LOW && params.get('real') !== '0';
+  const PB = !isTouch && !FX_LOW && params.get('pbr') !== '0';   // physically based look (mmo_pbr.js loads later)
   const WEAK = isTouch && ((navigator.deviceMemory && navigator.deviceMemory <= 4) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4));
   const VORTEX = window.CR_ENV_VORTEX = window.CR_ENV_VORTEX || {
     uVortexPos: { value: new THREE.Vector4(0, 0, 0, 1) },
@@ -210,11 +211,12 @@
   // Foliage: soft cel ramp + vertical canopy gradient + rim + wind; leaf cards cut out at 0.5
   function makeFoliageMaterial(FU, opts) {
     opts = opts || {};
-    const mat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: softRamp(), alphaTest: 0.5, side: THREE.DoubleSide });
+    const mat = PB ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0, alphaTest: 0.5, side: THREE.DoubleSide })
+      : new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: softRamp(), alphaTest: 0.5, side: THREE.DoubleSide });
     const uBark = { value: new THREE.Color(opts.bark !== undefined ? opts.bark : 0x664430) };
     const uLeafCol = { value: new THREE.Vector3(opts.leafDark ? 0.82 : 1.0, opts.leafDark ? 0.86 : 1.0, opts.leafDark ? 0.9 : 1.0) };
     if (opts.snow) mat.defines = Object.assign({}, mat.defines, { SNOWY: 1 });
-    mat.customProgramCacheKey = () => 'cr-foliage-v2' + (opts.snow ? '-snow' : '');
+    mat.customProgramCacheKey = () => 'cr-foliage-v2' + (PB ? 'p' : '') + (opts.snow ? '-snow' : '');
     mat.onBeforeCompile = (shader) => {
       if (window.injectTerrain) window.injectTerrain(shader, mat);
       Object.assign(shader.uniforms, FU);
@@ -228,7 +230,7 @@
           varying float vCanopyH;
           varying vec2 vLeafUv;
           uniform float uTime;
-          uniform vec2 uWindDir;
+          uniform vec2 uWindDir;${PB ? ' varying vec2 vBarkP;' : ''}
           varying float vFoliage;
           varying vec3 vFolN;`)
         .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
@@ -240,9 +242,9 @@
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           vFoliage = aFoliage;
           vCanopyH = aCanopyH;
-          vLeafUv = aLeafUv;` + TREE_WIND);
+          vLeafUv = aLeafUv;${PB ? ' vBarkP = vec2(atan(normal.z, normal.x) * 0.5, position.y);' : ''}` + TREE_WIND);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>
+        .replace('#include <common>', `#include <common>${PB ? '\n          varying vec2 vBarkP;' : ''}
           uniform vec3 uRimColor;
           uniform float uFolAlbedo;
           uniform vec3 uBark;
@@ -277,13 +279,26 @@
           #endif
           // bark: per-material colour, darker at the roots (vCanopyH carries the tube parameter)
           vec3 bark = uBark * (0.62 + 0.38 * vCanopyH);
-          diffuseColor.rgb = mix(bark, leaf, vFoliage) * uFolAlbedo;`)
+          diffuseColor.rgb = mix(bark, leaf, vFoliage) * uFolAlbedo;${PB ? `
+          // settled leaf colours, a dark heart, and furrows in the bark
+          leaf = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.68) * vec3(1.0, 0.92, 0.80) * mix(0.62, 1.08, smoothstep(0.0, 0.7, h));
+          float furrow = 0.5 + 0.5 * sin(vBarkP.x * 38.0 + 3.0 * sin(vBarkP.y * 2.3) + 2.0 * sin(vBarkP.y * 7.1 + vBarkP.x * 9.0));
+          diffuseColor.rgb = mix(diffuseColor.rgb * mix(0.55, 1.18, furrow), leaf, vFoliage);` : ''}`)
         .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
           // leaves use the transferred outward normal on BOTH sides (no dark backfaces)
           if (vFoliage > 0.5) normal = normalize(vNormal);`)
+        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${PB ? `
+          #if NUM_DIR_LIGHTS > 0
+          {
+            vec3 sunV = directionalLights[0].direction;
+            float nl = dot(normal, sunV), through = pow(clamp(dot(-geometry.viewDir, sunV), 0.0, 1.0), 4.0);
+            reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * vFoliage
+              * (0.28 * (clamp((nl + 0.7) / 1.7, 0.0, 1.0) - max(nl, 0.0)) + vec3(0.62, 0.56, 0.22) * through);
+          }
+          #endif` : ''}`)
         .replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', `
           float rimF = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.5);
-          outgoingLight += uRimColor * rimF * 0.28 * vFoliage;
+          outgoingLight += uRimColor * rimF * ${PB ? '0.05' : '0.28'} * vFoliage;
           gl_FragColor = vec4( outgoingLight, diffuseColor.a );`);
     };
     return mat;
@@ -636,11 +651,15 @@
       float turf = smoothstep(0.28, 0.72, gn(w * 0.031 + 2.2) * 0.8 + rnd * 0.2);
       grassAlbedo *= mix(vec3(1.0), mix(vec3(0.76, 0.93, 1.02), vec3(1.26, 1.04, 0.74), turf), uField.x * 0.85);
       grassAlbedo = mix(grassAlbedo, vec3(dot(grassAlbedo, vec3(0.3, 0.59, 0.11))), 0.14 * uField.x);
-      grassAlbedo += vec3(0.05, 0.06, 0.02) * gust * aH * (1.0 - field * 0.55);
+      grassAlbedo += vec3(0.05, 0.06, 0.02) * gust * aH * (1.0 - field * 0.55);${PB ? `
+      // chlorophyll sits nearer olive than lime; each drift keeps its own warmth
+      float gl = dot(grassAlbedo, vec3(0.3, 0.59, 0.11));
+      grassAlbedo = mix(vec3(gl), grassAlbedo, 0.80) * mix(vec3(1.02, 0.97, 1.02), vec3(1.16, 1.0, 0.86), turf * 0.7 + rnd * 0.3);` : ''}
       vec3 altBaseC = uBiomeBase * (0.62 + 0.36 * n2 + 0.18 * patchN);
       vec3 altTipC = uBiomeTip * mix(vec3(.76,.85,.97),vec3(1.14,1.08,.94),oat)
         * (0.78 + 0.23 * lush + .14*rnd);
       vec3 altAlbedo = mix(altBaseC, altTipC, smoothstep(0.10, 0.96, aH)) * uAlbedoScale * 1.24;
+      ${PB ? 'altAlbedo = mix(vec3(dot(altAlbedo, vec3(0.3, 0.59, 0.11))), altAlbedo, 0.66) * mix(0.72, 1.0, smoothstep(0.0, 0.7, aH));' : ''}
       vec3 albedo = mix(grassAlbedo, altAlbedo, altBiome);
       if (aPart > 0.5) {
         float fc = gh(w * 9.1);
@@ -667,6 +686,14 @@
       float backlit = pow(clamp(dot(-toCam, uSunDir), 0.0, 1.0), 3.0) * smoothstep(0.0, 0.25, uSunDir.y + 0.05);
       vec3 emTip = mix(uBiomeTip, uBiomeBloom, aPart) * altBiome * uBiomeCfg.z * smoothstep(0.42, 1.0, aH) * (0.38 + 0.62 * aPart);
       vAmbPart = albedo * uAmbCol + mix(tipC, altTipC, altBiome) * uAlbedoScale * uSunCol * backlit * aH * aH * mix(0.45, 1.05, uField.x) + emTip;
+      ${PB ? `// thin blades: the sky reaches the tips and not the roots, the sun shines through them (and is shaded like any
+      // other sunlight), and a waxy face catches it at a glancing angle
+      float open = mix(0.42, 1.12, smoothstep(0.0, 0.85, aH));
+      float low = 1.0 - smoothstep(0.15, 0.75, uSunDir.y), through = pow(clamp(dot(-toCam, uSunDir), 0.0, 1.0), 2.0) * smoothstep(0.0, 0.2, uSunDir.y + 0.05);
+      vec3 blade = normalize(vec3(p.x, max(p.y, 0.02), p.z)), hv = uSunDir + toCam; hv /= max(length(hv), 0.001);
+      float bladeH = dot(blade, hv), gloss = pow(max(0.0, 1.0 - bladeH * bladeH), 24.0) * smoothstep(0.25, 0.9, aH) * step(aPart, 0.5);
+      vAmbPart = albedo * uAmbCol * open * 1.08 + emTip;
+      vSunPart = vSunPart * (0.94 + 0.10 * aH) + uSunCol * (albedo * vec3(1.55, 1.35, 0.55) * through * aH * (0.55 + 0.75 * low) + vec3(0.040, 0.042, 0.034) * gloss * (0.5 + 0.8 * rnd));` : ''}
     }`;
 
   const GRASS_FRAG = `

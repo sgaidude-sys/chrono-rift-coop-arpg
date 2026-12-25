@@ -349,6 +349,7 @@
       notice: mkMat({ map: noticeTex, roughness: 0.90 }),
       foliage: mkMat({ color: 0x4b8f3e, roughness: 0.88 })
     };
+    if (window.CR_MATTER) window.CR_MATTER.arch(mats);
     game._archMats = mats;
     return mats;
   }
@@ -417,15 +418,17 @@
       this.mats = mats; this.ox = originX || 0; this.oz = originZ || 0; this.buckets = {};
     }
     _bucket(key) {
-      return this.buckets[key] || (this.buckets[key] = { p: [], n: [], u: [], c: [] });
+      return this.buckets[key] || (this.buckets[key] = { p: [], n: [], u: [], c: [], e: [] });
     }
-    pushGeo(matKey, geo, wx, wy, wz, ry = 0, rx = 0, rz = 0, tint = null, groundAO = true) {
+    pushGeo(matKey, geo, wx, wy, wz, ry = 0, rx = 0, rz = 0, tint = null, groundAO = true, box = null, round = 0) {
       const non = geo.index ? geo.toNonIndexed() : geo;
+      if (window.CR_MATTER) window.CR_MATTER.uv(matKey, non, box, round, wx, wz);
       const pos = non.attributes.position, nrm = non.attributes.normal, uv = non.attributes.uv;
       _eul.set(rx, ry, rz, 'YXZ'); _quat.setFromEuler(_eul);
       _trn.set(wx - this.ox, wy, wz - this.oz); _scl.set(1, 1, 1);
       _mat4.compose(_trn, _quat, _scl); _nmat.getNormalMatrix(_mat4);
-      const B = this._bucket(matKey);
+      const B = this._bucket(matKey), edge = non.attributes.aEdge;
+      if (edge) { while (B.e.length < B.p.length / 3 * 4) B.e.push(0); for (let i = 0; i < edge.array.length; i++) B.e.push(edge.array[i]); }
       const tr = tint ? tint[0] : 1, tg = tint ? tint[1] : 1, tb = tint ? tint[2] : 1;
       for (let i = 0; i < pos.count; i++) {
         _posV.fromBufferAttribute(pos, i).applyMatrix4(_mat4);
@@ -441,7 +444,7 @@
     }
     box(matKey, w, h, d, wx, wy, wz, ry = 0, rx = 0, rz = 0, uvScale = 0.36, tint = null, groundAO = true) {
       const g = makeBoxWorldUV(w, h, d, uvScale);
-      this.pushGeo(matKey, g, wx, wy, wz, ry, rx, rz, tint, groundAO);
+      this.pushGeo(matKey, g, wx, wy, wz, ry, rx, rz, tint, groundAO, [w, h, d]);
       g.dispose();
     }
     panel(matKey, w, h, d, wx, wy, wz, ry = 0, rx = 0, rz = 0, tint = null, groundAO = false) {
@@ -455,7 +458,7 @@
       const su = Math.max(1, Math.round(Math.max(rTop, rBot) * Math.PI * 2 * uvScale));
       const sv = Math.max(1, h * uvScale);
       for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv);
-      this.pushGeo(matKey, g, wx, wy, wz, ry, rx, rz, tint, groundAO);
+      this.pushGeo(matKey, g, wx, wy, wz, ry, rx, rz, tint, groundAO, null, 1);
       g.dispose();
     }
     cone(matKey, r, h, segs, wx, wy, wz, ry = 0, uvScale = 0.42, tint = null) {
@@ -464,7 +467,7 @@
       const su = Math.max(2, Math.round(r * Math.PI * 2 * uvScale));
       const sv = Math.max(1, h * uvScale);
       for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv);
-      this.pushGeo(matKey, g, wx, wy, wz, ry, 0, 0, tint, false);
+      this.pushGeo(matKey, g, wx, wy, wz, ry, 0, 0, tint, false, null, 1);
       g.dispose();
     }
     gableRoof(matKey, gableMatKey, w, h, d, overhang, wx, wy, wz, ry = 0, uvScale = 0.42, roofTint = null, gableTint = null) {
@@ -505,7 +508,7 @@
           // bake the same footing shadows and directional wear into their vertices.
           const [red,green,blue] = !meadow ? [1,1,1] : {
             stone:[1.04,1.07,1.13], stoneDark:[.77,.89,1.14], plaster:[1.08,1.01,.91],
-            slate:[.52,.76,1.16], shingleWarm:[1.33,.85,.74], timber:[.91,.75,.70]
+            slate:[.52,.76,1.16], shingleWarm:[1.33,.85,.74], timber:[.91,.75,.70], ...(window.CR_MATTER ? window.CR_MATTER.TINT : null)
           }[k];
           for (let i=0; i<B.p.length; i+=3) {
             const h = Math.max(0,B.p[i+1]), ny = B.n[i+1];
@@ -522,6 +525,7 @@
         geo.setAttribute('normal', new T.Float32BufferAttribute(B.n, 3));
         geo.setAttribute('uv', new T.Float32BufferAttribute(B.u, 2));
         geo.setAttribute('color', new T.Float32BufferAttribute(B.c, 3));
+        if (B.e.length) { while (B.e.length < B.p.length / 3 * 4) B.e.push(0); geo.setAttribute('aEdge', new T.Float32BufferAttribute(B.e, 4)); }
         geo.computeBoundingSphere();
         const mesh = new T.Mesh(geo, this.mats[k]);
         // Key silhouettes only. Reuse the sun's bounded shadow map; skip

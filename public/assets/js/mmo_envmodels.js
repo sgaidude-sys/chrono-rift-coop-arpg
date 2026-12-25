@@ -259,7 +259,8 @@
     // light passing through real leaves: lift the shadowed / backlit side so trees never go black against the sun
     if (cfg.glow && mat.map) { mat.emissive = new THREE.Color(cfg.glow, cfg.glow, cfg.glow); mat.emissiveMap = mat.map; }
     const tintMix = { value: cfg.tint }, sway = { value: cfg.sway };
-    const tree = cfg === SET.oak || cfg === SET.pine;
+    const tree = cfg === SET.oak || cfg === SET.pine, PB = !!(window.CR_PBR && window.CR_PBR.on);
+    if (PB && cfg.glow && mat.map) mat.emissive.setScalar(cfg.glow * 0.3);          // the sky light does this work now
     mat.onBeforeCompile = (shader) => {
       if (window.injectTerrain) window.injectTerrain(shader, mat);
       {
@@ -283,13 +284,18 @@
               float kin = fract(sin(dot(floor(instanceMatrix[3].xz * 4.0), vec2(12.9898, 78.233))) * 43758.5453);
               vGrove = min(1.0, uGrassland.x + uGrassland.y);
               vLeafLight *= mix(vec3(1.0), mix(vec3(0.92, 0.98, 0.96), vec3(1.42, 1.12, 0.80), kin), vGrove);
-            #endif` : ''}`);
-        shader.fragmentShader = 'varying vec3 vLeafLight; varying float vGrove; varying vec4 vSnowy; varying float vSnowN;\n' +
+            #endif${PB ? `
+            vTreeP = vec4(position, ${hasCard ? 'step(dot(cardN, cardN), 0.25)' : '0.0'}); vTreeN = normal;` : ''}` : ''}`);
+        if (PB && tree) { shader.vertexShader = 'varying vec4 vTreeP; varying vec3 vTreeN;\n' + shader.vertexShader; shader.uniforms.uBarkT = { value: CR_PBR.tile('grain') }; }
+        shader.fragmentShader = (PB && tree ? 'varying vec4 vTreeP; varying vec3 vTreeN; uniform sampler2D uBarkT;\n' : '') + 'varying vec3 vLeafLight; varying float vGrove; varying vec4 vSnowy; varying float vSnowN;\n' +
           shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
             ${tree ? `float leafy = smoothstep(0.0, 0.05, diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) * vGrove;
             float leafL = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
             // the atlas is a vivid pure green; settle it into a natural leaf and lift its darkest pits
-            diffuseColor.rgb = mix(diffuseColor.rgb, (mix(vec3(leafL), diffuseColor.rgb, 0.66) + 0.012) * vec3(1.42, 1.18, 1.02) * mix(0.62, 1.34, smoothstep(0.045, 0.17, leafL)), leafy);` : cfg === SET.bush ? `
+            diffuseColor.rgb = mix(diffuseColor.rgb, (mix(vec3(leafL), diffuseColor.rgb, 0.66) + 0.012) * vec3(1.42, 1.18, 1.02) * mix(0.62, 1.34, smoothstep(0.045, 0.17, leafL)), leafy);${PB ? `
+            // whole sprays turn a little yellow or blue, so a crown is never one paint colour
+            vec3 sp = floor(vTreeP.xyz * 1.7 + 0.35 * sin(vTreeP.zxy * 2.9)); float spray = fract(sin(dot(sp, vec3(12.99, 78.23, 37.72))) * 43758.5);
+            diffuseColor.rgb = mix(diffuseColor.rgb, (mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.86)) * mix(vec3(0.84, 0.92, 0.96), vec3(1.16, 1.03, 0.86), spray), step(0.5, 1.0 - vTreeP.w));` : ''}` : cfg === SET.bush ? `
             // the painted bush is pure lime: the same settled olive as the maples, dark in its heart
             float bushL = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
             diffuseColor.rgb = mix(vec3(bushL), diffuseColor.rgb, 0.50) * vec3(1.02, 0.80, 0.86) * mix(0.42, 0.74, smoothstep(0.05, 0.5, bushL));` : cfg === SET.mushroom ? `
@@ -306,9 +312,14 @@
               float wrap = clamp((nl + 0.7) / 1.7, 0.0, 1.0) - max(nl, 0.0);
               float through = pow(clamp(dot(-geometry.viewDir, sunV), 0.0, 1.0), 4.0);
               reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * leafy
-                * (vec3(0.30, 0.31, 0.20) * wrap + vec3(0.95, 0.85, 0.30) * through);
+                * (vec3(0.30, 0.31, 0.20) * wrap + vec3(0.95, 0.85, 0.30) * through${PB ? ' * (0.55 + 0.75 * smoothstep(-0.6, 0.5, nl))' : ''});${PB ? `
+              // the heart of the crown and the underside see less sky
+              reflectedLight.indirectDiffuse *= mix(1.0, 0.72 + 0.42 * clamp(vTreeN.y * 0.5 + 0.5, 0.0, 1.0), 1.0 - vTreeP.w);` : ''}
             }
             #endif` : ''));
+        if (PB && hasCard && tree) shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+            float bkH = 0.5; vec2 bkQ = vec2(atan(vTreeN.z, vTreeN.x) * 0.9, vTreeP.y * 0.16);
+            if (vTreeP.w > 0.5) { bkH = texture2DLodEXT(uBarkT, bkQ + 0.02 * sin(vTreeP.y * 5.0), 0.0).r * 0.6 + texture2DLodEXT(uBarkT, bkQ * 2.3, 0.0).r * 0.4; diffuseColor.rgb *= mix(0.52, 1.26, smoothstep(0.30, 0.68, bkH)); }`);
       }
       shader.uniforms.uWindT = U.uWindT; shader.uniforms.uTintMix = tintMix; shader.uniforms.uSway = sway;
       shader.uniforms.uVortexPos = U.uVortexPos; shader.uniforms.uVortexCfg = U.uVortexCfg;
@@ -376,7 +387,12 @@
       if (mat.alphaTest > 0) {
         // leaves keep the crown's normal on both faces; the default flip left dark cards along the rim
         if (hasCard) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>',
-          '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
+          '#include <normal_fragment_begin>\nnormal = normalize(vNormal);' + (PB && tree ? `
+          {                                                             // bark: the furrows turn the light, close up only
+            vec3 bs = dFdx(-vViewPosition), bt = dFdy(-vViewPosition), b1 = cross(bt, normal), b2 = cross(normal, bs); float bd = dot(bs, b1);
+            vec3 bg = abs(bd) * normal - sign(bd) * 0.05 * (dFdx(bkH) * b1 + dFdy(bkH) * b2); float bl = dot(bg, bg);
+            if (vTreeP.w > 0.5 && bl > 1e-24) normal = mix(normal, bg * inversesqrt(bl), 1.0 - smoothstep(14.0, 30.0, length(vViewPosition)));
+          }` : ''));
         shader.fragmentShader = shader.fragmentShader.replace('#include <alphatest_fragment>', `
           #if defined(USE_MAP) && __VERSION__ >= 300
           {
@@ -393,7 +409,7 @@
     };
     // Variants with the same shader can share a program. Three handles texture
     // and alpha defines, and each material retains its own sway/tint uniforms.
-    mat.customProgramCacheKey = () => 'envmodel4-' + (tree ? 'tree' : cfg === SET.bush ? 'bush' : cfg === SET.mushroom ? 'cap' : 'prop') + '-' + hasCard;
+    mat.customProgramCacheKey = () => 'envmodel4-' + (PB ? 'p' : '') + (tree ? 'tree' : cfg === SET.bush ? 'bush' : cfg === SET.mushroom ? 'cap' : 'prop') + '-' + hasCard;
     return mat;
   }
 

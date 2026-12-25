@@ -98,6 +98,8 @@
       this.e.set(o.rx || 0, o.ry || 0, o.rz || 0, 'YXZ');
       this.m.compose(this.t.set(o.x || 0, o.y || 0, o.z || 0), this.q.setFromEuler(this.e), this.one).premultiply(this.f);
     }
+    // what a colour is made of (0 stone, 1 metal, 2 ice, 3 cloth): whole tiles added to the brick sheet, so its picture stays the same
+    of(kind, col) { this.mt = kind !== 'g' && this.is && this.is.get(col) || 0; }
     // one flat face: 3 or 4 corners, anticlockwise, colours per corner if given
     face(kind, P, col, uv, cols) {
       const g = kind === 'g', V = g ? this.gv : this.v, at = V.length / 11, I = this.S[this.sec][kind];
@@ -107,13 +109,13 @@
       for (let k = 0; k < Q.length; k++) {
         const c = cols ? cols[k] : col, y = Q[k].y, ao = g ? 1 : .66 + .34 * Math.min(1, Math.max(0, y) / 4), u = uv ? uv[k] : null;
         // one spot inside a brick reads as plain stone, ice or iron: the joints are the wall texture's own
-        V.push(Q[k].x, y, Q[k].z, nx, ny, nz, c[0] * ao, c[1] * ao, c[2] * ao, u ? u[0] : .066, u ? u[1] : .459);
+        V.push(Q[k].x, y, Q[k].z, nx, ny, nz, c[0] * ao, c[1] * ao, c[2] * ao, (u ? u[0] : .066) + (this.mt || 0) * 8, u ? u[1] : .459);
       }
       I.push(at, at + 1, at + 2); if (Q.length === 4) I.push(at, at + 2, at + 3);
     }
     // a block standing on its base (o.mid: centred). o.tx/o.tz narrow the top, o.sx/o.sz shift it, o.hi colours it
     box(kind, w, h, d, col, o = {}) {
-      this._put(o);
+      this._put(o); this.of(kind, col);
       const y0 = o.mid ? -h / 2 : 0, y1 = y0 + h, tx = o.tx == null ? 1 : o.tx, tz = o.tz == null ? 1 : o.tz, X = w / 2, Z = d / 2, sx = o.sx || 0, sz = o.sz || 0, hi = o.hi || col;
       const j = o.j == null ? .1 : o.j, k = 1 - j / 2 + this.rnd() * j, c0 = col.map((x) => x * k), c1 = hi.map((x) => x * k);
       const A = [[-X, y0, Z], [X, y0, Z], [X, y0, -Z], [-X, y0, -Z]], B = [[-X * tx + sx, y1, Z * tz + sz], [X * tx + sx, y1, Z * tz + sz], [X * tx + sx, y1, -Z * tz + sz], [-X * tx + sx, y1, -Z * tz + sz]];
@@ -127,7 +129,7 @@
     }
     // a round (or few-sided) post
     post(kind, n, r0, r1, h, col, o = {}) {
-      this._put(o); const hi = o.hi || col, T = [];
+      this._put(o); this.of(kind, col); const hi = o.hi || col, T = [];
       for (let s = 0; s < n; s++) {
         const a = s / n * Math.PI * 2, b = (s + 1) / n * Math.PI * 2, y0 = o.mid ? -h / 2 : 0;
         const p = [Math.sin(a), Math.cos(a)], q = [Math.sin(b), Math.cos(b)];
@@ -138,13 +140,13 @@
     }
     // a curved, tapering rib through [y, z, half width, half depth, x?]
     rib(kind, P, c0, c1, o = {}) {
-      this._put(o); const n = P.length - 1, C = P.map((p, i) => c0.map((x, k) => x + (c1[k] - x) * i / n));
+      this._put(o); this.of(kind, c0); const n = P.length - 1, C = P.map((p, i) => c0.map((x, k) => x + (c1[k] - x) * i / n));
       const R = P.map((p) => { const x = p[4] || 0; return [[x - p[2], p[0], p[1] + p[3] * .3], [x, p[0], p[1] + p[3]], [x + p[2], p[0], p[1] + p[3] * .3], [x, p[0], p[1] - p[3]]]; });
       for (let i = 0; i < n; i++) for (let s = 0; s < 4; s++) { const t = (s + 1) % 4, a = s === 0 || s === 3 ? .82 : 1, c = [C[i], C[i], C[i + 1], C[i + 1]].map((q) => q.map((x) => x * a)); this.face(kind, [R[i][s], R[i][t], R[i + 1][t], R[i + 1][s]], null, null, c); }
     }
     // hanging cloth: a grid with a bend and a torn lower edge, seen from both sides
     cloth(kind, w, h, nx, ny, bend, tear, tint, o = {}) {
-      this._put(o); const P = [], C = [];
+      this._put(o); this.mt = 3; const P = [], C = [];
       for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const u = i / nx, v = j / ny, len = h * tear(i); P.push([(u - .5) * w * (1 - .08 * v), -len * v, bend(u, v)]); C.push(tint(u, len * v / h)); }
       for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
         const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1;
@@ -197,7 +199,7 @@
     },
     // Frozen: a low dark rim of rock inside the ribcage of something huge, frozen where it fell
     function* (B, low) {
-      const rk = [.045, .075, .125], deep = [.03, .12, .24], pale = [.30, .56, .72], R = B.rnd;
+      const rk = [.045, .075, .125], deep = [.03, .12, .24], pale = [.30, .56, .72], R = B.rnd; B.is = new Map([[deep, 2], [pale, 2]]);
       for (let i = 0; i < SECT; i++) {
         B.at(i * 10 + 5, 24.8); const h = 3.4 + R() * 1.6;
         B.box('w', 2.5, h, 1.7, rk, { x: -1.05, tx: .82, tz: .7, hi: [.09, .15, .23], rz: (R() - .5) * .1 }); B.box('w', 2.4, h * (.7 + R() * .5), 1.7, rk, { x: 1.1, tx: .7, tz: .6, hi: [.09, .15, .23], rz: (R() - .5) * .14 });
@@ -231,7 +233,7 @@
     },
     // Burning: iron shutters that open and close on the fire behind them, under a ring of chimneys
     function* (B, low) {
-      const ir = [.060, .066, .080], ed = [.13, .14, .165], R = B.rnd;
+      const ir = [.060, .066, .080], ed = [.13, .14, .165], R = B.rnd; B.is = new Map([[ir, 1], [ed, 1]]);
       for (let i = 0; i < SECT; i++) {
         const a = i * 10 + 5, open = i % 3 === 0 ? .95 : i % 3 === 1 ? .62 : .34;
         B.at(a, 24.8);
@@ -251,7 +253,7 @@
     },
     // Fallen: the inside of a great clock. Hour marks up the wall, teeth along its rim, and its dial in pieces outside
     function* (B, low) {
-      const vg = [.055, .115, .105], vh = [.10, .19, .17], br = [.40, .27, .10], bd = [.17, .115, .05], R = B.rnd;
+      const vg = [.055, .115, .105], vh = [.10, .19, .17], br = [.40, .27, .10], bd = [.17, .115, .05], R = B.rnd; B.is = new Map([[br, 1], [bd, 1]]);
       for (let i = 0; i < SECT; i++) {
         B.at(i * 10 + 5, 24.8); B.box('w', 4.45, 6.1, 1.6, vg, { hi: vh, j: .05 }); B.box('w', 4.5, .35, 1.9, bd, { y: 6.1 });
         if (i % 7 !== 3) B.box('w', 2.5, 1.7, 1.7, vh, { y: 6.4, tx: .66, hi: [.15, .25, .22] });
@@ -824,6 +826,7 @@
       const wallMap = this.dpStoneMat('wall', '#2e2a39', [2, 2]).map;
       const solidMat = new THREE.MeshStandardMaterial({ vertexColors: true, map: wallMap, roughness: 0.9, metalness: 0.02 });
       solidMat.color.setRGB(5.4, 5.8, 4.4);                                      // cancels the texture's own dark violet: the colours in LOOKS are what is seen
+      if (window.CR_MATTER) window.CR_MATTER.depths(solidMat, floor.material, dais.material, CH, WALL_R);
       // stones between the camera and the hero thin out (the camera sits outside the walls)
       const fadeMat = solidMat.clone(); fadeMat.transparent = true; fadeMat.opacity = 0.12; fadeMat.color.multiplyScalar(0.35); fadeMat.depthWrite = false;
       if (this.patchOccluderMaterial) this.patchOccluderMaterial(solidMat);
@@ -836,7 +839,7 @@
       });
       parts.solid.receiveShadow = parts.fade.receiveShadow = true; parts.inlay.position.y = 0.26;
       // what never changes: braziers, the exit arch and the tall gate above it
-      const F = new Drum(77), iron = [.05, .045, .06], fAt = [];
+      const F = new Drum(77), iron = [.05, .045, .06], fAt = []; F.is = new Map([[iron, 1]]);
       for (let i = 0; i < 9; i++) {
         const a = 110 + i * 40; if (nearDeg(a, EXIT_A) < 5) continue;           // none in front of the exit
         F.at(a, WALL_R - 0.9); F.post('d', 8, 0.2, 0.14, 2.1, iron); F.post('d', 10, 0.28, 0.62, 0.5, iron, { y: 2.05, hi: [.11, .10, .12] });
@@ -915,6 +918,7 @@
       for (const k of ['solid', 'fade', 'glow', 'sign', 'signGlow', 'inlay']) { P[k].geometry = S.out[k]; P[k].visible = k !== 'fade'; }
       u.floor.material.color.setRGB(L.floor[0], L.floor[1], L.floor[2]); u.dais.material.color.setRGB(L.dais[0], L.dais[1], L.dais[2]);
       u.skirt.material.color.setHex(L.skirt); u.flameMat.color.setHex(L.flame);
+      if (window.CR_MATTER) window.CR_MATTER.depthsBand(bi, L.flame);
       u.lift = first && boss ? 1 : 0;
       this.dpShells(bi, (bi + 1) % LOOKS.length);
       this.dpCutaway(true);
