@@ -1162,7 +1162,7 @@
         const f = F.list[i], L = f.leg;
         if (free) { f.on = false; f.cx = f.cz = 0; continue; }
         const down = phase >= G.down[i*2] && phase <= G.down[i*2+1];
-        const early = G.skim ? (G.down[i*2]-phase+1)%1/.13 : 1, lift = early > 0 && early < 1 ? G.skim*Math.min(1,early*4)*(1-early)*1.3 : 0;
+        const early = G.skim ? (G.down[i*2]-phase+1)%1/.13 : 1, lift = early > 0 && early < 1 ? G.skim*Math.min(1,.62+early*2)*Math.min(1,(1-early)*2.2) : 0;
         if (!down && !lift && f.cx*f.cx+f.cz*f.cz < 1e-6) { f.on = false; f.cx = f.cz = 0; continue; }
         L.toe.updateWorldMatrix(true, false);
         const e = L.toe.matrixWorld.elements;

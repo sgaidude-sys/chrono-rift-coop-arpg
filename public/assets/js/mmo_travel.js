@@ -25,7 +25,7 @@
   const M = window.MMO || {};
   const W = M.WORLD || {};
   const WL = W.waterLevel !== undefined ? W.waterLevel : -2.0;
-  const SWIM_CAM = 7.2;                       // the camera's boom while swimming (m)
+  const SWIM_CAM = 5.9;                       // the camera's boom while swimming (m)
   const SWIM_IN = 1.32, SWIM_OUT = 1.18;      // water depth hysteresis (m)
   // phones load the lighter copies (fewer triangles, smaller textures)
   const PHONE = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || new URLSearchParams(location.search).get('fx') === 'low';
