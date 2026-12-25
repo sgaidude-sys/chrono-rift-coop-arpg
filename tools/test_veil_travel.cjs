@@ -69,7 +69,7 @@ function world(parallel) {
   Object.assign(g, { isInWorld: true, player: { pos: { x: 0, y: 0, z: 0 } }, camera: {}, cameraYaw: 0, cameraZoom: 16,
     scene: { traverseVisible(f) { f({ material: { id: 1 } }); }, children: [] },
     renderer: { linkStats: { waits: 0 }, linkParallel: parallel, getContext: () => ({ isContextLost: () => false }), initTexture() {}, compile() { log.push('compile'); },
-      linkSome(s, c, jobs) { assert.equal(g._lvOffscreen, true, 'drawing waits for the shaders'); log.push('link'); if (++calls < 5) return 1; jobs.todo.length = 0; return 0; } } });
+      linkSome(s, c, jobs) { assert.equal(g._lvOffscreen, true, 'drawing waits for the shaders');  log.push('link'); if (++calls < 5) return 1; jobs.todo.length = 0; return 0; } } });
   return { g, log, window, isOn: () => veil.classList.contains('on') };
 }
 (async () => {
