@@ -5,7 +5,7 @@
   if(!pilot||!M||!B?.presence||!H||!coast)return;
   const T=THREE,{V3:v,lerp,smooth:s,clamp,phone,rnd,rotBone,palm,
     makeMotes,bellBuffer,clinkBuffer,thudBuffer,noiseBuffer}=C.tools;
-  const {relic,rise,presence}=B,{hall,CZ}=H;
+  const {relic,rise,presence,acting}=B,{hall,CZ}=H;
   const END=35,BASE='assets/cine/cycle/',tau=Math.PI*2,X=[1,0,0],Y=[0,1,0];
   const pulse=(a,b,c,d,t)=>s(a,b,t)*(1-s(c,d,t)),during=(a,b,t)=>t>=a&&t<b?1:0;
   const LINES=[
@@ -59,14 +59,91 @@
     }
   }
 
+  // A worn coastline instead of a cut-out: one strip of rock per run, broken into headlands and gullies, cool
+  // against the warm sky and paler with distance. Shaded by its own facets, so it needs no lights or textures.
+  function headland(S,runs,foam){
+    const p=[],id=[],far=[],wob=(x,k)=>Math.sin(x*.31+k)*.5+Math.sin(x*.83+k*2.7)*.3+Math.sin(x*2.1+k*1.3)*.2;
+    for(const [z,x0,x1,top,pale,k] of runs){
+      const n=Math.round(Math.abs(x1-x0)/(phone?1.7:.85)),rows=8,base=p.length/3;
+      for(let i=0;i<=n;i++){
+        const x=lerp(x0,x1,i/n),bench=x*.105+.35*wob(x*.4,k),step=Math.floor(bench)+s(.72,1,bench-Math.floor(bench)),h=Math.max(.05,top(x)*(.82+.13*Math.sin(step*2.4+k)+.035*wob(x*1.1,k+4)));
+        for(let j=0;j<=rows;j++){const u=j/rows,g=wob(x*1.3+u*2,k+j*.35),e=Math.sin(Math.PI*u);
+          p.push(x+.45*e*wob(x*2.7,k+j),h*(u<1?u:1),z+(1-u)*4.5*(.35+.65*(1-u))+2.6*g*(1-.55*u)*Math.sign(-z)*-1);far.push(pale);}
+      }
+      for(let i=0;i<n;i++)for(let j=0;j<rows;j++){const a=base+i*(rows+1)+j,b=a+rows+1;id.push(a,b,a+1,b,b+1,a+1);}
+    }
+    const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('pale',new T.Float32BufferAttribute(far,1));g.setIndex(id);
+    const m=new T.Mesh(g,new T.ShaderMaterial({side:T.DoubleSide,extensions:{derivatives:true},uniforms:{clock:S.clock,grain:{value:M.grainTex(S)},foam:{value:foam}},
+      vertexShader:'attribute float pale;varying vec3 p;varying float far;void main(){p=(modelMatrix*vec4(position,1.)).xyz;far=pale;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}',
+      fragmentShader:`varying vec3 p;varying float far;uniform float clock,foam;${M.FAST}
+        void main(){
+          vec3 N=normalize(cross(dFdx(p),dFdy(p)));
+          float bed=n3(vec3(p.x*.05,p.y*1.15+.12*p.x*.2,2.)),gully=n3(vec3(p.x*.62,p.y*.10,6.)),fine=n3(vec3(p.x*1.9,p.y*2.6,4.));
+          vec3 rock=mix(vec3(.030,.048,.085),vec3(.120,.140,.195),.45*bed+.35*gully+.20*fine);
+          rock*=.58+.42*smoothstep(-.6,.8,N.y)+.34*N.x*sign(N.z+.0001);
+          rock=mix(rock,vec3(.17,.165,.16),.35*smoothstep(.55,.95,N.y));
+          // Air gathers at the foot of the cliff and thickens with every mile.
+          float air=mix(.12,.50,far)+.26*exp(-p.y*.30);
+          vec3 c=mix(rock,vec3(.50,.36,.38),clamp(air,0.,.86));
+          float surf=smoothstep(1.05,.25,p.y+.8*n3(vec3(p.x*.7,clock*.35,3.)))*(1.-.6*far);
+          c=mix(c,vec3(.90,.84,.82),surf*foam*(.45+.45*n3(vec3(p.x*2.3,p.y*3.,clock*.5))));
+          gl_FragColor=vec4(c,1.);
+          #include <tonemapping_fragment>
+          #include <encodings_fragment>
+        }`}));
+    m.frustumCulled=false;S.coast.add(m);return m;
+  }
+
+  // Out at sea, for the last shot: the prologue's cliff, its strand of foam and the rigging on its broken mast.
+  function seaward(S){
+    let wood=null;
+    for(const o of [...S.coast.children]){const c=o.material?.color;if(!o.isInstancedMesh||!c)continue;
+      if(o.material.isMeshBasicMaterial)S.coast.remove(o);else if(Math.abs(c.r-.085)<1e-4)wood=o.material;}
+    const near=x=>18*s(-34,-66,x)*(1-.35*s(-92,-120,x))+5*s(-29,-36,x)+4.2*pulse(-27.5,-26,-25,-23.8,x);
+    headland(S,[
+      [-150,-118,-20,x=>9*s(-24,-58,x)+2.4,1,1.7],[-150,36,150,x=>3+9*s(44,96,x),1,5.1],
+      [-112,-124,-23,near,.15,.4],[-116,58,140,x=>15*s(62,90,x)+1.2,.35,3.3]
+    ],1);
+    if(wood){
+      const K=M.kit(S.coast),bar=new T.CylinderGeometry(1,1,1,5),hoop=new T.TorusGeometry(1,.13,5,18),up=v(0,1,0),e=new T.Euler();
+      const line=(a,b,r)=>{const d=v(...b).sub(v(...a)),l=d.length();e.setFromQuaternion(new T.Quaternion().setFromUnitVectors(up,d.normalize()),'YXZ');K.put(bar,wood,(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2,r,l,r,e.x,e.y,e.z);};
+      // The lookout, still lashed on, and one ladder of shrouds down to the ribs.
+      const c=[1.50,3.92,-8.94];K.put(hoop,wood,c[0],c[1],c[2],.30,.30,.30,Math.PI/2+.12,0,0);K.put(hoop,wood,c[0]-.13,c[1]+.34,c[2]+.02,.36,.36,.30,Math.PI/2+.12,0,0);
+      for(let i=0;i<8;i++){const a=i*tau/8;line([c[0]+.29*Math.cos(a),c[1],c[2]+.29*Math.sin(a)],[c[0]-.13+.35*Math.cos(a),c[1]+.34,c[2]+.02+.35*Math.sin(a)],.014);}
+      const foot=[[3.60,.55,-7.2],[4.10,.50,-7.05],[4.60,.45,-6.9]],head=[1.62,3.80,-8.92],on=(q,u)=>head.map((h,i)=>lerp(h,q[i],u));
+      for(const q of foot)line(head,q,.009);
+      for(let i=1;i<11;i++){const u=.14+i*.078;line(on(foot[0],u),on(foot[2],u),.0065);}
+      line([1.27,4.40,-8.9],[5.55,.42,-6.6],.008);
+      K.done(new Set());
+    }
+    // Surf drawn out along the shallows, one long strand and a broken one behind it.
+    const q=new T.Mesh(new T.PlaneGeometry(74,12),new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{clock:S.clock,grain:{value:M.grainTex(S)}},
+      vertexShader:'varying vec3 p;void main(){p=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}',
+      fragmentShader:`varying vec3 p;uniform float clock;${M.FAST}
+        void main(){float x=p.x,z=p.z;
+          float a=z+5.9+.5*sin(x*.21+.6)+.7*(n3(vec3(x*.33,clock*.06,1.))-.5)-.28*sin(clock*.55),b=z+11.6+.9*sin(x*.13+2.)+.9*(n3(vec3(x*.27,clock*.05,7.))-.5);
+          float lace=n3(vec3(x*2.1,z*5.5-clock*.2,clock*.12)),l2=n3(vec3(x*6.3,z*15.,clock*.2+3.));
+          float body=(exp(-pow(max(a,0.)*2.2,2.))*step(0.,a)+exp(-pow(min(a,0.)*.9,2.))*step(a,0.)*smoothstep(.40,.72,lace*.7+l2*.4))*smoothstep(.12,.42,n3(vec3(x*.21,2.,clock*.03)));
+          body=max(body,.7*exp(-pow(b*1.6,2.))*smoothstep(.44,.68,n3(vec3(x*.4,5.,clock*.05)))*(.5+.5*lace));
+          // The cool face of each small wave, turned away from the sun, sets the white off from the bright water.
+          float side=smoothstep(37.,24.,abs(x)),face=(exp(-pow((a+.62)*1.5,2.))*.50+exp(-pow((b+.55)*1.3,2.))*.34)*(.55+.65*lace)*side;
+          float k=clamp(1.35*body*(.70+.5*l2)*side,0.,.92),al=k+face*(1.-k);
+          if(al<.01)discard;
+          gl_FragColor=vec4(mix(vec3(.10,.17,.23),mix(vec3(.88,.92,.96),vec3(1.05,.93,.84),smoothstep(.3,.9,l2)),k/al),al);
+          #include <tonemapping_fragment>
+          #include <encodings_fragment>
+        }`}));
+    q.rotation.x=-Math.PI/2;q.position.set(0,.018,-9.4);q.renderOrder=1;S.coast.add(q);
+  }
+
   // Inland, for the one shot that looks back: dunes, and the Rift drawing shut above them.
   function inland(S){
     const root=S.coast,K=M.kit(root),lump=new T.IcosahedronGeometry(1,4);{
       const p=lump.attributes.position;for(let i=0;i<p.count;i++){const a=v().fromBufferAttribute(p,i),k=1+.10*Math.sin(a.x*3.3+a.z*2.1)+.06*Math.sin(a.z*6.1-a.x*4.);p.setXYZ(i,a.x*k,a.y*k,a.z*k);}
       lump.computeVertexNormals();}
-    const sand=new T.MeshStandardMaterial({color:new T.Color(.40,.28,.17),roughness:1}),far=new T.MeshStandardMaterial({color:new T.Color(.24,.19,.17),roughness:1});
+    const sand=new T.MeshStandardMaterial({color:new T.Color(.40,.28,.17),roughness:1});
     for(const [x,z,w,h,d] of [[-9,17,9,1.5,5],[8,19,10,1.9,6],[-1,24,9,1.5,5],[-21,25,12,2.7,7],[21,27,13,3.0,7]])K.put(lump,sand,x,-.25,z,w,h,d,0,x*.05);
-    for(const [x,z,w,h] of [[-52,95,44,11],[8,110,40,8],[60,100,46,14]])K.put(lump,far,x,-2,z,w,h,20);
+    headland(S,[[118,-130,130,x=>7+4*Math.sin(x*.045+1)+2.5*Math.sin(x*.11),1,2.2],[92,-120,-12,x=>11*s(-14,-52,x)+.8,.55,4.4],[96,26,120,x=>13*s(28,64,x)+.8,.45,.9]],0);
     const blade=new T.ConeGeometry(.016,1,3).translate(0,.5,0),green=new T.MeshStandardMaterial({color:new T.Color(.30,.27,.12),roughness:.9});
     for(let i=0;i<(phone?70:150);i++){
       const sd=i%2?1:-1,x=sd*(2.6+rnd()*9),z=9.5+rnd()*7,h=.35+.5*rnd();
@@ -98,7 +175,7 @@
     hall(S);presence(S);relic(S);S.seal.visible=false;fragments(S);
     S.hemi=scene.children.find(o=>o.isHemisphereLight);
     S.hallOnly=scene.children.filter(o=>o.visible&&o!==S.champ.root&&o!==S.lyra.root&&o!==S.core&&o!==S.ring&&!o.isLight);
-    coast.shore(S);inland(S);
+    coast.shore(S);seaward(S);inland(S);
     S.dust=makeMotes(scene,S.disp,phone?200:460,0xb9c4ff);S.dust.m.size=.018;
     S.glow=makeMotes(scene,S.disp,phone?160:380,0xffc56e);S.glow.m.size=.022;
   }
@@ -131,8 +208,12 @@
 
     // She stands before the ring; afterwards they stand a pace apart.
     const met=t>=BORN,hz=met?.44:t<GATHER?1.02:.66,raise=s(6.0,7.7,t),reach=s(HANDS+.1,HANDS+1.6,t);
-    act(A,dt,t>=HANDS?-.10:0,hz,Math.PI,t<GATHER?9-13*raise:t<BORN?-4+3*Math.sin(t*.7):t<HANDS?-3:1+3*reach,0);
+    // She has stopped expecting to be answered, so her chin is still down when her eyes find Lyra.
+    const seen=s(19.35,20.35,t);
+    act(A,dt,t>=HANDS?-.10:0,hz,Math.PI,t<GATHER?9-13*raise:t<BORN?-4+3*Math.sin(t*.7):t<HANDS?6-9*seen:1+3*reach,0);
+    acting.breathe(A,acting.breath(t,6.3,7.2,7.4)+acting.breath(t,19.5,20.2,20.6,.7,1)+acting.breath(t,21.9,22.7,23.3));
     act(L,dt,t>=HANDS?.05:0,-.44,t>=HANDS?.20:0,met?9*(1-s(14.7,15.9,t))-8*s(15,16.2,t)+9*reach*(1-s(23.1,23.9,t)):0,t>=HANDS?10*(1-s(22.0,23.0,t))+4:0);
+    acting.breathe(L,acting.breath(t,14.6,15.5,15.9,.9,1)+acting.breath(t,22.6,23.4,23.8));acting.tilt(L,3.2*s(23.2,24.1,t)*during(HANDS,SHORE,t));
     S.presence.value=s(13.7,15.75,t);L.root.visible=met&&!during(SEEN,HANDS,t);
     A.root.visible=!during(BORN,SEEN,t);
     if(!skip)S.mantle(t,0);
@@ -192,6 +273,7 @@
     const A=S.champ,L=S.lyra,z=wz(t),walk=t<WIDE,d=(6-z)/1.16,glance=pulse(26.3,27.3,28.6,29.6,t),rest=s(31.6,33.6,t);
     act(A,dt,-.335,z,Math.PI,walk?-4+2*glance:-5,(walk?-22*pulse(27.0,27.9,28.9,29.8,t):-13*rest),walk?d+.034:null);
     act(L,dt,.335,z+.03,Math.PI,walk?-5+3*glance:-5+4*rest,(walk?26*glance:16*rest),walk?d+.57:null);
+    if(!walk){acting.breathe(A,acting.breath(t,30.7,31.7,31.9,1,1.3)+acting.breath(t,33.4,34.3,34.5));acting.breathe(L,acting.breath(t,31.6,32.6,32.8,1,1.3));}
     S.presence.value=1;S.core.visible=false;
     if(!skip)S.mantle(t,0);
     const sway=walk?.05*Math.sin(d*tau):0,p=v(0,.835+.006*Math.sin(t*2),z-.03+sway);
@@ -224,7 +306,14 @@
     take(WIDE,END,42,[tall?.3:.85,1.35,3.3],[tall?.5:1.5,1.65,6.2],[0,1.20,-3],[.1,1.35,-6]);
     return list;
   }
+  function eyes(S,t){
+    const answer=pulse(26.75,26.9,29.0,29.2,t);
+    acting.gaze(S,.26*answer,-.38*pulse(SEEN-.1,SEEN,19.02,19.16,t));
+    const hands=pulse(HANDS,HANDS+.05,22.72,22.86,t),toward=pulse(26.1,26.24,28.75,28.95,t);
+    acting.lyraGaze(S,.10*hands-.30*toward,-.26*hands+.05*s(22.72,22.86,t)*during(HANDS,SHORE,t),acting.blink(t,22.66)+acting.blink(t,26.06));
+  }
   function overlay(S,t){
+    eyes(S,t);
     const f=S.UI.fade.style,flash=S.flash||0,black=Math.max(1-s(.1,1.8,t),s(33.2,34.85,t));
     f.background=flash>black?'#fff6da':'#000';f.opacity=Math.max(black,flash);
     if(t>.45&&t<3.95)return ['GATHER ALL SEVEN FRAGMENTS','Keeper of the Signal',pulse(.45,1.25,3.05,3.95,t)];
