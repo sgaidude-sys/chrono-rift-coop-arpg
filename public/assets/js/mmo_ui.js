@@ -73,11 +73,13 @@
       linear-gradient(270deg, rgba(201,164,82,.72) 0 0) bottom right / 14px 1px no-repeat,
       linear-gradient(0deg, rgba(201,164,82,.72) 0 0) bottom right / 1px 14px no-repeat,
       linear-gradient(168deg, rgba(19, 23, 34, 0.97), rgba(11, 14, 23, 0.99)) !important;
-    -webkit-backdrop-filter: blur(12px) saturate(1.1); backdrop-filter: blur(12px) saturate(1.1);
+    /* no backdrop blur: behind 97% ink it cannot be seen, and it re-read the 3D frame every frame */
     border: 1px solid rgba(154, 164, 184, 0.22) !important; border-radius: 2px !important;
     box-shadow: 0 0 0 1px rgba(4, 5, 9, 0.95), 0 0 0 2px rgba(201, 164, 82, 0.14), 0 28px 72px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 248, 232, 0.1), inset 0 0 0 1px rgba(0, 0, 0, 0.65) !important;
     color: var(--ui-ivory);
   }
+  :is(.modal-box, .tal-wrap, #cr-daily .card):focus { outline: none; }
+  :is(.modal-box, .tal-wrap, #cr-daily) :is(button, select, summary):focus-visible { outline: 2px solid #f3d478 !important; outline-offset: 2px; }
   .modal-box::-webkit-scrollbar, .modal-box *::-webkit-scrollbar, #cr-journey::-webkit-scrollbar { width: 6px; height: 6px; }
   .modal-box::-webkit-scrollbar-track, .modal-box *::-webkit-scrollbar-track, #cr-journey::-webkit-scrollbar-track { background: rgba(8, 10, 16, 0.75); border-radius: 2px; }
   .modal-box::-webkit-scrollbar-thumb, .modal-box *::-webkit-scrollbar-thumb, #cr-journey::-webkit-scrollbar-thumb { background: rgba(201, 164, 82, 0.45); border-radius: 2px; }
@@ -437,7 +439,7 @@
 
   ChronoRiftCoOpGame.splitWorldInit?.('combat');
   const GP = ChronoRiftCoOpGame.prototype;
-  const orig = { initMMOWorld: GP.initMMOWorld, updateMMOWorld: GP.updateMMOWorld, closeModals: GP.closeModals, toggleAudio: GP.toggleAudio, selectClassCard: GP.selectClassCard };
+  const orig = { initMMOWorld: GP.initMMOWorld, updateMMOWorld: GP.updateMMOWorld, openModal: GP.openModal, closeModals: GP.closeModals, toggleAudio: GP.toggleAudio, selectClassCard: GP.selectClassCard };
 
   Object.assign(GP, {
     initMMOWorld() {
@@ -669,6 +671,16 @@
       if (!U || !U.panelHome || !panel) return;
       const h = U.panelHome; U.panelHome = null;
       if (h.next && h.next.parentNode === h.parent) h.parent.insertBefore(panel, h.next); else h.parent.appendChild(panel);
+    },
+
+    // Tab starts inside the window that just opened, not at the buttons behind it
+    openModal(id) {
+      const r = orig.openModal.apply(this, arguments);
+      if (/^(inventory|cr-sack|talent)-modal$/.test(id) && !document.body.classList.contains('touch-ui')) {
+        const box = document.querySelector(`#${id} > :is(.modal-box, .tal-wrap)`);
+        if (box) { box.tabIndex = -1; box.focus({ preventScroll: true }); }
+      }
+      return r;
     },
 
     // 170 ms fade/scale-out, then the real close (instant when another modal replaces it)

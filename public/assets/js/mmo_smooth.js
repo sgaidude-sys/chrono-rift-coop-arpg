@@ -192,9 +192,42 @@
     };
     setTimeout(() => slide(false), 120); setTimeout(() => { slide(true); drop.classList.add('out'); }, 640); setTimeout(() => box.remove(), ms || 1300);
   };
+  // The bag, the constellations, the daily cache and the loot sack: each was a stop the first time it opened. Draw them
+  // once with this hero's own gear, over the veil and far too faint to see. They are copies: no window counts as open.
+  let warmedPanels = false;
+  S.warmPanels = function (g, ms) {
+    if (warmedPanels || !g || !g.mmoState || !g.player || document.body.classList.contains('touch-ui')) return; warmedPanels = true;
+    const box = document.createElement('div'); box.id = 'cr-warm-panels'; box.setAttribute('aria-hidden', 'true'); box.inert = true;
+    box.style.cssText = 'position:fixed;inset:0;z-index:2147483000;opacity:.008;will-change:opacity;pointer-events:none;overflow:hidden;contain:strict';
+    const copy = (id, make, fix) => {
+      try {
+        if (make) make(); const src = document.getElementById(id); if (!src) return;
+        const el = src.cloneNode(true); el.classList.remove('active', 'on', 'ui-closing'); el.style.cssText += ';display:flex!important;animation:none!important';
+        if (fix) fix(el); box.appendChild(el);
+      } catch (e) { console.warn('[smooth] ' + id, e); }
+    };
+    copy('inventory-modal', () => g.renderInventoryModal());
+    copy('cr-sack-modal', () => { if (g.sackUi) { g.sackUi(); g.renderSack(); } });
+    copy('cr-daily', () => { if (g.dlyRender) g.dlyRender(); });
+    // every state a star can be in, whatever this hero has learned so far
+    copy('talent-modal', () => { if (g.refreshTalentUI) { g.refreshTalentUI(); g.renderTalentStars(); } }, (el) => {
+      el.querySelectorAll('.tal-branch').forEach((b, k) => {
+        b.querySelectorAll('.tal-node').forEach((n, i) => { n.classList.toggle('owned', (i + k) % 3 === 0); n.classList.toggle('maxed', (i + k) % 6 === 0); n.classList.toggle('avail', (i + k) % 3 === 1); });
+        b.querySelectorAll('.tal-edge').forEach((n, i) => { n.classList.toggle('lit', i % 3 === 0); n.classList.toggle('avail', i % 3 === 1); n.classList.toggle('draw', i === 0); });
+        const nx = b.querySelector('.tal-next'); if (nx) { nx.hidden = false; nx.classList.toggle('low', k === 1); nx.querySelector('span').textContent = 'Hawk Eye'; }
+        const s = b.querySelector('.tal-node'), u = document.createElement('div'); u.className = 'tal-burst'; u.innerHTML = '<i class="ring"></i><i class="ray" style="--a:40deg"></i>'; if (s && !k) s.appendChild(u);
+      });
+      const t = el.querySelector('.tal-tip'); if (t) { t.classList.add('show'); t.style.cssText = 'left:60%;top:200px'; t.innerHTML = '<h4><span>Hawk Eye</span></h4><div class="tt-sub">Passive</div><div>Crit rate <b>+2%</b>.</div><div class="tt-cta">Click to unlock</div>'; }
+    });
+    const worn = Object.values(g.mmoState.equip || {}).find(Boolean);
+    if (worn && g.itemTooltipHtml) copy('mmo-item-tip', null, (el) => { el.style.cssText = 'display:block!important;left:40%;top:120px'; el.innerHTML = g.itemTooltipHtml(worn, true); });
+    document.body.appendChild(box); setTimeout(() => box.remove(), ms || 900);
+  };
   const orig = GP.renderFrame;
   GP.renderFrame = function () {
     hook(this); if (!warmed) warmPage();
+    // one frame after the HUD copies, under the same veil (the beach's veil too, for a new hero)
+    if (warmedHud && !warmedPanels && this.isInWorld && document.body.classList.contains('cr-veiled')) { try { S.warmPanels(this); } catch (e) { warmedPanels = true; } }
     // a returning player goes straight to a town or a fight: the same panels, under the same loading screen (the cove calls it itself)
     if (!warmedHud && warmed && this.isInWorld && !window.CR_FIRST_RUN && !this._cvPending && !(this.inCove && this.inCove()) && document.body.classList.contains('cr-veiled')) { try { S.warmHud(1300); } catch (e) { warmedHud = true; } }
     if (S.stats) { S.stats.frame++; S.stats.spent = 0; S.stats.made = 0; }

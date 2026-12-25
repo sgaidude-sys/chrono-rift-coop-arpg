@@ -104,19 +104,23 @@
   body.touch-ui #inv-equipped-slots > div:last-child { display: none !important; }
   body.touch-ui #inventory-modal .inv-layout { gap: 8px !important; }
   body.touch-ui #inventory-modal .inv-panel { padding: 8px !important; gap: 6px !important; }
-  body.touch-ui #inv-hero-summary { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 10px; font-size: 11px; }
-  body.touch-ui #inv-hero-summary .inv-stat-row { font-size: 10.5px !important; padding: 2px 4px !important; gap: 4px; background: rgba(255,255,255,.03); border-radius: 6px; }
+  body.touch-ui #inv-hero-summary { gap: 7px; }
+  body.touch-ui .iv-id > img { width: 36px; height: 36px; }
+  body.touch-ui .iv-id b { font-size: 14px; }
+  body.touch-ui .iv-key { padding: 7px 0; }
+  body.touch-ui .iv-key b { font-size: 18px; }
+  body.touch-ui .iv-empty { padding: 12px 12px 10px; }
+  body.touch-ui .iv-empty img { width: 52px; height: 52px; margin-bottom: 2px; }
   body.touch-ui .mmo-equip-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
   body.touch-ui .mmo-eq { min-height: 42px !important; padding: 4px 6px !important; }
-  body.touch-ui .mmo-eq-name { font-size: 10.5px !important; }
-  body.touch-ui .mmo-eq-stat { font-size: 9.5px !important; }
+  body.touch-ui .mmo-eq .mmo-item-ic { width: 32px; height: 32px; }
+  body.touch-ui .mmo-eq-name { font-size: 11px !important; }
   body.touch-ui .inv-cat { padding: 4px 8px !important; font-size: 10.5px !important; }
   body.touch-ui #inv-backpack-grid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)) !important; }
   body.touch-ui #mmo-item-tip { left: 8px !important; right: 8px; max-width: none; top: auto !important; bottom: 12px; }
   @media (max-height: 520px) and (min-width: 560px) {
     body.touch-ui #inventory-modal .inv-layout { display: grid !important; grid-template-columns: 44% 56% !important; gap: 8px !important; }
     body.touch-ui #inventory-modal .inv-panel { max-height: calc(92vh - 70px); overflow-y: auto; }
-    body.touch-ui .mmo-equip-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
   }
   /* landscape phones: shrink the cluster and the cards so center gameplay stays wide open */
   @media (max-height: 500px) {

@@ -109,11 +109,12 @@
         const ids = Object.keys(this._legend);
         const row = document.createElement('div');
         row.className = 'inv-stat-row';
-        row.style.cssText = 'flex-wrap:wrap;gap:4px;';
-        row.innerHTML = `<span>Legendary Powers</span>` + (ids.length
-          ? `<b style="color:#ffb35c;text-align:right;line-height:1.5;">${ids.map(id => `<div title="${POWERS[id].desc(this._legend[id]).replace(/"/g, '&quot;')}">✦ ${POWERS[id].name}${this._legend[id] > 1 ? ' (Mythic)' : ''}</div>`).join('')}</b>`
-          : `<b style="color:var(--text-muted);font-weight:400;">None — Legendary &amp; Mythic gear grant one each</b>`);
-        el.appendChild(row);
+        // with no power worn there is nothing to list: say where they come from once the hero is far enough to find one
+        if (ids.length) {
+          row.classList.add('iv-pw');
+          row.innerHTML = ids.map(id => `<div title="${POWERS[id].desc(this._legend[id]).replace(/"/g, '&quot;')}">✦ ${POWERS[id].name}${this._legend[id] > 1 ? ' (Mythic)' : ''}</div>`).join('');
+        } else row.textContent = 'Legendary and Mythic gear each carry a power.';
+        if (ids.length || this.player.level >= 10) el.appendChild(row);
       }
       return r;
     },
