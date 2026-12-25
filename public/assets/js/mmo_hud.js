@@ -121,6 +121,7 @@
     return [nx, nv];
   }
 
+  const RUNS = /^(Jog_Fwd|Sprint)_Loop$/;
   const GP = ChronoRiftCoOpGame.prototype;
   const orig = {
     initMMOWorld: GP.initMMOWorld, updateMMOWorld: GP.updateMMOWorld, useSkill: GP.useSkill,
@@ -312,8 +313,22 @@
     },
 
     playEntityAnim(entity, name, force) {
-      if (entity === this.player && this._sprinting && name === 'Jog_Fwd_Loop' && entity.actions && entity.actions.Sprint_Loop) name = 'Sprint_Loop';
-      return orig.playEntityAnim.call(this, entity, name, force);
+      if (name === 'Jog_Fwd_Loop' && entity && entity.actions && entity.actions.Sprint_Loop) {
+        if (entity === this.player) { if (this._sprinting) name = 'Sprint_Loop'; }
+        else if (entity.vx !== undefined && entity.targetPos && entity.classId) {
+          // a partner sprints when they really move at sprint speed (two thresholds: no flicker)
+          const v = Math.hypot(entity.vx || 0, entity.vz || 0);
+          entity._runs = v > (entity._runs ? 11.2 : 11.9);
+          if (entity._runs) name = 'Sprint_Loop';
+        }
+      }
+      // jog <-> sprint: carry the step over, so the legs never jump back to the first frame
+      const was = entity && entity.activeAction, step = was && RUNS.test(name) && RUNS.test(entity.animState) ? was.time/was.getClip().duration : -1;
+      const rate = step >= 0 ? was.timeScale : 1;
+      const r = orig.playEntityAnim.call(this, entity, name, force);
+      const act = entity && entity.activeAction;
+      if (step >= 0 && act && act !== was) { act.time = (step%1)*act.getClip().duration; act.timeScale = rate; }
+      return r;
     },
 
     spendStamina(n) {

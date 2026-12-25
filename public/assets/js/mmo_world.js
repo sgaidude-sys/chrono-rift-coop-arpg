@@ -182,7 +182,91 @@
   // MIXIN
   // ---------------------------------------------------------------------------
   const proto = ChronoRiftCoOpGame.prototype;
+  // ---------------------------------------------------------------------------
+  // Strides. `pace` is the ground speed (m/s) at which each clip's planted foot stays put when it
+  // plays at rate 1, measured on each hero's own legs. `down` is when the toe is on the ground, as a
+  // part of the cycle: left from-to, right from-to. `skim`: the sprint clip drags its toe over the grass
+  // just before it lands, so the foot is carried this much higher there (m).
+  // ---------------------------------------------------------------------------
+  const GAIT = {
+    Walk_Loop: { pace: { arcanist: 1.03, vanguard: 1.0, berserker: 1.1, ranger: 1.06 }, max: 2.2, down: [.04, .42, .54, .92] },
+    Jog_Fwd_Loop: { pace: { arcanist: 5.8, vanguard: 5.7, berserker: 6.2, ranger: 6.0 }, max: 2, down: [.02, .175, .526, .684] },
+    Sprint_Loop: { pace: { arcanist: 8.9, vanguard: 8.6, berserker: 9.5, ranger: 9.1 }, max: 2, down: [.038, .181, .598, .742], skim: .055 }
+  };
+  const PIN_MAX = .3, PIN_SLOPE = .2;
+  const gaitRate = (G, cls, speed) => Math.max(.8, Math.min(G.max, speed/(G.pace[cls] || G.pace.vanguard)));
+
+  const _lh = new THREE.Vector3(), _lk = new THREE.Vector3(), _la = new THREE.Vector3(), _lt = new THREE.Vector3();
+  const _u1 = new THREE.Vector3(), _u2 = new THREE.Vector3(), _lx = new THREE.Vector3();
+  const _dq = new THREE.Quaternion(), _pq = new THREE.Quaternion(), _hq = new THREE.Quaternion(), _fq = new THREE.Quaternion();
+  const _lm = new THREE.Vector3(), _ls = new THREE.Vector3();
+  function makeFoot(B, s) {
+    const thigh = B['thigh_' + s], calf = B['calf_' + s], foot = B['foot_' + s], toe = B['ball_' + s];
+    const chain = thigh && calf && foot && toe && calf.parent === thigh && foot.parent === calf;
+    return { bone: foot, prev: null, desc: false, minY: Infinity, cool: 0, on: false, ok: false, x: 0, z: 0, cx: 0, cz: 0,
+      leg: chain ? { thigh, calf, foot, toe, bent: false, q0: new THREE.Quaternion(), q1: new THREE.Quaternion(), q2: new THREE.Quaternion() } : null };
+  }
+  function unpinFeet(F) {
+    if (!F.bent) return;
+    F.bent = false;
+    for (let i = 0; i < F.list.length; i++) {
+      const L = F.list[i].leg;
+      if (!L || !L.bent) continue;
+      L.bent = false; L.thigh.quaternion.copy(L.q0); L.calf.quaternion.copy(L.q1); L.foot.quaternion.copy(L.q2);
+    }
+  }
+  // turn a bone by a world-space rotation (dq), given its parent's world rotation (pq)
+  const turnBone = (b, pq, dq) => { _hq.copy(pq).invert(); b.quaternion.premultiply(pq).premultiply(dq).premultiply(_hq); };
+  // Two-bone leg: move the ankle by (dx, dy, dz) in the world, keep the knee's own bend plane and the foot's own angle.
+  function bendLeg(L, dx, dy, dz) {
+    L.q0.copy(L.thigh.quaternion); L.q1.copy(L.calf.quaternion); L.q2.copy(L.foot.quaternion); L.bent = true;
+    _lh.setFromMatrixPosition(L.thigh.matrixWorld); _lk.setFromMatrixPosition(L.calf.matrixWorld); _la.setFromMatrixPosition(L.foot.matrixWorld);
+    L.foot.matrixWorld.decompose(_lm, _fq, _ls);
+    const a = _lh.distanceTo(_lk), b = _lk.distanceTo(_la);
+    _lt.copy(_la); _lt.x += dx; _lt.y += dy; _lt.z += dz;
+    const reach = Math.max(Math.abs(a-b)+.02, Math.min((a+b)*.998, _lt.distanceTo(_lh)));
+    // 1) knee: open or close it to the new distance
+    _u1.subVectors(_lh, _lk).normalize(); _u2.subVectors(_la, _lk).normalize();
+    _lx.crossVectors(_u1, _u2);
+    if (_lx.lengthSq() < 1e-6) return;                                  // dead straight: no bend plane, leave it
+    _lx.normalize();
+    const now = Math.acos(Math.max(-1, Math.min(1, _u1.dot(_u2))));
+    const to = Math.acos(Math.max(-1, Math.min(1, (a*a+b*b-reach*reach)/(2*a*b))));
+    L.thigh.matrixWorld.decompose(_lm, _pq, _ls);
+    turnBone(L.calf, _pq, _dq.setFromAxisAngle(_lx, to-now));
+    // 2) hip: aim the new ankle at the spot
+    _u2.subVectors(_la, _lk).applyQuaternion(_dq).add(_lk).sub(_lh).normalize();
+    _u1.subVectors(_lt, _lh).normalize();
+    _dq.setFromUnitVectors(_u2, _u1);
+    L.thigh.parent.matrixWorld.decompose(_lm, _pq, _ls);
+    turnBone(L.thigh, _pq, _dq);
+    // 3) foot: keep the angle the clip gave it
+    L.thigh.updateMatrix(); L.thigh.matrixWorld.multiplyMatrices(L.thigh.parent.matrixWorld, L.thigh.matrix);
+    L.calf.updateMatrix(); L.calf.matrixWorld.multiplyMatrices(L.thigh.matrixWorld, L.calf.matrix);
+    L.calf.matrixWorld.decompose(_lm, _pq, _ls);
+    L.foot.quaternion.copy(_pq.invert()).multiply(_fq);
+  }
+  const _up = new THREE.Vector3(0, 1, 0);         // bones point along their own +y
+  function lookBack(L) {
+    if (!L.turned) return;
+    L.turned = false; L.neck.quaternion.copy(L.q0); L.head.quaternion.copy(L.q1);
+  }
+  let _gaitGame = null, _gaitDt = 0;
+  function strideOf(e) {
+    if (!e || !e.pos) return;
+    const x = e.pos.x, z = e.pos.z, dt = _gaitDt;
+    const v = e._gaitX === undefined ? 0 : Math.hypot(x-e._gaitX, z-e._gaitZ)/dt;
+    e._gaitX = x; e._gaitZ = z;
+    if (v < 40) e._gaitV = (e._gaitV || 0)+(v-(e._gaitV || 0))*(1-Math.exp(-12*dt));
+    const G = GAIT[e.animState], a = e.activeAction;
+    if (!G || !a || !e.classId || e._mount || e._swim) return;
+    const q = _gaitGame.player.pos, dx = x-q.x, dz = z-q.z;
+    if (dx*dx+dz*dz > 2500) return;
+    a.timeScale += (gaitRate(G, e.classId, e._gaitV)-a.timeScale)*(1-Math.exp(-14*dt));
+  }
+
   const orig = {
+    updateEntityPose: ChronoRiftCoOpGame.prototype.updateEntityPose,
     spawnAICompanions: proto.spawnAICompanions,
     openNPCModal: proto.openNPCModal,
     resolveObstacleCollisions: proto.resolveObstacleCollisions,
@@ -1006,6 +1090,7 @@
       if (this._campQueue || this._mobUpgrades?.length) this.drainCampWork();
       this.updateMobVisualsPost(dt);
       this.updatePlayerFootsteps(dt);
+      this.updateTownsfolk(dt);
       this.updateBossFx(dt);
       if (this.waypointMeshes) {
         const t = this.clock.getElapsedTime();
@@ -1018,23 +1103,27 @@
     },
 
     // Footsteps from the animation itself: a step plays when a foot bone plants
-    // (reaches the bottom of its swing). The run cycle also speeds up with move speed
-    // so feet don't slide during the faster out-of-combat travel pace.
+    // (reaches the bottom of its swing). The run cycle turns over at the speed its own stride
+    // covers the ground, and a planted toe is held until it leaves, so feet do not slide.
     updatePlayerFootsteps(dt) {
       const p = this.player;
+      this.updateOthersStride(dt);
       if (p._swim || p._mount || !p.glbNode || !p.meshRoot) return;
-      const cls = HERO_CLASSES[p.classId] || HERO_CLASSES.vanguard;
-      const locomotion = p.animState === 'Jog_Fwd_Loop' || p.animState === 'Walk_Loop' || p.animState === 'Sprint_Loop';
+      const G = GAIT[p.animState];
+      const locomotion = !!G;
       const moving = p.grounded && locomotion && p.vel && (p.vel.x * p.vel.x + p.vel.z * p.vel.z) > 1;
       if (locomotion && p.activeAction) {
-        const sp = Math.hypot(p.vel.x, p.vel.z);
-        const targetRate = moving ? Math.max(0.8, Math.min(1.6, sp / cls.speed)) : 1;
-        p.activeAction.timeScale += (targetRate-p.activeAction.timeScale)*(1-Math.exp(-22*dt));
+        const want = moving ? gaitRate(G, p.classId, Math.hypot(p.vel.x, p.vel.z)) : 1;
+        // a clip that has just started takes its pace at once, a running one eases to it
+        const k = p._gaitClip !== p.activeAction ? 1 : 1-Math.exp(-22*dt);
+        p.activeAction.timeScale += (want-p.activeAction.timeScale)*k;
       }
+      p._gaitClip = locomotion ? p.activeAction : null;
       if (!this._feet || this._feet.root !== p.glbNode) {
-        const feet = [];
-        p.glbNode.traverse((n) => { if (n.isBone && (n.name === 'foot_l' || n.name === 'foot_r')) feet.push({ bone: n, prev: null, desc: false, minY: Infinity, cool: 0 }); });
-        this._feet = { root: p.glbNode, list: feet };
+        const feet = [], B = {};
+        p.glbNode.traverse((n) => { if (n.isBone) B[n.name] = n; });
+        for (const s of ['l', 'r']) if (B['foot_' + s]) feet.push(makeFoot(B, s));
+        this._feet = { root: p.glbNode, list: feet, pin: feet.length === 2 && feet.every(f => f.leg) };
         this.footstepsFromBones = feet.length === 2;
       }
       if (!this.footstepsFromBones) return;
@@ -1056,6 +1145,93 @@
         }
         f.prev = y;
       }
+      this.pinFeet(p, G, moving, dt);
+    },
+
+    // Hold each toe where it touched down for as long as the clip has that foot on the ground.
+    // Only the leg bends. The hero, the collision and the speed are never moved. Let go at once in
+    // the air, in a dodge, leap, attack or scene, and never take hold on a slope.
+    pinFeet(p, G, moving, dt) {
+      const F = this._feet;
+      unpinFeet(F);
+      if (!F.pin) return;
+      const free = !moving || !p.meshRoot.visible || p.attackTimer > 0 || p.dodgeTimer > 0 || p.leapTimer > 0 || p.spinTimer > 0 ||
+        p.dead || this._roll || this._cvLock || this.cutsceneActive || this._blStrike || this._blocking || !(dt > 0);
+      const act = p.activeAction, phase = free || !act ? 0 : (act.time/act.getClip().duration)%1;
+      for (let i = 0; i < 2; i++) {
+        const f = F.list[i], L = f.leg;
+        if (free) { f.on = false; f.cx = f.cz = 0; continue; }
+        const down = phase >= G.down[i*2] && phase <= G.down[i*2+1];
+        const early = G.skim ? (G.down[i*2]-phase+1)%1/.13 : 1, lift = early > 0 && early < 1 ? G.skim*Math.min(1,early*4)*(1-early)*1.3 : 0;
+        if (!down && !lift && f.cx*f.cx+f.cz*f.cz < 1e-6) { f.on = false; f.cx = f.cz = 0; continue; }
+        L.toe.updateWorldMatrix(true, false);
+        const e = L.toe.matrixWorld.elements;
+        if (down && !f.on) {
+          f.on = true; f.x = e[12]+f.cx; f.z = e[14]+f.cz;
+          const s = Math.sin(p.yaw), c = Math.cos(p.yaw), H = this.terrainVisualHeight;
+          f.ok = !H || Math.abs(this.terrainVisualHeight(f.x+s*.4, f.z+c*.4)-this.terrainVisualHeight(f.x-s*.4, f.z-c*.4)) < PIN_SLOPE*.8;
+        }
+        if (down && f.ok) {
+          f.cx = f.x-e[12]; f.cz = f.z-e[14];
+          if (f.cx*f.cx+f.cz*f.cz > PIN_MAX*PIN_MAX) f.ok = false;     // knocked or carried: let go
+        } else { const k = Math.exp(-28*dt); f.cx *= k; f.cz *= k; if (!down) f.on = false; }
+        if (lift || f.cx*f.cx+f.cz*f.cz > 4e-6) { bendLeg(L, f.cx, lift, f.cz); F.bent = true; }
+      }
+    },
+
+    updateEntityPose(ent, dt) {
+      // three.js skips bones whose animated value did not change: hand back the clip's own pose first
+      if (ent === this.player && this._feet && this._feet.bent) unpinFeet(this._feet);
+      else if (ent._look && ent._look.turned) lookBack(ent._look);
+      return orig.updateEntityPose.call(this, ent, dt);
+    },
+
+    // Townsfolk are people, not a chorus: everyone breathes in their own time, and someone you walk up to
+    // looks at you first, then turns, then talks. Only those within 26 m are posed.
+    updateTownsfolk(dt) {
+      const list = this.townNPCs, q = this.player.pos;
+      if (!list || this.cutsceneActive) return;
+      for (let i = 0; i < list.length; i++) {
+        const n = list[i], act = n.activeAction;
+        if (!act || !n.meshRoot || !n.glbNode || !n.meshRoot.visible) continue;
+        if (n._idleClip !== act) {
+          n._idleClip = act;
+          if (/Loop/.test(n.animState)) { act.time = (i*.618+.13)%1*act.getClip().duration; act.timeScale = .92+.16*((i*.383+.41)%1); }
+        }
+        const dx = q.x-n.pos.x, dz = q.z-n.pos.z, d2 = dx*dx+dz*dz;
+        if (d2 > 676) continue;
+        // the body waits a moment for the eyes
+        if (n.talking && !n._met) { n._met = true; n._wait = .4; }
+        else if (!n.talking) { n._met = false; n._wait = 0; }
+        if (n._wait > 0) { n._wait -= dt; n.yaw = n._yawWas === undefined ? n.yaw : n._yawWas; n.meshRoot.rotation.y = n.yaw; }
+        n._yawWas = n.yaw;
+        let L = n._look;
+        if (!L || L.root !== n.glbNode) {
+          L = n._look = { root: n.glbNode, neck: null, head: null, a: 0, turned: false, q0: new THREE.Quaternion(), q1: new THREE.Quaternion() };
+          n.glbNode.traverse((o) => { if (o.isBone) { if (o.name === 'neck_01') L.neck = o; else if (o.name === 'Head') L.head = o; } });
+        }
+        if (!L.neck || !L.head) continue;
+        let want = 0;
+        if (d2 < 81 && d2 > .2) {
+          const off = Math.atan2(dx, dz)-n.yaw, turn = Math.atan2(Math.sin(off), Math.cos(off));
+          want = Math.abs(turn) > 2.1 ? 0 : Math.max(-1.05, Math.min(1.05, turn));     // no owls
+        }
+        L.a += (want-L.a)*(1-Math.exp(-7*dt));
+        if (Math.abs(L.a) < .004) continue;
+        lookBack(L);
+        L.q0.copy(L.neck.quaternion); L.q1.copy(L.head.quaternion); L.turned = true;
+        L.neck.quaternion.multiply(_dq.setFromAxisAngle(_up, L.a*.4));
+        L.head.quaternion.multiply(_dq.setFromAxisAngle(_up, L.a*.6));
+      }
+    },
+
+    // Partners and companions near the player: the same stride, from how far they really moved.
+    updateOthersStride(dt) {
+      if (!(dt > 0)) return;
+      _gaitGame = this; _gaitDt = dt;
+      if (this.remotePeers && this.remotePeers.size) this.remotePeers.forEach(strideOf);
+      const A = this.aiAllies;
+      if (A) for (let i = 0; i < A.length; i++) strideOf(A[i]);
     },
 
     // Called by the player movement code: keep heroes out of ridges and inside the world.
