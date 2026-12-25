@@ -251,7 +251,7 @@
             if(gone>.001&&dith>veil)discard;
             float rim=pow(1.-abs(dot(normalize(normal),normalize(vViewPosition))),2.2);
             float lumL=dot(gl_FragColor.rgb,vec3(.3,.59,.11));
-            gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(1.,.60,.25)*(.22+lumL*1.7+rim*1.5),turnL*.90);
+            gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(1.,.60,.25)*(.10+1.15*smoothstep(.015,.34,lumL)*(.35+1.5*lumL)+rim*1.35),turnL*.90);
             gl_FragColor.rgb+=vec3(1.,.62,.26)*rim*.16;
             #include <tonemapping_fragment>`);
         };
@@ -290,6 +290,7 @@
     S.clock={value:0};S.flare={value:1};S.gleam={value:0};S.warm={value:0};S.sparkAt={value:new T.Vector3()};
     S.sky.mesh.visible=false;S.tear.visible=false;S.glint.visible=false;S.ash.pts.visible=false;
     scene.fog.color.setRGB(.010,.014,.026);scene.fog.density=.016;
+    acting.loosen(S);
     heavens(S);island(S);shield(S);presence(S);relic(S);
     S.hemi=scene.children.find(o=>o.isHemisphereLight);
     // The blade takes the light along its fuller.
@@ -314,6 +315,64 @@
     for(let i=0;i<m.count;i++){const k=i*4,p=place(m.seed[k],m.seed[k+1],m.seed[k+2],m.seed[k+3]);m.p[i*3]=p[0];m.p[i*3+1]=p[1];m.p[i*3+2]=p[2];}
     m.pts.geometry.attributes.position.needsUpdate=true;
   }
+  // Small choices laid over the shared pose and expression tracks. Eyes are moved after the faces have been
+  // set for the frame and before the camera draws it, so lids and lip-sync keep their own timing.
+  const acting={
+    // One breath: it fills, is held, and is let go. b is how full the ribs are; the chin gives a little back.
+    breath:(t,a,hold,out,fill=.8,spill=1.1)=>s(a,a+fill,t)*(1-s(out,out+spill,t))*(t<hold?1:1-.08*s(hold,out,t)),
+    breathe(A,b){
+      if(Math.abs(b)<.002)return;
+      rotBone(A,'spine_02',X,-1.3*b);rotBone(A,'spine_03',X,-1.7*b);rotBone(A,'neck_01',X,2.5*b);
+      rotBone(A,'clavicle_l',[0,0,1],2.6*b);rotBone(A,'clavicle_r',[0,0,1],-2.6*b);
+    },
+    // Ear toward a shoulder. Positive leans to the actor's own right.
+    tilt(A,deg){rotBone(A,'neck_01',[0,0,1],deg*.4);rotBone(A,'Head',[0,0,1],deg*.6);},
+    // Offsets to where the heroine already looks. x is her own left, y is up.
+    gaze(S,x,y,lid=0){
+      let u=S.heroEyes;
+      if(!u)S.champ.model.traverse(o=>{if(o.isMesh&&!u)for(const m of [].concat(o.material)){const q=S.renderer.properties.get(m).uniforms;if(q?.fmAim&&q.hfA){u=S.heroEyes=q;break;}}});
+      if(!u)return;
+      u.fmAim.value.x+=x;u.fmAim.value.y+=y;
+      if(lid){const a=u.hfA.value;a.x=Math.max(a.x,lid);a.y=Math.max(a.y,lid);}
+    },
+    // The same for Lyra, whose irises are painted on her eye texture.
+    lyraGaze(S,x,y,lid=0){
+      if(!S.lyraEyes){S.lyraEyes=[];S.lyra.model.traverse(o=>{if(!o.isMesh)return;if(o.name==='Eyes')S.lyraMap=o.material.map;
+        const d=o.morphTargetDictionary;if(d&&'eyeBlink_L' in d)S.lyraEyes.push([o.morphTargetInfluences,d.eyeBlink_L,d.eyeBlink_R]);});}
+      S.lyraMap?.offset.set(-.1*x,.1*y);
+      if(lid)for(const [w,l,r] of S.lyraEyes){w[l]=Math.max(w[l],lid);w[r]=Math.max(w[r],lid);}
+    },
+    blink:(t,a,d=.3)=>s(a,a+d*.3,t)*(1-s(a+d*.46,a+d,t)),
+    // The heroines have no bones for hair or coat. Weigh the loose parts once, by where they hang at rest, and let
+    // a single vector push them. The weights fade smoothly to nothing at the scalp, the waist and the boots.
+    loosen(S){
+      const drift=S.drift={value:new T.Vector4()},p=v();S.champ.root.updateMatrixWorld(true);
+      const neck=S.champ.bones.neck_01.getWorldPosition(v()),hip=S.champ.bones.pelvis.getWorldPosition(v());
+      S.champ.model.traverse(o=>{
+        if(!o.isSkinnedMesh||S.coat)return;S.coat=o;
+        const P=o.geometry.attributes.position,w=new Float32Array(P.count);
+        for(let i=0;i<P.count;i++){
+          p.fromBufferAttribute(P,i).applyMatrix4(o.matrixWorld);const x=Math.abs(p.x),z=p.z-neck.z;
+          const hair=s(-.055,-.17,z)*s(neck.y+.06,neck.y-.42,p.y)*s(hip.y-.42,hip.y-.18,p.y)*(1-s(.24,.40,x));
+          const leg=Math.hypot(x-.10,p.z-hip.z),coat=s(.10,.25,leg)*s(hip.y+.04,hip.y-.34,p.y)*s(.30,.48,p.y)*(1-s(.36,.44,x))*(p.z>hip.z?.35:1);
+          w[i]=Math.max(hair,coat);
+        }
+        o.geometry.setAttribute('loose',new T.BufferAttribute(w,1));
+        for(const m of [].concat(o.material)){
+          const was=m.onBeforeCompile,key=m.customProgramCacheKey();
+          m.customProgramCacheKey=()=>key+'|loose';
+          m.onBeforeCompile=function(q,r){was.call(this,q,r);q.uniforms.drift=drift;
+            q.vertexShader='attribute float loose;uniform vec4 drift;\n'+q.vertexShader.replace('#include <skinning_vertex>',`#include <skinning_vertex>
+              transformed+=drift.xyz*loose*(1.+.22*sin(drift.w-position.y*7.+position.x*9.));`);};
+        }
+      });
+    },
+    // dir: a world vector in metres, as far as the loosest tip should travel.
+    trail(S,t,x,y,z){
+      if(!S.coat)return;const q=S.drift.value,m=(S._coatInv||(S._coatInv=new T.Matrix4())).copy(S.coat.matrixWorld).invert().elements;
+      q.set(m[0]*x+m[4]*y+m[8]*z,m[1]*x+m[5]*y+m[9]*z,m[2]*x+m[6]*y+m[10]*z,t*5.2);
+    }
+  };
   const HZ=.62,LZ=-.60;
   function direct(S,t,dt,skip){
     const A=S.champ,L=S.lyra,small=S.camera.aspect<1?.8:1,U=S.ward.uniforms;
@@ -322,25 +381,33 @@
     const offer=s(7.6,9.6,t),give=s(GIVE,LAND,t),leave=clamp((t-LYRA2-.35)/2.15,0,1),warm=s(LAND-.1,LAND+.7,t);
     // Hers is the one light in this place.
     act(L,dt,0,LZ,0,5+6*pulse(8.6,9.6,10.4,11.6,t)+7*give*(1-s(LAND,LYRA2,t))-3*jolt,0);
-    act(A,dt,0,HZ,Math.PI,8*(1-s(5.0,6.0,t))+3+11*pulse(GIVE,LAND,HERO2+.4,HERO2+1.6,t)+9*pulse(ALONE,ALONE+1,28.1,29.4,t)-5*s(28.4,29.8,t),0);
+    act(A,dt,0,HZ,Math.PI,8*(1-s(5.0,6.0,t))+3+11*pulse(GIVE,LAND,HERO2+.75,HERO2+2.1,t)+9*pulse(ALONE,ALONE+1,28.1,29.4,t)-5*s(28.4,29.8,t),0);
+    const line=S.lines?.[1],said=Math.min(24.95,line?.dur?line.t+line.dur-.15:24.4);   // her own voice, whichever class she is
+    // The receiver goes still while the light is in the air. The breath comes only once she has its weight.
+    acting.breathe(A,1.25*acting.breath(t,17.62,18.3,18.6,.62,1)-.35*pulse(16.2,17.2,17.5,17.8,t)+acting.breath(t,said,said+.55,said+.7,.55,.75)+acting.breath(t,27.9,28.8,29.0));
+    acting.breathe(L,acting.breath(t,14.6,15.4,17.0,.8,1.2)+.8*acting.breath(t,18.35,18.95,19.05,.6,.7));
+    acting.tilt(L,-3.4*s(18.45,19.5,t));acting.tilt(A,2.6*pulse(23.6,24.7,ALONE,ALONE+.1,t));
+    {const u=Math.max(0,t-BREAK),k=u>0?s(0,.22,u)*Math.exp(-u*.85)*(.75+.25*Math.cos(u*2.6)):0;acting.trail(S,t,.02*k,.075*k,.15*k);}
     const singleL=during(LYRA1,BREAK,t)+during(LYRA2,HERO2,t),singleH=during(HERO2,END,t);
     S.presence.value=1-leave;L.root.visible=!singleH;A.root.visible=!singleL;
     if(!skip)S.mantle(t,0);
 
     // The sword lies across the hero's open hands.
-    const lift=.05*s(4.6,6.4,t)+.004*Math.sin(t*1.5),by=1.075+lift-.03*jolt-.045*s(ALONE,ALONE+1.2,t),bz=.215;
+    const lift=.05*s(4.6,6.4,t)+.004*Math.sin(t*1.5),by=1.075+lift-.03*jolt-.045*s(ALONE,ALONE+1.2,t)-.020*s(LAND-.22,LAND+.08,t)*(1-.7*s(LAND+.35,LAND+1.0,t))*(1-s(HERO2-1,HERO2,t)),bz=.215;
+    // Her fingers close as the relic comes down and loosen again after it has settled.
+    const bear=pulse(LAND-.45,LAND,LAND+.32,LAND+.85,t),ease=pulse(LAND+.32,LAND+.85,HERO2-1,HERO2,t);
     const tip=v(-1,.05,0).normalize(),up=v(.045,.97,-.26).normalize(),side=v().crossVectors(up,tip).normalize();up.crossVectors(tip,side);
     S.blade.quaternion.setFromRotationMatrix(S.basis.makeBasis(side,up,tip));S.blade.position.set(.10,by,bz);S.blade.visible=!singleL;
     S.blade.updateMatrixWorld(true);
     const on=(x,y,z)=>S.blade.localToWorld(v(x,y,z));
-    palm(A,'r',on(0,-.019,-.045),v(-.12,.10,-1),up,v(.52,.86,.80),1,.10);
-    palm(A,'l',on(0,-.007,.33),v(.16,.06,-1),up,v(-.52,.86,.80),1,.90);
+    palm(A,'r',on(0,-.019,-.045),v(-.12,.10,-1),up,v(.52,.86,.80),1,.10-.09*bear+.12*ease);
+    palm(A,'l',on(0,-.007,.33),v(.16,.06,-1),up,v(-.52,.86,.80),1,.90-.24*bear+.08*ease);
     const guard=on(0,.040,.067);
 
     // Her left hand carries the relic over, lays it down and stays a moment.
     const hold=v(.17,1.315+.012*Math.sin(t*1.3),-.20),over=guard.clone().add(v(.05,.045,-.10));
     const pt=hold.clone().lerp(over,give);pt.y+=.06*Math.sin(give*Math.PI);
-    palm(L,'l',pt,v(-.22-.1*give,.10-.12*give,.95),v(-.10,1,.05),v(.52,.92,-.72),Math.max(offer,.001)*(1-.0*leave),.92);
+    palm(L,'l',pt,v(-.22-.1*give,.10-.12*give,.95),v(-.10,1,.05),v(.52,.92,-.72),Math.max(offer,.001)*(1-.0*leave),.92-.09*pulse(GIVE,GIVE+.6,LAND+.05,LAND+.5,t)+.08*s(LAND+.15,LAND+.7,t));
     // The other keeps the shield up until it goes.
     const guardUp=(1-s(BREAK+.1,BREAK+1.4,t));
     palm(L,'r',v(-.40,1.56-.05*jolt,-.36),v(-.15,.95,.15),v(-.35,.05,.93),v(-.62,1.05,-.70),guardUp,.93);
@@ -403,12 +470,19 @@
     take(ALONE,END,42,[-.50,1.30,-2.0],[-1.0,1.75,-5.2],[.05,1.22,.4],[.1,1.75,.6]);
     return list;
   }
+  function eyes(S,t){
+    // The heroine's eyes come up to where Lyra stood before her chin does, and go back to the light in her hands.
+    acting.gaze(S,.05*pulse(21.0,21.14,25.05,25.2,t),.22*pulse(21.0,21.14,21.5,22.0,t)-.20*s(25.05,25.2,t)*(1-s(ALONE,ALONE+.2,t)));
+    // Lyra has been watching the hands. She looks up once, as herself, before the light takes her.
+    acting.lyraGaze(S,0,-.26*pulse(12.5,12.8,18.52,18.66,t)+.05*s(18.52,18.66,t),.72*acting.blink(t,18.46,.34));
+  }
   function overlay(S,t){
+    eyes(S,t);
     const f=S.UI.fade.style,flash=S.flash||0,black=Math.max(1-s(.1,1.8,t),s(29.4,30.8,t));
     f.background=flash>black?'#fff2d6':'#000';f.opacity=Math.max(black,flash);
     if(t>.45&&t<3.95)return ['VI   ·   THE ASTRAL BREACH','Take My Light',pulse(.45,1.25,3.05,3.95,t)];
   }
-  C.breach={dress,BUMP,relic,rise,presence};
+  C.breach={dress,BUMP,relic,rise,presence,acting};
   window.CR_MEMORY_LIST?.splice(3,0,['take_my_light','Take My Light']);
   C.register('take_my_light',{name:'Take My Light',END,BASE,MUSIC:{file:'score_take_my_light.mp3'},LINES,build,shots,direct,mix,overlay,look,detail:pilot.detail,
     chapter:'ch3',badge:'VI   ·   THE ASTRAL BREACH',thumbnail:BASE+'take_my_light.webp',stone:true});

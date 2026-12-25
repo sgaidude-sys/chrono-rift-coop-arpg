@@ -5,7 +5,7 @@
   if(!pilot||!M||!B)return;
   const T=THREE,{V3:v,rnd,lerp,smooth:s,clamp,phone,rotBone,palm,
     makeMotes,bellBuffer,clinkBuffer,thudBuffer,noiseBuffer}=C.tools;
-  const {dress,BUMP,relic,rise}=B;
+  const {dress,BUMP,relic,rise,acting}=B;
   const END=31,BASE='assets/cine/cycle/',tau=Math.PI*2,X=[1,0,0],Y=[0,1,0];
   const pulse=(a,b,c,d,t)=>s(a,b,t)*(1-s(c,d,t)),during=(a,b,t)=>t>=a&&t<b?1:0;
   const LINES=[
@@ -132,14 +132,14 @@
 
     // The causeway. Hexagonal basalt, dusted with ash; the prints have burned through to what is underneath.
     const marks=S.marks=Array.from({length:7},(_,i)=>new T.Vector4(printAt(i)[0],printAt(i)[1],0,0));
-    const way=dress(S,new T.MeshStandardMaterial({color:0xffffff,roughness:.6}),`uniform float open;uniform vec4 marks[7];
+    const way=dress(S,new T.MeshStandardMaterial({color:0xffffff,roughness:.6}),`uniform float open;uniform vec4 marks[7];uniform vec4 soles[4];
       ${STORM}
       vec4 hexa(vec2 p){vec2 sz=vec2(1.,1.7320508);vec4 hC=floor(vec4(p,p-vec2(.5,1.))/sz.xyxy)+.5;vec4 h=vec4(p-hC.xy*sz,p-(hC.zw+.5)*sz);
         return dot(h.xy,h.xy)<dot(h.zw,h.zw)?vec4(h.xy,hC.xy):vec4(h.zw,hC.zw+.5);}
       float hexd(vec2 p){p=abs(p);return max(dot(p,vec2(.5,.8660254)),p.x);}
       // One boot: ball and heel, with the tread still in it.
       float boot(vec2 q){float w=mix(.030,.050,smoothstep(-.06,.05,q.y))*(1.-.45*smoothstep(.06,.16,q.y));w=mix(w,.034,smoothstep(-.07,-.10,q.y));return max(abs(q.x)/w,abs(q.y-.003)/.150)*.45+.62*length(vec2(q.x/w,(q.y-.003)/.150))*.90;}
-      float burn,char_,tread;
+      float burn,char_,tread,under;
       `,[
       ['#include <map_fragment>',`
         float up=step(.6,vWn.y);vec2 q=vWp.xz;
@@ -158,6 +158,10 @@
           burn=max(burn,in_*marks[i].z);tread=max(tread,in_*bar);char_=max(char_,smoothstep(2.0,.9,b+wob*2.)*marks[i].w);}}
         diffuseColor.rgb=mix(st*mix(.22,1.,joint),vec3(.150,.128,.124)*(.75+.45*mic),ashy*.85*(1.-char_));
         diffuseColor.rgb*=1.-.75*char_;
+        // Under each sole the stone goes dark, and the dark spreads and thins as the boot leaves it. z height, w reach.
+        under=0.;
+        for(int i=0;i<4;i+=2){vec2 a=soles[i].xy,b=soles[i+1].xy-a;float k=clamp(dot(q-a,b)/max(dot(b,b),1e-5),0.,1.),hgt=mix(soles[i].z,soles[i+1].z,k),rad=mix(soles[i].w,soles[i+1].w,k);
+          under=max(under,up*smoothstep(rad*1.75+hgt*1.1,rad*.45,distance(q,a+b*k))/(1.+hgt*hgt*420.));}
         sH=joint*.8+fine*.5+mic*.10*ashy+.25*ashy-.45*tread*char_;`],
       ['#include <roughnessmap_fragment>','float roughnessFactor=mix(mix(.34,.52,fine),.97,max(ashy,char_*.8));'],
       BUMP('.032'),
@@ -172,10 +176,12 @@
         float deepg=(1.-joint)*smoothstep(.52,.80,big+.2*id)*up;totalEmissiveRadiance+=vec3(1.1,.22,.035)*deepg*(.12+.10*sin(clock*.7+id*30.)+.35*open);
         float cool=.72+.28*sin(clock*2.1+mic*7.);
         vec3 em=mix(vec3(.90,.10,.012),vec3(1.7,.80,.24),smoothstep(.25,1.,burn*(.45+.75*tread*fine)));
-        totalEmissiveRadiance+=em*burn*cool*(.16+1.05*tread)*(.25+1.5*fine*fine+.5*mic)*1.15+vec3(.75,.15,.03)*char_*smoothstep(.62,.80,mic*.6+fine*.6)*(.10+.5*step(.01,burn));
-      }`]
+        totalEmissiveRadiance+=em*burn*(1.-.35*under)*cool*(.16+1.05*tread)*(.25+1.5*fine*fine+.5*mic)*1.15+vec3(.75,.15,.03)*char_*smoothstep(.62,.80,mic*.6+fine*.6)*(.10+.5*step(.01,burn));
+      }`],
+      ['#include <tonemapping_fragment>','gl_FragColor.rgb*=1.-.80*under*(1.-.75*burn);\n#include <tonemapping_fragment>']
     ],'way');
-    extend(way,{open:S.open,marks:{value:marks}});
+    S.soles=Array.from({length:4},()=>new T.Vector4(0,0,9,.04));
+    extend(way,{open:S.open,marks:{value:marks},soles:{value:S.soles}});
     const slab=new T.BoxGeometry(1,1,1,60,3,80);{
       const p=slab.attributes.position;
       for(let i=0;i<p.count;i++){
@@ -259,7 +265,7 @@
     S.clock={value:0};S.open={value:0};S.warm={value:0};S.sparkAt={value:new T.Vector3()};
     S.sky.mesh.visible=false;S.tear.visible=false;S.glint.visible=false;S.ash.pts.visible=false;S.lyra.root.visible=false;
     scene.fog.color.setRGB(.050,.020,.017);scene.fog.density=.022;
-    skies(S);ground(S);relic(S);
+    acting.loosen(S);skies(S);ground(S);relic(S);
     S.hemi=scene.children.find(o=>o.isHemisphereLight);
     let k=0;S.vein=new T.MeshStandardMaterial({color:0x9a7a48,metalness:.5,roughness:.35,emissive:new T.Color(1.,.55,.18),emissiveIntensity:0});
     S.blade.traverse(o=>{if(o.isMesh){if(k===2||k===3)o.material=S.vein;k++;}});
@@ -281,6 +287,19 @@
     rotBone(A,'spine_03',Y,turn*.22);rotBone(A,'neck_01',Y,turn*.27);rotBone(A,'neck_01',X,tilt*.54);rotBone(A,'Head',X,tilt*.46);rotBone(A,'Head',Y,turn*.51);
   }
 
+  // Toe tip, ball and heel of each sole, remembered in their own bones from the way she stands at rest.
+  function soles(S,A){
+    const w=[];if(!A.sole){
+      act(A,0,0,0,Math.PI);A.sole=[];
+      for(const sd of 'lr'){const b=A.bones['ball_'+sd],f=A.bones['foot_'+sd];if(!b||!f)continue;
+        const p=b.getWorldPosition(v()),q=f.getWorldPosition(v()),d=p.clone().sub(q).setY(0).normalize();
+        for(const [n,o,k] of [[b,p,.075],[b,p,0],[f,q,-.03]])A.sole.push([n,n.worldToLocal(v(o.x+d.x*k,0,o.z+d.z*k))]);}
+      return w;
+    }
+    for(const [n,p] of A.sole)w.push(n.localToWorld(p.clone()));
+    return w;
+  }
+
   const PZ=-1.55;                                  // where she stops, on the seventh stride
   function direct(S,t,dt,skip){
     const A=S.champ,small=S.camera.aspect<1?.8:1;
@@ -294,8 +313,21 @@
     else{z=PZ-.1-(t-ENTER)*1.02;walk=1;}
     const heed=s(LISTEN-.4,LISTEN+.6,t)*(1-s(LOOK,LOOK+1.1,t))*during(0,PRINTS,t);
     const down=pulse(LOOK+.5,LOOK+1.3,99,100,t)*during(0,PRINTS,t);
+    if(!A.sole)soles(S,A);
     const ox=t<LISTEN?(S.camera.aspect<1?1.0:-.85):0;act(A,dt,ox,z,Math.PI,4+13*heed+15*down-6*during(SEVEN,GATE,t)*s(SEVEN,SEVEN+1.2,t),-11*heed,walk);
     A.root.visible=!(t>=PRINTS&&t<STEP);
+    // The stride was made for softer ground. Where the picture is all boot, let her down until the lower one carries her.
+    if(t>=STEP&&t<SEVEN){const low=Math.min(...soles(S,A).map(p=>p.y));if(isFinite(low)){A.root.position.y=-clamp(low,-.01,.05);A.root.updateMatrixWorld(true);}}
+    // A breath before the word, held through it. Another at the gate, let go only as she moves.
+    acting.breathe(A,acting.breath(t,LOOK+.35,LOOK+1.1,LOOK+1.3)+acting.breath(t,21.75,22.3,23.1,.55,1.1)+acting.breath(t,GATE+1.7,GATE+2.6,ENTER-.1,1,1));
+    acting.tilt(A,2.4*pulse(6.2,7.6,LOOK-1.2,LOOK,t));
+    // The gate breathes out. Hair and coat lift after the light has reached her, and lag behind her once she walks.
+    {const g=t-GATE-.25,blast=g>0?s(0,.9,g)*(.62+.38*Math.exp(-g*.8)*Math.cos(g*3.1))*(t<ENTER?1:0):0,go=during(ENTER,END,t)*(.45+.55*s(ENTER,ENTER+1.1,t)),k=.13*blast+.12*go+.030*walk*(t<LISTEN?1:0);
+      acting.trail(S,t,.10*k*Math.sin(t*1.7),.42*k,k);}
+    // Ball and heel of each boot, and how far they are off the stone.
+    {const w=A.root.visible?soles(S,A):[];for(let i=0;i<2;i++){const a=w[i*3],b=w[i*3+1],h=w[i*3+2],toe=S.soles[i*2],heel=S.soles[i*2+1];
+      if(!h){toe.z=heel.z=9;continue;}
+      toe.set(lerp(b.x,a.x,.75),lerp(b.z,a.z,.75),Math.max(0,Math.min(a.y,b.y)),.052);heel.set(h.x,h.z,Math.max(0,h.y)+.01,.026);}}
 
     // The sword: raised to listen, lowered to walk.
     const up_=t<PRINTS?s(LISTEN-1.0,LISTEN,t)*(1-.45*s(LOOK+.3,LOOK+1.3,t)):t>=SEVEN&&t<GATE?.55:0;
@@ -364,7 +396,12 @@
     take(ENTER,END,40,[.55,1.25,PZ-4.9],[.30,1.38,PZ-5.3],[0,1.35,PZ],[0,1.40,PZ-2]);
     return list;
   }
+  // The relic first, then the road. On the seventh print her eyes stay down for one beat longer than her chin.
+  function eyes(S,t){
+    acting.gaze(S,-.14*pulse(LISTEN,LISTEN+.14,LOOK+.1,LOOK+.24,t),-.30*pulse(LOOK+.1,LOOK+.24,PRINTS,PRINTS+.1,t)-.30*during(SEVEN,GATE,t)*(1-s(22.95,23.1,t))+.08*during(SEVEN,GATE,t)*s(22.95,23.1,t));
+  }
   function overlay(S,t){
+    eyes(S,t);
     const f=S.UI.fade.style,flash=S.flash||0,black=Math.max(1-s(.1,1.8,t),s(30.2,30.95,t));
     // The gate's glow takes the frame, then cools to black without a snap.
     if(t>29){const k=1-s(30.05,30.85,t);f.background=`rgb(${255*k|0},${217*k*k|0},${160*k*k*k|0})`;f.opacity=s(29.2,30.1,t);}

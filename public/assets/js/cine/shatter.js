@@ -5,7 +5,7 @@
   if(!pilot||!M||!B||!H)return;
   const T=THREE,{V3:v,rnd,lerp,smooth:s,clamp,phone,rotBone,palm,
     makeMotes,bellBuffer,clinkBuffer,thudBuffer,noiseBuffer}=C.tools;
-  const {relic,rise}=B,{hall,act,DY,CZ,CY,CR}=H;
+  const {relic,rise,acting}=B,{hall,act,DY,CZ,CY,CR}=H;
   const END=30,BASE='assets/cine/cycle/',tau=Math.PI*2,X=[1,0,0],Y=[0,1,0];
   const pulse=(a,b,c,d,t)=>s(a,b,t)*(1-s(c,d,t)),during=(a,b,t)=>t>=a&&t<b?1:0;
   const LINES=[{t:15.3,file:'../../../assets/audio/voice/arc_shatter.mp3',text:'It’s over. Look at the sky. Thank you, my friend.'}];
@@ -83,7 +83,7 @@
     S.clock={value:0};S.warm={value:0};S.sparkAt={value:new T.Vector3()};
     S.sky.mesh.visible=false;S.tear.visible=false;S.glint.visible=false;S.ash.pts.visible=false;S.lyra.root.visible=false;
     scene.fog.density=.026;
-    hall(S,{loose:true});S.beam.material.uniforms.lit={value:0};relic(S);crown(S);glassfall(S);
+    acting.loosen(S);hall(S,{loose:true});S.beam.material.uniforms.lit={value:0};relic(S);crown(S);glassfall(S);
     S.hemi=scene.children.find(o=>o.isHemisphereLight);
     let k=0;S.vein=new T.MeshStandardMaterial({color:0x9a7a48,metalness:.5,roughness:.35,emissive:new T.Color(1.,.55,.18),emissiveIntensity:0});
     S.blade.traverse(o=>{if(o.isMesh){if(k===2||k===3)o.material=S.vein;k++;}});
@@ -121,15 +121,23 @@
     {const k=S.lit.value*(1-s(BREAK,BREAK+1.5,t));S.beam.material.uniforms.lit.value=k;S.beam.visible=k>.002;}
 
     // Her blow.
-    const lift=s(6.3,8.5,t),cut=t<HIT?Math.pow(clamp((t-(HIT-.34))/.34,0,1),2.2):1,rest=s(11.0,13.0,t);
+    const lift=s(6.3,8.5,t),cut=t<HIT?Math.pow(clamp((t-(HIT-.34))/.34,0,1),2.2):1,rest=s(11.0,13.0,t),wrist=s(11.35,13.55,t),pt=Math.max(0,t-12.9);
     const ease=t<HIT?0:pulse(HIT,HIT+.02,HIT+.35,HIT+1.2,t);
     act(A,dt,0,HZ,Math.PI,-5+4*lift+7*cut*(1-rest)-7*during(DAWN,SKY,t)*s(16.8,18.4,t)-11*during(SKY,LAST,t),0,0);
     A.root.position.y=0;
     rotBone(A,'spine_02',Y,-13*lift*(1-cut)+17*cut*(1-rest));rotBone(A,'spine_02',X,-3*lift*(1-cut)+11*cut*(1-rest));A.root.updateMatrixWorld(true);
+    // Filled before the blow, emptied long after it. The breath that follows is the first easy one.
+    acting.breathe(A,1.1*acting.breath(t,7.5,8.6,9.55,1.1,.35)-.7*pulse(HIT,HIT+.3,12.2,13.4,t)+acting.breath(t,14.75,15.5,15.7,.8,1.2)+acting.breath(t,18.5,19.4,20.2,.9,1.4)+acting.breath(t,25.3,26.3,26.5,1,1.3));
+    acting.tilt(A,2.6*pulse(17.6,18.7,SKY,SKY+.1,t));
+    // Cold air drops from the dial, then the morning comes in through it. The cloth hears about both late.
+    {const u=Math.max(0,t-HIT-.22),blow=u>0?s(0,.25,u)*Math.exp(-u*.62)*(.72+.28*Math.cos(u*2.9)):0,air=s(13.2,16,t)*(.62+.38*Math.sin(t*1.15)),k=.16*blow+.030*air;
+      acting.trail(S,t,.05*blow*Math.sin(u*2.1)+.020*air+.05*s(SKY,21.4,t)*(1-s(23.5,25.5,t)),.40*k,k);}
     const z=HZ,low={h:v(.31,.90,z-.12),d:v(.12,-.52,-.85),g:v(.9,.3,-.2),p:v(.50,1.0,z+.10)},
       high={h:v(.33,1.60,z-.10),d:v(.16,.86,.42),g:v(.2,.3,-1),p:v(.72,1.28,z-.02)},
       strike={h:v(.12,1.17,z-.47),d:v(-.14,-.12,-.98),g:v(.35,1,.1),p:v(.52,1.05,z-.12)};
-    const q={};for(const k of ['h','d','g','p'])q[k]=low[k].clone().lerp(high[k],lift).lerp(strike[k],cut).lerp(low[k],rest);
+    const q={};for(const k of ['h','d','g','p'])q[k]=low[k].clone().lerp(high[k],lift).lerp(strike[k],cut).lerp(low[k],k==='h'||k==='p'?rest:wrist);
+    // The arm comes down first. The wrist follows, dips past its rest and comes back once.
+    {const w=s(0,.25,pt)*Math.exp(-pt*2.3);q.d.y-=.13*w*Math.cos(pt*5.2);q.d.x+=.05*w*Math.sin(pt*5.2);q.h.y-=.010*w*Math.cos(pt*5.2-.6);}
     if(cut>0&&cut<1)q.h.y+=.10*Math.sin(cut*Math.PI);
     q.h.y+=.012*jolt*ease;
     // Her voice leaves the relic with the last word.
@@ -154,6 +162,9 @@
       f.o.rotation.set((5+6*f.r[1])*land,(3+7*f.r[2])*land,(4+5*f.r[3])*land);
     });
 
+    // The last chains run out through the floor of the picture and leave the morning whole.
+    S.chains.forEach((c,i)=>{const e=Math.max(0,t-BREAK-[1.55,1.15,1.95,1.7][i]);c.position.y=9.5-4.9*e*e;c.visible=c.position.y>-4.6;});
+
     // The throne comes apart from the top down.
     for(const p of S.loose){
       const top=clamp((p.y-DY)/4.6,0,1),e=Math.max(0,t-(BREAK+.35+(1-top)*1.0+p.r[0]*.35)),h=Math.max(.02,p.y-DY-.10-.18*p.r[1]),tf=Math.sqrt(h/4.9),k=Math.min(e,tf),m=k/tf,sink=0;
@@ -163,7 +174,7 @@
 
     // Six cloaks, and nothing holding them any more.
     S.cloaks.forEach((g,i)=>{
-      const c=g.children[g.children.length-1],e=Math.max(0,t-(20.4+[1.5,.7,1.0,.35,.5,0][i])),gust=pulse(BREAK,BREAK+.6,BREAK+1.4,DAWN,t)*.35+s(SKY-.2,21,t)*.6;
+      const c=g.children[g.children.length-1],e=Math.max(0,t-(20.4+[1.5,.7,1.0,.35,.5,0][i])),late=Math.max(0,t-BREAK-.25-.09*i),gust=.40*s(0,.7,late)*Math.exp(-late*.42)*(.70+.30*Math.cos(late*2.2+i*.4))*(1-s(DAWN+3,SKY-.2,t))+s(SKY-.2,21,t)*.6;
       g.rotation.x=0;g.rotation.z=.014*Math.sin(t*.7+i*2.1);
       c.rotation.x=-gust*(.75+.25*Math.sin(t*3.1+i*1.9))-e*.55;
       if(!c.home)c.home=c.position.clone();
@@ -210,7 +221,12 @@
     take(LAST,END,33,at(-.30,-.14,-2.05),at(-.12,-.05,-1.32),at(.02,-.16,0),at(.02,-.05,0));
     return list;
   }
+  // Daylight finds her eyes before it finds her voice; then they follow the light that is leaving.
+  function eyes(S,t){
+    acting.gaze(S,-.24*pulse(18.05,18.2,SKY,SKY+.1,t),-.24*pulse(DAWN,DAWN+.05,14.95,15.1,t)-.10*pulse(17.3,17.44,18.05,18.2,t)+.10*pulse(18.05,18.2,SKY,SKY+.1,t));
+  }
   function overlay(S,t){
+    eyes(S,t);
     const f=S.UI.fade.style,flash=S.flash||0,black=Math.max(1-s(.1,1.8,t),s(28.2,29.85,t));
     f.background=flash>black?'#fff0d2':'#000';f.opacity=Math.max(black,flash);
     if(t>.45&&t<3.95)return ['SHATTER THE THRONE','Breaker of Cycles',pulse(.45,1.25,3.05,3.95,t)];
