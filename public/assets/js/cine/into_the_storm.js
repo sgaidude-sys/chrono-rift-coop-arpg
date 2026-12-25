@@ -316,8 +316,8 @@
     if(!A.sole)soles(S,A);
     const ox=t<LISTEN?(S.camera.aspect<1?1.0:-.85):0;act(A,dt,ox,z,Math.PI,4+13*heed+15*down-6*during(SEVEN,GATE,t)*s(SEVEN,SEVEN+1.2,t),-11*heed,walk);
     A.root.visible=!(t>=PRINTS&&t<STEP);
-    // The stride was made for softer ground. Let her down until the lower boot carries her.
-    if(t>=STEP){const low=Math.min(...soles(S,A).map(p=>p.y));if(isFinite(low)){A.root.position.y=-clamp(low,-.01,.05);A.root.updateMatrixWorld(true);}}
+    // The stride was made for softer ground. Where the picture is all boot, let her down until the lower one carries her.
+    if(t>=STEP&&t<SEVEN){const low=Math.min(...soles(S,A).map(p=>p.y));if(isFinite(low)){A.root.position.y=-clamp(low,-.01,.05);A.root.updateMatrixWorld(true);}}
     // A breath before the word, held through it. Another at the gate, let go only as she moves.
     acting.breathe(A,acting.breath(t,LOOK+.35,LOOK+1.1,LOOK+1.3)+acting.breath(t,21.75,22.3,23.1,.55,1.1)+acting.breath(t,GATE+1.7,GATE+2.6,ENTER-.1,1,1));
     acting.tilt(A,2.4*pulse(6.2,7.6,LOOK-1.2,LOOK,t));
