@@ -308,9 +308,9 @@ function growLocks(o,V,K,out,skin){
     const x0=Math.min(V[a],V[b],V[c]),x1=Math.max(V[a],V[b],V[c]),z0=Math.min(V[a+2],V[b+2],V[c+2]),z1=Math.max(V[a+2],V[b+2],V[c+2]),d=(V[b+2]-V[c+2])*(V[a]-V[c])+(V[c]-V[b])*(V[a+2]-V[c+2]);if(Math.abs(d)<1e-12)continue;
     for(let i=Math.max(0,Math.ceil((x0-X0)/ST));i<NX&&X0+i*ST<=x1;i++)for(let j=Math.max(0,Math.ceil((z0-Z0)/ST));j<NZ&&Z0+j*ST<=z1;j++){const x=X0+i*ST,z=Z0+j*ST,
       p=((V[b+2]-V[c+2])*(x-V[c])+(V[c]-V[b])*(z-V[c+2]))/d,q=((V[c+2]-V[a+2])*(x-V[c])+(V[a]-V[c])*(z-V[c+2]))/d;if(p<0||q<0||p+q>1)continue;const y=p*V[a+1]+q*V[b+1]+(1-p-q)*V[c+1];if(y<g[j*NX+i])g[j*NX+i]=y;}}
-  const J=o.J,Q=o.rest,row=J.nu,e0=J.side,e1=row-1-J.side,mid=row>>1,face=(x,z)=>{                        // depth of the new face at a point
+  const J=o.J,Q=o.rest,row=J.nu,e0=J.side,e1=row-1-J.side,mid=row>>1,face=o.faceY||((x,z)=>{                        // depth of the new face at a point
     let a=0;while(a<J.nv-7&&Q[((a+1)*row+mid)*3+2]>z)a++;const at=r=>{const q=r*row;x=Math.max(-.075,x);for(let c=e0;c<e1;c++){const x1=Q[(q+c+1)*3];if(x<=x1||c===e1-1){const xa=Q[(q+c)*3],t=Math.max(-.4,Math.min(1.4,(x-xa)/((x1-xa)||1e-6)));return Q[(q+c)*3+1]*(1-t)+Q[(q+c+1)*3+1]*t;}}};
-    const za=Q[(a*row+mid)*3+2],zb=Q[((a+1)*row+mid)*3+2],f=Math.max(0,Math.min(1,(za-z)/((za-zb)||1e-6)));return at(a)*(1-f)+at(a+1)*f;};
+    const za=Q[(a*row+mid)*3+2],zb=Q[((a+1)*row+mid)*3+2],f=Math.max(0,Math.min(1,(za-z)/((za-zb)||1e-6)));return at(a)*(1-f)+at(a+1)*f;});
   const front=(x,z,w)=>{let m=face(x,z)-.0022;const i0=Math.round((x-X0)/ST),j0=Math.round((z-Z0)/ST),r=Math.max(1,Math.round(w*.9/ST));for(let i=i0-r;i<=i0+r;i++)for(let j=j0-1;j<=j0+1;j++){const y=i>=0&&i<NX&&j>=0&&j<NZ?g[j*NX+i]:9;if(y<9&&y>face(x,z)-.055)m=Math.min(m,y);}return m;};
   const NT=22,NW=7,pos=[],uv=[],id=[],ix=[];
   L.f.forEach(([x0,h0,x1,h1,w,sw],n)=>{const C=[],long=Math.abs(x0)>55;
@@ -359,7 +359,7 @@ function* strip(geo,toRest,o,isSkin,cls,head){
   const V=new Float32Array(n*3),K=new Uint8Array(n);
   for(let i=0;i<n;i++){p.fromBufferAttribute(P,i).applyMatrix4(toRest);V[i*3]=p.x-D.cx;V[i*3+1]=p.y;V[i*3+2]=p.z;K[i]=isSkin(i)?1:0;}
   const H=STYLE[cls].hair,dark=!!H[2],zTop=D.ez+H[0]-H[1]-.003,src=geo.index.array,cut=new Uint8Array(src.length/3);let gone=0,out=[];
-  const edge=z=>{let a=0;while(a<nr-1&&R[(a*nu+mid)*3+2]>z)a++;return R[(a*nu+s1)*3];};
+  const edge=o.edge||(z=>{let a=0;while(a<nr-1&&R[(a*nu+mid)*3+2]>z)a++;return R[(a*nu+s1)*3];});
   for(let t=0;t<src.length;t+=3){const a=src[t],b=src[t+1],c=src[t+2],x=(V[a*3]+V[b*3]+V[c*3])/3,y=(V[a*3+1]+V[b*3+1]+V[c*3+1])/3,z=(V[a*3+2]+V[b*3+2]+V[c*3+2])/3,ax=Math.abs(x);
     let drop=false;
     if(ax<.074&&z>(D.b0||D.bot)+(y>.026?.003:cls==='vanguard'?-.009:-.004)&&z<zTop&&y<.052){const k=K[a]+K[b]+K[c],r=y-skin(Math.sign(x)*Math.min(ax,.056),z);
@@ -371,6 +371,7 @@ function* strip(geo,toRest,o,isSkin,cls,head){
     if(ax<.036&&y>.004&&y<.072&&z>(D.b0||D.bot)+(cls==='ranger'?.008:.003)&&z<D.mz+.012&&(!dark||K[a]+K[b]+K[c]>1))drop=true;                                             // old throat, under the new one
     if(cls==='vanguard'&&ax<.034&&y>-.04&&y<.0355&&z<D.bot+.004&&z>D.bot-.024)drop=true;                       // what was left of her old chin, in front of the new neck
     if(cls==='berserker'&&ax<.056&&y>-.02&&y<.056&&z>(D.b0||D.bot)-.002&&z<D.mz+.004)drop=true;                         // red shards under the jaw
+    if(o.edge&&K[a]+K[b]+K[c]===3&&z>D.bot-.002&&z<D.ez+.02&&y<.090&&ax<.074&&(!dark||y>.030||ax<edge(z)+.003))drop=true;     // version 6 has cheeks and a jaw back to the ear
     if(drop){gone++;cut[t/3]=1;}}
   yield;
   // trim the slivers left hanging along the cut: triangles that lost two or more neighbours
@@ -410,11 +411,11 @@ function* strip(geo,toRest,o,isSkin,cls,head){
    g.setAttribute('position',flt);}
   g.setAttribute('hHair',new THREE.BufferAttribute(hh,1));g.setIndex(out);g.clearGroups();return {g,gone};
 }
-const CR_FACE4=window.CR_FACE4={STYLE,attachSync(g,f,cls,data){const it=this.steps(g,f,cls,data);while(!it.next().done);},*steps(g,f,cls,data){
+const CR_FACE4=window.CR_FACE4={STYLE,LOCKS,attachSync(g,f,cls,data){const it=this.steps(g,f,cls,data);while(!it.next().done);},*steps(g,f,cls,data){
   let mesh;g.scene.traverse(o=>{if(!mesh&&o.isSkinnedMesh)mesh=o;});const u=f.uniforms,rest=u.hfRest.value;
   const U={fA:{value:new THREE.Vector4()},fB:{value:new THREE.Vector4()},fC:{value:new THREE.Vector4()},fD:{value:new THREE.Vector4()},fFill:{value:1},cSkin:{value:u.hfL0.value.clone().lerp(u.hfL1.value,.5).multiply(new THREE.Color(u.hfVC.value.x,u.hfVC.value.y,u.hfVC.value.z))}};
   if(STYLE[cls].tone)U.cSkin.value.multiply(new THREE.Color(...STYLE[cls].tone));
-  const o=build(cls,data,U);yield;{const mt=[].concat(mesh.material)[0],test=skinTest(mesh.geometry,mt.map,cls);yield;const r=yield* strip(mesh.geometry,rest,o,test,cls,mesh.skeleton.bones.findIndex(b=>b.name==='Head'));mesh.geometry=r.g;o.stripped=r.gone;}u.hfIrisOn.value=0;
+  const o=(data.v===6?CR_FACE4.build6:build)(cls,data,U);yield;{const mt=[].concat(mesh.material)[0],test=skinTest(mesh.geometry,mt.map,cls);yield;const r=yield* strip(mesh.geometry,rest,o,test,cls,mesh.skeleton.bones.findIndex(b=>b.name==='Head'));mesh.geometry=r.g;o.stripped=r.gone;}u.hfIrisOn.value=0;
   const sk=mesh.skeleton,i=sk.bones.findIndex(b=>b.name==='Head');
   const toBl=new THREE.Matrix4().set(1,0,0,0,0,0,-1,0,0,1,0,0,0,0,0,1);
   o.matrixAutoUpdate=false;o.matrix.copy(sk.boneInverses[i]).multiply(mesh.bindMatrix).multiply(rest.clone().invert()).multiply(toBl);
@@ -433,6 +434,9 @@ float hBand(float s,float z,float f,float zf,float w){return mix(.5,hNoise(vec2(
        vec3 k=c/max(lc,.01),ks=hfSkin/dot(hfSkin,vec3(.33));
        float skinny=smoothstep(1.7*lh,3.2*lh,lc)*(1.-smoothstep(.28,.60,length(k-ks)));
        diffuseColor.rgb=mix(c,hc*(.8+.25*smoothstep(0.,.5,lc)),box*skinny);}`:''}
+      ${o.edge&&!dark?`{vec3 hc=hfHairC*hfVC;float br=diffuseColor.b/max(diffuseColor.r,.02)*hc.r/max(hc.b,.01),hx=abs(hfP.x-(${F(o.D.cx)}));     // skin left on the old side hair takes the hair's colour
+       float k=${cls==='vanguard'?'smoothstep(1.03,1.13,br)':'smoothstep(.88,.76,br)'}*step(.030,hx)*step(hx,.085)*step(hfP.y,.095)*smoothstep(${F(o.D.ez+.004)},${F(o.D.ez-.006)},hfP.z)*step(${F(o.D.bot-.004)},hfP.z);
+       diffuseColor.rgb=mix(diffuseColor.rgb,hc*clamp(dot(diffuseColor.rgb,vec3(.45)),.35,1.),k);}`:''}
       ${cls==='vanguard'?`if(abs(hfP.x-(${F(o.D.cx)}))<.050&&hfP.y<.040&&hfP.z<${F(o.D.mz-.018)}&&hfP.z>${F(o.D.bot-.004)})discard;`:''}
       ${LOCKS[cls]?`{float hx=abs(hfP.x-(${F(o.D.cx)}));if(hfP.y<.034&&(hx<.053&&hfP.z<${F(o.D.ez+(LOCKS[cls]?.line||0))}+.05*max(hx-.03,0.)||${cls==='vanguard'?'hx>.037&&':''}hx<${cls==='arcanist'?'.061':'.057'}&&hfP.z<${F(o.D.ez+(cls==='vanguard'?.006:0))})&&hfP.z>${F(o.D.mz-.022)})discard;}`:''}
       hW=smoothstep(.35,.8,vHair);
@@ -473,7 +477,7 @@ float hBand(float s,float z,float f,float zf,float w){return mix(.5,hNoise(vec2(
   return f;}};
 // Films: the face data travels with the film's other files, then follows the same expression tracks as the older face.
 let faces4=null,loading=null;
-CR_FACE4.load=()=>loading||(loading=fetch('assets/models/heroes/hero_faces4.json?v=5').then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json();}).then(d=>faces4=d).catch(e=>{loading=null;console.warn('[face4]',e);return null;}));
+CR_FACE4.load=()=>loading||(loading=fetch(CR_FACE4.build6?'assets/models/heroes/hero_faces6.json?v=1':'assets/models/heroes/hero_faces4.json?v=5').then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json();}).then(d=>faces4=d).catch(e=>{loading=null;console.warn('[face4]',e);return null;}));
 CR_FACE4.wear=(model,f,cls,fill=1)=>{const it=CR_FACE4.wearSteps(model,f,cls,fill);let r;while(!(r=it.next()).done);return r.value;};
 // The same work in slices of a few milliseconds, for a film that is prepared while the player is still fighting.
 CR_FACE4.wearSteps=function*(model,f,cls,fill=1){
