@@ -132,10 +132,12 @@
   .hs-cap { font: 600 10.5px 'Plus Jakarta Sans', sans-serif; letter-spacing: .26em; color: rgba(245,242,235,.6); text-transform: uppercase; white-space: nowrap; }
   .hs-row { display: flex; gap: 18px; align-items: flex-end; }
   .hs-field { min-width: 0; }
-  .hs-field label { display: block; font: 700 9px 'Plus Jakarta Sans', sans-serif; letter-spacing: .3em; color: rgba(245,242,235,.48); margin-bottom: 3px; }
+  .hs-field label { display: block; font: 700 9.5px 'Plus Jakarta Sans', sans-serif; letter-spacing: .24em; color: rgba(245,242,235,.76); margin-bottom: 3px; }
   .hs-field input { all: unset; box-sizing: border-box; width: 190px; padding: 5px 0; font: 600 15px 'Plus Jakarta Sans', sans-serif; color: #F5F2EB; border-bottom: 1px solid rgba(217,181,106,.55); transition: border-color .2s; }
+  #hero-name-input { padding: 7px 10px; background: rgba(8,10,18,.62); border: 1px solid rgba(217,181,106,.5); }
+  #hero-name-input:focus { border-color: #fff3cf; background: rgba(14,17,28,.86); box-shadow: 0 0 0 2px rgba(255,243,207,.26); }
   .hs-field input:focus { border-bottom-color: #fff3cf; }
-  .hs-field input::placeholder { color: rgba(245,242,235,.38); }
+  .hs-field input::placeholder { color: rgba(245,242,235,.62); }
   .hs-realm-btn { all: unset; box-sizing: border-box; cursor: pointer; display: block; max-width: 170px; padding: 6px 0 5px; font: 600 13px 'Plus Jakarta Sans', sans-serif; color: #F5F2EB;
     border-bottom: 1px solid rgba(217,181,106,.3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .hs-realm-btn em { font-style: normal; color: #d9b56a; font-size: 10px; margin-left: 8px; letter-spacing: .12em; }

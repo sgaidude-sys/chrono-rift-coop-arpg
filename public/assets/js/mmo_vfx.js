@@ -537,9 +537,13 @@
               vec3 ab = uOccB - uOccA;
               float t = clamp(dot(vOccW - uOccA, ab) / max(dot(ab, ab), 0.0001), 0.0, 1.0);
               float d = length(vOccW - (uOccA + ab * t));
+              // a cone from the hero to the lens, not a tube: the opening stays the same size on screen, so a tree
+              // beside the camera keeps its crown. Its edge thins out through a fine fixed grain instead of a checker.
               if (t > 0.06 && vOccW.y > 0.9) {
-                float dither = mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0);
-                if (d < 2.6 || (d < 3.6 && dither > 0.5)) discard;
+                float r = mix(2.5, 0.55, t);
+                float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+                float keep = smoothstep(r * 0.72, r * 1.3, d) * smoothstep(0.9, 2.4, length(vOccW - uOccB));
+                if (keep < 0.996 && grain >= keep) discard;
               }
             }`);
       };

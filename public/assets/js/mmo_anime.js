@@ -163,7 +163,9 @@
         float hEdge = smoothstep(0.20, 0.72, hFres);
         vec3 skyRim = mix(uAnimeRim, vec3(0.72, 0.86, 1.0), uAnimeNight * 0.78);
         vec3 heroRimCol = mix(skyRim, uHeroCol, 0.48);
-        float rimPower = (0.46 + 0.34 * uAnimeNight - 0.18 * uNaturalLight) * uHeroRim;
+        float shade = (1.0 - lit) * (1.0 - uAnimeNight);
+        heroRimCol = mix(heroRimCol, vec3(0.60, 0.78, 1.0), 0.62 * shade);      // a cool edge on the side the sun leaves
+        float rimPower = (0.46 + 0.34 * uAnimeNight - 0.18 * uNaturalLight + 0.26 * shade) * uHeroRim;
         totalEmissiveRadiance += heroRimCol * hEdge * rimPower;
       }
       // Escalating Blacksmith Temper Weapon Glow Shader (+1..+2 gleam, +3 Azure, +6 Arcane, +9 Solar, +12 Sovereign)
@@ -314,7 +316,7 @@
     const profile = { heroRim, heroCol, heat, detail };
     for (const key of keys.split(' ')) creatureFinish.set(key, profile);
   }
-  finish('monster_imp', .36, 0xffb45e, .065);
+  finish('monster_imp', .4, 0xffb45e, .13);
   finish('qm/fly_dragon', .32, 0xffcb75, .14);
   finish('qm/more_dragon qm/fly_dragon_evolved', .28, 0xffc481);
   finish('qm/big_demon qm/fly_alpaking_evolved', .33, 0xff9759, .085);

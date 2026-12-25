@@ -68,7 +68,7 @@
   function strike(g, m, F, on, mult, label, once = 'struck') { if (!on || F[once] || g.player.dead) return false; F[once] = true; (m._meleeLabels = m._meleeLabels || new Set()).add(label); g.bossHit(m, mult, label); return true; }
 
   function hurt(g, m, n, by) {
-    if (m.dead) return; m.aggroTimer = 5; if (m.hp - n > 1) { m.hp -= n; return; } const F = m._ti; if (F && F.D.lastStand && F.D.lastStand(g, m, F)) { m.hp = Math.max(1, m.hp); return; }
+    if (m.dead) return; if (g.bossAllow) { n = g.bossAllow(m, n); if (!(n > 0)) return; } m.aggroTimer = 5; if (m.hp - n > 1) { m.hp -= n; return; } const F = m._ti; if (F && F.D.lastStand && F.D.lastStand(g, m, F)) { m.hp = Math.max(1, m.hp); return; }
     R.mute = performance.now() + 3600; m.hp = 1; m._tiKill = true; try { orig.applyDamageToMonster.call(g, m, 1e7, true, by || g.player); } finally { m._tiKill = false; }
     m.hasDeathClip = true; m.deathDuration = 60; m.deathTimer = F.D.T.death || 9.6; m._finx = null; m.kbVel?.set(0, 0, 0); slow.call(g, .35, 1.1); shake(g, .5);
   }

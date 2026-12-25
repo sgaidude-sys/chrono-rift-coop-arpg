@@ -399,11 +399,11 @@
       }
       B.closeFrame = (B.closeFrame || 0) + (close - (B.closeFrame || 0)) * (1 - Math.exp(-dt * 4));
       const tz = tearLook ? Math.min(30, B.cam0.zoom + 12) : (sky ? Math.min(30, B.cam0.zoom + 11) : (B.state === 'omen' ? Math.min(30, B.cam0.zoom + 3) : (fight ? Math.min(30, B.cam0.zoom + 8) : B.cam0.zoom)));
-      const tp = tearLook ? 0.16 : (B.state === 'arrive' && ak < 0.55 ? 0.18 : (sky ? 0.22 : (B.state === 'omen' ? Math.max(0.4, B.cam0.pitch - 0.2) : (fight ? Math.max(0.42, B.cam0.pitch - 0.12) : B.cam0.pitch))));
+      const tp = tearLook ? 0.16 : (B.state === 'arrive' ? (ak < 0.55 ? 0.18 : 0.2) : (sky ? 0.22 : (B.state === 'omen' ? Math.max(0.4, B.cam0.pitch - 0.2) : (fight ? Math.max(0.42, B.cam0.pitch - 0.12) : B.cam0.pitch))));
       this.cameraZoom += (Math.min(30 + 4*B.closeFrame, tz + (fight || sky ? extra : 0) + B.closeFrame * 11) - this.cameraZoom) * k;
       // A higher sight line brings the head and the player into the
       // same frame on landing. The dive still uses its low warning angle.
-      this.cameraPitch += (tp + .13 * B.closeFrame - this.cameraPitch) * k;
+      this.cameraPitch += (tp + (B.state === 'arrive' ? 0 : .13) * B.closeFrame - this.cameraPitch) * k;      // coming down he is seen from below: his head stays in the picture
       const baseFov = B.cam0.fov || 44;
       const tgtFov = (tearLook || (B.state === 'arrive' && ak < 0.55)) ? baseFov + 5 : baseFov;
       if (typeof this._baseFov !== 'number') this._baseFov = baseFov;
@@ -419,8 +419,14 @@
         look.set(m.pos.x, (m.hover || 0) + 5 + ty, m.pos.z);
         look.x += (B.land.x - look.x) * pass;
         look.z += (B.land.z - look.z) * pass;
-        look.y -= pass * ((m.hover || 0) * .68 + 1.8);
-        this._camLookBlend = .68 - .46 * pass;
+        look.y -= pass * ((m.hover || 0) * .3 + .4);
+        this._camLookBlend = .68 - .24 * pass;
+        // and as he settles: look up and step back until the top of his head is in, then no further
+        if (ak > .5 && this.camera) {
+          const top = V(m.pos.x, (m.hover || 0) + 15 + ty, m.pos.z).project(this.camera), want = top.z < 1 ? THREE.MathUtils.clamp((top.y - .7) * 2.4, 0, 1) : 1;
+          B.rise = (B.rise || 0) + (want - (B.rise || 0)) * (1 - Math.exp(-dt * (want > (B.rise || 0) ? 7 : 1.2)));
+          look.y += 9 * B.rise; this._camLookBlend += .3 * B.rise; this.cameraZoom = Math.min(40, this.cameraZoom + 14 * dt * B.rise);
+        }
       } else if (B.state === 'stand' && B.closeFrame > .015 && this.player?.pos) {
         const p = this.player.pos;
         const y = this.terrainVisualHeight?.(p.x,p.z) || 0;

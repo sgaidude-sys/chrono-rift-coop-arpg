@@ -302,7 +302,7 @@
 
   // real damage to him, however it was dealt
   function hurt(g, m, n, by) {
-    if (m.dead) return; m.aggroTimer = 5; if (m.hp - n > 1) { m.hp -= n; return; }
+    if (m.dead) return; if (g.bossAllow) { n = g.bossAllow(m, n); if (!(n > 0)) return; } m.aggroTimer = 5; if (m.hp - n > 1) { m.hp -= n; return; }
     R.mute = performance.now() + 3600; m.hp = 1; m._igKill = true; try { orig.applyDamageToMonster.call(g, m, 1e7, true, by || g.player); } finally { m._igKill = false; }
     g.storyStopWyrmBreath?.(); m.hasDeathClip = true; m.deathDuration = 60; m.deathTimer = 9.6; m._finx = null; m.kbVel?.set(0, 0, 0); slow.call(g, .35, 1.1); sfx(g, 'dragon_roar_fierce', 1, .72); shake(g, .5);
   }

@@ -874,7 +874,10 @@
       const jaw = W ? W.jaw : m.pos, share = down ? .5 : .36;
       const lx = p.pos.x + (jaw.x - p.pos.x) * share, lz = p.pos.z + (jaw.z - p.pos.z) * share;
       const ly = gy + 1.35 + p.pos.y * .75 + clamp((flying ? m.hover + 5 : jaw.y - gy) - 1.35 - p.pos.y, 0, 12) * (down ? .3 : .46);
-      const s = 1 - Math.exp(-dt * 4.5); look.x += (lx - look.x) * s; look.y += (ly - look.y) * s; look.z += (lz - look.z) * s;
+      // his roar lifts the head out of the picture: look up and step back, by no more than he needs
+      const cam = this.camera; let lift = 0; if (W && !flying && !down && cam) { const q = V(jaw.x, jaw.y + 2.6, jaw.z).project(cam); if (q.z < 1) lift = clamp((q.y - .62) * 2.2, 0, 1); if (F.step === 'roar') lift = Math.max(lift, .75); }
+      B.lift = (B.lift || 0) + (lift - (B.lift || 0)) * (1 - Math.exp(-dt * (lift > (B.lift || 0) ? 5 : .7))); this.cameraZoom += B.lift * dt * 9;
+      const s = 1 - Math.exp(-dt * 4.5); look.x += (lx - look.x) * s; look.y += (ly + 3.4 * B.lift - look.y) * s; look.z += (lz - look.z) * s;
       this._camLookBlend = Math.min(1, (this._camLookBlend || 0) + dt * 1.6);
     },
 

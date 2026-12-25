@@ -338,7 +338,7 @@
   }
   // real damage to him, however it was dealt
   function hurt(g, m, n, by) {
-    if (m.dead) return; m.aggroTimer = 5; if (m.hp - n > 1) { m.hp -= n; return; }
+    if (m.dead) return; if (g.bossAllow) { n = g.bossAllow(m, n); if (!(n > 0)) return; } m.aggroTimer = 5; if (m.hp - n > 1) { m.hp -= n; return; }
     // no white burst at the end: the weight of him going down is the picture
     R.mute = performance.now() + 3600; const p0 = V(m.pos.x, 0, m.pos.z); m.hp = 1; const H = m._head; m._tbKill = true; try { orig.applyDamageToMonster.call(g, m, 1e7, true, by || g.player); } finally { m._tbKill = false; } if (H) H.cc = null;
     m.hasDeathClip = true; m.deathDuration = 60; m.deathTimer = 9.4; m._finx = null; m.kbVel?.set(0, 0, 0);

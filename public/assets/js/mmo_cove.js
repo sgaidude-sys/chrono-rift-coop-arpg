@@ -649,7 +649,7 @@ roughnessFactor = mix(roughnessFactor, .29 + .18*wash, damp);`)
   // ---------------------------------------------------------------------------------------------
   const CONTACT_SKIP = /Grass_cluster|Beach_rock_ground|rigging|cove_/i;
   function contactStrength(name) {
-    if (/Driftwood|Log/i.test(name)) return 0.32;
+    if (/Driftwood|Log|ribs/i.test(name)) return 0.32;
     if (/Cliff/i.test(name)) return 0.3;
     if (/Boat|ship|Circle/i.test(name)) return 0.30;
     // the flat scanned slabs barely rise from the sand: a wide dark ring around them reads as a decal
@@ -1203,12 +1203,14 @@ ${SEA_LOW ? '' : `// tilted sedimentary beds, in step with the headland's ground
   // Ignaroth's skinned Fly clip baked into a 4x4 atlas. Game +Z runs down the texture.
   const WING_F = `
     uniform sampler2D uAtlas;
-    uniform float uA, uPhase;
+    uniform float uA, uPhase, uSoft;
     varying vec2 vP;
     #include <fog_pars_fragment>
+    float tap(vec2 tile, vec2 q) { return texture2D(uAtlas, (tile + clamp(q * 0.5 + 0.5, 0.01, 0.99)) * 0.25).r; }
     float wing(float frame) {
-      vec2 tile = vec2(mod(frame, 4.0), floor(frame * 0.25));
-      return texture2D(uAtlas, (tile + vP * 0.5 + 0.5) * 0.25).r;
+      vec2 tile = vec2(mod(frame, 4.0), floor(frame * 0.25)); float s = uSoft;      // the penumbra: wide while he is high
+      return tap(tile, vP) * .28 + (tap(tile, vP + vec2(s, 0.)) + tap(tile, vP - vec2(s, 0.)) + tap(tile, vP + vec2(0., s)) + tap(tile, vP - vec2(0., s))) * .11
+        + (tap(tile, vP + s * .7) + tap(tile, vP - s * .7) + tap(tile, vP + vec2(s, -s) * .7) + tap(tile, vP - vec2(s, -s) * .7)) * .07;
     }
     void main() {
       float f = fract(uPhase) * 16.0;
@@ -1245,6 +1247,78 @@ ${SEA_LOW ? '' : `// tilted sedimentary beds, in step with the headland's ground
     N.forEach((v) => v.normalize());
     const P3 = new Float32Array(n * 3), N3 = new Float32Array(n * 3); for (let i = 0; i < n; i++) { P3.set(Q[w[i]], i * 3); N[w[i]].toArray(N3, i * 3); }
     g.setAttribute('position', new THREE.BufferAttribute(P3, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N3, 3)); g.computeBoundingBox(); g.computeBoundingSphere();
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // the beach as the storm left it. The scans were laid out one by one, evenly: here the logs are thrown
+  // together where the tide leaves them, the two sea stacks lose their cut sides and gain broken company,
+  // and the ribs of an older wreck stand in the wet sand. Runs before the footprints, camera grid and
+  // contact shade are made, so all three follow. Same materials: five more draws at most.
+  // ---------------------------------------------------------------------------------------------
+  const STREWN = {                                          // cove x, z, turn, scale, sunk, end-over-end tilt
+    Log_2: [4.6, -.8, 0, 1.12, .16, 0], Log_4: [7.4, -3.1, .78, .86, .02, .035], Log_3: [-11.2, -14.2, .5, 1, .1, 0], Log_5: [-14.4, -15.6, -.35, .92, .12, 0],
+    Log_9: [-12.6, -16.6, .2, .8, .04, 0], Log_6: [23.6, -1.2, .12, .95, .2, 0], Log_8: [25.4, 1.4, .9, 1.05, .08, .03], Log_7: [-30.5, -3.2, .35, .7, .2, 0]
+  };
+  const _hs = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
+  const _ns = (x, y) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, k = y - j, u = f * f * (3 - 2 * f), v = k * k * (3 - 2 * k); return (_hs(i, j) * (1 - u) + _hs(i + 1, j) * u) * (1 - v) + (_hs(i, j + 1) * (1 - u) + _hs(i + 1, j + 1) * u) * v; };
+  // a rock as the sea leaves it: broad and undercut at the water, narrowing and leaning above
+  function wearStack(o, seed, lean) {
+    const g = o.geometry = o.geometry.clone(), p = g.attributes.position, v = V(0, 0, 0), inv = o.matrixWorld.clone().invert(), bb = new THREE.Box3().setFromObject(o), c = bb.getCenter(V(0, 0, 0)), top = bb.max.y;
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); const a = Math.atan2(v.z - c.z, v.x - c.x), h = THREE.MathUtils.clamp(v.y / top, 0, 1), n = _ns(a * 1.7 + seed, h * 3.1 + seed * 2.3), m = _ns(a * 4.3 + seed * 5, h * 8);
+      const ledge = Math.floor(h * 5 + n * 1.4) / 5, k = 1.2 - .62 * Math.pow(ledge, 1.25) + (n - .5) * .5 + (m - .5) * .16 + .3 * Math.exp(-h * 14);
+      v.x = c.x + (v.x - c.x) * k + lean[0] * h * h * top; v.z = c.z + (v.z - c.z) * k + lean[1] * h * h * top;
+      if (h > .55) v.y -= (n * .75 + m * .25) * (h - .55) * top * .72;
+      v.applyMatrix4(inv); p.setXYZ(i, v.x, v.y, v.z);
+    }
+    g.computeVertexNormals(); g.computeBoundingBox(); g.computeBoundingSphere();
+  }
+  function companion(o, dx, dz, sx, sy, turn) {              // a smaller piece of the same rock, broken off it
+    const m = new THREE.Mesh(o.geometry, o.material); m.name = o.name + '_b'; const bb = new THREE.Box3().setFromObject(o), c = bb.getCenter(V(0, 0, 0));
+    m.matrixAutoUpdate = false;
+    m.matrix.makeTranslation(c.x - COVE_X + dx, 0, c.z - COVE_Z + dz).multiply(new THREE.Matrix4().makeRotationY(turn)).multiply(new THREE.Matrix4().makeScale(sx, sy, sx))
+      .multiply(new THREE.Matrix4().makeTranslation(-c.x, 0, -c.z)).multiply(o.matrixWorld); return m;
+  }
+  function wreckRibs(T, mat) {                               // frames of an old hull, half gone into the wet sand
+    const pos = [], uv = [], ix = [], X = -20.5, Z = 1.2, TURN = .34, ct = Math.cos(TURN), st = Math.sin(TURN);
+    const put = (x, y, z) => { pos.push(X + x * ct + z * st, y, Z - x * st + z * ct); };
+    const beam = (pts, w, d, along) => {                     // a squared, tapering timber swept along points
+      const b = pos.length / 3; let L = 0;
+      pts.forEach((q, i) => {
+        const r = pts[Math.min(i + 1, pts.length - 1)], s = pts[Math.max(i - 1, 0)], tx = r[0] - s[0], ty = r[1] - s[1], tz = r[2] - s[2], l = Math.hypot(tx, ty, tz) || 1;
+        const k = 1 - .58 * i / (pts.length - 1) + (_hs(i, b) - .5) * .16, n = along ? [0, 1, 0] : [0, -tz / l, ty / l], a = along ? [-tz / l, 0, tx / l] : [1, 0, 0]; if (i) L += Math.hypot(q[0] - s[0], q[1] - s[1], q[2] - s[2]) * .5;
+        for (const [e, f] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]]) { put(q[0] + a[0] * e * w * k + n[0] * f * d * k, q[1] + a[1] * e * w * k + n[1] * f * d * k, q[2] + a[2] * e * w * k + n[2] * f * d * k); uv.push(((e + f) * .5 + 1) * .22, L * .34); }
+        if (i) for (let j = 0; j < 4; j++) { const A = b + (i - 1) * 5 + j, B = A + 5; ix.push(A, B, A + 1, A + 1, B, B + 1); }
+      });
+      const e = b + (pts.length - 1) * 5; ix.push(e, e + 1, e + 2, e, e + 2, e + 3, b, b + 2, b + 1, b, b + 3, b + 2);
+    };
+    const gy = (x, z) => T.at(X + x * ct + z * st, -(Z - x * st + z * ct));
+    const N = 8, rib = (i, side) => {                        // lower, narrower and more broken toward the ends
+      const x = (i - (N - 1) / 2) * 1.12 + (_hs(i, side + 3) - .5) * .16, f = i / (N - 1), full = .62 + .38 * Math.sin(Math.PI * (.12 + .8 * f)), cut = [.8, .96, 1, .5, .93, 1, .74, .46][(i + (side > 0 ? 0 : 3)) % N], R = 1.95 * full, base = gy(x, 0) - .75, P = [];
+      for (let k = 0; k <= 9; k++) { const u = k / 9 * cut, a = -Math.PI / 2 + u * (side > 0 ? 2.75 : 2.45); P.push([x + (f - .5) * .5 * u, base + (Math.sin(a) + 1) * R * 1.08 - side * Math.cos(a) * R * .2, side * (Math.cos(a) * R * .92 + .06)]); }
+      return P;
+    };
+    for (let i = 0; i < N; i++) for (const s of [-1, 1]) if (!(i === 5 && s < 0)) beam(rib(i, s), .1, .15);
+    const strake = (s, k, from, to, w) => { const P = []; for (let i = from; i <= to; i++) { const q = rib(i, s), e = q[Math.min(q.length - 1, k)]; P.push([e[0], e[1], e[2] + s * .17]); } beam(P, .035, w, true); };
+    strake(1, 3, 0, 5, .13); strake(1, 4, 1, 4, .14); strake(-1, 3, 2, 6, .13);
+    beam([[-4.9, gy(-4.9, 0) + 1.15, 0], [-4.5, gy(-4.5, 0) + .12, 0], [-2, gy(-2, 0) - .1, 0], [2.4, gy(2.4, 0) - .16, 0], [5, gy(5, 0) + .02, 0]], .15, .17, true);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix);
+    const flat = g.toNonIndexed(); flat.computeVertexNormals(); const m = mat.clone(); m.name = 'wreck_ribs'; m.side = THREE.DoubleSide; m.color.setRGB(.56, .47, .4); if (m.vertexColors) m.vertexColors = false;
+    const o = new THREE.Mesh(flat, m); o.name = 'P_Wreck_ribs'; return o;
+  }
+  function strewBeach(P, T) {
+    const by = {}; P.traverse((o) => { if (o.isMesh) by[o.name] = o; }); const add = [];
+    for (const k in STREWN) {
+      const o = by['P_Driftwood_' + k]; if (!o) continue; const [x, z, turn, s, sink, tip] = STREWN[k], c = new THREE.Box3().setFromObject(o).getCenter(V(0, 0, 0));
+      const h0 = T.at(...g2b(c.x, c.z)), h1 = T.at(x, -z), M = new THREE.Matrix4().makeTranslation(COVE_X + x, h1 + (c.y - h0) * s - sink, COVE_Z + z)
+        .multiply(new THREE.Matrix4().makeRotationY(turn)).multiply(new THREE.Matrix4().makeRotationZ(tip)).multiply(new THREE.Matrix4().makeScale(s, s, s)).multiply(new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z)).multiply(o.matrixWorld);
+      o.parent.updateMatrixWorld(true); o.matrix.copy(o.parent.matrixWorld).invert().multiply(M); o.matrix.decompose(o.position, o.quaternion, o.scale);
+    }
+    const E = by.P_Rocky_Cliff_Photoscan_32, W = by.P_Rocky_Cliff_Photoscan_31;
+    if (E) { wearStack(E, 3.1, [-.1, .05]); add.push(companion(E, -25, 9, .3, .5, 1.9), companion(E, 21, -13, .5, .66, 3.6)); }
+    if (W) { wearStack(W, 7.7, [.09, .05]); add.push(companion(W, 27, 12, .27, .42, 2.4)); }
+    if (by.P_Driftwood_Log_2) add.push(wreckRibs(T, by.P_Driftwood_Log_2.material));
+    for (const m of add) P.add(m); P.updateMatrixWorld(true);
   }
 
   function buildGround(T, tx) {
@@ -2030,6 +2104,7 @@ void main() {
         const P = tx.props; P.position.set(COVE_X, 0, COVE_Z);
         const blockers = [];
         P.updateMatrixWorld(true);
+        try { strewBeach(P, T); } catch (e) { console.warn('[cove] strewn beach', e); }
         if (!SEA_LOW) P.traverse((o) => { if (o.isMesh && /Coast_Rocks_03/i.test(o.name)) try { easeReef(o.geometry); } catch (e) { /* as authored */ } });
         P.traverse((o) => {
           if (!o.isMesh) return;
@@ -2106,7 +2181,7 @@ void main() {
         const altTex = new THREE.DataTexture(alt, nx, ny, THREE.RGBAFormat, THREE.FloatType);
         altTex.minFilter = altTex.magFilter = THREE.NearestFilter; altTex.generateMipmaps = false; altTex.needsUpdate = true;
         const altRect = new THREE.Vector4(COVE_X + T.x0, COVE_Z - (T.y0 + T.step * (ny - 1)), T.step, 0);
-        const wing = decal(WING_F, { uAtlas: { value: atlas }, uPhase: { value: 0 } }, SEA_LOW ? 24 : 44);
+        const wing = decal(WING_F, { uAtlas: { value: atlas }, uPhase: { value: 0 }, uSoft: { value: .02 } }, SEA_LOW ? 24 : 44);
         wing.name = 'cove_wing_shadow';
         G.add(wing);
         // A cosmetic failure must never send a new hero back to the town opening.
@@ -2969,7 +3044,7 @@ void main() {
       const u = C.wing.material.uniforms;
       const alpha = THREE.MathUtils.smoothstep(F.t, 0, 0.75) * (1 - THREE.MathUtils.smoothstep(t, 0.6, 2.4));
       C.wing.visible = !!u.uAtlas.value.image && alpha > 0.005;
-      u.uA.value = 0.61 * alpha;
+      u.uA.value = 0.61 * alpha; u.uSoft.value = .012 + .085 * Math.min(1, Math.abs(t) / 1.5) ** 1.4;
       u.uC.value.set(x - (h + 7) * sd.x * invY, 0, z - (h + 7) * sd.z * invY);
       u.uYaw.value = yaw;
       u.uSize.value = 12.5 * THREE.MathUtils.clamp(this.camera.aspect / 1.45, 0.68, 1);

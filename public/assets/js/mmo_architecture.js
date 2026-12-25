@@ -1549,6 +1549,156 @@
   }
 
   // ---------------------------------------------------------------------------
+  // 3b. One skyline per region. The outposts share a plan so the way in is always learned once; what stands
+  //     over them is not shared. Each is built from the outpost's own materials into the same batches: no new
+  //     draw calls, textures or lights. They stand outside the wall, clear of the road.
+  // ---------------------------------------------------------------------------
+  function skylineKit(B, x, z, yaw) {                         // work in a standing frame: u across, y up, w toward the camp
+    const c = Math.cos(yaw), s = Math.sin(yaw), at = (u, w) => [x + u * c + w * s, z - u * s + w * c];
+    const K = {
+      at,
+      box(m, w, h, d, u, y, q, o = {}) { const [X, Z] = at(u, q); B.box(m, w, h, d, X, y, Z, yaw + (o.ry || 0), o.rx || 0, o.rz || 0, o.uv || .36, o.t || null, !!o.ao); },
+      cyl(m, a, b, h, n, u, y, q, o = {}) { const [X, Z] = at(u, q); B.cyl(m, a, b, h, n, X, y, Z, yaw + (o.ry || 0), o.rx || 0, o.rz || 0, o.uv || .34, o.t || null, !!o.ao); },
+      // a timber, trunk or girder from one point to another
+      beam(m, p, q, r0, r1, n, t) {
+        const [ax, az] = at(p[0], p[2]), [bx, bz] = at(q[0], q[2]), dx = bx - ax, dy = q[1] - p[1], dz = bz - az, L = Math.hypot(dx, dy, dz), ry = Math.atan2(dx, dz), rx = Math.acos(Math.max(-1, Math.min(1, dy / L)));
+        if (n) {                                               // the grain runs along it
+          const g = new T.CylinderGeometry(r1, r0, L * 1.05, n, 1, false), v = g.attributes.uv, k = Math.max(1, Math.round(r0 * 2.4)); for (let i = 0; i < v.count; i++) v.setXY(i, v.getY(i) * L * .16 + p[1] * .16, v.getX(i) * k);
+          B.pushGeo(m, g, (ax + bx) / 2, (p[1] + q[1]) / 2, (az + bz) / 2, ry, rx, 0, t || null, false); g.dispose();
+        }
+        else B.box(m, r0, L * 1.02, r1, (ax + bx) / 2, (p[1] + q[1]) / 2, (az + bz) / 2, ry, rx, 0, .36, t || null, false);
+      },
+      limb(m, P, r0, r1, n, t) { for (let i = 0; i < P.length - 1; i++) { const f = i / (P.length - 1), g = (i + 1) / (P.length - 1); K.beam(m, P[i], P[i + 1], r0 + (r1 - r0) * f, r0 + (r1 - r0) * g, n, t); } },
+      // stones laid round part of a circle that stands upright in the frame
+      ring(m, u, y, q, R, a0, a1, n, thick, deep, o = {}) {
+        const da = (a1 - a0) / n;
+        for (let i = 0; i < n; i++) { const a = a0 + (i + .5) * da; K.box(m, thick, Math.abs(da) * (R + thick * .5) * 1.03, deep, u + Math.cos(a) * R, y + Math.sin(a) * R, q, { rz: a, t: o.t, uv: o.uv }); }
+      }
+    };
+    return K;
+  }
+  const SKYLINES = {
+    // two old trees lean together over the road; the arch between them has broken
+    whisperwood(B, S) {
+      const bark = [.62, .56, .46], moss = [.62, .86, .5];
+      S.gates.slice(0, 2).forEach((g, gi) => {
+        const K = skylineKit(B, g.x + Math.sin(g.yaw) * 1.6, g.z + Math.cos(g.yaw) * 1.6, g.yaw), h = gi ? .84 : 1, n = S.low ? 6 : 9;
+        const L = [[-8.4, -.6, .4], [-8.1, 2.6, .2], [-7.1, 5.6, 0], [-5.2, 8.5, -.2], [-2.9, 10.7, -.1], [-.7, 11.9, .2]], Rr = [[8.8, -.6, -.3], [8.7, 3, -.2], [8.2, 6.6, .1], [6.9, 9.8, .3], [4.7, 12.6, .2], [2.6, 14.6, -.1]];
+        const up = (P) => P.map((q) => [q[0], q[1] * h, q[2]]);
+        K.limb('timber', up(L), 1.25, .42, n, bark); K.limb('timber', up(Rr), 1.45, .34, n, bark);
+        for (const [a, b, r] of [[[-8.4, .5, .4], [-10.6, -.5, 1.9], .6], [[-8.3, .5, .4], [-9.4, -.5, -1.9], .55], [[8.8, .5, -.3], [11.2, -.5, .9], .7], [[8.7, .5, -.3], [9.6, -.5, -2.4], .55]]) K.beam('timber', a, b, r, r * .35, 6, bark);
+        for (const [a, b, c, r] of [[[-6.4, 7, 0], [-8.8, 9.8, .8], [-9.4, 12, 1.4], .4], [[-4, 9.7, -.1], [-4.8, 12.6, -.9], [-3.9, 14.6, -1.4], .32], [[7.6, 8.2, .2], [10.2, 11, 1], [10.9, 13.6, 1.1], .42], [[5.6, 11.6, .2], [6.5, 14.4, -.9], [5.8, 16.6, -1.2], .3]]) K.limb('timber', up([a, b, c]), r, r * .28, 5, bark);
+        // what is left of the arch: carved stone still held in the wood
+        K.ring('stoneDark', 0, 5.4 * h, 0, 6.6, Math.PI * .60, Math.PI * .93, 6, .95, 1.25, { t: [.72, .84, .68] }); K.ring('stoneDark', 0, 5.4 * h, 0, 6.6, .22, Math.PI * .3, 4, .95, 1.25, { t: [.72, .84, .68] });
+        K.box('stoneDark', .9, 1.5, 1.1, 5.2, .5, 2.7, { rz: .5, ry: .6, t: [.72, .84, .68] });
+        // finer branches, bare: they were old before the wood grew up round them
+        for (const [a, b, c] of [[[-9.4, 12, 1.4], [-10.8, 13.4, 1.2], [-11.3, 15.2, .7]], [[-9.1, 11, 1.1], [-8.1, 12.8, 1.9], [-8.3, 14.6, 2.3]], [[-3.9, 14.6, -1.4], [-2.6, 15.8, -1], [-2.2, 17.4, -1.3]], [[-4.6, 12.8, -1], [-6.2, 14.2, -1.6], [-6.5, 16, -1.5]], [[-.7, 11.9, .2], [.5, 12.1, .7], [1.4, 12.9, .9]], [[10.9, 13.6, 1.1], [12.5, 15, 1], [12.9, 16.9, .4]], [[10.4, 12, 1], [9.4, 13.7, 1.9], [9.7, 15.7, 2.2]], [[5.8, 16.6, -1.2], [6.9, 18, -1], [6.8, 19.6, -.6]], [[6.4, 14, -.8], [4.7, 15.6, -1.9], [4.3, 17.5, -2]], [[2.6, 14.6, -.1], [1.1, 15.1, -.5], [-.1, 14.6, -.8]], [[3.6, 13.8, 0], [2.7, 15.9, .8], [2.9, 17.8, .9]]]) K.limb('timber', up([a, b, c]), .19, .04, S.low ? 4 : 5, bark);
+        for (const [u, y, l] of [[-4.6, 8.8, 2.4], [-2, 11, 3.1], [3.8, 13, 4.2], [6.2, 10.4, 2.6]]) for (const o of [-.22, .05, .3]) K.box('foliage', .07, l * (1 - Math.abs(o)), .05, u + o, y * h - l * (1 - Math.abs(o)) / 2, .1 + o * .6, { t: moss });
+        for (const [u, r] of [[-8.4, 1.3], [8.8, 1.5]]) { const [X, Z] = K.at(u, 0); S.obs.push({ x: X, z: Z, r }); }
+      });
+    },
+    // the way in to the dead: pointed arches one behind the other, each a little lower
+    catacombs(B, S) {
+      const g = S.gates[0]; if (!g) return; const cx = g.x - Math.sin(g.yaw) * S.R, cz = g.z - Math.cos(g.yaw) * S.R;
+      // walk out along the road itself, which bends
+      const path = []; let pa = Math.atan2(g.z - cz, g.x - cx); for (let d = 0; d <= 34; d += 2) { let b = null; for (let o = -.3; o <= .301; o += .02) { const X = cx + Math.cos(pa + o) * (S.R + d), Z = cz + Math.sin(pa + o) * (S.R + d), rd = S.wg.roadDist(X, Z) + Math.abs(o) * .5; if (!b || rd < b.rd) b = { x: X, z: Z, rd, a: pa + o }; } pa = b.a; path.push(b); }
+      const bone = [.86, .8, .7], dk = [.7, .69, .8]; let made = 0;
+      for (const i of [3, 7, 11, 5, 9, 14]) {
+        if (made > 2) break; if (made && i < 11 && i !== 7) continue; const c = path[i], p0 = path[i - 1], p1 = path[i + 1], x = c.x, z = c.z, yaw = Math.atan2(p1.x - p0.x, p1.z - p0.z), W = 7.1, K = skylineKit(B, x, z, yaw);
+        if (c.rd > 3 || [-1, 1].some((e) => { const [X, Z] = K.at(e * W, 0); return S.wg.roadDist(X, Z) < 4; })) continue;
+        const h = 11.6 - made * 1.7, spring = h * .5; made++;
+        for (const e of [-1, 1]) {
+          const gone = made === 2 && e > 0;
+          K.box('stoneDark', 2.1, 1.1, 2.1, e * W, .5, 0, { t: dk, ao: 1 }); K.box('stoneDark', 1.35, spring, 1.4, e * W, spring / 2 + .6, 0, { t: dk, ao: 1 }); K.box('stone', 1.8, .4, 1.8, e * W, spring + .7, 0, { t: dk });
+          // each side is an arc struck from beyond the middle, so the two meet in a point
+          const R = W * 1.45, uc = -e * (R - W), am = Math.acos(Math.min(1, -uc * e / R)), n = gone ? 3 : 6, end = gone ? am * .5 : am;
+          for (let k = 0; k < n; k++) { const a = (k + .5) / n * end, len = R * end / n * 1.06; K.box('stoneDark', 1.15, len, 1.2, uc + e * Math.cos(a) * R, spring + .8 + Math.sin(a) * R * .94, 0, { rz: e * a, t: dk }); if (k % 2 === 0) { const [X, Z] = K.at(uc + e * Math.cos(a) * (R - .72), .1); B.dome('plaster', .27, .9, 1.15, 1, 6, X, spring + .7 + Math.sin(a) * (R - .72) * .94, Z, yaw, 0, 0, bone, false); } }
+          for (let k = 0; k < 3; k++) { const [X, Z] = K.at(e * W, .74); B.dome('plaster', .27, .9, 1.15, 1, 6, X, 1.7 + k * 1.15, Z, yaw, 0, 0, bone, false); }
+          if (!gone) { K.box('stoneDark', .8, 2.2, .8, e * W, spring + 2, 0, { t: dk }); const [X, Z] = K.at(e * W, 0); B.cone('slate', .75, 2.1, 4, X, spring + 4.1, Z, yaw + .785, .4, dk); }
+          const [ox, oz] = K.at(e * W, 0); S.obs.push({ x: ox, z: oz, r: 1.35 });
+        }
+      }
+    },
+    // a salvage crane that lost its footing, with its awning still tied on
+    badlands(B, S) {
+      const K = S.kit(), rust = [1.5, .72, .46], sun = [1.1, .82, .6];
+      K.box('stone', 6.4, 1.2, 5, 0, .5, 0, { t: [1.16, .78, .56], ao: 1, ry: .1 });
+      const A = [-1.7, 1, 1.5], C = [-1.7, 1, -1.5], T1 = [4.7, 16.4, .9], T2 = [4.7, 16.4, -.9], lerp = (p, q, f) => p.map((v, i) => v + (q[i] - v) * f);
+      K.beam('timber', A, T1, .55, .5, 0, sun); K.beam('timber', C, T2, .55, .5, 0, sun);
+      for (let i = 0; i < 6; i++) { const f = i / 6, g = (i + 1) / 6; K.beam('timber', lerp(A, T1, f), lerp(C, T2, g), .24, .22, 0, sun); if (i) K.beam('timber', lerp(A, T1, f), lerp(C, T2, f), .3, .28, 0, sun); }
+      K.beam('timber', [-3.4, 1, 0], [1.9, 9.4, 0], .5, .45, 0, sun);
+      K.beam('iron', [-5.8, 14.9, 0], [10.4, 17.9, 0], .5, .8, 0, rust); K.beam('iron', [4.7, 19.6, 0], [10.2, 17.8, 0], .12, .12, 0, rust); K.beam('iron', [4.7, 19.6, 0], [-5.6, 15, 0], .12, .12, 0, rust); K.beam('timber', [4.7, 16, 0], [4.8, 19.8, 0], .4, .35, 0, sun);
+      K.box('iron', 2, 1.7, 1.8, -5.3, 14, 0, { rz: .18, t: rust });
+      K.cyl('iron', .7, .7, .3, 10, 9.7, 17.2, 0, { rx: Math.PI / 2, t: rust }); K.beam('iron', [9.7, 16.6, 0], [9.2, 8.6, .4], .09, .09, 0); K.box('iron', 1.5, .3, .3, 9.2, 8.3, .4, { rz: .5, t: rust }); K.box('timber', 1.9, 1.3, 1.4, 9.1, 7.3, .4, { rz: .22, t: sun });
+      // the torn awning, from the leaning leg down to the wall
+      for (const [u, y, q, w, l, rx, rz] of [[1.2, 8.9, 3.6, 2.4, 6.6, .72, -.1], [3.5, 9.5, 3, 1.9, 5, .62, .08], [-1, 7.4, 3.2, 1.7, 4, .86, -.26]]) K.box('canvasCrimson', w, .07, l, u, y - 1.5, q, { rx, rz, t: [1.12, .88, .72] });
+      const [X, Z] = K.at(0, 0); S.obs.push({ x: X, z: Z, r: 3.6 });
+    },
+    // a steep dark hall roof; the wind has piled the snow on one side of it
+    frostpeak(B, S) {
+      const K = S.kit(), wood = [.52, .5, .56], sl = [.2, .24, .34], W = 6, H = 16.4, D = 10.5, a = Math.atan2(W, H - 1.2), L = Math.hypot(W, H - 1.2);
+      K.box('stoneDark', W * 2 + 1, 1.5, D + 1, 0, .6, 0, { t: [.8, .88, 1], ao: 1 });
+      for (const e of [-1, 1]) K.box('slate', .5, L + 1.6, D + 1.6, e * W * .5, (H + 1.2) / 2 - .3, 0, { rz: e * a, t: sl, uv: .3 });
+      K.box('timber', 3.4, 5.6, D - .6, 0, 3.6, 0, { t: wood }); K.box('timber', 6.2, 3.2, D - .7, 0, 2.6, 0, { t: wood }); K.box('timber', 1.6, 4.6, D - .5, 0, 8.4, 0, { t: wood });
+      K.box('windowGlow', 1.5, 2.4, .2, 0, 3, D / 2 - .16, { uv: .4 }); K.box('windowGlow', .62, 1.4, .2, 0, 7.6, D / 2 - .16, { uv: .4 });
+      for (const q of [-1, 1]) { const zq = q * (D / 2 + .75); K.beam('timber', [-W - .5, .5, zq], [.55, H + 1.5, zq], .7, .5, 0, wood); K.beam('timber', [W + .5, .5, zq], [-.55, H + 1.5, zq], .7, .5, 0, wood); K.beam('timber', [-2.5, 8.1, zq], [2.5, 8.1, zq], .34, .34, 0, wood); }
+      K.box('timber', .5, .5, D + 3, 0, H + .5, 0, { t: wood });
+      // loaded on the windward slope only, thicker toward the eave
+      const off = .5; for (const [f, th, l, d] of [[.2, .62, .34, 1.7], [.47, .5, .3, 1.5], [.72, .36, .24, 1.0]]) { const y = 1.2 + (H - 1.2) * f, u = W * (1 - f) + off; K.box('snow', th, L * l, D + d, u, y + .25, .1 * f, { rz: a }); }
+      K.box('snow', 2.6, 1.3, D + 1.2, W + 1.5, .5, .2, { rz: -.35 });
+      const [X, Z] = K.at(0, 0); S.obs.push({ x: X, z: Z, r: 5 }); for (const q of [-3, 3]) { const [x, z] = K.at(0, q); S.obs.push({ x, z, r: 4.6 }); }
+    },
+    // a gate torn in two: the halves hang where they were left and no longer meet
+    breach(B, S) {
+      const K = S.kit(), dk = [.62, .66, .98], n = S.low ? 5 : 8;
+      const half = (u, y, q, a0, a1, lean) => {
+        const R = 6.6; K.ring('stoneDark', u, y, q, R, a0, a1, n, 1.7, 1.9, { t: dk }); K.ring('iron', u, y, q, R + 1, a0 + .06, a1 - .06, n, .3, 2.2, { t: [.9, .95, 1.4] }); K.ring('crystalGlow', u, y, q, R - .92, a0 + .12, a1 - .1, n, .13, .5);
+        for (const a of [a0, a1]) { const [X, Z] = K.at(u + Math.cos(a) * R, q); B.cone('crystalGlow', .5, 1.9, 5, X, y + Math.sin(a) * R, Z, a * 3 + lean, .5); }
+      };
+      half(-1.5, 9.4, .9, Math.PI * .56, Math.PI * 1.36, 0); half(2.1, 12, -1.5, -Math.PI * .42, Math.PI * .4, 1);
+      for (const [u, y, q, s, r] of [[-.4, 16.6, 0, 1.25, .5], [.9, 4.2, -.5, 1.5, 1.1], [-1.6, 2.1, .6, 1, .3], [2.6, 19.3, -1, .85, 1.7], [1.5, 7, .7, .6, 2.2], [5.6, 4.4, .4, 1.1, .8]]) K.box('stoneDark', s, s * 1.3, s * .9, u, y, q, { rz: r, rx: r * .6, ry: r, t: dk });
+      K.cyl('stoneDark', 3.4, 4.4, .7, 7, 0, .2, 0, { t: dk, ao: 1 }); K.cyl('crystalGlow', 1.9, 1.9, .12, 7, 0, .58, 0);
+      const [X, Z] = K.at(0, 0); S.obs.push({ x: X, z: Z, r: 4 });
+    },
+    // a furnace cut into black rock: mouths of different sizes under a shelf that keeps them dark above
+    infernal(B, S) {
+      const K = S.kit(), rock = [.5, .4, .4], soot = [.26, .23, .25];
+      for (const [u, w, h, d, q, lean] of [[-5.6, 4.2, 7.4, 5, -.4, .07], [-1.5, 5, 10.4, 5.6, -.7, -.03], [3, 4.6, 8.6, 5.2, -.5, .05], [6.6, 3.2, 5.4, 4.4, -.2, -.09]]) K.box('stoneDark', w, h, d, u, h / 2 - .4, q, { rz: lean, ry: u * .03, t: rock, ao: 1 });
+      K.box('stoneDark', 9.2, 1.6, 7.4, -2.2, 8.2, .9, { rz: .07, t: soot }); K.box('stoneDark', 6.4, 1.3, 6.6, 3.9, 6.4, .9, { rz: -.09, t: soot });
+      const jaw = (u, y, w, h, q) => {
+        K.box('emberGlow', w, h, .4, u, y, q); K.box('stoneDark', w * 1.5, .55, 1.3, u, y + h * .52, q + .3, { rz: .08 * Math.sign(u || 1), t: soot }); K.box('stoneDark', .5, h * 1.25, 1.1, u - w * .56, y, q + .25, { rz: .09, t: rock }); K.box('stoneDark', .55, h * 1.2, 1.2, u + w * .57, y, q + .25, { rz: -.12, t: rock });
+        for (let i = 0; i < 3; i++) K.box('iron', .13, h * 1.1, .13, u + (i - 1) * w * .27, y, q + .32, { rz: (i - 1) * .04 });
+      };
+      jaw(-1.6, 3.4, 2.7, 3.4, 2.15); jaw(-5.7, 2.1, 1.5, 1.7, 2.1); jaw(3.2, 2.5, 1.9, 2.3, 2.1); jaw(4.7, 5, .8, .7, 2.05);
+      for (const [u, y, h, r, lean, lit] of [[-3, 9, 8.6, 1.15, .06, 1], [1.4, 8.4, 6, .85, -.09, 0], [5, 7.4, 4, .7, .13, 0]]) { const x = u - Math.sin(lean) * h / 2; K.cyl('stoneDark', r * .72, r * 1.15, h, 7, x, y + h / 2, -1.2, { rz: lean, t: soot }); K.cyl('iron', r * .86, r * .8, .5, 7, u - Math.sin(lean) * h, y + h, -1.2, { rz: lean }); if (lit) K.cyl('emberGlow', r * .6, r * .6, .14, 7, u - Math.sin(lean) * h, y + h + .26, -1.2, { rz: lean }); }
+      for (const q of [-4.6, 0, 4.6]) { const [X, Z] = K.at(q, -.4); S.obs.push({ x: X, z: Z, r: 3.4 }); }
+    },
+    // the great clock that stopped the realm, sunk behind the wall with a third of its face gone
+    citadel(B, S) {
+      const K = S.kit(), pale = [1.05, .98, .9], dk = [.72, .72, .84], R = 10.4, Y = 9.2, n = S.low ? 14 : 24, a0 = -.42, a1 = Math.PI * 1.36, tilt = .13;
+      K.ring('stone', 0, Y, 0, R, a0, a1, n, 1.7, 1.6, { t: pale }); K.ring('gold', 0, Y, .1, R - 1.05, a0 + .03, a1 - .05, n, .3, 1.75); K.ring('gold', 0, Y, 0, R + .95, a0 + .1, a1 - .1, n, .22, 1.3);
+      K.ring('iron', 0, Y, -.1, R * .56, a0 - .5, a1 + .4, S.low ? 10 : 16, .34, .5, { t: [1.3, 1.2, 1.2] });
+      for (let i = 0; i < 12; i++) { const a = Math.PI / 2 - i * Math.PI / 6, b = a < a0 ? a + Math.PI * 2 : a; if (b > a1 - .05) continue; const big = i % 3 === 0; K.box(big ? 'crystalGlow' : 'gold', big ? 1.9 : 1.1, big ? .42 : .24, .4, Math.cos(a) * (R - 2.2), Y + Math.sin(a) * (R - 2.2), .5, { rz: a }); }
+      for (const a of [.35, 1.62, 2.75, 3.75]) K.beam('iron', [Math.cos(a) * 1.2, Y + Math.sin(a) * 1.2, -.1], [Math.cos(a) * (R - .8), Y + Math.sin(a) * (R - .8), -.1], .34, .4, 0, [1.3, 1.2, 1.2]);
+      const hand = (a, l, w) => { K.beam('gold', [-Math.cos(a) * 1.8, Y - Math.sin(a) * 1.8, .75], [Math.cos(a) * l, Y + Math.sin(a) * l, .75], w, .26, 0); K.box('gold', w * 2.1, w * 2.1, .26, Math.cos(a) * l * .74, Y + Math.sin(a) * l * .74, .75, { rz: a + .785 }); };
+      hand(Math.PI / 2 - .16, 8.4, .42); hand(Math.PI * .86, 5.6, .55); K.cyl('gold', 1.25, 1.25, .9, 12, 0, Y, .5, { rx: Math.PI / 2 }); K.cyl('crystalGlow', .62, .62, 1, 10, 0, Y, .56, { rx: Math.PI / 2 });
+      // the missing piece, where it fell
+      K.ring('stone', 8.8, -5.2, 3.2, R, Math.PI * .43, Math.PI * .60, 4, 1.7, 1.6, { t: pale }); K.box('stone', 1.6, 2.2, 1.5, -7.8, .8, 2.4, { rz: .7, ry: .4, t: pale }); K.box('stone', 1.2, 1.5, 1.3, 3.2, .5, 3.4, { rz: .3, ry: 1, t: pale });
+      for (const u of [-6.8, 6.8]) K.box('stoneDark', 4.2, 4.6, 3.6, u, 1.7, -.3, { t: dk, rz: u * .012, ao: 1 });
+      for (const u of [-6.8, 0, 6.8]) { const [X, Z] = K.at(u, 0); S.obs.push({ x: X, z: Z, r: u ? 3 : 2.6 }); }
+    }
+  };
+  function addOutpostSkyline(B, obs, z, S) {
+    const make = SKYLINES[z.id]; if (!make) return; const wg = S.wg, [cx, cz] = z.center;
+    // clear ground behind the wall, across from the way in, so it rises over the gate as the hero walks up
+    let best = null, score = -1e9; const g0 = S.gates[0], back = g0 ? Math.atan2(cz - g0.z, cx - g0.x) : 0;
+    for (let i = 0; i < 72; i++) { const a = i / 72 * Math.PI * 2, x = cx + Math.cos(a) * (S.R + 7.5), zz = cz + Math.sin(a) * (S.R + 7.5), road = wg.roadDist(x, zz); if (road < 12) continue; const off = Math.abs(Math.atan2(Math.sin(a - back), Math.cos(a - back))), sc = Math.min(20, road) * .12 - off * 1.6; if (sc > score) { score = sc; best = { x, z: zz }; } }
+    S.kit = () => { if (!best) throw new Error('no room'); return skylineKit(B, best.x, best.z, Math.atan2(cx - best.x, cz - best.z)); };
+    if (!best && !/whisperwood|catacombs/.test(z.id)) return; S.obs = obs; make(B, S); S.spot = best;
+    (window.CR_SKYLINE = window.CR_SKYLINE || {})[z.id] = /whisperwood|catacombs/.test(z.id) ? g0 : best;
+  }
+
+  // ---------------------------------------------------------------------------
   // 4. Biome Outpost Theme Definitions (All 8 Zones — Shared Materials, Zero Extra VRAM!)
   // ---------------------------------------------------------------------------
   const OUTPOST_THEMES = {
@@ -2718,6 +2868,13 @@
         const tx = cx + Math.cos(a) * (R - 1.45), tz = cz + Math.sin(a) * (R - 1.45);
         addOutpostTower(B, obs, tx, tz, Math.atan2(cx - tx, cz - tz), this, flameTex, low, th);
       });
+
+      yield;
+      // 5b) What the region is recognised by from the road
+      try {
+        addOutpostSkyline(B, obs, z, { wg, low, R, gates: gates.map((g) => { const a = (g.start + g.count * .5) * dA, a0 = g.start * dA, a1 = (g.start + g.count) * dA, x = cx + (Math.cos(a0) + Math.cos(a1)) * .5 * R, zz = cz + (Math.sin(a0) + Math.sin(a1)) * .5 * R; return { x, z: zz, yaw: Math.atan2(x - cx, zz - cz), road: wg.roadDist(x, zz), a }; }).sort((p, q) => Math.hypot(p.x, p.z) - Math.hypot(q.x, q.z)) });      // the gate on the town's side first
+      } catch (e) { console.warn('[outpost] skyline', z.id, e); }
+      yield;
 
       // 6) Stepped Octagonal Stone Dais beneath the Waypoint Shrine (wpX, wpZ)
       const daisSegs = low ? 6 : 8;

@@ -251,7 +251,7 @@
       if (m.affixes && m.affixes.includes('warded')) {
         const g = GEO.ward || (GEO.ward = new THREE.SphereGeometry(1, 22, 14));
         const mat = MAT.ward || (MAT.ward = new THREE.ShaderMaterial({
-          uniforms: { uTime: { value: 0 }, uColor: { value: new THREE.Color(0x7fe3ff) } },
+          uniforms: { uTime: { value: 0 }, uCrowd: { value: 0 }, uColor: { value: new THREE.Color(0x7fe3ff) } },
           vertexShader: `
             #include <common>
             varying vec3 vN; varying vec3 vV; varying vec2 vUv;
@@ -265,7 +265,7 @@
               vV = -mvPosition.xyz;
             }`,
           fragmentShader: `
-            uniform float uTime; uniform vec3 uColor;
+            uniform float uTime; uniform float uCrowd; uniform vec3 uColor;
             varying vec3 vN; varying vec3 vV; varying vec2 vUv;
             float hexDist(vec2 p) { p = abs(p); return max(dot(p, normalize(vec2(1.0, 1.7320508))), p.x); }
             float hexGrid(vec2 uv) {
@@ -281,8 +281,10 @@
               float fres = pow(max(1e-4, 1.0 - ndv), 2.1);
               float hex = hexGrid(vec2(vUv.x * 12.0 + uTime * 0.3, vUv.y * 6.0 - uTime * 0.25));
               float scan = smoothstep(0.10, 0.0, abs(vUv.y - fract(uTime * 0.45)));
-              float a = fres * 0.65 + hex * (0.14 + fres * 0.45) + scan * 0.25;
-              vec3 c = uColor * (a * 1.45) + vec3(1.0) * (fres * 0.35 + scan * 0.22);
+              // the rim says "protected"; the inside stays clear so the foe's pose reads, more so when domes overlap
+              float in0 = mix(1.0, 0.3, uCrowd);
+              float a = fres * 0.68 + hex * (0.07 * in0 + fres * 0.42) + scan * (0.10 * in0 + fres * 0.12);
+              vec3 c = uColor * (a * 1.45) + vec3(1.0) * (fres * 0.32 + scan * 0.10 * in0);
               gl_FragColor = vec4(min(c, vec3(2.4)), clamp(a, 0.0, 0.85));
             }`,
           transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
