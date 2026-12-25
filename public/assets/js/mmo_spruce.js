@@ -38,7 +38,7 @@
     }
     // the leader: two boughs standing crossed on the tip
     const top = trunk.getPointAt(.9); for (let j = 0; j < 2; j++) bough(top, .4 + j * 1.571, 1.12, 1.50, j, .62, 0, 1, 1);
-    return out.build();
+    const g = out.build(); g.setAttribute('uv', g.attributes.aLeafUv); return g;      // the tree cutter reads plain uv
   }
 
   const WIND = `

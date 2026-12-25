@@ -2027,6 +2027,7 @@
         uSeamCol: { value: new THREE.Color(seamHex) },
         uInteriorCol: { value: new THREE.Color(interiorHex) },
         uRewindGlow: { value: 0 },
+        uBarky: { value: 0 },
         uChildToGroup: { value: childToGroup ? childToGroup.clone() : _idMat4.clone() }
       };
       m.onBeforeCompile = (shader) => {
@@ -2044,12 +2045,21 @@
             uniform vec3 uSeamCol;
             uniform vec3 uInteriorCol;
             uniform float uRewindGlow;
+            uniform float uBarky;
             varying vec3 vCutLocal;`)
           .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
             float cutDist = dot(vCutLocal, uCutN) - uCutD;
             if (cutDist * uCutSign < 0.0) discard;`)
           .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-            if (!gl_FrontFacing) diffuseColor.rgb = mix(diffuseColor.rgb, uInteriorCol, 0.80);
+            if (uBarky > 0.5) {                     // a cut trunk keeps its bark: dark, furrowed, only near the stem
+              float ang = atan(vCutLocal.z, vCutLocal.x), fur = 0.5 + 0.5 * sin(ang * 17.0 + 3.0 * sin(vCutLocal.y * 2.3) + 2.0 * sin(vCutLocal.y * 7.1 + ang * 4.0));
+              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.135, 0.095, 0.066) * mix(0.45, 1.3, fur), smoothstep(1.02, 1.2, diffuseColor.r / max(diffuseColor.g, 0.001)) * (1.0 - smoothstep(0.55, 0.85, length(vCutLocal.xz))));
+            }
+            float inside = gl_FrontFacing ? 0.0 : 0.80;
+            #ifdef ALPHATEST
+              inside *= mix(1.0, 1.0 - smoothstep(0.22, 0.34, length(vCutLocal.xz)), uBarky);   // the back of a leaf is a leaf, not cut wood
+            #endif
+            diffuseColor.rgb = mix(diffuseColor.rgb, uInteriorCol, inside);
             float seamBand = smoothstep(0.24, 0.0, abs(cutDist));
             totalEmissiveRadiance += uSeamCol * (seamBand * uSeamGlow * 2.8 + uRewindGlow * 0.65);`);
       };
@@ -2152,6 +2162,7 @@
       [bot, top].forEach((pair) => {
         pair.u.uCutN.value.copy(localN);
         pair.u.uCutD.value = cutD;
+        pair.u.uBarky.value = WOOD_PROPS[name] && !/bush/.test(name) && window.CR_PBR && CR_PBR.on ? 1 : 0;
         if (T && kind === 'chunk') {
           _c.setHex(tintHex).multiplyScalar(tintScale);
           pair.mat.color.lerp(_c, pk.indexOf('env_') === 0 ? 0.35 : 0.9);
