@@ -270,7 +270,7 @@
 
     // ---- laid stone ----
     if (paveW > .01) {
-      vec2 p = gUv, z = vec2(1.18, .74); vec3 tone = vec3(.475, .440, .385), soil = vec3(.200, .160, .112); float thick = .016, wear = 0.;
+      vec2 p = gUv, z = vec2(1.18, .74); vec3 tone = vec3(.475, .440, .385), soil = vec3(.285, .240, .180); float thick = .014, wear = 0.;
       vec2 dP = gUv - vec2(0., 8.), fr = vec2(1., 0.); float dSun = length(dP); bool ringed = false;
       if (townPave > .5) {
         if (dSun < 7.15) { ringed = true; fr = dP / max(dSun, .01); p = vec2(atan(dP.x, dP.y) * max(1.1, floor(dSun / .8) * .8 + .4), dSun); z = vec2(1.05, .80); }
@@ -291,7 +291,7 @@
       float dust = smoothstep(.52, .78, n4 * .5 + z1.b * .3 + wear * .55 + (id.y - .5) * .20) * (townPave > .5 ? .55 : 1.);
       float cover = 1. - gOver(clamp(top * (1. - dust * .9), 0., 1.), .55 + (lH - .5) * .6, gritH);
       vec3 stoneC = tone * (.80 + .38 * id.x) * mix(vec3(1.), mix(vec3(.93, .97, 1.05), vec3(1.06, 1., .92), id.y), .75) * mix(vec3(1.), st, .85);
-      stoneC *= .90 + .20 * grain; stoneC *= 1. - .22 * smoothstep(.09, .02, sD) * (1. - farJ);                          // grime at the rim
+      stoneC *= .90 + .20 * grain; stoneC *= 1. - .15 * smoothstep(.09, .02, sD) * (1. - farJ);                          // grime at the rim
       vec3 joint = mix(soil * grit * 1.15, col * .82, roadPave > max(townPave, hamW) ? roadIn : 0.); float weed = smoothstep(.54, .74, n1 * .5 + n3 * .5) * bw.r * (1. - upland) * (townPave > .5 ? .55 : 1.); joint = mix(joint, vec3(.085, .130, .045) * grit * 1.5, weed * .75);
       vec3 pc = mix(stoneC, joint, cover);
       vec2 ps = mix(ss + ((id - .5) * .075 - g * (6. * t * (1. - t) / soft) * thick * (1. - farJ)) * rel, gritS, cover);
@@ -390,7 +390,12 @@
     #define RE_Direct gDirect`;
   const MAPS = `
     #if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_CUBE_UV )
-      vec3 gE = textureCubeUV(envMap, gNw, 1.).rgb * envMapIntensity; iblIrradiance += gE * PI;
+      // open ground sees the whole sky, the low glow of dusk too: take the hemisphere light, which the grass uses as well
+      vec3 gE = textureCubeUV(envMap, gNw, 1.).rgb * envMapIntensity;
+      #if NUM_HEMI_LIGHTS > 0
+        if (crSky.x > .5) gE = getHemisphereLightIrradiance(hemisphereLights[0], geometry) * RECIPROCAL_PI;
+      #endif
+      iblIrradiance += gE * PI;
       if (gRough < .6) radiance += getLightProbeIndirectRadiance(geometry.viewDir, geometry.normal, material.specularRoughness, maxMipLevel); else radiance += gE;
     #endif
     irradiance *= gAO; iblIrradiance *= gAO; radiance *= gAO * gAO;`;

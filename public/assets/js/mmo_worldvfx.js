@@ -10,7 +10,7 @@
  *  Puffs never cover the hero: one that drifts between the camera and the hero goes nearly clear.
  *
  *  Follows CR_PBR.on / CR_PBR.tier(game): fewer particles on medium, today's effects on low, phones and ?pbr=0.
- *  window.CR_MATTER = { puff, dust, slam, fireball, plume, splash, stats }
+ *  window.CR_WORLDFX = { puff, dust, slam, fireball, plume, splash, stats }
  * ============================================================================= */
 (function () {
   'use strict';
@@ -267,9 +267,9 @@
   }
   const splash = (x, z, r, c) => { if (!S) return; for (let i = 0, n = few(7); i < n; i++) { const a = Math.random() * TAU, s = r * rnd(.2, .36); put(x + Math.cos(a) * r * .3, .2, z + Math.sin(a) * r * .3, Math.cos(a) * r * .8, r * rnd(1.2, 2.2), Math.sin(a) * r * .8, rnd(.8, 1.4), s * .5, s * 1.3, ...(c || [.62, .70, .76]), 0, 1.5, 5, .4, rnd(.28, .42), 0); } };
 
-  window.CR_MATTER = { put, dust, slam, fireball, embers, plume, splash, chips, soil: (x, z) => soil(G, x, z), stats, get live() { return !!S && S.tier > 0; } };
+  window.CR_WORLDFX = { put, dust, slam, fireball, embers, plume, splash, chips, soil: (x, z) => soil(G, x, z), stats, get live() { return !!S && S.tier > 0; } };
   const live = (g) => !!S && S.tier > 0 && !g._ultraLow;
-  const tierNow = (g) => g._ultraLow ? 0 : window.CR_MATTER.force ?? K.tier(g);                          // force: old next to new in tests
+  const tierNow = (g) => g._ultraLow ? 0 : window.CR_WORLDFX.force ?? K.tier(g);                          // force: old next to new in tests
 
   // ================================================================ every frame
   function lightNow(g) {                                                    // the scene's own sun and sky, so dust at dusk is dusk-coloured
@@ -401,9 +401,9 @@
     vec2 crSpin(vec2 p, float a) { float c = cos(a), s = sin(a); return vec2(c * p.x - s * p.y, s * p.x + c * p.y); }
     vec4 crRift(vec2 p, vec2 par, float R, float t, vec3 cA, vec3 cB, vec3 cG) {
       float n0 = texture2D(uNoise, p * .24 + vec2(t * .023, -t * .017)).r - .5, n1 = texture2D(uNoise, p * .85 - vec2(t * .05, t * .033)).g - .5;
-      float e = R - length(p) + (n0 * .20 + n1 * .10) * smoothstep(0., .5, R);
+      float e = R - length(p) + (n0 * .11 + n1 * .07) * smoothstep(0., .5, R);
       vec2 f = p - par * 1.9; float fl = dot(f, f);
-      vec3 col = cA * .03 + mix(cA, cB, .55) * (.62 * exp(-fl * 5.5)) + cG * (.55 * exp(-fl * 34.));          // a light a long way off
+      vec3 col = cA * .03 + mix(cA, cB, .55) * (1.05 * exp(-fl * 3.4)) + cG * (1.1 * exp(-fl * 20.));          // a light a long way off
       vec2 sc = (p - par * 2.3) * 13.; vec2 si = floor(sc); float sh = fract(sin(dot(si, vec2(12.99, 78.23))) * 43758.5453); vec2 sp = fract(sc) - .5 - (vec2(fract(sh * 91.7), fract(sh * 37.3)) - .5) * .6;
       col += vec3(.75, .85, 1.) * step(.80, sh) * (1. - smoothstep(.0, .11, length(sp))) * (.45 + .4 * sin(t * (1. + 2. * sh) + sh * 40.));
       for (int i = 3; i >= 0; i--) {
@@ -411,8 +411,8 @@
         q = crSpin(q, 1.7 / (l + .5) + t * (.13 + .05 * z));
         vec2 s = vec2(texture2D(uNoise, q * (.24 + .03 * z) + z * .37).r, texture2D(uNoise, q * .66 - z * .21 + t * .012).g);
         float n = s.x * .68 + s.y * .32, v = smoothstep(.47, .70, n + .10 * (l - .5) + z * .015), rim = smoothstep(.45, .52, n) * (1. - smoothstep(.52, .62, n));
-        vec3 body = cA * (.035 + .085 * z) + cB * (.015 * z);
-        col = mix(col, body, v * (.88 - .10 * z)) + mix(cA, cB, .5 + .5 * s.y) * rim * (.09 + .05 * z) * exp(-l * .8);
+        vec3 body = cA * (.07 + .15 * z) + cB * (.045 * z);
+        col = mix(col, body, v * (.80 - .12 * z)) + mix(cA, cB, .5 + .5 * s.y) * rim * (.22 + .10 * z) * exp(-l * .8);
       }
       float fray = smoothstep(.30, .72, texture2D(uNoise, p * .5 + vec2(-t * .11, t * .08)).r), run = texture2D(uNoise, p * 1.3 + vec2(t * .21, -t * .16)).b;
       float line = 1. - smoothstep(0., .010 + .020 * fray, abs(e)), hot = line * (.35 + 1.1 * fray);
@@ -442,7 +442,7 @@
         ${RIFT_IN}
         void main() {
           if (dot(vP, vP) > 1.) discard;
-          float R = uArrival < 0. ? .86 : .03 + .83 * smoothstep(0., .5, uArrival);
+          float R = uArrival < 0. ? .95 : .03 + .92 * smoothstep(0., .5, uArrival);
           vec4 c = crRift(vP, vPar, R, uTime + max(uArrival, 0.) * 1.6, uColA, uColB, uColG);
           if (uArrival >= 0.) c.rgb += uColG * (.5 * exp(-8. * abs(uArrival - .5)) * exp(-3. * dot(vP, vP)));       // first light through the opening
           c.a *= uAlpha; if (c.a < .004) discard;
