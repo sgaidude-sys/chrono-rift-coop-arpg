@@ -678,7 +678,8 @@
       const r = orig.openModal.apply(this, arguments);
       if (/^(inventory|cr-sack|talent)-modal$/.test(id) && !document.body.classList.contains('touch-ui')) {
         const box = document.querySelector(`#${id} > :is(.modal-box, .tal-wrap)`);
-        if (box) { box.tabIndex = -1; box.focus({ preventScroll: true }); }
+        // a moment later: asking for focus at once would lay the whole window out twice in its first frame
+        if (box) setTimeout(() => { if (!box.parentNode.classList.contains('active') || box.contains(document.activeElement)) return; box.tabIndex = -1; box.focus({ preventScroll: true }); }, 60);
       }
       return r;
     },

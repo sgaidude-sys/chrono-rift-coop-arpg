@@ -1937,6 +1937,7 @@
         .iv-empty p { margin: 0 0 8px; max-width: 40ch; font-size: 12.5px; line-height: 1.55; color: #a9aebb; }
         #inv-backpack-grid { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)) !important; min-width: 0; align-content: start; }
         .mmo-bag-item { min-width: 0; overflow: hidden; border: 1px solid rgba(255,255,255,.08); border-radius: 2px; padding: 8px; background: #0c1018; display: flex; flex-direction: column; gap: 4px; }
+        #inventory-modal .mmo-bag-item { content-visibility: auto; contain-intrinsic-size: auto 134px; }      /* eighty cards, a dozen in view: only those are laid out */
         .mmo-bag-item.unusable .mmo-item-ic, .mmo-bag-item.unusable .iv-name { opacity: 0.62; }
         .iv-name { font-size: 11.5px; font-weight: 700; line-height: 1.25; min-height: 29px; color: var(--rc); overflow-wrap: anywhere; }
         .iv-sub { font-size: 11px; color: #969cab; margin-top: auto; }

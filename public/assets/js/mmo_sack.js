@@ -66,6 +66,7 @@
   .sk-done { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 12px; margin-bottom: 10px; border-left: 3px solid #86dbbf; background: rgba(30,66,58,.45); }
   .sk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 6px; margin-top: 8px; max-height: 42vh; overflow: auto; scrollbar-width: thin; }
   .sk-it { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px; border: 1px solid rgba(255,255,255,.09); border-radius: 2px; background: #0c1018; }
+  .sk-it { content-visibility: auto; contain-intrinsic-size: auto 54px; }
   .sk-it:is(:hover,:focus-within) { border-color: rgba(201,169,104,.6); }
   .sk-it img { width: 34px; height: 34px; flex: none; }
   .sk-it .tx { flex: 1; min-width: 0; }
