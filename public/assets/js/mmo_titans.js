@@ -183,7 +183,7 @@
     if (!m.meshRoot || m._tiSkin === m.glbNode) return; m._tiSkin = m.glbNode; const U = { fA: { value: new THREE.Color(o.deep) }, fB: { value: new THREE.Color(o.rim) }, fP: { value: new THREE.Vector4(o.scale || 1, o.bump || .3, o.contrast || 1.2, o.rough || 0) }, fQ: { value: new THREE.Vector3(o.mix == null ? .5 : o.mix, o.rimK || 0, o.sat == null ? 1.1 : o.sat) } };
     m.glbNode.traverse((q) => {
       if (!q.isMesh) return; const L = Array.isArray(q.material) ? q.material : [q.material]; for (const M of L) {
-        if (!M || !M.isMeshStandardMaterial || M._tiF) continue; M._tiF = true; const prev = M.onBeforeCompile, key = M.customProgramCacheKey.bind(M);
+        if (!M || !M.isMeshStandardMaterial || M._tiF) continue; M._tiF = true; if (window.CR_PBR && CR_PBR.mobGrade && CR_PBR.mobGrade(M, o)) continue; const prev = M.onBeforeCompile, key = M.customProgramCacheKey.bind(M);
         M.onBeforeCompile = function (sh, rr) {
           prev.call(this, sh, rr); Object.assign(sh.uniforms, U); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBind;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBind = position;');
           sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
