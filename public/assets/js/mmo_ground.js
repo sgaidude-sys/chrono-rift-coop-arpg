@@ -351,7 +351,7 @@
       vec3 ash = mix(vec3(.105, .090, .086), vec3(.310, .262, .238), smoothstep(.30, .78, n1 * .5 + n2 * .5)) * grit;
       ash = mix(ash, vec3(.050, .044, .046) * grit, smoothstep(.35, .7, n4) * .6); col = mix(col, ash * (.30 + .70 * smoothstep(.02, .20, crackD)), ashW * .92); gRough = mix(gRough, .88, ashW);
     }
-    lavaV = ashW > .003 ? smoothstep(.52, .06, crackD + (grain - .5) * .16) * smoothstep(.30, .50, z1.b * .5 + big * .5) : 0.; ember = z2.a * .6 + n4 * .4;
+    lavaV = ashW > .003 ? smoothstep(.40, .05, crackD + (grain - .5) * .16) * smoothstep(.40, .56, z1.b * .5 + big * .5) : 0.; ember = z2.a * .6 + n4 * .4;
     if (riftW + ashW > .003) veinW = smoothstep(.10, .012, crackD) * smoothstep(.44, .66, z1.b * .5 + big * .5);
 
     // ---- the two sights of the South Highway: windmill yard, fairy ring ----

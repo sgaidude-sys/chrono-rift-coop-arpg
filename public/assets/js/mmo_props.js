@@ -495,7 +495,8 @@
     const rm = this.rockMaterial || R.makeRockMaterial();
     this.upgradeTownDecor(leafDepth, rm);
     const tasks = [
-      () => swap('snowpine', buildConifer(5303), F.makeFoliageMaterial(FU, { bark: 0x4a3628, leafDark: true, snow: true }), leafDepth),
+      () => window.CR_SPRUCE ? CR_SPRUCE.use(FU, foliageOut(), 5303, (g, m, d) => { swap('snowpine', g, m, d); const I = this.propInst && this.propInst.snowpine; if (I && this.patchOccluderMaterial) this.patchOccluderMaterial(I.material); })
+        : swap('snowpine', buildConifer(5303), F.makeFoliageMaterial(FU, { bark: 0x4a3628, leafDark: true, snow: true }), leafDepth),
       () => swap('deadtree', buildDeadTree(5507), F.makeFoliageMaterial(FU, { bark: 0x6e6056 })),
       () => swap('mushroom', buildMushroom(), pm),
       () => swap('cactus', buildCactus(), pm),
