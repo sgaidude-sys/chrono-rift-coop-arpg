@@ -9,6 +9,9 @@
  *  monsters from a late-game zone (a new one every 10 floors: Badlands → Frostpeak → Breach → Infernal →
  *  Citadel → again, the braziers take its colour); every 5th floor is led by a ☠ Depth Warden.
  *  Clearing a floor opens a portal in the middle: step in to go down.
+ *  Each band has its own outline, floor lines, light and haze on the same circle (see DRUMS): torn banners,
+ *  ice ribs, floating stone, furnace shutters, a broken clock. The gate at the way out is the same everywhere,
+ *  and on Warden floors something rises beyond the wall (SIGNS).
  *  Level 50s are told: an invitation card on reaching 50 (and once a day until their first run), a
  *  light beam over the gate, a minimap marker, and a NEW tag on the tracker button.
  *  • SCALING: monsters are Level 50, +12% health and +9% damage per floor (on top of the zone pack).
@@ -66,8 +69,8 @@
   // Colours below are linear reflectance. Floors are lighter or darker than the band's own monsters on purpose.
   const SECT = 36, SIGN_A = 232, EXIT_A = 270;
   const LOOKS = [
-    { floor: [1.22, 1.12, .70], dais: [1.5, 1.32, .80], skirt: 0x0d0805, flame: 0xffa348, up: 0xe8c39a, down: 0x6e4a30, fill: .92, key: 0xffd9a6, sun: 2.0, horizon: 0x8a4a22, zenith: 0x1c1116, haze: 0x3a2115, density: .010 },
-    { floor: [.20, .37, .38], dais: [.32, .54, .56], skirt: 0x03070c, flame: 0x9fe4ff, up: 0xa9cdf2, down: 0x2b3f5c, fill: .90, key: 0xdcecff, sun: 1.8, horizon: 0x2f6a88, zenith: 0x071525, haze: 0x122a3a, density: .011 },
+    { floor: [1.78, 1.66, 1.10], dais: [2.0, 1.8, 1.15], skirt: 0x0d0805, flame: 0xffa348, up: 0xe8c39a, down: 0x6e4a30, fill: .92, key: 0xffd9a6, sun: 2.0, horizon: 0x8a4a22, zenith: 0x1c1116, haze: 0x3a2115, density: .010 },
+    { floor: [.15, .28, .30], dais: [.24, .43, .46], skirt: 0x03070c, flame: 0x9fe4ff, up: 0xa9cdf2, down: 0x2b3f5c, fill: .90, key: 0xdcecff, sun: 1.8, horizon: 0x2f6a88, zenith: 0x071525, haze: 0x122a3a, density: .011 },
     { floor: [1.36, 1.54, 1.02], dais: [1.7, 1.9, 1.25], skirt: 0x090b0a, flame: 0xfff0cc, up: 0xd9e2d6, down: 0x59604f, fill: .95, key: 0xf6f3e2, sun: 1.95, horizon: 0x7d8f84, zenith: 0x1a2130, haze: 0x3b443f, density: .010 },
     { floor: [.90, 1.10, .92], dais: [1.15, 1.4, 1.15], skirt: 0x080304, flame: 0xff6a2a, up: 0xb9c3d4, down: 0x5a3c34, fill: .95, key: 0xffe2cc, sun: 1.9, horizon: 0x6e1f12, zenith: 0x12080c, haze: 0x26100e, density: .011 },
     { floor: [.94, 1.36, .96], dais: [1.4, 1.3, .68], skirt: 0x03090a, flame: 0x59f2e0, up: 0xc2e4dc, down: 0x3f5c55, fill: .98, key: 0xfff0d2, sun: 1.95, horizon: 0x1f6f6a, zenith: 0x081420, haze: 0x123432, density: .010 }
@@ -276,9 +279,9 @@
       for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2, L = i % 2 ? 2.4 : 4.4; B.box('d', 1.1, L, .5, dk, { x: Math.cos(a) * 5, y: 17 + Math.sin(a) * 5, rz: a - Math.PI / 2, tx: .03, hi: [.2, .07, .03] }); } },
     (B) => { const deep = [.03, .10, .2], pale = [.36, .66, .84];       // a crown of ice with a light frozen in it
       [[0, 23, 0, 2.6], [-3.6, 17, .16, 2], [3.5, 18.5, -.15, 2.1], [-6.6, 11, .32, 1.6], [6.5, 12, -.3, 1.7], [-1.9, 14, .07, 1.6], [2, 12.5, -.08, 1.6]].forEach(([x, h, rz, w], i) => B.box('d', w, h, w * .8, deep, { x, rz, z: i > 4 ? 1.5 : 0, tx: .03, tz: .03, ry: .5, hi: pale }));
-      B.box('g', 1.7, 13, .7, [.12, .50, .70], { x: 0, y: 6, z: 1.9, tx: .05, sz: -1.2, hi: [.8, .98, 1], j: 0 });
+      B.box('g', 1.7, 13, .7, [.05, .42, .70], { x: 0, y: 6, z: 1.9, tx: .05, sz: -1.2, hi: [.45, .95, 1], j: 0 });
       for (const [x, y, rz] of [[-3.6, 7, .16], [3.5, 7.6, -.15]]) B.box('g', .7, 7, .5, [.10, .42, .62], { x: x * .74, y, z: 1.3, rz, tx: .05, sz: -.6, hi: [.6, .92, 1], j: 0 }); },
-    (B) => { const st = [.17, .19, .15], hi = [.42, .45, .37], lt = [1, .92, .66];   // a monolith that has torn loose, light in the breaks
+    (B) => { const st = [.17, .19, .15], hi = [.42, .45, .37], lt = [1, .60, .17];   // a monolith that has torn loose, light in the breaks
       [[0, 3, 5.4, 5.6, .06], [.5, 9.4, 5.6, 5, -.07], [-.3, 15.2, 5, 6.4, .05]].forEach(([x, y, w, h, rz], i) => { B.box('d', w, h, 3, st, { x, y, rz, tx: i === 2 ? .45 : .94, tz: .9, under: 1, hi }); if (i < 2) B.box('g', w * .86, .9, 2.9, lt, { x: x + .2, y: y + h - .05, rz: rz * .4, j: 0 }); });
       for (let i = 0; i < 6; i++) B.box('d', 1.2, 1.5, 1, st, { mid: 1, x: (i % 2 ? 5 : -5) + (i - 3) * .3, y: 5 + i * 2.6, rz: i, ry: i * 2, under: 1, hi }); },
     (B) => { const ir = [.05, .052, .062], ed = [.14, .14, .16], hot = [1, .34, .05], ember = [.4, .06, .01];   // the furnace itself, doors open
@@ -825,9 +828,10 @@
       const fadeMat = solidMat.clone(); fadeMat.transparent = true; fadeMat.opacity = 0.12; fadeMat.color.multiplyScalar(0.35); fadeMat.depthWrite = false;
       if (this.patchOccluderMaterial) this.patchOccluderMaterial(solidMat);
       const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+      const signMat = glowMat.clone();                                           // brighter: it has sixty metres of haze to get through
       const inlayMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false });
       const parts = {}, none = new THREE.BufferGeometry(); none.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3));
-      [['solid', solidMat], ['fade', fadeMat], ['glow', glowMat], ['sign', solidMat], ['signGlow', glowMat], ['inlay', inlayMat]].forEach(([k, m]) => {
+      [['solid', solidMat], ['fade', fadeMat], ['glow', glowMat], ['sign', solidMat], ['signGlow', signMat], ['inlay', inlayMat]].forEach(([k, m]) => {
         const o = parts[k] = new THREE.Mesh(none, m); o.name = 'depths-' + k; o.frustumCulled = false; o.visible = false; G.add(o);
       });
       parts.solid.receiveShadow = parts.fade.receiveShadow = true; parts.inlay.position.y = 0.26;
@@ -922,7 +926,7 @@
       u.inlayMat.opacity = 0.5 + 0.06 * Math.sin(t * 1.4);
       u.lift += ((u.boss ? 1 : 0) - u.lift) * Math.min(1, dt * 1.1);
       const e = u.lift * u.lift * (3 - 2 * u.lift), seen = u.signOn !== false;
-      P.sign.visible = seen; P.sign.position.y = P.signGlow.position.y = -(u.band === 3 ? 17 : 13) * (1 - e); P.signGlow.visible = seen && u.lift > 0.06;
+      P.sign.visible = seen; P.sign.position.y = P.signGlow.position.y = -(u.band === 3 ? 17 : 13) * (1 - e); P.signGlow.visible = seen && u.lift > 0.06; P.signGlow.material.color.setScalar(2.4 * e);
       const c = this.camera.position, A = u.flames.geometry.attributes.position, a = A.array, big = 1 + 0.45 * u.lift;
       const cut = u.off >= 0 ? (u.off + 6.5) * 10 : null;
       u.fAt.forEach((f, i) => {
