@@ -164,6 +164,42 @@
       #include <fog_fragment>
     }`;
 
+  // Physically based lakes (CR_PBR.on): ripples at three scales from one baked slope tile, water that clears toward the
+  // shore, sky by Fresnel, a sun path of glints capped below the bloom, foam only at the lip. Fewer sums than the painted one.
+  // `g`, `N`, `depth`, `foam`, `col` and `alpha` keep their names and meaning.
+  const part = (src, from, to, by) => { const a = src.indexOf(from), b = src.indexOf(to, a); if (a < 0 || b < 0) throw Error('[Water] ' + from); return src.slice(0, a) + by + src.slice(b); };
+  function realWater(f) {
+    f = f.replace('uniform float uNight;', 'uniform float uNight; uniform sampler2D uWv; uniform float uGQ;');
+    f = part(f, '      float warp = wn(p', '      // wading rings around the hero', `      vec3 toC = uCamPos - vW; float camD = length(toC);
+      vec3 w1 = texture2D(uWv, p * 0.061 + uTime * vec2(0.0090, 0.0125)).rgb, w2 = texture2D(uWv, mat2(0.6, -0.8, 0.8, 0.6) * p * 0.205 + uTime * vec2(-0.021, 0.016)).rgb;
+      vec2 sB = w2.rg - 0.5; sB = vec2(0.6 * sB.x - 0.8 * sB.y, 0.8 * sB.x + 0.6 * sB.y);
+      float gust = smoothstep(0.25, 0.75, wn(p * 0.021 + uTime * 0.03));             // calm slicks and ruffled water
+      vec2 g = ((w1.rg - 0.5) * 0.62 + sB * 0.50) * (0.45 + 0.75 * gust);
+      if (uGQ > 1.5 && camD < 34.0) g += (texture2D(uWv, p.yx * 0.62 + uTime * vec2(0.05, -0.04)).gr - 0.5) * 0.34 * (1.0 - smoothstep(14.0, 34.0, camD));
+      float warp2 = (w1.b + w2.b) * 3.1416;
+`);
+    f = f.replace('float fres = 0.04 + 0.96 * pow(max(1e-4, 1.0 - ndv), 4.0);', 'float fres = 0.02 + 0.98 * pow(max(1e-4, 1.0 - ndv), 5.0);');
+    f = part(f, '      vec3 R = reflect(-V, N);', '      // ---- shoreline foam', `      vec3 R = reflect(-V, N); R.y = sqrt(R.y * R.y + 0.004);
+      vec3 skyC = mix(uHorizonColor, uZenithColor, pow(max(1e-4, smoothstep(-0.03, 0.55, R.y)), 0.6));
+      float sd = max(dot(normalize(R), uKeyDir), 1e-4), up = smoothstep(0.0, 0.08, uKeyDir.y);
+      skyC += uKeyCol * (pow(sd, 24.0) * 0.12 + pow(sd, 6.0) * 0.04);
+      float glint = min(pow(sd, 700.0) * 5.0 + pow(sd, 90.0) * 0.22, 1.9) * up;
+      // looking through a column of water: green light goes last, silt and depth take the rest
+      float through = depth * (1.0 + 0.6 / max(V.y, 0.25)), dk = 1.0 - exp(-through * 0.62);
+      vec3 light = uKeyCol * (0.30 + 0.30 * clamp(dot(N, uKeyDir), 0.0, 1.0)) + uAmbCol;
+      vec3 bodyC = mix(vec3(0.150, 0.330, 0.270), vec3(0.018, 0.115, 0.160), 1.0 - exp(-through * 0.42));
+      vec3 col = bodyC * light;
+      float caus = smoothstep(0.50, 0.80, 1.0 - 2.2 * abs(w2.b - 0.5) - 1.1 * abs(w1.b - 0.5)) * exp(-depth * 1.7) * smoothstep(0.02, 0.25, depth);
+      col += uKeyCol * vec3(0.16, 0.18, 0.13) * caus * up * (1.0 - fres);
+      col = mix(col, skyC, fres);
+      col += uKeyCol * glint;
+
+`);
+    f = f.replace(' + n * 0.09, depth)) * (0.38 + 0.62', ' + n * 0.05, depth)) * (0.10 + 0.72').replace('smoothstep(0.50, 0.70, lace) * 0.62;', 'smoothstep(0.52, 0.74, lace) * 0.26;');
+    f = f.replace('float alpha = mix(0.52, 0.9, dk);', 'float alpha = mix(0.10, 0.965, dk);').replace('alpha = max(alpha, fres * 0.9);', 'alpha = max(max(alpha, fres), min(1.0, glint));');
+    return f;
+  }
+
   // ---------------------------------------------------------------------------
   // Wave 2 Phase 3: Per-Biome Dynamic GPU Weather & Living Air (1 draw call!)
   //   0 Meadows (blossoms/dandelions/fireflies)  4 Frostpeak (falling snow flurries)
@@ -382,10 +418,12 @@
         uZenithColor: SU.uZenithColor || { value: new THREE.Color(0x4a8fe0) },
         uNight: A.uNight
       });
+      const real = window.CR_PBR && CR_PBR.on && this._gpMaps && this._gpMaps.W;                  // mmo_ground.js bakes the ripple tile
+      if (real) { this.waterU.uWv = { value: this._gpMaps.W.texture }; this.waterU.uGQ = this.groundUniforms.uGQ; }
       const wMat = new THREE.ShaderMaterial({
         uniforms: this.waterU,
         vertexShader: WATER_VERT.replace('__TERRAIN__', terrGLSL),
-        fragmentShader: WATER_FRAG.replace('__TERRAIN__', terrGLSL),
+        fragmentShader: (real ? realWater(WATER_FRAG) : WATER_FRAG).replace('__TERRAIN__', terrGLSL),
         transparent: true,
         depthWrite: false,
         fog: true
