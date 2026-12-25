@@ -168,11 +168,11 @@
   // ================================================================ what the ground is made of
   // deep: down in the crack · soil: what is thrown out · top: a lifted piece seen from above · [soil cover, crack width m, plates, bowl, glow] · chips
   const SURF = [
-    { id: 'soil', deep: [.020, .013, .008], soil: [.150, .096, .052], top: [.105, .120, .045], p: [.95, .115, .30, .30, 0], chip: [[.15, .095, .05], [.10, .065, .035], [.11, .13, .045]], slab: .85 },
+    { id: 'soil', deep: [.016, .012, .009], soil: [.108, .080, .054], top: [.070, .092, .034], p: [.95, .115, .30, .30, 0], chip: [[.105, .078, .052], [.070, .052, .036], [.075, .095, .036]], slab: .8 },
     { id: 'stone', deep: [.018, .016, .015], soil: [.250, .225, .190], top: [.300, .275, .235], p: [.30, .075, 1, .22, 0], chip: [[.33, .30, .26], [.25, .23, .20], [.40, .37, .32]], slab: 1 },
-    { id: 'sand', deep: [.230, .150, .080], soil: [.520, .385, .230], top: [.55, .41, .25], p: [1.35, .030, .05, 1, 0], chip: [[.55, .41, .25], [.45, .33, .19]], slab: 0 },
-    { id: 'snow', deep: [.330, .420, .560], soil: [.720, .780, .860], top: [.80, .85, .92], p: [1.35, .040, .22, .95, 0], chip: [[.82, .87, .94], [.70, .77, .87]], slab: .35 },
-    { id: 'ice', deep: [.620, .760, .860], soil: [.700, .820, .900], top: [.42, .60, .72], p: [.12, .034, .75, 0, 0], chip: [[.62, .78, .88], [.45, .63, .76]], slab: .55 },
+    { id: 'sand', deep: [.110, .070, .036], soil: [.285, .195, .108], top: [.32, .225, .13], p: [1.30, .010, .04, 1, 0], chip: [[.33, .235, .14], [.26, .18, .10]], slab: 0 },
+    { id: 'snow', deep: [.130, .185, .290], soil: [.330, .385, .465], top: [.40, .45, .52], p: [1.30, .018, .20, 1, 0], chip: [[.46, .51, .58], [.38, .44, .54]], slab: .35 },
+    { id: 'ice', deep: [.400, .520, .620], soil: [.420, .520, .600], top: [.22, .34, .43], p: [.12, .034, .75, 0, 0], chip: [[.40, .52, .62], [.28, .42, .53]], slab: .55 },
     { id: 'lava', deep: [.030, .012, .008], soil: [.060, .050, .048], top: [.085, .072, .070], p: [.40, .100, 1, .22, 1], chip: [[.07, .06, .058], [.11, .09, .085], [.05, .042, .042]], slab: 1 },
     { id: 'slate', deep: [.012, .012, .020], soil: [.110, .108, .150], top: [.15, .148, .21], p: [.30, .080, 1, .15, 0], chip: [[.15, .148, .21], [.10, .10, .15]], slab: 1 }
   ];
@@ -238,7 +238,7 @@
         float lip = (1.0 - smoothstep(wide, wide * 2.4 + 0.10, d)) * smoothstep(0.004, 0.05, wide) * (1.0 - crack);
         vec2 sl = gc * (lip * 0.75 - crack * 1.6);
         vec2 rd = rr > 0.02 ? (lng ? vec2(sign(rxP.x) * step(abs(rxP.x), 1.0), 0.0) : rxP / rr) : vec2(0.0); float br = clamp(rr + (g1.a - 0.5) * 0.12, 0.0, 1.0);
-        sl += rd * rxQ.w * (0.5 + 0.7 * F) * open * ran * (smoothstep(0.05, 0.4, br) * (1.0 - smoothstep(0.50, 0.66, br)) - 0.9 * smoothstep(0.62, 0.76, br) * (1.0 - smoothstep(0.80, 0.98, br)));
+        sl += rd * rxQ.w * (0.9 + 0.9 * F) * open * ran * (smoothstep(0.05, 0.4, br) * (1.0 - smoothstep(0.50, 0.66, br)) - 0.9 * smoothstep(0.62, 0.76, br) * (1.0 - smoothstep(0.80, 0.98, br)));
         vec2 sw = dirW * sl.x + dirL * sl.y;
         sw += (g1.gb - 0.5) * rxQ.z * (0.55 + 0.6 * F) * smoothstep(0.08, 0.55, heart) * open * (1.0 - crack);
         sw += (vec2(texture2D(rxPl, rxW * 1.13 + vec2(0.385, 0.37)).a, texture2D(rxPl, rxW * 1.13 + vec2(0.37, 0.385)).a) - g2.a) * -3.2 * (loose * (0.5 + 0.5 * min(1.0, rxQ.x)) + crack * 0.6);
@@ -330,6 +330,32 @@
     B.until = Math.max(B.until, X.t + life); B.dirty = true; stats.bits++;
   }
 
+  // ================================================================ birds: a few leave the crowns, and that is that for a while
+  const NF = 9;
+  function buildBirds(g) {
+    const G = new THREE.InstancedBufferGeometry(), p = [], w = [], T = (a, b, c, k) => { p.push(...a, ...b, ...c); w.push(...k); };
+    T([0, 0, .20], [.045, 0, -.02], [-.045, 0, -.02], [0, 0, 0]); T([.045, 0, -.02], [.05, .005, -.22], [-.05, .005, -.22], [0, 0, 0]); T([.045, 0, -.02], [-.05, .005, -.22], [-.045, 0, -.02], [0, 0, 0]);
+    for (const s of [1, -1]) { T([s * .03, 0, .09], [s * .24, 0, .06], [s * .03, 0, -.07], [0, 1, 0]); T([s * .24, 0, .06], [s * .46, 0, -.08], [s * .03, 0, -.07], [1, 2, 0]); }
+    G.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); G.setAttribute('rxWing', new THREE.Float32BufferAttribute(w, 1));
+    const at = (n) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(NF * 4), 4); a.setUsage(THREE.DynamicDrawUsage); G.setAttribute(n, a); return a; }, A = at('rxF0'), B = at('rxF1'); G.instanceCount = NF; for (let i = 0; i < NF; i++) A.array[i * 4 + 3] = -99;
+    const M = new THREE.MeshBasicMaterial({ color: 0x15130f, side: THREE.DoubleSide }); M.onBeforeCompile = function (sh) {
+      window.injectTerrain(sh, this); sh.uniforms.uRxTime = U.uRxTime;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float rxWing; attribute vec4 rxF0, rxF1; uniform float uRxTime;').replace('#include <begin_vertex>', `
+        float ag = uRxTime - rxF0.w, on = ag > 0.0 && ag < 8.0 ? min(1.0, ag * 8.0) * (1.0 - smoothstep(6.5, 8.0, ag)) : 0.0, sd = rxF1.w, tu = rxF1.x + sin(ag * 0.7 + sd * 6.0) * 0.35; vec2 fw = vec2(sin(tu), cos(tu));
+        float fp = sin(ag * (19.0 + sd * 5.0) + sd * 30.0) * mix(1.0, 0.45, smoothstep(2.0, 5.0, ag)); vec3 q = position; q.y += abs(q.x) * (fp * 0.95 + 0.15) * step(0.5, rxWing) + (rxWing > 1.5 ? fp * 0.10 : 0.0); q *= 1.05 + 0.3 * sd;
+        float run = rxF1.y * (ag - (1.0 - exp(-ag * 1.6)) * 0.5); vec3 transformed = on <= 0.0 ? vec3(0.0, -900.0, 0.0) : rxF0.xyz + vec3(fw.x * run, rxF1.z * (1.0 - exp(-ag * 0.55)) * 3.0 + sin(ag * 3.0 + sd * 9.0) * 0.12, fw.y * run) + (vec3(fw.y, 0.0, -fw.x) * q.x + vec3(fw.x, 0.25, fw.y) * q.z + vec3(0.0, q.y, 0.0)) * on;`);
+    }; M.customProgramCacheKey = () => 'cr-react-bird1';
+    const m = new THREE.Mesh(G, M); m.frustumCulled = false; m.name = 'react_birds'; g.scene.add(m); return { m, A, B, next: 0, until: 0 };
+  }
+  function flush(g, X, q) {
+    const F = X.birds, PI = g.propInst; if (X.t < F.next || !PI) return; let n = 0;
+    for (const key in PI) {
+      const I = PI[key]; if (!I || !I.isInstancedMesh || !I.count || n >= NF) continue; const c = I.material && classify([].concat(I.material)[0]); if (c !== CLASS.tree) continue; const E = I.instanceMatrix.array;
+      for (let i = 0; i < I.count && n < NF; i++) { const o = i * 16, x = E[o + 12], z = E[o + 14], d = Math.hypot(x - q.x, z - q.z); if (d < 5 || d > 30) continue; const H = Math.hypot(E[o + 4], E[o + 5], E[o + 6]), a = Math.atan2(x - q.x, z - q.z); for (let j = 0; j < 3 && n < NF; j++, n++) { F.A.array.set([x + (R() - .5) * 2, 4.2 * clamp(H, .6, 1.8) + R(), z + (R() - .5) * 2, X.t + d / 24 + R() * .5], n * 4); F.B.array.set([a + (R() - .5) * 1.3, 5 + R() * 2.5, 2 + R() * 1.6, R()], n * 4); } }
+    }
+    if (!n) return; for (let i = n; i < NF; i++) F.A.array[i * 4 + 3] = -99; F.A.needsUpdate = F.B.needsUpdate = true; F.next = X.t + 50; F.until = X.t + 10;
+  }
+
   // ================================================================ the map: marks that heal, drawn from above
   const NM = 40;
   function buildMap() {
@@ -388,10 +414,11 @@
     wave(X, q, 2.5 + 12 * f + q.r * .55, f * (q.kind === 'step' ? .7 : 1)); stats.last = { x: q.x, z: q.z, f, r: q.r, kind: q.kind, s: T.id, line: q.line };
     if (wet) { const n = Math.round((hi ? 26 : 12) * f); for (let i = 0; i < n; i++) { const a = R() * 6.283, v = 1 + R() * 3.4 * f; bit(X, q.x + Math.cos(a) * q.r * .3, .1, q.z + Math.sin(a) * q.r * .3, Math.cos(a) * v, 3 + R() * 6 * f, Math.sin(a) * v, .05 + R() * .05, .07 + R() * .1, .05, .9, false, [.55, .72, .78]); } return; }
     const fi = q.kind === 'fire', fr = q.kind === 'frost', cut = q.kind === 'cut', bl = q.kind === 'blast' || q.kind === 'storm';
-    if (f >= .14) mark(X, q.x, q.z, q.r * (q.line ? 1 : 1.05), q.half, q.dx, q.dz, cut ? .35 : Math.min(1, .25 + f * 1.1) * (fi ? .5 : 1), fi ? .95 : bl ? .45 * f : 0, fr ? 1 : 0, cut ? 1 : 0);
-    if (f >= .45) { leaves(g, X, q, hi ? 1 : .4); }
+    if (f >= .14) mark(X, q.x, q.z, q.r * (q.line ? 1.45 : 1.15), q.half, q.dx, q.dz, cut ? .35 : Math.min(1, .25 + f * 1.1) * (fi ? .5 : 1), fi ? .95 : bl ? .45 * f : 0, fr ? 1 : 0, cut ? 1 : 0);
+    if (f >= .45) { leaves(g, X, q, hi ? 1 : .4); if (hi && f >= .6) flush(g, X, q); }
     if (q.wave || again || f < .35 || q.kind === 'step') return;
     crack(g, X, q, s); throwUp(g, X, q, s, hi); if (T.slab && f >= .5) heave(g, X, q, s, hi);
+    if (g.flameGlowSprites && f >= .45) for (const w of g.flameGlowSprites) { const p = (w.mesh || w.sprite || w).position; if (!p || Math.hypot(p.x - q.x, p.z - q.z) > 5 + 10 * f) continue; if (w._rxB == null) { w._rxB = w.baseScale; X.fl.push(w); } w._rxT = X.t; w._rxF = f; }
     if (q.bark) splinters(X, q, q.bark * (hi ? 1 : .5));
   }
   function crack(g, X, q, s) {
@@ -433,7 +460,7 @@
       else { const a = (i + R() * .8) / n * 6.283, r = q.r * (.28 + .5 * Math.sqrt(R())); nx = Math.cos(a); nz = Math.sin(a); x = q.x + nx * r; z = q.z + nz * r; far = r; }
       const big = (.38 + .62 * R() * R() + .25 * q.f) * (q.line ? .95 : clamp(q.r / 3.2, .65, 1.5));
       e.on = true; e.rest = false; e.age = 0; e.wait = far / 34; e.dur = (hi ? 9 : 6) + 6 * q.f + R() * 3; e.x = x; e.z = z; e.ax = nz; e.az = -nx; e.tilt = (.20 + R() * .42) * (.55 + .6 * q.f); e.yaw = R() * 6.283; e.sx = big * (.8 + R() * .5); e.sz = big * (.7 + R() * .5); e.sy = big * (.65 + R() * .45); e.up = .02 + .09 * R() * q.f * (q.line ? 1.4 : 1);
-      const v = .8 + R() * .4; S.m.setColorAt(k, _c.setRGB(T.top[0] * v, T.top[1] * v, T.top[2] * v)); S.side.setXYZ(k, T.soil[0] * v * .8, T.soil[1] * v * .8, T.soil[2] * v * .8); stats.slabs++;
+      const v = .8 + R() * .4; S.m.setColorAt(k, _c.setRGB(T.top[0] * v, T.top[1] * v, T.top[2] * v)); S.side.setXYZ(k, T.soil[0] * v * 1.15, T.soil[1] * v * 1.15, T.soil[2] * v * 1.15); stats.slabs++;
     }
     S.m.instanceColor.needsUpdate = S.side.needsUpdate = true;
   }
@@ -441,7 +468,7 @@
   // ================================================================ every frame
   function tick(g, X, dt) {
     X.t += dt; U.uRxTime.value = X.t;
-    if (X.warm > 0 && --X.warm === 0) { X.dec.G.instanceCount = 0; X.dec.m.visible = X.slab.m.visible = X.bits.m.visible = false; }
+    if (X.warm > 0 && --X.warm === 0) { X.dec.G.instanceCount = 0; X.dec.m.visible = X.slab.m.visible = X.bits.m.visible = X.birds.m.visible = false; }
     X.busy = true; for (let i = 0; i < X.qn; i++) fire(g, X, X.q[i]); X.qn = 0; X.busy = false;
     let n = 0; for (let i = 0; i < NE; i++) { const e = X.ev[i]; if (e.age > 3.4) continue; e.age += dt; U.uRxA.value[n].set(e.x, e.z, e.age, e.reach); U.uRxB.value[n].set(e.f, e.half, e.dx, e.dz); n++; } U.uRxN.value = n;
     drawMap(g, X, dt);
@@ -458,10 +485,11 @@
       _q.setFromAxisAngle(UP, e.yaw); _q2.setFromAxisAngle(_ax.set(e.ax, 0, e.az), e.tilt * h * (1 - .8 * sink)); _q.premultiply(_q2); _s.set(e.sx, e.sy, e.sz); _p.set(e.x, (-.20 * e.sy) * (1 - h) + (e.up - .10 * e.sy) * h - .3 * e.sy * sink, e.z); S.m.setMatrixAt(k, _m.compose(_p, _q, _s));
     }
     if (X.warm <= 0) { S.m.count = live; S.m.visible = live > 0; } if (moved) S.m.instanceMatrix.needsUpdate = true;
-    const B = X.bits; if (B.dirty) { B.dirty = false; for (const a of [B.P, B.V, B.S, B.C]) a.needsUpdate = true; } if (X.warm <= 0) B.m.visible = X.t < B.until;
+    const B = X.bits; if (B.dirty) { B.dirty = false; for (const a of [B.P, B.V, B.S, B.C]) a.needsUpdate = true; } if (X.warm <= 0) { B.m.visible = X.t < B.until; X.birds.m.visible = X.t < X.birds.until; }
+    for (let i = X.fl.length - 1; i >= 0; i--) { const w = X.fl[i], a = X.t - w._rxT, k = Math.exp(-a * 2.4) * w._rxF; w.baseScale = w._rxB * (1 - k * (.5 + .3 * Math.sin(a * 27))); if (a > 2) { w.baseScale = w._rxB; w._rxB = null; X.fl.splice(i, 1); } }
     trunks(g, X, dt); feet(g, X, dt);
   }
-  function hush(X) { X.qn = 0; U.uRxN.value = 0; U.uRxC.value.w = 0; X.dec.m.visible = X.slab.m.visible = X.bits.m.visible = false; for (const e of X.ev) e.age = 99; for (const d of X.dec.L) d.on = false; for (const s of X.slab.L) s.on = false; for (const s of X.map.L) s.on = false; }
+  function hush(X) { X.qn = 0; U.uRxN.value = 0; U.uRxC.value.w = 0; X.dec.m.visible = X.slab.m.visible = X.bits.m.visible = X.birds.m.visible = false; X.birds.until = X.bits.until = 0; for (const e of X.ev) e.age = 99; for (const d of X.dec.L) d.on = false; for (const s of X.slab.L) s.on = false; for (const s of X.map.L) s.on = false; }
 
   // ---- broken trunks (Grimtooth's club, Thornback's falling timber): read where the wood is, answer where it lands
   const _a = new V3(), _b = new V3(), _d = new V3();
@@ -504,7 +532,8 @@
   const wrap = (n, f) => { const o = GP[n]; if (typeof o !== 'function') return; GP[n] = function () { return f.call(this, o, arguments); }; };
   const on = (g) => { const X = g._rx; return X && X.tier && !X.busy ? X : null; };
   const dust0 = GP.spawnDustBillow || function () {};
-  wrap('impactGround', function (o, a) { const r = o.apply(this, a); if (on(this) && a[0]) this.worldReact(a[0], { r: a[1] || 3, force: clamp(.30 + (a[1] || 3) * .105, .4, 1), kind: kindOf(a[2] || 0) }); return r; });
+  wrap('spawnDebrisBurst', function (o, a) { const X = this._rx; if (X && X.mute) return; return o.apply(this, a); });
+  wrap('impactGround', function (o, a) { const X = on(this); if (X) X.mute = true; let r; try { r = o.apply(this, a); } finally { if (X) X.mute = false; } if (X && a[0]) this.worldReact(a[0], { r: a[1] || 3, force: clamp(.30 + (a[1] || 3) * .105, .4, 1), kind: kindOf(a[2] || 0) }); return r; });
   wrap('spawnGroundGouge', function (o, a) {
     const q = a[1] || {}, X = on(this); if (!X || !a[0]) return o.apply(this, a);
     if (!q.radial) { this.worldReact(a[0], { r: (q.width || 4.8) * .75, half: (q.length || 30) * .48, dir: { x: Math.sin(q.yaw || 0), z: Math.cos(q.yaw || 0) }, force: .8, kind: 'cut', wave: true }); return o.apply(this, a); }
@@ -522,8 +551,8 @@
 
   // ================================================================ start, stop, follow the graphics setting
   function start(g) {
-    const t0 = performance.now(), tex = bakeCracks(), pl = bakePlates(); const X = { t: 0, tier: 0, qn: 0, q: Array.from({ length: NQ }, EV), ev: Array.from({ length: NE }, EV), last: Array.from({ length: 10 }, EV), li: 0, later: [], wood: [], big: [], high: 0, busy: false, warm: 90 };
-    X.dec = buildDecals(g, tex, pl); X.slab = buildSlabs(g); X.bits = buildBits(g); X.map = buildMap(); X.dec.G.instanceCount = 1; X.slab.m.count = 1; g._rx = X; stats.bake = +(performance.now() - t0).toFixed(1);
+    const t0 = performance.now(), tex = bakeCracks(), pl = bakePlates(); const X = { t: 0, tier: 0, qn: 0, q: Array.from({ length: NQ }, EV), ev: Array.from({ length: NE }, EV), last: Array.from({ length: 10 }, EV), li: 0, later: [], fl: [], mute: false, wood: [], big: [], high: 0, busy: false, warm: 90 };
+    X.dec = buildDecals(g, tex, pl); X.slab = buildSlabs(g); X.bits = buildBits(g); X.birds = buildBirds(g); X.map = buildMap(); X.dec.G.instanceCount = 1; X.slab.m.count = 1; g._rx = X; stats.bake = +(performance.now() - t0).toFixed(1);
     const r = g.renderer, rt = r.getRenderTarget(); try { X.map.G.instanceCount = 1; r.setRenderTarget(X.map.rt); r.clear(); r.render(X.map.s, X.map.cam); r.clear(); r.initTexture && (r.initTexture(tex), r.initTexture(pl)); } finally { r.setRenderTarget(rt); } return X;
   }
   const init = GP.initMMOWorld; GP.initMMOWorld = function () { const r = init.apply(this, arguments); try { patchGrass(this); patchWater(this); if (!this._rx && this.renderer && this.scene) start(this); } catch (e) { stats.failed = String(e); console.warn('[React]', e); } return r; };
