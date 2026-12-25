@@ -133,7 +133,7 @@
       ${DOME}
       // metal keeps its whole reflection; hot sun glints are rolled off so they never bloom
       reflectedLight.directSpecular = mix(reflectedLight.directSpecular, hpSD / (1. + .55 * hpPeak(hpSD)), hpMe);
-      reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, hpSI, hpMe);
+      reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, hpSI * 1.6, hpMe);
       // cloth: fibres catch the light at the edge
       float fuzz = 1. - ndv; fuzz *= fuzz; fuzz *= fuzz;
       reflectedLight.indirectDiffuse *= 1. + .75 * fuzz * hpCl; reflectedLight.directDiffuse *= 1. + .35 * fuzz * hpCl;
@@ -148,8 +148,8 @@
         lit = clamp(dot(reflectedLight.directDiffuse, vec3(.4)) / max(1e-4, dot(diffuseColor.rgb * directionalLights[0].color, vec3(.4)) * max(.2, dot(normal, directionalLights[0].direction))), 0., 1.);
         #endif
         reflectedLight.directSpecular *= 1. - .85 * hpHa; reflectedLight.indirectSpecular *= 1. - .45 * hpHa;
-        vec3 vp = -vViewPosition, r1 = cross(dFdy(vp), normal), r2 = cross(normal, dFdx(vp));
-        vec3 along = hpNorm((dFdx(hpP.y) * r1 + dFdy(hpP.y) * r2) * sign(dot(dFdx(vp), r1)), viewMatrix[1].xyz), hv = vec3(0.), T1 = hpNorm(along + normal * ((hpSt - .5) * .5 - .05), along), T2 = hpNorm(along + normal * ((hpSt - .5) * .5 + .14), along), L;
+        vec3 vp = -vViewPosition, gA = cross(dFdy(vp), normal), gB = cross(normal, dFdx(vp));
+        vec3 along = hpNorm((dFdx(hpP.y) * gA + dFdy(hpP.y) * gB) * sign(dot(dFdx(vp), gA)), viewMatrix[1].xyz), hv = vec3(0.), T1 = hpNorm(along + normal * ((hpSt - .5) * .5 - .05), along), T2 = hpNorm(along + normal * ((hpSt - .5) * .5 + .14), along), L;
         float a1, a2, nl;
         #pragma unroll_loop_start
         for (int i = 0; i < NUM_DIR_LIGHTS; i ++) {
@@ -179,11 +179,11 @@
       float width = .0018 + .0042 * t2.b;                                                     // the wear is ragged, two to six millimetres
       hpEdge = (1. - smoothstep(width * .45, width + px, e)) * clamp(.0075 / (px + .0045), .45, 1.) * hpW.z;
       float dirt = (1. - smoothstep(0., .011, g)) * (1. - hpEdge) * .55, cav = dot(t - .5, hpH) / max(1e-5, dot(hpH, vec4(1.)));
-      vec3 c = hpC * (1. + cav * .42 + (t2.r - .5) * .16 + (t2.b - .45) * .14);
+      vec3 c = hpC * (1. + cav * mix(.55, .16, hpW.x) + (t2.r - .5) * .10 + (t2.b - .45) * .06);
       c = mix(c, c * vec3(.40, .36, .33), dirt);
       diffuseColor.rgb = mix(c, hpB, hpEdge * .72);
       metalnessFactor = hpW.x * (1. - .35 * dirt);
-      roughnessFactor = clamp(mix(hpW.y + (t2.b - .5) * .20 - cav * .18 + dirt * .28, .20 + .28 * (1. - hpW.x), hpEdge * .8), .16, 1.);
+      roughnessFactor = clamp(mix(hpW.y + (t2.b - .5) * .10 - cav * .10 + dirt * .28, .20 + .28 * (1. - hpW.x), hpEdge * .8), .16, 1.);
     }`;
   const WR = '\n if (hpK.y > .5) normal = hpBump(normal, -vViewPosition, hpT, hq, hx, hy, hpH, 1.);';
   const WF = `
@@ -191,7 +191,7 @@
       vec3 hpVv = hpNorm(vViewPosition, vec3(0., 0., 1.));
       ${DOME}
       reflectedLight.directSpecular = mix(reflectedLight.directSpecular, hpSD / (1. + .42 * hpPeak(hpSD)), hpMe);
-      reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, hpSI, hpMe);
+      reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, hpSI * 1.6, hpMe);
     }
     `;
 
@@ -272,16 +272,16 @@
 
   // ---- weapon parts by material name: colour, relief heights [scratch, wood grain, hammer, chasing], [metal, roughness, wear], worn colour ----
   const PART = {
-    steel: [[.47, .50, .54], [.0003, 0, .0005, 0], [1, .40, 1], [.80, .82, .84]],
-    lightsteel: [[.63, .65, .67], [.00035, 0, .00015, 0], [1, .30, 1], [.90, .91, .92]],
-    darksteel: [[.20, .215, .24], [.0003, 0, .0006, 0], [1, .46, 1], [.60, .62, .65]],
-    gold: [[.80, .53, .215], [.0002, 0, .0004, .0006], [1, .36, .9], [.96, .76, .44]],
-    lightgold: [[.90, .68, .34], [.0002, 0, .0002, .0003], [1, .30, .9], [.98, .84, .58]],
+    steel: [[.55, .575, .61], [.00025, 0, .00016, 0], [.92, .38, 1], [.80, .82, .84]],
+    lightsteel: [[.63, .65, .67], [.00025, 0, .00005, 0], [1, .30, 1], [.90, .91, .92]],
+    darksteel: [[.20, .215, .24], [.00025, 0, .0002, 0], [1, .46, 1], [.60, .62, .65]],
+    gold: [[.94, .65, .29], [.0002, 0, .00012, .00012], [.86, .34, .9], [.98, .82, .52]],
+    lightgold: [[.97, .76, .42], [.0002, 0, .00008, .0001], [1, .30, .9], [.98, .84, .58]],
     lightwood: [[.30, .165, .075], [0, .0011, 0, 0], [0, .62, .7], [.46, .30, .17]],
     darkwood: [[.125, .066, .034], [0, .0011, 0, 0], [0, .60, .7], [.30, .18, .10]],
     darkbrown: [[.080, .044, .026], [0, .0004, .0007, 0], [0, .66, .7], [.21, .13, .08]],
     red: [[.36, .034, .034], [.0002, 0, .0004, .0004], [.35, .38, .9], [.58, .46, .42]],
-    lightred: [[.56, .11, .085], [.0002, 0, .0002, .0003], [.35, .36, .9], [.70, .52, .46]],
+    lightred: [[.56, .11, .085], [.0002, 0, .00008, .0001], [.35, .36, .9], [.70, .52, .46]],
     black: [[.030, .028, .036], [.0002, .0004, .0003, 0], [.25, .50, .8], [.24, .23, .25]],
     white: [[.60, .54, .43], [0, .0006, 0, 0], [0, .66, .4], [.72, .68, .58]],
     arcaneobsidianshaft: [[.034, .028, .060], [.0002, 0, .0005, .0004], [.25, .34, .8], [.22, .20, .30]],

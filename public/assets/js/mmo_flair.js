@@ -67,6 +67,7 @@
     if (window.makeAnimeMaterial) {
       window.makeAnimeMaterial(m, { preserveMetal: !!o.metal, noEmissiveCut: !!o.keepEm });
     }
+    if (window.CR_HEROPBR && !o.keepEm && !o.emissive) window.CR_HEROPBR.dress(m, o.metal ? 'metal' : 'cloth');   // real metal and cloth (mmo_heropbr.js)
     return m;
   }
 
@@ -1807,6 +1808,7 @@
           if (c.emissive) { c.emissive.setHex(0x000000); c.emissiveIntensity = 0; }
           if (fit.tintColor) c.color.lerp(_c.setHex(fit.tintColor), fit.tintAmt || 0.25);
           if (window.makeAnimeMaterial) window.makeAnimeMaterial(c, { preserveMetal: !!fit.metal });
+          if (window.CR_HEROPBR) window.CR_HEROPBR.dress(c, fit.metal ? 'metal' : 'cloth', fit.k);
           mats.push(c);
           return c;
         });
