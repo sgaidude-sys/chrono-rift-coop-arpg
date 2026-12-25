@@ -60,7 +60,8 @@
       if (k <= 0.0) return N;
       float h = texture2DGradEXT(crDT, q, dx, dy).r, hx = texture2DGradEXT(crDT, q + dx, dx, dy).r - h, hy = texture2DGradEXT(crDT, q + dy, dx, dy).r - h;
       vec3 sx = dFdx(vp), sy = dFdy(vp), g1 = cross(sy, N), g2 = cross(N, sx); float det = dot(sx, g1);
-      return normalize(abs(det) * N - sign(det) * k * (hx * g1 + hy * g2));
+      vec3 q3 = abs(det) * N - sign(det) * k * (hx * g1 + hy * g2); float L = dot(q3, q3);
+      return L > 1e-24 ? q3 * inversesqrt(L) : N;                        // edge-on or tiny triangles: no NaN pixels
     }`;
   // scale: tiles per unit of the mesh's own coordinates · strength: relief height in metres (.0005 skin, .002 cloth, .01 stone)
   K.detail = (mat, kind, o) => {
