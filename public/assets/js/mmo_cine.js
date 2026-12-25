@@ -509,8 +509,12 @@
   // bleeding into the lights as the camera moves past Lyra's shoulder.
   function makeLens(renderer){
     if(phone||!renderer.capabilities.isWebGL2)return null;
-    const target=new THREE.WebGLRenderTarget(1,1,{encoding:THREE.sRGBEncoding,depthBuffer:true,stencilBuffer:false});
-    target.depthTexture=new THREE.DepthTexture(1,1,THREE.UnsignedIntType);
+    // mmo_gtao.js: smooth edges (its target is multisampled and still gives us depth) and contact shadows
+    const post=window.CR_POST&&CR_POST.on(renderer)?CR_POST:null,opts={encoding:THREE.sRGBEncoding,depthBuffer:true,stencilBuffer:false};
+    const big=innerWidth*innerHeight*renderer.getPixelRatio()**2>3.2e6,ao=post&&post.ao(renderer);
+    const target=post?post.target(1,1,opts,Math.min(big?2:4,renderer.capabilities.maxSamples||4)):new THREE.WebGLRenderTarget(1,1,opts);
+    if(!post)target.depthTexture=new THREE.DepthTexture(1,1,THREE.UnsignedIntType);
+    if(ao)ao.U.uRad.value.set(.45,1.7,.7,46);
     const size=new THREE.Vector2();
     const uniforms={
       image:{value:target.texture},depth:{value:target.depthTexture},size:{value:size},
@@ -519,12 +523,30 @@
       // y lens vignette, z warm halation, w eases the violet shadow push.
       look:{value:new THREE.Vector4()}
     };
+    if(ao)Object.assign(uniforms,{tDepth:uniforms.depth,tAO:{value:null},uCam:ao.U.uCam,uReach:{value:46},shade:{value:new THREE.Vector2(.85,0)}});
+    // Each line swapped here is the same picture as before when the new look is off.
+    const film=(glsl)=>!post?glsl:[
+      ['uniform vec4 look;','uniform vec4 look;uniform vec2 shade;'+post.READ],
+      ['.38*edge','.10*edge'],
+      ['if(look.z>0.){',`if(d<uReach){
+            // Occlusion belongs to what is in focus and not lit head-on. The picture is already display-coded, hence the root.
+            float m=max(c.r,max(c.g,c.b)),fd=shade.y*d,k=shade.x*(1.-smoothstep(.12,.6,blur))*(1.-smoothstep(uReach*.5,uReach,d))*exp(-fd*fd)*(1.-.9*smoothstep(.70,.97,m));
+            vec3 o=bounce(occlusion(ivec2(gl_FragCoord.xy),d),clamp(c*c/max(m*m,1e-3)*.55,0.,.6));
+            c*=mix(vec3(1.),pow(max(o,vec3(.01)),vec3(.4545)),k);
+          }
+          if(look.z>0.){`],
+      ['1.10-.56*rewind','1.05-.53*rewind'],
+      ['c=(c-.29)*1.08+.254;','c=(c-.29)*1.05+.267;'],
+      ['vec3(-.029,.003,.050)','vec3(-.014,.002,.026)'],
+      ['vec3(.054,.013,-.04)','vec3(.026,.007,-.018)'],
+      ['if(look.x>0.){\n            vec3 over','{vec3 far=max(c-.82,0.);c=min(c,vec3(.82))+far/(1.+far*2.2);}\n          if(look.x>0.){\n            vec3 over']
+    ].reduce((g,[a,b])=>{if(!g.includes(a))console.warn('[cine] lens line missing:',a);return g.replace(a,()=>b);},glsl);
     const scene=new THREE.Scene(),camera=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
     const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({
       uniforms,depthWrite:false,depthTest:false,toneMapped:false,
       vertexShader:`varying vec2 tc;
         void main(){tc=uv;gl_Position=vec4(position.xy,0.,1.);}`,
-      fragmentShader:`varying vec2 tc;
+      fragmentShader:film(`varying vec2 tc;
         uniform sampler2D image, depth;
         uniform vec2 size;
         uniform float focus,aperture,time,rewind;
@@ -591,11 +613,11 @@
           }
           c+=.008*(fract(sin(dot(gl_FragCoord.xy+floor(time*24.),vec2(12.9898,78.233)))*43758.5453)-.5);
           gl_FragColor=vec4(max(c,vec3(.002,.008,.022)),1.);
-        }`
+        }`)
     }));
     scene.add(quad);
     return {
-      prelink(held){renderer.prelink(scene,camera,[quad],held);},
+      prelink(held){renderer.prelink(scene,camera,ao?[quad,...ao.materials.map(material=>new THREE.Mesh(quad.geometry,material))]:[quad],held);},
       probe(sample,cam){
         target.setSize(16,16);
         renderer.setRenderTarget(target);
@@ -612,10 +634,14 @@
         if(look)uniforms.look.value.set(...look);else uniforms.look.value.set(0,0,0,0);
         renderer.setRenderTarget(target);
         renderer.render(S.scene,S.camera);
+        if(ao){
+          uniforms.tAO.value=ao.run(renderer,target.depthTexture,S.camera,size.x,size.y,2);
+          uniforms.shade.value.y=S.scene.fog?.density||0;
+        }
         renderer.setRenderTarget(null);
         renderer.render(scene,camera);
       },
-      dispose(){target.dispose();quad.geometry.dispose();quad.material.dispose();}
+      dispose(){ao?.dispose();target.dispose();quad.geometry.dispose();quad.material.dispose();}
     };
   }
 
@@ -863,7 +889,7 @@
     }
     const disp = partial.disp = [];
     if(plate)disp.push(plate);
-    const renderer = partial.renderer = new THREE.WebGLRenderer({ antialias: !phone, powerPreference: 'high-performance', preserveDrawingBuffer: !!opt.capture });
+    const renderer = partial.renderer = new THREE.WebGLRenderer({ antialias: !phone && !(window.CR_POST && (window.CR_PBR ? CR_PBR.on : true) && window.WebGL2RenderingContext), powerPreference: 'high-performance', preserveDrawingBuffer: !!opt.capture });
     renderer.setPixelRatio(opt.capture ? 1 : Math.min(devicePixelRatio || 1, phone ? 1 : 1.5));
     // Allocate the full colour buffer only when it is going on screen.
     renderer.setSize(opt.job?1:innerWidth,opt.job?1:innerHeight,false);

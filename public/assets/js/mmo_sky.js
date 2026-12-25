@@ -717,12 +717,14 @@
       if (c) {
         if (c.renderTarget1 && c.renderTarget1.dispose) c.renderTarget1.dispose();
         if (c.renderTarget2 && c.renderTarget2.dispose) c.renderTarget2.dispose();
+        if (c.dispose) c.dispose();
       }
       if (this.bloomPass && this.bloomPass.dispose) this.bloomPass.dispose();
       if (this.shaftPass && this.shaftPass.dispose) this.shaftPass.dispose();
+      if (this.aoPass) this.aoPass.dispose();
       if (this.gradePass) this.gradePass.material.dispose();
       if (this.finalPass) this.finalPass.material.dispose();
-      this.shaftPass = this.gradePass = null;
+      this.shaftPass = this.gradePass = this.aoPass = null;
       this.composer = null;
       this.bloomPass = null;
       this.finalPass = null;
@@ -746,7 +748,9 @@
           type: hdr ? THREE.HalfFloatType : THREE.UnsignedByteType
         };
         let rt = null;
-        if (this.renderer.capabilities.isWebGL2 && THREE.WebGLMultisampleRenderTarget) {
+        const post = hdr && window.CR_POST && THREE.WebGLMultisampleRenderTarget && CR_POST.on(this.renderer) ? CR_POST : null;   // mmo_gtao.js: contact shadows + photographic finish
+        if (post) rt = post.target(w * pr, h * pr, rtOpts, Math.min(4, gl.getParameter(gl.MAX_SAMPLES) || 4));
+        else if (this.renderer.capabilities.isWebGL2 && THREE.WebGLMultisampleRenderTarget) {
           try {
             rt = new THREE.WebGLMultisampleRenderTarget(w * pr, h * pr, rtOpts);
             // 2x MSAA on phones reporting 4 GB of memory or less (the multisampled buffer is the largest render target)
@@ -755,12 +759,14 @@
           } catch (e) { rt = null; }
         }
         if (!rt) rt = new THREE.WebGLRenderTarget(w * pr, h * pr, rtOpts);
-        this.composer = new THREE.EffectComposer(this.renderer, rt);
+        this.composer = post ? post.composer(this.renderer, rt) : new THREE.EffectComposer(this.renderer, rt);
         this.composer.addPass(new THREE.RenderPass(this.scene, this.camera));
+        if (post) this.composer.addPass(this.aoPass = post.pass(this));
         // HDR scene: threshold 1.0 means only true highlights (sun disk, spells, emissives) glow
         this.bloomPass = new THREE.UnrealBloomPass(new THREE.Vector2(w * 0.5, h * 0.5), 0.55, 0.42, hdr ? 1.15 : 0.94);
+        if (post) post.bloom(this.bloomPass);
         this.composer.addPass(this.bloomPass);
-        this.finalPass = new THREE.ShaderPass(FinalShader);
+        this.finalPass = new THREE.ShaderPass(post ? post.Final : FinalShader);
         this.composer.addPass(this.finalPass);
         this.hdrPipeline = hdr;
         this.fxOn = true;
