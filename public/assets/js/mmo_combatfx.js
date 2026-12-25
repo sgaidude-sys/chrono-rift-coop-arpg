@@ -198,10 +198,10 @@
       geo.setDrawRange(0, 0);
       this.uniforms = { uColor: { value: new THREE.Color(1, 1, 1) }, uAlpha: { value: 1 }, uTime: { value: 0 } };
       const mat = new THREE.ShaderMaterial({
-        uniforms: this.uniforms, vertexShader: TRAIL_VERT, fragmentShader: window.CR_VFXKIT?.FX?.trail || TRAIL_FRAG,
+        uniforms: this.uniforms, vertexShader: TRAIL_VERT, fragmentShader: (typeof window !== 'undefined' && window.CR_VFXKIT?.FX?.trail) || TRAIL_FRAG,
         transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending
       });
-      if (window.CR_VFXKIT?.FX) Object.assign(mat, CR_VFXKIT.blend);
+      if (typeof window !== 'undefined' && window.CR_VFXKIT?.FX) Object.assign(mat, CR_VFXKIT.blend);
       this.mesh = new THREE.Mesh(geo, mat);
       this.mesh.frustumCulled = false;
       this.mesh.castShadow = false;
@@ -418,7 +418,7 @@
           uniforms: u, vertexShader: BOLT_VERT, fragmentShader: window.CR_VFXKIT?.FX?.bolt || BOLT_FRAG,
           transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
         });
-        if (window.CR_VFXKIT?.FX) Object.assign(mat, CR_VFXKIT.blend);
+        if (typeof window !== 'undefined' && window.CR_VFXKIT?.FX) Object.assign(mat, CR_VFXKIT.blend);
         const mesh = new THREE.Mesh(g, mat);
         mesh.frustumCulled = false; mesh.visible = false; mesh.renderOrder = 14;
         this.scene.add(mesh);
