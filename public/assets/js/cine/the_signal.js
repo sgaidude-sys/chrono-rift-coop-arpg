@@ -3,7 +3,7 @@
   'use strict';
   const C=window.CR_CINE,pilot=C?.get('last_time'),M=C?.masonry;
   if(!pilot||!M)return;
-  const T=THREE,{V3:v,makeActor,canvasTex,softDot,rnd,lerp,smooth:s,clamp,phone,rotBone,palm,
+  const T=THREE,{V3:v,makeActor,canvasTex,softDot,rnd,lerp,smooth:s,clamp,phone,rotBone,palm,fingers,
     makeMotes,bellBuffer,clinkBuffer,thudBuffer,noiseBuffer,RIFT_BASE}=C.tools;
   const END=36,BASE='assets/cine/cycle/',tau=Math.PI*2,X=[1,0,0],Y=[0,1,0],Z=[0,0,1];
   const pulse=(a,b,c,d,t)=>s(a,b,t)*(1-s(c,d,t)),during=(a,b,t)=>t>=a&&t<b?1:0;
@@ -13,6 +13,9 @@
     {t:17.92,file:'{cls}.mp3',hero:true,text:'Wake up… Turn back!'},
     {t:23.12,key:'breath',text:'Your last breath in the Citadel… was the first sound you heard on that beach.'}
   ];
+  // The heroines' sculpted hands rest with a straight index finger. Even the row out
+  // for an open palm: degrees of curl, index to little finger, then thumb.
+  const HAND=[15,3,-6,-15,0];
   const FALL=15.58,SHORE=27.3,TOUCH=9.6;
   // Slot 0 belongs to the viewer's own class.
   const SLOTS=[[0,-1.62,0,0],[-2.45,-2.05,.42,0],[2.5,-2.2,-.40,0],[-1.15,-4.35,.16,.42]];
@@ -359,6 +362,8 @@
       act(A,dt,.03,lerp(5.0,S.glass+.63,walk),Math.PI,3-9*pulse(2.5,5,7.4,9,t)+3*touch-7*know,6*pulse(6,7,8.2,9.2,t),walk<.996?.7:0);
       // Her palm meets the ice where the other hand would be.
       palm(A,'l',v(-.17,1.31-.02*know,S.glass+.018+.16*(1-reach)),v(.05,1,-.12),v(0,-.10,-1),v(-.62,.86,.05),reach,.98);
+      // The fingers hold back from the cold, then meet the ice one by one.
+      if(reach)fingers(A,'l',HAND.map((a,i)=>a+[14,18,20,20,6][i]*(1-s(9.45+.09*i,9.95+.09*i,t))));
       const call=(a)=>[Math.max(0,t-a)*4.2,t<a?0:Math.exp(-(t-a)*.85)];
       const [r1,k1]=call(5.86),[r2,k2]=t<13.1?call(TOUCH+.45):call(13.1);
       S.wave.value.set(r1,k1,r2,k2);S.touch.value=touch*(.50+.15*Math.sin(t*2.1));S.call.value=Math.max(k1,k2);

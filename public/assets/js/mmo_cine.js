@@ -743,7 +743,7 @@
   const handX=V3(),handY=V3(),handZ=V3(),contact=V3(),handBasis=new THREE.Matrix4();
   const handQ=new THREE.Quaternion(),wristQ=new THREE.Quaternion(),fingerQ=new THREE.Quaternion();
   const fingerAxis=V3(0,0,1),curlAxis=V3(1,0,0);
-  const fingers=['index','middle','ring','pinky'];
+  const digits=['index','middle','ring','pinky'];
   function palm(A,side,point,along,normal,pole,weight,open){
     const hand=A.bones['hand_'+side];
     if(!hand||weight<=0)return;
@@ -761,7 +761,7 @@
     // Start from the authored closed fist. Loosen the first knuckle for
     // the leather grip and uncurl the other joints for an open support.
     for(let i=0;i<4;i++){
-      const name=fingers[i],spread=(1.5-i)*.047*open*weight;
+      const name=digits[i],spread=(1.5-i)*.047*open*weight;
       for(let j=1;j<=3;j++){
         const id=name+'_0'+j+'_'+side;
         if(A.grip?.[id])A.bones[id].quaternion.slerp(A.grip[id],weight);
@@ -783,6 +783,22 @@
     A.bones['thumb_01_'+side].quaternion.premultiply(fingerQ.setFromAxisAngle(curlAxis,open*.44*weight));
     A.bones['thumb_03_'+side].quaternion.multiply(fingerQ.setFromAxisAngle(curlAxis,-weight*(.34+open*.81)));
     hand.updateMatrixWorld(true);
+  }
+
+  // Acting on top of a solved hand: extra curl in degrees for the index,
+  // middle, ring, little finger and thumb. Negative values open the finger.
+  function fingers(A,side,curl){
+    const sign=side==='l'?1:-1,k=Math.PI/180;
+    for(let i=0;i<4;i++){
+      const d=(curl[i]||0)*k,first=A.bones[digits[i]+'_01_'+side];
+      if(!d||!first)continue;
+      first.quaternion.premultiply(fingerQ.setFromAxisAngle(fingerAxis,-sign*d*.8));
+      A.bones[digits[i]+'_02_'+side]?.quaternion.multiply(fingerQ.setFromAxisAngle(curlAxis,d));
+      A.bones[digits[i]+'_03_'+side]?.quaternion.multiply(fingerQ.setFromAxisAngle(curlAxis,d*.7));
+    }
+    const thumb=A.bones['thumb_03_'+side];
+    if(curl[4]&&thumb)thumb.quaternion.multiply(fingerQ.setFromAxisAngle(curlAxis,curl[4]*k));
+    A.bones['hand_'+side]?.updateMatrixWorld(true);
   }
 
   // A single speculative pack, consumed once. Defer parsing until an idle
@@ -1182,7 +1198,7 @@
   const disabled=new URLSearchParams(Q).getAll('cine');
   const API=window.CR_CINE={
     running:false, prime, discard:id=>{if(staged?.def===scenes.get(id))discard();},
-    tools:{makeActor,fitActor,V3,clamp,smooth,ease,lerp,phone,canvasTex,rnd,softDot,ashFlake,stepAsh,makeMotes,rel,bellBuffer,noiseBuffer,clinkBuffer,thudBuffer,rotBone,applyKneel,support,palm,RIFT_BASE},
+    tools:{makeActor,fitActor,V3,clamp,smooth,ease,lerp,phone,canvasTex,rnd,softDot,ashFlake,stepAsh,makeMotes,rel,bellBuffer,noiseBuffer,clinkBuffer,thudBuffer,rotBone,applyKneel,support,palm,fingers,RIFT_BASE},
     register(id,def){if(!disabled.includes('-'+id)){def.id=id;scenes.set(id,def);}},
     has:id=>scenes.has(id),
     get:id=>scenes.get(id),

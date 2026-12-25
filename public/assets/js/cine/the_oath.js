@@ -3,7 +3,7 @@
   'use strict';
   const C=window.CR_CINE,pilot=C?.get('last_time'),M=C?.masonry;
   if(!pilot||!M)return;
-  const T=THREE,{V3:v,makeActor,canvasTex,softDot,rnd,lerp,smooth:s,clamp,phone,rotBone,palm,stepAsh,
+  const T=THREE,{V3:v,makeActor,canvasTex,softDot,rnd,lerp,smooth:s,clamp,phone,rotBone,palm,fingers,stepAsh,
     makeMotes,bellBuffer,clinkBuffer,thudBuffer,noiseBuffer,RIFT_BASE}=C.tools;
   const END=54,BASE='assets/cine/cycle/',tau=Math.PI*2,X=[1,0,0],Y=[0,1,0],Z=[0,0,1];
   const pulse=(a,b,c,d,t)=>s(a,b,t)*(1-s(c,d,t)),during=(a,b,t)=>t>=a&&t<b?1:0;
@@ -384,18 +384,30 @@
 
   function direct(S,t,dt,skip){
     const freeze=s(23.6,25,t),burn=s(40.9,43.4,t),shock=pulse(41.74,41.92,42.0,42.7,t),w=world(t);
+    S.ownLook=true;   // his head has its own timing below, not the one The Last Time gives Lyra
     pilot.direct(S,t+10.97,dt*(1-freeze+burn),skip);
     S.blade.visible=S.glint.visible=false;S.tear.material.opacity=0;
     const A=S.champ,L=S.lyra,hold=s(9.71,12.73,t);
     // He bends to her, then lifts his face: to answer, and to swear it at the sky.
     const up=30*pulse(18.6,20.3,24,26,t)+34*pulse(28.5,31.3,36.6,38,t)+26*pulse(33,35.4,36.6,38,t)+62*s(37.6,39.5,t)-14*s(45,53,t);
+    // Up from her face to answer, bowed again when the words are out. Raised to the
+    // sky for the vow, and slowly back down to her once the sky has broken.
+    const face=pulse(19.2,20.1,22.72,23.6,t)+s(36.9,38.3,t)*(1-s(46.42,47.9,t));
+    rotBone(L,'neck_01',X,-58*.42*face);rotBone(L,'Head',X,-58*.58*face);
+    // One hard breath in before the vow, let go after it.
+    const air=pulse(39.6,40.0,40.2,41.5,t)-.8*pulse(45.7,46.5,46.7,47.7,t);
     rotBone(L,'neck_01',X,-.42*up);rotBone(L,'Head',X,-.58*up);
     rotBone(L,'Head',Y,14*pulse(33,35.4,36.6,38,t)+12*s(37.6,39.5,t));
     // Her hand lies open. His comes down over it and closes across her fingers.
     const G={J:[.31,.50,-.60],n:[-.1,.86,-.5],a:[0,.5,.86],b:[-.6,.1,.75],gA:.018,gB:.022,oA:.9,oB:.45,sx:.02,pa:[.40,.10,-.80],pb:[.76,.62,-.80]};
-    const squeeze=s(17,20,t),reach=1-s(12.1,13.7,t),J=v(...G.J).add(v(0,.010*Math.sin(t*.95)*(1-freeze)+.022*squeeze,0)),n=v(...G.n).normalize();
+    const grasp=pulse(36.55,36.95,37.45,38.75,t),squeeze=s(17,20,t)+.55*grasp,reach=1-s(12.1,13.7,t),J=v(...G.J).add(v(0,.010*Math.sin(t*.95)*(1-freeze)+.022*squeeze,0)),n=v(...G.n).normalize();
     palm(A,'l',J.clone().addScaledVector(n,-G.gA),v(...G.a),n,v(...G.pa),hold,G.oA-.10*squeeze*(1-freeze));
-    palm(L,'l',J.clone().addScaledVector(n,G.gB+.15*reach).add(v(G.sx+.06*reach,0,0)),v(...G.b),n.clone().negate(),v(...G.pb),hold,lerp(G.oB,.95,reach)-.06*squeeze);
+    palm(L,'l',J.clone().addScaledVector(n,G.gB+.15*reach).add(v(G.sx+.06*reach,0,0)),v(...G.b),n.clone().negate(),v(...G.pb),hold,lerp(G.oB,.95,reach)-.06*s(17,20,t));
+    // His fingers wait above hers, then close one after another, the thumb last.
+    // For the vow they tighten the same way and let go unevenly.
+    const wait=pulse(12.2,12.55,12.95,13.4,t),shut=i=>pulse(36.5+.07*i,36.86+.07*i,37.5+.16*((i*2)%5),38.3+.2*((i*2)%5),t);
+    fingers(L,'l',[0,1,2,3,4].map(i=>-11*wait*(1-.15*i)+[7,9,9,8,10][i]*shut(i)));
+    if(air){rotBone(L,'neck_01',X,-1.6*air);rotBone(L,'Head',X,1.1*air);}
     const joint=J;
     const ring=A.bones.ring_01_l;
     if(ring){ring.getWorldPosition(S.bond.position);ring.getWorldQuaternion(S.bond.quaternion);S.bond.translateY(.012);}

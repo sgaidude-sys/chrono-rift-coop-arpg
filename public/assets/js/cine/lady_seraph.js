@@ -3,10 +3,13 @@
   'use strict';
   const C=window.CR_CINE;
   if(!C)return;
-  const T=THREE,{V3:v,makeActor,canvasTex,softDot,rnd,lerp,smooth:s,clamp,phone,rotBone,palm,
+  const T=THREE,{V3:v,makeActor,canvasTex,softDot,rnd,lerp,smooth:s,clamp,phone,rotBone,palm,fingers,
     makeMotes,bellBuffer,clinkBuffer,thudBuffer,noiseBuffer}=C.tools;
   const END=40,BASE='assets/cine/cycle/',tau=Math.PI*2,X=[1,0,0],Y=[0,1,0],Z=[0,0,1];
   const pulse=(a,b,c,d,t)=>s(a,b,t)*(1-s(c,d,t));
+  // The heroines' sculpted hands rest with a straight index finger. Even the row out
+  // for an open palm: degrees of curl, index to little finger, then thumb.
+  const HAND=[15,3,-6,-15,0];
   const LINES=[
     {t:3.45,key:'gronk',text:'We kept the tomb sealed for you. Every time she remembers, the world starts over.'},
     {t:18,key:'echo',text:'If you can hear me… you got out.'},
@@ -555,11 +558,19 @@
     act(H,dt,.10,z,yaw,4+16*lean*(1-s(18,19.6,t))-23*pulse(18,19.6,25.6,26.8,t)+9*pulse(26.6,27.8,29.6,31,t),34*pulse(4.4,6,9.6,11.5,t),walk<.995?.7:0);
     const hold=s(13.0,14.8,t)*(1-s(36.6,38.2,t));
     rotBone(H,'spine_01',X,7*hold);rotBone(H,'spine_02',X,8*hold);
-    palm(H,'l',v(-.17,RIM+.034+.14*(1-hold),.575),v(.10,0,-1),v(0,-1,0),v(-.62,1.0,1.35),hold,.98);
+    // Her fingers cross the rim towards the empty bed, stop, and curl back onto the
+    // stone. Only after that does her head come up.
+    const dare=s(15.0,15.75,t)*(1-s(16.42,17.1,t)),curl=pulse(16.28,16.62,18.2,19.4,t);
+    palm(H,'l',v(-.17,RIM+.034+.14*(1-hold)+.010*curl,.575-.055*dare),v(.10,0,-1),v(0,-1,0),v(-.62,1.0,1.35),hold,.98);
+    fingers(H,'l',HAND.map((a,i)=>hold*(a+(-5+1.5*i)*dare+[13,17,19,20,8][i]*pulse(16.28+.06*i,16.62+.06*i,18.2,19.4,t))));
     // Across the tomb, under the wings.
-    act(L,dt,-.02,-.94,.03,3+13*reach-5*know*(1-reach)-4*s(33.6,35,t),-7*pulse(22,23.4,25.2,26.4,t));
-    rotBone(L,'spine_01',X,12*reach);rotBone(L,'spine_02',X,16*reach);
+    // The hand leaves the stone first: the fingers fold, the arm draws back, and
+    // only then do the shoulders and the head let go of the name.
+    const stay=pulse(26.5,27.9,30.75,32.6,t),fold=pulse(30.2,30.62,31.7,32.5,t);
+    act(L,dt,-.02,-.94,.03,3+13*stay-5*know*(1-stay)-4*s(33.6,35,t),-7*pulse(22,23.4,25.2,26.4,t));
+    rotBone(L,'spine_01',X,12*stay);rotBone(L,'spine_02',X,16*stay);
     palm(L,'r',v(-.34+.40*name,1.0+.05*(1-reach),-.36),v(.12,-.16,1),v(0,-1,0),v(-.72,1.02,-1.05),reach,.95);
+    fingers(L,'r',[0,1,2,3,4].map(i=>[24,28,30,30,12][i]*fold));
     S.presence.value=wake*(1-leave);
     L.root.visible=S.presence.value>.01&&t>16;
     if(!skip){S.mantle(t,0);}

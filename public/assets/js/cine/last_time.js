@@ -345,6 +345,14 @@
     rotBone(C,'spine_01',[0,1,0],-lift*9);
     rotBone(C,'neck_01',[1,0,0],smooth(19.41,21.84,t)*(9-5*smooth(43,46,t)));
     rotBone(C,'Head',[0,1,0],lift*(19+last*9-12*smooth(43,46,t)));
+    if(S.def.id==='last_time'){
+      // Her eyes have already found Lyra. The chin follows, on one shallow
+      // breath that catches between the two halves of the question.
+      const chin=smooth(27.98,28.85,t)*(1-smooth(39,41,t)),air=smooth(27.55,28.05,t)*(1-smooth(28.25,29.35,t))+.7*smooth(29.42,29.72,t)*(1-smooth(29.9,30.7,t));
+      rotBone(C,'spine_03',[1,0,0],-2.6*air);
+      rotBone(C,'neck_01',[1,0,0],-3.2*chin);
+      rotBone(C,'Head',[1,0,0],-5.6*chin+1.5*air);rotBone(C,'Head',[0,0,1],-2.4*chin);
+    }
     const h=C.headPos(V3()),neck=C.bones.neck_01.getWorldPosition(V3());
     const shoulder=C.bones.upperarm_l.getWorldPosition(V3());
     // The open hands settle heel first. Let the elbows fall outward,
@@ -621,8 +629,14 @@
     }
     kneelBeat(S, t);
     cradle(S,t);
-    if(onHer(t)){                                            // she lifts her face from the one she holds
+    if(onHer(t)&&!S.ownLook){                                            // she lifts her face from the one she holds
       rotBone(S.lyra,'neck_01',[1,0,0],-LIFT*.42);rotBone(S.lyra,'Head',[1,0,0],-LIFT*.58);S.lyra.root.updateMatrixWorld(true);
+      // Once her eyes have come up, the head settles after them. Zero on every
+      // cut, because the lens measures her face there.
+      if(S.def.id==='last_time'){
+        const nod=smooth(31.42,32.05,t)*(1-smooth(32.6,33.4,t))*(t<34?1:0),swear=smooth(49.85,50.6,t)*(1-smooth(51.6,52.6,t));
+        rotBone(S.lyra,'Head',[1,0,0],3.4*nod-2.6*swear);rotBone(S.lyra,'Head',[0,0,1],2.6*nod-1.5*swear);
+      }
     }
     stageProps(S,t,dt);
     if(!noRender)S.mantle(t);
