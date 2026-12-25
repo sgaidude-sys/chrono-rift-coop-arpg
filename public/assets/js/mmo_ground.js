@@ -68,12 +68,12 @@
       } else {                                                                 // cells
         const float F = 10.; vec2 p = u * F, i = floor(p), f = p - i; float a = 9., b = 9.; vec2 ra = vec2(0.), ia = vec2(0.);
         for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-          vec2 c = vec2(float(x), float(y)), q = mod(i + c, F), r = c + .12 + .76 * vec2(h2(q + 3.), h2(q + 29.7)) - f; float d = dot(r, r);
+          vec2 c = vec2(float(x), float(y)), q = floor(mod(i + c + .5, F)), r = c + .12 + .76 * vec2(h2(q + 3.), h2(q + 29.7)) - f; float d = dot(r, r);
           if (d < a) { a = d; ra = r; ia = q; }
         }
         vec2 g = vec2(0.);
         for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {          // true distance to the border
-          vec2 c = vec2(float(x), float(y)), q = mod(i + c, F), r = c + .12 + .76 * vec2(h2(q + 3.), h2(q + 29.7)) - f, n = r - ra;
+          vec2 c = vec2(float(x), float(y)), q = floor(mod(i + c + .5, F)), r = c + .12 + .76 * vec2(h2(q + 3.), h2(q + 29.7)) - f, n = r - ra;
           if (dot(n, n) > 1e-5) { n = normalize(n); float d = dot(.5 * (r + ra), n); if (d < b) { b = d; g = n; } }
         }
         gl_FragColor = vec4(clamp(b * 2., 0., 1.), h2(ia + 61.), g * .5 + .5);
@@ -164,7 +164,7 @@
   `;
 
   const ALBEDO = `
-    float rockW = 0., snowW = 0., riftW = 0., ashW = 0., veinW = 0., gRough = .92, gAO = 1., crackD = 1.;
+    float rockW = 0., snowW = 0., riftW = 0., ashW = 0., veinW = 0., lavaV = 0., ember = 0., gRough = .92, gAO = 1., crackD = 1.;
     vec2 gS = vec2(0.); vec3 gS3 = vec3(0.);
     vec2 gUv = vTerrW.xz, gX = dFdx(gUv), gY = dFdy(gUv);
     vec3 toCam = cameraPosition - vTerrW, gPx = dFdx(vTerrW), gPy = dFdy(vTerrW); float camD = length(toCam), foot = max(length(gX), length(gY));
@@ -222,12 +222,12 @@
       }
       land = (stoneC * bw.g + scifiC * bw.b + sandC * bw.a) / max(1. - bw.r, .001); landS = mix(gritS, sandS, bw.a); landO = mix(gritO, sandO, bw.a);
       // broken paving of the stone lands, baked mud in the desert, slate in the Breach, cooled crust in the Rift
-      float flags = smoothstep(.46, .58, z1.b * .45 + n4 * .55) * (1. - snowW) * (1. - roadIn) * (1. - smoothstep(.3, .8, bw.r)), plates = max(riftW, ashW);
-      if (max(flags, plates) > .02 && uGQ > .5) {
-        vec2 bend = (vec2(n3, z2.g) - .5) * .05 + (grain - .5) * .012; float sc = plates > .5 ? .019 : mix(.150, .062, bw.g + bw.b);
-        vec4 ce = texture2D(uGC, gUv * sc + bend * (plates > .5 ? .35 : .55));
-        float d = ce.r * .05 / sc, soft = foot * .7, wd = plates > .5 ? .045 : mix(.012, .030, bw.g + bw.b);                              // metres to the crack
-        crackD = d; float w = plates > .5 ? plates : flags * (1. - smoothstep(45., 80., camD));
+      float flags = smoothstep(.46, .58, z1.b * .45 + n4 * .55) * (1. - snowW) * (1. - roadIn) * (1. - smoothstep(.3, .8, bw.r)), plates = max(riftW, ashW); bool crust = plates > .015; flags *= 1. - smoothstep(0., .015, plates);
+      if (max(flags * step(.5, uGQ), plates) > .02) {
+        vec2 bend = (vec2(n3, z2.g) - .5) * .05 + (grain - .5) * .012; float sc = crust ? .019 : mix(.150, .062, bw.g + bw.b);
+        vec4 ce = texture2D(uGC, gUv * sc + bend * (crust ? .35 : .55));
+        float d = ce.r * .05 / sc, soft = foot * .7, wd = crust ? .045 : mix(.012, .030, bw.g + bw.b);                              // metres to the crack
+        crackD = d; float w = crust ? plates : flags * (1. - smoothstep(45., 80., camD));
         float t = clamp((d - wd * (.6 + .8 * grain)) / (wd * 2.4 + .02 + soft), 0., 1.), top = t * t * (3. - 2. * t);
         vec3 tone = mix(vec3(.74, .75, .78), vec3(1.20, 1.17, 1.10), ce.g);
         land *= mix(vec3(1.), mix(vec3(.46, .43, .41) * dirtL, tone, top), w * .92);
@@ -259,7 +259,7 @@
     // ---- roads: packed earth, cart ruts, gravel thrown to the sides, turf creeping in ----
     if (roadIn > .01) {
       float bed = smoothstep(.30, .72, n1 * .55 + n2 * .45), rut = exp(-150. * (roadMask - .74) * (roadMask - .74)) * (.6 + .5 * n2);
-      vec3 earth = mix(vec3(.330, .238, .150), vec3(.465, .370, .250), bed) * mix(vec3(1.), mineral, .5 * upland);
+      vec3 earth = mix(vec3(.330, .238, .150), vec3(.465, .370, .250), bed) * mix(vec3(1.), mineral, .5 * upland); earth = mix(earth, vec3(dot(earth, vec3(.36, .52, .12))) * vec3(1.04, 1., .98), .72 * max(riftW, smoothstep(.15, .5, bw.b)));
       earth = mix(earth, vec3(.205, .185, .270), smoothstep(.62, .86, bw.b)); earth = mix(earth, vec3(.200, .155, .142), red); earth = mix(earth, vec3(.36, .37, .40), snowW * .8);
       float side = clamp(roadIn - roadCore + .35 * (1. - bed), 0., 1.), gw = gOver(side, gravH, dirtH);
       vec3 rc = earth * mix(dirtL, gravL * 1.08, gw) * (1. - .30 * rut);
@@ -344,13 +344,14 @@
     }
     // ---- the Breach: split slate · the Infernal Rift: ash over a cooled crust ----
     if (riftW > .003) {
-      vec3 sl = mix(vec3(.108, .112, .148), vec3(.210, .195, .265), n2 * .6 + n1 * .4) * grit; sl = mix(sl, mix(vec3(.12, .15, .23), vec3(.21, .17, .32), n3) * grit, smoothstep(.46, .72, n1 * .6 + n4 * .4) * .7);
+      vec3 sl = mix(vec3(.108, .112, .148), vec3(.210, .195, .265), n2 * .6 + n1 * .4) * grit; sl = mix(sl, mix(vec3(.12, .15, .23), vec3(.205, .182, .265), n3) * grit, smoothstep(.46, .72, n1 * .6 + n4 * .4) * .7);
       col = mix(col, sl * (.34 + .66 * smoothstep(.02, .17, crackD)), riftW * .92); gRough = mix(gRough, .80, riftW);
     }
     if (ashW > .003) {
-      vec3 ash = mix(vec3(.088, .078, .077), vec3(.265, .225, .208), smoothstep(.30, .78, n1 * .5 + n2 * .5)) * grit;
+      vec3 ash = mix(vec3(.105, .090, .086), vec3(.310, .262, .238), smoothstep(.30, .78, n1 * .5 + n2 * .5)) * grit;
       ash = mix(ash, vec3(.050, .044, .046) * grit, smoothstep(.35, .7, n4) * .6); col = mix(col, ash * (.30 + .70 * smoothstep(.02, .20, crackD)), ashW * .92); gRough = mix(gRough, .88, ashW);
     }
+    lavaV = ashW > .003 ? smoothstep(.52, .06, crackD + (grain - .5) * .16) * smoothstep(.30, .50, z1.b * .5 + big * .5) : 0.; ember = z2.a * .6 + n4 * .4;
     if (riftW + ashW > .003) veinW = smoothstep(.10, .012, crackD) * smoothstep(.44, .66, z1.b * .5 + big * .5);
 
     // ---- the two sights of the South Highway: windmill yard, fairy ring ----
@@ -374,7 +375,7 @@
   const EMISSIVE = `#include <emissivemap_fragment>
     float dSanct = length(gUv - vec2(0., 8.));
     if (dSanct < 8.) totalEmissiveRadiance += vec3(.92, .68, .22) * (smoothstep(.2, 0., abs(dSanct - 7.4)) + smoothstep(.13, 0., abs(dSanct - 4.2))) * .30;
-    if (ashW > .003) { float seep = (.55 + .45 * texture2D(uGZ, gUv * .06 + vec2(uTime * .012, -uTime * .007)).b) * ashW; totalEmissiveRadiance += (vec3(1.9, .62, .12) * veinW * veinW * smoothstep(.07, .01, crackD) + vec3(.30, .050, .006) * veinW) * seep; }
+    if (ashW > .003) { float seep = (.55 + .45 * texture2D(uGZ, gUv * .06 + vec2(uTime * .012, -uTime * .007)).b) * ashW; totalEmissiveRadiance += (vec3(2.3, .66, .11) * lavaV * lavaV * smoothstep(.24, .07, crackD) * mix(.30, 1., smoothstep(.30, .62, fract(ember))) + vec3(.62, .085, .008) * lavaV) * seep; }
     if (riftW > .003) totalEmissiveRadiance += mix(vec3(.08, .34, .50), vec3(.34, .13, .65), n1) * veinW * veinW * riftW * (.8 + .2 * sin(uTime * .8 + gUv.x * .22 + gUv.y * .17));
     if (snowW > .01 && camD < 24. && uGQ > .5) { vec2 sg = floor(gUv * 34.); float sk = gHash(sg); totalEmissiveRadiance += vec3(.50, .56, .64) * step(.9972, sk) * snowW * smoothstep(24., 6., camD) * pow(max(0., sin(sk * 900. + dot(toCam / camD, vec3(41., 23., 37.)))), 6.); }
     float torch = max(0., 1. - length(gUv - uPlayerPos.xz) * .075); totalEmissiveRadiance += vec3(.05, .034, .014) * torch * torch * .6;

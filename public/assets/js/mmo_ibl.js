@@ -126,7 +126,7 @@
     // a third of the sky fill's hue comes from the sky that is really up there; the strength is set below
     const e = above(u.uHorizonColor.value, u.uZenithColor.value, u.uFogColor.value, u.uNebulaColor.value, u.uSunDir.value, sm(-.08, .03, sun.y)), m = .34 * lum(h.color.r, h.color.g, h.color.b) / Math.max(.004, lum(e[0], e[1], e[2]));
     h.color.setRGB(h.color.r * .66 + e[0] * m, h.color.g * .66 + e[1] * m, h.color.b * .66 + e[2] * m);
-    h.intensity *= 1 - .15 * day * (1 - .4 * golden);
+    h.intensity *= (1 - .15 * day * (1 - .4 * golden)) * (1 + .38 * (1 - day) * (1 - night));      // dusk keeps enough sky glow to play in
     // ground bounce: albedo times the light that lands on it (part of it lies in shade)
     const c = h.groundColor, y = .40 * Math.max(0, (sunUp ? sun.y : moon.y)) * s.intensity / Math.max(.01, h.intensity);
     for (let i = 0; i < 3; i++) alb[i] += (a[i] - alb[i]) * k;
