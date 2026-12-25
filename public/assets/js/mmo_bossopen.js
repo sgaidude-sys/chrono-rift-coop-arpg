@@ -634,7 +634,18 @@
           if (window.CR_PRO_LETTERBOX) window.CR_PRO_LETTERBOX(true);
           if (this.cvSetMood) this.cvSetMood('wrath');
           if (this.cvLightningFlash) this.cvLightningFlash(1.0);
-          if (window.CR_PRO_SFX) window.CR_PRO_SFX(this, 'skycrack');
+          // The spawn may retry. Commit the sound to the first flash, never to a late decode.
+          if (!B.said.tearSound) {
+            B.said.tearSound = true;
+            const a = this.audio;
+            if (a?.ctx?.state === 'running' && !a.muted) {
+              if (a.buffers?.fs_skytear && a.playSample) a.playSample('fs_skytear', 1, .48);
+              else {
+                window.CR_PRO_SFX?.(this, 'skycrack');
+                a.playSpell?.('warp');
+              }
+            }
+          }
           if (UI().clearSpeech) UI().clearSpeech();                     // her warning now, over anything left
           if (this.setSkyRiftState) this.setSkyRiftState({ scale: 1.65 });
           if (this.cvSetSkyRift) this.cvSetSkyRift(2.45, 1.35);
@@ -642,7 +653,6 @@
           if (this.storyObjective) this.storyObjective('SEAL THE EMBER WYRM');
           lyraV(this, 'bo_lyra_who', 'Who is Seraph?! Wait—the sky is splitting! Something colossal is coming through!', 3.8);
           this.screenShake = Math.max(this.screenShake || 0, 0.6);
-          if (this.audio && this.audio.playSpell) this.audio.playSpell('warp');
           B.m = this.opSpawnWyrm();
           if (B.m) { B.m._opHidden = true; if (B.m.meshRoot) B.m.meshRoot.visible = false; }
         }
@@ -657,12 +667,9 @@
       if (B.state === 'arrive') {
         const T = 3.6, k = Math.min(1, B.st / T);
         if (!B.a0) {
-          // Keep the dragon/prologue score playing in Shipwreck Cove; only hand off to boss_epic outside cove
-          if (!(this.inCove && this.inCove())) {
-            this._coveMusicMode = null;
-            this._lastBossAt = performance.now();
-            if (this.audio && this.audio.requestMusic) this.audio.requestMusic('boss_epic');
-          }
+          // Match the reveal even before the scripted dragon has an active boss HUD.
+          if (!this.inCove?.()) this._coveMusicMode = null;
+          this.audio?.requestMusic?.('ignaroth');
           // glide out of the rift, sweep low over the hero, land at the breach
           if (m) {
             m._opHidden = false;

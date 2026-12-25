@@ -232,7 +232,7 @@
         pill.classList.add('done-step');
         const b = document.createElement('div'); b.className = 'tp-burst'; pill.appendChild(b);
       }
-      if (this.audio && this.audio.playSample) this.audio.playSample('chime', 1.25, 0.4);
+      if (!this.audio?.playFeedback?.('p5_lesson', .31)) this.audio?.playSample?.('chime', 1.25, 0.4);
       T.doneT = 0.9;
     },
 

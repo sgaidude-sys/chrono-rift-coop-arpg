@@ -408,7 +408,7 @@
       this.player.talents[id] = this.talentRank(id) + 1;
       this.recomputeTalents();
       this.saveTalentStore(true);
-      if (this.audio) {
+      if (this.audio && !this.audio.playFeedback?.(n.ks ? 'mp_keystone' : 'mp_node', n.ks ? .38 : .32)) {
         this.audio.playSample && this.audio.playSample('chime', n.ks ? 0.85 : 1.2, n.ks ? 0.7 : 0.5);
         if (n.ks && this.audio.playLootChime) this.audio.playLootChime();
       }
@@ -815,6 +815,7 @@
       const el = document.getElementById('talent-modal');
       if (el.classList.contains('active')) { this.closeModals(true); return; }
       this.refreshTalentUI();                       // rebuilds the screen first if the hero's class changed
+      this.audio?.prepareMastery?.();
       this.openModal('talent-modal');
       this.renderTalentStars();
       this.refreshTalentUI();
@@ -863,6 +864,7 @@
         if (this.talentPointsSpent() === 0) return;
         if (!confirm('Refund all talent points for this class?')) return;
         this.resetTalents(); this.refreshTalentUI();
+        this.audio?.playFeedback?.('mp_reset', .29);
       };
       const tip = m.querySelector('#tal-tip');
       m.querySelectorAll('.tal-node').forEach((el) => {

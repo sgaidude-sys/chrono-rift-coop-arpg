@@ -140,7 +140,7 @@
       hits: [{ t: 1.05, shape: 'circle', at: 0, r: 3.6, mult: 1, top: 1.4, quake: 1 }], begin(g, m, D, mv) { const c = arena().c; if (dist(m.pos, c) > 1.5) { D.echo = D.echo || []; D.echo.push(echo(g, m, .8)); m.pos.x = c.x; m.pos.z = c.z; if (m.meshRoot) { m.meshRoot.position.x = c.x; m.meshRoot.position.z = c.z; } sfx(g, 'summon', 1.2, .6); } if (!g._hourTold) { g._hourTold = true; g.showLootToast?.('Jump the hands · keep hitting him to stop the clock'); } },
       tick(g, m, D, mv, dt, t0) {
         const A = arena(), t = D.t; if (!A) { endMove(g, m, .5); return; } if (t0 < 1.05 && t >= 1.05) { stats.hours++; const a = Math.atan2(g.player.pos.x - A.c.x, g.player.pos.z - A.c.z); A.hands.show(0, a + 2.4, K.minute * (1 + .12 * D.phase)); A.hands.show(1, a - 1.2, K.hour); D.hours = true; sfx(g, 'mecha_impact', .55, 1); g.epicCallout?.('THE HOURS', '#ffe2a8'); shake(g, .6); burst(g, TITAN, m.pos.x, m.pos.z, 1); }
-        if (t > 1.05 && (mv.tk = (mv.tk || 0) - dt) < 0) { mv.tk = .5; sfx(g, 'heavy_impact', 2.1, .22); }
+        if (t > 1.05 && (mv.tk = (mv.tk || 0) - dt) < 0) { mv.tk = .5; sfx(g, 'sfx_impact', 2.1, .22); }
         if (t > K.hourT) { A.hands.hide(); D.hours = false; DL.wave(g, m, D, _a.set(m.pos.x, 0, m.pos.z), 12); g.impactGround?.(m.pos, 4, 0xffdf9c, 1, 3); shake(g, .6); sfx(g, 'fs_impact_low', .6, 1); endMove(g, m, 1.2); }
       }
     }
@@ -220,7 +220,10 @@
         if (!F.gl && hit - F.t < .34) { F.gl = true; glint(g, A.tw); }
         if (F.t >= hit) {
           F.a = 2; F.b = 0; A.st = 'stuck'; A.hits = 0; const L = F.line, x = Math.sin(L.yaw), z = Math.cos(L.yaw); for (let s = 4; s <= L.r; s += 3) burst(g, TITAN, F.body.x + x * s, F.body.z + z * s, s > L.r - 3 ? 1.2 : .5); g.spawnGroundGouge?.(V(F.body.x + x * 4, 0, F.body.z + z * 4), { dir: V(x, 0, z), width: 2.8, length: L.r - 3, color: 0xa884ff, surface: 1, dur: 3.8 });
-          const dx = p.pos.x - F.body.x, dz = p.pos.z - F.body.z, al = dx * x + dz * z; strike(g, m, F, al > 0 && al < L.r + 1.2 && Math.abs(dx * z - dz * x) < 1.6 && p.pos.y < 2.4, 2, 'Epoch Cleave'); shake(g, .7); sfx(g, 'fs_impact_low', .62, 1); sfx(g, 'rock_crumble', .8, .7); g.cameraKick?.(A.tw, 3);
+          const dx = p.pos.x - F.body.x, dz = p.pos.z - F.body.z, al = dx * x + dz * z; strike(g, m, F, al > 0 && al < L.r + 1.2 && Math.abs(dx * z - dz * x) < 1.6 && p.pos.y < 2.4, 2, 'Epoch Cleave'); shake(g, .7);
+          if (g.audio?.buffers?.p6_epoch) sfx(g, 'p6_epoch', 1, .87);
+          else { sfx(g, 'fs_impact_low', .62, 1); sfx(g, 'rock_crumble', .8, .7); }
+          g.cameraKick?.(A.tw, 3);
         }
       } else {
         F.b += dt; const pull = F.b > .7 ? Math.max(0, Math.sin(F.b * 5.2)) : 0; stance(F, -.4 + pull * .12, .82 - pull * .12, 9, A.x * (.3 - pull * .1)); F.wr = Math.sin(F.b * 21) * .02 * pull; if (F.ride) { ride(g, m, F, dt); return; } if (A.hits >= T.cut) { stats.trapped++; F.twin = 0; F.go('trap'); return; }
@@ -249,7 +252,7 @@
     hand(g, m, F, dt) {
       const A = F.arena(); F.v = 0; F.view = T.camWide; if (!A) { F.go('stalk'); return; } if (!F.a) { F.a = 1; rest(F); say(g, m, 'The Last Hour', 'Jump the hand', 1.6); sfx(g, 'summon', .6, .8); stats.hands++; }
       const k = sm(F.t / .7) * (1 - sm((F.t - 5.2) / .5)); stance(F, 0, -.1 * k, 5, .1 * Math.sin(F.t * 2), -.2 * k); arms(F); const B = F.arm[0]; B.st = 'cut'; B.high = true; flung(g, F, B, 2.4, lerp(3, 16.4, k), lerp(4, .6, k), _a.set(-.05, lerp(-.3, .98, k), lerp(.7, .15, k)), 7);
-      if (F.t > .8 && F.a === 1) { F.a = 2; const a = Math.atan2(g.player.pos.x - A.c.x, g.player.pos.z - A.c.z), s = Math.random() < .5 ? 1 : -1; A.hands.show(0, a - s * 2.6, s * (2.0 + .25 * F.ph), 24); if (F.ph) A.hands.show(1, a + s * 2.2, -s * 1.15, 19); shake(g, .5); sfx(g, 'mecha_impact', .5, 1); } if (F.t > .9 && (F.tk = (F.tk || 0) - dt) < 0) { F.tk = .5; sfx(g, 'heavy_impact', 2, .25); } if (F.t > 5.6 && F.a === 2) { F.a = 3; A.hands.hide(); rest(F); } if (F.t > 6) F.go('stalk');
+      if (F.t > .8 && F.a === 1) { F.a = 2; const a = Math.atan2(g.player.pos.x - A.c.x, g.player.pos.z - A.c.z), s = Math.random() < .5 ? 1 : -1; A.hands.show(0, a - s * 2.6, s * (2.0 + .25 * F.ph), 24); if (F.ph) A.hands.show(1, a + s * 2.2, -s * 1.15, 19); shake(g, .5); sfx(g, 'mecha_impact', .5, 1); } if (F.t > .9 && (F.tk = (F.tk || 0) - dt) < 0) { F.tk = .5; sfx(g, 'sfx_impact', 2, .25); } if (F.t > 5.6 && F.a === 2) { F.a = 3; A.hands.hide(); rest(F); } if (F.t > 6) F.go('stalk');
     },
     // ---- the whole weight of him
     stomp(g, m, F, dt) {
@@ -273,7 +276,7 @@
   const TITAN = CR_TITAN.add({
     zone: 'citadel', slot: 'boss', when: (m) => m.modelKey === 'giant/malakor_titan', T, S, dirt: 0x5e586e, rock: 0x46414f, light: 0xffdf9c, rig, pose, PH: [.66, .33],
     ORDER: [['cleave','scissors','cleave','stomp'], ['cleave','hand','scissors','cleave','epochs','stomp'], ['cleave','epochs','scissors','hand','cleave','stomp']],
-    start(g, m) { m.cc = null; m.staggerTimer = 0; m.posture = 0; m._gone = false; if (m.hover) m.hover = 0; },
+    start(g, m) { g.audio?.prepareSfx?.('duels'); m.cc = null; m.staggerTimer = 0; m.posture = 0; m._gone = false; if (m.hover) m.hover = 0; },
     step(g, m, F, dt) { F.clock += dt; m.pos.set(F.body.x, 0, F.body.z); m.yaw = F.yaw; },
     target(g, m, F) { if (F.st === 'cleave' && F.a === 2) return _b.copy(F.A.tw).lerp(F.A.wr, .22); const p = g.player.pos, d = dist(p, F.body) || 1; return _b.set(F.body.x + (p.x - F.body.x) / d * 3.4, 0, F.body.z + (p.z - F.body.z) / d * 3.4); },
     solid(g, m, F) { const p = g.player; if (p.pos.y > 3 || F.ride) return; const d = dist(p.pos, F.body), r = F.st === 'roar' && !F.born ? 6 : F.st === 'open' || F.st === 'trap' ? 4.6 : 4; if (d < r && d > .01) { p.pos.x += (p.pos.x - F.body.x) / d * (r - d) * .5; p.pos.z += (p.pos.z - F.body.z) / d * (r - d) * .5; } },

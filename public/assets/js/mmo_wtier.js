@@ -357,6 +357,7 @@
       if (!isHost(this)) { if (this.showLootToast) this.showLootToast("🌍 You're in someone else's world: the host picks the World Tier."); return; }
       ensureCss();
       document.querySelectorAll('#cr-wtp, #cr-wt-next').forEach((x) => x.remove());
+      this.audio?.prepareMastery?.();
       this._wtNew = false;
       let sel = Math.max(1, Math.min(S.max, pre || S.sel || 1));
       const c = document.createElement('div'); c.id = 'cr-wtp';
@@ -442,7 +443,10 @@
         if (this.vfxShock) { this.vfxShock(at.clone().setY(0.2), 26, 2.6, hex, 0xffffff, { r0: 0.6, dur: 1.1 }); this.vfxShock(at.clone().setY(0.2), 14, 1.6, 0xffffff, hex, { r0: 0.3, dur: 0.7 }); }
         if (this.vfxSparks) this.vfxSparks(new THREE.Vector3(p.pos.x, 1.2, p.pos.z), 70, { cols: [hex, 0xffffff], speed: [4, 13], life: [0.6, 1.4], grav: 3, width: 0.06, upBias: 0.85 });
         if (up && T >= 2 && this.triggerSkyRiftStrike) this.triggerSkyRiftStrike(1.2);
-        if (this.audio) { if (this.audio.playSpell) this.audio.playSpell('ult'); if (this.audio.playSample) this.audio.playSample('fs_impact_big', up ? 0.8 : 1.1, 0.8); }
+        if (!this.audio?.playFeedback?.(up ? 'mp_rise' : 'mp_settle', up ? .43 : .36)) {
+          this.audio?.playSpell?.('ult');
+          this.audio?.playSample?.('fs_impact_big', up ? .8 : 1.1, .8);
+        }
         if (this.haptic) this.haptic([40, 60, 40, 60, 90]);
         // the monsters nearby rise with the world, one after another
         if (T >= 2 && this.monsters && this.vfxPillar) {

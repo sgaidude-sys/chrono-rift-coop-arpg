@@ -301,11 +301,15 @@
       try {
         const A = this.audio;
         const ctx = A && A.ctx;
-        if (!ctx || ctx.state !== 'running') return;
+        if (!ctx || A.muted || ctx.state !== 'running') return;
         const R = RAR[rid];
         const idx = R ? R.idx : 0;
         if (idx < 2) return; // Rare+ gets distinct drop audio!
         if (A && A.playDropChime && A.playDropChime(idx)) return;
+        // Keep the legacy fallback under the same game and platform mute
+        // controls as a loaded drop sample, including while it rings out.
+        const out = A.sfxGain || A.masterGain;
+        if (!out) return;
         const now = ctx.currentTime;
         const notes = idx >= 5 ? [523.25, 659.25, 783.99, 1046.5, 1567.98]   // Mythic/Chrono celestial chord
           : (idx === 4 ? [392.0, 587.33, 783.99, 1174.66]                    // Legendary iconic Diablo bell gong!
@@ -321,7 +325,7 @@
           g.gain.setValueAtTime(0.0001, now + k * 0.045);
           g.gain.exponentialRampToValueAtTime(peak, now + k * 0.045 + 0.015);
           g.gain.exponentialRampToValueAtTime(0.0001, now + k * 0.045 + dur);
-          osc.connect(g); g.connect(A.master || ctx.destination);
+          osc.connect(g); g.connect(out);
           osc.start(now + k * 0.045);
           osc.stop(now + k * 0.045 + dur + 0.05);
         });
@@ -951,7 +955,7 @@
       if (this.audio) {
         const ri = RAR[o.rid] ? RAR[o.rid].idx : 0;
         if (this.audio.playPickup) {
-          this.audio.playPickup(o.item || o.trophy ? 'item' : 'gold', o.trophy && !o.item ? 1 : ri);
+          this.audio.playPickup(o.item || o.trophy ? 'item' : 'gold', o.trophy && !o.item ? 1 : ri, o.chimed);
         } else {
           if (this.audio.playSample) this.audio.playSample('chime', rate, o.item ? 0.55 : 0.32);
           if (o.item && ri >= 3 && this.audio.playLootChime) this.audio.playLootChime();
@@ -1427,7 +1431,7 @@
       if (this.releaseDeferredLoads) setTimeout(() => this.releaseDeferredLoads(false), 180);
       const isTouch = document.body.classList.contains('touch-ui') || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
       if (isTouch && !this._prewarmed) setTimeout(() => this.prewarmShaders && this.prewarmShaders(), 450);
-      if (this.audio && this.audio.playSample) this.audio.playSample('ui_open', 1.0, 0.35);
+      if (!this.audio?.playHerald?.('signal')) this.audio?.playSample?.('ui_open', 1.0, 0.35);
     },
 
     prewarmShaders() {

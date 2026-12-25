@@ -474,11 +474,36 @@
     const verbG = ctx.createGain(); verbG.gain.value = .32; verb.connect(verbG); verbG.connect(comp);
     const sources=[];
     const at = (s) => t0 + s;
+    // Each film already rides its own score and the world bus fades away.
+    // Ease only the foreground effects by 2.5 dB under a recorded line.
+    // Merge adjacent lines so the bed doesn't swell between replies.
+    const foley = ctx.createGain(); foley.connect(comp);
+    const mixFiles = {...files}, dur = {}, windows = [];
+    for (const line of LINES) {
+      const b = files[voiceFile(line,cls)];
+      dur[line.t] = b?.duration || 3;
+      if (!b) continue;
+      // The scene score reads the original template, e.g. "{cls}.mp3".
+      // Share the selected take so its dip lasts exactly as long as that voice.
+      if (line.file) mixFiles[line.file] = b;
+      const end = line.t + b.duration;
+      if (end <= from) continue;
+      const prev = windows[windows.length-1];
+      if (prev && line.t - prev.end < .65) prev.end = Math.max(prev.end, end);
+      else windows.push({start:line.t, end});
+    }
+    for (const {start,end} of windows) {
+      const g = foley.gain;
+      g.setValueAtTime(1, at(Math.max(from,start-.14)));
+      g.linearRampToValueAtTime(.75, at(Math.max(from,start)));
+      g.setValueAtTime(.75, at(end));
+      g.linearRampToValueAtTime(1, at(end+.48));
+    }
     const src = (buf, when, gain, opt = {}) => {
       if (!buf || when + buf.duration < from) return null;
       const s = ctx.createBufferSource(); s.buffer = buf; if (opt.loop) s.loop = true;
       const g = ctx.createGain(); g.gain.value = gain; s.connect(g);
-      if (opt.dry !== false) g.connect(comp);
+      if (opt.dry !== false) g.connect(opt.voice || buf === files[D.MUSIC.file] ? comp : foley);
       if (opt.wet) { const w = ctx.createGain(); w.gain.value = opt.wet; g.connect(w); w.connect(verb); }
       const off = Math.max(0, from - when);
       sources.push(s);
@@ -487,13 +512,24 @@
       return { s, g };
     };
 
-    D.mix({ctx,files,src,at,from,comp,verb,sources});
+    D.mix({ctx,files:mixFiles,src,at,from,comp:foley,verb,sources,dur});
     // the voices — close and dry, with a little of the stone hall around them
-    const dur = {};
     LINES.forEach((l) => {
       const f = voiceFile(l,cls);
-      const b = files[f]; dur[l.t] = b ? b.duration : 3;
-      src(b, l.t, l.hero ? 1.25 : 1.1, { wet: .3 });
+      const take = src(files[f], l.t, l.hero ? 1.25 : 1.1, { wet: .3, voice: true });
+      // Both films reuse Vanguard's whispered take. Lift the words while
+      // trimming its two sharp transients (16 samples above -10 dBFS).
+      if (take && f.endsWith('cp_vanguard_forget.mp3')) {
+        const g = take.g.gain;
+        g.value = 2.1;
+        for (const offset of [.823, 2.295]) {
+          const t = at(l.t + offset);
+          g.setValueAtTime(2.1,t-.010);
+          g.linearRampToValueAtTime(.88,t-.002);
+          g.setValueAtTime(.88,t+.002);
+          g.linearRampToValueAtTime(2.1,t+.013);
+        }
+      }
     });
     out.connect(destination);
     return {out,dur,stop(){
@@ -1342,7 +1378,7 @@
       }
       const t0=S.actx.currentTime+.15;
       snd=scheduleSoundtrack(S.actx,S.audioFiles,S.cls,t0,0,def,S.sharedAudio?mix.masterGain:undefined);
-      if(!S.sharedAudio&&(mix?.muted||window.CR_CG?.muted))snd.out.gain.value=0;
+      if(!S.sharedAudio&&(mix?.muted||window.CR_CG?.muted||window.CR_CG?.adOn))snd.out.gain.value=0;
       S.lines.forEach(l=>{l.dur=snd.dur[l.t];});
       const onResize=()=>{
         S.renderer.setSize(innerWidth,innerHeight,false);

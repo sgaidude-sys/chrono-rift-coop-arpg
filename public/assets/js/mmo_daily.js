@@ -187,6 +187,7 @@
       // Recheck after the card queue releases an automatic offer. A player may
       // have entered combat or a story scene while the offer was waiting.
       if (opts?.auto && !this.dlyEligible()) return;
+      this.audio?.prepareSfx?.('claims');
       this._dlyAfter = (opts && opts.after) || null;
       const S = this.dlyState(); S.shown = dayKey(); this.dlySave();
       this.dlyRender();
@@ -212,7 +213,7 @@
       this.updateUI && this.updateUI();
       const p = this.player;
       if (this.vfxPillar && p) this.vfxPillar(p.pos.clone(), 12, 1.4, 0xffd56b, 0xffffff, 0);
-      if (this.audio && this.audio.playLootChime) this.audio.playLootChime();
+      if (!this.audio?.playClaim?.('rc_daily')) this.audio?.playLootChime?.();
       if (this.haptic) this.haptic([16, 30, 40]);
       if (S.step % 7 === 0 && window.CR_HAPPY) window.CR_HAPPY();
       this.dlyRender(`${d.icon} ${got}`);

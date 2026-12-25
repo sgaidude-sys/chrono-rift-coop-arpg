@@ -280,7 +280,7 @@
     });
     modal.querySelectorAll('.class-card').forEach((el) => {
       el.addEventListener('click', () => { if (g()) g().selectClassCard(el.getAttribute('data-class')); });
-      el.addEventListener('mouseenter', () => { const a = g() && g().audio; if (a && a.playSample) a.playSample('ui_hover', 1.0, 0.18); });
+      el.addEventListener('mouseenter', () => { const a = g() && g().audio; if (a?.playCardHover) a.playCardHover(); else a?.playSample?.('ui_hover', 1.0, 0.18); });
       el.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'touch') el.classList.add('hs-hover'); });
       el.addEventListener('pointerleave', () => { el.classList.remove('hs-hover'); });
     });
@@ -357,7 +357,7 @@
       const r = orig.selectClassCard.apply(this, arguments);
       if (BY_ID[classId]) {
         renderDetails(classId);
-        if (!silent && this.audio && this.audio.playSample) this.audio.playSample('ui_select', 1.0, 0.3);
+        if (!silent && !this.audio?.playHerald) this.audio?.playSample?.('ui_select', 1.0, 0.3);
       }
       return r;
     },

@@ -466,7 +466,7 @@
       if (moved && this.showLootToast) this.showLootToast(`🕳 ${band}`);
       if (mod && this.addChatMessage) this.addChatMessage('Rift Depths', `${mod.icon} Floor ${F} modifier: ${mod.name}. ${mod.d}.`, 'sys-boss');
       if (this.epicFlash) this.epicFlash(0.35, 380, '#8affc1');
-      if (this.audio && this.audio.playSpell) { try { this.audio.playSpell('warp'); } catch (e) { /* audio */ } }
+      if (this.audio && this.audio.playSpell) { try { if (!this.audio.playExpedition?.(first ? 'xp_gate' : 'xp_descend')) this.audio.playSpell('warp'); } catch (e) { /* audio */ } }
       if (_v && this.vfxShock) this.vfxShock(_v.set(site.x, 0, site.z), ARENA + 3, 4, 0x8affc1, 0xffffff, { r0: 1, dur: 0.9 });
       R.spawnAt = performance.now() + (first ? 1600 : 1100);
       this.updateStoryTrackerUI?.();
@@ -608,7 +608,7 @@
       if (p.maxHp) p.hp = Math.min(p.maxHp, (p.hp || 0) + p.maxHp * 0.3);
       if (p.maxMp) p.mp = Math.min(p.maxMp, (p.mp || 0) + p.maxMp * 0.3);
       if (this.epicCallout) this.epicCallout(`FLOOR ${F} CLEARED`, '#8affc1');
-      if (this.audio && this.audio.playLootChime) { try { this.audio.playLootChime(); } catch (e) { /* audio */ } }
+      if (this.audio && this.audio.playLootChime) { try { if (!this.audio.playExpedition?.(isBossFloor(F) ? 'xp_checkpoint' : 'xp_clear')) this.audio.playLootChime(); } catch (e) { /* audio */ } }
       if (this.addChatMessage) this.addChatMessage('Rift Depths', `🕳 Floor ${F} cleared: +${gold} gold${drops.length ? `, ${drops.length} item${drops.length > 1 ? 's' : ''}` : ''}${extra.length ? ', ' + extra.join(', ') : ''}.${newBest ? ` New deepest: Floor ${F}!` : ''}${isBossFloor(F) ? ` Checkpoint: next runs can start at Floor ${F + 1}.` : ''} Step into the portal to go deeper.`, 'sys-loot');
       if (this.saveMMOState) this.saveMMOState();
       if (newBest && this.famePost) this.famePost().then(() => { this._fameAt = 0; }).catch(() => {});

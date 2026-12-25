@@ -164,14 +164,16 @@
     return shots;
   }
 
-  function mix({ctx,files,src,at,from,comp,verb,sources}){
+  function mix({ctx,files,src,at,from,comp,verb,sources,dur}){
     // wind bed: band-limited noise that swells in the rewind and drops away for the last silence
     const wind = src(noiseBuffer(ctx, 8), 0, 0, { loop: true, wet: .2, stopAt: END });
     if (wind) {
       const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 520;
       wind.s.disconnect(); wind.s.connect(lp); lp.connect(wind.g);
       const G = wind.g.gain;
-      G.setValueAtTime(0, at(0)); G.linearRampToValueAtTime(.16, at(2.5)); G.setValueAtTime(.16, at(58));
+      G.setValueAtTime(0, at(0)); G.linearRampToValueAtTime(.16, at(2.5)); G.setValueAtTime(.16, at(24.4));
+      G.linearRampToValueAtTime(.10, at(27.5)); G.setValueAtTime(.10, at(44));
+      G.linearRampToValueAtTime(.16, at(48)); G.setValueAtTime(.16, at(58));
       G.linearRampToValueAtTime(.34, at(66)); G.linearRampToValueAtTime(.025, at(70.5)); G.setValueAtTime(.025, at(75)); G.linearRampToValueAtTime(0, at(78));
       lp.frequency.setValueAtTime(520, at(58)); lp.frequency.linearRampToValueAtTime(1500, at(66)); lp.frequency.linearRampToValueAtTime(380, at(70.5));
     }
@@ -203,13 +205,20 @@
     if (mus) {
       const G = mus.g.gain;
       G.setValueAtTime(MUSIC.gain, at(Math.max(MUSIC.at, from)));
-      G.setValueAtTime(MUSIC.gain, at(24.4)); G.linearRampToValueAtTime(MUSIC.gain * .62, at(27.5));                // make room under the first words
-      G.linearRampToValueAtTime(MUSIC.gain * .62, at(43));
+      // Her whispered questions are quieter than Lyra's replies. Ride the
+      // existing score fader, holding for the selected heroine's actual take.
+      G.setValueAtTime(MUSIC.gain, at(24.4)); G.linearRampToValueAtTime(MUSIC.gain * .40, at(27.5));
+      G.setValueAtTime(MUSIC.gain * .40, at(28 + dur[28]));
+      G.linearRampToValueAtTime(MUSIC.gain * .62, at(31.65));
+      G.setValueAtTime(MUSIC.gain * .62, at(37.6));
+      G.linearRampToValueAtTime(MUSIC.gain * .34, at(39.85));
+      G.setValueAtTime(MUSIC.gain * .34, at(40 + dur[40]));
       G.linearRampToValueAtTime(MUSIC.gain * .90, at(48));
-      G.linearRampToValueAtTime(MUSIC.gain * .64, at(50));
+      G.linearRampToValueAtTime(MUSIC.gain * .45, at(50));
+      G.setValueAtTime(MUSIC.gain * .45, at(50 + dur[50]));
       G.linearRampToValueAtTime(MUSIC.gain * 1.07, at(57.9));
-      G.linearRampToValueAtTime(MUSIC.gain * .65, at(62));
-      G.setValueAtTime(MUSIC.gain*.65, at(MUSIC.fadeFrom)); G.linearRampToValueAtTime(0.0001, at(MUSIC.fadeTo));
+      G.linearRampToValueAtTime(MUSIC.gain * .50, at(62));
+      G.setValueAtTime(MUSIC.gain*.50, at(MUSIC.fadeFrom)); G.linearRampToValueAtTime(0.0001, at(MUSIC.fadeTo));
     }
     // white-out: a single held high note
     const tone = (f, g, a, b) => {

@@ -576,6 +576,7 @@
       const room = document.getElementById('room-code-input'); if (room && room.value) ls.set('arpg_room_code', room.value.trim().toUpperCase());
       try {
         const c = await this.acctInsertChar(name, cls, {});
+        this.audio?.playHerald?.('oath');
         A.chars.unshift(c);
         this._acctCreate = false;
         document.body.classList.remove('cr-create');

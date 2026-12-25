@@ -411,6 +411,9 @@
   function sound(g, kind, dead) {
     const A = g.audio;
     if (!A?.ctx || A.muted) return;
+    // A phase-one contact already includes the cut, body and impact tail.
+    // Keep the original accents for strikes that didn't play a mixed contact.
+    if (A._combatMix && A.ctx.currentTime - A._combatContactTime < .055) return;
     const step = Math.min(6,g._blChain || 0), heavy = kind === 'finish' || kind === 'spike' || dead;
     // Rising edge through the string, then a drop on the blow that ends it.
     A.playSample?.('sfx_swipe',heavy ? .72 : 1.5+step*.055,heavy ? .2 : .1);

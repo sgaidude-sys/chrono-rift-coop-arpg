@@ -89,7 +89,7 @@
       P.pts[id] = (P.pts[id] || 0) + 1;
       this.recalcPlayerStats(false);
       if (this.saveMMOState) this.saveMMOState();
-      if (this.audio && this.audio.playUI) { try { this.audio.playUI('click'); } catch (e) { /* audio */ } }
+      try { if (!this.audio?.playFeedback?.('mp_point', .26)) this.audio?.playUI?.('click'); } catch (e) { /* audio */ }
       if (this.renderJourney) this.renderJourney();
     },
 
@@ -245,6 +245,7 @@
         j.addEventListener('click', (e) => { const b = e.target.closest('[data-pp]'); if (b) { e.stopPropagation(); this.paragonAdd(b.dataset.pp); } });
       }
       if (this._jTab !== 'paragon') return orig.renderJourney.apply(this, arguments);
+      this.audio?.prepareMastery?.();
       j.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.tab === 'paragon'));
       const body = j.querySelector('.body'), p = this.player;
       if (p.level < CAP) {

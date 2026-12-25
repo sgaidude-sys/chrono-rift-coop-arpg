@@ -16,7 +16,18 @@
   const orig = {}; for (const k of ['updateBossAI','updateMMOWorld','updateMobVisualsPost','applyDamageToMonster','ccApply','perfectParry','toppleGiant','breakPart','playEntityAnim','onBossPhase','staggerMob','onBossEngaged','epicBarrier','jump']) orig[k] = GP[k];
   const solo = (g) => !g.remotePeers || g.remotePeers.size === 0;
   const defOf = (m) => m && m.bossDef && DEFS.find((D) => D.def && m.bossDef === D.def && (!D.when || D.when(m)));
-  const sfx = (g, n, r, v) => { try { const A = g.audio; if (A && !A.muted && A.playSample) A.playSample(n, r, v); } catch (e) { /* silent */ } };
+  const sfx = (g, n, r, v) => {
+    const A = g.audio;
+    if (!A || A.muted || !A.playSample) return;
+    if (A.playBossCue?.(n, r, v)) return;
+    // The larger titans request rates down to .42. Keep voice tails clear of the next tell.
+    if (n === 'dragon_growl') {
+      const key = A.buffers?.fs_dragon_growl ? 'fs_dragon_growl' : 'vo_cr_drake_hurt_0';
+      A.playSample(key, clamp(r, .86, 1.35), .5 * v);
+    } else if (n === 'dragon_roar_fierce' || n === 'dragon_roar_flyby') {
+      A.playSample('fs_' + n, Math.max(.86, r), .6 * v);
+    } else A.playSample(n, r, v);
+  };
   const ground = (g, x, z) => (g.terrainVisualHeight ? g.terrainVisualHeight(x, z) || 0 : 0), shake = (g, k) => { g.screenShake = Math.max(g.screenShake || 0, k); };
   const say = (g, m, name, hint, dur) => g.showBossCast?.(m, name, hint, dur), slow = GP.slowMo || (() => {});
   const mark = (g, x, z, r, t) => g.spawnBossTelegraph?.('circle', { x, z, radius: r }, t, 0xff3b2c, null);

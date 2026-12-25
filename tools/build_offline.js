@@ -228,6 +228,8 @@ if (require.main === module) (async () => {
   // Standalone review pages and the unapproved Whisperwood cut are
   // deliberately absent from player builds.
   const previews=new Set(['cine.html','cine_pilot.html']);
+  // The scene director plays town_day. Keep the retired town recording in source only for this target.
+  if (CRAZY) previews.add('assets/audio/music/town.mp3');
   fs.cpSync(SRC, OUT, { recursive: true,filter:f=>!previews.has(path.relative(SRC,f).split(path.sep).join('/')) });
   fs.rmSync(path.join(OUT, 'mockups'), { recursive: true, force: true });
   fs.rmSync(path.join(OUT, 'voice_audition.html'), { force:true });

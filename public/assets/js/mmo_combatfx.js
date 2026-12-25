@@ -670,7 +670,7 @@
       this.spawnShockwaveRing(pos, 3.4, ELEM[el].color, 0.30);
       if (this.vfxFlash) this.vfxFlash(_v.set(pos.x, (pos.y || 0) + 1.05, pos.z), 3.0, R.color, 0xffffff, 0.22);
       else this.spawnHitSparks(pos, new THREE.Vector3(0, 1, 0), R.color, 18);
-      if (this.audio && this.audio.playSample) this.audio.playSample(R.key === 'freeze' || R.key === 'superconduct' ? 'ice_freeze' : (R.key === 'overload' ? 'fire_impact' : 'chime'), 1.0, 0.55);
+      if (!this.audio?.playReaction?.(R.key) && this.audio?.playSample) this.audio.playSample(R.key === 'freeze' || R.key === 'superconduct' ? 'ice_freeze' : (R.key === 'overload' ? 'fire_impact' : 'chime'), 1.0, 0.55);
       const dmg = Math.max(1, Math.round(baseDmg * 0.8));
       switch (R.key) {
         case 'electro_charged': {

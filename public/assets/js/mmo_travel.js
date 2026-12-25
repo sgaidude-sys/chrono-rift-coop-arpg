@@ -429,6 +429,11 @@
       const pal = mountPaletteFor(this, ent, id);
       const mt = { id, d, root: new THREE.Group(), mixer: null, actions: {}, cur: '', alt: 0, k: 0, ready: false, animeMats: [] };
       ent._mount = mt;
+      // Start local audio before building the trail or loading the mount GLB.
+      if (local) {
+        this.mountSound(ent, d, true);
+        this.audio?.rideInput?.(this);
+      }
       // Cancel foot sprint immediately, before the next movement and camera update.
       if (ent === this.player) { this._sprinting = false; this._moveHeld = 0; }
       mt.owner = ent;
@@ -484,13 +489,14 @@
         ['idle', 'move'].forEach((k) => { const cl = clips[d.clips[k]]; if (cl) mt.actions[k] = mt.mixer.clipAction(cl); });
         mt.ready = true;
       });
-      if (local || this.near(ent, 60)) this.mountPuff(ent, d, true);
+      if (local || this.near(ent, 60)) this.mountPuff(ent, d, true, local);
       if (local) this.travelToast(d.name);
     },
 
     unmountEntity(ent, fx) {
       const mt = ent._mount; if (!mt) return;
       ent._mount = null;
+      this.audio?.stopRide?.(mt);
       if (fx && this.near(ent, 60)) this.mountPuff(ent, mt.d, false);
       this.disposeMount(mt);
       if (ent.glbNode) { ent.glbNode.position.x = ent.glbNode.position.z = ent.glbNode.rotation.x = ent.glbNode.rotation.z = 0; }
@@ -499,6 +505,7 @@
     },
 
     disposeMount(mt) {
+      this.audio?.stopRide?.(mt);
       if (this._trvMounts) this._trvMounts.delete(mt);
       this.scene.remove(mt.root);
       if (mt.trail) {
@@ -523,12 +530,26 @@
       mt.disposed = true;
     },
 
-    mountPuff(ent, d, on) {
+    mountPuff(ent, d, on, sounded) {
       const y = (ent._mount && ent._mount.alt) || 0;
       _v.set(ent.pos.x, 0.6 + y, ent.pos.z);
       if (this.vfxSparks) this.vfxSparks(_v, 26, { cols: [0xffffff, d.tint, 0xD4AF37], speed: [3, 7], life: [0.3, 0.6], grav: -1, width: 0.05 });
       if (this.vfxFlash) this.vfxFlash(_v, 2.6, d.tint, 0xffffff, 0.24);
-      if (this.audio && this.audio.playSample) this.audio.playSample(on ? 'summon' : 'blink', on ? 1.2 : 1.0, 0.35);
+      if (!sounded) this.mountSound(ent, d, on);
+    },
+
+    mountSound(ent, d, on) {
+      if (on) {
+        const ready = this.audio?.prepareRiding?.();
+        // Catch a cold first ride even if rendering hasn't resumed yet.
+        if (ready && ent === this.player && !this.audio.buffers?.p3_saddle) {
+          const mt = ent._mount;
+          ready.then(() => { if (ent._mount === mt) this.audio?.rideInput?.(this); });
+        }
+      }
+      if (!this.audio?.playMount?.(!!d.alt, on, ent === this.player ? null : ent.pos)) {
+        this.audio?.playSample?.(on ? 'summon' : 'blink', on ? 1.2 : 1.0, 0.35);
+      }
     },
 
     // qm/ monsters reuse the monster loader; standalone mount GLBs load here
@@ -564,6 +585,7 @@
     refreshTravelBar() {
       const T = this._trv; if (!T) return;
       const p = this.player;
+      if (this.mountUnlocked('land')) this.audio?.prepareRiding?.();
       T.bar.querySelectorAll('button').forEach((b) => {
         const d = MOUNTS[b.dataset.m];
         const un = this.mountUnlocked(d.id);
@@ -763,6 +785,7 @@
           const idleRate = d.idleRate || 1;
           mt.mixer.update(dt * (idleRate + (1.25-idleRate)*pace));
         }
+        if (local) this.audio?.playRideCycle?.(mt, animMoving);
         // hero on the saddle, riding the mount's own body motion (gallop bob / wingbeat heave)
         const bob = this.mountBob(ent, mt);
         ent.meshRoot.position.y = mt.alt + (d.seat + bob) * mt.k;
@@ -1026,6 +1049,15 @@
     splashSound(big, power) {
       const A=this.audio, ctx=A?.ctx;
       if (!ctx || A.muted || ctx.state!=='running') return;
+      // Keep the existing waterline and stroke timings. A rate-limited
+      // sample should stay silent rather than trigger a second splash.
+      const next = A._lastPull === 1 ? 2 : 1;
+      const key = big ? 'water_enter' : 'water_pull_' + next;
+      if (A.buffers?.[key] && A.playSample) {
+        if (!big) A._lastPull = next;
+        A.playSample(key, .94 + Math.random() * .12, big ? .39 : .045 + .165 * power);
+        return;
+      }
       const out=A.sfxGain || A.masterGain || ctx.destination, t=ctx.currentTime;
       let bed=swimNoise.get(ctx);
       if (!bed) {
@@ -1104,7 +1136,7 @@
 
     updateMMOWorld(dt) {
       orig.updateMMOWorld.call(this, dt);
-      if (!this._trv || !this.isInWorld) return;
+      if (!this._trv || !this.isInWorld) { this.audio?.stopRide?.(); return; }
       // Optional QA showcase trigger (?qaMount=land or ?qaMount=fly)
       if (this._qaMountParam === undefined) this._qaMountParam = new URLSearchParams(location.search).get('qaMount') || '';
       if (this._qaMountParam && !this._qaMountDone && this.player && this.player.meshRoot && MOUNTS[this._qaMountParam]) {

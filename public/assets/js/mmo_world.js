@@ -1307,7 +1307,7 @@
             if (this.onShrineUnlocked) this.onShrineUnlocked(wp);
             this.showLootToast(`🌀 Waypoint discovered: ${wp.name}`);
             this.addChatMessage('Waypoint', `🌀 ${wp.name} waypoint attuned. Fast travel unlocked!`, 'sys-synergy');
-            this.audio.playSpell('warp');
+            if (!this.audio.playExpedition?.('xp_attune')) this.audio.playSpell('warp');
             this.saveMMOState && this.saveMMOState();
           }
         }
@@ -1356,7 +1356,7 @@
       const lvEl = document.getElementById('hud-zone-level');
       if (lvEl) lvEl.textContent = inTown ? 'Sanctuary • Safe Zone' : this.zoneLvText(zone);
       this.currentZone = inTown ? 'ashenvale_bastion' : zone.id;
-      this.audio.setZoneAudio && this.audio.setZoneAudio(inTown ? 'town' : zone.music, inTown ? 'town' : zone.amb);
+      this.audio.setZoneAudio && this.audio.setZoneAudio(inTown ? 'town' : zone.music, inTown ? 'town' : zone.amb, this.currentZone);
       this.footstepSurface = inTown ? 'grass' : zone.step;
       if (prevKey !== undefined) this.showZoneBanner(inTown ? 'Ashenvale Bastion' : zone.name, inTown ? 'Sanctuary — you are safe here' : this.zoneLvText(zone));
       if (this.mmoState && !inTown && !this.mmoState.zonesSeen.has(zone.id)) {
@@ -2103,6 +2103,7 @@
     },
 
     onBossEngaged(m) {
+      this.audio?.prepareSfx?.('omens');
       const def = m.bossDef;
       if (!def) return;
       this._bossEngagedAt = this._bossEngagedAt || {};
@@ -2206,9 +2207,11 @@
       if (!spores && wind >= 1.35 && key !== 'swipe' && this.spawnSkyMagicCircles) {
         this.spawnSkyMagicCircles(m.pos, { color: warnCol, accent: T.core, layers: 2, radius: Math.min(11, (ab.radius || 7) * 0.9), dur: wind + 0.35, isBoss: true });
       }
+      const soundImpact = this.audio?.startBossSound?.(m, key, params);
       switch (ab.shape) {
         case 'cone': {
           this.spawnBossTelegraph('cone', { x: ox, z: oz, radius: ab.radius, arc: ab.arc, yaw, spores }, wind, warnCol, () => {
+            soundImpact?.();
             const dx = this.player.pos.x - ox, dz = this.player.pos.z - oz;
             const d = Math.hypot(dx, dz);
             let diff = Math.atan2(dx, dz) - yaw;
@@ -2231,6 +2234,7 @@
         }
         case 'circle': {
           this.spawnBossTelegraph('circle', { x: ox, z: oz, radius: ab.radius, spores }, wind, warnCol, () => {
+            soundImpact?.();
             const c = new THREE.Vector3(ox, 0, oz);
             if (!spores && this.spawnShockPillars) this.spawnShockPillars(c, Math.min(9, Math.max(5, Math.round(ab.radius * 0.8))), ab.radius * 0.72, T.main, T.accent);
             if (this.vfxShock) this.vfxShock(c, ab.radius * 1.05, Math.max(1.8, ab.radius * 0.32), T.main, T.core, { r0: ab.radius * 0.18, dur: 0.5 });
@@ -2248,6 +2252,7 @@
         }
         case 'donut': {
           this.spawnBossTelegraph('donut', { x: ox, z: oz, inner: ab.inner, radius: ab.radius }, wind, 0xc84bff, () => {
+            soundImpact?.();
             const c = new THREE.Vector3(ox, 0, oz);
             if (this.spawnBossDonutBlast) this.spawnBossDonutBlast(c, ab.inner, ab.radius, T);
             if (this.vfxRune) this.vfxRune(c, ab.radius * 0.96, T.main, T.core, 1.0);
@@ -2264,6 +2269,7 @@
           const dir = Math.atan2(tx - ox, tz - oz);
           m.yaw = dir;
           this.spawnBossTelegraph('line', { x: ox, z: oz, width: ab.width, length: ab.length, yaw: dir }, wind, warnCol, () => {
+            soundImpact?.();
             const ex = ox + Math.sin(dir) * (ab.length - 2), ez = oz + Math.cos(dir) * (ab.length - 2);
             if (this.isRoomHost || this.remotePeers.size === 0) m._dash = { fx: ox, fz: oz, tx: ex, tz: ez, t: 0, dur: 0.38 };
             const dx = this.player.pos.x - ox, dz = this.player.pos.z - oz;
@@ -2296,6 +2302,7 @@
               else this.spawnBossMeteor(c, ab.radius, flight, T);
             }
             this.spawnBossTelegraph('circle', { x: pt[0], z: pt[1], radius: ab.radius, spores }, wind, spores ? warnCol : 0xff8a2a, () => {
+              soundImpact?.(c);
               if (this.vfxShock) this.vfxShock(c, ab.radius * 1.15, 2.1, T.main, T.core, { r0: 0.4, dur: 0.44 });
               if (!spores && this.vfxPillar) this.vfxPillar(c, 7.5, Math.max(0.45, ab.radius * 0.22), T.main, T.core, 0);
               if (this.vfxFlash) this.vfxFlash(new THREE.Vector3(pt[0], 1.1, pt[1]), ab.radius * 0.9, T.accent, T.core, 0.28);
@@ -2312,6 +2319,7 @@
         }
         case 'rings': {
           this.spawnBossTelegraph('circle', { x: ox, z: oz, radius: 3.5 }, wind, T.accent, () => {
+            soundImpact?.();
             const c = new THREE.Vector3(ox, 0, oz);
             if (this.vfxFlash) this.vfxFlash(new THREE.Vector3(ox, 1.2, oz), 4.6, T.accent, T.core, 0.3);
             if (this.vfxLight) this.vfxLight(c, 12, T.accent, 1.4, 0.5);
@@ -2328,6 +2336,7 @@
           const lines = [];
           for (let k = 0; k < n; k++) lines.push(a0 + (k / n) * Math.PI * 2);
           this.spawnBossTelegraph('rays', { x: ox, z: oz, angles: lines, length: 22 }, wind, warnCol, () => {
+            soundImpact?.();
             const c = new THREE.Vector3(ox, 1.1, oz);
             if (this.vfxFlash) this.vfxFlash(c, 4.4, T.main, T.core, 0.28);
             if (this.vfxShock) this.vfxShock(new THREE.Vector3(ox, 0, oz), 4.2, 1.3, T.main, T.core, { r0: 0.6, dur: 0.36 });
@@ -2344,6 +2353,7 @@
         }
         case 'spin': {
           this.spawnBossTelegraph('circle', { x: ox, z: oz, radius: ab.radius }, wind, warnCol, () => {
+            soundImpact?.();
             m._spinT = ab.duration;
             if (this.spawnWhirlwindTornado) this.spawnWhirlwindTornado(m, ab.duration);
             const ticks = Math.floor(ab.duration / ab.tick);
@@ -2359,6 +2369,7 @@
             if (!mm) return;
             const x = +mm[1], z = +mm[2];
             this.spawnBossTelegraph('circle', { x, z, radius: 1.8 }, wind, 0xb266ff, () => {
+              soundImpact?.({ x, z });
               const pt = new THREE.Vector3(x, 0, z);
               this.spawnVFXFlipbook('vortex', pt, 3.5, 0.55, T.main, true);
               if (this.vfxRune) this.vfxRune(pt, 2.2, T.main, T.core, 0.9);
@@ -3026,7 +3037,7 @@
       this.player.pos.set(tx, 0, tz);
       this.player.vy = 0; this.player.grounded = true; this.player.jumpTimer = 0; this.player.isJumping = false;
       this.aiAllies.forEach((a) => a.pos.copy(this.player.pos).add(a.offset));
-      this.audio.playSpell('warp');
+      if (!this.audio.playExpedition?.('xp_waypoint')) this.audio.playSpell('warp');
       this.spawnVFXFlipbook('vortex', this.player.pos, 4.0, 0.5, 0x38e8ff);
       if (this.ensureNearbyOutposts) this.ensureNearbyOutposts(true);
       this.updatePropStreaming(true);
@@ -3845,32 +3856,50 @@
   // Audio: let zones choose music/ambience directly
   if (typeof ChronoAudioEngine !== 'undefined') {
     const ap = ChronoAudioEngine.prototype;
-    ap.setZoneAudio = function (music, amb) {
+    ap.fadeZoneAmbience = function () {
+      if (this.ctx && this.amb.src) {
+        const old = this.amb, now = this.ctx.currentTime;
+        old.gain.gain.setTargetAtTime(0, now, 0.8);
+        setTimeout(() => { try { old.src.stop(); } catch (e) { /* already stopped */ } }, 4000);
+        this.amb = { current: null, src: null, gain: null };
+      } else if (this.amb) this.amb.current = null;
+    };
+    ap.setZoneAudio = function (music, amb, zoneId) {
       const map = { town: 'ashenvale_bastion', catacombs: 'bestiary_catacombs', breach: 'astral_breach', citadel: 'boss_citadel' };
       this._forcedMusic = music;
-      // open country ('wild'): no ambience loop. The only outdoor loop was the town street, and its
-      // passers-by footsteps sounded like someone walking around in the middle of the Meadows
-      if (amb === 'wild') {
+      // Outside town, don't carry street sounds into open country.
+      const field = this.soundscape?.(zoneId);
+      if (!field && amb === 'wild') {
         this.zone = 'wild';
-        if (this.ctx && this.amb.src) {
-          const old = this.amb, now = this.ctx.currentTime;
-          old.gain.gain.setTargetAtTime(0, now, 0.8);
-          setTimeout(() => { try { old.src.stop(); } catch (e) { /* already stopped */ } }, 4000);
-          this.amb = { current: null, src: null, gain: null };
-        } else if (this.amb) this.amb.current = null;
+        this.fadeZoneAmbience();
         if (this.ctx && !this.bossActive) this._crossfadeMusic(music);
         return;
       }
-      this.setZone(map[amb] || 'ashenvale_bastion');
+      this.setZone(field || map[amb] || 'ashenvale_bastion');
       if (this.ctx && !this.bossActive) this._crossfadeMusic(music);
     };
     const origZoneTrack = ap._zoneTrack;
     ap._zoneTrack = function (zone) { return this._forcedMusic || origZoneTrack.call(this, zone); };
     const origStep = ap.playFootstep;
     ap.playFootstep = function (zone) {
-      const surf = ['grass', 'stone', 'metal', 'gravel'].includes(zone) ? zone : null;
-      if (!surf) return origStep.call(this, zone);
       if (!this.ctx || this.muted) return;
+      let surf = ['grass', 'stone', 'metal', 'gravel'].includes(zone) ? zone : null;
+      // Enable the new surface routing only when the optional bank is ready.
+      if (this.buffers?.step_sand_1 && this.buffers.step_sand_2) {
+        if (window.CR_IN_COVE) surf = 'sand';
+        else if (surf === 'grass' && this.buffers.step_stone_1 && this.buffers.step_stone_2) {
+          // Match mmo_terrain's fortRect, southBlvd and northApron midpoints.
+          // The town safe radius extends well into the surrounding grass.
+          const pos = window.game?.player?.pos;
+          if (pos) {
+            const x = Math.abs(pos.x), z = pos.z;
+            if ((x < 23.1 && z > -9.2 && z < 30.2) ||
+                (x < 4.5 && z >= 30.2 && z < 40.5) ||
+                (x < 3.8 && z > -14.25 && z <= -9.2)) surf = 'stone';
+          }
+        }
+      }
+      if (!surf) return origStep.call(this, zone);
       const idx = this._lastStepIdx[surf] === 1 ? 2 : 1;
       this._lastStepIdx[surf] = idx;
       this.playSample(`step_${surf}_${idx}`, 0.92 + Math.random() * 0.16, 0.3 + Math.random() * 0.06);

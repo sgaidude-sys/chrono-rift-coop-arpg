@@ -587,9 +587,21 @@
     const A = g.audio; if (!A || A.muted) return;
     const one = (k, r, v) => { if (A.buffers && A.buffers[k]) A.playSample(k, r, v); };
     try {
-      if (name === 'dragon_stomp') { one(A.buffers.fs_impact_big ? 'fs_impact_big' : 'heavy_impact', .72 * rate, .55 * vol); one('rock_crumble', .8 * rate, .5 * vol); A._thump && A._thump('sine', 78, 26, .3 * vol, .4); }
-      else if (name === 'dragon_growl') A.playDragonSfx && A.playDragonSfx('dragon_roar_flyby', .42 * vol, .66 * rate);
-      else if (name === 'dragon_fire') { one('fire_whoosh', .62, .8 * vol); one('fire_burst', .7, .5 * vol); }
+      if (name === 'dragon_stomp') {
+        if (A.buffers?.fs_dragon_stomp) return one('fs_dragon_stomp', 1, .65 * vol);
+        one(A.buffers?.fs_impact_big ? 'fs_impact_big' : 'sfx_impact', .72 * rate, .55 * vol);
+        one('rock_crumble', .8 * rate, .5 * vol);
+        A._thump?.('sine', 78, 26, .3 * vol, .4);
+      }
+      else if (name === 'dragon_growl') {
+        if (A.buffers?.fs_dragon_growl) one('fs_dragon_growl', Math.max(.92, rate), .58 * vol);
+        else A.playDragonSfx?.('dragon_roar_flyby', .42 * vol, .66 * rate);
+      }
+      else if (name === 'dragon_fire') {
+        // Both Ember Tide sweeps last 1.9 s. Fire once on ignition, never after a late decode.
+        if (A.buffers?.fs_dragon_jet) one('fs_dragon_jet', 1, .78 * vol);
+        else { one('fire_whoosh', .62, .8 * vol); one('sfx_fire', .7, .32 * vol); }
+      }
       else A.playDragonSfx && A.playDragonSfx(name, vol, rate);
     } catch (e) { /* silent */ }
   }

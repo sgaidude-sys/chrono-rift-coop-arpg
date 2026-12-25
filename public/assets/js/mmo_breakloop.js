@@ -1409,7 +1409,8 @@
       if (arc) this.vfxRune?.(at,1.68,color,0xe3caff,.42);
       else this.vfxGroundRing?.(at,.1,cls==='berserker' ? 1.95 : 1.2,color,0xffefcd,.17);
       this.vfxLight?.(at,3.4,color,.48,.15,.8);
-      this.audio?.playSample?.('sfx_impact',cls==='berserker' ? .68 : arc ? 1.28 : .91,.26);
+      if (this.audio?.buffers?.p3_lift) this.audio.playSample('p3_lift', cls === 'berserker' ? .86 : arc ? 1.16 : 1, .28);
+      else this.audio?.playSample?.('sfx_impact',cls==='berserker' ? .68 : arc ? 1.28 : .91,.26);
     },
 
     blTickRiseFx(dt) {
@@ -1624,7 +1625,8 @@
         point.y = (m.cc?.y || 0) + Math.min(1.28,(m.desiredHeight || 1.8)*.61);
         if (hit.spiked) {
           this.vfxFlash?.(point,.84,color,0xffefce,.098);
-          this.audio?.playSample?.('sfx_impact',axe ? .6 : .79,.24);
+          if (this.audio?.buffers?.p3_spike) this.audio.playSample('p3_spike', axe ? .9 : 1, .31);
+          else this.audio?.playSample?.('sfx_impact',axe ? .6 : .79,.24);
         }
       } else if (!T.ink) this.vfxArc?.(point, p.yaw, heavy ? 1.6 : 1.35, color, 0xfff3d4,
         { tilt: crush ? -1.46 : rise ? 1.35 : index === 1 ? -0.42 : 0.34, arc: 2.1, r0: 0.87, dur: 0.16, dir: index === 1 ? -1 : 1 });
@@ -1677,7 +1679,7 @@
         p.attackTimer = bow ? T.vaultRecovery : T.liftRecovery;
         p.cooldowns[1] = Math.max(p.attackTimer, delay + range(p,m) / speed);
         this.playEntityAnim(p, 'Spell_Simple_Shoot', true);
-        this.audio?.playSwing(false);
+        if (!this.audio?.buffers?.p2_bow) this.audio?.playSwing(false);
       }
       const lift = this._blLift;
       // Reserve the volley at draw time. Two arrows can be in flight at long range.
@@ -1717,6 +1719,7 @@
       if (!m) { if (bow && rise) this.blStopVault(); return; }
       this.blFace(m);
       const split = bow && !rise && (shot.order ? shot.order === T.volleyChain : index === 2);
+      this.audio?.playRelease?.(bow, split || rise);
       const targets = split ? [m, ...this.blNeighbours(m, T.fanRadius, T.fanCount, o => range(p,o) <= T.rangedReach)] : [m];
       const color = bow ? T.arrowTint : T.waveTint;
       const pos = p.pos.clone();

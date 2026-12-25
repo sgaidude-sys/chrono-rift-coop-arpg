@@ -124,16 +124,18 @@
     },
     // a warning shown inside the bench, under the button that was tapped (the loot feed sits behind the forge screen)
     craftWarn(where, text) {
+      const warned = this.audio?.playFeedback?.('p6_denied', .23);
       const fm = document.getElementById('forge-modal');
       if (!fm || !fm.classList.contains('active')) { if (this.showLootToast) this.showLootToast(text); return; }
       this._craftMsg = { where, text, t: Date.now() };
       this.renderForgeModal();
-      if (this.audio && this.audio.playUIError) this.audio.playUIError();
+      if (!warned) this.audio?.playUIError?.();
     },
-    craftFlash(text, col) {
+    craftFlash(text, col, brewSound = false) {
       const p = this.player; if (!p) return;
       if (this.vfxSparks) this.vfxSparks(new THREE.Vector3(p.pos.x, 1.2, p.pos.z), 22, { cols: [0xffd56b, 0xff9a2e, 0xffffff], speed: [2.5, 6], life: [0.35, 0.8], grav: 5, width: 0.045, upBias: 0.7 });
       if (this.spawnFloatingText) this.spawnFloatingText(p.pos.clone().add(new THREE.Vector3(0, 2.7, 0)), text, col || '#ffd56b', 16);
+      if (brewSound && this.audio?.playFeedback?.('p6_brew', .34)) return;
       if (this.audio && this.audio.playForge) this.audio.playForge('temper');
       else if (this.audio && this.audio.playLootChime) this.audio.playLootChime();
     },
@@ -220,7 +222,7 @@
       this.craftPay(BREW.mats, gold);
       this.player.potions = (this.player.potions || 0) + BREW.n;
       const pc = document.getElementById('potion-count'); if (pc) pc.textContent = this.player.potions;
-      this.craftFlash(`🧪 +${BREW.n} potions`, '#ff8aa0');
+      this.craftFlash(`🧪 +${BREW.n} potions`, '#ff8aa0', true);
       this.craftRefresh();
     },
 

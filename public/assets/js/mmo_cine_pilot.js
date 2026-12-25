@@ -42,18 +42,27 @@
     if(!reduced)flash.animate([{opacity:0},{opacity:.58,offset:.24},{opacity:0}],{duration:730,delay:950});
     sub.animate([{opacity:0},{opacity:1,offset:.21},{opacity:1,offset:.8},{opacity:0}],{duration:4500,delay:1050,fill:'both'});
     const voice=new Audio('assets/cine/pilot/cp_lyra_who.mp3');
+    // This one line plays outside the film mixer, while the beach is loading.
+    // Only hold the world score while the media element is actually audible.
+    let releaseVoice;
+    const release=()=>{ releaseVoice?.(); releaseVoice=null; };
+    voice.onplaying=()=>{
+      if(!voice.paused&&!voice.ended&&!releaseVoice)releaseVoice=this.audio?.holdVoice?.('cp_lyra_who');
+    };
+    voice.onended=voice.onerror=voice.onpause=voice.onwaiting=release;
     const speak=setTimeout(()=>{
-      if(this.audio?.masterGain && this.audio.ctx?.state==='running'){
+      if(this.audio?.masterGain && this.audio.ctx?.state==='running' &&
+         !this.audio.muted && !window.CR_CG?.muted && !window.CR_CG?.adOn && !document.hidden){
         try{
           const node=this.audio.ctx.createMediaElementSource(voice);
-          node.connect(this.audio.masterGain);voice.play().catch(()=>{});
-        }catch{}
+          node.connect(this.audio.masterGain);voice.play().catch(release);
+        }catch{release();}
       }
     },1050);
     const key=e=>{if(e.key==='Escape'){e.stopImmediatePropagation();stop();}};
     const stop=()=>{
       clearTimeout(timer);clearTimeout(speak);
-      window.removeEventListener('keydown',key,true);voice.pause();box.remove();
+      window.removeEventListener('keydown',key,true);voice.pause();release();box.remove();
     };
     const timer=setTimeout(stop,6600);
     btn.onclick=stop;window.addEventListener('keydown',key,true);

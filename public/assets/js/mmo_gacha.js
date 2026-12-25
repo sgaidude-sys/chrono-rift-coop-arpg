@@ -615,6 +615,7 @@
     gcShow(res) {
       const S = document.getElementById('gacha-stage'); if (!S) return;
       this._gcBusy = true;
+      this.audio?.prepareSfx?.('market');
       const best = Math.max(...res.map(r => r.star));
       S.style.setProperty('--gc', STAR_COL[best]);
       S.innerHTML = `<div class="flash"></div><img class="crystal crystal-img" src="${ICON_BASE}gacha_crystal.webp" alt=""/><div class="acts"><button class="ghost" data-skip>Skip ▸</button></div>`;
@@ -636,8 +637,15 @@
           t += r.star === 5 ? 650 : (r.star === 4 ? 260 : 150);
           setTimeout(() => {
             c.classList.add('flip');
-            if (r.star >= 4) sfx('chime');
-            if (r.star === 5) { sfx('big'); fl2.style.setProperty('--gc', STAR_COL[5]); fl2.classList.remove('go'); void fl2.offsetWidth; fl2.classList.add('go'); }
+            // A queued card flip can outlive Collect or a second pull.
+            if (r.star >= 4 && S.contains(c) && S.classList.contains('on')) {
+              const top = r.star === 5;
+              if (!this.audio?.playFeedback?.('p6_prize', top ? .36 : .22, top ? 1 : 1.24)) {
+                sfx('chime');
+                if (top) sfx('big');
+              }
+            }
+            if (r.star === 5) { fl2.style.setProperty('--gc', STAR_COL[5]); fl2.classList.remove('go'); void fl2.offsetWidth; fl2.classList.add('go'); }
           }, t);
         });
         S.querySelector('[data-done]').onclick = () => this.gcClose();
@@ -646,7 +654,10 @@
       S.querySelector('[data-skip]').onclick = reveal;
       sfx('chime');
       later(700, () => cr.classList.add('shake'));
-      later(best === 5 ? 2100 : 1400, () => { cr.classList.remove('shake'); cr.classList.add('crack'); fl.classList.add('go'); sfx(best === 5 ? 'big' : 'chime'); });
+      later(best === 5 ? 2100 : 1400, () => { cr.classList.remove('shake'); cr.classList.add('crack'); fl.classList.add('go');
+        if (S.contains(cr) && S.classList.contains('on') && !this.audio?.playFeedback?.('p6_crack', .32, best === 5 ? .90 : 1))
+          sfx(best === 5 ? 'big' : 'chime');
+      });
       later(best === 5 ? 2500 : 1750, reveal);
     },
 
