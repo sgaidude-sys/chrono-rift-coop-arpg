@@ -457,7 +457,11 @@
     const height=lerp(floatY,.805,k)+.006*k*Math.sin(t*1.68)+.046*read-.032*flinch-.058*answer;
     B.visible=!vault;
     B.position.set(.173-.052*k,height,lerp(.737-.027*draw,.575,smooth(.15,.94,k))+.015*flinch);
-    B.rotation.set(.023*(1-k)+.03*Math.sin(t)*k,-Math.PI/2+.09*Math.sin(t*.46)*k,-.05*k-.085*read+.046*flinch,'YXZ');
+    // One hand has the whole weight at first, so the point hangs back. It levels
+    // only when the other palm comes up underneath, and both give a little.
+    const sag=smooth(11.7,13.1,t)*(1-smooth(15.5,16.55,t)),load=smooth(16.1,16.5,t)*(1-smooth(16.55,17.3,t));
+    B.position.y-=.011*load;
+    B.rotation.set(.023*(1-k)+.03*Math.sin(t)*k+.085*sag-.018*load,-Math.PI/2+.09*Math.sin(t*.46)*k,-.05*k-.085*read+.046*flinch,'YXZ');
     const point=(x,y,z)=>V3(x,y,z).applyQuaternion(B.quaternion).add(B.position);
     const axis=(x,y,z)=>V3(x,y,z).applyQuaternion(B.quaternion);
     const roll=lerp(-1.36,.68,k);
