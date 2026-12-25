@@ -936,6 +936,7 @@
         this.scene.fog.density *= 1 + exterior * (.12 + .27*golden);
         U.uFogColor.value.copy(this.scene.fog.color);
       }
+      if (window.CR_PBR && window.CR_PBR.light) window.CR_PBR.light(this, sun, moon, day, night, golden, sunUp, dt);   // sun, sky and ground bounce in balance (mmo_ibl.js)
       const exposure = EXPOSURE + night * 0.28;
       if (this.finalPass) this.finalPass.uniforms.uExposure.value = exposure;
       this.renderer.toneMappingExposure = exposure;
