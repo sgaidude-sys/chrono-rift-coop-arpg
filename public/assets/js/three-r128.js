@@ -42,7 +42,7 @@ this.stageGeometry=function stageGeometry(object) {
 (function firstSight() {
   const ext = pt.getExtension('KHR_parallel_shader_compile'), stats = this.linkStats = { waits: 0, textures: 0, forced: 0, blocked: 0, frame: 0, spent: 0, made: 0 };
   const SLOTS = ['map', 'normalMap', 'emissiveMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'alphaMap', 'gradientMap', 'bumpMap', 'specularMap', 'lightMap'];
-  const late = o => { const n = performance.now(); return n - (o._lkAt || (o._lkAt = n)) > 6000; };
+  const late = o => { const n = performance.now(); if (!o._lkAt || o._lkAt > 0 && n - o._lkSeen > 1000) o._lkAt = n; o._lkSeen = n; return n - o._lkAt > 6000; };   // only time spent waiting on screen counts
   this.linkLater = false;
   // Upload an unseen object's textures over several frames, `linkBudget` ms of them per frame.
   this.linkBudget = 5;
