@@ -230,7 +230,62 @@
     }
   `;
 
+  // Physically based stone (CR_PBR.on): the ground's scanned rock from three sides with its own relief, moss or snow
+  // lying on top by region, soil climbing the foot. One program for every rock.
+  function realRock(G) {
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9, metalness: 0 });
+    mat.__real = true;                                                      // mmo_realenv.js: already scanned stone
+    mat.customProgramCacheKey = () => 'cr-rock-pbr1';
+    mat.onBeforeCompile = function (sh) {
+      if (window.injectTerrain) window.injectTerrain(sh, mat);
+      sh.uniforms.uGA = { value: G.A }; sh.uniforms.uGN = { value: G.N }; sh.uniforms.uGZ = { value: G.Z.texture };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + ROCK_VERT_PARS)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          vEdge = aEdge; vRockLocalY = position.y; mat4 rkM = modelMatrix;
+          #ifdef USE_INSTANCING
+            rkM = modelMatrix * instanceMatrix;
+          #endif
+          vRockW = (rkM * vec4(position, 1.0)).xyz; vRockN = (rkM * vec4(normal, 0.0)).xyz;`);
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', `#include <common>
+          precision highp sampler2DArray; uniform sampler2DArray uGA, uGN; uniform sampler2D uGZ;
+          varying float vEdge; varying vec3 vRockW; varying vec3 vRockN; varying float vRockLocalY;
+          vec3 rkC, rkS; float rkH, rkO, rkR;
+          void rkSide(vec2 uv, vec2 dx, vec2 dy, float w, vec3 ax, vec3 ay, float rel) {
+            vec4 a = textureGrad(uGA, vec3(uv, 5.), dx, dy); rkC += 4. * a.rgb * a.rgb * w; rkH += a.a * w;
+            if (rel > 0.) { vec3 n = textureGrad(uGN, vec3(uv, 5.), dx, dy).rgb; rkS += ((n.r - .5) * ax + (n.g - .5) * ay) * 96. * rel * w; rkO += (.55 + .9 * n.b) * w; } else rkO += w;
+          }`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          vec3 rkN = vRockN / max(length(vRockN), 1e-4); rkC = rkS = vec3(0.); rkH = rkO = 0.; rkR = .88;
+          {
+            const float s = .36; vec3 p = vRockW * s, px = dFdx(p), py = dFdy(p), an = abs(rkN); an *= an; an = max(an - .06, 0.); an /= an.x + an.y + an.z;
+            float rel = (1. - smoothstep(20., 48., length(vViewPosition))) * s * .035;
+            if (an.x > 0.) rkSide(p.zy, px.zy, py.zy, an.x, vec3(0., 0., 1.), vec3(0., 1., 0.), rel);
+            if (an.y > 0.) rkSide(p.xz + .4, px.xz, py.xz, an.y, vec3(1., 0., 0.), vec3(0., 0., 1.), rel);
+            if (an.z > 0.) rkSide(p.xy + .7, px.xy, py.xy, an.z, vec3(1., 0., 0.), vec3(0., 1., 0.), rel);
+            vec4 z = texture2D(uGZ, vRockW.xz * .031 + vRockW.y * vec2(.017, .023)); vec3 tint = diffuseColor.rgb;
+            vec3 st = tint * .52 * mix(vec3(dot(rkC, vec3(.33))), rkC, .55) * (.82 + .34 * z.r);
+            st *= 1. - .16 * smoothstep(.35, .5, abs(fract(vRockW.y * 1.1 + z.r * 1.6) - .5)) * (1. - an.y);          // beds
+            float wear = smoothstep(.28, .55, vEdge); st *= 1. + .22 * wear; rkR -= .10 * wear;
+            float cold = smoothstep(.0, .05, tint.b - tint.r) * smoothstep(.72, .85, tint.b), green = smoothstep(-.06, .06, tint.g - tint.r) * (1. - cold);
+            float top = smoothstep(.52, .84, rkN.y + (rkH - .5) * .5 + (z.b - .5) * .45);
+            vec3 moss = mix(vec3(.055, .085, .028), vec3(.135, .170, .060), z.b) * (.7 + .6 * z.a);
+            st = mix(st, moss, top * green * .85); st = mix(st, vec3(.44, .455, .475) * (.94 + .1 * z.a), top * cold * .9);
+            float soil = smoothstep(.34, -.02, vRockLocalY + (rkH - .5) * .22 + (z.b - .5) * .25);                      // earth thrown up against the foot
+            st = mix(st, mix(vec3(.105, .080, .055), tint * vec3(.30, .26, .22), .5) * (.7 + .6 * z.a), soil * .75);
+            float soft = max(top * max(green, cold), soil); rkS *= 1. - .75 * soft; rkR = mix(rkR, .95, soft); rkO *= .74 + .26 * smoothstep(-.05, .5, vRockLocalY);
+            diffuseColor.rgb = max(st, vec3(.003));
+          }`)
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(rkR + (rkH - .5) * .12, .5, 1.);')
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          { vec3 g = (viewMatrix * vec4(rkS - rkN * dot(rkS, rkN), 0.)).xyz, q = normal - g; normal = q / max(length(q), 1e-4); }`)
+        .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= rkO; reflectedLight.indirectSpecular *= rkO;');
+    };
+    return mat;
+  }
+
   function makeRockMaterial() {
+    if (window.CR_PBR && CR_PBR.on && window.CR_GROUND && CR_GROUND.tex) return realRock(CR_GROUND.tex);
     const mat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: softRamp() });
     mat.customProgramCacheKey = () => 'cr-rock-v1';
     mat.onBeforeCompile = function (shader) {

@@ -534,7 +534,8 @@ gl_Position = projectionMatrix * mvPosition;`;
           data[o] = h;
           data[o + 1] = -(hr - hl) / (2 * cell);
           data[o + 2] = -(hu - hd) / (2 * cell);
-          data[o + 3] = 1;
+          // how open the spot is: 0 in a hollow, 1 on level ground or a crest (mmo_ground.js darkens hollows)
+          data[o + 3] = Math.max(0, Math.min(1, 1 + (4 * h - hl - hr - hd - hu) / cell * .55));
         }
       }
       const tex = new THREE.DataTexture(data, N, N, THREE.RGBAFormat, THREE.FloatType);
@@ -604,10 +605,11 @@ gl_Position = projectionMatrix * mvPosition;`;
       U.uRimColor = U.uRimColor || { value: new THREE.Color(0xffd9a8) };
       U.uRimStrength = U.uRimStrength || { value: 0.22 };
       U.uAlbedoScale = U.uAlbedoScale || { value: 0.5 };
-      const mat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: makeGradientMap() });
+      const real = window.CR_GROUND && window.CR_PBR && CR_PBR.on && CR_GROUND.ready(this, U);      // mmo_ground.js: physically based ground
+      const mat = real ? CR_GROUND.material(this, U) : new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: makeGradientMap() });
       mat.extensions = { derivatives: true };
       mat.defines = Object.assign({}, mat.defines, { NO_PERCH: 1 });      // the ground itself never rises with uPerch
-      mat.onBeforeCompile = (shader) => {
+      if (!real) mat.onBeforeCompile = (shader) => {
         injectTerrain(shader, mat);
         Object.assign(shader.uniforms, U);
         shader.vertexShader = shader.vertexShader
