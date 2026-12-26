@@ -145,8 +145,8 @@
 ` + SC[LP];
 
   // ---- people: their paint was mixed for a curve that fades bright colour; this one does not, so skin is kept from turning orange ----
-  P.people = (k, s) => `{vec3 pa=reflectedLight.directDiffuse,pb=reflectedLight.indirectDiffuse;const vec3 pw=vec3(.3,.59,.11);
-      reflectedLight.directDiffuse=mix(vec3(dot(pa,pw)),pa,${s})*${k};reflectedLight.indirectDiffuse=mix(vec3(dot(pb,pw)),pb,${s});}`;
+  P.people = (k, s) => `{vec3 pa=reflectedLight.directDiffuse,pb=reflectedLight.indirectDiffuse;const vec3 pw=vec3(.3,.59,.11);float pm=max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b)),pk=mix(${s},.86,smoothstep(.52,.80,1.-min(diffuseColor.r,min(diffuseColor.g,diffuseColor.b))/max(pm,.01))*smoothstep(.03,.12,pm));   // eyes keep their colour
+      reflectedLight.directDiffuse=mix(vec3(dot(pa,pw)),pa,pk)*${k};reflectedLight.indirectDiffuse=mix(vec3(dot(pb,pw)),pb,pk);}`;
 
   // ---- finish: x midtone lift · y colour · z shade tint · w contact shade ----
   P.finish = new THREE.Vector4(.90, 1.16, 1, .62);

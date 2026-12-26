@@ -65,9 +65,9 @@
    float sk=0.,me=smoothstep(.3,.7,metalnessFactor),ha=0.,w=1.,py=1.,st=.5;
   #endif
   float cl=(1.-sk)*(1.-me)*(1.-ha),l0=dot(base,W3);
-  base=mix(vec3(l0),base,sk*.50+me*1.12+ha*1.06+cl*1.06);base=mix(vec3(dot(base,W3)),base,1.-.30*(ha+me)*smoothstep(.22,.55,l0))*(1.-(1.-sk)*.42*smoothstep(.22,.66,l0));
-  Nn=normalize(mix(Nn,geometryNormal,sk));
-  vec3 sh=sk*vec3(.95,.82,.84)+me*vec3(.66,.54,.52)+ha*vec3(.72,.62,.70)+cl*vec3(.70,.66,.88);
+  base=pow(base,vec3(1./(2.0*sk+1.85*me+1.95*ha+1.28*cl)));base=mix(vec3(dot(base,W3)),base,.88*sk+.92*me+.76*ha+1.02*cl)*(.80*sk+.58*me+.60*ha+.80*cl);          // the screen shows light as it is, with no curve: paint has to be lifted to look as painted
+  Nn=normalize(mix(mix(Nn,normal,ha*.35),geometryNormal,sk));
+  vec3 sh=sk*vec3(.95,.82,.84)+me*vec3(.66,.54,.52)+ha*vec3(.72,.64,.66)+cl*vec3(.70,.66,.88);
   vec3 upV=viewMatrix[1].xyz;
   #ifdef TOON_BODY
   base*=mix(vec3(1.),mix(vec3(.80,.78,.84),vec3(1.16,1.12,1.08),smoothstep(PY1,PY0,py)),ha);
@@ -75,7 +75,7 @@
   #endif
   #if NUM_DIR_LIGHTS > 0
   #pragma unroll_loop_start
-  for(int i=0;i<NUM_DIR_LIGHTS;i++){D=directionalLights[i].direction;lc=mix(vec3(dot(directionalLights[i].color,W3)),directionalLights[i].color,.28);nl=dot(Nn,D)+.22*sk+(st-.5)*.30*ha;k=smoothstep(.0,.09,nl);
+  for(int i=0;i<NUM_DIR_LIGHTS;i++){D=directionalLights[i].direction;lc=mix(vec3(dot(directionalLights[i].color,W3)),directionalLights[i].color,.28-.18*cl);nl=dot(Nn,D)+.22*sk+(st-.5)*.30*ha;k=smoothstep(.0,.09,nl);
     first=max(first,k);sun+=lc;cd+=lc*mix(sh*.50,vec3(mix(.60,.53,sk)),k);turn+=lc*smoothstep(-.12,.02,nl)*(1.-smoothstep(.04,.24,nl));back+=lc*pow(clamp(dot(-Vv,D),0.,1.),2.);was+=directionalLights[i].color*max(dot(normal,D),0.);}
   #pragma unroll_loop_end
   #endif
@@ -87,7 +87,7 @@
   #ifndef TOON_BODY
   dd*=mix(1.,.62,me);totalEmissiveRadiance*=.55;
   #endif
-  dd*=1.+me*(.9*smoothstep(.30,.35,up)*smoothstep(.78,.73,up)+.5*smoothstep(-.42,-.50,up));
+  dd*=1.+me*(.62*smoothstep(.30,.35,up)*smoothstep(.78,.73,up)+.5*smoothstep(-.42,-.50,up));
   dd+=me*smoothstep(.44,.48,up)*smoothstep(.62,.58,up)*sun*(base*.5+.05)*lit;
   // hair: one wavy band of shine that stays with the camera and breaks up strand by strand
   float g=dot(normalize(Nn-upV*uy+1e-5),normalize(Vv-upV*dot(Vv,upV)+1e-5)),wv=uy-.10-.55*dot(Vv,upV)+(st-.5)*.34;

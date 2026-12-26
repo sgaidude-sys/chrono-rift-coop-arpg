@@ -309,7 +309,7 @@ const HAIRCEL=(n,st,k)=>`{vec3 cd=vec3(0.),was=vec3(0.);float nh,kh;
             cd+=directionalLights[i].color*mix(vec3(.36,.30,.38),vec3(.84),kh);was+=directionalLights[i].color*max(nh,0.);}
           #pragma unroll_loop_end
           #endif
-          ${window.CR_PAINT&&CR_PAINT.on?'cd=mix(vec3(dot(cd,vec3(.3,.59,.11))),cd,.25);diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11))),diffuseColor.rgb,1.04);{float hl=dot(diffuseColor.rgb,vec3(.3,.59,.11));diffuseColor.rgb=mix(vec3(hl),diffuseColor.rgb,1.-.30*smoothstep(.22,.55,hl))*(1.-.36*smoothstep(.22,.66,hl));}':''}
+          ${window.CR_PAINT&&CR_PAINT.on?'cd=mix(vec3(dot(cd,vec3(.3,.59,.11))),cd,.25);diffuseColor.rgb=pow(diffuseColor.rgb,vec3(1./1.95));diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11))),diffuseColor.rgb,.72)*.60;':''}
           float ew=dot(was,vec3(.33));hLit=mix(1.,.42+.58*clamp(dot(reflectedLight.directDiffuse,vec3(.33))/max(1e-4,dot(was*diffuseColor.rgb,vec3(.33))),0.,1.),smoothstep(.10,.35,ew));
           reflectedLight.directDiffuse=mix(reflectedLight.directDiffuse,cd*hLit*diffuseColor.rgb,${k});}`;
 function growLocks(o,V,K,out,skin){
