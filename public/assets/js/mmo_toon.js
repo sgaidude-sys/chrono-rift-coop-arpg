@@ -65,9 +65,9 @@
    float sk=0.,me=smoothstep(.3,.7,metalnessFactor),ha=0.,w=1.,py=1.,st=.5;
   #endif
   float cl=(1.-sk)*(1.-me)*(1.-ha),l0=dot(base,W3);
-  base=mix(vec3(l0),base,sk*.56+me*.78+ha*.78+cl*.96);
+  base=mix(vec3(l0),base,sk*.50+me*1.12+ha*1.06+cl*1.06);base=mix(vec3(dot(base,W3)),base,1.-.30*(ha+me)*smoothstep(.22,.55,l0))*(1.-(1.-sk)*.42*smoothstep(.22,.66,l0));
   Nn=normalize(mix(Nn,geometryNormal,sk));
-  vec3 sh=sk*vec3(.98,.80,.80)+me*vec3(.60,.55,.70)+ha*vec3(.70,.62,.80)+cl*vec3(.70,.66,.88);
+  vec3 sh=sk*vec3(.95,.82,.84)+me*vec3(.66,.54,.52)+ha*vec3(.72,.62,.70)+cl*vec3(.70,.66,.88);
   vec3 upV=viewMatrix[1].xyz;
   #ifdef TOON_BODY
   base*=mix(vec3(1.),mix(vec3(.80,.78,.84),vec3(1.16,1.12,1.08),smoothstep(PY1,PY0,py)),ha);
@@ -82,7 +82,7 @@
   float seen=clamp(dot(reflectedLight.directDiffuse,vec3(.33))/max(1e-4,dot(was*diffuseColor.rgb*(1.-metalnessFactor),vec3(.33))),0.,1.);
   float lit=mix(1.,smoothstep(.30,.55,seen),smoothstep(.10,.30,dot(was,vec3(.33))));
   vec3 dd=cd*mix(mix(vec3(.80,.78,.92),vec3(.95,.88,.88),sk),vec3(1.),lit)*base;
-  dd+=turn*lit*base*(sk*vec3(.26,.05,.04)+cl*vec3(.05,.03,.07));
+  dd+=turn*lit*base*(sk*vec3(.16,.05,.045)+cl*vec3(.05,.03,.07));
   float up=dot(reflect(-Vv,Nn),upV),uy=dot(Nn,upV),turnK=1.-clamp(dot(Nn,Vv),0.,1.);
   #ifndef TOON_BODY
   dd*=mix(1.,.62,me);totalEmissiveRadiance*=.55;
@@ -116,9 +116,10 @@
     done.set(m, body ? 2 : 1); m.needsUpdate = true;
     return m;
   }
-  // r128 clones drop their hooks; a cloned weapon part keeps its light
+  const worn = new WeakMap(), dressBody = (m, K) => { K.f.dress(m); K.f.dress4(m); paint(m, true); worn.set(m, K); };
+  // r128 clones drop their hooks; a cloned weapon part keeps its light, and a body copied by the wardrobe (mmo_flair.js) keeps its face, hair and light
   const MP = THREE.MeshStandardMaterial.prototype, copy = MP.copy;
-  MP.copy = function (src) { const r = copy.apply(this, arguments); if (done.get(src) === 1 && !done.has(this)) { delete this.defines.TOON; paint(this); } return r; };
+  MP.copy = function (src) { const r = copy.apply(this, arguments); if (done.get(src) === 1 && !done.has(this)) { delete this.defines.TOON; paint(this); } else if (worn.has(src) && !done.has(this)) dressBody(this, worn.get(src)); return r; };
 
   // ---- ink: the back faces, pushed out along one averaged normal per spot ----
   const thick = { value: 1 };
@@ -203,7 +204,7 @@
   function own(m) { const c = m.clone(), hook = m.onBeforeCompile, key = m.customProgramCacheKey; c.onBeforeCompile = function (s, r) { ground(s, c); hook.call(this, s, r); }; c.customProgramCacheKey = function () { return key.call(this) + '|hill'; }; c.extensions = m.extensions; return c; }
   function dressUp(ent, cls) {
     const K = kits[cls], mesh = K && bodyOf(ent.glbNode), bone = mesh && mesh.skeleton.bones.find((b) => b.name === 'Head'); if (!bone) return;
-    for (const m of [].concat(mesh.material)) { K.f.dress(m); K.f.dress4(m); paint(m, true); }
+    for (const m of [].concat(mesh.material)) dressBody(m, K);
     const h = K.head.clone(), look = K.head.onBeforeRender;
     h.traverse((o) => { if (!o.isMesh) return; o.material = own(o.material); o.frustumCulled = false; });
     h.onBeforeRender = look; bone.add(h);

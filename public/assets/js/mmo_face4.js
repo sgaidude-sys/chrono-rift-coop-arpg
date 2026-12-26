@@ -309,7 +309,7 @@ const HAIRCEL=(n,st,k)=>`{vec3 cd=vec3(0.),was=vec3(0.);float nh,kh;
             cd+=directionalLights[i].color*mix(vec3(.36,.30,.38),vec3(.84),kh);was+=directionalLights[i].color*max(nh,0.);}
           #pragma unroll_loop_end
           #endif
-          ${window.CR_PAINT&&CR_PAINT.on?'cd=mix(vec3(dot(cd,vec3(.3,.59,.11))),cd,.25);diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11))),diffuseColor.rgb,.68);':''}
+          ${window.CR_PAINT&&CR_PAINT.on?'cd=mix(vec3(dot(cd,vec3(.3,.59,.11))),cd,.25);diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11))),diffuseColor.rgb,1.04);{float hl=dot(diffuseColor.rgb,vec3(.3,.59,.11));diffuseColor.rgb=mix(vec3(hl),diffuseColor.rgb,1.-.30*smoothstep(.22,.55,hl))*(1.-.36*smoothstep(.22,.66,hl));}':''}
           float ew=dot(was,vec3(.33));hLit=mix(1.,.42+.58*clamp(dot(reflectedLight.directDiffuse,vec3(.33))/max(1e-4,dot(was*diffuseColor.rgb,vec3(.33))),0.,1.),smoothstep(.10,.35,ew));
           reflectedLight.directDiffuse=mix(reflectedLight.directDiffuse,cd*hLit*diffuseColor.rgb,${k});}`;
 function growLocks(o,V,K,out,skin){
@@ -505,7 +505,7 @@ float hBand(float s,float z,float f,float zf,float w){return mix(.5,hNoise(vec2(
             cu=dot(V,viewMatrix[1].xyz),wd=.013+.016*n1+.013*(n3-.5),z1=${F(o.D.ez+.080)}+.034*cu+.012*(n1-.5)+.016*(n2-.5),z2=${F(o.D.ez-.150)}+.060*cu+.060*(n1-.5)+.040*(n2-.5),
             b1=smoothstep(wd,wd*.40,abs(hfP.z-z1)),b2=smoothstep(wd*2.1,wd*.5,abs(hfP.z-z2))*.80,fc=smoothstep(.42,.86,dot(Nn,V));
           vec3 hc=diffuseColor.rgb;
-          reflectedLight.indirectDiffuse+=hW*(b1+b2)*fc*(hc*${dark?'3.4':'.80'}+vec3(${dark?'.110,.082,.084':'.15,.15,.165'}))*(.55+.45*hLit);
+          reflectedLight.indirectDiffuse+=hW*(b1+b2)*fc*(hc*${dark?'4.2':'.55'}+vec3(${dark?'.060,.042,.044':'.15,.15,.165'}))*(.55+.45*hLit);
           float ed=smoothstep(.55,.78,1.-abs(dot(Nn,V)));reflectedLight.indirectDiffuse+=hW*ed*(hc*.55+.035)*(.35+.65*hLit);
           reflectedLight.indirectDiffuse+=hW*hc*vec3(.20,.17,.18)*smoothstep(${F(o.D.ez-.05)},${F(o.D.ez-.42)},hfP.z);
         }`:''}

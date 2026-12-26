@@ -175,7 +175,7 @@ vec3 mouthDraw(vec3 col,vec2 p){
   return col;
 }
 `;
-const PEOPLE=window.CR_PAINT&&CR_PAINT.on?CR_PAINT.people('.90','.54'):'';                          // the painted world (mmo_paint.js)
+const PEOPLE=window.CR_PAINT&&CR_PAINT.on?CR_PAINT.people('.90','.27'):'';                          // the painted world (mmo_paint.js)
 // Sunlight in two tones with a soft, warm edge. The shadow map still counts where the surface truly faces the light.
 const CEL=`#include <lights_fragment_end>
       reflectedLight.directSpecular*=0.;reflectedLight.indirectSpecular*=.15;
