@@ -259,7 +259,7 @@
     // light passing through real leaves: lift the shadowed / backlit side so trees never go black against the sun
     if (cfg.glow && mat.map) { mat.emissive = new THREE.Color(cfg.glow, cfg.glow, cfg.glow); mat.emissiveMap = mat.map; }
     const tintMix = { value: cfg.tint }, sway = { value: cfg.sway };
-    const tree = cfg === SET.oak || cfg === SET.pine, PB = !!(window.CR_PBR && window.CR_PBR.on);
+    const tree = cfg === SET.oak || cfg === SET.pine, PB = !!(window.CR_PBR && window.CR_PBR.on), PAINT = PB && !!(window.CR_PAINT && window.CR_PAINT.on);
     if (PB && cfg.glow && mat.map) mat.emissive.setScalar(cfg.glow * 0.3);          // the sky light does this work now
     mat.onBeforeCompile = (shader) => {
       if (window.injectTerrain) window.injectTerrain(shader, mat);
@@ -286,8 +286,8 @@
               vLeafLight *= mix(vec3(1.0), mix(vec3(0.92, 0.98, 0.96), vec3(1.42, 1.12, 0.80), kin), vGrove);
             #endif${PB ? `
             vTreeP = vec4(position, ${hasCard ? 'step(dot(cardN, cardN), 0.25)' : '0.0'}); vTreeN = normal;` : ''}` : ''}`);
-        if (PB && tree) { shader.vertexShader = 'varying vec4 vTreeP; varying vec3 vTreeN;\n' + shader.vertexShader; shader.uniforms.uBarkT = { value: CR_PBR.tile('grain') }; }
-        shader.fragmentShader = (PB && tree ? 'varying vec4 vTreeP; varying vec3 vTreeN; uniform sampler2D uBarkT;\n' : '') + 'varying vec3 vLeafLight; varying float vGrove; varying vec4 vSnowy; varying float vSnowN;\n' +
+        if (PB && tree) { shader.vertexShader = 'varying vec4 vTreeP; varying vec3 vTreeN;\n' + shader.vertexShader; shader.uniforms.uBarkT = { value: CR_PBR.tile('grain') }; if (PAINT) shader.uniforms.uLeafHour = CR_PAINT.leaf; }
+        shader.fragmentShader = (PB && tree ? 'varying vec4 vTreeP; varying vec3 vTreeN; uniform sampler2D uBarkT;\n' + (PAINT ? 'uniform vec3 uLeafHour;\n' : '') : '') + 'varying vec3 vLeafLight; varying float vGrove; varying vec4 vSnowy; varying float vSnowN;\n' +
           shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
             ${tree ? `float leafy = smoothstep(0.0, 0.05, diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) * vGrove;
             float leafL = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
@@ -295,10 +295,13 @@
             diffuseColor.rgb = mix(diffuseColor.rgb, (mix(vec3(leafL), diffuseColor.rgb, 0.66) + 0.012) * vec3(1.42, 1.18, 1.02) * mix(0.62, 1.34, smoothstep(0.045, 0.17, leafL)), leafy);${PB ? `
             // whole sprays turn a little yellow or blue, so a crown is never one paint colour
             vec3 sp = floor(vTreeP.xyz * 1.7 + 0.35 * sin(vTreeP.zxy * 2.9)); float spray = fract(sin(dot(sp, vec3(12.99, 78.23, 37.72))) * 43758.5);
-            diffuseColor.rgb = mix(diffuseColor.rgb, (mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.86)) * mix(vec3(0.84, 0.92, 0.96), vec3(1.16, 1.03, 0.86), spray), step(0.5, 1.0 - vTreeP.w));` : ''}` : cfg === SET.bush ? `
+            diffuseColor.rgb = mix(diffuseColor.rgb, (mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.86)) * mix(vec3(0.84, 0.92, 0.96), vec3(1.16, 1.03, 0.86), spray), step(0.5, 1.0 - vTreeP.w));${PAINT ? `
+            // painted: clean leaf greens from a cool heart to a sunny tip, never black
+            float pGr = (1.0 - vTreeP.w) * smoothstep(-0.02, 0.02, diffuseColor.g - max(diffuseColor.r * 0.96, diffuseColor.b)), pLf = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+            diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.050, 0.150, 0.085), vec3(0.265, 0.400, 0.130), smoothstep(0.015, 0.26, pLf)) * mix(vec3(0.90, 1.0, 1.06), vec3(1.14, 1.02, 0.84), spray), pGr * 0.70);` : ''}` : ''}` : cfg === SET.bush ? `
             // the painted bush is pure lime: the same settled olive as the maples, dark in its heart
             float bushL = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
-            diffuseColor.rgb = mix(vec3(bushL), diffuseColor.rgb, 0.50) * vec3(1.02, 0.80, 0.86) * mix(0.42, 0.74, smoothstep(0.05, 0.5, bushL));` : cfg === SET.mushroom ? `
+            diffuseColor.rgb = mix(vec3(bushL), diffuseColor.rgb, 0.50) * ${PAINT ? 'vec3(0.96, 1.0, 0.80) * mix(0.62, 0.98, smoothstep(0.05, 0.5, bushL))' : 'vec3(1.02, 0.80, 0.86) * mix(0.42, 0.74, smoothstep(0.05, 0.5, bushL))'};` : cfg === SET.mushroom ? `
             // lipstick red to a weathered toadstool; the white warts and stems go bone
             float capL = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), capR = smoothstep(0.10, 0.35, diffuseColor.r - diffuseColor.g);
             diffuseColor.rgb = mix(diffuseColor.rgb * vec3(0.62, 0.56, 0.46), mix(vec3(capL), diffuseColor.rgb, 0.62) * vec3(0.62, 0.60, 0.42), capR);` : ''}
@@ -314,7 +317,7 @@
               reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * leafy
                 * (vec3(0.30, 0.31, 0.20) * wrap + vec3(0.95, 0.85, 0.30) * through${PB ? ' * (0.55 + 0.75 * smoothstep(-0.6, 0.5, nl))' : ''});${PB ? `
               // the heart of the crown and the underside see less sky
-              reflectedLight.indirectDiffuse *= mix(1.0, 0.72 + 0.42 * clamp(vTreeN.y * 0.5 + 0.5, 0.0, 1.0), 1.0 - vTreeP.w);` : ''}
+              reflectedLight.indirectDiffuse *= mix(1.0, 0.72 + 0.42 * clamp(vTreeN.y * 0.5 + 0.5, 0.0, 1.0), 1.0 - vTreeP.w);` : ''}${PAINT ? '\n              reflectedLight.indirectDiffuse *= mix(vec3(1.50, 1.68, 1.64) * uLeafHour, vec3(1.35), vTreeP.w); reflectedLight.directDiffuse *= mix(uLeafHour, vec3(1.0), vTreeP.w);' : ''}
             }
             #endif` : ''));
         if (PB && hasCard && tree) shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>

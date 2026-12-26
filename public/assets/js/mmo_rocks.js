@@ -259,7 +259,7 @@
           vec3 rkN = vRockN / max(length(vRockN), 1e-4); rkC = rkS = vec3(0.); rkH = rkO = 0.; rkR = .88;
           {
             const float s = .36; vec3 p = vRockW * s, px = dFdx(p), py = dFdy(p), an = abs(rkN); an *= an; an = max(an - .06, 0.); an /= an.x + an.y + an.z;
-            float rel = (1. - smoothstep(20., 48., length(vViewPosition))) * s * .035;
+            float rel = (1. - smoothstep(20., 48., length(vViewPosition))) * s * ${window.CR_PAINT && CR_PAINT.on ? '.018' : '.035'};
             if (an.x > 0.) rkSide(p.zy, px.zy, py.zy, an.x, vec3(0., 0., 1.), vec3(0., 1., 0.), rel);
             if (an.y > 0.) rkSide(p.xz + .4, px.xz, py.xz, an.y, vec3(1., 0., 0.), vec3(0., 0., 1.), rel);
             if (an.z > 0.) rkSide(p.xy + .7, px.xy, py.xy, an.z, vec3(1., 0., 0.), vec3(0., 1., 0.), rel);

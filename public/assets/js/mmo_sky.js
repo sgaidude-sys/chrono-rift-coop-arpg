@@ -655,6 +655,7 @@
       const starry = !(isTouch || FX_LOW) && this.buildNightSky();
       if (starry) U.uNightTex = { value: starry };
       const paint = window.CR_PAINT && CR_PAINT.on;
+      if (paint) Object.assign(U, CR_PAINT.SKY.uniforms());
       const skyFrag = (starry ? '#define SKY_NIGHT 1\n' : '') + (isTouch || FX_LOW ? '#define SKY_LOW 1\n' : (new URLSearchParams(location.search).get('real') !== '0' ? '#define SKY_REAL 1\n' : '')) + (paint ? '#define SKY_PAINT 1\n' : '') + SKY_FRAG.replace('__PAINT__', paint ? CR_PAINT.SKY.pars : '');
       const mat = new THREE.ShaderMaterial({
         uniforms: U,

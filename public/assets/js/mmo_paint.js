@@ -23,16 +23,21 @@
     badlands:    { h: 0xffe0b4, z: 0x3a94ee, f: 0xf8d2a8, s: 0xffe6b4, a: 0xbcd4f4, m: .74 },
     frostpeak:   { h: 0xe2f4ff, z: 0x459ff5, f: 0xcfe9fc, s: 0xfff6e4, a: 0xb4daff, m: .80 },
     breach:      { h: 0xe9c8ff, z: 0x4a5fe0, f: 0xbfb4f4, s: 0xf6e6ff, a: 0xb8b8ff, m: .78 },
-    infernal:    { h: 0xf78a50, z: 0x54357e, f: 0xb8685a, s: 0xffbe86, a: 0xc494b4, m: .84 },
+    infernal:    { h: 0xe0602a, z: 0x2c1c48, f: 0x7e3d38, s: 0xffb67c, a: 0x94749c, m: .84 },
     citadel:     { h: 0xffd2e8, z: 0x5a64de, f: 0xd3c1ee, s: 0xffecd0, a: 0xc4bcfa, m: .78 }
   };
   PAL.ashenvale_bastion = PAL.meadows;
   const GOLD = { h: 0xffcf72, z: 0x4b9ccb, f: 0xf3cb94, s: 0xffc27a, a: 0xb9b6e0 };
   const NIGHT = { h: 0x31559a, z: 0x0a1c52, f: 0x294885, s: 0xb8d0ff, a: 0x6b8fdc };
-  const KEYS = ['h', 'z', 'f', 's', 'a'], tint = (o) => { const r = {}; for (const k of KEYS) r[k] = new THREE.Color(o[k]); return r; };
+  // how each region's clouds take the light: white, but smoke over the lava
+  PAL.infernal.cl = 0x6a4440; PAL.catacombs.cl = 0xe4eeee;
+  for (const k in PAL) PAL[k].w = PAL[k].cl || 0xffffff;
+  GOLD.w = NIGHT.w = 0xffffff;
+  const KEYS = ['h', 'z', 'f', 's', 'a', 'w'], tint = (o) => { const r = {}; for (const k of KEYS) r[k] = new THREE.Color(o[k]); return r; };
   for (const k in PAL) if (!PAL[k].c) PAL[k].c = tint(PAL[k]);
-  const gold = tint(GOLD), dark = tint(NIGHT), now = tint(PAL.meadows), T = new THREE.Color(); let mist = PAL.meadows.m, set = false;
+  const gold = tint(GOLD), dark = tint(NIGHT), now = tint(PAL.meadows), T = new THREE.Color(), T3 = new THREE.Vector3(); let mist = PAL.meadows.m, set = false;
 
+  P.leaf = { value: new THREE.Vector3(1, 1, 1) };      // what the hour does to every crown: gold at dusk, dim blue at night
   P.light = (g, day, night, golden, sunUp, dt) => {
     const U = g.skyUniforms, p = PAL[g.currentZone] || PAL.meadows, k = !set || !dt ? 1 : 1 - Math.exp(-dt * 1.1); set = true;
     for (const c of KEYS) now[c].lerp(p.c[c], k);
@@ -42,6 +47,8 @@
     U.uHorizonColor.value.copy(mix('h')).multiplyScalar(1 + .12 * D);
     U.uZenithColor.value.copy(mix('z')).multiplyScalar(1 + .12 * D);
     U.uFogColor.value.copy(mix('f')); g.scene.fog.color.copy(T);
+    P.leaf.value.set(1, 1, 1).lerp(T3.set(1.10, .84, .62), G * D).lerp(T3.set(.30, .40, .58), 1 - D);
+    if (U.uPuff) U.uPuff.value.copy(now.w);
     g.scene.fog.density *= mist;
     g.sunLight.color.lerp(mix('s'), .72);
     g.sunLight.intensity *= 1 + .10 * D;
@@ -51,7 +58,9 @@
 
   // ---- sky: heaped banks standing on the horizon, a few high brush strokes. `sky`, `dir`, `elev`, `h`, `sd` come from the dome. ----
   P.SKY = {
+    uniforms: () => ({ uPuff: { value: new THREE.Color(1, 1, 1) } }),
     pars: `
+    uniform vec3 uPuff;
     // one row of heaped clouds: round puffs on a flat base, each lit as a ball. p = colour, a = cover
     vec4 pRow(float az, float e, float N, float size, float base, float t, vec3 L, vec3 lit, vec3 mid, vec3 low) {
       float u = az * N + t, id = floor(u); vec4 acc = vec4(0.0);
@@ -80,8 +89,8 @@
     vec3 pSky(vec3 sky, vec3 dir, float elev, float sd, float sunVis) {
       if (elev <= 0.0) return sky;
       float eve = 1.0 - smoothstep(0.05, 0.42, uSunDir.y);
-      vec3 lit = mix(vec3(1.55, 1.53, 1.48), vec3(1.50, 1.10, 0.66), eve) * mix(0.42, 1.0, uDay); lit = mix(uHorizonColor * 1.3, lit, 0.25 + 0.75 * uDay);
-      vec3 mid = mix(uHorizonColor, uZenithColor, 0.20) * 1.12, low = mix(uHorizonColor, uZenithColor, 0.50) * 1.0;
+      vec3 lit = mix(vec3(1.55, 1.53, 1.48), vec3(1.50, 1.10, 0.66), eve) * mix(0.42, 1.0, uDay); lit = mix(uHorizonColor * 1.3, lit, 0.25 + 0.75 * uDay) * uPuff;
+      vec3 mid = mix(uHorizonColor, uZenithColor, 0.16) * 1.14 * mix(vec3(1.0), uPuff, 0.8), low = mix(uHorizonColor, uZenithColor, 0.34) * 1.08 * mix(vec3(1.0), uPuff, 0.8);
       // high strokes: long, thin, combed one way
       vec2 uv = dir.xz / (elev + 0.30); float t = uTime * 0.0022;
       float s = vnoise(vec2(uv.x * 0.8 + uv.y * 0.3, uv.y * 3.4 - uv.x * 0.7) + t * 2.0) * 0.55 + vnoise(vec2(uv.x * 1.7, uv.y * 8.5 - uv.x * 1.6) + 9.0 - t * 3.0) * 0.30 + vnoise(uv * 0.7 + 21.0) * 0.30;
@@ -123,6 +132,17 @@
     f = f.replace('smoothstep(0.52, 0.74, lace) * 0.26;', 'smoothstep(0.46, 0.62, lace) * 0.55;').replace(' + n * 0.05, depth)) * (0.10 + 0.72', ' + n * 0.07, depth)) * (0.34 + 0.62');
     return f.replace('mix(0.10, 0.965, dk)', 'mix(0.16, 0.97, dk)');
   };
+
+  // ---- surfaces: every lit material but the drawn people (TOON). Dark grain lifts toward the tone around it, colour comes up. ----
+  const SC = THREE.ShaderChunk, LP = 'lights_physical_fragment';
+  SC[LP] = `
+  #ifndef TOON
+  {
+    float pL = max(dot(diffuseColor.rgb, vec3(.30, .59, .11)), 1e-4), pT = pL < .34 ? mix(pL, .34 * pow(pL / .34, .62), .72) : pL;
+    diffuseColor.rgb = max(mix(vec3(1.), diffuseColor.rgb / pL, 1.20), vec3(0.)) * pT;
+  }
+  #endif
+` + SC[LP];
 
   // ---- finish: x midtone lift · y colour · z shade tint · w contact shade ----
   P.finish = new THREE.Vector4(.90, 1.16, 1, .62);

@@ -260,7 +260,7 @@
         ? mix(0.45 + 0.55 * uNight, 0.68 - 0.30 * uNight, vKind)
         : (0.48 + 0.20 * uNight);
       float shelterFade = mix(1.0, 0.36, uShelter);
-      vAlpha = edge * near * vFade * dayNightVis * uWParam.w * shelterFade;
+      vAlpha = edge * near * vFade * dayNightVis * uWParam.w * shelterFade${window.CR_PAINT && CR_PAINT.on ? ' * mix(.38, 1., uNight)' : ''};
       vRot = uTime * (0.35 + r.x) * (r.z > 0.5 ? 1.0 : -1.0) + aRnd.w * 20.0;
       float baseSz = mix(0.18 + 0.12 * fract(aRnd.w * 13.0), 0.28 + 0.14 * fract(aRnd.w * 7.0), vKind);
       float size = baseSz * uWParam.z * mix(1.0, 1.30, isMistRain);

@@ -67,7 +67,7 @@
   K.detail = (mat, kind, o) => {
     if (!K.on || !mat || mat.userData.crDetail) return mat;
     o = o || {};
-    const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey(), U = { crDT: { value: K.tile(kind) }, crDS: { value: new THREE.Vector2(o.scale || 4, o.strength || .002) } };
+    const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey(), U = { crDT: { value: K.tile(kind) }, crDS: { value: new THREE.Vector2(o.scale || 4, (o.strength || .002) * (window.CR_PAINT && CR_PAINT.on ? .55 : 1)) } };
     mat.userData.crDetail = U;
     mat.onBeforeCompile = function (sh, r) {
       if (prev) prev.call(this, sh, r);

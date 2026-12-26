@@ -13,6 +13,7 @@
 // =============================================================================
 (function () {
   'use strict';
+  const PAINT = !!(window.CR_PAINT && CR_PAINT.on);          // the painted world (mmo_paint.js)
   const CW = window.ChronoWorld;
   const isTouch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
   const params = new URLSearchParams(location.search);
@@ -222,6 +223,7 @@
       Object.assign(shader.uniforms, FU);
       shader.uniforms.uBark = uBark;
       shader.uniforms.uLeafCol = uLeafCol;
+      if (PAINT) shader.uniforms.uLeafHour = CR_PAINT.leaf;
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>
           attribute float aFoliage;
@@ -248,7 +250,7 @@
           uniform vec3 uRimColor;
           uniform float uFolAlbedo;
           uniform vec3 uBark;
-          uniform vec3 uLeafCol;
+          uniform vec3 uLeafCol;${PAINT ? ' uniform vec3 uLeafHour;' : ''}
           varying float vFoliage;
           varying float vCanopyH;
           varying vec2 vLeafUv;
@@ -281,7 +283,7 @@
           vec3 bark = uBark * (0.62 + 0.38 * vCanopyH);
           diffuseColor.rgb = mix(bark, leaf, vFoliage) * uFolAlbedo;${PB ? `
           // settled leaf colours, a dark heart, and furrows in the bark
-          leaf = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.68) * vec3(1.0, 0.92, 0.80) * mix(0.62, 1.08, smoothstep(0.0, 0.7, h));
+          leaf = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.68) * vec3(1.0, 0.92, 0.80) * ${PAINT ? 'mix(0.92, 1.16, smoothstep(0.0, 0.8, h)); leaf = mix(vec3(dot(leaf, vec3(0.3, 0.59, 0.11))), leaf, 1.34)' : 'mix(0.62, 1.08, smoothstep(0.0, 0.7, h))'};
           float furrow = 0.5 + 0.5 * sin(vBarkP.x * 38.0 + 3.0 * sin(vBarkP.y * 2.3) + 2.0 * sin(vBarkP.y * 7.1 + vBarkP.x * 9.0));
           diffuseColor.rgb = mix(diffuseColor.rgb * mix(0.55, 1.18, furrow), leaf, vFoliage);` : ''}`)
         .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
@@ -293,7 +295,7 @@
             vec3 sunV = directionalLights[0].direction;
             float nl = dot(normal, sunV), through = pow(clamp(dot(-geometry.viewDir, sunV), 0.0, 1.0), 4.0);
             reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * vFoliage
-              * (0.28 * (clamp((nl + 0.7) / 1.7, 0.0, 1.0) - max(nl, 0.0)) + vec3(0.62, 0.56, 0.22) * through);
+              * (${PAINT ? '0.60' : '0.28'} * (clamp((nl + 0.7) / 1.7, 0.0, 1.0) - max(nl, 0.0)) + vec3(0.62, 0.56, 0.22) * through);${PAINT ? '\n            reflectedLight.indirectDiffuse *= mix(vec3(1.35), vec3(1.62, 1.80, 1.72) * uLeafHour, vFoliage); reflectedLight.directDiffuse *= mix(vec3(1.0), uLeafHour, vFoliage);' : ''}
           }
           #endif` : ''}`)
         .replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', `
@@ -660,6 +662,10 @@
         * (0.78 + 0.23 * lush + .14*rnd);
       vec3 altAlbedo = mix(altBaseC, altTipC, smoothstep(0.10, 0.96, aH)) * uAlbedoScale * 1.24;
       ${PB ? 'altAlbedo = mix(vec3(dot(altAlbedo, vec3(0.3, 0.59, 0.11))), altAlbedo, 0.66) * mix(0.72, 1.0, smoothstep(0.0, 0.7, aH));' : ''}
+      ${PAINT ? `// painted: one clean run of colour from root to tip, broad drifts, little difference blade to blade
+      { vec3 pr = mix(vec3(.085, .225, .100), vec3(.125, .255, .085), turf), pt = mix(vec3(.235, .455, .165), vec3(.560, .560, .200), turf * .70 + oat * .30);
+        vec3 pg = mix(pr, pt, smoothstep(.0, .95, aH)) * uAlbedoScale * 1.02; grassAlbedo = mix(grassAlbedo, mix(pg, pg * vec3(.70, .96, 1.04), uField.y), .78 * max(uField.x, uField.y));
+        float ag = dot(altAlbedo, vec3(.3, .59, .11)); altAlbedo = mix(vec3(ag), altAlbedo, 1.30) * mix(1.25, 1.05, aH); }` : ''}
       vec3 albedo = mix(grassAlbedo, altAlbedo, altBiome);
       if (aPart > 0.5) {
         float fc = gh(w * 9.1);
@@ -680,7 +686,7 @@
       ${REALG ? `// Give each blade its own response to grazing light using the rotated bend.
       float sideLight = dot(p.xz, uSunDir.xz);
       band *= clamp(1.0 + sideLight * 0.45, 0.75, 1.28);
-      albedo *= mix(0.63, 1.0, smoothstep(0.0, 0.73, aH));` : ''}
+      albedo *= mix(${PAINT ? '0.90' : '0.63'}, 1.0, smoothstep(0.0, 0.73, aH));` : ''}
       vSunPart = albedo * uSunCol * band * (0.9 + 0.18 * aH) * (1.0 + 0.34 * gust * aH * uField.x);
       vec3 toCam = normalize(uCamPos - world);
       float backlit = pow(clamp(dot(-toCam, uSunDir), 0.0, 1.0), 3.0) * smoothstep(0.0, 0.25, uSunDir.y + 0.05);
@@ -688,7 +694,7 @@
       vAmbPart = albedo * uAmbCol + mix(tipC, altTipC, altBiome) * uAlbedoScale * uSunCol * backlit * aH * aH * mix(0.45, 1.05, uField.x) + emTip;
       ${PB ? `// thin blades: the sky reaches the tips and not the roots, the sun shines through them (and is shaded like any
       // other sunlight), and a waxy face catches it at a glancing angle
-      float open = mix(0.42, 1.12, smoothstep(0.0, 0.85, aH));
+      float open = mix(${PAINT ? '0.80' : '0.42'}, 1.12, smoothstep(0.0, 0.85, aH));
       float low = 1.0 - smoothstep(0.15, 0.75, uSunDir.y), through = pow(clamp(dot(-toCam, uSunDir), 0.0, 1.0), 2.0) * smoothstep(0.0, 0.2, uSunDir.y + 0.05);
       vec3 blade = normalize(vec3(p.x, max(p.y, 0.02), p.z)), hv = uSunDir + toCam; hv /= max(length(hv), 0.001);
       float bladeH = dot(blade, hv), gloss = pow(max(0.0, 1.0 - bladeH * bladeH), 24.0) * smoothstep(0.25, 0.9, aH) * step(aPart, 0.5);

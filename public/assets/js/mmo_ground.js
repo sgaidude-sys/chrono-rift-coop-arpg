@@ -168,7 +168,7 @@
     vec2 gS = vec2(0.); vec3 gS3 = vec3(0.);
     vec2 gUv = vTerrW.xz, gX = dFdx(gUv), gY = dFdy(gUv);
     vec3 toCam = cameraPosition - vTerrW, gPx = dFdx(vTerrW), gPy = dFdy(vTerrW); float camD = length(toCam), foot = max(length(gX), length(gY));
-    float rel = uGQ > 1.5 ? 1. - smoothstep(34., 62., camD) : uGQ > .5 ? 1. - smoothstep(16., 30., camD) : 0.;
+    float rel = ${window.CR_PAINT && CR_PAINT.on ? '.55 * ' : ''}(uGQ > 1.5 ? 1. - smoothstep(34., 62., camD) : uGQ > .5 ? 1. - smoothstep(16., 30., camD) : 0.);
     vec2 cUv = gUv / (2. * uWorldHalf) + .5; vec4 ca = texture2D(uCtrlA, cUv), cb = texture2D(uCtrlB, cUv);
     const mat2 R1 = mat2(.8, -.6, .6, .8);
     vec4 z1 = texture2D(uGZ, gUv * .0053), z2 = texture2D(uGZ, R1 * gUv * .0437 + .37);
@@ -365,6 +365,7 @@
     // hollows of the land and hollows of the surface sit darker, crests a little lighter
     gAO = mix(1., clamp(gAO, .3, 1.15), max(rel, .35)); col *= (.92 + .16 * big) * (.84 + .16 * vTerrA);
     col = max(col, vec3(.004)) * uGLight;
+    ${window.CR_PAINT && CR_PAINT.on ? 'col = mix(col, vec3(dot(col, vec3(.3, .59, .11))) * vec3(.62, .44, .50), ashW * .80);      // volcano: dark plum ash, so the lava is the light' : ''}
     diffuseColor.rgb = col * uAlbedoScale;
   `;
 
@@ -375,7 +376,7 @@
   const EMISSIVE = `#include <emissivemap_fragment>
     float dSanct = length(gUv - vec2(0., 8.));
     if (dSanct < 8.) totalEmissiveRadiance += vec3(.92, .68, .22) * (smoothstep(.2, 0., abs(dSanct - 7.4)) + smoothstep(.13, 0., abs(dSanct - 4.2))) * .30;
-    if (ashW > .003) { float seep = (.55 + .45 * texture2D(uGZ, gUv * .06 + vec2(uTime * .012, -uTime * .007)).b) * ashW; totalEmissiveRadiance += (vec3(2.3, .66, .11) * lavaV * lavaV * smoothstep(.24, .07, crackD) * mix(.30, 1., smoothstep(.30, .62, fract(ember))) + vec3(.62, .085, .008) * lavaV) * seep; }
+    if (ashW > .003) { float seep = (.55 + .45 * texture2D(uGZ, gUv * .06 + vec2(uTime * .012, -uTime * .007)).b) * ashW; totalEmissiveRadiance += (${window.CR_PAINT && CR_PAINT.on ? 'mix(vec3(2.6, .62, .08), vec3(3.6, 2.0, .50), smoothstep(.45, .95, lavaV * seep))' : 'vec3(2.3, .66, .11)'} * lavaV * lavaV * smoothstep(.24, .07, crackD) * mix(.30, 1., smoothstep(.30, .62, fract(ember))) + vec3(.62, .085, .008) * lavaV) * seep; }
     if (riftW > .003) totalEmissiveRadiance += mix(vec3(.08, .34, .50), vec3(.34, .13, .65), n1) * veinW * veinW * riftW * (.8 + .2 * sin(uTime * .8 + gUv.x * .22 + gUv.y * .17));
     if (snowW > .01 && camD < 24. && uGQ > .5) { vec2 sg = floor(gUv * 34.); float sk = gHash(sg); totalEmissiveRadiance += vec3(.50, .56, .64) * step(.9972, sk) * snowW * smoothstep(24., 6., camD) * pow(max(0., sin(sk * 900. + dot(toCam / camD, vec3(41., 23., 37.)))), 6.); }
     float torch = max(0., 1. - length(gUv - uPlayerPos.xz) * .075); totalEmissiveRadiance += vec3(.05, .034, .014) * torch * torch * .6;
