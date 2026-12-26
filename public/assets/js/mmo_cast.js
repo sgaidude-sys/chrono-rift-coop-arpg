@@ -16,7 +16,7 @@
   });
   // where the new face sits on the old head (metres): eye line, brow depth, size; skin; hair as light and dark strands
   const WHO = {
-    lyra: { head: /Superhero_Female/i, eye: 1.648, brow: .0893, s: 1.22, ear: .0775, neck: [-.0445, .0506], skin: [.91, .70, .57], hair: [[.20, .10, .075], [.40, .21, .145]], cloth: .62, dye: [.026, .030, .044], open: 0 },
+    lyra: { head: /Superhero_Female/i, eye: 1.648, brow: .0893, s: 1.22, ear: .0775, neck: [-.0445, .0506], skin: [.91, .70, .57], hair: [[.20, .10, .075], [.40, .21, .145]], cloth: .62, dye: [.026, .030, .044], open: 1 },
     malakor: { head: /SuperHero_Male/i, eye: 1.694, brow: .0925, s: 1.22, ear: .0790, neck: [-.0370, .0634], old: 1, skin: [.91, .74, .65], hair: [[.46, .46, .53], [.72, .72, .78]], cloth: .62, dye: [.022, .010, .014], open: 1, brows: [.60, .60, .68] }
   };
   const HIDE = /^(Eyes|Eyebrows|MouthBag)/, BARE = /MI_(Regular|Superhero)_(Fem|M)ale/i;
@@ -58,7 +58,6 @@
  if(cP.y>${f(low + .034)}&&cP.y<${f(top)}&&cP.z>(cP.y<${f(low + .078)}?-.040:-.070)&&abs(cP.x)<(cP.z>.02?${f(W.ear)}:.0715))discard;` : '#include <clipping_planes_fragment>')
         .replace('#include <tonemapping_fragment>', `
       {float jawU=${jaw},k=ss(-.65,.65,dot(normal,vec3(-.52,.40,.755))-.16);
-       ${low && !W.open ? `gl_FragColor.rgb*=1.-vec3(.14,.26,.22)*step(${f(top - .010)},cP.y)*step(.0,cP.z);` : ''}                       // the fringe's shade goes on up under the hair
        gl_FragColor.rgb*=1.-vec3(.22,.38,.34)*jawU;
        gl_FragColor.rgb+=(1.-.55*jawU)*diffuseColor.rgb*mix(vec3(.80,.66,.65),vec3(1.),k)*vec3(.300,.262,.250);}
       #include <tonemapping_fragment>`); };
