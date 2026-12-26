@@ -228,11 +228,12 @@
       uSharpen: { value: 0 }, uTexel: { value: new THREE.Vector2(1 / 1600, 1 / 900) },
       gSat: { value: 1 }, gMid: { value: .1 }, gCon: { value: .12 },     // shared with gradePass, so every zone and the beach keep steering them
       uPaint: { value: window.CR_PAINT && CR_PAINT.on ? CR_PAINT.finish : new THREE.Vector4(1, 1, 0, 1) },   // mmo_paint.js
+      uShade: { value: new THREE.Vector3(1, 1, 1) }, uGlow: { value: new THREE.Vector3(1, 1, 1) },   // each region's mood, steered by mmo_paint.js in the game; films stay neutral
       uTone: { value: new THREE.Vector4(.88, .35, .5, .6) }              // toe lift, how much of the zone's saturation is used, of its contrast, of its vignette
     },
     vertexShader: uvVert,
     fragmentShader: `
-      uniform sampler2D tDiffuse; uniform float uExposure, uSat, uVignette, uSharpen, gSat, gMid, gCon; uniform vec2 uTexel; uniform vec4 uTone, uPaint;
+      uniform sampler2D tDiffuse; uniform float uExposure, uSat, uVignette, uSharpen, gSat, gMid, gCon; uniform vec2 uTexel; uniform vec4 uTone, uPaint; uniform vec3 uShade, uGlow;
       varying vec2 vUv;
       vec3 aces(vec3 c){
         const mat3 I = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777);
@@ -268,6 +269,7 @@
           c = pow(max(c, vec3(1e-5)), vec3(uPaint.x)); float q = dot(c, vec3(0.2126, 0.7152, 0.0722)), hi = max(c.r, max(c.g, c.b)), sp = (hi - min(c.r, min(c.g, c.b))) / max(hi, 1e-4);
           c = max(mix(vec3(q), c, 1.0 + (uPaint.y - 1.0) * (1.25 - 0.75 * sp)), vec3(0.0));
           c += vec3(0.008, 0.008, 0.030) * (1.0 - smoothstep(0.0, 0.35, q)) * uPaint.z;
+          c *= mix(uShade, mix(uGlow, vec3(1.0), smoothstep(0.0, 0.16, c.b - c.r)), smoothstep(0.16, 0.66, q));   // blue sky and water keep their blue
         }
         vec2 d = vUv - 0.5; c *= 1.0 - uVignette * uTone.w * (uPaint.z > 0.0 ? 0.5 : 1.0) * smoothstep(0.3, 0.9, dot(d, d) * 2.2);
         // half a step of still noise: the sky fades without bands

@@ -70,7 +70,7 @@
     var GROUND_KEY = 'ground-v3', A = 'assets/';
     function db() { return new Promise(function (res, rej) { var r = indexedDB.open('cr-cache', 1); r.onupgradeneeded = function () { r.result.createObjectStore('kv'); }; r.onsuccess = function () { res(r.result); }; r.onerror = function () { rej(r.error); }; }); }
     function get(d) { return new Promise(function (res) { try { var q = d.transaction('kv', 'readonly').objectStore('kv').get(GROUND_KEY); q.onsuccess = function () { res(q.result || null); }; q.onerror = function () { res(null); }; } catch (e) { res(null); } }); }
-    function band(j0, j1) { return new Promise(function (res, rej) { var w = new Worker(A + 'js/ground_worker.js?v=4'); w.onmessage = function (e) { w.terminate(); if (e.data && e.data.error) rej(e.data.error); else res(e.data); }; w.onerror = function (e) { w.terminate(); rej(e); }; w.postMessage({ j0: j0, j1: j1 }); }); }
+    function band(j0, j1) { return new Promise(function (res, rej) { var w = new Worker(A + 'js/ground_worker.js?v=5'); w.onmessage = function (e) { w.terminate(); if (e.data && e.data.error) rej(e.data.error); else res(e.data); }; w.onerror = function (e) { w.terminate(); rej(e); }; w.postMessage({ j0: j0, j1: j1 }); }); }
     // N must match ChronoWorld.groundRes() (1152 for the current world); one band per core, up to 4
     function bake() { var N = 1152, k = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)), parts = [];
       for (var i = 0; i < k; i++) parts.push(band(Math.floor(N * i / k), Math.floor(N * (i + 1) / k)));
@@ -11918,14 +11918,14 @@
   </script>
   <script src="assets/js/mmo_icons.js?v=6"></script>
   <script src="assets/js/mmo_data.js?v=31"></script>
-  <script src="assets/js/world_core.js?v=28"></script>
+  <script src="assets/js/world_core.js?v=29"></script>
   <script src="assets/js/mmo_architecture.js?v=30"></script>
   <script src="assets/js/mmo_world.js?v=94"></script>
   <script src="assets/js/mmo_rpg.js?v=53"></script>
   <script src="assets/js/mmo_audio.js?v=23"></script>
   <script src="assets/js/mmo_vfx.js?v=24"></script>
   <script src="assets/js/mmo_mobile.js?v=32"></script>
-  <script src="assets/js/mmo_sky.js?v=44"></script>
+  <script src="assets/js/mmo_sky.js?v=45"></script>
   <script src="assets/js/mmo_terrain.js?v=47"></script>
   <script src="assets/js/mmo_paint.js?v=1"></script>
   <script src="assets/js/mmo_foliage.js?v=59"></script>
@@ -11939,7 +11939,7 @@
   <script src="assets/js/mmo_spruce.js?v=1"></script>
   <script src="assets/js/mmo_softshadow.js?v=1"></script>
   <script src="assets/js/mmo_ibl.js?v=1"></script>
-  <script src="assets/js/mmo_gtao.js?v=2"></script>
+  <script src="assets/js/mmo_gtao.js?v=3"></script>
   <script src="assets/js/mmo_matter.js?v=1"></script>
   <script src="assets/js/mmo_vfxkit.js?v=1"></script>
   <script src="assets/js/mmo_anime.js?v=22"></script>
@@ -11956,7 +11956,7 @@
   <script src="assets/js/mmo_epic.js?v=14"></script>
   <script src="assets/js/mmo_travel.js?v=20"></script>
   <script src="assets/js/mmo_party.js?v=8"></script>
-  <script src="assets/js/mmo_envmodels.js?v=35"></script>
+  <script src="assets/js/mmo_envmodels.js?v=36"></script>
   <script src="assets/js/mmo_bossmodels.js?v=6"></script>
   <script src="assets/js/mmo_sfx.js?v=17"></script>
   <script src="assets/js/mmo_roles.js?v=2"></script>
@@ -11994,6 +11994,7 @@
   <script src="assets/js/mmo_sets.js?v=18"></script>
   <script src="assets/js/mmo_paragon.js?v=9"></script>
   <script src="assets/js/mmo_wander.js?v=4"></script>
+  <script src="assets/js/mmo_lively.js?v=1"></script>
   <script src="assets/js/mmo_fame.js?v=21"></script>
   <script src="assets/js/mmo_ascend.js?v=4"></script>
   <script src="assets/js/mmo_bossfx.js?v=20"></script>

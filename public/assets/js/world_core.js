@@ -405,6 +405,23 @@
           }
         }
       }
+      // Drifts of flowers beside the roads, one kind to a drift, with a bush here and there. A stream of their own,
+      // and nothing to bump into, so every other prop and every wall stays where it was.
+      {
+        const q = mulberry32((Math.imul(cx + 911, 73856093) ^ Math.imul(cz + 577, 19349663)) >>> 0);
+        for (let i = 0, made = 0; i < 26 && made < 3; i++) {
+          const x = (cx + q()) * size, z = (cz + q()) * size, rd = this.roadDist(x, z), fc = q(), n = 7 + Math.floor(q() * 7);
+          if (rd < 5.6 || rd > 9.5 || Math.hypot(x, z) < 58) continue;
+          const pz = this.zones[this.zoneAt(x, z).i], lush = pz.id === 'meadows' || pz.id === 'whisperwood';
+          if (!lush && !(pz.id === 'catacombs' && fc < 0.4) || dist2(x, z, pz.outpost[0], pz.outpost[1]) < 30 * 30 || this.terrainSlope(x, z) > 0.4) continue;
+          made++;
+          for (let k = 0; k <= n; k++) {
+            const a = q() * 6.283, r = 0.2 + 2.1 * Math.sqrt(q()), fx = x + Math.cos(a) * r * 1.5, fz = z + Math.sin(a) * r, s = q(), t = k < n ? 'flower' : 'bush';
+            if (k === n && s < 0.5 || this.roadDist(fx, fz) < 5 || this.terrainHeight(fx, fz) < W.waterLevel + 0.4 || inLandmarkClear(fx, fz)) continue;
+            ch.props.push({ t, x: fx, z: fz, r: a * 3, s: k < n ? 0.75 + s * 0.6 : 0.5 + s * 0.4, c: k < n ? (fc + s * 0.06) % 1 : s, zone: pz.idx });
+          }
+        }
+      }
       // Decorative ruins at explore sites
       this.zones.forEach((pz) => {
         pz.sites.forEach((s, si) => {

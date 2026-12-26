@@ -18,15 +18,22 @@
   // ---- palettes: h horizon · z zenith · f haze · s sunlight · a light from the sky · m haze strength ----
   const PAL = {
     meadows:     { h: 0xc4e9ff, z: 0x2b7bea, f: 0xa9d9f7, s: 0xfff1d0, a: 0xa6d3ff, m: .72 },
-    whisperwood: { h: 0xcdf3df, z: 0x3493dc, f: 0x9fdfcb, s: 0xfff3c8, a: 0xa8e2dc, m: .80 },
+    whisperwood: { h: 0xcdf3df, z: 0x3493dc, f: 0x9fdfcb, s: 0xffe296, a: 0x9fdcdc, m: .86 },
     catacombs:   { h: 0xc9e2e4, z: 0x4588c4, f: 0x9ecbd2, s: 0xfff0d2, a: 0xa9cfe2, m: .80 },
-    badlands:    { h: 0xffe0b4, z: 0x3a94ee, f: 0xf8d2a8, s: 0xffe6b4, a: 0xbcd4f4, m: .74 },
+    badlands:    { h: 0xffe0b4, z: 0x3a94ee, f: 0xf8d2a8, s: 0xffd594, a: 0xc2ccf4, m: .78 },
     frostpeak:   { h: 0xe2f4ff, z: 0x459ff5, f: 0xcfe9fc, s: 0xfff6e4, a: 0xb4daff, m: .80 },
     breach:      { h: 0xe9c8ff, z: 0x4a5fe0, f: 0xbfb4f4, s: 0xf6e6ff, a: 0xb8b8ff, m: .78 },
     infernal:    { h: 0xe0602a, z: 0x2c1c48, f: 0x7e3d38, s: 0xffb67c, a: 0x94749c, m: .84 },
     citadel:     { h: 0xffd2e8, z: 0x5a64de, f: 0xd3c1ee, s: 0xffecd0, a: 0xc4bcfa, m: .78 }
   };
   PAL.ashenvale_bastion = PAL.meadows;
+  // ---- mood: what the shade leans to, what the light leans to (multiplied in the last pass; daylight only) ----
+  const MOOD = {
+    meadows: [.96, 1.00, 1.06, 1.04, 1.01, .94], whisperwood: [.82, 1.01, 1.08, 1.10, 1.03, .80], catacombs: [.86, 1.00, 1.06, 1.00, 1.03, .93], badlands: [1.00, .87, 1.08, 1.11, .99, .82],
+    frostpeak: [.84, .97, 1.14, 1.02, 1.01, 1.00], breach: [.94, .90, 1.15, 1.05, .98, 1.06], infernal: [.94, .84, 1.04, 1.10, .96, .80], citadel: [.92, .88, 1.13, 1.09, .98, .99]
+  };
+  P.shade = new THREE.Vector3(1, 1, 1); P.glow = new THREE.Vector3(1, 1, 1);
+  const lean = (v, o, i, w, k) => { v.x += (1 + (o[i] - 1) * w - v.x) * k; v.y += (1 + (o[i + 1] - 1) * w - v.y) * k; v.z += (1 + (o[i + 2] - 1) * w - v.z) * k; };
   const GOLD = { h: 0xffcf72, z: 0x4b9ccb, f: 0xf3cb94, s: 0xffc27a, a: 0xb9b6e0 };
   const NIGHT = { h: 0x31559a, z: 0x0a1c52, f: 0x294885, s: 0xb8d0ff, a: 0x6b8fdc };
   // how each region's clouds take the light: white, but smoke over the lava
@@ -42,6 +49,7 @@
     const U = g.skyUniforms, p = PAL[g.currentZone] || PAL.meadows, k = !set || !dt ? 1 : 1 - Math.exp(-dt * 1.1); set = true;
     for (const c of KEYS) now[c].lerp(p.c[c], k);
     mist += (p.m - mist) * k;
+    { const o = MOOD[g.currentZone] || MOOD.meadows, w = .25 + .75 * Math.min(1, Math.max(0, day)); lean(P.shade, o, 0, w, k); lean(P.glow, o, 3, w * (1 - .5 * golden), k); }
     const G = golden * .82, D = Math.min(1, Math.max(0, day));
     const mix = (c) => T.copy(now[c]).lerp(gold[c], G * (c === 'z' ? .8 : 1)).lerp(dark[c], 1 - D);
     U.uHorizonColor.value.copy(mix('h')).multiplyScalar(1 + .12 * D);

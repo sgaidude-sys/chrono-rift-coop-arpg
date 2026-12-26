@@ -207,6 +207,30 @@
     return g;
   }
 
+  // Sun flecks: gaps cut through the whole crown along the light, drifting with the wind, so the ground under
+  // a tree is dappled instead of one flat shade. Only the shadow pass runs this; nothing else gets dearer.
+  const SUN = U.uLeafSun = { value: new THREE.Vector3(.4, .8, .4) };
+  function dapple(mat, top) {
+    const T = { value: top };
+    mat.onBeforeCompile = (s) => {
+      s.uniforms.uWindT = U.uWindT; s.uniforms.uLeafSun = SUN; s.uniforms.uCrown = T;
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uLeafSun; uniform float uCrown; varying vec3 vDap;')
+        .replace('#include <project_vertex>', `#include <project_vertex>
+        { vec4 dw = vec4(transformed, 1.); 
+          #ifdef USE_INSTANCING
+            dw = instanceMatrix * dw;
+          #endif
+          vec3 da = normalize(cross(uLeafSun, vec3(0., 0., 1.))), db = cross(uLeafSun, da); vDap = vec3(dot(dw.xyz, da), dot(dw.xyz, db), smoothstep(.26, .40, transformed.y / uCrown)); }`);
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+        uniform float uWindT; varying vec3 vDap;
+        float dh(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 9137.5); }
+        float dn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(dh(i), dh(i + vec2(1., 0.)), f.x), mix(dh(i + vec2(0., 1.)), dh(i + 1.), f.x), f.y); }`)
+        .replace('#include <map_fragment>', `{ vec2 q = vDap.xy + vec2(sin(uWindT * .9 + vDap.y * .8), cos(uWindT * .7 + vDap.x * .8)) * .10;
+          if (dn(q * 2.1) * .60 + dn(q * 4.7 + uWindT * .10) * .40 > mix(1.1, .52, vDap.z)) discard; }
+        #include <map_fragment>`);
+    };
+  }
+
   function installTreeBatches(game, key) {
     const inst = game.propInst[key], data = inst?.geometry.userData.lod || game._envm.treeData?.[key];
     if (!inst || !data || inst.treeBatches || !game.cullPropChunks) return;
@@ -259,14 +283,14 @@
     // light passing through real leaves: lift the shadowed / backlit side so trees never go black against the sun
     if (cfg.glow && mat.map) { mat.emissive = new THREE.Color(cfg.glow, cfg.glow, cfg.glow); mat.emissiveMap = mat.map; }
     const tintMix = { value: cfg.tint }, sway = { value: cfg.sway };
-    const tree = cfg === SET.oak || cfg === SET.pine, PB = !!(window.CR_PBR && window.CR_PBR.on), PAINT = PB && !!(window.CR_PAINT && window.CR_PAINT.on);
+    const tree = cfg === SET.oak || cfg === SET.pine, PB = !!(window.CR_PBR && window.CR_PBR.on), PAINT = PB && !!(window.CR_PAINT && window.CR_PAINT.on), petals = PAINT && cfg === SET.flower;
     if (PB && cfg.glow && mat.map) mat.emissive.setScalar(cfg.glow * 0.3);          // the sky light does this work now
     mat.onBeforeCompile = (shader) => {
       if (window.injectTerrain) window.injectTerrain(shader, mat);
       {
         shader.uniforms.uCanopyField = field;
         shader.uniforms.uGrassland = grassland;
-        shader.vertexShader = 'uniform vec2 uGrassland; varying float vGrove; varying vec4 vSnowy; varying float vSnowN; uniform float uCanopyField; varying vec3 vLeafLight;\n' +
+        shader.vertexShader = (petals ? 'varying vec3 vPetal;\n' : '') + 'uniform vec2 uGrassland; varying float vGrove; varying vec4 vSnowy; varying float vSnowN; uniform float uCanopyField; varying vec3 vLeafLight;\n' +
           shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
             float crown = smoothstep(1.4,7.5,position.y);
             vec3 leafLight = mix(vec3(.72,1.02,1.27),vec3(1.17,1.13,.94),crown);
@@ -276,7 +300,7 @@
             vLeafLight = mix(vec3(1.),${tree ? 'leafLight' : 'footing'},uCanopyField);${tree ? '' : `
             vSnowy = vec4(position, 0.); vSnowN = normal.y;
             #ifdef USE_INSTANCING_COLOR
-              vSnowy.w = smoothstep(.09, .15, instanceColor.b - instanceColor.r) * smoothstep(.36, .46, instanceColor.g);
+              ${petals ? 'vPetal = pow(instanceColor, vec3(1.7));' : cfg === SET.flower ? '' : 'vSnowy.w = smoothstep(.09, .15, instanceColor.b - instanceColor.r) * smoothstep(.36, .46, instanceColor.g);   // frost on cold-tinted rocks (a blue flower is not a cold rock)'}
             #endif`}
             vGrove = 0.0;${tree ? `
             #ifdef USE_INSTANCING
@@ -287,7 +311,7 @@
             #endif${PB ? `
             vTreeP = vec4(position, ${hasCard ? 'step(dot(cardN, cardN), 0.25)' : '0.0'}); vTreeN = normal;` : ''}` : ''}`);
         if (PB && tree) { shader.vertexShader = 'varying vec4 vTreeP; varying vec3 vTreeN;\n' + shader.vertexShader; shader.uniforms.uBarkT = { value: CR_PBR.tile('grain') }; if (PAINT) shader.uniforms.uLeafHour = CR_PAINT.leaf; }
-        shader.fragmentShader = (PB && tree ? 'varying vec4 vTreeP; varying vec3 vTreeN; uniform sampler2D uBarkT;\n' + (PAINT ? 'uniform vec3 uLeafHour;\n' : '') : '') + 'varying vec3 vLeafLight; varying float vGrove; varying vec4 vSnowy; varying float vSnowN;\n' +
+        shader.fragmentShader = (PB && tree ? 'varying vec4 vTreeP; varying vec3 vTreeN; uniform sampler2D uBarkT;\n' + (PAINT ? 'uniform vec3 uLeafHour;\n' : '') : '') + (petals ? 'varying vec3 vPetal;\n' : '') + 'varying vec3 vLeafLight; varying float vGrove; varying vec4 vSnowy; varying float vSnowN;\n' +
           shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
             ${tree ? `float leafy = smoothstep(0.0, 0.05, diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) * vGrove;
             float leafL = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
@@ -304,7 +328,10 @@
             diffuseColor.rgb = mix(vec3(bushL), diffuseColor.rgb, 0.50) * ${PAINT ? 'vec3(0.96, 1.0, 0.80) * mix(0.62, 0.98, smoothstep(0.05, 0.5, bushL))' : 'vec3(1.02, 0.80, 0.86) * mix(0.42, 0.74, smoothstep(0.05, 0.5, bushL))'};` : cfg === SET.mushroom ? `
             // lipstick red to a weathered toadstool; the white warts and stems go bone
             float capL = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), capR = smoothstep(0.10, 0.35, diffuseColor.r - diffuseColor.g);
-            diffuseColor.rgb = mix(diffuseColor.rgb * vec3(0.62, 0.56, 0.46), mix(vec3(capL), diffuseColor.rgb, 0.62) * vec3(0.62, 0.60, 0.42), capR);` : ''}
+            diffuseColor.rgb = mix(diffuseColor.rgb * vec3(0.62, 0.56, 0.46), mix(vec3(capL), diffuseColor.rgb, 0.62) * vec3(0.62, 0.60, 0.42), capR);` : petals ? `
+            // every drift blooms in its own colour, over clean painted leaves
+            float peL = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), pet = smoothstep(0.30, 0.46, diffuseColor.r) * smoothstep(0.02, 0.14, diffuseColor.r - diffuseColor.g);
+            diffuseColor.rgb = mix(mix(vec3(0.045, 0.135, 0.055), vec3(0.26, 0.42, 0.12), smoothstep(0.02, 0.26, peL)), vPetal * mix(0.55, 1.12, smoothstep(0.22, 0.62, peL)), pet);` : ''}
             ${cfg.real ? 'diffuseColor.rgb = pow(diffuseColor.rgb, vec3(0.72)) * 1.55;   // light thrown back by the ground: scanned rocks never go black\n            ' : ''}diffuseColor.rgb *= vLeafLight;${tree ? '' : `
             if (vSnowy.w > .01) { float sl = dot(diffuseColor.rgb, vec3(.3, .59, .11)); vec3 sq = vSnowy.xyz * 3.; float sb = sin(sq.x * 2.1 + sin(sq.z * 1.7)) * sin(sq.z * 2.3 + sin(sq.x * 1.3)) * .16 + (sl - .2) * .5; diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(sl) * vec3(.86, .95, 1.08), vec3(.80, .86, .94), smoothstep(.42, .62, vSnowN + sb)), vSnowy.w); }`}`).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + (tree ? `
             #if NUM_DIR_LIGHTS > 0
@@ -518,6 +545,7 @@
         // r128 draws shadows without the leaf cut-out, which left solid rectangles under the trees
         if (REAL && cfg.shadow && mat.map && mat.alphaTest > 0)
           inst.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: mat.map, alphaTest: 0.5, side: THREE.DoubleSide });
+        if (inst.customDepthMaterial && window.CR_PAINT && CR_PAINT.on) dapple(inst.customDepthMaterial, geo.boundingBox ? geo.boundingBox.max.y : target.h);
         inst.setColorAt(0, new THREE.Color(1, 1, 1));
         inst.count = 0;
         inst.frustumCulled = false;
@@ -624,7 +652,7 @@
         inst.userData.envShadow = !!(src.userData && src.userData.envShadow);
         inst.userData.townDecorKey = key;
         inst.userData.townDecorList = list;
-        inst.castShadow = src.castShadow; inst.receiveShadow = false;
+        inst.castShadow = src.castShadow; inst.receiveShadow = false; if (src.customDepthMaterial) inst.customDepthMaterial = src.customDepthMaterial;
         this.scene.add(inst);
         return inst;
       });
@@ -648,7 +676,7 @@
 
     updateMMOWorld(dt) {
       orig.updateMMOWorld.call(this, dt);
-      U.uWindT.value += dt;
+      U.uWindT.value += dt; if (this.sunLight && window.CR_PAINT && CR_PAINT.on) SUN.value.copy(this.sunLight.position).sub(this.sunLight.target.position).normalize();
     }
   });
 })();

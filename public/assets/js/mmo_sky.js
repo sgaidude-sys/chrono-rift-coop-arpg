@@ -783,7 +783,7 @@
         this.bloomPass = new THREE.UnrealBloomPass(new THREE.Vector2(w * 0.5, h * 0.5), 0.55, 0.42, hdr ? 1.15 : 0.94);
         if (post) post.bloom(this.bloomPass);
         this.composer.addPass(this.bloomPass);
-        this.finalPass = new THREE.ShaderPass(post ? post.Final : FinalShader);
+        this.finalPass = new THREE.ShaderPass(post ? post.Final : FinalShader); if (post && window.CR_PAINT && CR_PAINT.shade && this.finalPass.uniforms.uShade) { this.finalPass.uniforms.uShade.value = CR_PAINT.shade; this.finalPass.uniforms.uGlow.value = CR_PAINT.glow; }
         this.composer.addPass(this.finalPass);
         this.hdrPipeline = hdr;
         this.fxOn = true;
