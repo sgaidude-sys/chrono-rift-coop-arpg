@@ -647,6 +647,10 @@
             vec2 q=(tc-.5)*vec2(size.x/size.y,1.);
             c*=1.-look.y*smoothstep(.32,1.02,length(q));
           }
+          ${window.CR_PAINT&&!CR_PAINT.on?'':`{                                        // the painted world's brighter middle and fuller colour; blacks, fire and pale skin stay where they are
+            c=clamp(c,0.,1.);float hi=max(c.r,max(c.g,c.b)),lo=min(c.r,min(c.g,c.b)),v=dot(c,vec3(.3,.59,.11));
+            c+=c*(1.-c)*(1.-c)*.42;c=max(vec3(0.),mix(vec3(dot(c,vec3(.3,.59,.11))),c,1.+.20*(1.-hi+lo)*smoothstep(.03,.16,v)));
+          }`}
           c+=.008*(fract(sin(dot(gl_FragCoord.xy+floor(time*24.),vec2(12.9898,78.233)))*43758.5453)-.5);
           gl_FragColor=vec4(max(c,vec3(.002,.008,.022)),1.);
         }`)
@@ -931,6 +935,7 @@
     renderer.setSize(opt.job?1:innerWidth,opt.job?1:innerHeight,false);
     renderer.outputEncoding = THREE.sRGBEncoding;
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .95;
+    renderer.film = true;                    // drawn people keep the films' own light here: this picture has a tone curve, the game's has none (three-r128.js)
     renderer.shadowMap.enabled = !phone; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     UI.root.insertBefore(renderer.domElement, UI.root.firstChild);
 

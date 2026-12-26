@@ -105,7 +105,7 @@
  }
  #endif
 `.replace('PY1', '1.62').replace('PY0', '1.05').replace('PH1', '.95').replace('PH0', '.35');
-  const LOOK = window.CR_PAINT && CR_PAINT.on ? CEL2 : CEL;
+  const LOOK = window.CR_PAINT && CR_PAINT.on ? '\n#ifdef CR_FILM' + CEL + '#else' + CEL2 + '#endif\n' : CEL;
   const done = new WeakMap(), base = THREE.Material.prototype.customProgramCacheKey;
   function paint(m, body) {
     if (!m || !m.isMeshStandardMaterial || done.has(m)) return m;
@@ -157,14 +157,14 @@
     root.traverse((o) => { if (o !== body && (o.isMesh || o.isSprite) && !Object.prototype.hasOwnProperty.call(o.layers, 'test')) after(o, body); });
   }
   const thin = new WeakMap();
-  function outline(mesh) {
+  function outline(mesh, now) {
     let g = thin.get(mesh.geometry);
     if (!g) { g = new THREE.BufferGeometry(); for (const k of ['position', 'uv', 'skinIndex', 'skinWeight', 'hN']) if (mesh.geometry.attributes[k]) g.setAttribute(k, mesh.geometry.attributes[k]); g.setIndex(mesh.geometry.userData.ink || mesh.geometry.index); thin.set(mesh.geometry, g); }
     const m = [].concat(mesh.material)[0]; if (!mesh.geometry.attributes.hN) return null;
     const L = quiet(new THREE.SkinnedMesh(g, ink(m.map, true)));
     L.bind(mesh.skeleton, mesh.bindMatrix); L.bindMatrixInverse.copy(mesh.bindMatrixInverse);
     L.position.copy(mesh.position); L.quaternion.copy(mesh.quaternion); L.scale.copy(mesh.scale);
-    mesh.parent.add(L); return after(L, mesh);
+    mesh.parent.add(L); return now ? L : after(L, mesh);
   }
   // all parts of a weapon share one outline: one more draw, however many materials it has
   function weaponInk(root) {
@@ -257,7 +257,7 @@
   function film(S) {
     const A = S.champ, mesh = A && A.model && bodyOf(A.model); if (!mesh || !mesh.geometry.attributes.hN) return;
     for (const m of [].concat(mesh.material)) paint(m, true);
-    outline(mesh);
+    outline(mesh, true);
   }
   function hookFilms() {
     const F = window.CR_FILM_FACES; if (!F || F._toon || !F.attach) return;

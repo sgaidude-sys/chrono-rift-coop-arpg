@@ -156,7 +156,10 @@
     for (let i = 0; i < P.count; i++) {
       let x = P.getX(i), y = P.getY(i), z = P.getZ(i); const r = Math.hypot(x, z - A), k = Math.max(0, Math.min(1, (y - low + .044) / .016));
       if (k > 0 && y < low + .070 && z > A - .010 && r > R) { const f = 1 + (R / r - 1) * k; x *= f; z = A + (z - A) * f; }
-      { const s = .024 * st(c0, c1, Math.hypot(P.getX(i), P.getZ(i) - A)) * st(rim + .010, rim - .012, y); if (s > 0) { const u = s / (Math.hypot(N.getX(i), N.getY(i), N.getZ(i)) || 1); x -= N.getX(i) * u; y -= N.getY(i) * u; z -= N.getZ(i) * u; } }   // (film models keep whole-number normals)
+      // inside a high collar the neck keeps the width of the drawn one and runs straight down; only what lies below the collar tucks in (else a thin stalk shows under the jaw)
+      const up = .045 * st(-.004, -.030, z - A), c = tight ? st(rim - .080, rim - .062, y) * (1 - st(low - .010 + up, low + .010 + up * 1.4, y)) : 0, rn = fem ? R : .0590, rr = Math.hypot(x, z - A);
+      if (c > 0 && rr > rn) { const f = 1 + (rn / rr - 1) * c; x *= f; z = A + (z - A) * f; }
+      { const s = (tight ? 1 - st(rim - .080, rim - .062, y) : 1) * .024 * st(c0, c1, Math.hypot(P.getX(i), P.getZ(i) - A)) * st(rim + .010, rim - .012, y); if (s > 0) { const u = s / (Math.hypot(N.getX(i), N.getY(i), N.getZ(i)) || 1); x -= N.getX(i) * u; y -= N.getY(i) * u; z -= N.getZ(i) * u; } }   // (film models keep whole-number normals)
       Q[i * 3] = x; Q[i * 3 + 1] = y; Q[i * 3 + 2] = z;
     }
     const n = new THREE.BufferGeometry(); n.setAttribute('position', new THREE.BufferAttribute(Q, 3)); n.setAttribute('was', P); for (const k of [ 'normal', 'uv', 'skinIndex', 'skinWeight']) if (g.attributes[k]) n.setAttribute(k, g.attributes[k]); n.setIndex(keep); n.userData.ink = new THREE.BufferAttribute(new Uint16Array(line), 1);
@@ -213,7 +216,7 @@
       else if (m.userData.made) CR_TOON.paint(src);
       else if (/Hair/.test(m.name)) m.material = hairMat(src, W);
       else m.material = clothMat(src, W);
-      if (m.isSkinnedMesh) { smooth(m.geometry); const k = CR_TOON.outline(m); inks.push(k); if (hold && k) { k.visible = false; jobs.push([k, k.material]); } }
+      if (m.isSkinnedMesh) { smooth(m.geometry); const k = CR_TOON.outline(m, !hold); inks.push(k); if (hold && k) { k.visible = false; jobs.push([k, k.material]); } }
       if (hold) { jobs.push([m, m.material]); late.push([m, 'material', m.material]); m.material = src; m.geometry = g0; }                 // back to the old look until all of it is ready
       if (m.isSkinnedMesh) yield;
     }
