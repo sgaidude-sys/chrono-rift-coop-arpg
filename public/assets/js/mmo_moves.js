@@ -285,7 +285,9 @@
       if (!s1) return;
       const r = s1.getBoundingClientRect();
       if (!r.width) return;
-      const left = Math.round(r.left), bottom = Math.round(window.innerHeight - r.top + 6);
+      // above the whole hotbar: the vitals reach higher than the skill circles
+      const bar = document.getElementById('skill-bar'), top = bar ? Math.min(r.top, bar.getBoundingClientRect().top) : r.top;
+      const left = Math.round(r.left), bottom = Math.round(window.innerHeight - top + 6);
       if (el._l !== left || el._b !== bottom) { el._l = left; el._b = bottom; el.style.left = left + 'px'; el.style.bottom = bottom + 'px'; }
     },
 
