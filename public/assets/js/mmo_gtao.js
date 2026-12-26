@@ -269,7 +269,7 @@
           c = pow(max(c, vec3(1e-5)), vec3(uPaint.x)); float q = dot(c, vec3(0.2126, 0.7152, 0.0722)), hi = max(c.r, max(c.g, c.b)), sp = (hi - min(c.r, min(c.g, c.b))) / max(hi, 1e-4);
           c = max(mix(vec3(q), c, 1.0 + (uPaint.y - 1.0) * (1.25 - 0.75 * sp)), vec3(0.0));
           c += vec3(0.008, 0.008, 0.030) * (1.0 - smoothstep(0.0, 0.35, q)) * uPaint.z;
-          c *= mix(uShade, mix(uGlow, vec3(1.0), smoothstep(0.0, 0.16, c.b - c.r)), smoothstep(0.16, 0.66, q));   // blue sky and water keep their blue
+          c *= mix(uShade, mix(uGlow, vec3(1.0), max(smoothstep(0.0, 0.16, c.b - c.r), smoothstep(0.66, 0.90, q))), smoothstep(0.16, 0.66, q));   // blue sky and water keep their blue, clouds their white
         }
         vec2 d = vUv - 0.5; c *= 1.0 - uVignette * uTone.w * (uPaint.z > 0.0 ? 0.5 : 1.0) * smoothstep(0.3, 0.9, dot(d, d) * 2.2);
         // half a step of still noise: the sky fades without bands
