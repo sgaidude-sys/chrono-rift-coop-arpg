@@ -45,6 +45,16 @@
     return d2 < (prev === 3 ? 56*56 : 62*62) ? 2 : 3;
   }
 
+  // Sculpted rock, crystal, cactus and bone (mmo_ruins.js): each piece carries its own two distances, taken from how
+  // far its lighter versions stray from the real one, so a switch never moves an edge by a pixel. A bigger copy keeps
+  // its detail for longer, and so does a long lens. Weak machines draw fewer pixels and may switch sooner.
+  function pieceLevel(m, at, focus, prev, bands) {
+    const dx = m[at+12] - focus.cx, dz = m[at+14] - focus.cz;
+    const s = Math.hypot(m[at], m[at+1], m[at+2]) * focus.reach, d = Math.sqrt(dx*dx + dz*dz);
+    if (d < bands[0] * s * (prev === 1 ? 1.12 : 1)) return 1;
+    return d < Math.max(prev === 3 ? 58 : 62, bands[1] * s * (prev === 3 ? .9 : 1)) ? 2 : 3;   // the lightest never casts: it starts past the shadow map
+  }
+
   function uploadInstances(inst, n) {
     inst.count = n;
     if (!n) return;
@@ -67,7 +77,8 @@
       if (!block) continue;
       const levels = block.levels || (block.levels = new Uint8Array(block.n));
       for (let j = 0; j < block.n; j++) {
-        const at = j*16, level = treeLevel(block.m[at+12], block.m[at+14], focus, levels[j]);
+        const at = j*16, level = batches.bands ? pieceLevel(block.m, at, focus, levels[j], batches.bands)
+          : treeLevel(block.m[at+12], block.m[at+14], focus, levels[j]);
         if (levels[j] !== level) { levels[j] = level; dirty = true; }
       }
     }
@@ -85,6 +96,7 @@
       }
     }
     for (const mesh of batches) uploadInstances(mesh, mesh.count);
+    if (batches.shade) batches.shade.count = batches[0].count;   // same matrices, lighter shape, shadow map only
   }
 
   function updateTownTrees(game, focus) {
@@ -93,7 +105,7 @@
     if (!game.townDecor) return;
     for (const mesh of game.townDecor) {
       const src = game.propInst[mesh.userData.townDecorKey];
-      if (!src?.treeBatches) continue;
+      if (!src?.treeBatches || src.treeBatches.bands) continue;
       let level = 3;
       for (const p of mesh.userData.townDecorList) {
         level = Math.min(level, treeLevel(p.x, p.z, focus, mesh.treeLevel));
@@ -414,10 +426,11 @@
         }
       }
       const f = this._treeFocus, cp = cam.position;
-      if (!changed && f && Math.abs(px-f.x) < 1.5 && Math.abs(pz-f.z) < 1.5 &&
+      const reach = Math.max(1, .5 / Math.tan((cam.fov || 50) * Math.PI / 360)) * (this._ultraLow ? .5 : this.gfxQuality === 'low' ? .7 : 1);
+      if (!changed && f && Math.abs(f.reach - reach) < .04 && Math.abs(px-f.x) < 1.5 && Math.abs(pz-f.z) < 1.5 &&
           Math.abs(cp.x-f.cx) < 1.5 && Math.abs(cp.z-f.cz) < 1.5) return;
       const focus = f || (this._treeFocus = {});
-      focus.x = px; focus.z = pz; focus.cx = cp.x; focus.cz = cp.z;
+      focus.x = px; focus.z = pz; focus.cx = cp.x; focus.cz = cp.z; focus.reach = reach;
       updateTownTrees(this, focus);
       this._propVisSig = true;
       // rebuild instance buffers from the visible blocks (memcpy, upload used range only)

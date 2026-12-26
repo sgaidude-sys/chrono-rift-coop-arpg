@@ -814,7 +814,7 @@
       const TILE = WEAK ? 62 : (LOW ? 74 : (REALG ? 96 : 110));
       const geo = buildTuftGeometry();
       const off = new Float32Array(COUNT * 3);
-      const rng = CW.mulberry32(424242);
+      const rng = CW.mulberry32(424242); const mix = CW.mulberry32(90210);
       // jittered grid -> even coverage
       const side = Math.ceil(Math.sqrt(COUNT));
       const cell = TILE / side;
@@ -834,6 +834,11 @@
           for(let j=0;j<10;j++) {
             const a=((z+j)*side+x)*3;
             data.set(off.subarray(a,a+30),j*30);
+          }
+          // A lower setting keeps the first few of each patch: mixed here, so any few are spread evenly over it.
+          for(let i=99;i>0;i--) {
+            const j=Math.floor(mix()*(i+1));
+            for(let k=0;k<3;k++) { const v=data[i*3+k]; data[i*3+k]=data[j*3+k]; data[j*3+k]=v; }
           }
           cells.push({x:(x+5)*cell,z:(z+5)*cell,data,box:new THREE.Box3()});
         }
@@ -894,15 +899,8 @@
       const grid = this._grassGrid;
       if (!grid || !this.grassMesh.visible || this.inCove?.()) return;
       const geom = this.grassMesh.geometry, attr = geom.attributes.aOffset;
-      if (this.gfxQuality !== 'high' || this._ultraLow) {
-        if (grid.active) {
-          attr.array.set(grid.full);
-          attr.updateRange.count=-1;
-          attr.needsUpdate=true;
-          grid.active=false;
-        }
-        return;
-      }
+      // Every setting skips what the camera cannot see; the lower ones also keep fewer tufts in each patch.
+      const keep = Math.min(100, Math.max(1, Math.round(100*(this._grassShare == null ? 1 : this._grassShare))));
       const cam=this.camera, tile=this.grassU.uTile.value, mid=this.grassU.uCenter.value;
       const H=this.terrainHeights, N=this.terrainN;
       const half=window.TERRAIN_UNIFORMS.uTerrHalf.value;
@@ -939,7 +937,7 @@
         }
         return grid.frustum.intersectsBox(box);
       }
-      let changed = !grid.active;
+      let changed = !grid.active || grid.keep !== keep;
       for (const c of grid.cells) {
         const x = c.x + tile*Math.round((mid.x-c.x)/tile);
         const z = c.z + tile*Math.round((mid.y-c.z)/tile);
@@ -959,12 +957,11 @@
         geom.instanceCount=grid.count;
         return;
       }
-      if (!grid.full) grid.full=attr.array.slice();
       let count=0;
       for (const c of grid.cells) {
         if (!c.visible) continue;
-        attr.array.set(c.data,count);
-        count+=c.data.length;
+        attr.array.set(keep === 100 ? c.data : c.data.subarray(0,keep*3),count);
+        count+=keep*3;
       }
       geom.instanceCount=grid.count=count/3;
       attr.updateRange.offset=0;
@@ -972,7 +969,7 @@
         attr.updateRange.count=count;
         attr.needsUpdate=true;
       }
-      grid.active=true;
+      grid.active=true; grid.keep=keep;
     },
 
     updateFoliage(dt) {

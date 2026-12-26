@@ -60,18 +60,22 @@
       // light that her feet and her blade leave: [bone, from, to, seconds from, to]
       trail: [['foot', .20, 0, .02, .50], ['hand_r', [-.02, .08, .30], [-.02, .08, .97], .13, .56]], ghost: [.20]
     },
-    // Veil Step: she is gone in three violet ribbons and there again, floating, before her toes find the ground
+    // Veil Step: a tear in the air takes her in, another throws her out, and her staff comes down where she lands.
+    // All of the way is covered while nobody sees her (hop), so she never hangs or drifts
     arcanist: {
-      col: 0x7a35ff, core: 0xd9bcff, end: .90, gone: [.09, .23],
+      col: 0x7a35ff, core: 0xd9bcff, end: .92, gone: [.085, .25], hop: [.06, .26], thin: [.03, .085, .25, .33],
       dodge: track([
-        [0, { H: [0, -.05, 0], P: [0, .05, 0], C: [0, .10, 0], D: [0, 0, 0], L: [.26, -.30, .20], l: [.2, .3, 1], e: [1, -.5, -.6], R: [-.30, -.20, .22], r: [-.1, 1, .15], f: [-1, -.5, -.5], A: [.06, 0, .10, .1, .1], B: [-.08, 0, -.16, .2, .4], S: 0, F: 0 }],
-        [.08, { H: [0, .06, .04], P: [0, .30, 0], C: [.1, .40, 0], L: [.44, -.12, -.12], l: [.5, .2, -1], R: [-.40, -.14, .04], r: [-.35, 1, -.3], A: [.05, .10, .12, .1, .8], B: [-.05, .20, -.38, .2, 1.0] }],
-        [.28, { H: [0, .20, 0], P: [.1, -.20, 0], C: [.25, -.16, 0], D: [-.05, .08, 0], L: [.50, .02, .14], l: [.3, .6, 1], R: [-.36, -.02, .26], r: [-.15, 1, .1], A: [.05, .52, .20, .1, .75], B: [-.04, .20, -.08, .1, 1.0] }],
-        [.46, { H: [0, .15, 0], P: [.1, -.12, 0], C: [.2, -.08, 0], L: [.46, -.06, .20], A: [.05, .40, .18, .1, .7], B: [-.04, .14, -.10, .1, .95] }],
-        [.66, { H: [0, -.03, 0], P: [.05, .02, 0], C: [.1, .02, 0], D: [0, 0, 0], L: [.34, -.24, .22], R: [-.32, -.14, .26], A: [.05, .02, .12, .1, .2], B: [-.07, .01, -.16, .3, .6] }],
-        [.90, { H: [0, -.03, 0], L: [.26, -.32, .18], A: [.06, 0, .10, .1, 0], B: [-.08, 0, -.14, .3, .3] }]
+        [0, { H: [0, -.08, 0], P: [0, .05, 0], C: [0, .10, 0], D: [0, 0, 0], L: [.26, -.30, .20], l: [.2, .3, 1], e: [1, -.5, -.6], R: [-.30, -.20, .22], r: [-.1, 1, .15], f: [-1, -.5, -.5], A: [.06, 0, .10, .1, .1], B: [-.08, 0, -.16, .2, .4], S: 0, F: 0 }],
+        [.08, { H: [0, .02, .04], P: [0, .34, 0], C: [.2, .46, 0], L: [.42, -.10, -.16], l: [.5, .2, -1], R: [-.40, -.14, .04], r: [-.35, 1, -.3], A: [.05, .06, .16, .1, .5], B: [-.05, .12, -.40, .2, 1.0] }],
+        [.24, { H: [0, -.16, 0], P: [.1, .10, 0], C: [.40, .10, 0], D: [-.10, -.06, 0], L: [.52, .06, .16], l: [.6, .7, .8], R: [-.44, .22, .02], r: [-.55, 1, -.5], A: [.11, .10, .40, .1, -.1], B: [-.13, .04, -.34, .5, .8] }],
+        [.33, { H: [0, -.40, .02], P: [.05, .22, 0], C: [-.10, .34, 0], D: [0, -.16, 0], L: [.56, -.10, -.06], l: [.8, .4, -.4], R: [-.30, -.08, .40], r: [-.10, 1, .10], A: [.13, 0, .44, .1, 0], B: [-.15, 0, -.42, .5, .8] }],
+        [.47, { H: [0, -.36, 0], C: [-.08, .24, 0], D: [0, -.14, 0], L: [.54, -.14, .0], A: [.13, 0, .42, .1, 0], B: [-.15, 0, -.38, .5, .7] }],
+        [.68, { H: [0, -.12, 0], P: [.05, .06, 0], C: [.06, .06, 0], D: [0, -.02, 0], L: [.36, -.26, .18], l: [.4, .3, 1], R: [-.34, -.18, .28], A: [.08, 0, .22, .1, 0], B: [-.10, 0, -.22, .4, .4] }],
+        [.92, { H: [0, -.03, 0], L: [.26, -.32, .18], A: [.06, 0, .10, .1, 0], B: [-.08, 0, -.14, .3, .3] }]
       ]),
-      trail: [['path', [.16, .55, .16, 0], 0, 0, .34], ['path', [-.14, 1.02, .22, 2.1], 0, 0, .36], ['path', [.06, 1.45, .13, 4.2], 0, 0, .33]], ghost: [.04, .24]
+      // three bands leave the first tear, open round her way and close on the second
+      trail: [['path', [.46, .92, .20, 0], 0, .06, .27], ['path', [.42, 1.20, .26, 2.1], 0, .06, .27], ['path', [.38, 1.05, .15, 4.2], 0, .06, .27]], ghost: [.05],
+      at: [[.045, 'tear', 0], [.225, 'tear', 1], [.33, 'slam']]
     },
     // Leafwind: a split-legged flip, bow out, onto one bent knee
     ranger: {
@@ -98,7 +102,31 @@
         [.52, { H: [0, -.36, -.04], P: [-.15, .08, 0], C: [-.35, .22, 0], D: [0, -.12, 0], L: [.38, -.16, .36], l: [-.1, .5, 1], R: [-.52, .06, -.16], r: [-.5, .7, -.8], A: [.16, 0, .40, .2, 0], B: [-.20, 0, -.34, .8, .2] }],
         [.84, { H: [0, -.12, 0], P: [0, .05, 0], C: [-.1, .10, 0], D: [0, 0, 0], L: [.36, -.34, .20], l: [.1, .2, 1], R: [-.38, -.34, .02], r: [-.2, .1, 1], A: [.10, 0, .20, .1, 0], B: [-.12, 0, -.20, .5, .1] }]
       ]),
-      trail: [['foot', .20, 0, .02, .46], ['hand_l', [.02, .08, .30], [.02, .08, .78], .03, .52, 1], ['hand_r', [-.02, .08, .22], [-.02, .08, .66], .03, .52, 1]], ghost: [.12]
+      trail: [['foot', .20, 0, .02, .46], ['hand_l', [.02, .08, .30], [.02, .08, .78], .03, .52, 1], ['hand_r', [-.02, .08, .22], [-.02, .08, .66], .03, .52, 1]], ghost: [.12],
+      // pressed again before she is up, she does not slide a second time: over her shoulder with the axes out for an
+      // axle, then off the ground and round with both of them, and over again
+      chain: [
+        { end: .82, along: .34, ghost: [], at: [[.17, 'dust', .8], [.41, 'dust', .55]], trail: [['hand_l', [.02, .08, .42], [.02, .08, .78], .05, .46, 1], ['hand_r', [-.02, .08, .34], [-.02, .08, .66], .05, .46, 1]],
+          dodge: track([
+            [0, { H: [0, -.32, .04], P: [0, .45, 0], C: [0, .85, 0], D: [0, .25, 0], L: [.44, -.26, .16], l: [1, -.1, .1], e: [1, -.1, -.6], R: [-.44, -.26, .16], r: [-1, -.1, .1], f: [-1, -.1, -.6], A: [.10, .02, .40, .1, 0], B: [-.12, .04, -.42, .3, .9], S: 0, F: 0 }],
+            [.08, { H: [0, -.48, .02], P: [0, .85, 0], C: [0, 1.40, 0], D: [0, .50, 0], L: [.36, -.20, .28], l: [1, 0, .05], R: [-.36, -.20, .28], r: [-1, 0, .05], A: [.10, .22, .12, .1, .3], B: [-.10, .34, -.16, .2, .9], F: .13 }],
+            [.20, { H: [0, -.40, 0], P: [0, .95, 0], C: [0, 1.55, 0], D: [0, .60, 0], A: [.09, .38, .10, .1, .4], B: [-.09, .40, .02, .1, .5], F: .52 }],
+            [.31, { H: [0, -.48, 0], P: [0, .75, 0], C: [0, 1.20, 0], D: [0, .30, 0], A: [.11, .20, .34, .1, -.1], B: [-.12, .26, .02, .3, .4], F: .87 }],
+            [.41, { H: [0, -.46, -.02], P: [0, .26, 0], C: [.1, .44, 0], D: [0, -.10, 0], L: [.52, -.14, .14], l: [1, .1, .5], R: [-.52, -.18, .0], r: [-1, 0, -.3], A: [.14, 0, .48, .1, 0], B: [-.18, 0, -.26, .6, .7], F: 1 }],
+            [.55, { H: [0, -.30, 0], P: [0, .10, 0], C: [.05, .20, 0], D: [0, -.10, 0], L: [.42, -.24, .28], l: [.3, .3, 1], R: [-.46, -.20, .04], r: [-.7, .3, .4], A: [.13, 0, .34, .1, 0], B: [-.17, 0, -.28, .6, .4], F: 1 }],
+            [.82, { H: [0, -.12, 0], P: [0, .05, 0], C: [0, .10, 0], D: [0, 0, 0], L: [.36, -.34, .20], l: [.1, .2, 1], R: [-.38, -.34, .02], r: [-.2, .1, 1], A: [.10, 0, .20, .1, 0], B: [-.12, 0, -.20, .5, .1], F: 1 }]
+          ]) },
+        { end: .82, ghost: [.20], at: [[.03, 'dust', .5], [.41, 'dust', .9]], trail: [['hand_l', [.02, .08, .30], [.02, .08, .78], .06, .50], ['hand_r', [-.02, .08, .22], [-.02, .08, .66], .06, .50]],
+          dodge: track([
+            [0, { H: [0, -.36, 0], P: [-.1, .16, 0], C: [-.4, .30, 0], D: [0, -.10, 0], L: [.40, -.26, .20], l: [.6, -.2, .8], e: [1, 0, -.6], R: [-.46, -.22, -.10], r: [-.9, -.2, -.5], f: [-1, 0, -.6], A: [.12, 0, .30, .1, 0], B: [-.14, 0, -.36, .5, .6], S: 0, F: 0 }],
+            [.08, { H: [0, -.18, 0], C: [-.2, .22, 0], L: [.50, -.10, .12], l: [1, 0, .4], R: [-.52, -.08, .0], r: [-1, 0, -.2], A: [.10, .16, .30, .1, .3], B: [-.10, .10, -.46, .3, 1.0], S: .10 }],
+            [.21, { H: [0, .30, 0], P: [.1, .12, 0], C: [.1, .16, 0], D: [0, 0, 0], L: [.55, .04, .04], l: [1, .12, 0], R: [-.55, .0, .04], r: [-1, .06, 0], A: [.09, .62, .26, .1, .6], B: [-.09, .56, -.22, .2, 1.0], S: .52 }],
+            [.33, { H: [0, .06, 0], C: [.1, .20, 0], A: [.13, .20, .36, .1, .1], B: [-.14, .20, -.34, .4, .7], S: .88 }],
+            [.42, { H: [0, -.38, -.02], P: [.1, .18, 0], C: [.2, .34, 0], D: [0, -.16, 0], L: [.52, -.24, .16], l: [.9, -.35, .5], R: [-.50, .08, -.10], r: [-.9, .4, -.5], A: [.18, 0, .46, .15, 0], B: [-.21, 0, -.40, .6, .5], S: 1 }],
+            [.55, { H: [0, -.32, 0], C: [.1, .24, 0], L: [.46, -.26, .24], l: [.6, -.1, 1], R: [-.48, -.04, .0], r: [-.7, .5, .1], A: [.16, 0, .38, .15, 0], B: [-.19, 0, -.34, .6, .3], S: 1 }],
+            [.82, { H: [0, -.12, 0], P: [0, .05, 0], C: [0, .10, 0], D: [0, 0, 0], L: [.36, -.34, .20], l: [.1, .2, 1], R: [-.38, -.34, .02], r: [-.2, .1, 1], A: [.10, 0, .20, .1, 0], B: [-.12, 0, -.20, .5, .1], S: 1 }]
+          ]) }
+      ]
     }
   };
   /* ---- the catch: Ignaroth's dive taken on the blade, flung over her head, and a quiet moment after it.
@@ -330,7 +358,7 @@
   const mark = () => ({ t: 0, x: 0, z: 0, v: [[0, 0, 0], [0, 0, 0]] });
   const _a = V(0, 0, 0), _b = V(0, 0, 0);
   function trailTick(game, p, s, dt) {
-    const E = s && (s.edge || s.S.trail), GH = s && !s.K && s.S.ghost;
+    const E = s && (s.edge || s.M.trail), GH = s && !s.K && s.M.ghost;
     const T = trailOf(game); T.t += dt; T.M.uniforms.uT.value = T.t;
     if (!s) { if (T.busy && T.t > T.end) T.busy = false; if (!T.busy) { if (T.warm < 4) T.warm++; else T.mesh.visible = false; } return; }
     if (T.sig !== s) { T.sig = s; T.n.fill(0); T.A.array.fill(-9); T.M.uniforms.uCol.value.setHex(s.S.col).multiplyScalar(1.25); T.M.uniforms.uCore.value.setHex(s.S.core).multiplyScalar(1.5); }
@@ -343,7 +371,7 @@
       if (!live) return;
       if (blade) { const M = R.bones[BONES.indexOf(bone)].matrixWorld; _a.fromArray(u).applyMatrix4(M); _b.fromArray(v).applyMatrix4(M); }
       else if (path) {                                                   // a band beside her way, swaying as it goes
-        const [side, high, wide, turn0] = u, a = turn0 + s.t * 17, o = side + Math.sin(a) * .24, y = p.meshRoot.position.y + high + Math.cos(a) * .20, w = wide * Math.min(1, i / 6 + .1) * (.45 + .55 * Math.abs(Math.sin(a * .7)));
+        const [side, high, wide, turn0] = u, q = clamp((s.t - t0) / (t1 - t0), 0, 1), env = Math.sin(q * Math.PI), a = turn0 + s.t * 13, o = Math.sin(a) * side * env, y = p.meshRoot.position.y + 1.05 + (high - 1.05 + Math.cos(a) * side) * env, w = wide * (.25 + .75 * env);
         _a.set(p.pos.x + Math.cos(s.way) * o, y - w, p.pos.z - Math.sin(s.way) * o); _b.set(_a.x, y + w, _a.z);
       } else {
         const f = R.bones[16].matrixWorld.elements, h = R.bones[19].matrixWorld.elements, x = (f[12] + h[12]) / 2, z = (f[14] + h[14]) / 2, y = p.meshRoot.position.y + .07, w = u * Math.min(1, i / 5 + .15) * (1 - ease((s.t - t1 + .15) / .15) * .85);
@@ -367,6 +395,41 @@
     T.P.needsUpdate = T.A.needsUpdate = true;
     if (GH && s.gi < GH.length && s.t >= GH[s.gi]) { s.gi++; if (game.spawnHeroAfterimage) game.spawnHeroAfterimage(p, p.pos, p.yaw, s.S.col, .26); }
   }
+
+  /* ---- a tear in the air: a dark slit with burning lips, turned to the camera, open for a blink. Four at most, one draw each ---- */
+  function tearsOf(game) {
+    if (game._sgTears) return game._sgTears;
+    const G = new THREE.PlaneGeometry(2, 1); G.boundingSphere = new THREE.Sphere(V(0, 0, 0), 9);
+    const M = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uA: { value: 9 }, uSeed: { value: 0 }, uCol: { value: new THREE.Color() }, uCore: { value: new THREE.Color() } },
+      vertexShader: 'varying vec2 vP; void main(){ vP=vec2(position.x,position.y*2.); vec4 c=modelMatrix*vec4(0.,0.,0.,1.); vec3 t=cameraPosition-c.xyz; t.y=0.; t=normalize(t+vec3(0.,0.,1e-4)); vec3 r=vec3(t.z,0.,-t.x); gl_Position=projectionMatrix*viewMatrix*vec4(c.xyz+r*position.x*1.25+vec3(0.,position.y*2.5,0.)+t*.25,1.); }',
+      fragmentShader: `uniform float uA, uSeed; uniform vec3 uCol, uCore; varying vec2 vP;
+        float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); } float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y); }
+        void main(){ if(uA>=1.) discard; float y=vP.y, open=smoothstep(0.,.14,uA)*(1.-smoothstep(.30,.82,uA)), fade=1.-smoothstep(.72,1.,uA), len=mix(.55,1.,smoothstep(0.,.12,uA));
+          float tp=max(0.,1.-abs(y)/len), jag=(n(vec2(y*5.+uSeed,uSeed))-.5)*.16+(n(vec2(y*17.+uSeed,2.))-.5)*.05, x=vP.x-jag*(1.-.3*open);
+          float w=open*(.21*pow(tp,.8))*(.72+.56*n(vec2(y*4.-uA*3.,uSeed+x*2.)))+.004, d=abs(x)/w, in_=(1.-smoothstep(.80,1.,d))*step(.001,tp);
+          float lip=exp(-abs(abs(x)-w)*mix(70.,34.,open))*smoothstep(0.,.10,tp), glow=exp(-max(0.,abs(x)-w)*11.)*smoothstep(0.,.35,tp)*.34*step(w,abs(x));
+          float st=step(.985,h(floor((vP+vec2(uA*.25,0.))*vec2(46.,58.))+uSeed)); vec3 deep=vec3(.004,.001,.016)+uCol*.05*n(vP*vec2(5.,2.5)+uSeed+uA*2.)+vec3(.8,.7,1.)*st;
+          vec3 c=deep*in_+uCol*(glow+lip*.9)+uCore*lip*lip*1.5; gl_FragColor=vec4(c*fade,in_*.94*fade); }` });
+    const L = []; for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(G, M()); m.renderOrder = 5; m.frustumCulled = false; m.name = 'SigTear'; game.scene.add(m); L.push({ m, u: m.material.uniforms, on: false }); }
+    return (game._sgTears = { L, i: 0, warm: 0 });
+  }
+  function tear(game, x, y, z, S) { const T = tearsOf(game), q = T.L[T.i++ % 4]; q.on = true; q.u.uA.value = 0; q.u.uSeed.value = (T.i * 7.31) % 40; q.u.uCol.value.setHex(S.col).multiplyScalar(1.5); q.u.uCore.value.setHex(S.core).multiplyScalar(1.6); q.m.position.set(x, y + 1.12, z); q.m.visible = true; }
+  function tearTick(game, dt) {                                          // drawn open for its first frames, deep under the ground: an empty draw does not get it ready
+    const T = tearsOf(game); if (T.warm < 12) { T.warm++; for (const q of T.L) if (!q.on) { q.u.uA.value = .2; q.m.position.set(0, -60, 0); q.m.visible = T.warm < 12; } if (!T.L.some((q) => q.on)) return; } for (const q of T.L) if (q.on || q.m.visible) { q.u.uA.value += dt / .42; if (!q.on || q.u.uA.value >= 1) { q.on = false; q.m.visible = false; } }
+  }
+  // what a move does to the world around her
+  function deed(game, p, s, [, what, a]) {
+    const y = p.meshRoot.position.y;
+    if (what === 'dust') { if (game.vfxDust) game.vfxDust(p.pos, a, { dir: { x: -Math.sin(s.way), z: -Math.cos(s.way) }, force: a, chips: Math.round(a * 4) }); }
+    else if (what === 'tear') {
+      const o = a ? p.pos : s.from0; tear(game, o.x, a ? y : s.y0, o.z, s.S);
+      if (game.vfxSparks) game.vfxSparks(_v.set(o.x, 1.1, o.z), a ? 20 : 12, { dir: a ? { x: Math.sin(s.way), y: .15, z: Math.cos(s.way) } : { x: 0, y: 1, z: 0 }, cone: a ? .35 : .1, cols: [s.S.col, s.S.core, 0xffffff], speed: a ? [5, 13] : [2, 6], life: [.16, .38], grav: 3, drag: 3, width: .035 });
+    } else if (what === 'slam') {
+      if (game.vfxDust) game.vfxDust(p.pos, .9, { force: .8, chips: 5 });
+      if (game.vfxShards) game.vfxShards(p.pos, .7, { hue: 0x9a5cff, n: 9 });
+    }
+  }
+  const _v = V(0, 0, 0);
 
   /* ---- the game ------------------------------------------------------------------------------------- */
   const orig = {}; ['dodgeRoll', 'updateRoll', 'updateEntityPose', 'buildPlayerStatePayload', 'useSkill', 'jump', 'startBlock', 'getMoveSpeedMult', 'dirMoveTry'].forEach((k) => { orig[k] = GP[k]; });
@@ -400,7 +463,7 @@
     sigPlay(name, o = {}) {
       const p = this.player, S = p && SIG[p.classId], K = S && S[name]; if (!K || !window.CR_SIG.on || !rigOf(p)) return null;
       give(p); const face = o.face == null ? p.yaw : o.face; p.yaw = face; if (p.meshRoot) p.meshRoot.rotation.y = face;
-      return (p._sig = Object.assign({ S, K, t: 0, foe: null, face, way: face, phi: 0, side: 1, out: 0, gi: 0, feet: .3, free: .3, end: K[K.length - 1].t, edge: name === 'catch' ? EDGE[p.classId] : [] }, o, { face }));
+      return (p._sig = Object.assign({ S, M: S, K, t: 0, foe: null, face, way: face, phi: 0, side: 1, out: 0, gi: 0, feet: .3, free: .3, end: K[K.length - 1].t, edge: name === 'catch' ? EDGE[p.classId] : [] }, o, { face }));
     },
     useSkill(slot, remote, actor) {
       const mine = !remote && (!actor || actor === this.player); if (mine && held(this)) return;
@@ -414,26 +477,38 @@
     getMoveSpeedMult() { return held(this, true) ? 0 : orig.getMoveSpeedMult.apply(this, arguments); },
     dodgeRoll() {
       if (held(this, true)) return;
-      const was = this._roll, p = this.player, mine = window.CR_SIG.on && p && SIG[p.classId] && SIG[p.classId].dodge && p.grounded;
+      const was = this._roll, p = this.player, yaw0 = p && p.yaw, old = p && p._sig && !p._sig.K && p._sig.w > .15 && p._sg && p._sg.ok ? p._sig : null, x0 = p && p.pos.x, z0 = p && p.pos.z, au = this.audio, mine = window.CR_SIG.on && p && SIG[p.classId] && SIG[p.classId].dodge && p.grounded;
       // her own light replaces the ring and the band of the plain roll
       const hush = mine ? ['vfxRibbon', 'spawnShockwaveRing'].filter((k) => !Object.prototype.hasOwnProperty.call(this, k)) : []; hush.forEach((k) => { this[k] = () => {}; });
-      let r; try { r = orig.dodgeRoll.apply(this, arguments); } finally { hush.forEach((k) => { delete this[k]; }); }
+      const veil = mine && SIG[p.classId].hop && au && au.buffers && au.buffers.p3_blink && au.playRoll && !Object.prototype.hasOwnProperty.call(au, 'playRoll'); if (veil) au.playRoll = function () { if (this.ctx && !this.muted) { this.playSample('p3_blink', 1.18, .30); } return true; };
+      let r; try { r = orig.dodgeRoll.apply(this, arguments); } finally { hush.forEach((k) => { delete this[k]; }); if (veil) delete au.playRoll; }
       const R = this._roll;
       if (!R || R === was || !mine) return r;
       const S = SIG[p.classId], G = S && S.dodge && rigOf(p); if (!G) return r;
-      const foe = nearest(this, 12), way = Math.atan2(R.dx, R.dz), face = foe ? Math.atan2(foe.pos.x - p.pos.x, foe.pos.z - p.pos.z) : way;
-      const phi = wrap(way - face);
-      p._sig = R.sig = { S, t: 0, foe, face, way, phi, side: phi < -.02 ? -1 : 1, out: 0, gi: 0 }; R.ghosts = 9;
+      const foe = nearest(this, 12), way = Math.atan2(R.dx, R.dz), to = foe ? Math.atan2(foe.pos.x - p.pos.x, foe.pos.z - p.pos.z) : way, face = old ? yaw0 : to;
+      // the next dodge of a run: her other moves, and always out of the pose she is in
+      const C = this._sgChain || (this._sgChain = { at: -9, n: 0 }), now = this.cNow(); C.n = now - C.at < .95 ? C.n + 1 : 0; C.at = now; const M = C.n && S.chain ? S.chain[(C.n - 1) % S.chain.length] : S;
+      const phi = wrap(way - face), aim = wrap(way - to), side = (M.along ? 1 : aim < -.02 ? -1 : 1), s = p._sig = R.sig = { S, M, t: 0, foe, face, way, phi, side, out: 0, gi: 0, di: 0, w: 0, w0: 0, to: M.along ? (Math.abs(aim) <= Math.PI / 2 ? way : wrap(way + Math.PI)) : null, from0: { x: x0, z: z0 }, y0: p.meshRoot ? p.meshRoot.position.y : 0 }; R.ghosts = 9;
+      if (old) {
+        const c = s.from = G.cur.slice(); s.w0 = old.w; s.phi0 = old.phiW == null ? old.phi : old.phiW; c[40] -= Math.round(c[40]); c[41] -= Math.round(c[41]);
+        if (old.side !== side) { for (const j of [3, 6, 9, 40]) c[j] = -c[j]; for (let j = 30; j < 35; j++) { const q = c[j]; c[j] = c[j + 5]; c[j + 5] = q; } }
+      }
       window.CR_SIG.stats.dodges++;
       give(p);                                                             // the roll clip runs on unseen: partners are shown that one
+      if (old) { G.cur.set(s.from); pose(G, S, s.phi0, side, s.w0); }      // a queued dodge starts after the body was placed: this frame is still hers
       if (this.vfxDust) this.vfxDust(p.pos, .7, { dir: { x: -R.dx, z: -R.dz }, force: .5, chips: 2 });
       p.yaw = face; if (p.meshRoot) p.meshRoot.rotation.y = face;
       return r;
     },
     updateRoll(dt) {
-      const R = this._roll, s = R && R.sig, p = this.player, r = orig.updateRoll.apply(this, arguments);
+      const R = this._roll, s = R && R.sig, p = this.player, hop = s && s.M.hop; let r;
+      if (hop) {                                                           // the same ground in the same dodge, all of it while she is out of sight; in short steps, so no wall is jumped
+        const D = R.d0 || (R.d0 = R.dist), k = (t) => 1 - Math.pow(1 - Math.min(1, t / R.dur), 2.2), g = (t) => ease((t - hop[0]) / (hop[1] - hop[0])), n = Math.max(1, Math.ceil((g(R.t + dt) - g(R.t)) * D / .4));
+        for (let i = 0; i < n && this._roll === R; i++) { const a = R.t, b = a + dt / n, q = k(b) - k(a); R.dist = q > 1e-6 ? (g(b) - g(a)) * D / q : 0; r = orig.updateRoll.call(this, dt / n); }
+      } else r = orig.updateRoll.apply(this, arguments);
       if (s) {
-        if (s.foe && !s.foe.dead) { const w = wrap(Math.atan2(s.foe.pos.x - p.pos.x, s.foe.pos.z - p.pos.z) - s.face); s.face += clamp(w, -7 * dt, 7 * dt); s.phi = wrap(s.way - s.face); }
+        const roll = s.to != null && s.t < s.M.along, to = roll ? s.to : s.foe && !s.foe.dead ? Math.atan2(s.foe.pos.x - p.pos.x, s.foe.pos.z - p.pos.z) : s.to != null ? s.way : null, v = roll ? 22 : s.from ? 14 : 7;
+        if (to != null) { s.face += clamp(wrap(to - s.face), -v * dt, v * dt); s.phi = wrap(s.way - s.face); }
         p.yaw = s.face; if (p.meshRoot) p.meshRoot.rotation.y = s.face;
       }
       return r;
@@ -444,7 +519,7 @@
       p.yaw = s.way; try { return orig.buildPlayerStatePayload.apply(this, arguments); } finally { p.yaw = yaw; }
     },
     updateEntityPose(ent, dt) {
-      if (ent && ent._sg) { give(ent); if (ent._sg.hid) { ent._sg.hid = false; ent._sg.node.visible = true; } }
+      if (ent && ent._sg) { give(ent); if (ent._sg.hid) { ent._sg.hid = false; ent._sg.node.visible = true; } if (ent._sg.thin) { ent._sg.thin = false; ent._sg.node.scale.copy(ent._sg.sc); } }
       const r = orig.updateEntityPose.apply(this, arguments);
       if (ent !== this.player || !ent.glbNode || !SIG[ent.classId] || !window.CR_SIG.on) return r;
       const S = SIG[ent.classId], s = ent._sig, off = ent.dead || this._cvLock || this.cutsceneActive || ent._mount || ent._swim;
@@ -457,11 +532,17 @@
         if (busy) s.out += dt / .07; else if (moving) s.out += dt / .16;
         if (s.show && s.out <= 0) { s.face += clamp(wrap(s.turnTo - s.face), -7 * dt, 7 * dt) * ease(s.t / .3); ent.yaw = s.face; if (ent.meshRoot) ent.meshRoot.rotation.y = s.face; if (threat(this, 9) || this._blocking || s.px != null && Math.hypot(ent.pos.x - s.px, ent.pos.z - s.pz) > .8 * dt) s.out = .01; s.px = ent.pos.x; s.pz = ent.pos.z; }
         if (s.show && s.out > 0) { s.out += dt / .14; ent._sgRest = 0; }
-        const end = K ? s.end : S.end, u = s.show ? ease(s.t / .35) : 1, w = Math.min(s.show ? s.was + (1 - s.was) * u : ease(s.t / .05), s.show ? 1 : 1 - ease((s.t - (end - .22)) / .22), 1 - ease(s.out)), R = rigOf(ent);
+        const end = K ? s.end : s.M.end, u = s.show ? ease(s.t / .35) : 1, w = Math.min(s.show ? s.was + (1 - s.was) * u : Math.max(s.w0 || 0, ease(s.t / .05)), s.show ? 1 : 1 - ease((s.t - (end - .22)) / .22), 1 - ease(s.out)), R = rigOf(ent);
         if (s.show && s.t >= end && s.out <= 0) { ent._sig = null; ent._sgRest = 1; ent._sgStill = 9; } else
-        if (w <= .001 && s.t > .1 || !R) { ent._sig = null; } else { sample(K || S.dodge, s.t, R.cur); if (u < 1) for (let j = 0; j < 40; j++) R.cur[j] = S.rest[0][j] + (R.cur[j] - S.rest[0][j]) * u; pose(R, S, s.phi, s.side, w); trailTick(this, ent, s, dt); const G = !K && S.gone; if (G && s.t > G[0] && s.t < G[1] && this._roll) { R.hid = true; ent.glbNode.visible = false; } return r; }
+        if (w <= .001 && s.t > .1 || !R) { ent._sig = null; } else {
+          sample(K || s.M.dodge, s.t, R.cur); s.w = w; let phi = s.phi;
+          if (s.from && s.t < .11) { const m = ease(s.t / .11); for (let j = 0; j < N; j++) R.cur[j] = s.from[j] + (R.cur[j] - s.from[j]) * m; phi = s.phi0 + wrap(s.phi - s.phi0) * m; } s.phiW = phi;
+          if (!K) { const E = s.M.at; while (E && s.di < E.length && s.t >= E[s.di][0]) deed(this, ent, s, E[s.di++]); }
+          if (u < 1) for (let j = 0; j < 40; j++) R.cur[j] = S.rest[0][j] + (R.cur[j] - S.rest[0][j]) * u; pose(R, S, phi, s.side, w); trailTick(this, ent, s, dt); tearTick(this, dt);
+          const T = !K && s.M.thin; if (T && this._roll) { const q = s.t < T[2] ? ease((s.t - T[0]) / (T[1] - T[0])) : 1 - ease((s.t - T[2]) / (T[3] - T[2])); if (q > .001) { const n = ent.glbNode; (R.sc = R.sc || V(1, 1, 1)).copy(n.scale); R.thin = true; n.scale.set(R.sc.x * (1 - .9 * q), R.sc.y * (1 + .16 * q), R.sc.z * (1 - .9 * q)); } }
+          const G = !K && s.M.gone; if (G && s.t > G[0] && s.t < G[1] && this._roll) { R.hid = true; ent.glbNode.visible = false; } return r; }
       }
-      trailTick(this, ent, null, dt);
+      trailTick(this, ent, null, dt); if (S.hop) tearTick(this, dt);
       if (easy(this, ent, S, off, dt)) return r;
       const fast = ent.animState === 'Sprint_Loop', spr = (fast || ent.animState === 'Jog_Fwd_Loop') && !off && !ent._ms && !this._blStrike && (ent.attackTimer || 0) <= 0;
       ent._sgRun = clamp((ent._sgRun || 0) + (spr ? dt / .22 : -dt / .14), 0, 1);

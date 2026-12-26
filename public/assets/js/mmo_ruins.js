@@ -4,6 +4,8 @@
  *  Models: tools/ruins.py (no textures: the game's scanned rock is projected onto them here, one shader for all).
  *   - the streamed props 'pillar', 'cactus', 'grave', 'bones' and 'mesa' become sculpted variants
  *   - the zone bosses fight somewhere: Gronk in a fallen chapel, Skullcrusher in his war camp
+ *   - the streamed pieces have two lighter versions each (tools/ruin_lods.cjs) for further off and for the shadow map;
+ *     ?ruinlod=off draws every one whole
  *  ?ruins=old keeps the previous props and rings.
  * ============================================================================= */
 (function () {
@@ -113,6 +115,34 @@
     }
     g._propChunkKey = ''; g._chunkCache && g._chunkCache.clear && g._chunkCache.clear(); g.updatePropStreaming && g.updatePropStreaming(true); return true;
   }
+  // ---- lighter versions: triangle lists over the piece's own vertices
+  function loadLods(g) {
+    if (S.lods || new URLSearchParams(location.search).get('ruinlod') === 'off') return; S.lods = {};
+    new THREE.FileLoader().setResponseType('arraybuffer').load('assets/models/props/ruin_lods.bin?v=1', (buf) => {
+      try {
+        const D = new DataView(buf), H = []; let o = 2, total = 0;
+        for (let n = D.getUint16(0, true); n--;) { const l = D.getUint8(o), h = { k: String.fromCharCode(...new Uint8Array(buf, o + 1, l)), L: [] }; o += 1 + l; h.v = D.getUint16(o, true); h.i = D.getUint32(o + 2, true); o += 6; for (let j = 0; j < 2; j++, o += 6) { const c = D.getUint32(o + 2, true); h.L.push({ e: D.getUint16(o, true) / 1000, c }); total += c; } H.push(h); }
+        if (o + total * 2 !== buf.byteLength) throw Error('size');
+        const lo = new Uint8Array(buf, o, total), hi = new Uint8Array(buf, o + total, total); let at = 0;
+        for (const h of H) { for (const l of h.L) { const I = l.I = new Uint16Array(l.c); let a = 0; for (let i = 0; i < l.c; i++, at++) { const z = lo[at] | hi[at] << 8; a += z >> 1 ^ -(z & 1); if (a < 0 || a >= h.v) throw Error('index'); I[i] = a; } } S.lods[h.k] = h; }
+        for (const t of Object.keys(SETS)) for (const k of SETS[t]) lighten(g, 'ru_' + t + k, S.lods[k], SMALL[t] || 1, t === 'mesa');
+        g._propVisSig = null;
+      } catch (e) { console.warn('[ruins] no lighter versions', e); }
+    });
+  }
+  function lighten(g, key, h, s, big) {
+    const inst = g.propInst[key], G = inst && inst.geometry; if (!h || !G || inst.treeBatches || !G.index || G.index.count !== h.i || G.attributes.position.count !== h.v || !g.cullPropChunks) return;
+    const geo = h.L.map((l) => { const N = new THREE.BufferGeometry(); for (const n in G.attributes) N.setAttribute(n, G.attributes[n]); N.setIndex(new THREE.BufferAttribute(l.I, 1)); N.boundingBox = G.boundingBox; N.boundingSphere = G.boundingSphere; return N; }), cast = inst.castShadow, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+    const add = (G2) => { const m = new THREE.InstancedMesh(G2, inst.material, inst.instanceMatrix.count); m.setColorAt(0, new THREE.Color()); m.count = 0; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.receiveShadow = true; inst.add(m); return m; };
+    const mid = add(geo[0]), far = add(geo[1]); mid.castShadow = cast; far.castShadow = false;
+    const B = [inst, mid, far]; B.bands = [clamp(h.L[0].e * s * 1700, 14, big ? 70 : 32), clamp(h.L[1].e * s * 1700, 0, big ? 170 : 90)];
+    if (cast) {                                                          // the near pieces cast through the middle version: no edge in a shadow map is finer than that
+      const sh = new THREE.InstancedMesh(geo[0], inst.material, 1); sh.instanceMatrix = inst.instanceMatrix; sh.instanceColor = inst.instanceColor; sh.count = 0; sh.frustumCulled = false; sh.castShadow = true;
+      let n = 0; sh.onBeforeRender = () => { n = sh.count; sh.count = 0; }; sh.onAfterRender = () => { sh.count = n; };   // only the shadow pass, which calls neither, draws it
+      inst.castShadow = false; inst.add(sh); B.shade = sh;
+    }
+    inst.treeBatches = B;
+  }
   const key0 = GP.propKeyFor;
   GP.propKeyFor = function (p) {                                        // picked by where it stands: the ring round a site is not seven times the same column
     const v = SETS[p.t] && this.propVariants && this.propVariants[p.t]; if (v) { const h = Math.sin(p.x * 12.9898 + p.z * 78.233) * 43758.5453; return v[Math.floor((h - Math.floor(h)) * v.length)]; }
@@ -217,7 +247,7 @@
     if ((S.tick = (S.tick || 0) - dt) > 0) return out; S.tick = .5; const p = this.player && this.player.pos, Z = this.worldGen && this.worldGen.zoneById; if (!p || !Z) return out;
     try {
       const away = this.inCove && this.inCove(); if (!S.P) { if (!away && !(window.CR_FIRST_RUN && window.CR_COVE && !this._worldArtReleased)) load(this); return out; }
-      if (!S.swapped && !(this._envm && this._envm.finishing)) S.swapped = swap(this);
+      if (!S.swapped && !(this._envm && this._envm.finishing)) { S.swapped = swap(this); if (S.swapped) loadLods(this); }
       for (const Q of SITES) { const z = Z[Q.zone], at = z && z[Q.at]; if (!at || !window.CR_TITAN || !CR_TITAN.owns(z, Q.at === 'worldBossPos')) continue; const d = Math.hypot(p.x - at[0], p.z - at[1]); if (!S.arenas[Q.id] && d < 210) S.arenas[Q.id] = arena(this, { id: Q.id, bossPos: at, R: Q.R }); const A = S.arenas[Q.id]; if (A) A.visible = d < 180; }
       for (const id of Object.keys(OWN)) { const z = Z[id]; if (!z || !z.bossPos) continue; const d = Math.hypot(p.x - z.bossPos[0], p.z - z.bossPos[1]); if (!S.arenas[id] && d < 200) S.arenas[id] = arena(this, z); const A = S.arenas[id]; if (A) A.visible = d < 170; }
     } catch (e) { S.failed = true; console.warn('[ruins]', e); }

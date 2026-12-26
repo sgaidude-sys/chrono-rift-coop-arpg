@@ -664,6 +664,7 @@
         Object.values(this.propInst).forEach((inst) => {
           if (inst && inst.userData && inst.userData.envShadow) inst.castShadow = on;
           if (inst?.treeBatches) inst.treeBatches[1].castShadow = on;
+          if (inst?.treeBatches?.shade) { inst.treeBatches.shade.castShadow = on; inst.castShadow = false; }   // its lighter shape casts for it
         });
       }
       this._treeFocus = null;

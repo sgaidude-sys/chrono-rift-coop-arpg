@@ -448,7 +448,7 @@
       if (this.groundMesh) this.groundMesh.castShadow = level !== 'low';
       // grass density / ambient particles
       // phones: grass is one of the biggest triangle costs, so they draw 40% fewer tufts at every level
-      if (this.grassMesh && this.grassCount) this.grassMesh.geometry.instanceCount = Math.max(500, Math.round(this.grassCount * Q.grass * (PHONE ? 0.6 : 1)));
+      if (this.grassMesh && this.grassCount) this.grassMesh.geometry.instanceCount = Math.max(500, Math.round(this.grassCount * (this._grassShare = Q.grass * (PHONE ? 0.6 : 1))));
       if (this.moteMesh && this.moteCount) this.moteMesh.geometry.setDrawRange(0, Math.round(this.moteCount * Q.motes));
       if (this._gfxBtn) this._gfxBtn.textContent = `✦ Graphics: ${Q.label}`;
       if (!silent && this.showLootToast) this.showLootToast(`✦ Graphics quality: ${Q.label}`);
@@ -554,7 +554,7 @@
     applyUltraLow(boot) {
       this._ultraLow = true;
       if (this.sunLight) this.sunLight.castShadow = false;                  // no shadow pass at all
-      if (this.grassMesh && this.grassCount) this.grassMesh.geometry.instanceCount = Math.max(300, Math.round(this.grassCount * (window.CR_WEAK && CR_WEAK.on ? 0.08 : PHONE ? 0.1 : 0.18)));   // Lite: sparser still
+      if (this.grassMesh && this.grassCount) this.grassMesh.geometry.instanceCount = Math.max(300, Math.round(this.grassCount * (this._grassShare = window.CR_WEAK && CR_WEAK.on ? 0.08 : PHONE ? 0.1 : 0.18)));   // Lite: sparser still
       if (this.moteMesh) this.moteMesh.geometry.setDrawRange(0, 0);
       this._propNear = 2;                                                   // trees and rocks: 2 chunks around the hero instead of 3
       if (this.updatePropStreaming && this.player) { try { this.updatePropStreaming(true); } catch (e) { /* world not ready */ } }

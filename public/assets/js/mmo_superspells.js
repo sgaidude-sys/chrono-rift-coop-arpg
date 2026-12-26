@@ -2169,11 +2169,12 @@
         }
       });
 
+      const casts = inst.castShadow || !!(inst.treeBatches && inst.treeBatches.shade && inst.treeBatches.shade.castShadow);
       const botGroup = new THREE.Mesh(inst.geometry, bot.mat);
       botGroup.position.set(x, 0, z);
       botGroup.rotation.y = r;
       botGroup.scale.setScalar(s);
-      botGroup.castShadow = inst.castShadow;
+      botGroup.castShadow = casts;
       botGroup.receiveShadow = false;
       this.scene.add(botGroup);
 
@@ -2184,7 +2185,7 @@
       topPivot.scale.setScalar(s);
       const topMesh = new THREE.Mesh(inst.geometry, top.mat);
       topMesh.position.set(0, -cutY, 0);
-      topMesh.castShadow = inst.castShadow;
+      topMesh.castShadow = casts;
       topMesh.receiveShadow = false;
       topPivot.add(topMesh);
       this.scene.add(topPivot);
