@@ -109,6 +109,8 @@
     'qm/tm_warchief': of('orc', { a: ['hide', 2.6, .46], b: ['hide', 10, .34], steel: 1 }),
     'boss_chrono_archon': of('plate')
   };
+  S.bone.ink = [1.20, .74, .40, .55]; S.crust.ink = S.ember.ink = [1.16, 1.0, .34, .55];
+  for (const k in B) B[k].ink = /^giant/.test(k) ? [1.08, /ignaroth/.test(k) ? .92 : 1.08, .20, 1] : [1.10, 1.14, .22, .6];        // bosses: deeper colour, deeper shade
   const WEAR = {
     slime: 'tm_moss_slime tm_pond_ooze tm_xblob more_slime blob_greenblob blob_pinkblob blob_greenspikyblob', tar: 'tm_tar', wet: 'tm_bog_toad tm_glub tm_gulper tm_squidle tm_oculi fly_glub fly_squidle blob_fish big_fish big_frog basic_frog monster_alien_oculichrysalis',
     scale: 'tm_moss_viper tm_matriarch tm_raptor basic_snake basic_snake_angry big_dino', chitin: 'tm_webspinner tm_thornwing tm_sandwasp tm_sandqueen tm_scolitex tm_stalker basic_spider basic_wasp fly_armabee fly_armabee_evolved monster_alien_scolitex monster_alien_cyclop',
@@ -125,6 +127,7 @@
     /steel|gold|crown/i.test(name) ? of('plate', { rough: .36, keep: 0 }) : /wood/i.test(name) ? of('hide', { a: ['fur', 2, .3], b: ['fur', 6, .2] }) : /crystal/i.test(name) ? S.ice : skin);
 
   // ---------------------------------------------------------------- the one hook
+  const PAINT = !!(window.CR_PAINT && window.CR_PAINT.on);           // the painted world (mmo_paint.js): flat clean colour, two tones of light, a drawn edge
   const LIVE = { value: 2 }, WHITE = new T.Color(1, 1, 1);
   const VARY = 'varying vec3 mqP; varying vec3 mqN;';
   const PARS = `
@@ -134,6 +137,7 @@
     uniform vec4 mqLit;   // through light, soft edge, direct highlight, sky highlight
     uniform vec4 mqMat;   // frozen inside, metal mask gain, steel from grey paint, glow into cracks
     uniform float mqWarm; // warm creases
+    uniform vec4 mqInk;   // painted: lift, colour, how dark the shade is, how much sculpted detail stays
     uniform vec3 mqGa; uniform vec3 mqGb; uniform vec4 mqG;   // boss grade: shade, edge; mix, contrast, saturation, edge strength
     ${VARY}
     vec4 mqTap(sampler2D t, vec3 p, vec3 w, vec3 px, vec3 py, out vec3 g) {
@@ -158,6 +162,7 @@
         vec3 lamp = texture2D(emissiveMap, vUv).rgb; float eye = 1.0 - .9 * smoothstep(.10, .40, max(lamp.r, max(lamp.g, lamp.b)));   // eyes and embers are smooth
         sum *= eye; cave = mix(.76, cave, eye); h = mix(.5, h, eye);
       #endif
+      ${PAINT ? 'sum *= mqInk.w; cave = mix(.76, cave, .3 + .7 * mqInk.w);' : ''}
       sum *= per * ${(SL * 2 / 7).toFixed(2)};
       vec3 g1 = cross(sy, normal), g2 = cross(normal, sx); float det = dot(sx, g1);
       vec3 q = abs(det) * normal - sign(det) * (dot(sum, ox) * g1 + dot(sum, oy) * g2); float L = dot(q, q);
@@ -165,7 +170,12 @@
       if (dot(normal, vViewPosition) < 0.0) normal = flatN;                                     // never let a bump face away
       mqSoft = normalize(mix(flatN, normal, .25) + 1e-6);                                       // outlines and rims follow the body, not every hair on it
       cave = clamp(cave, 0.0, 1.0); mqCave = mix(1.0, clamp(cave * 1.32, 0.0, 1.25), mqRgh.w);
-      vec3 c = diffuseColor.rgb; float l = dot(c, vec3(.3, .59, .11));
+      vec3 c = diffuseColor.rgb;
+      ${PAINT ? `#ifdef USE_MAP                                                 // broad strokes: the fine speckle of the photo-like skin is brushed out, its big shapes stay
+      { vec3 skinA = mapTexelToLinear(texture2D(map, vUv)).rgb, skinB = mapTexelToLinear(texture2D(map, vUv, 2.4)).rgb; c = max(c + diffuse * (skinB - skinA) * (.95 - .85 * mqInk.w), 0.0); }
+      #endif
+      { float q = dot(c, vec3(.3, .59, .11)); c = pow(c, vec3(1.0 / mqInk.x)); float q2 = dot(c, vec3(.3, .59, .11)); c = max(mix(vec3(q2), c, mix(mqInk.y, .72, smoothstep(.22, .55, q2))), 0.0); c = mix(c, c * c * (3.0 - 2.0 * min(c, 1.0)), .30) * .84; }` : ''}
+      float l = dot(c, vec3(.3, .59, .11));
       // boss grade: colder or warmer shade, a little less sugar
       if (mqG.x > 0.0) { c = mix(vec3(l), c, mqG.z); c = pow(max(c, 0.0), vec3(mqG.y)); c = mix(c * mqGa * 1.9, c, clamp(1.0 - mqG.x * (1.0 - l) - mqG.x * .35 * (1.0 - 2.0 * h), 0.0, 1.0)); c *= .98; }
       if (mqMat.x > 0.0) {                                                                      // cracks and bubbles below the surface move against it
@@ -180,10 +190,33 @@
       diffuseColor.rgb = c * (1.0 + .55 * mqMet);
     }`;
   const RIM = 'vec3 nV = normalize(normal + vec3(1e-5));', OUT = 'vec3 outgoingLight = reflectedLight.directDiffuse';
+  const CEL = `{
+      const vec3 W3 = vec3(.3, .59, .11);
+      vec3 Vv = normalize(vViewPosition + vec3(1e-5)), Nn = normalize(mix(mqSoft, normal, .2 + .5 * mqInk.w)), upV = viewMatrix[1].xyz, base = diffuseColor.rgb, cd = vec3(0.), was = vec3(0.), sun = vec3(0.), lc, D; float nl, k;
+      #if NUM_DIR_LIGHTS > 0
+      #pragma unroll_loop_start
+      for (int i = 0; i < NUM_DIR_LIGHTS; i++) { D = directionalLights[i].direction; lc = mix(vec3(dot(directionalLights[i].color, W3)), directionalLights[i].color, .22); nl = dot(Nn, D); k = smoothstep(.0, .11, nl);
+        sun += lc * k; cd += lc * mix(vec3(.70, .66, .88) * mqInk.z, vec3(.62), k); was += directionalLights[i].color * max(dot(normal, D), 0.); }
+      #pragma unroll_loop_end
+      #endif
+      float seen = clamp(dot(reflectedLight.directDiffuse, vec3(.33)) / max(1e-4, dot(was * diffuseColor.rgb * (1. - metalnessFactor), vec3(.33))), 0., 1.);
+      float lit = mix(1., smoothstep(.30, .55, seen), smoothstep(.10, .30, dot(was, vec3(.33)))), uy = dot(Nn, upV), turnK = 1. - clamp(dot(mqSoft, Vv), 0., 1.);
+      float gloss = 1. - smoothstep(.36, .72, roughnessFactor), up = dot(reflect(-Vv, Nn), upV);
+      vec3 dd = cd * mix(vec3(.80, .78, .92), vec3(1.), lit) * base;
+      dd *= 1. + mqMet * (.55 * smoothstep(.28, .36, up) * smoothstep(.80, .72, up) - .22);                                     // metal: a hard band of sky
+      float rim = smoothstep(.60, .74, turnK) * (.35 + .65 * smoothstep(-.3, .4, uy));
+      dd += rim * sun * lit * (base * .50 + .02);
+      reflectedLight.directDiffuse = dd;
+      vec3 sky = mix(vec3(dot(ambientLightColor, W3)), ambientLightColor, .6) * .85 + vec3(.25, .24, .285);
+      reflectedLight.indirectDiffuse = sky * base * (.92 + .26 * uy) * mix(vec3(.46, .46, .60), vec3(1.), mqInk.z * 2.);
+      reflectedLight.directSpecular *= .9 * gloss; reflectedLight.indirectSpecular *= .55 * gloss;
+      float ink = smoothstep(.80, .90, turnK) * (1. - rim * lit * .5); reflectedLight.directDiffuse *= 1. - .62 * ink; reflectedLight.indirectDiffuse *= 1. - .62 * ink;     // the drawn edge
+    }`;
   const POST = `
     if (mqLive > .5) {
+      ${PAINT ? CEL : ''}
       vec3 V = normalize(vViewPosition + vec3(1e-5)); float nv = clamp(dot(mqSoft, V), 0.0, 1.0), nl = dot(mqSoft, uAnimeSunV), edge = 1.0 - nv;
-      reflectedLight.indirectDiffuse *= mix(1.0, mqCave, .75); reflectedLight.indirectSpecular *= mqLit.w * mqCave * (1.0 + 1.5 * mqMet); reflectedLight.directSpecular *= mqLit.z * mix(1.0, mqCave, .6);
+      reflectedLight.indirectDiffuse *= mix(1.0, mqCave, ${PAINT ? '.80 * mqInk.w' : '.75'}); reflectedLight.indirectSpecular *= mqLit.w * mqCave * (1.0 + 1.5 * mqMet); reflectedLight.directSpecular *= mqLit.z * mix(1.0, mqCave, .6);
       if (mqLit.x > 0.0) {                                                                      // jelly, gills, thin wings: the light goes round and comes through
         float wrap = clamp((nl + .75) / 1.75, 0.0, 1.0) - clamp(nl, 0.0, 1.0), back = pow(clamp(dot(-V, uAnimeSunV) * .5 + .5, 0.0, 1.0), 3.0) * (.35 + .65 * edge);
         vec3 c = diffuseColor.rgb; float m = max(c.r, max(c.g, c.b)); c *= mix(vec3(1.0), c / max(m, .02), .55) * 1.25;
@@ -208,7 +241,7 @@
       mqTa: { value: tile(a[0]) }, mqTb: { value: tile(b[0]) }, mqLive: LIVE,
       mqRel: { value: new T.Vector4(a[1] / size, a[2], b[1] / size, b[2]) }, mqRgh: { value: new T.Vector4(s.rough, mat.roughnessMap ? (s.keep == null ? .45 : s.keep) : 0, s.rv || 0, s.cav || 0) },
       mqLit: { value: new T.Vector4(s.sss || 0, s.fuzz || 0, sp[0], sp[1]) }, mqMat: { value: new T.Vector4(s.deep || 0, mat.metalnessMap || /steel|gold/i.test(mat.name) ? s.metal || 1 : 1, s.steel || 0, s.glow || 0) },
-      mqWarm: { value: s.warm || 0 }, mqGa: { value: WHITE }, mqGb: { value: WHITE }, mqG: { value: new T.Vector4(0, 1, 1, 0) }
+      mqWarm: { value: s.warm || 0 }, mqInk: { value: new T.Vector4(...(s.ink || [1.24, 1.15, .40, .42])) }, mqGa: { value: WHITE }, mqGb: { value: WHITE }, mqG: { value: new T.Vector4(0, 1, 1, 0) }
     };
     wear.set(mat, U);
     const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey === T.Material.prototype.customProgramCacheKey ? '' : mat.customProgramCacheKey();
@@ -217,7 +250,7 @@
       if (!r.capabilities.isWebGL2 || sh.fragmentShader.indexOf('uAnimeSunCol') < 0 || sh.fragmentShader.indexOf('#include <normal_fragment_maps>') < 0) return;
       Object.assign(sh.uniforms, U);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + VARY).replace('#include <begin_vertex>', '#include <begin_vertex>\nmqP = position; mqN = normal;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + PARS).replace('#include <normal_fragment_maps>', BODY).replace(OUT, POST + OUT).replace(RIM, 'vec3 nV = normalize(mqSoft + vec3(1e-5));');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + PARS).replace('#include <normal_fragment_maps>', BODY).replace(OUT, POST + OUT).replace(RIM, 'vec3 nV = normalize(mqSoft + vec3(1e-5));').replace('uAnimeRim * rimMask * uAnimeRimK', PAINT ? 'uAnimeRim * rimMask * uAnimeRimK * .30' : 'uAnimeRim * rimMask * uAnimeRimK');
     };
     mat.customProgramCacheKey = () => key + '|mq1';
     mat.needsUpdate = true;                                            // before the first draw: called while the body is being put together
