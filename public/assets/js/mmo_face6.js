@@ -218,8 +218,9 @@ const WHOLE=`#include <lights_fragment_end>
 F4.WHOLE6={light:WHOLE,shadow:ONCE};
 const cl=v=>v<0?0:v>1?1:v;
 F4.CEL6=CEL;
-F4.build6=function(cls,J,U){
-  const D=J.faces[cls],N0=D.n,S=STYLE[cls],raw=Uint8Array.from(atob(D.d),c=>c.charCodeAt(0)),q=new Uint16Array(raw.buffer),nv=J.nv,nu=J.nu,half=(nu+1)/2,n=nu*nv,mid=half-1;
+// the sculpted surface, unpacked once per face however many people wear it
+const shape6=F4.shape6=function(D,J){
+  const N0=D.n,raw=Uint8Array.from(atob(D.d),c=>c.charCodeAt(0)),q=new Uint16Array(raw.buffer),nv=J.nv,nu=J.nu,half=(nu+1)/2,n=nu*nv,mid=half-1;
   const pos=new Float32Array(n*3),rest=new Float32Array(n*3),fl=new Float32Array(n),und=new Float32Array(n),ix=[];
   for(let k=0,i=0;k<3;k++)for(let a=0;a<nv;a++){let v=0;for(let c=0;c<half;c++,i++){v=(v+q[i])&65535;const p=D.lo[k]+v/65535*(D.hi[k]-D.lo[k]),r=(a*nu+mid+c)*3+k,l=(a*nu+mid-c)*3+k;rest[r]=p;rest[l]=k?p:-p;}}
   for(let i=0;i<n;i++)pos.set([rest[i*3]+D.cx,rest[i*3+2],-rest[i*3+1]],i*3);
@@ -231,6 +232,11 @@ F4.build6=function(cls,J,U){
   for(let i=0;i<n;i++){const a=Math.floor(i/nu),z=rest[i*3+2];und[i]=a>chin?1:cl((-N[i*3+1]-.62)/.20)*cl((N0.bot+.020-z)/.010);}          // shade under the jaw, easing down the neck
   for(let it=0;it<16;it++){const u=und.slice();for(let a=1;a<nv-1;a++)for(let c=1;c<nu-1;c++){const i=a*nu+c;und[i]=(u[i]*2+u[i-1]+u[i+1]+u[i-nu]+u[i+nu])/6;}}            // one smooth line under the jaw
   A('fUnd',und,1);
+  return {G,rest,chin};
+};
+F4.build6=function(cls,J,U){
+  const D=J.faces[cls],N0=D.n,S=STYLE[cls],{G:G0,rest,chin}=D.kit||(D.kit=shape6(D,J)),nv=J.nv,nu=J.nu,half=(nu+1)/2,mid=half-1;
+  const G=new THREE.BufferGeometry();for(const k in G0.attributes)G.setAttribute(k,k==='position'?G0.attributes[k].clone():G0.attributes[k]);G.setIndex(G0.index);
   const lin=c=>new THREE.Color(...c).convertSRGBToLinear(),V4=(...a)=>new THREE.Vector4(...a),val=o=>{const r={};for(const k in o)r[k]={value:o[k]};return r;};
   Object.assign(U,val({fG:new THREE.Vector3(D.ez,N0.mz,N0.bot),fO:D.bot,sE:V4(...S.eye),sT:S.eye[4],sF:V4(...S.iris,...S.lash),sB:V4(...S.brow),sM:V4(S.mouth[0],S.mouth[1],N0.nz,0),sP:new THREE.Vector3(...S.lips),sN:new THREE.Vector2(...S.nose),sL:S.lid,
     sV:{vanguard:.55,arcanist:.7,berserker:.9,ranger:.9}[cls]||.6,sH:new THREE.Vector3(.0405,.006,0),cMid:lin(S.mid),cDark:lin(S.dark),cGlow:lin(S.glow),cLash:lin(S.lashC),cBrow:lin(S.browC),cLip:lin(S.lip)}));
