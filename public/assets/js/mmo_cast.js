@@ -31,10 +31,18 @@
     for (let i = 0; i < n; i++) v.fromArray(S, at[i] * 3).normalize().toArray(out, i * 3);
     g.setAttribute('hN', new THREE.BufferAttribute(out, 3));
   }
+  // a film hangs its own effects on the actor's materials (the floor contact, fading into light): the new ones carry them on
+  function carry(m, src, gone) {
+    const mine = m.onBeforeCompile, hook = src.onBeforeCompile, key = m.customProgramCacheKey, theirs = src.customProgramCacheKey;
+    m.color.multiply(src.color);
+    m.onBeforeCompile = function (s, r) { mine.call(this, s, r); hook.call(this, s, r); if (gone && s.uniforms.presence) gone.u = s.uniforms.presence; };
+    m.customProgramCacheKey = function () { return key.call(this) + '|' + theirs.call(src); };
+    return m;
+  }
   const SUN = 'k=ss(.02,.10,nl);', shaded = (u) => SUN.replace(';', '*(1.-.85*' + u + ');');               // no sun under the jaw
   // skin beside the drawn face is lit by the face's own rule; the neck stands in the shade of the jaw and clears toward the collar
   function skinMat(W, low) {
-    const m = new THREE.MeshStandardMaterial({ color: lin(W.skin), roughness: 1, metalness: 0, skinning: true }); m.name = 'CastSkin';
+    const m = new THREE.MeshStandardMaterial({ color: lin(W.skin), roughness: 1, metalness: 0, skinning: true, side: low ? THREE.DoubleSide : THREE.FrontSide }); m.name = 'CastSkin';
     m.onBeforeCompile = (s) => {
       if (window.injectTerrain) window.injectTerrain(s, m);
       const f = (v) => v.toFixed(4), top = W.eye + (W.open ? .0270 : .0400) * W.s,
@@ -56,11 +64,10 @@
   }
   // cloth and leather: the painted picture, lifted out of the dark so the two tones and the ink can be read
   function clothMat(src, W) {
-    const m = src.clone(); if (m.normalScale) m.normalScale.multiplyScalar(.6); if (!src.map) return CR_TOON.paint(m);
-    m.color.copy(src.color);
+    const m = src.clone(); if (m.normalScale) m.normalScale.multiplyScalar(.6); m.color.setRGB(1, 1, 1); if (!src.map) return CR_TOON.paint(carry(m, src));
     m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n {vec3 c=diffuseColor.rgb;float l=dot(c,vec3(.3,.55,.15));c=mix(vec3(l),c,.80);diffuseColor.rgb=max(c,0.)*pow(max(l,.004),-.42)*' + W.cloth.toFixed(2) + '+vec3(' + W.dye.map((v) => v.toFixed(3)).join() + ');}'); };
     m.customProgramCacheKey = () => 'castcloth' + W.dye;
-    return CR_TOON.paint(m);
+    return CR_TOON.paint(carry(m, src));
   }
   // strands in two flat tones, read from the hair's own picture
   function hairMat(src, W) {
@@ -69,7 +76,7 @@
     m.onBeforeCompile = function (s, r) { base.call(this, s, r); s.uniforms.cA = { value: lin(W.hair[0]) }; s.uniforms.cB = { value: lin(W.hair[1]) };
       s.fragmentShader = 'uniform vec3 cA,cB;\n' + s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n {float l=pow(dot(diffuseColor.rgb,vec3(.33)),.4545);diffuseColor.rgb=mix(cA,cB,.30+.70*smoothstep(hM-.05,hM+.05,l));}').replace('void main() {', 'uniform float hM;\nvoid main() {'); s.uniforms.hM = { value: tone(src.map) }; };
     m.customProgramCacheKey = () => 'casthair';
-    return CR_TOON.paint(m);
+    return CR_TOON.paint(carry(m, src));
   }
   const tones = new WeakMap();
   function tone(map) {                                             // the middle brightness of the strands
@@ -97,7 +104,7 @@
       let x = 0, y = 0, z = 0, lo = 9, hi = 0; for (let k = 0; k < 3; k++) { const i = ix[t + k]; x += Math.abs(P.getX(i)) / 3; y += P.getY(i) / 3; z += P.getZ(i) / 3; lo = Math.min(lo, P.getY(i)); hi = Math.max(hi, P.getY(i)); }
       if (lo > low + .036 && hi < top && z > -.040 && x < .060) continue;           // well inside the new face; the shader cuts the rest to a clean line
       keep.push(ix[t], ix[t + 1], ix[t + 2]);
-      if (!(z > -.045 && y > low - .040 && y < top + .030 && x < W.ear)) line.push(ix[t], ix[t + 1], ix[t + 2]);      // no ink along the seam
+      if (!(z > (y < low + .100 ? -.085 : -.045) && y > low - .040 && y < top + .030 && x < W.ear)) line.push(ix[t], ix[t + 1], ix[t + 2]);      // no ink along the seam
     }
     // the old throat and chin draw in behind the new neck
     const Q = new Float32Array(P.count * 3), A = W.neck[0], R = W.neck[1] * .965;
@@ -125,22 +132,31 @@
     sk.bones[i].add(o);
     { const m = o.material, prev = m.onBeforeCompile; m.onBeforeCompile = (s) => { prev.call(m, s); s.fragmentShader = s.fragmentShader.replace(SUN, shaded('ss(.40,.60,fJ)')); }; m.customProgramCacheKey = () => 'castface'; }
     if (W.old) { age(o.material); o.receiveShadow = head.receiveShadow = false; }
-    head.castShadow = false; head.geometry = cutHead(head, W, D); yield; head.morphTargetInfluences = head.morphTargetDictionary = undefined;
-    const skin = skinMat(W), neck = skinMat(W, W.eye - (D.ez - D.bot) * W.s);
+    head.castShadow = false; head.geometry = cutHead(head, W, D); yield;
+    const gone = { u: null }, first = [].concat(head.material)[0], inks = []; let skin = null; U.cSkin.value.multiply(first.color); carry(o.material, first, gone); o.material.color.setRGB(1, 1, 1);
+    const neck = skinMat(W, W.eye - (D.ez - D.bot) * W.s);
     for (const m of all) {
       if (HIDE.test(m.name)) { m.visible = false; continue; }
       const src = [].concat(m.material)[0]; if (!src || !src.isMeshStandardMaterial) continue;
-      if (m === head) m.material = neck; else if (BARE.test(src.name)) m.material = skin;
+      if (m === head) m.material = carry(neck, src); else if (BARE.test(src.name)) m.material = skin || (skin = carry(skinMat(W), src));
       else if (/Hair/.test(m.name)) m.material = hairMat(src, W);
       else m.material = clothMat(src, W);
-      if (m.isSkinnedMesh && m.visible) { smooth(m.geometry); CR_TOON.outline(m); yield; }
+      if (m.isSkinnedMesh && m.visible) { smooth(m.geometry); inks.push(CR_TOON.outline(m)); yield; }
     }
-    const f = { mesh: o, uniforms: U, act(p, gaze) {
+    const f = { mesh: o, uniforms: U, act(p, gaze) { f.seen = 0;
       U.fA.value.set(p.eyeBlink_L || 0, p.eyeBlink_R || 0, 0, (p.jawOpen || 0) * .95);
       U.fB.value.set((p.mouthSmile || 0) * 1.5, Math.min(1, (p.mouthFrown || 0) * 1.4), p.mouthWide || 0, p.mouthO || 0);
       U.fC.value.set(p.browUp || 0, Math.max(-1, Math.min(1, (p.browSad || 0) * 1.5 - (p.browAngry || 0) * 1.5)), 0, 0);
       U.fD.value.set((gaze ? gaze[0] : 0) / 20, (gaze ? gaze[1] : 0) / 13, 0, Math.max(0, (p.browSad || 0) - .75));
+      const line = !f.echo && !(gone.u && gone.u.value < .985); for (const k of inks) if (k) k.visible = line;         // no ink on someone made of light
     } };
+    // some films steer the old eyes themselves (acting.lyraGaze): their picture's offset and the lids
+    let eyes = null; model.traverse((q) => { if (q.name === 'Eyes' && q.material) eyes = [].concat(q.material)[0].map; });
+    const lids = head.morphTargetDictionary || {}, w = head.morphTargetInfluences;
+    o.onBeforeRender = () => {
+      if (eyes && !f.seen) { f.seen = 1; U.fD.value.x -= eyes.offset.x * 10; U.fD.value.y += eyes.offset.y * 10; }
+      if (w) for (const [k, c] of [['eyeBlink_L', 'x'], ['eyeBlink_R', 'y']]) if (w[lids[k]]) { U.fA.value[c] = Math.max(U.fA.value[c], w[lids[k]]); w[lids[k]] = 0; }
+    };
     f.act({}); return (model.userData.cast = f);
   }
   window.CR_CAST = { load, wear, dress, WHO };

@@ -130,7 +130,7 @@
   const late = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(null), ms))]);
   async function prepare(root, cls) {
     if (kits[cls]) return;
-    const data = await late(CR_FACE4.load(), 9000), mesh = data && bodyOf(root); if (!mesh) return;
+    const data = await late(CR_FACE4.load(cls), 9000), mesh = data && bodyOf(root); if (!mesh) return;
     const old = mesh.geometry;
     try {
       mesh.geometry = old.clone();

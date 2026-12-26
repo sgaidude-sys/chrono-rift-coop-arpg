@@ -852,7 +852,7 @@
       if(!animated)return model(url+'.glb');
       return model(url+'_faces.glb?v=1').catch(()=>model(url+'.glb'));
     };
-    const plate=faces&&D.id!=='the_oath'?Promise.all([window.CR_HEROFACE?.loadPlate(cls),window.CR_FACE4?.load()]).then(r=>r[0]):null;
+    const plate=faces&&D.id!=='the_oath'?Promise.all([window.CR_HEROFACE?.loadPlate(cls),window.CR_FACE4?.load(cls)]).then(r=>r[0]):null;
     return Promise.all([loadGameSky(),D.boss||D.stone?hallMaps():null,
       model('assets/models/heroes/hero_'+cls+'.glb?v=5'),npc('ranger',faces?.hasLyra(D.id)),
       model('assets/models/animations_arpg.glb'),D.boss?model(D.boss).catch(()=>null):null,

@@ -505,8 +505,9 @@ float hBand(float s,float z,float f,float zf,float w){return mix(.5,hNoise(vec2(
   f.pose=e=>{U.fA.value.set(e.bl??e.b??0,e.br??e.b??0,e.sq||0,e.open||0);U.fB.value.set(e.smile||0,e.frown||0,e.wide||0,e.round||0);U.fC.value.set(e.up||0,e.inn||0,e.smirk||0,e.puff||0);U.fD.value.set(e.x||0,e.y||0,e.blush||0,e.tear||0);};
   return f;}};
 // Films: the face data travels with the film's other files, then follows the same expression tracks as the older face.
-let faces4=null,loading=null;
-CR_FACE4.load=()=>loading||(loading=fetch(CR_FACE4.build6?'assets/models/heroes/hero_faces6.json?v=3':'assets/models/heroes/hero_faces4.json?v=5').then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json();}).then(d=>faces4=d).catch(e=>{loading=null;console.warn('[face4]',e);return null;}));
+let faces4=null;const loading={};
+// one small file per heroine: nobody waits for the other three. Answers with all the faces that are in so far.
+CR_FACE4.load=cls=>{const k=CR_FACE4.build6?cls:'all';return loading[k]||(loading[k]=fetch(CR_FACE4.build6?'assets/models/heroes/hero_face6_'+cls+'.json?v=1':'assets/models/heroes/hero_faces4.json?v=5').then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json();}).then(d=>{if(faces4)Object.assign(faces4.faces,d.faces);else faces4=d;return faces4;}).catch(e=>{delete loading[k];console.warn('[face4]',e);return null;}));};
 CR_FACE4.wear=(model,f,cls,fill=1)=>{const it=CR_FACE4.wearSteps(model,f,cls,fill);let r;while(!(r=it.next()).done);return r.value;};
 // The same work in slices of a few milliseconds, for a film that is prepared while the player is still fighting.
 CR_FACE4.wearSteps=function*(model,f,cls,fill=1){

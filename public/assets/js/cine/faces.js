@@ -296,7 +296,7 @@
   }
 
   function morphActor(S,actor,role,voiceFile){
-    const drawn=window.CR_CAST&&actor?CR_CAST.wear(actor.model,role==='human'?'malakor':'lyra'):null;
+    const drawn=window.CR_CAST&&actor?CR_CAST.wear(actor.model,role==='human'?'malakor':'lyra'):null;if(drawn)drawn.echo=S.def.id==='lady_seraph';
     // Resolve names independently on each primitive. Their index order can differ.
     const parts=[];
     actor.model.traverse(m=>{
