@@ -15,7 +15,7 @@
 (function () {
   'use strict';
   const isTouch = () => document.body.classList.contains('touch-ui');
-  const kc = (k) => `<span class="ui-kc tut-k">${k}</span>`;
+  const kc = (k) => `<span class="ui-kc tut-k">${window.CR_KEYS && /^(\w|SPACE)$/.test(k) ? CR_KEYS.k(k) : k}</span>`;
 
   const STEPS = [
     { id: 'move', title: 'Find your footing',
@@ -146,7 +146,7 @@
       const m = document.createElement('div');
       m.id = 'controls-modal'; m.className = 'modal-backdrop';
       const groups = SHEET.map(([g, rows]) => `<div><h4>${g}</h4>${rows.map(([label, keys]) =>
-        `<div class="cs-row"><span>${label}</span><span class="ks">${keys.map(k => `<span class="ui-kc">${k}</span>`).join('')}</span></div>`).join('')}</div>`).join('');
+        `<div class="cs-row"><span>${label}</span><span class="ks">${keys.map(k => `<span class="ui-kc" data-k="${k}">${k}</span>`).join('')}</span></div>`).join('')}</div>`).join('');
       m.innerHTML = `<div class="modal-box"><div class="cs-head"><h2>Controls</h2><button class="mini-btn" data-close>✕ Close [ESC]</button></div><div class="cs-grid">${groups}</div></div>`;
       document.body.appendChild(m);
       m.querySelector('[data-close]').onclick = () => this.closeModals();

@@ -39,7 +39,7 @@
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   const UI = () => window.CR_OP_UI || { talk() {}, voiced() {}, heroTalk() {}, caption() {}, hideTalk() {}, LYRA: ['Lyra', 'assets/icons/portrait_lyra.webp'] };
   const footing = 'FIND YOUR FOOTING';
-  const walkHint = '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move · <kbd>RMB</kbd> drag to look';
+  const walkHint = () => [...'WASD'].map(k => '<kbd>' + (window.CR_KEYS ? CR_KEYS.k(k) : k) + '</kbd>').join('') + ' Move · <kbd>RMB</kbd> drag to look';
   const frameCove = stage => { if (window.CR_COVE_FRAME) window.CR_COVE_FRAME(stage); };
   const lyra = (t, s) => { const u = UI(); u.talk(u.LYRA[0], u.LYRA[1], t, s || 5); };
   const lyraV = (id, t, s, w) => { const u = UI(); if (u.voiced && game) u.voiced(game, id, u.LYRA[0], u.LYRA[1], t, s, w); else lyra(t, s); };
@@ -3453,7 +3453,7 @@ void main() {
       // Apply the beach layout while the picker still covers the HUD.
       // Otherwise the browser paints all the town panels for a single frame.
       if (!document.body.classList.contains('touch-ui')) {
-        UI().hints?.([{ k:'b', html:walkHint }]);
+        UI().hints?.([{ k:'b', html:walkHint() }]);
         frameCove('prepare');
       }
       let built = null;
@@ -3525,7 +3525,7 @@ void main() {
         if (this._lv && !veilDone && !document.body.classList.contains('touch-ui')) {
           const u = UI();
           if (document.body.dataset.coveShot !== 'prepare') {
-            u.hints?.([{ k:'b', html:walkHint }]);
+            u.hints?.([{ k:'b', html:walkHint() }]);
             frameCove('prepare');
           }
           this.warmDamageDigits?.();
@@ -3772,7 +3772,7 @@ void main() {
       }
       if (n === 1) {
         B.sub = touch ? 'Drag the joystick to walk to the glowing marker' : 'Walk to the glowing marker';
-        H([{ k: 'b', html: walkHint }]);
+        H([{ k: 'b', html: walkHint() }]);
       } else if (n === 2) {
         B.want = ['sprint']; B.sub = touch ? 'Push the joystick all the way to run to the rowboat' : 'Run to the wrecked rowboat';
         this.cvSpawnFlyby();

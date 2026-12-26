@@ -1370,6 +1370,50 @@
       <button type="button" data-c="berserker" style="--c:#ff8a6b"><div class="ic"><img src="assets/icons/portrait_berserker.webp?v=4" alt=""></div><div class="n">Berserker</div><div class="r">Twin Battleaxes<br>Relentless fury</div><span class="k">4</span></button>
     </div></div>
     <div class="bar"><i></i></div><div class="m" id="cr-boot-msg">Loading the realm…</div></div></div>
+  <script>
+  /* Keys by place, not by letter. Runs before every other key listener.
+     French (AZERTY), Russian, Greek... keyboards send other letters from the W A S D and number keys: translate them to
+     what the game expects. The player's own key choices (Settings, Controls) go through the same door.
+     CR_KEYS.map: physical key -> the key whose job it does (always a one-to-one swap). */
+  (function () {
+    var K = window.CR_KEYS = { map: {}, az: false }, STORE = 'cr_keys_v1', down = {}, HOT = { KeyW: 'z', KeyZ: 'w', KeyQ: 'a', KeyA: 'q' };
+    try { K.map = JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch (e) { K.map = {}; }
+    try { K.az = /^fr(-(FR|BE))?$/i.test(navigator.language || ''); } catch (e) { /* unknown */ }     // a guess for the labels, until a key tells
+    var NAMES = { Space: [' ', 'SPACE'], ShiftLeft: ['Shift', 'SHIFT'], ShiftRight: ['Shift', 'R SHIFT'], AltLeft: ['Alt', 'ALT'], ControlLeft: ['Control', 'CTRL'], ArrowUp: ['ArrowUp', '\u2191'], ArrowDown: ['ArrowDown', '\u2193'],
+      ArrowLeft: ['ArrowLeft', '\u2190'], ArrowRight: ['ArrowRight', '\u2192'], Tab: ['Tab', 'TAB'], Backquote: ['`', '`'], Minus: ['-', '-'], Equal: ['=', '='], BracketLeft: ['[', '['], BracketRight: [']', ']'], Semicolon: [';', ';'],
+      Quote: ["'", "'"], Backslash: ['\\', '\\'], Comma: [',', ','], Period: ['.', '.'], Slash: ['/', '/'], CapsLock: ['CapsLock', 'CAPS'] };
+    function key(c) { return /^Key/.test(c) ? c[3].toLowerCase() : /^Digit/.test(c) ? c[5] : (NAMES[c] || [c])[0]; }
+    // the letter printed on a physical key
+    K.name = function (c) { return NAMES[c] ? NAMES[c][1] : /^Numpad/.test(c) ? 'NUM ' + c.slice(6).toUpperCase() : K.az && HOT[c] ? HOT[c].toUpperCase() : /^Key/.test(c) ? c[3] : /^Digit/.test(c) ? c[5] : c.toUpperCase(); };
+    // which physical key does the job of c, and the label for it
+    K.at = function (c) { for (var p in K.map) if (K.map[p] === c) return p; return c; };
+    K.label = function (c) { return K.name(K.at(c)); };
+    K.k = function (l) { return K.label(l.length === 1 ? (/\d/.test(l) ? 'Digit' : 'Key') + l : l === 'SPACE' ? 'Space' : l); };
+    // physical key p now does c's job; whatever p did before moves to c's old key
+    K.set = function (c, p) { var old = K.at(c), was = K.map[p] || p; if (old === p) return; K.map[p] = c; K.map[old] = was; for (var q in K.map) if (K.map[q] === q) delete K.map[q]; save(); };
+    K.reset = function () { K.map = {}; save(); };
+    function save() { try { localStorage.setItem(STORE, JSON.stringify(K.map)); } catch (e) { /* this visit only */ } window.dispatchEvent(new Event('cr-keys')); }
+    function on(e) {
+      if (K.hold || !e.isTrusted || !e.code || !e.key || e.ctrlKey || e.metaKey || e.isComposing) return;
+      var t = document.activeElement, c = e.code, k = e.key.toLowerCase(), up = e.type === 'keyup';
+      if (!up && t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+      if (HOT[c] && /^[a-z]$/.test(k)) { var az = HOT[c] === k; if (az !== K.az && (az || k === c[3].toLowerCase())) { K.az = az; window.dispatchEvent(new Event('cr-keys')); } }
+      var to = up ? down[c] : K.map[c] || c;
+      if (up) delete down[c];
+      if (!to) return;
+      if (to === c) {
+        // same job, but does this keyboard send the letter the game listens for?
+        var letter = /^Key/.test(c) && (HOT[c] === k || (k.length === 1 && k.charCodeAt(0) > 127)), digit = /^Digit[1-5]$/.test(c) && !e.shiftKey && !/^\d$/.test(k);
+        if (!letter && !digit) { if (!up) delete down[c]; return; }
+      }
+      if (!up) down[c] = to;
+      e.stopImmediatePropagation();
+      var n = new KeyboardEvent(e.type, { key: key(to), code: to, bubbles: true, cancelable: true, repeat: e.repeat, shiftKey: e.shiftKey || /^Shift/.test(to), altKey: /^Alt/.test(to) });
+      if (!(e.target || document.body).dispatchEvent(n)) e.preventDefault();
+    }
+    window.addEventListener('keydown', on, true); window.addEventListener('keyup', on, true);
+  })();
+  </script>
   <script>(function () {
     // a brand-new player on the portal build picks a hero here, while the game loads (mmo_prologue.js
     // creates the hero; mmo_account.js waits for the pick before entering the world)
@@ -2319,17 +2363,19 @@
         this.voiceGain.gain.value = 1.0;
 
         // Low health muffles the soundscape. Keep defensive cues and speech clear.
-        this.musicGain.connect(this.lowpassNode);
-        this.ambGain.connect(this.lowpassNode);
-        this.sfxGain.connect(comp);
+        // The player's own volumes (Settings, Sound) sit after each bus, so fades and ducking never fight them.
+        const V = this.userVol = {}, own = (id, from, to) => { const n = V[id] = this.ctx.createGain(); n.gain.value = window.CR_VOL ? CR_VOL(id) : 1; from.connect(n); n.connect(to); };
+        own('music', this.musicGain, this.lowpassNode);
+        own('amb', this.ambGain, this.lowpassNode);
+        own('sfx', this.sfxGain, comp);
         this.lowpassNode.connect(comp);
-        this.voiceGain.connect(comp);
+        own('voice', this.voiceGain, comp);
         // Duck the world during memories. The game and platform mute
         // controls stay on the shared master, including during playback.
         this.worldGain = this.ctx.createGain();
         comp.connect(this.worldGain);
         this.worldGain.connect(this.masterGain);
-        this.masterGain.connect(this.ctx.destination);
+        own('master', this.masterGain, this.ctx.destination);
 
         // sound effects download after the hero model, so a slow connection gets into the world first
         (window.CR_HERO_READY || Promise.resolve()).then(() => this.preloadSamples());
@@ -9561,8 +9607,9 @@
               this.orbitDragStart.moved = true;
             }
             if (this.orbitDragStart.moved) {
-              this.cameraYaw -= e.movementX * 0.0075;
-              this.cameraPitch = Math.max(0.04, Math.min(1.3, this.cameraPitch + e.movementY * 0.005));
+              const O = window.CR_OPTS || {}, sens = O.look || 1;
+              this.cameraYaw -= e.movementX * 0.0075 * sens;
+              this.cameraPitch = Math.max(0.04, Math.min(1.3, this.cameraPitch + e.movementY * 0.005 * sens * (O.invert ? -1 : 1)));
             }
           }
         });
@@ -11903,7 +11950,7 @@
   <script src="assets/js/mmo_skillvfx.js?v=16"></script>
   <script src="assets/js/mmo_talents.js?v=12"></script>
   <script src="assets/js/mmo_ui.js?v=29"></script>
-  <script src="assets/js/mmo_tutorial.js?v=12"></script>
+  <script src="assets/js/mmo_tutorial.js?v=13"></script>
   <script src="assets/js/mmo_social.js?v=25"></script>
   <script src="assets/js/mmo_epic.js?v=14"></script>
   <script src="assets/js/mmo_travel.js?v=20"></script>
@@ -11927,11 +11974,11 @@
   <script src="assets/js/mmo_mobilehud.js?v=10"></script>
   <script src="assets/js/mmo_net.js?v=14"></script>
   <script src="assets/js/mmo_netbatch.js?v=6"></script>
-  <script src="assets/js/mmo_teach.js?v=13"></script>
+  <script src="assets/js/mmo_teach.js?v=14"></script>
   <script src="assets/js/mmo_foes.js?v=5"></script>
   <script src="assets/js/mmo_legend.js?v=4"></script>
   <script src="assets/js/mmo_rewards.js?v=20"></script>
-  <script src="assets/js/mmo_flair.js?v=24"></script>
+  <script src="assets/js/mmo_flair.js?v=25"></script>
   <script src="assets/js/mmo_heropbr.js?v=2"></script>
   <script src="assets/js/mmo_gacha.js?v=15"></script>
   <script src="assets/js/mmo_inkcine.js?v=17"></script>
@@ -11940,7 +11987,7 @@
   <script src="assets/js/mmo_frontend.js?v=14"></script>
   <script src="assets/js/mmo_offline.js?v=4"></script>
   <script src="assets/js/mmo_daily.js?v=11"></script>
-  <script src="assets/js/mmo_prologue.js?v=85"></script>
+  <script src="assets/js/mmo_prologue.js?v=86"></script>
   <script src="assets/js/mmo_friends.js?v=17"></script>
   <script src="assets/js/mmo_engage.js?v=21"></script>
   <script src="assets/js/mmo_sets.js?v=18"></script>
@@ -11980,7 +12027,7 @@
   <script src="assets/js/mmo_stream.js?v=1"></script>
   <script src="assets/js/mmo_riftvfx.js?v=12"></script>
   <script src="assets/js/mmo_cove_ui.js?v=9"></script>
-  <script src="assets/js/mmo_cove.js?v=95"></script>
+  <script src="assets/js/mmo_cove.js?v=96"></script>
   <script src="assets/js/mmo_fungi.js?v=3"></script>
   <script src="assets/js/mmo_meadows.js?v=30"></script>
   <script src="assets/js/mmo_whisperwood.js?v=12"></script>
@@ -12041,5 +12088,6 @@
   <script src="assets/js/mmo_clarity.js?v=1"></script>
   <script src="assets/js/mmo_worldvfx.js?v=1"></script>
   <script src="assets/js/mmo_react.js?v=1"></script>
+  <script src="assets/js/mmo_settings.js?v=1"></script>
 </body>
 </html>

@@ -2110,8 +2110,7 @@
 
     renderComfort() {
       const r = orig.renderComfort ? orig.renderComfort.apply(this, arguments) : undefined;
-      const body = document.querySelector('#comfort-modal .cf-body');
-      if (body && !body.querySelector('[data-gfx]')) {
+      for (const body of document.querySelectorAll('.cf-body')) if (!body.querySelector('[data-gfx]')) {
         const row = document.createElement('div'); row.className = 'cf-row';
         row.innerHTML = '<div>Gear effects<small>How strongly rare gear glows and sparkles on heroes</small></div><div class="cf-seg">' +
           [['full', 'Full'], ['subtle', 'Subtle'], ['off', 'Off']].map(([v, l]) => `<button data-gfx="${v}" class="${FXL === v ? 'on' : ''}">${l}</button>`).join('') + '</div>';

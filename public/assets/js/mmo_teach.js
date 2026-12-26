@@ -61,12 +61,12 @@
   #comfort-modal .modal-box { max-width: 440px; }
   #comfort-modal h2 { font: 700 17px 'Cinzel', serif; letter-spacing: 3px; margin: 0; }
   #comfort-modal .cf-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-  #comfort-modal .cf-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,.07);
+  .cf-body .cf-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,.07);
     font: 600 13px 'Plus Jakarta Sans', Inter, sans-serif; color: rgba(245,242,235,.9); }
-  #comfort-modal .cf-row small { display: block; font-weight: 500; font-size: 11px; color: rgba(245,242,235,.55); margin-top: 2px; }
-  #comfort-modal .cf-seg { display: flex; gap: 4px; flex-shrink: 0; }
-  #comfort-modal .cf-seg button { all: unset; cursor: pointer; padding: 5px 10px; border-radius: 2px; border: 1px solid rgba(154,164,184,.25); font: 600 11.5px 'Plus Jakarta Sans', Inter, sans-serif; color: #c9d4ea; }
-  #comfort-modal .cf-seg button.on { background: rgba(255,213,107,.18); border-color: #ffd56b; color: #ffd56b; }
+  .cf-body .cf-row small { display: block; font-weight: 500; font-size: 11px; color: rgba(245,242,235,.55); margin-top: 2px; }
+  .cf-body .cf-seg { display: flex; gap: 4px; flex-shrink: 0; }
+  .cf-body .cf-seg button { all: unset; cursor: pointer; padding: 5px 10px; border-radius: 2px; border: 1px solid rgba(154,164,184,.25); font: 600 11.5px 'Plus Jakarta Sans', Inter, sans-serif; color: #c9d4ea; }
+  .cf-body .cf-seg button.on { background: rgba(255,213,107,.18); border-color: #ffd56b; color: #ffd56b; }
   body.cr-noflash #screen-fx.synergy-flash { animation: none !important; opacity: 0 !important; }`;
 
   const GP = ChronoRiftCoOpGame.prototype;
@@ -259,8 +259,8 @@
         m.innerHTML = '<div class="modal-box"><div class="cf-head"><h2>Comfort</h2><button class="mini-btn" data-close>✕ Close</button></div><div class="cf-body"></div></div>';
         document.body.appendChild(m);
         m.querySelector('[data-close]').onclick = () => this.closeModals();
-        m.addEventListener('click', (e) => {
-          const b = e.target.closest('.cf-seg button'); if (!b) return;
+        document.addEventListener('click', (e) => {
+          const b = e.target.closest && e.target.closest('.cf-seg button[data-k]'); if (!b) return;
           const k = b.dataset.k, v = b.dataset.v;
           C[k] = (v === 'true') ? true : (v === 'false' ? false : v);
           ls.set(COMFORT_KEY, JSON.stringify(C));
@@ -274,14 +274,15 @@
     openComfort() { this.renderComfort(); this.openModal('comfort-modal'); },
 
     renderComfort() {
-      const body = document.querySelector('#comfort-modal .cf-body'); if (!body) return;
+      const bodies = document.querySelectorAll('.cf-body'); if (!bodies.length) return;
       const seg = (k, opts) => `<div class="cf-seg">${opts.map(([v, l]) => `<button data-k="${k}" data-v="${v}" class="${String(C[k]) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
-      body.innerHTML = `
+      const html = `
         <div class="cf-row"><div>Screen shake<small>Camera shake and kicks on hits</small></div>${seg('shake', [['full', 'Full'], ['reduced', 'Reduced'], ['off', 'Off']])}</div>
         <div class="cf-row"><div>Freeze frames<small>Brief pause on heavy hits and parries</small></div>${seg('freeze', [['true', 'On'], ['false', 'Off']])}</div>
         <div class="cf-row"><div>Slow motion<small>Boss phases, kills and Dual Convergence</small></div>${seg('slowmo', [['true', 'On'], ['false', 'Off']])}</div>
         <div class="cf-row"><div>Flashing effects<small>Screen flashes, speed lines and edge pulses</small></div>${seg('flash', [['true', 'On'], ['false', 'Reduce']])}</div>
         <div class="cf-row"><div>Vibration<small>Subtle touch haptics on hits, parries and jackpots</small></div>${seg('haptics', [['true', 'On'], ['false', 'Off']])}</div>`;
+      bodies.forEach(b => { b.innerHTML = html; });
     },
 
     applyCameraShake(dt) {

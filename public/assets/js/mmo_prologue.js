@@ -957,7 +957,7 @@
       this.prologueWave([['meadow_slime', 1], ['field_rat', 1], ['meadow_slime', 1]], this._op.v2 ? 1.3 : 2.4);
       banner(this._op.v2 ? 'REPEL THE RIFT SPAWN' : 'HOLD THE BREACH', `0 / ${KILLS} defeated`, 0);
       if (!isTouch()) {
-        hints([{ k: 'move', html: '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move' }, { k: 'attack', html: '<kbd>Click</kbd> / <kbd>1</kbd> Attack · <kbd>2</kbd> Skill' }]);
+        hints([{ k: 'move', html: [...'WASD'].map(k => '<kbd>' + (window.CR_KEYS ? CR_KEYS.k(k) : k) + '</kbd>').join('') + ' Move' }, { k: 'attack', html: '<kbd>Click</kbd> / <kbd>1</kbd> Attack · <kbd>2</kbd> Skill' }]);
         setTimeout(() => clearHint('move'), 12000);
         setTimeout(() => clearHint('attack'), 16000);
       }
