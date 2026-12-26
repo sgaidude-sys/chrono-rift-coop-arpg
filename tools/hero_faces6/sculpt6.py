@@ -61,11 +61,13 @@ np.save('half.npy',P)
 WLz=np.linspace(1.548,1.712,60);WL=np.array([P[...,0][(abs(P[...,2]-q)<.004)&(P[...,1]<(.002 if q>1.572 else -.036+(q-1.548)*1.55))].max() for q in WLz]);WL=np.convolve(np.pad(WL,4,mode='edge'),np.ones(9)/9,'valid')
 C=json.load(open('bones.json'));out={}
 NU2,NV=49,121
-for c in ('vanguard','arcanist','berserker','ranger'):
-    o=OLD['faces'][c];K={**C['all'],**C[c]};nu=OLD['nu'];g=np.frombuffer(base64.b64decode(o['d']),'<u2').reshape(-1,nu,3)/65535;lo,hi=np.array(o['lo']),np.array(o['hi']);g=lo+g*(hi-lo)
-    cx,ez,mz0,bot0=o['cx'],o['ez'],o['mz'],o['bot'];mid=nu//2;e1=nu-1-OLD['side']
+for c in ('vanguard','arcanist','berserker','ranger','lyra','malakor'):
+    o=OLD['faces'].get(c) or {**OLD['faces']['ranger'],'cx':0.};K={**C['all'],**C[c]};nu=OLD['nu'];g=np.frombuffer(base64.b64decode(o['d']),'<u2').reshape(-1,nu,3)/65535;lo,hi=np.array(o['lo']),np.array(o['hi']);g=lo+g*(hi-lo)
+    cx,ez,mz0,bot0=OLD['faces'].get(c,OLD['faces']['ranger'])['cx'],o['ez'],o['mz'],o['bot'];mid=nu//2;e1=nu-1-OLD['side']
     yf=float(np.interp(ez+.018,g[:84,mid,2][::-1],g[:84,mid,1][::-1]))                      # her old brow: the new one must stay behind the fringe too
-    mz=ez-K['mouth'];bot=mz-K['chin'];nt=ez+(mz-ez)*K['tip']
+    mz=ez-K['mouth'];bot=mz-K['chin']
+    if c not in OLD['faces']:bot0=o['bot']=round(bot-K.get('seam',.010),6)
+    AX=K.get('axis',.072);nt=ez+(mz-ez)*K['tip']
     x,y,z=(P[...,i].copy() for i in range(3))
     Z=pchip([1.480,1.544,1.5665,1.583,1.604,1.618,1.656,1.686,1.716],[bot-.048,bot,mz-.0150*K['chin']/.033,mz,nt-.0086,nt,ez,ez+.0215,ez+.0425],z)
     e=(ez-Z)/(ez-mz)                                                                       # 0 at the eyes, 1 at the mouth
@@ -128,10 +130,10 @@ for c in ('vanguard','arcanist','berserker','ranger'):
     rw_=np.arange(len(X))[:,None];jw=S(.018,.030,X)*S(150,180,rw_)*S(236,212,rw_)
     X,Y,Z=(V_*(1-jw)+blur(V_,220)*jw for V_ in (X,Y,Z))
     # the neck: lofted from under the jaw to her own, round the same axis as the one she has
-    r0,r1=dict(vanguard=(.0346,.0338),arcanist=(.0362,.0328),berserker=(.0355,.0285),ranger=(.0350,.0275))[c]
-    a=222;n=len(X)-1-a;ang=np.arctan2(X[a],.072-Y[a]);ra=np.hypot(X[a],.072-Y[a]);rg=r0+(r1-r0)*np.sin(np.clip(ang,0,np.pi/2))**2;zb=bot0-.030
+    r0,r1=K.get('r') or dict(vanguard=(.0346,.0338),arcanist=(.0362,.0328),berserker=(.0355,.0285),ranger=(.0350,.0275))[c]
+    a=222;n=len(X)-1-a;ang=np.arctan2(X[a],AX-Y[a]);ra=np.hypot(X[a],AX-Y[a]);rg=r0+(r1-r0)*np.sin(np.clip(ang,0,np.pi/2))**2;zb=bot0-.030
     for k in range(1,n+1):
-        t=k/n;q=1-(1-t)**2.2;r=ra+(rg-ra)*min(1,q*1.15);X[a+k]=r*np.sin(ang);Y[a+k]=.072-r*np.cos(ang);Z[a+k]=Z[a]+(zb-Z[a])*t**1.25
+        t=k/n;q=1-(1-t)**2.2;r=ra+(rg-ra)*min(1,q*1.15);X[a+k]=r*np.sin(ang);Y[a+k]=AX-r*np.cos(ang);Z[a+k]=Z[a]+(zb-Z[a])*t**1.25
     np.savez(c+'_w.npz',X=X,Y=Y,Z=Z)
     Y=np.where(True,blur(Y,3),Y);X2=blur(X,3);X2[:,0]=0;X=X2
     if c==A[2] if len(A)>2 else False:print(np.round(X[::12,::10]*1000,1))

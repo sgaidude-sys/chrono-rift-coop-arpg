@@ -296,6 +296,7 @@
   }
 
   function morphActor(S,actor,role,voiceFile){
+    const drawn=window.CR_CAST&&actor?CR_CAST.wear(actor.model,role==='human'?'malakor':'lyra'):null;
     // Resolve names independently on each primitive. Their index order can differ.
     const parts=[];
     actor.model.traverse(m=>{
@@ -312,7 +313,7 @@
         p.needsUpdate=true;
       }
     });
-    if(!parts.length)return null;
+    if(!parts.length&&!drawn)return null;
     const film=S.def.id,human=role==='human',voice=tracks(S,role,voiceFile);
     const pose={},look=glances[film],eyes=look&&eyeballs(actor);
     return t=>{
@@ -374,6 +375,7 @@
       pose.browSad=sad;pose.browAngry=angry;pose.browUp=up+.13*relief;
       pose.mouthSmile=relief*(.27-.12*a);
       pose.jawOpen=Math.max(a*(.61-.15*b),a?0:part);pose.mouthO=a*(1-b)*.37;pose.mouthWide=a*b*.23+.16*press;
+      if(drawn){drawn.act(pose,gaze);return;}
       for(const part of parts){
         for(const pair of part.bindings)part.weights[pair[1]]=pose[pair[0]]||0;
       }
@@ -385,6 +387,7 @@
     async attach(S,plate,voiceFile,pause=async()=>{}){
       const oath=S.def.id==='the_oath';
       const hero=await heroine(S,plate,voiceFile,pause);
+      if(window.CR_CAST&&(oath||S.lyra)&&await CR_CAST.load()){await CR_CAST.dress((oath?S.champ:S.lyra).model,'lyra',pause);if(oath)await CR_CAST.dress(S.lyra.model,'malakor',pause);}
       const lyra=morphActor(S,oath?S.champ:S.lyra,'lyra',voiceFile);
       const human=oath?morphActor(S,S.lyra,'human',voiceFile):null;
       return t=>{hero?.(t);lyra?.(t);human?.(t);};

@@ -21,6 +21,8 @@
   vec3 Vv=normalize(vViewPosition),Nn=normalize(mix(geometryNormal,normal,.25)),base=diffuseColor.rgb,cd=vec3(0.),was=vec3(0.);float nl,k,first=0.;
   #if defined(TOON_BODY)
    vec3 mk=texture2D(hpM,vUv).rgb;float sk=smoothstep(.4,.7,mk.r),me=smoothstep(.6,.9,mk.b)*(1.-sk),w=1.-hW;
+  #elif defined(TOON_SKIN)
+   float sk=1.,me=0.,w=1.;
   #else
    float sk=0.,me=smoothstep(.3,.7,metalnessFactor),w=1.;
   #endif
@@ -53,9 +55,9 @@
   function paint(m, body) {
     if (!m || !m.isMeshStandardMaterial || done.has(m)) return m;
     const prev = m.onBeforeCompile, key = m.customProgramCacheKey;
-    m.defines = Object.assign({}, m.defines, { TOON: '' }, body ? { TOON_BODY: '' } : null);
+    m.defines = Object.assign({}, m.defines, { TOON: '' }, body === 'skin' ? { TOON_SKIN: '' } : body ? { TOON_BODY: '' } : null);
     m.onBeforeCompile = function (s, r) { prev.call(this, s, r); s.fragmentShader = s.fragmentShader.replace(OUT, () => CEL + OUT); };
-    m.customProgramCacheKey = function () { return (key === base ? prev.toString() : key.call(this)) + (body ? '|toonB' : '|toonP'); };
+    m.customProgramCacheKey = function () { return (key === base ? prev.toString() : key.call(this)) + (body === 'skin' ? '|toonS' : body ? '|toonB' : '|toonP'); };
     done.set(m, body ? 2 : 1); m.needsUpdate = true;
     return m;
   }
@@ -67,23 +69,26 @@
   const thick = { value: 1 };
   // the world lifts everything onto the hills in the vertex shader (mmo_terrain.js): own materials have to ask for it
   const ground = (s, m) => { if (window.injectTerrain) window.injectTerrain(s, m); };
-  function ink(map) {
-    const m = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.BackSide, skinning: !!map });
+  function ink(map, skin) {
+    const m = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.BackSide, skinning: !!skin });
     m.name = 'Ink';
     m.onBeforeCompile = (s) => {
       ground(s, m);
       s.uniforms.oW = thick; if (map) s.uniforms.oMap = { value: map };
-      s.vertexShader = 'attribute vec3 hN;uniform float oW;varying vec2 oUv;\n' + s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      s.vertexShader = 'attribute vec3 hN;uniform float oW;varying vec2 oUv;\n' + (map ? '#define OMAP\n' : '') + s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
    vec3 oN=hN;
    #ifdef USE_SKINNING
-   oUv=uv;oN=(bindMatrixInverse*(skinWeight.x*boneMatX+skinWeight.y*boneMatY+skinWeight.z*boneMatZ+skinWeight.w*boneMatW)*bindMatrix*vec4(oN,0.)).xyz;
+   #ifdef OMAP
+   oUv=uv;
+   #endif
+   oN=(bindMatrixInverse*(skinWeight.x*boneMatX+skinWeight.y*boneMatY+skinWeight.z*boneMatZ+skinWeight.w*boneMatW)*bindMatrix*vec4(oN,0.)).xyz;
    #endif
    oN=normalize(normalMatrix*oN);
    mvPosition.xyz+=oN*clamp(-mvPosition.z*.00095,.0005,.0050)*oW;gl_Position=projectionMatrix*mvPosition;`);
       s.fragmentShader = (map ? 'uniform sampler2D oMap;varying vec2 oUv;\n' : '') + s.fragmentShader.replace('#include <color_fragment>',
         map ? 'vec3 c=texture2D(oMap,oUv).rgb;diffuseColor.rgb=c*c*vec3(.16,.10,.13)+vec3(.010,.006,.010);' : 'diffuseColor.rgb=vec3(.022,.014,.020);');
     };
-    m.customProgramCacheKey = () => 'ink' + (map ? 1 : 0);
+    m.customProgramCacheKey = () => 'ink' + (map ? 1 : 0) + (skin ? 's' : '');
     return m;
   }
   const quiet = (o) => { o.name = 'Ink'; o.frustumCulled = false; o.castShadow = o.receiveShadow = false; return o; };
@@ -91,8 +96,8 @@
   function outline(mesh) {
     let g = thin.get(mesh.geometry);
     if (!g) { g = new THREE.BufferGeometry(); for (const k of ['position', 'uv', 'skinIndex', 'skinWeight', 'hN']) if (mesh.geometry.attributes[k]) g.setAttribute(k, mesh.geometry.attributes[k]); g.setIndex(mesh.geometry.userData.ink || mesh.geometry.index); thin.set(mesh.geometry, g); }
-    const m = [].concat(mesh.material)[0]; if (!mesh.geometry.attributes.hN || !m.map) return null;
-    const L = quiet(new THREE.SkinnedMesh(g, ink(m.map)));
+    const m = [].concat(mesh.material)[0]; if (!mesh.geometry.attributes.hN) return null;
+    const L = quiet(new THREE.SkinnedMesh(g, ink(m.map, true)));
     L.bind(mesh.skeleton, mesh.bindMatrix); L.bindMatrixInverse.copy(mesh.bindMatrixInverse);
     L.position.copy(mesh.position); L.quaternion.copy(mesh.quaternion); L.scale.copy(mesh.scale);
     mesh.parent.add(L); return L;

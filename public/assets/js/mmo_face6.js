@@ -15,6 +15,7 @@ const STYLE={ // metres. eye: x, half width, upper, lower, tilt; iris rx, ry; la
 // Two more locks a side, where the skull now turns away and the cut ends of the old fringe would show. Same units as LOCKS.
 const TEMPLE=[[-44,72,-49,-4,9,-4],[-49,68,-53,-20,8.5,-5],[44,72,49,-4,9,4],[49,68,53,-20,8.5,5]];
 for(const c in STYLE)F4.LOCKS[c].f.push(...TEMPLE);
+F4.STYLE6=STYLE;
 F4.LOCKS.arcanist.line=.027;F4.LOCKS.ranger.line=.028;                                     // the skin now reaches up under the fringe, so its ragged end can go
 const VERT=`
 attribute vec3 fRest; attribute float fSide,fUnd; varying float fS; varying vec3 fP; varying float fJ;
@@ -187,6 +188,7 @@ const CEL=`#include <lights_fragment_end>
        reflectedLight.directDiffuse=cd*lit*diffuseColor.rgb;}
       #endif`;
 const cl=v=>v<0?0:v>1?1:v;
+F4.CEL6=CEL;
 F4.build6=function(cls,J,U){
   const D=J.faces[cls],N0=D.n,S=STYLE[cls],raw=Uint8Array.from(atob(D.d),c=>c.charCodeAt(0)),q=new Uint16Array(raw.buffer),nv=J.nv,nu=J.nu,half=(nu+1)/2,n=nu*nv,mid=half-1;
   const pos=new Float32Array(n*3),rest=new Float32Array(n*3),fl=new Float32Array(n),und=new Float32Array(n),ix=[];
@@ -199,9 +201,9 @@ F4.build6=function(cls,J,U){
   const N=G.attributes.normal.array;let chin=0;while(chin<nv-1&&rest[(chin*nu+mid)*3+2]>N0.bot+.0012)chin++;
   for(let i=0;i<n;i++){const a=Math.floor(i/nu),z=rest[i*3+2];und[i]=a>chin?1:cl((-N[i*3+1]-.62)/.20)*cl((N0.bot+.020-z)/.010);}          // shade under the jaw, easing down the neck
   A('fUnd',und,1);
-  const lin=c=>new THREE.Color(...c).convertSRGBToLinear(),V4=(...a)=>new THREE.Vector4(...a),H=F4.STYLE[cls].hair,val=o=>{const r={};for(const k in o)r[k]={value:o[k]};return r;};
+  const lin=c=>new THREE.Color(...c).convertSRGBToLinear(),V4=(...a)=>new THREE.Vector4(...a),val=o=>{const r={};for(const k in o)r[k]={value:o[k]};return r;};
   Object.assign(U,val({fG:new THREE.Vector3(D.ez,N0.mz,N0.bot),fO:D.bot,sE:V4(...S.eye),sT:S.eye[4],sF:V4(...S.iris,...S.lash),sB:V4(...S.brow),sM:V4(S.mouth[0],S.mouth[1],N0.nz,0),sP:new THREE.Vector3(...S.lips),sN:new THREE.Vector2(...S.nose),sL:S.lid,
-    sV:{vanguard:.55,arcanist:.7,berserker:.9,ranger:.9}[cls],sH:new THREE.Vector3(.0405,.006,0),cMid:lin(S.mid),cDark:lin(S.dark),cGlow:lin(S.glow),cLash:lin(S.lashC),cBrow:lin(S.browC),cLip:lin(S.lip)}));
+    sV:{vanguard:.55,arcanist:.7,berserker:.9,ranger:.9}[cls]||.6,sH:new THREE.Vector3(.0405,.006,0),cMid:lin(S.mid),cDark:lin(S.dark),cGlow:lin(S.glow),cLash:lin(S.lashC),cBrow:lin(S.browC),cLip:lin(S.lip)}));
   const m=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.62,metalness:0,transparent:true});m.extensions={derivatives:true};
   m.onBeforeCompile=s=>{Object.assign(s.uniforms,U);
     s.vertexShader=VERT+s.vertexShader.replace('#include <beginnormal_vertex>',`
@@ -223,14 +225,14 @@ F4.build6=function(cls,J,U){
       // The hairline: overlapping points of the fringe, instead of the edge of the surface.
       float hx=fp.x+.004*sin(fp.x*61.),c1=abs(fract(hx/.021+.37)-.5)*2.,c2=abs(fract(hx/.0135+.11)-.5)*2.;
       float hl=fG.x+sH.x-sH.y*max(pow(c1,1.5),.72*pow(c2,1.7))-.10*max(ax-.036,0.);
-      float hair=aa(fp.y-hl);
-      diffuseColor.rgb*=1.-.34*ss(.0050,.0,hl-fp.y);                                          // contact shade under the fringe
+      float hair=mix(aa(fp.y-hl),ss(.0,.0110,hl-fp.y),sH.z);
+      diffuseColor.rgb*=1.-.34*ss(.0050,.0,hl-fp.y)*(1.-sH.z);                                          // contact shade under the fringe
       diffuseColor.a*=hair*mix(1.,ss(fO-.0115,fO-.0025,fP.z),ss(.016,.026,fP.y));              // the new neck melts into the old one
       if(diffuseColor.a<.01)discard;`)
      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=1.;')
      .replace('#include <lights_fragment_end>',CEL)
      .replace('#include <tonemapping_fragment>',`
-      float under=ss(fG.x+.0215,fG.x+.0245,fP.z+.0020*sin(fP.x*330.))*(1.-fWet),jawU=ss(.40,.60,fJ);
+      float under=ss(fG.x+.0215,fG.x+.0245,fP.z+.0020*sin(fP.x*330.))*(1.-fWet)*(1.-sH.z),jawU=ss(.40,.60,fJ);
       gl_FragColor.rgb*=1.-vec3(.14,.26,.22)*under;                                            // the fringe drops a clean shadow
       gl_FragColor.rgb*=1.-vec3(.22,.38,.34)*jawU;
       {vec3 Vv=normalize(vViewPosition),Lk=vec3(-.52,.40,.755);float k=mix(ss(-.03,.03,dot(normal,Lk)-.16),1.,fWet);
