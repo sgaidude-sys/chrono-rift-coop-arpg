@@ -1,6 +1,7 @@
 """Cold-load the actual portal folder with a mocked SDK, in four isolated guests.
 Run python -B tools/test_portal_play.py. All nonlocal requests are intercepted.
 Initial byte estimates use local Resource Timing through first playable state.
+Each file counts once: intercepting requests turns the browser cache off, so repeats here are not repeats for a player.
 """
 import sys
 from test_beach_opening import Handler, ThreadingHTTPServer, partial, Thread, sync_playwright, Path
@@ -72,7 +73,7 @@ with Server(("127.0.0.1",0),partial(Nested,directory=str(root))) as srv:
                 else:pick.click()
                 p.wait_for_function("()=>window.__firstPlay && game._cvS?.step==='tut' && !game.player._cvWake",timeout=90000)
                 stats=p.evaluate("""()=>{const entries=[...performance.getEntriesByType('navigation'),...performance.getEntriesByType('resource')].filter(e=>e.startTime<=__firstPlay && new URL(e.name).protocol==='http:');
-                return {hero:game.player.classId, model:entries.filter(e=>e.name.includes('heroes/hero_'+game.player.classId+'.glb')).length, firstMB:Math.round(entries.reduce((t,e)=>t+e.encodedBodySize,0)/10000)/100, startMs:Math.round(__firstPlay), ready:game.inCove() && !game.cutsceneActive && typeof game.blBasicSwing==='function', gameplay:__events.map(e=>e[0]), cove:entries.filter(e=>e.name.includes('cove.crpk')).length}}""")
+                return {hero:game.player.classId, model:entries.filter(e=>e.name.includes('heroes/hero_'+game.player.classId+'.glb')).length, firstMB:Math.round([...new Map(entries.map(e=>[e.name,e.encodedBodySize])).values()].reduce((t,n)=>t+n,0)/10000)/100, startMs:Math.round(__firstPlay), ready:game.inCove() && !game.cutsceneActive && typeof game.blBasicSwing==='function', gameplay:__events.map(e=>e[0]), cove:entries.filter(e=>e.name.includes('cove.crpk')).length}}""")
                 print(hero,method,stats,flush=True)
                 assert stats['hero']==hero and stats['ready'] and stats['model']==1 and stats['cove']==1 and 0<stats['firstMB']<35
                 assert stats['gameplay']==['init','loadingStart','loadingStop','gameplayStart']
