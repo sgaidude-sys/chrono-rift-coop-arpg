@@ -92,6 +92,8 @@
   ${N} .cr-eng-card { top: var(--ht-top, 230px) !important; }
   ${N}.cr-boss-hud-on #cr-climate { top: var(--ht-top, 118px) !important; }
   ${N}.cr-climate-on:not(.cr-prologue):not(.cr-boss-hud-on) #cr-op-banner { top: var(--ht-top, 114px); }
+  /* big calls (BROUGHT DOWN) stand under the boss's bar and its parts, not on them */
+  ${N}.cr-boss-hud-on #epic-call { top: max(30%, 246px); }
   ${N} #loot-feed .lf { max-width: 100%; white-space: normal; text-wrap: pretty; line-height: 1.35; padding: 7px 10px 7px 24px; }
   /* one hint at a time, above the mounts */
   ${N} :is(#cr-tal-nudge, #cr-op-tip, #combat-tip, #cr-equip-card) { right: 18px; bottom: var(--ht-bot, 150px) !important; }
@@ -134,6 +136,9 @@
     ${N} #hud-zone-level { margin: 0; font-size: 9.5px !important; letter-spacing: .02em; }
     ${N}.cr-boss-hud-on :is(.zone-pill, #ui-ident) { visibility: hidden; }
     ${N} #boss-hud { width: min(540px, calc(100vw - 460px)); margin: 62px auto 0; box-sizing: border-box; }
+    /* no room beside a boss's bar: the quest list steps aside, the weather keeps its meter and its tonic */
+    ${N}.cr-boss-hud-on #story-tracker { visibility: hidden !important; }
+    ${N}.cr-boss-hud-on #cr-climate .nm { display: none; }
     ${N} #boss-name-label { font-size: 13.5px !important; letter-spacing: .1em !important; }
     ${N} #cr-op-banner { top: 64px; min-width: 220px; padding: 7px 16px 8px; }
     ${N}.cr-boss-hud-on #cr-op-banner { top: 186px; }
