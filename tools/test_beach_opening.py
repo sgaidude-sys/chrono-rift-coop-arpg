@@ -169,8 +169,9 @@ def test_pick(browser, url, hero, mobile):
                 page.wait_for_function("""()=>{
                     const anchor = document.getElementById('slot-1').getBoundingClientRect();
                     const hints = document.getElementById('dir-moves');
+                    const bar = document.getElementById('skill-bar').getBoundingClientRect();   // the hints stand above the whole hotbar
                     return anchor.width > 0 && Math.abs(hints._l-anchor.left) <= 1 &&
-                        Math.abs(hints._b-(innerHeight-anchor.top+6)) <= 1;
+                        Math.abs(hints._b-(innerHeight-Math.min(anchor.top,bar.top)+6)) <= 1;
                 }""", timeout=3500)
         assert not errors, errors
         print("PASS", hero, page.evaluate("window.CR_BUILD"), "touch" if mobile else "keyboard/mouse")
