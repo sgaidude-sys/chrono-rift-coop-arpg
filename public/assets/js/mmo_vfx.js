@@ -539,10 +539,15 @@
               float d = length(vOccW - (uOccA + ab * t));
               // a cone from the hero to the lens, not a tube: the opening stays the same size on screen, so a tree
               // beside the camera keeps its crown. Its edge thins out through a fine fixed grain instead of a checker.
-              if (t > 0.06 && vOccW.y > 0.9) {
+              // It also fades in over the first metre before the hero and the first half metre above the knee: ending on a
+              // flat plane sliced walls and posts that crossed it into triangles and blades.
+              float ahead = t * length(ab);
+              if (ahead > 0.05 && vOccW.y > 0.8) {
+                float open = smoothstep(0.05, 1.0, ahead) * smoothstep(0.8, 1.4, vOccW.y);
                 float r = mix(2.5, 0.55, t);
                 float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
                 float keep = smoothstep(r * 0.72, r * 1.3, d) * smoothstep(0.9, 2.4, length(vOccW - uOccB));
+                keep = 1.0 - (1.0 - keep) * open;
                 if (keep < 0.996 && grain >= keep) discard;
               }
             }`);
