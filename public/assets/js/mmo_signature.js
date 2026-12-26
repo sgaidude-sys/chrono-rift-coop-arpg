@@ -84,7 +84,7 @@
         [0, { H: [0, -.20, 0], P: [0, .10, 0], C: [0, .25, 0], D: [0, 0, 0], L: [.36, -.26, .22], l: [.05, 1, .2], e: [1, -.4, -.4], R: [-.32, -.40, -.05], r: [-.2, -.3, -1], f: [-1, -.2, -.6], A: [.07, 0, .18, .1, 0], B: [-.09, 0, -.26, .3, .4], S: 0, F: 0 }],
         [.08, { H: [0, .08, 0], C: [0, .10, 0], L: [.44, .06, .16], l: [.2, 1, .1], R: [-.46, -.04, -.10], r: [-1, 0, -.4], A: [.07, .18, .34, .1, .6], B: [-.08, .16, -.42, .2, 1.0], F: .06 }],
         [.22, { H: [0, .46, 0], P: [0, .10, 0], C: [0, .10, 0], L: [.52, .10, .06], R: [-.52, .08, .0], A: [.06, .72, .56, .1, .8], B: [-.06, .62, -.50, .1, 1.0], F: .47 }],
-        [.34, { H: [0, .34, 0], A: [.07, .56, .44, .1, .5], B: [-.08, .42, -.40, .2, .9], F: .80 }],
+        [.34, { H: [0, .34, 0], f: [-.25, -.3, -1], A: [.07, .56, .44, .1, .5], B: [-.08, .42, -.40, .2, .9], F: .80 }],
         [.45, { H: [0, -.06, 0], P: [0, .12, 0], C: [0, .24, 0], L: [.42, -.02, .28], R: [-.50, -.10, -.18], A: [.10, .01, .26, .1, -.1], B: [-.13, .02, -.30, .4, .6], F: 1 }],
         [.56, { H: [0, -.36, 0], P: [.1, .10, 0], C: [-.1, .26, 0], D: [0, -.08, 0], L: [.30, -.04, .44], l: [.15, 1, 0], R: [-.48, -.02, -.24], r: [-.7, .3, -1], A: [.13, 0, .30, .1, 0], B: [-.17, 0, -.36, .6, .7], F: 1 }],
         [.84, { H: [0, -.08, 0], C: [0, .08, 0], D: [0, 0, 0], L: [.34, -.24, .24], R: [-.34, -.40, -.05], r: [-.3, -.3, -1], A: [.08, 0, .16, .1, 0], B: [-.10, 0, -.20, .3, .2] }]
@@ -259,7 +259,10 @@
     if (shield) { _x.copy(_z).negate(); y.addScaledVector(_x, -y.dot(_x)); if (y.lengthSq() < .02) y.set(0, 1, 0).addScaledVector(_x, -_x.y); y.normalize(); _z.crossVectors(_x, y); }
     else { y.addScaledVector(_z, -y.dot(_z)); if (y.lengthSq() < .02) y.set(0, 1, 0).addScaledVector(_z, -_z.y); y.normalize(); _x.crossVectors(y, _z); }
     R.g[i].setFromRotationMatrix(_m2.makeBasis(_x, y, _z));
-    _q.copy(R.g[i - 1]).invert().multiply(R.g[i]); const a = 2 * Math.atan2(_q.y, _q.w), h = wrap(a) * .5;
+    _q.copy(R.g[i - 1]).invert().multiply(R.g[i]); const T = R.tw || (R.tw = {}), now = performance.now(), was = T[i] && now - T[i].at < 150 ? T[i] : null; let a = wrap(2 * Math.atan2(_q.y, _q.w)), off = 0;
+    // the turn is followed past half a circle: cut there, her forearm would snap round in one frame
+    if (was) { a = was.a + wrap(a - was.a); off = was.off * Math.exp(-(now - was.at) / 60); if (Math.abs(a) > 4.4) { off += Math.sign(a) * Math.PI; a -= Math.sign(a) * Math.PI * 2; } }
+    T[i] = { a, off, at: now }; const h = a * .5 + off;
     R.g[i - 1].multiply(_q2.set(0, Math.sin(h / 2), 0, Math.cos(h / 2)));
   }
   const pos = (R, i, at) => _t.copy(R.off[i]).applyQuaternion(R.g[UP[i]]).add(at);
@@ -289,7 +292,9 @@
       // seen from her front, feet keep their own side when she goes straight on or back
       const wide = Math.abs(cs), to = V(x * wide + z * sn, R.rest[i + 2].p.y + c[o + 1], z * cs);
       const yaw = clamp(back ? 0 : phi, -1, 1) * (o === 30 ? 1 : .25) + c[o + 3] * s * (o === 30 ? .5 : 1) * wide;
-      turn(_q, yaw, 0, 0); limb(R, i, hipAt, to, V(0, .15, 1).applyQuaternion(_q), R.leg[0], R.leg[1], AX.leg, AX.hleg);
+      turn(_q, yaw, 0, 0); // the knee bends ahead of a leg that stands, and up from one that reaches forward
+      const kn = V(1, 0, 0).applyQuaternion(_q); kn.crossVectors(_d.subVectors(to, hipAt).normalize(), kn).multiplyScalar(1.3).add(_u.set(0, .15, 1).applyQuaternion(_q));
+      limb(R, i, hipAt, to, kn, R.leg[0], R.leg[1], AX.leg, AX.hleg);
       g[i + 2].copy(turn(_q, yaw, c[o + 4], 0)).multiply(R.rest[i + 2].q);
     }
     // the whole of her turns: about the upright, and over along her way
@@ -313,7 +318,15 @@
     _q.copy(_root).invert();
     _p.copy(H).applyQuaternion(_q); b[0].position.lerp(_p, w);
     b[0].quaternion.slerp(_q.multiply(R.whole).multiply(g[0]), w);
-    for (let i = 1; i < b.length; i++) b[i].quaternion.slerp(_q.copy(g[UP[i]]).invert().multiply(g[i]), w);
+    for (let i = 1; i < b.length; i++) blend(R, i, _q.copy(g[UP[i]]).invert().multiply(g[i]), w);
+  }
+  // from the clip to the pose the short way round; a joint that is on its way keeps its way, or it would jump to the other one midway
+  function blend(R, i, to, w) {
+    const q = R.bones[i].quaternion, d = q.dot(to), S = R.way || (R.way = new Int8Array(BONES.length));
+    if (!S[i] || w > .97 || w < .03 || Math.abs(d) > .5) S[i] = d < 0 ? -1 : 1;
+    if (S[i] === (d < 0 ? -1 : 1)) { q.slerp(to, w); return; }
+    const t = Math.acos(clamp(d * S[i], -1, 1)), n = Math.sin(t); if (n < .02) { q.slerp(to, w); return; }
+    const k = Math.sin((1 - w) * t) / n, m = Math.sin(w * t) / n * S[i]; q.set(q.x * k + to.x * m, q.y * k + to.y * m, q.z * k + to.z * m, q.w * k + to.w * m).normalize();
   }
 
   /* ---- running: the clip keeps her legs, the rest is hers ------------------------------------------- */
