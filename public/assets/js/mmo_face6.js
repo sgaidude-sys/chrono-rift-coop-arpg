@@ -175,10 +175,10 @@ vec3 mouthDraw(vec3 col,vec2 p){
   return col;
 }
 `;
-// films: the room may go dark, a face stays readable; skin that is already lit is left alone
+// films: the room may go dark, a face stays readable; skin that is already lit is left alone (measured by the light on it, so dark eyes and brows stay dark)
 const LIFT=`
 #ifdef CR_FILM
- {float L=dot(gl_FragColor.rgb,vec3(.3,.59,.11));gl_FragColor.rgb*=1.+.60*(1.-smoothstep(.10,.44,L));}
+ {vec3 lw=vec3(.3,.59,.11);float L=.52*dot(gl_FragColor.rgb,lw)/max(dot(diffuseColor.rgb,lw),.03);gl_FragColor.rgb*=1.+.60*(1.-smoothstep(.10,.44,L));}
 #endif`;
 const PEOPLE=window.CR_PAINT&&CR_PAINT.on?'\n#ifndef CR_FILM\n'+CR_PAINT.people('.90','.27')+'\n#endif\n':'';                          // the painted world (mmo_paint.js)
 // Sunlight in two tones with a soft, warm edge. The shadow map still counts where the surface truly faces the light.
