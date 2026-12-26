@@ -69,7 +69,7 @@
         .replace('#include <tonemapping_fragment>', `
       {float jawU=${jaw},k=ss(-.65,.65,dot(normal,vec3(-.52,.40,.755))-.16);
        gl_FragColor.rgb*=1.-vec3(.22,.38,.34)*jawU;
-       gl_FragColor.rgb+=(1.-.55*jawU)*diffuseColor.rgb*mix(vec3(.80,.66,.65),vec3(1.),k)*vec3(.300,.262,.250);}
+       gl_FragColor.rgb+=(1.-.55*jawU)*diffuseColor.rgb*mix(vec3(.80,.66,.65),vec3(1.),k)*vec3(.300,.262,.250);}${F4.LIFT6}
       #include <tonemapping_fragment>`); };
     m.customProgramCacheKey = () => 'castskin' + (low ? W.base : 0);
     return m;

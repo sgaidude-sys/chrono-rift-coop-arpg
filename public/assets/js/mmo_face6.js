@@ -175,6 +175,11 @@ vec3 mouthDraw(vec3 col,vec2 p){
   return col;
 }
 `;
+// films: the room may go dark, a face stays readable; skin that is already lit is left alone
+const LIFT=`
+#ifdef CR_FILM
+ {float L=dot(gl_FragColor.rgb,vec3(.3,.59,.11));gl_FragColor.rgb*=1.+.60*(1.-smoothstep(.10,.44,L));}
+#endif`;
 const PEOPLE=window.CR_PAINT&&CR_PAINT.on?'\n#ifndef CR_FILM\n'+CR_PAINT.people('.90','.27')+'\n#endif\n':'';                          // the painted world (mmo_paint.js)
 // Sunlight in two tones with a soft, warm edge. The shadow map still counts where the surface truly faces the light.
 const CEL=`#include <lights_fragment_end>
@@ -216,7 +221,7 @@ const WHOLE=`#include <lights_fragment_end>
       }
       #endif
       #endif`;
-F4.WHOLE6={light:WHOLE,shadow:ONCE};
+F4.WHOLE6={light:WHOLE,shadow:ONCE};F4.LIFT6=LIFT;
 const cl=v=>v<0?0:v>1?1:v;
 F4.CEL6=CEL;
 // the sculpted surface, unpacked once per face however many people wear it
@@ -275,6 +280,7 @@ F4.build6=function(cls,J,U){
       {vec3 Vv=normalize(vViewPosition),Lk=vec3(-.52,.40,.755);float k=mix(ss(-.65,.65,dot(normal,Lk)-.16),1.,fWet);
        vec3 d3=mix(vec3(.80,.66,.65),vec3(1.),k);
        gl_FragColor.rgb+=fFill*(1.-.55*jawU)*(1.-.30*under)*diffuseColor.rgb*d3*vec3(.300,.262,.250);}
+${LIFT}
       gl_FragColor.rgb+=fSelf*.5+fGlint*(.50+.35*fFill);
       #include <tonemapping_fragment>`);};
   m.customProgramCacheKey=()=>'heroface6c';

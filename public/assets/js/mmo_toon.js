@@ -48,6 +48,9 @@
   reflectedLight.directDiffuse=mix(reflectedLight.directDiffuse,dd+rim*.16*(base+.10)*cd,w);
   reflectedLight.indirectDiffuse=mix(reflectedLight.indirectDiffuse,(ambientLightColor*.85+vec3(.25,.235,.28))*base*1.05,w);
   reflectedLight.directSpecular*=1.-w;reflectedLight.indirectSpecular*=1.-w;
+  #ifdef CR_FILM
+  {float L=dot(reflectedLight.directDiffuse+reflectedLight.indirectDiffuse,vec3(.3,.59,.11)),g=1.+.60*sk*w*(1.-smoothstep(.10,.44,L));reflectedLight.directDiffuse*=g;reflectedLight.indirectDiffuse*=g;}   // skin stays readable in a dark room, like the face (mmo_face6.js)
+  #endif
  }
  #endif
 `;
