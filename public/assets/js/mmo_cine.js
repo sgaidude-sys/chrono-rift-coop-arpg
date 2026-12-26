@@ -890,7 +890,7 @@
     };
     const plate=faces&&D.id!=='the_oath'?Promise.all([window.CR_HEROFACE?.loadPlate(cls),window.CR_FACE4?.load(cls)]).then(r=>r[0]):null;
     return Promise.all([loadGameSky(),D.boss||D.stone?hallMaps():null,
-      model('assets/models/heroes/hero_'+cls+'.glb?v=5'),npc('ranger',faces?.hasLyra(D.id)),
+      model('assets/models/heroes/hero_'+cls+'.glb?v=6'),npc('ranger',faces?.hasLyra(D.id)),
       model('assets/models/animations_arpg.glb'),D.boss?model(D.boss).catch(()=>null):null,
       loadAudioAssets(ctx,cls,D),
       Promise.all((D.environment||[]).map(key=>

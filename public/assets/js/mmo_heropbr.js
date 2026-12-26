@@ -249,7 +249,7 @@
     if (!e) {
       const M = { value: white }, W = { value: new THREE.Vector4(0, 0, 0, 0) };
       e = masks[cls] = { U: bodyU([0, 0, 0], [0, 0, .85, window.CR_TOON ? .3 : 1], 1, M, W) };
-      new THREE.TextureLoader().load('assets/models/heroes/surf/hero_' + cls + '.webp?v=1', (t) => {
+      new THREE.TextureLoader().load('assets/models/heroes/surf/hero_' + cls + '.webp?v=2', (t) => {
         t.encoding = THREE.LinearEncoding; t.flipY = false; t.anisotropy = 2; M.value = t; W.value.w = 1;
       }, undefined, () => { /* no map: she is all cloth, close to today's look */ });
     }

@@ -19,6 +19,12 @@ hs_/=np.maximum(np.linalg.norm(hs_,axis=1,keepdims=True),1e-12); hvx=np.zeros(le
 WB=np.zeros((len(P),53)); [np.add.at(WB,(np.arange(len(P)),J[:,t]),W[:,t]) for t in range(4)]
 def mixw(a,b):
     B=(WB[a]+WB[b])/2; top=np.argsort(-B,1)[:,:4]; tw=np.take_along_axis(B,top,1); tw/=tw.sum(1,keepdims=True); tq=np.round(tw*255).astype(int); tq[:,0]+=255-tq.sum(1); return top,tq
+from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
+f0=wp[F]; e0=np.concatenate([f0[:,[0,1]],f0[:,[1,2]]]); lab_=connected_components(coo_matrix((np.ones(len(e0)),(e0[:,0],e0[:,1])),(wp.max()+1,)*2),False)[1][f0[:,0]]; plates=np.zeros(len(F),bool)
+for l_ in np.unique(lab_):
+    t_=lab_==l_; y_=P[F[t_].ravel()][:,1]
+    if 130<=t_.sum()<=185 and y_.min()>1.2: plates|=t_
+print('plate tris',plates.sum()); sel=sel|plates
 P1,N1,F,(U2,C2,JW,O2)=carve.pn(P,Ns,F,sel,[lambda a,b:(U[a]+U[b])/2,lambda a,b:(C[a]+C[b])/2,mixw,lambda a,b:hvx[a]&hvx[b]])
 hv1=np.concatenate([hvx,O2]); face=np.clip((-N1[:,2]+.25)/.5,0,1)*hv1; h,sl=LK.shape(P1); lat=np.stack([np.ones(len(P1)),np.zeros(len(P1)),np.zeros(len(P1))],1); lat-=N1*(lat*N1).sum(1,keepdims=True); lat/=np.maximum(np.linalg.norm(lat,axis=1,keepdims=True),1e-6)
 P1=P1+N1*(h*face)[:,None]; N1=N1-lat*(sl*face)[:,None]; N1/=np.linalg.norm(N1,axis=1,keepdims=True)

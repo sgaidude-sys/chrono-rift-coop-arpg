@@ -64,19 +64,19 @@
   #else
    float sk=0.,me=smoothstep(.3,.7,metalnessFactor),ha=0.,w=1.,py=1.,st=.5;
   #endif
-  float cl=(1.-sk)*(1.-me)*(1.-ha),l0=dot(base,W3);
-  base=pow(base,vec3(1./(2.0*sk+1.85*me+1.95*ha+1.28*cl)));base=mix(vec3(dot(base,W3)),base,.88*sk+.92*me+.76*ha+1.02*cl)*(.80*sk+.58*me+.60*ha+.80*cl);          // the screen shows light as it is, with no curve: paint has to be lifted to look as painted
+  float cl=(1.-sk)*(1.-me)*(1.-ha),l0=dot(base,W3),hq=smoothstep(.13,.42,l0),gd=smoothstep(-.02,.06,base.r-base.b);
+  base=pow(base,vec3(1./(2.0*sk+mix(1.02,1.85,gd)*me+mix(1.28,1.95,hq)*ha+1.28*cl)));base=mix(vec3(dot(base,W3)),base,.88*sk+.92*me+mix(1.30,.90,hq)*ha+1.02*cl)*(.80*sk+mix(.46,.58,gd)*me+mix(.82,.60,hq)*ha+.80*cl);          // the screen shows light as it is, with no curve: paint has to be lifted to look as painted
   Nn=normalize(mix(mix(Nn,normal,ha*.35),geometryNormal,sk));
   vec3 sh=sk*vec3(.95,.82,.84)+me*vec3(.66,.54,.52)+ha*vec3(.72,.64,.66)+cl*vec3(.70,.66,.88);
   vec3 upV=viewMatrix[1].xyz;
   #ifdef TOON_BODY
-  base*=mix(vec3(1.),mix(vec3(.80,.78,.84),vec3(1.16,1.12,1.08),smoothstep(PY1,PY0,py)),ha);
+  base*=mix(vec3(1.),mix(vec3(.94,.93,.95),vec3(1.08,1.06,1.04),smoothstep(PY1,PY0,py)),ha);
   base=mix(base,base*vec3(1.22,1.16,1.24)+.012,cl*smoothstep(PH1,PH0,py)*.8);
   #endif
   #if NUM_DIR_LIGHTS > 0
   #pragma unroll_loop_start
   for(int i=0;i<NUM_DIR_LIGHTS;i++){D=directionalLights[i].direction;lc=mix(vec3(dot(directionalLights[i].color,W3)),directionalLights[i].color,.28-.18*cl);nl=dot(Nn,D)+.22*sk+(st-.5)*.30*ha;k=smoothstep(.0,.09,nl);
-    first=max(first,k);sun+=lc;cd+=lc*mix(sh*.50,vec3(mix(.60,.53,sk)),k);turn+=lc*smoothstep(-.12,.02,nl)*(1.-smoothstep(.04,.24,nl));back+=lc*pow(clamp(dot(-Vv,D),0.,1.),2.);was+=directionalLights[i].color*max(dot(normal,D),0.);}
+    first=max(first,k);sun+=lc;cd+=lc*mix(sh*.50,vec3(mix(.60+.05*ha,.53,sk)),k);turn+=lc*smoothstep(-.12,.02,nl)*(1.-smoothstep(.04,.24,nl));back+=lc*pow(clamp(dot(-Vv,D),0.,1.),2.);was+=directionalLights[i].color*max(dot(normal,D),0.);}
   #pragma unroll_loop_end
   #endif
   float seen=clamp(dot(reflectedLight.directDiffuse,vec3(.33))/max(1e-4,dot(was*diffuseColor.rgb*(1.-metalnessFactor),vec3(.33))),0.,1.);
@@ -87,19 +87,19 @@
   #ifndef TOON_BODY
   dd*=mix(1.,.62,me);totalEmissiveRadiance*=.55;
   #endif
-  dd*=1.+me*(.62*smoothstep(.30,.35,up)*smoothstep(.78,.73,up)+.5*smoothstep(-.42,-.50,up));
-  dd+=me*smoothstep(.44,.48,up)*smoothstep(.62,.58,up)*sun*(base*.5+.05)*lit;
+  dd*=1.+me*mix(.35,1.,gd)*(.62*smoothstep(.30,.35,up)*smoothstep(.78,.73,up)+.5*smoothstep(-.42,-.50,up));
+  dd+=me*mix(.35,1.,gd)*smoothstep(.44,.48,up)*smoothstep(.62,.58,up)*sun*(base*.5+.05)*lit;
   // hair: one wavy band of shine that stays with the camera and breaks up strand by strand
   float g=dot(normalize(Nn-upV*uy+1e-5),normalize(Vv-upV*dot(Vv,upV)+1e-5)),wv=uy-.10-.55*dot(Vv,upV)+(st-.5)*.34;
   float shine=ha*smoothstep(.55,.92,g)*smoothstep(.13,.03,abs(wv));
-  dd+=shine*sun*(base*.75+.045)*(.35+.65*lit);
+  dd+=shine*sun*(base*.75+.045*hq+.012)*(.35+.65*lit);
   dd+=ha*smoothstep(.70,1.,g+(st-.5)*.5)*sun*base*.16*lit;
   // cloth: a soft bloom of colour where it turns away, and sun through it from behind
   dd+=cl*sun*base*(.30*turnK*turnK*(.4+.6*lit))+cl*back*base*.34;
   float rim=smoothstep(.56,.70,turnK)*(1.-.55*sk)*(.45+.55*smoothstep(-.4,.3,uy));
   vec3 edge=rim*(sun*first*lit*.30+back*.95)*(base*.70+.075);
   reflectedLight.directDiffuse=mix(reflectedLight.directDiffuse,dd+edge,w);
-  vec3 sky=mix(vec3(dot(ambientLightColor,W3)),ambientLightColor,.6)*.85+vec3(.25,.24,.285);
+  vec3 sky=mix(vec3(dot(ambientLightColor,W3)),ambientLightColor,.6)*.85+vec3(.25,.24,.285);sky*=mix(vec3(1.),vec3(1.05,1.01,.88),ha);
   reflectedLight.indirectDiffuse=mix(reflectedLight.indirectDiffuse,sky*base*(1.20+.18*uy)+rim*sky*(base*.35+.02)*(1.-lit*.5),w);
   reflectedLight.directSpecular*=1.-w;reflectedLight.indirectSpecular*=1.-w;
  }

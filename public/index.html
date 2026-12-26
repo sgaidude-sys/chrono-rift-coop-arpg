@@ -130,7 +130,7 @@
       if (!/^(vanguard|ranger|arcanist|berserker)$/.test(cls)) return;
       // Hover/focus may already have handed this model to GLTFLoader.
       // A direct click or number-key pick can still prefetch before boot.
-      if (!window.game?._heroPre?.[cls]) pre('models/heroes/hero_' + cls + '.glb?v=5');
+      if (!window.game?._heroPre?.[cls]) pre('models/heroes/hero_' + cls + '.glb?v=6');
       if (firstCove && !window.CR_COVE_FETCH) {
         window.CR_COVE_FETCH = fetch(window.CR_COVE_PACK_URL, { priority: 'low' })
           .then(function (r) { return r.ok ? r : null; }).catch(function () { return null; });
@@ -1976,7 +1976,7 @@
         id: 'vanguard',
         title: 'Vanguard Knight',
         badge: 'V',
-        model: 'assets/models/heroes/hero_vanguard.glb?v=5',
+        model: 'assets/models/heroes/hero_vanguard.glb?v=6',
         modelScale: 1.00,
         defaultWeapon: 'Sword_Golden',
         defaultOffhand: 'Shield_Celtic_Golden',
@@ -1996,7 +1996,7 @@
         id: 'ranger',
         title: 'Shadow Ranger',
         badge: 'R',
-        model: 'assets/models/heroes/hero_ranger.glb?v=5',
+        model: 'assets/models/heroes/hero_ranger.glb?v=6',
         modelScale: 1.06,
         defaultWeapon: 'Bow_Golden',
         defaultOffhand: 'Dagger_2',
@@ -2016,7 +2016,7 @@
         id: 'arcanist',
         title: 'Astral Arcanist',
         badge: 'A',
-        model: 'assets/models/heroes/hero_arcanist.glb?v=5',
+        model: 'assets/models/heroes/hero_arcanist.glb?v=6',
         modelScale: 1.03,
         defaultWeapon: 'Staff_Arcane',
         defaultOffhand: '',
@@ -2036,7 +2036,7 @@
         id: 'berserker',
         title: 'Berserker Warlord',
         badge: 'B',
-        model: 'assets/models/heroes/hero_berserker.glb?v=5',
+        model: 'assets/models/heroes/hero_berserker.glb?v=6',
         modelScale: 1.07,
         defaultWeapon: 'Axe_Double',
         defaultOffhand: 'Hammer_Double',
@@ -11980,7 +11980,7 @@
   <script src="assets/js/mmo_legend.js?v=4"></script>
   <script src="assets/js/mmo_rewards.js?v=20"></script>
   <script src="assets/js/mmo_flair.js?v=25"></script>
-  <script src="assets/js/mmo_heropbr.js?v=2"></script>
+  <script src="assets/js/mmo_heropbr.js?v=3"></script>
   <script src="assets/js/mmo_gacha.js?v=15"></script>
   <script src="assets/js/mmo_inkcine.js?v=17"></script>
   <script src="assets/js/mmo_account.js?v=35"></script>
@@ -12045,7 +12045,7 @@
   <script src="assets/js/mmo_folk.js?v=1"></script>
   <script src="assets/js/mmo_neck.js?v=1"></script>
   <script src="assets/js/cine/faces.js?v=12"></script>
-  <script src="assets/js/mmo_cine.js?v=19"></script>
+  <script src="assets/js/mmo_cine.js?v=20"></script>
   <script src="assets/js/cine/last_time.js?v=11"></script>
   <script src="assets/js/cine/those_before.js?v=10"></script>
   <script src="assets/js/cine/cycle.js?v=10"></script>

@@ -18,7 +18,7 @@ pr=np.exp(-d/.0022)+1e-9; pr/=pr.sum(1,keepdims=True); hair=np.clip((M[:,1]-.4)/
 T=cKDTree(p); D,I=T.query(p,k=40,distance_upper_bound=.014,workers=-1); ok=I<len(p); I=np.where(ok,I,0); W=ok*(np.einsum('ijk,ik->ij',n[I],n)>.35)
 def smooth(v,s):
     w=W*np.exp(-(D/s)**2); return np.einsum('ij,ijk->ik',w,v[I])/np.maximum(w.sum(1),1e-6)[:,None]
-pr[:,1]*=.62; pr/=pr.sum(1,keepdims=True)
+pr[:,1]*={'vanguard':.44}.get(c,.62); pr/=pr.sum(1,keepdims=True)
 for s,e in ((.0030,1.6),(.0030,1.5),(.0034,1.)):
     pr=smooth(pr,s); pr=pr**e; pr/=pr.sum(1,keepdims=True)
 cl=pr.argmax(1)

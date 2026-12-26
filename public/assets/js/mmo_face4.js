@@ -306,10 +306,10 @@ const HAIRCEL=(n,st,k)=>`{vec3 cd=vec3(0.),was=vec3(0.);float nh,kh;
           #if NUM_DIR_LIGHTS > 0
           #pragma unroll_loop_start
           for(int i=0;i<NUM_DIR_LIGHTS;i++){nh=dot(${n},directionalLights[i].direction);kh=smoothstep(-.02,.14,nh+(${st}-.5)*.25);
-            cd+=directionalLights[i].color*mix(vec3(.36,.30,.38),vec3(.84),kh);was+=directionalLights[i].color*max(nh,0.);}
+            cd+=directionalLights[i].color*mix(${window.CR_PAINT&&CR_PAINT.on?'vec3(.38,.34,.35),vec3(.72)':'vec3(.36,.30,.38),vec3(.84)'},kh);was+=directionalLights[i].color*max(nh,0.);}
           #pragma unroll_loop_end
           #endif
-          ${window.CR_PAINT&&CR_PAINT.on?'cd=mix(vec3(dot(cd,vec3(.3,.59,.11))),cd,.25);diffuseColor.rgb=pow(diffuseColor.rgb,vec3(1./1.95));diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11))),diffuseColor.rgb,.72)*.60;':''}
+          ${window.CR_PAINT&&CR_PAINT.on?'cd=mix(vec3(dot(cd,vec3(.3,.59,.11))),cd,.25);{float hq=smoothstep(.13,.42,dot(diffuseColor.rgb,vec3(.3,.59,.11)));diffuseColor.rgb=pow(diffuseColor.rgb,vec3(1./mix(1.28,1.95,hq)));diffuseColor.rgb=max(vec3(0.),mix(vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11))),diffuseColor.rgb,mix(1.30,.90,hq)))*mix(.82,.60,hq);vec3 hs=mix(vec3(dot(ambientLightColor,vec3(.3,.59,.11))),ambientLightColor,.6)*.85+vec3(.25,.24,.285);reflectedLight.indirectDiffuse=mix(reflectedLight.indirectDiffuse,hs*vec3(1.05,1.01,.88)*diffuseColor.rgb*1.24,'+k+');}':''}
           float ew=dot(was,vec3(.33));hLit=mix(1.,.42+.58*clamp(dot(reflectedLight.directDiffuse,vec3(.33))/max(1e-4,dot(was*diffuseColor.rgb,vec3(.33))),0.,1.),smoothstep(.10,.35,ew));
           reflectedLight.directDiffuse=mix(reflectedLight.directDiffuse,cd*hLit*diffuseColor.rgb,${k});}`;
 function growLocks(o,V,K,out,skin){
@@ -505,7 +505,7 @@ float hBand(float s,float z,float f,float zf,float w){return mix(.5,hNoise(vec2(
             cu=dot(V,viewMatrix[1].xyz),wd=.013+.016*n1+.013*(n3-.5),z1=${F(o.D.ez+.080)}+.034*cu+.012*(n1-.5)+.016*(n2-.5),z2=${F(o.D.ez-.150)}+.060*cu+.060*(n1-.5)+.040*(n2-.5),
             b1=smoothstep(wd,wd*.40,abs(hfP.z-z1)),b2=smoothstep(wd*2.1,wd*.5,abs(hfP.z-z2))*.80,fc=smoothstep(.42,.86,dot(Nn,V));
           vec3 hc=diffuseColor.rgb;
-          reflectedLight.indirectDiffuse+=hW*(b1+b2)*fc*(hc*${dark?'4.2':'.55'}+vec3(${dark?'.060,.042,.044':'.15,.15,.165'}))*(.55+.45*hLit);
+          reflectedLight.indirectDiffuse+=hW*(b1+b2)*fc*(hc*${dark?'1.5':'.50'}+vec3(${dark?'.022,.015,.014':'.11,.11,.115'}))*(.55+.45*hLit);
           float ed=smoothstep(.55,.78,1.-abs(dot(Nn,V)));reflectedLight.indirectDiffuse+=hW*ed*(hc*.55+.035)*(.35+.65*hLit);
           reflectedLight.indirectDiffuse+=hW*hc*vec3(.20,.17,.18)*smoothstep(${F(o.D.ez-.05)},${F(o.D.ez-.42)},hfP.z);
         }`:''}
