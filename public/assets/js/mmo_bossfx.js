@@ -391,7 +391,8 @@
       const u = s.m.material.uniforms; u.uSize.value.set(width, len); u.uSeed.value = Math.random() * 50; u.uAge.value = 0; u.uAlpha.value = 1;
       u.uLift.value = this.inCove?.() ? .05 : .42;
       u.uFront.value = sweep ? diveFront(age,sweep) : 1;
-      s.t = age; s.sweep = sweep; s.m.visible = true;
+      s.t = age; s.sweep = sweep; s.cap = 1; s.m.visible = true;
+      return s;
     },
 
     bfxFire(from, dir, len, width, height, sweep, age = 0) {
@@ -401,7 +402,7 @@
       f.m.position.set(from.x, 0, from.z); f.m.rotation.set(0, Math.atan2(dir.x, dir.z), 0); f.m.scale.set(width, height, len);
       const u = f.m.material.uniforms; u.uLen.value = len; u.uWidth.value = width; u.uTime.value = age; u.uFront.value = diveFront(age,sweep); u.uFade.value = 1; u.uSeed.value = Math.random() * 40;
       u.uBoost.value = this.bfxLite() ? 0.6 : 1;
-      f.t = age; f.sweep = sweep; f.m.visible = true;
+      f.t = age; f.sweep = sweep; f.cap = 1; f.linger = 1.2; f.m.visible = true;
       return f;
     },
 
@@ -428,13 +429,21 @@
         // Preserve the fraction of the frame after the warning expires.
         // The flame bed, ash and damage front must cross the hero together.
         const age = mv.t-warn;
-        self.bfxFire(from, dir, len, width, opts.height || 5, sweep, age);
-        self.bfxScorch(from, dir, len, width * 0.95, sweep, age);
+        mv.fire = self.bfxFire(from, dir, len, width, opts.height || 5, sweep, age);
+        mv.scorch = self.bfxScorch(from, dir, len, width * 0.95, sweep, age);
         if (self.vfxFlash) self.vfxFlash(_b.set(from.x, 2.5, from.z), 6, 0xff6a1a, 0xffd890, 0.3);
         if (!lite && self.vfxShock) self.vfxShock(_b.set(from.x, 0.2, from.z), width * 1.3, 2.2, 0xff6a2a, 0xffe2a0, { dur: 0.5 });
         if (self.cameraKick) self.cameraKick(from, 3.2);
         self.screenShake = Math.max(self.screenShake || 0, lite ? 0.25 : 0.4);
       });
+      return mv;
+    },
+    // seconds until the fire reaches a point this far along the line (0..1)
+    bfxDiveEta(mv, u) { return mv.warn - mv.t + mv.sweep * (1 - Math.pow(1 - Math.min(1, Math.max(0, u)), 1 / 1.6)); },
+    // turned aside: the fire goes no further than this, and burns out at once
+    bfxDiveStop(mv, u) {
+      if (!mv) return; mv.onPass = null; mv.sweep = -1;
+      for (const x of [mv.fire, mv.scorch]) if (x) x.cap = u; if (mv.fire) { mv.fire.sweep = Math.min(mv.fire.sweep, Math.max(.05, mv.fire.t)); mv.fire.linger = .12; }
     },
     bfxJaw() {
       const W = this._bfx && this._bfx.wyrm; if (!W || !W.visible) return null;
@@ -455,14 +464,14 @@
       B.scorches.forEach((s) => {
         if (!s.m.visible) return;
         s.t += dt; const u = s.m.material.uniforms; u.uAge.value = s.t;
-        if (s.sweep && u.uFront.value < 1) u.uFront.value = diveFront(s.t,s.sweep);
+        if (s.sweep && u.uFront.value < 1) u.uFront.value = Math.min(diveFront(s.t,s.sweep), s.cap == null ? 1 : s.cap);
         u.uAlpha.value = s.t < s.life - 1.5 ? 1 : Math.max(0, (s.life - s.t) / 1.5);
         if (s.t >= s.life) s.m.visible = false;
       });
       B.fires.forEach((f) => {
         if (!f.m.visible) return;
         f.t += dt; const u = f.m.material.uniforms; u.uTime.value = f.t;
-        u.uFront.value = diveFront(f.t,f.sweep);
+        u.uFront.value = Math.min(diveFront(f.t,f.sweep), f.cap == null ? 1 : f.cap);
         const after = f.t - f.sweep;
         u.uFade.value = after < f.linger ? 1 : Math.max(0, 1 - (after - f.linger) / f.fade);
         if (after > f.linger + f.fade) f.m.visible = false;

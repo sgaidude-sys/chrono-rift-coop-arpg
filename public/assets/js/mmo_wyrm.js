@@ -267,7 +267,7 @@
     // ---- body: drop, lunge and pitch, turning about the hips
     const breathe = Math.sin(W.t * 1.9) * .10, run = Math.min(1, W.vel.length() / 5);
     const rp = V(0,0,0), rq = new THREE.Quaternion(); W.root.matrixWorld.decompose(rp, rq, _s);
-    const hips = _a.set(rp.x - fx * 2, y0 + 3.6, rp.z - fz * 2).clone();
+    const hips = _a.set(rp.x - fx * 2, y0 + 3.6, rp.z - fz * 2).clone(); if (W.tumble) hips.set(rp.x + fx * 1.5, rp.y + .8, rp.z + fz * 1.5);      // thrown through the air: about his own middle
     // the leg in the air is carried by the ones that stand: he leans off it
     let lean = 0, dip = 0; if (!fly && c.ik > .5) for (let i = 0; i < 4; i++) { const l = W.feet[i].lift || 0; lean += (i % 2 ? -1 : 1) * l * (i < 2 ? .05 : .035); dip += l * .1; }
     W.sway += (lean - W.sway) * (1 - Math.exp(-dt * 12));

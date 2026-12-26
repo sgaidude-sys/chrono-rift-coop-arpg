@@ -538,7 +538,7 @@
         this._touchRing.position.set(best.pos.x, hy + 0.09, best.pos.z);
         this._touchRing.scale.setScalar(best.isBoss ? 2.2 : (best.isElite ? 1.35 : 1.0));
         this._touchRing.material.color.setHex(best.isBoss ? 0xff4b6e : 0xffd56b);
-        this._touchRing.rotation.z += dt * 1.6;
+        this._touchRing.rotation.y += dt * 1.6;
         this._touchRing.visible = true;
       } else if (this._touchRing) {
         this._touchRing.visible = false;

@@ -198,7 +198,7 @@
         // and never so far that the hero fills or leaves the picture.
         const fight = !!(this._blFightAt && performance.now() - this._blFightAt < 2600), px = this.player.pos.x, pz = this.player.pos.z;
         const py = (this.player.pos.y || 0) + 1.5 + (this._camTerrY || 0), ox = d.x - px, oy = d.y - py, oz = d.z - pz;
-        const boom = Math.hypot(ox, oy, oz) || 1, flat = Math.hypot(ox, oz) || 1e-3, base = Math.atan2(oy, flat), near = Math.min(boom, fight ? 8.6 : 5.2);
+        const boom = Math.hypot(ox, oy, oz) || 1, flat = Math.hypot(ox, oz) || 1e-3, base = Math.atan2(oy, flat), shot = this._camShot && performance.now() - this._camShot < 120, near = Math.min(boom, shot ? 2.8 : fight ? 8.6 : 5.2);      // a staged shot goes closer, not higher
         const tilt = (a) => { const q = Math.min(1.32, base + a), h = Math.cos(q) * boom / flat; d.set(px + ox * h, py + Math.sin(q) * boom, pz + oz * h); };
         let t = this.cameraCollisionT(d), lift = 0;
         if (t * boom < near) {
@@ -212,7 +212,7 @@
         }
         const was = this._camLift || 0;
         // up quickly, down slowly, so passing a row of trees does not bob the camera
-        this._camLift = was + (lift - was) * (1 - Math.exp(-dt * (lift > was ? 9 : 1.6)));
+        this._camLift = was + (lift - was) * (1 - Math.exp(-dt * (lift > was ? 9 : shot ? 8 : 1.6)));
         if (this._camLift < .004 && !lift) this._camLift = 0;
         tilt(this._camLift);
         if (this._camLift) t = this.cameraCollisionT(d);

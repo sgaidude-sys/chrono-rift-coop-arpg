@@ -7,6 +7,7 @@
  *           at your feet. Either way: launch it, juggle it, drive it into the ground.
  *  - SPIRES five basalt spires stand in the crater. They stop his fire, and a dive that ends in one brings
  *           him down out of the sky: the longest opening of the fight.
+ *  - CATCH  his dive can be parried as the gold ring closes: he is flung over her head and comes down behind her.
  *  - SKY    he rises, the sky burns, and the ground is marked where it will fall.
  *
  * Body, rock and cracked ground come from mmo_wyrm.js.  ?ignaroth=old keeps the previous fight.
@@ -20,12 +21,13 @@
   const T = {
     room: 30, spires: 5, spireAt: 17.5, spireR: 1.7, regrow: 24,
     stand: 13.2, near: 11.2, far: 16.5, walk: 5, back: 2.8, turn: 1.05,
-    stuck: 4.4, parried: 6, crash: 8, openMax: 15, roam: 2.6, headTop: 5.2, assist: .42, nose: 8.4,
+    stuck: 4.4, parried: 6, reach: 12.1, crash: 8, openMax: 15, roam: 2.6, headTop: 5.2, assist: .42, nose: 8.4,
+    catchWin: .26, hold: .62, air: 2, high: 14.5, beyond: 18.5, caught: 7,
     clawK: 4, headK: 9, headFar: .62, slam: .03,
     body: { z0: -9, z1: 5.6, r: 4.9 },
     cam: { zoom: 16.4, pitch: .235, fov: 56 }, camOpen: { zoom: 13.8, pitch: .24, fov: 54 }, camSky: { zoom: 23, pitch: .3, fov: 56 }
   };
-  const stats = { bites: 0, parries: 0, launches: 0, slams: 0, crashes: 0, sheltered: 0, hits: 0, moves: {} };
+  const stats = { bites: 0, parries: 0, launches: 0, slams: 0, crashes: 0, caught: 0, sheltered: 0, hits: 0, moves: {} };
   const V = (x, y, z) => new THREE.Vector3(x, y, z), clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const sm = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
   const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -37,7 +39,7 @@
   window.CR_IGNAROTH = { T, stats, owns };
 
   const orig = {};
-  for (const k of ['updateBossAI','updateMMOWorld','updateMobVisualsPost','applyDamageToMonster','ccApply','perfectParry','toppleGiant','breakPart','playEntityAnim','onBossPhase','staggerMob','onBossEngaged','epicBarrier']) orig[k] = GP[k];
+  for (const k of ['updateBossAI','updateMMOWorld','updateMobVisualsPost','applyDamageToMonster','ccApply','perfectParry','toppleGiant','breakPart','playEntityAnim','onBossPhase','staggerMob','onBossEngaged','epicBarrier','damagePlayer']) orig[k] = GP[k];
   const sfx = L.sfx, burst = L.sandburst;
   const shake = (g, k) => { g.screenShake = Math.max(g.screenShake || 0, k); };
   const fwdOf = (m) => ({ x: Math.sin(m.yaw), z: Math.cos(m.yaw) });
@@ -168,12 +170,72 @@
     F.home.set(at.x, 0, at.z); F.max = max; F.why = why; F.openT = 0; F.flew = 0; F.slams = 0; F.diving = false; F.v = F.w = 0; if (m._head) { m._head.pos.set(at.x, 0, at.z); m._head.cc = null; } F.go('open');
     if (!g._igTold) { g._igTold = true; g.showLootToast?.('S + attack launches the head · follow it up'); }
   }
+  function catchable(g) {
+    const p = g.player, w = T.catchWin + (g.tv ? g.tv('parryWindow') || 0 : 0);
+    return !p.dead && !(p.dodgeTimer > 0) && p.pos.y < 1.2 && g._parryPressAt && g.cNow && g.cNow() - g._parryPressAt <= w;
+  }
+  // ---- the cue: one gold ring drawing in on her. It meets the inner line as the fire arrives
+  const ringVS = 'varying vec2 vP; void main(){ vP=position.xy; vec4 c=modelViewMatrix*vec4(0.,0.,0.,1.); gl_Position=projectionMatrix*(c+vec4(position.xy*3.6,0.,0.)); }';
+  const ringFS = `varying vec2 vP; uniform float uK, uA, uHit, uSeed;
+    void main(){ float d=length(vP), px=fwidth(d)*1.1, rest=.30, r=mix(rest,.94,uK), w=mix(.018,.008,uK);
+      float a=1.-smoothstep(w,w+px,abs(d-r)), b=(1.-smoothstep(.005,.005+px,abs(d-rest)))*.55*(1.-uK*.6);
+      float s=(1.-smoothstep(w+.012,w+.05,abs(d-r)))*.34;                       // a soft dark edge keeps it readable on bright sand
+      float on=step(.001,uHit), o=1.-uHit, an=atan(vP.y,vP.x), id=floor(an*5.73+uSeed), j=fract(sin(id*78.2)*437.5), at=abs(fract(an*5.73+uSeed)-.5)*d;
+      float len=(.35+.6*j)*(.5+.5*sqrt(uHit)), ray=(1.-smoothstep(.0,.030*o+.003,at))*smoothstep(.06,.30,d)*(1.-smoothstep(len*.7,len,d))*smoothstep(uHit*.75*len,uHit*.75*len+.10,d);
+      float h=on*(ray*o*1.2+(1.-smoothstep(0.,.012+.03*uHit,abs(d-.16-.62*sqrt(uHit))))*o*o*.45+exp(-d*d*34.)*o*o*o*.9);
+      vec3 c=mix(vec3(1.,.72,.20),vec3(1.,.95,.72),smoothstep(.30,.0,uK)); float k=mix(max(a,b),min(h,1.),on);
+      c=mix(c,mix(vec3(1.,.60,.16),vec3(1.,.97,.86),clamp(h,0.,1.)),on);
+      gl_FragColor=vec4(mix(vec3(.16,.07,.02),c,clamp(k*1.6+on,0.,1.)),max(k,s*(1.-on))*uA); }`;
+  function ringOf(g) {
+    if (R.ring) return R.ring;
+    const M = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ vertexShader: ringVS, fragmentShader: ringFS, transparent: true, depthTest: false, depthWrite: false, extensions: { derivatives: true }, uniforms: { uK: { value: 1 }, uA: { value: 0 }, uHit: { value: 0 }, uSeed: { value: 0 } } }));
+    M.frustumCulled = false; M.renderOrder = 9; M.name = 'ParryRing'; g.scene.add(M); return (R.ring = { M, u: M.material.uniforms, warm: 4, hit: 0 });
+  }
+  function ringTick(g, F, dt) {
+    const Q = ringOf(g), p = g.player; let a = 0;
+    if (Q.hit > 0) { Q.hit += (performance.now() - Q.at) / 1000 / .42; Q.at = performance.now(); Q.u.uHit.value = Math.min(1, Q.hit); Q.u.uK.value = 0; a = Math.min(1, (1 - Q.hit) * 3); if (Q.hit >= 1) { Q.hit = Q.a = a = 0; Q.u.uHit.value = 0; } }
+    else if (F && F.st === 'dive' && F.burn && !F.struck && !p.dead) {
+      const len = F.burn.len, x = p.pos.x - F.from.x, z = p.pos.z - F.from.z, al = (x * F.dir.x + z * F.dir.z) / len - .03, ac = Math.abs(x * F.dir.z - z * F.dir.x), eta = g.bfxDiveEta ? g.bfxDiveEta(F.burn, al) : 9;
+      if (eta > -.05 && eta < .85 && al > 0 && al < 1 && ac <= 3.5) { a = Math.min(1, (.85 - eta) / .15); Q.u.uK.value = clamp(eta / .85, 0, 1); }
+    }
+    Q.a = a > (Q.a || 0) ? a : Math.max(a, (Q.a || 0) - dt / .12); Q.u.uA.value = Q.a; if (Q.warm > 0) Q.warm--; Q.M.visible = Q.a > .003 || Q.warm > 0;
+    if (Q.M.visible && Q.hit > 0) { const d = F && F.dir || { x: 0, z: 0 }; Q.M.position.set(p.pos.x - d.x * .9, ground(g, p.pos.x, p.pos.z) + 1.5, p.pos.z - d.z * .9); }
+    else if (Q.M.visible) Q.M.position.set(p.pos.x, ground(g, p.pos.x, p.pos.z) + p.pos.y + 1.15, p.pos.z);
+  }
+  // where he comes down: straight on past her, or turned until there is room for him inside the crater
+  function landing(g, m, F) {
+    const p = g.player.pos, c = R.built ? R.built.c : m.homePos, y0 = Math.atan2(F.dir.x, F.dir.z);
+    for (let i = 0; i < 13; i++) { const y = y0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * .26, x = p.x + Math.sin(y) * T.beyond, z = p.z + Math.cos(y) * T.beyond; if (Math.hypot(x - c.x, z - c.z) < T.room - 4 || i === 12) return { x, z, y }; }
+  }
+  function catchDive(g, m, F, u) {
+    const d = F.dir, face = Math.atan2(-d.x, -d.z); F.struck = true; stats.caught++; g.endBlock?.();
+    g.bfxDiveStop?.(F.burn, u); const back = hush(g); try { g.perfectParry(m); } finally { back(); }
+    F.go('caught'); if (m._wr) m._wr.tumble = true; F.c0 = { x: m.pos.x, z: m.pos.z, h: m.hover }; F.L = landing(g, m, F); F.way = Math.atan2(d.x, d.z); F.n = 0; F.puff = 0; F.shot = { off: false, y: g.cameraYaw, z: g.cameraZoom, p: g.cameraPitch };
+    { const y0 = g.cameraYaw, goal = F.L.y + Math.PI, near = (R.built ? R.built.spires : []).filter((S) => S.st === 'up' && dist(S, g.player.pos) < 11), inway = (s) => near.filter((S) => { const a = Math.atan2(S.x - g.player.pos.x, S.z - g.player.pos.z), all = Math.abs(wrapTo(goal - y0, s)), at = Math.abs(wrapTo(a - y0, s)); return at < all + .5 || at > 5.8; });
+      const L = inway(1), M = inway(-1), direct = wrap(goal - y0) < 0 ? -1 : 1, s = L.length === M.length ? direct : L.length < M.length ? 1 : -1; F.shot.s = s; F.block = s > 0 ? L : M; }
+    F.act = g.sigPlay?.('catch', { face, feet: 1.55, free: T.hold + T.air - .1, end: 2.95, turnAt: T.hold, turnTo: wrap(F.L.y + Math.PI), then: wrap(F.L.y) });
+    g.hitStopTimer = .012; slow.call(g, .32, .42); g.fxDim?.(.5, .45, .55); shake(g, .5); g.epicCallout?.('DIVE BROKEN', '#ffd56b');
+    sfx(g, 'dragon_stomp', .9, 1.15); sfx(g, 'dragon_growl', .9, 1.3); clash(g, F, 1);
+  }
+  // light and dust thrown out past her on both sides. k: 1 as he is caught, 2 as he is thrown
+  function clash(g, F, k) {
+    const p = g.player.pos, d = F.dir, at = V(p.x - d.x * .9, 1.45, p.z - d.z * .9), lite = g.bfxLite?.(), up = k === 2;
+    if (R.ring) { R.ring.hit = .02; R.ring.at = performance.now(); R.ring.u.uSeed.value = Math.random() * 9; }
+    g.vfxLight?.(at, 14, 0xffb050, 1.6, .5);
+    for (const s of [-1, 1]) {
+      const o = V(d.z * s + d.x * .7, up ? 1.1 : .28, -d.x * s + d.z * .7).normalize();
+      g.vfxSparks?.(at, lite ? 8 : 22, { dir: o, cone: .82, cols: [0xffe7a8, 0xffb050, 0xff7a2a], speed: [9, 24], life: [.18, .5], width: .035, drag: 2.6, grav: 9, jitter: .15 });
+      g.vfxDust?.(V(p.x + o.x * 1.6, 0, p.z + o.z * 1.6), 1.6, { dir: { x: o.x, z: o.z }, force: 1.5, chips: 5 }); g.spawnDustBillow?.(p.x + o.x * 4.4, p.z + o.z * 4.4, lite ? 1 : 3, 1.5);
+    }
+    g.worldReact?.(V(p.x, 0, p.z), { r: up ? 10 : 8, force: 1, kind: 'blast' }); g.cameraKick?.(at, up ? 3 : 2);
+  }
   function diveLine(g, m, F) {                                       // through the hero, and into a spire if one stands behind them
     const p = g.player.pos, A = R.built, d = dist(p, m.pos); let yaw = Math.atan2(p.x - m.pos.x, p.z - m.pos.z), best = T.assist; F.spire = null;
-    for (const S of A ? A.spires : []) { if (S.st !== 'up') continue; const q = dist(S, m.pos), off = Math.abs(wrap(Math.atan2(S.x - m.pos.x, S.z - m.pos.z) - yaw)); if (q < d - 1 || q < 11) continue; if (off < best) { best = off; F.spire = S; } }
+    for (const S of A ? A.spires : []) { if (S.st !== 'up') continue; const q = dist(S, m.pos), off = Math.abs(wrap(Math.atan2(S.x - m.pos.x, S.z - m.pos.z) - yaw)); if (q < d - 1 || q < 11 || Math.sin(Math.min(1.5, off)) * d > 3.1) continue; if (off < best) { best = off; F.spire = S; } }
     if (F.spire) { yaw = Math.atan2(F.spire.x - m.pos.x, F.spire.z - m.pos.z); F.len = dist(F.spire, m.pos) - T.nose; } else F.len = d + 14;
     F.dir = V(Math.sin(yaw), 0, Math.cos(yaw)); F.from = V(m.pos.x, 0, m.pos.z); F.to = V(F.from.x + F.dir.x * F.len, 0, F.from.z + F.dir.z * F.len);
-    const c = A ? A.c : m.homePos, q = dist(F.to, c); if (!F.spire && q > T.room - 9) { F.to.x = c.x + (F.to.x - c.x) * (T.room - 9) / q; F.to.z = c.z + (F.to.z - c.z) * (T.room - 9) / q; F.dir.set(F.to.x - F.from.x, 0, F.to.z - F.from.z); F.len = Math.max(8, F.dir.length()); F.dir.normalize(); }
+    // near the rim he pulls out sooner. The line itself always runs through her
+    if (!F.spire) { const c = A ? A.c : m.homePos, x = F.from.x - c.x, z = F.from.z - c.z, b = x * F.dir.x + z * F.dir.z, q = b * b - x * x - z * z + (T.room - 6) ** 2; F.len = Math.max(8, d - 3, Math.min(F.len, q > 0 ? Math.sqrt(q) - b : 0)); F.to.set(F.from.x + F.dir.x * F.len, 0, F.from.z + F.dir.z * F.len); }
   }
   const shelter = (g, m) => { const A = R.built, p = g.player.pos, ax = p.x - m.pos.x, az = p.z - m.pos.z, l = Math.hypot(ax, az); return A && A.spires.find((S) => { if (S.st !== 'up') return false; const x = S.x - m.pos.x, z = S.z - m.pos.z, al = (x * ax + z * az) / l; return al > 5 && al < l && Math.abs(x * az - z * ax) / l < 2.3; }); };
 
@@ -260,17 +322,19 @@
       if (F.a === 1) {
         if (F.pt > .4 && !F.once) { F.once = 1; Object.assign(W.want, { drop: 0, ik: 0 }); g.spawnDustBillow?.(m.pos.x, m.pos.z, 5, 2.6); g.spawnDebrisBurst?.(m.pos.x, m.pos.z, 20, 11, 0x4a3a30, { rim: 4, up: 3, scale: .22, spread: 1, life: 1.2 }); }
         m.hover = sm((F.pt - .42) / .85) * 7.5; turn(p.pos.x, p.pos.z, 2.4);
-        if (F.pt > 1.25) { clip(g, m, 'Fly'); ph(2); say(g, 'Dive Burn', 'Lure him into a spire', m, 1.7); }
+        if (F.pt > 1.25) { clip(g, m, 'Fly'); ph(2); F.burn = null; say(g, 'Dive Burn', 'Parry as the ring closes, or lure him into a spire', m, 1.7); }
       } else if (F.a === 2) {                                            // he follows you for a moment, then the line is set
         m.hover = 7.5 + Math.sin(F.pt * 4) * .3; if (F.pt < .7) { turn(p.pos.x, p.pos.z, 5); return; }
         if (!F.once) {
           F.once = 1; diveLine(g, m, F); F.struck = false;
-          g.bfxDiveBurn?.(F.from, F.dir, { warn: 1.05, len: F.len + (F.spire ? T.nose - 1.5 : 5), width: 7, onPass: (u0, u1) => { if (F.struck || m.dead) return; const len = F.len + 5, x = p.pos.x - F.from.x, z = p.pos.z - F.from.z, al = (x * F.dir.x + z * F.dir.z) / len, ac = Math.abs(x * F.dir.z - z * F.dir.x); if (al >= u0 - .03 && al <= u1 + .03 && ac <= 3.5) { F.struck = true; g.bossHit(m, 2, 'Dive Burn'); } } });
+          F.burn = g.bfxDiveBurn?.(F.from, F.dir, { warn: 1.05, len: F.len + (F.spire ? T.nose - 1.5 : 5), width: 7, onPass: (u0, u1) => { if (F.struck || m.dead) return; const len = F.len + 5, x = p.pos.x - F.from.x, z = p.pos.z - F.from.z, al = (x * F.dir.x + z * F.dir.z) / len, ac = Math.abs(x * F.dir.z - z * F.dir.x); if (al >= u0 - .03 && al <= u1 + .03 && ac <= 3.5) { if (catchable(g)) { catchDive(g, m, F, al); return; } F.struck = true; g.bossHit(m, 2, 'Dive Burn'); } } });
         }
         turn(F.to.x, F.to.z, 7); const b = sm((F.pt - .7) / 1) * 3; m.pos.x = F.from.x - F.dir.x * b; m.pos.z = F.from.z - F.dir.z * b;
-        if (F.pt > 1.75) { clip(g, m, 'Dive'); sfx(g, 'dragon_roar_flyby', .7, 1); F.s = V(m.pos.x, 0, m.pos.z); ph(3); }
+        if (F.pt > 1.62) { clip(g, m, 'Dive'); sfx(g, 'dragon_roar_flyby', .7, 1); F.s = V(m.pos.x, 0, m.pos.z);
+          const len = F.len + 3, al = ((p.pos.x - F.from.x) * F.dir.x + (p.pos.z - F.from.z) * F.dir.z), eta = F.burn && g.bfxDiveEta ? g.bfxDiveEta(F.burn, al / F.burn.len - .03) : .3; F.pow = clamp(Math.log(clamp((al - T.reach + 3) / len, .02, .9)) / Math.log(clamp(eta / .98, .1, .9)), 1.4, 3); ph(3); }
       } else if (F.a === 3) {
-        const D = .85, u = clamp(F.pt / D, 0, 1), e = u * u * (2 - u); m.pos.x = F.s.x + (F.to.x - F.s.x) * e; m.pos.z = F.s.z + (F.to.z - F.s.z) * e; m.hover = 7.5 - (F.spire ? 5.6 : 4.4) * Math.sin(u * Math.PI * .5); W.want.roll = Math.sin(u * Math.PI) * .2;
+        const D = .98, u = clamp(F.pt / D, 0, 1), e = Math.pow(u, F.pow || 2); m.pos.x = F.s.x + (F.to.x - F.s.x) * e; m.pos.z = F.s.z + (F.to.z - F.s.z) * e; m.hover = 7.5 - (F.spire ? 5.6 : 4.4) * Math.sin(Math.min(1, u * 1.6) * Math.PI * .5); W.want.roll = Math.sin(u * Math.PI) * .2;
+        { const f = fwdOf(m), near = 1 - sm((u - .55) / .25); W.hasAim = near > .02; W.rate = 14; W.want.neck = near; W.want.pitch = .2 * near; W.want.nod = .1; W.aim.set(m.pos.x + f.x * 12, 1.7 + m.hover * .12, m.pos.z + f.z * 12); }
         if (u >= 1) { W.want.roll = 0; if (F.spire && F.spire.st === 'up') { crash(g, m, F, W); ph(5); } else { clip(g, m, 'Land'); ph(4); } }
       } else if (F.a === 4) {
         turn(p.pos.x, p.pos.z, 2.2 + F.pt * 2); m.hover = 3.1 * (1 - sm(F.pt / .62));
@@ -281,6 +345,33 @@
         if (k >= 1 && !F.once) { F.once = 1; m.hover = 0; burst(g, m.pos.x + f.x * 4, m.pos.z + f.z * 4, 1.4); burst(g, hx, hz, 1); sfx(g, 'dragon_stomp', 1, .7); shake(g, .85); g.cameraKick?.(m.pos, 3.4); }
         if (F.pt > .6) open(g, m, F, { x: hx, z: hz }, T.crash, 'crash');
       }
+    },
+    // ---- caught: his jaws stop on her weapon; then up, over her head, and down behind her
+    caught(g, m, F, dt, W) {
+      const p = g.player.pos, d = F.dir, c = F.c0; F.v = F.w = 0; if (F.t < T.hold + T.air) g._bossCast = g._bossCast && g._bossCast.mob === m ? null : g._bossCast;
+      const pin = (o) => { for (const k in o) { W.want[k] = W.cur[k] = o[k]; if (W.cv) W.cv[k] = 0; } };
+      if (F.block && F.t > .03) { for (const P of F.block) { shatter(g, P); P.t = -8; } F.block = null; }
+      if (F.t < T.hold) {                                               // he leans his whole weight on her, and she gives a step
+        const k = sm(F.t / .09), s = sm(F.t / T.hold), push = 2.6 * dt * (1 - s) / T.hold; p.x += d.x * push; p.z += d.z * push;
+        const X = p.x - d.x * (T.reach - .3 * s), Z = p.z - d.z * (T.reach - .3 * s); m.pos.x = c.x + (X - c.x) * k; m.pos.z = c.z + (Z - c.z) * k; m.hover = c.h + (2.2 - c.h) * k; m.yaw = m.targetYaw = F.way;
+        const n = Math.sin(W.t * 43) * .5 + Math.sin(W.t * 29) * .5; W.hasAim = true; W.aim.set(p.x - d.x * 1.15 + d.z * n * .07, 1.62 + n * .05, p.z - d.z * 1.15 - d.x * n * .07); set(W, 20, { neck: 1, nod: .1, pitch: .16, drop: 0, lunge: .4 * k, roll: n * .03, flare: -.35, ik: 0, front: 0 }); W.xw.jaw = .75; W.xw.back = .7; W.xw.heat = 1.4; W.xr = 24;
+        F.puff -= dt; if (F.puff <= 0) { F.puff = .045; g.vfxSparks?.(V(p.x - d.x * .95, 1.5, p.z - d.z * .95), g.bfxLite?.() ? 2 : 5, { dir: V(d.x * .5, .8, d.z * .5), cone: .35, cols: [0xffe7a8, 0xff9a3a], speed: [5, 14], life: [.12, .32], width: .03, drag: 3, grav: 10 }); if (F.n++ % 3 === 0) g.vfxDust?.(V(p.x + d.x * 1.1, 0, p.z + d.z * 1.1), .6, { dir: { x: d.x, z: d.z }, force: .35, chips: 3 }); }
+        return;
+      }
+      const u = clamp((F.t - T.hold) / T.air, 0, 1), L = F.L;
+      if (F.a < 1) { F.a = 1; F.c1 = { x: m.pos.x, z: m.pos.z, h: m.hover }; W.hasAim = false; clip(g, m, 'Fly'); clash(g, F, 2); shake(g, .55); slow.call(g, .5, .3); sfx(g, 'dragon_roar_fierce', .8, 1.25); sfx(g, 'dragon_wings', .7, .8); g.spawnGroundGouge?.(p, { radial: true, width: 6, length: 6, color: 0xffa040, surface: 1, dur: 3 }); }
+      if (F.a < 2) {
+        const e = 1 - Math.pow(1 - u, 3), tx = L.x - Math.sin(L.y) * 4.9 - F.c1.x, tz = L.z - Math.cos(L.y) * 4.9 - F.c1.z, tip = sm(u / .7), rr = sm((u - .5) / .45); m.pos.x = F.c1.x + tx * e; m.pos.z = F.c1.z + tz * e; m.hover = F.c1.h * (1 - u) + T.high * Math.sin(Math.PI * Math.pow(u, .7));
+        m.yaw = m.targetYaw = F.way + wrap(L.y - F.way) * sm(u / .5);
+        { const fold = sm((u - .10) / .13) * (1 - sm((u - .84) / .16)); W.xw.span = (.5 + .5 * Math.sin(u * 19)) * (1 - fold); W.xw.back = .3 + .7 * fold; } W.xw.lash = 1; W.xw.jaw = .9; W.xw.heat = .8; W.xr = 9; W.rate = 30; W.want.neck = .9 * sm(u / .18); W.want.nod = 0; { const f = fwdOf(m), z = 9 * Math.cos(Math.PI * tip); W.hasAim = true; W.aim.set(m.pos.x + f.x * z, m.hover + 6 + 9 * Math.sin(Math.PI * tip), m.pos.z + f.z * z); } W.want.flare = .2 * Math.sin(u * 23); W.want.drop = W.want.lunge = 0; W.want.ik = 0; pin({ pitch: -Math.PI * tip, roll: Math.PI * rr });
+        if (u < 1) return;
+        // over on his back and rolled upright is the same as turned about: now he faces her
+        F.a = 2; F.t2 = 0; const f = fwdOf(m); m.pos.x += f.x * 4.9; m.pos.z += f.z * 4.9; W.tumble = false; m.yaw = m.targetYaw = W.lastYaw = wrap(m.yaw + Math.PI); W.lag = W.lagV = 0; pin({ pitch: 0, roll: 0 }); W.last.set(m.pos.x, 0, m.pos.z); m.hover = 0; clip(g, m, 'Idle_Loop');
+        for (const S of R.built ? R.built.spires : []) if (S.st === 'up' && dist(S, m.pos) < 6.5) { shatter(g, S); S.t = -8; }
+        const n = fwdOf(m); burst(g, m.pos.x, m.pos.z, 1.5); burst(g, m.pos.x + n.x * 6, m.pos.z + n.z * 6, 1.3); g.spawnDustBillow?.(m.pos.x + n.x * 4, m.pos.z + n.z * 4, 7, 3.2); g.spawnGroundGouge?.(V(m.pos.x + n.x * 2, 0, m.pos.z + n.z * 2), { radial: true, width: 13, length: 13, color: 0xff6a2a, surface: 1, dur: 4 }); g.worldReact?.(V(m.pos.x, 0, m.pos.z), { r: 16, force: 1, kind: 'blast' }); sfx(g, 'dragon_stomp', 1, .66); sfx(g, 'dragon_growl', .9, 1.2); shake(g, .8); g.cameraKick?.(m.pos, 3); W.joltV.y -= 14; L2(m, W); F.fall = true;
+      }
+      F.t2 += dt; const f = fwdOf(m), k = sm(F.t2 / .22), hx = m.pos.x + f.x * 12.2, hz = m.pos.z + f.z * 12.2; W.hasAim = true; W.aim.set(hx, 4.4 - 3.4 * k, hz); set(W, 16, { drop: 2.4, ik: 1, neck: 1, lunge: 1.2, pitch: .14, flare: -.85, roll: .12, front: 1, nod: .45 });
+      if (F.t2 > .24) { if (F.fall) { F.fall = false; burst(g, hx, hz, .9); shake(g, .4); } open(g, m, F, { x: hx, z: hz }, T.caught, 'crash'); hurt(g, m, m.maxHp * T.slam); }
     },
     // ---- storm: he hangs over the crater and the sky comes down in marked circles
     storm(g, m, F, dt, W) {
@@ -296,13 +387,14 @@
       if (F.t > end + .75 && F.a === 3) { F.a = 4; m.hover = 0; set(W, 14, { ik: 1, drop: 1.8 }); burst(g, m.pos.x, m.pos.z, 1.1); sfx(g, 'dragon_stomp', .9, .86); shake(g, .6); } if (F.t > end + 1.2) F.go('stalk');
     }
   };
+  const L2 = (m, W) => { W.feet.forEach((f) => { f.set = false; f.t = -1; }); if (W.ea) W.ea.d = 0; };
   function crash(g, m, F, W) {
     const P = F.spire, f = fwdOf(m); stats.crashes++; shatter(g, P); P.t = -8; F.spire = null; shake(g, 1); g.cameraKick?.(P, 4); g.triggerImpact?.(.9, .1); sfx(g, 'dragon_growl', 1, 1.35); g.epicCallout?.('BROUGHT DOWN', '#ffd56b'); clip(g, m, 'Idle_Loop'); W.joltV.set(-f.x * 22, 9, -f.z * 22);
   }
 
   // real damage to him, however it was dealt
   function hurt(g, m, n, by) {
-    if (m.dead) return; if (g.bossAllow) { n = g.bossAllow(m, n); if (!(n > 0)) return; } m.aggroTimer = 5; if (m.hp - n > 1) { m.hp -= n; return; }
+    if (m.dead || (m._ig && m._ig.st === 'caught')) return; if (g.bossAllow) { n = g.bossAllow(m, n); if (!(n > 0)) return; } m.aggroTimer = 5; if (m.hp - n > 1) { m.hp -= n; return; }
     R.mute = performance.now() + 3600; m.hp = 1; m._igKill = true; try { orig.applyDamageToMonster.call(g, m, 1e7, true, by || g.player); } finally { m._igKill = false; }
     g.storyStopWyrmBreath?.(); m.hasDeathClip = true; m.deathDuration = 60; m.deathTimer = 9.6; m._finx = null; m.kbVel?.set(0, 0, 0); slow.call(g, .35, 1.1); sfx(g, 'dragon_roar_fierce', 1, .72); shake(g, .5);
   }
@@ -322,6 +414,7 @@
   function frame(g, m, F, dt) {
     const p = g.player, on = (!m.dead || (F.deadT || 0) < 4.6) && F.engaged && !p.dead && dist(p.pos, m.pos) < 46; F.cam = clamp((F.cam || 0) + (on ? dt : -dt) * .8, 0, 1);
     if (!F.cam) { if (F.cam0) { g.cameraZoom = F.cam0.zoom; g.cameraPitch = F.cam0.pitch; g._baseFov = F.cam0.fov; if (g._camLookTarget === F.look) { g._camLookTarget = null; g._camLookBlend = 0; } F.cam0 = null; } return; }
+    if (F.st === 'caught' && F.shot && !F.shot.off && on) { shotCam(g, m, F, dt); return; }
     if (!F.cam0) F.cam0 = { zoom: g.cameraZoom, pitch: g.cameraPitch == null ? .6454 : g.cameraPitch, fov: g._baseFov || 44 };
     const sky = (m.hover || 0) > 2, op = F.st === 'open', C = sky ? T.camSky : op ? T.camOpen : T.cam, k = 1 - Math.exp(-dt * (op ? 2.6 : 1.6) * F.cam), now = performance.now(), jaw = m._wr.jaw; if (F.camY != null && Math.abs(wrap(g.cameraYaw - F.camY)) > 1e-4) F.hand = now;
     if (on) {
@@ -336,8 +429,19 @@
     }
     F.camY = g.cameraYaw; if (m._aura) m._aura.mesh.scale.setScalar(1e-4); if (g._opBeacon) g._opBeacon.g.visible = false;
   }
+  // the catch is seen from her front: once round her, low, and there it stays while he falls behind her
+  function shotCam(g, m, F, dt) {
+    const p = g.player, Z = F.shot, now = performance.now(); Z.r = (Z.r || 0) + Math.min(.05, (now - (Z.now || now)) / 1000); Z.now = g._camShot = now; const t = Z.r, gy = ground(g, p.pos.x, p.pos.z);
+    if (F.camY != null && Math.abs(wrap(g.cameraYaw - F.camY)) > 1e-3) { Z.off = true; F.hand = performance.now(); return; }          // the player wants to look: let them
+    const goal = F.L.y + Math.PI, sgn = Z.s, k = sm((t - .05) / 1.75), side = goal - sgn * .34;
+    g.cameraYaw = Z.y + wrapTo(side - Z.y, sgn) * k; const zm = sm(t / .45), zi = sm((t - .85) / .8), zl = sm((t - 1.2) / 1.9);
+    g.cameraZoom = Z.z + (8.2 - Z.z) * zm + (6 - 8.2) * zi + (3.7 - 6) * zl; g.cameraPitch = Z.p + (.17 - Z.p) * zm; g._baseFov += (54 - 7 * zl - g._baseFov) * (1 - Math.exp(-dt * 5));
+    const Q = F.look || (F.look = V(0, 0, 0)), up = 1.45 + 1.35 * zi - .68 * zl, e = 1 - Math.exp(-dt * 9), gone = t < .12 ? .5 : 1; Q.x += (p.pos.x - Q.x) * e * gone; Q.z += (p.pos.z - Q.z) * e * gone; Q.y += (gy + up - Q.y) * e;
+    g._camLookTarget = Q; g._camLookBlend = Math.min(1, (g._camLookBlend || 0) + dt * 6); g._blFightAt = performance.now(); F.camY = g.cameraYaw; F.hand = 0; if (m._aura) m._aura.mesh.scale.setScalar(1e-4); if (g._opBeacon) g._opBeacon.g.visible = false;
+  }
+  function wrapTo(a, s) { a = wrap(a); return s > 0 ? (a < -.5 ? a + 6.28319 : a) : (a > .5 ? a - 6.28319 : a); }
   function clear(g, m) {
-    const F = m._ig; if (!F) return; if (F.fire) g.storyStopWyrmBreath?.(); dropTarget(g, m); F.engaged = false; F.cam = 0; frame(g, m, F, 0); if (m._wr) L.unpose(m._wr); m._ig = null; if (g._opBeacon) g._opBeacon.g.visible = true;
+    const F = m._ig; if (!F) return; if (F.fire) g.storyStopWyrmBreath?.(); dropTarget(g, m); F.engaged = false; F.cam = 0; frame(g, m, F, 0); if (m._wr) { m._wr.tumble = false; L.unpose(m._wr); } if (F.st === 'caught') m.hover = 0; m._ig = null; if (g._opBeacon) g._opBeacon.g.visible = true;
   }
   function tick(g, m, dt) {
     const F = m._ig, W = L.rigOf(m); if (!W) return;
@@ -345,9 +449,9 @@
     if (F.engaged && !g.cutsceneActive) {
       if (!m._head) makeTarget(g, m); if (F.st === 'wait') F.go('roar'); F.t += dt; if (F.st !== 'open') W.want.nod = .15; W.want.wide = F.st === 'open' || (F.st === 'bite' && F.t > .3) ? 1 : 0; const at = F.st; S[at](g, m, F, dt, W); if (m._ig !== F) return;
       if (F.st === at) L.act(g, m, F, at, dt, { up: at === 'bite' ? [.92, .82, .74][F.ph] : 1.05, hit: at === 'bite' ? [.92, .82, .74][F.ph] + .15 : 1.02, lit: F.a === 2 && F.fire, air: m._head && m._head.cc && m._head.cc.st === 1, crash: F.why === 'crash', pass: F.a === 3, land: F.a === 4 && F.once, dirt: 0x4a3a30 });
-      m.yaw += F.w * dt; m.targetYaw = m.yaw; const f = fwdOf(m); m.pos.x += f.x * F.v * dt; m.pos.z += f.z * F.v * dt; bound(m, F.st === 'dive' || F.st === 'storm' || F.why === 'crash' && F.st === 'open' ? 5 : 12); placeTarget(g, m, F); keepClear(g, m, F);
+      m.yaw += F.w * dt; m.targetYaw = m.yaw; const f = fwdOf(m); m.pos.x += f.x * F.v * dt; m.pos.z += f.z * F.v * dt; if (F.st !== 'caught') bound(m, F.st === 'dive' || F.st === 'storm' || F.why === 'crash' && F.st === 'open' ? 5 : 12); placeTarget(g, m, F); if (F.st !== 'caught') keepClear(g, m, F);
     } else {
-      if (m._head) dropTarget(g, m); if (F.fire) { F.fire = false; g.storyStopWyrmBreath?.(); } if (F.st !== 'wait') { F.st = 'wait'; F.ph = F.i = 0; m.enraged = false; clip(g, m, 'Idle_Loop'); if (R.built) R.built.hot = .8; } m.hover = Math.max(0, (m.hover || 0) - dt * 5); F.v = F.w = 0; W.hasAim = false; set(W, 3, { drop: 0, lunge: 0, pitch: 0, roll: 0, flare: 0, neck: 0, nod: 0, wide: 0, ik: 1, front: 1 });
+      if (m._head) dropTarget(g, m); if (F.fire) { F.fire = false; g.storyStopWyrmBreath?.(); } if (F.st !== 'wait') { if (F.st === 'caught') for (const k of ['pitch', 'roll']) { W.tumble = false; W.cur[k] = 0; if (W.cv) W.cv[k] = 0; } F.st = 'wait'; F.ph = F.i = 0; m.enraged = false; clip(g, m, 'Idle_Loop'); if (R.built) R.built.hot = .8; } m.hover = Math.max(0, (m.hover || 0) - dt * 5); F.v = F.w = 0; W.hasAim = false; set(W, 3, { drop: 0, lunge: 0, pitch: 0, roll: 0, flare: 0, neck: 0, nod: 0, wide: 0, ik: 1, front: 1 });
     }
     hold(g, m, F);
   }
@@ -369,6 +473,7 @@
       const r = orig.updateMMOWorld.apply(this, arguments); if (!this.isInWorld) return r;
       try {
         tickCrater(this, dt); let on = null; for (const m of this.monsters) { if (!m._ig) continue; on = m; if (!m.glbNode) continue; tick(this, m, dt); if (m._ig) frame(this, m, m._ig, dt); }
+        if (on || R.ring && R.ring.M.visible) ringTick(this, on && on._ig, dt);
         const K = this._igNow; if (K && K !== on && !this.monsters.includes(K)) clear(this, K); this._igNow = on;
       } catch (e) { if (!this._igErr) { this._igErr = true; console.warn('[ignaroth]', e); } }
       return r;
@@ -393,6 +498,7 @@
       const r = orig.perfectParry.apply(this, arguments), F = m && m._ig;
       if (F && F.st === 'bite' && F.mark) { stats.parries++; shake(this, .5); this.cameraKick?.(m.pos, 2); sfx(this, 'dragon_growl', 1, 1.3); this.epicCallout?.('JAWS TURNED', '#ffd56b'); m._wr.joltV.y += 20; open(this, m, F, F.mark, T.parried, 'parry'); } return r;
     },
+    damagePlayer() { const m = this._igNow, F = m && m._ig; if (F && F.st === 'caught' && F.engaged && dist(this.player.pos, m.pos) < 45) return 0; return orig.damagePlayer.apply(this, arguments); },
     epicBarrier(m, on) { if (on && mine(m) && solo(this)) return; return orig.epicBarrier.apply(this, arguments); },
     onBossEngaged(m) { if (!mine(m) || !solo(this)) return orig.onBossEngaged.apply(this, arguments); const back = hush(this); try { return orig.onBossEngaged.apply(this, arguments); } finally { back(); } },
     toppleGiant(m) { if (m && m._ig) return; return orig.toppleGiant.apply(this, arguments); },
