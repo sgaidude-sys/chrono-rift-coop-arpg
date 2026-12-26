@@ -166,7 +166,7 @@
 
   function pass(g) {
     const P = new THREE.Pass(), W = ao();
-    const U = { tDiffuse: { value: null }, tDepth: { value: null }, tAO: { value: null }, uCam: W.U.uCam, uReach: { value: 62 }, uFog: { value: 0 }, uK: { value: 1 }, uLit: { value: new THREE.Vector2(.55, 1.5) }, uShow: { value: 0 } };
+    const U = { tDiffuse: { value: null }, tDepth: { value: null }, tAO: { value: null }, uCam: W.U.uCam, uReach: { value: 62 }, uFog: { value: 0 }, uK: { value: window.CR_PAINT && CR_PAINT.on ? CR_PAINT.finish.w : 1 }, uLit: { value: new THREE.Vector2(.55, 1.5) }, uShow: { value: 0 } };
     const comp = mat(U, `
       uniform highp sampler2D tDiffuse; uniform float uFog, uK, uShow; uniform vec2 uLit;
       ${READ}
@@ -227,11 +227,12 @@
       tDiffuse: { value: null }, uExposure: { value: 1.05 }, uSat: { value: 1 }, uVignette: { value: 0.22 },
       uSharpen: { value: 0 }, uTexel: { value: new THREE.Vector2(1 / 1600, 1 / 900) },
       gSat: { value: 1 }, gMid: { value: .1 }, gCon: { value: .12 },     // shared with gradePass, so every zone and the beach keep steering them
+      uPaint: { value: window.CR_PAINT && CR_PAINT.on ? CR_PAINT.finish : new THREE.Vector4(1, 1, 0, 1) },   // mmo_paint.js
       uTone: { value: new THREE.Vector4(.88, .35, .5, .6) }              // toe lift, how much of the zone's saturation is used, of its contrast, of its vignette
     },
     vertexShader: uvVert,
     fragmentShader: `
-      uniform sampler2D tDiffuse; uniform float uExposure, uSat, uVignette, uSharpen, gSat, gMid, gCon; uniform vec2 uTexel; uniform vec4 uTone;
+      uniform sampler2D tDiffuse; uniform float uExposure, uSat, uVignette, uSharpen, gSat, gMid, gCon; uniform vec2 uTexel; uniform vec4 uTone, uPaint;
       varying vec2 vUv;
       vec3 aces(vec3 c){
         const mat3 I = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777);
@@ -248,7 +249,13 @@
           vec3 h = c - 0.25 * min(n, vec3(96.0));
           c = max(c + h * uSharpen * 0.6 * (1.0 - 0.8 * clamp(dot(abs(h), vec3(1.0)), 0.0, 1.0)), vec3(0.0));
         }
+        vec3 raw = c;
         c = aces(c);
+        if (uPaint.z > 0.0) {                                         // the same curve on the strongest channel only: bright colours stay colours instead of fading to white
+          float m = max(raw.r, max(raw.g, raw.b)), x = m * uExposure / 0.6, k = clamp((x * (x + 0.0245786) - 0.000090537) / (x * (0.983729 * x + 0.4329510) + 0.238081) * 1.06, 0.0, 1.0);
+          vec3 pure = raw * (k / max(m, 1e-4)); pure = mix(pure, vec3(k), smoothstep(1.6, 7.0, m));
+          c = mix(c, pure, 0.78);
+        }
         // open the toe; the shoulder stays where ACES put it
         c = mix(pow(max(c, vec3(1e-5)), vec3(uTone.x)), c, smoothstep(0.35, 0.95, c));
         float l = dot(c, vec3(0.2126, 0.7152, 0.0722)), mid = smoothstep(0.05, 0.4, l) * (1.0 - smoothstep(0.6, 0.95, l));
@@ -257,7 +264,12 @@
         c *= mix(vec3(1.0), vec3(0.972, 0.996, 1.022), 1.0 - smoothstep(0.0, 0.4, l));
         c *= mix(vec3(1.0), vec3(1.012, 1.0, 0.978), smoothstep(0.45, 0.8, l) * (1.0 - smoothstep(0.86, 1.0, l)));
         vec3 s = min(c, vec3(1.0)); c = mix(c, s * s * (3.0 - 2.0 * s), gCon * uTone.z * (1.0 - smoothstep(0.55, 0.9, l)));
-        vec2 d = vUv - 0.5; c *= 1.0 - uVignette * uTone.w * smoothstep(0.3, 0.9, dot(d, d) * 2.2);
+        if (uPaint.z > 0.0) {                                         // painted: lifted middle, clean colour, blue-violet shade
+          c = pow(max(c, vec3(1e-5)), vec3(uPaint.x)); float q = dot(c, vec3(0.2126, 0.7152, 0.0722)), hi = max(c.r, max(c.g, c.b)), sp = (hi - min(c.r, min(c.g, c.b))) / max(hi, 1e-4);
+          c = max(mix(vec3(q), c, 1.0 + (uPaint.y - 1.0) * (1.25 - 0.75 * sp)), vec3(0.0));
+          c += vec3(0.008, 0.008, 0.030) * (1.0 - smoothstep(0.0, 0.35, q)) * uPaint.z;
+        }
+        vec2 d = vUv - 0.5; c *= 1.0 - uVignette * uTone.w * (uPaint.z > 0.0 ? 0.5 : 1.0) * smoothstep(0.3, 0.9, dot(d, d) * 2.2);
         // half a step of still noise: the sky fades without bands
         float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
         gl_FragColor = vec4(clamp(c + (n - 0.5) / 255.0, 0.0, 1.0), 1.0);

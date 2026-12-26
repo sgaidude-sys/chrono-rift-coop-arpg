@@ -167,6 +167,7 @@
     }
     #endif
 
+    __PAINT__
     void main() {
       vec3 dir = normalize(vDir);
       float elev = dir.y;
@@ -190,11 +191,17 @@
       float sd = max(dot(dir, uSunDir), 0.0);
       float sunVis = smoothstep(-0.08, 0.03, uSunDir.y) * (1.0 - uRiftFront * 0.55);
       float twilight = (1.0 - smoothstep(0.0, 0.34, abs(uSunDir.y))) * (1.0 - uRiftFront);
+      #ifdef SKY_PAINT
+      // painted: the glow is laid over the sky, not added to it, so the sunset keeps its colour
+      sky = mix(sky, mix(vec3(1.0, 0.97, 0.86), vec3(1.0, 0.72, 0.36), twilight), sunVis * (0.55 * pow(sd, 10.0) + 0.35 * band * pow(sd, 3.0)));
+      sky += vec3(1.0, 0.88, 0.62) * pow(sd, 120.0) * 0.45 * sunVis;
+      #else
       sky += vec3(0.85, 0.235, 0.075) * twilight * exp(-abs(elev) * 5.5) * (0.07 + 0.82 * sd * sd);
       sky += mix(vec3(1.0, 0.94, 0.82), vec3(1.0, 0.52, 0.21), twilight) * pow(sd, 12.0) * 0.24 * sunVis;
       sky += vec3(1.0, 0.86, 0.62) * pow(sd, 90.0) * 0.5 * sunVis;
       // luminous sun-side horizon: crosses the bloom threshold for a soft dreamy halo
       sky += vec3(1.0, 0.84, 0.6) * band * pow(sd, 3.0) * 0.55 * sunVis;
+      #endif
       sky += vec3(1.0, 0.95, 0.82) * smoothstep(0.99935, 0.99965, sd) * 5.0 * sunVis * step(-0.02, elev);
 
       // A continuous stereographic projection avoids the square facets of
@@ -434,8 +441,13 @@
         riftGlowScatter *= forwardFade;
       }
 
+      #ifdef SKY_PAINT
+      sky = mix(sky, pSky(sky, dir, elev, sd, sunVis), 1.0 - clamp(stormField * 1.5 + riftCoreMask + uRiftFront, 0.0, 1.0));
+      if (elev > 0.0 && stormField + uRiftFront > 0.02) {
+      #else
       // soft wispy storm-fed clouds on a virtual cloud plane (drawn AFTER the sky rift)
       if (elev > 0.0) {
+      #endif
         vec2 uv = dir.xz / (elev + 0.18);
         vec2 drift = vec2(uTime * 0.0045, uTime * 0.0016);
         float base = fbm(uv * 0.9 + drift);
@@ -489,6 +501,9 @@
         #ifdef SKY_NIGHT
         cover *= mix(1.0, 0.55 + 0.45 * thick, uNight * (1.0 - stormField));      // thin night veils let the stars through
         #endif
+        #ifdef SKY_PAINT
+        cover *= clamp(stormField * 1.5 + riftCoreMask + uRiftFront, 0.0, 1.0);                       // the old deck only where the storm gathers
+        #endif
         sky = mix(sky, cloud, cover * mix(0.90, 0.94, dayAtmo) * (1.0 - riftCoreMask * mix(0.72, 0.52, dayAtmo)));
       }
 
@@ -496,7 +511,7 @@
     }`;
 
   // Reuse the same shader sources when the game is shipped as one script.
-  window.CR_CINE_SKY = { vert: SKY_VERT, frag: SKY_FRAG };
+  window.CR_CINE_SKY = { vert: SKY_VERT, frag: SKY_FRAG.replace('__PAINT__', '') };
 
   // ---------------------------------------------------------------------------
   // Final pass: exposure -> ACES Filmic (same fit as Three.js) -> anime grade
@@ -639,7 +654,8 @@
       this._skyRift = { next: 1.6 + Math.random() * 2.0, bolt: 0, flick: 0, queue: 0, flashV: 0, scale: 1.38, mode: 0, targetScale: null, targetMode: null };
       const starry = !(isTouch || FX_LOW) && this.buildNightSky();
       if (starry) U.uNightTex = { value: starry };
-      const skyFrag = (starry ? '#define SKY_NIGHT 1\n' : '') + (isTouch || FX_LOW ? '#define SKY_LOW 1\n' : (new URLSearchParams(location.search).get('real') !== '0' ? '#define SKY_REAL 1\n' : '')) + SKY_FRAG;
+      const paint = window.CR_PAINT && CR_PAINT.on;
+      const skyFrag = (starry ? '#define SKY_NIGHT 1\n' : '') + (isTouch || FX_LOW ? '#define SKY_LOW 1\n' : (new URLSearchParams(location.search).get('real') !== '0' ? '#define SKY_REAL 1\n' : '')) + (paint ? '#define SKY_PAINT 1\n' : '') + SKY_FRAG.replace('__PAINT__', paint ? CR_PAINT.SKY.pars : '');
       const mat = new THREE.ShaderMaterial({
         uniforms: U,
         vertexShader: SKY_VERT,
@@ -942,6 +958,7 @@
         this.scene.fog.density *= 1 + exterior * (.12 + .27*golden);
         U.uFogColor.value.copy(this.scene.fog.color);
       }
+      if (window.CR_PAINT && CR_PAINT.on) CR_PAINT.light(this, day, night, golden, sunUp, dt);                              // the painted palette of this region (mmo_paint.js)
       if (window.CR_PBR && window.CR_PBR.light) window.CR_PBR.light(this, sun, moon, day, night, golden, sunUp, dt);   // sun, sky and ground bounce in balance (mmo_ibl.js)
       const exposure = EXPOSURE + night * 0.28;
       if (this.finalPass) this.finalPass.uniforms.uExposure.value = exposure;

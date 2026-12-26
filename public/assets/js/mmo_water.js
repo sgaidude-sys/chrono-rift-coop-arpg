@@ -423,7 +423,7 @@
       const wMat = new THREE.ShaderMaterial({
         uniforms: this.waterU,
         vertexShader: WATER_VERT.replace('__TERRAIN__', terrGLSL),
-        fragmentShader: (real ? realWater(WATER_FRAG) : WATER_FRAG).replace('__TERRAIN__', terrGLSL),
+        fragmentShader: (real ? (window.CR_PAINT && CR_PAINT.on ? CR_PAINT.water(realWater(WATER_FRAG)) : realWater(WATER_FRAG)) : WATER_FRAG).replace('__TERRAIN__', terrGLSL),
         transparent: true,
         depthWrite: false,
         fog: true
