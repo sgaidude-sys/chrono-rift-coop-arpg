@@ -51,12 +51,67 @@
  }
  #endif
 `;
+  // ---- the painted world's finish: warm edge on skin, sliding shine on hair, sheen on cloth, sun and sky round the outline ----
+  const CEL2 = `
+ #ifdef TOON
+ {
+  const vec3 W3=vec3(.3,.59,.11);
+  vec3 Vv=normalize(vViewPosition),Nn=normalize(mix(geometryNormal,normal,.25)),base=diffuseColor.rgb,cd=vec3(0.),was=vec3(0.),sun=vec3(0.),turn=vec3(0.),back=vec3(0.),lc,D;float nl,k,first=0.;
+  #if defined(TOON_BODY)
+   vec3 mk=texture2D(hpM,vUv).rgb;float sk=smoothstep(.4,.7,mk.r),me=smoothstep(.6,.9,mk.b)*(1.-sk),ha=smoothstep(.35,.7,mk.g)*(1.-sk)*(1.-me),w=1.-hW,py=hpP.y*hpS.x,st=hpSt;
+  #elif defined(TOON_SKIN)
+   float sk=1.,me=0.,ha=0.,w=1.,py=1.,st=.5;
+  #else
+   float sk=0.,me=smoothstep(.3,.7,metalnessFactor),ha=0.,w=1.,py=1.,st=.5;
+  #endif
+  float cl=(1.-sk)*(1.-me)*(1.-ha),l0=dot(base,W3);
+  base=mix(vec3(l0),base,sk*.56+me*.78+ha*.78+cl*.96);
+  Nn=normalize(mix(Nn,geometryNormal,sk));
+  vec3 sh=sk*vec3(.98,.80,.80)+me*vec3(.60,.55,.70)+ha*vec3(.70,.62,.80)+cl*vec3(.70,.66,.88);
+  vec3 upV=viewMatrix[1].xyz;
+  #ifdef TOON_BODY
+  base*=mix(vec3(1.),mix(vec3(.80,.78,.84),vec3(1.16,1.12,1.08),smoothstep(PY1,PY0,py)),ha);
+  base=mix(base,base*vec3(1.22,1.16,1.24)+.012,cl*smoothstep(PH1,PH0,py)*.8);
+  #endif
+  #if NUM_DIR_LIGHTS > 0
+  #pragma unroll_loop_start
+  for(int i=0;i<NUM_DIR_LIGHTS;i++){D=directionalLights[i].direction;lc=mix(vec3(dot(directionalLights[i].color,W3)),directionalLights[i].color,.28);nl=dot(Nn,D)+.22*sk+(st-.5)*.30*ha;k=smoothstep(.0,.09,nl);
+    first=max(first,k);sun+=lc;cd+=lc*mix(sh*.50,vec3(mix(.60,.53,sk)),k);turn+=lc*smoothstep(-.12,.02,nl)*(1.-smoothstep(.04,.24,nl));back+=lc*pow(clamp(dot(-Vv,D),0.,1.),2.);was+=directionalLights[i].color*max(dot(normal,D),0.);}
+  #pragma unroll_loop_end
+  #endif
+  float seen=clamp(dot(reflectedLight.directDiffuse,vec3(.33))/max(1e-4,dot(was*diffuseColor.rgb*(1.-metalnessFactor),vec3(.33))),0.,1.);
+  float lit=mix(1.,smoothstep(.30,.55,seen),smoothstep(.10,.30,dot(was,vec3(.33))));
+  vec3 dd=cd*mix(mix(vec3(.80,.78,.92),vec3(.95,.88,.88),sk),vec3(1.),lit)*base;
+  dd+=turn*lit*base*(sk*vec3(.26,.05,.04)+cl*vec3(.05,.03,.07));
+  float up=dot(reflect(-Vv,Nn),upV),uy=dot(Nn,upV),turnK=1.-clamp(dot(Nn,Vv),0.,1.);
+  #ifndef TOON_BODY
+  dd*=mix(1.,.62,me);totalEmissiveRadiance*=.55;
+  #endif
+  dd*=1.+me*(.9*smoothstep(.30,.35,up)*smoothstep(.78,.73,up)+.5*smoothstep(-.42,-.50,up));
+  dd+=me*smoothstep(.44,.48,up)*smoothstep(.62,.58,up)*sun*(base*.5+.05)*lit;
+  // hair: one wavy band of shine that stays with the camera and breaks up strand by strand
+  float g=dot(normalize(Nn-upV*uy+1e-5),normalize(Vv-upV*dot(Vv,upV)+1e-5)),wv=uy-.10-.55*dot(Vv,upV)+(st-.5)*.34;
+  float shine=ha*smoothstep(.55,.92,g)*smoothstep(.13,.03,abs(wv));
+  dd+=shine*sun*(base*.75+.045)*(.35+.65*lit);
+  dd+=ha*smoothstep(.70,1.,g+(st-.5)*.5)*sun*base*.16*lit;
+  // cloth: a soft bloom of colour where it turns away, and sun through it from behind
+  dd+=cl*sun*base*(.30*turnK*turnK*(.4+.6*lit))+cl*back*base*.34;
+  float rim=smoothstep(.56,.70,turnK)*(1.-.55*sk)*(.45+.55*smoothstep(-.4,.3,uy));
+  vec3 edge=rim*(sun*first*lit*.30+back*.95)*(base*.70+.075);
+  reflectedLight.directDiffuse=mix(reflectedLight.directDiffuse,dd+edge,w);
+  vec3 sky=mix(vec3(dot(ambientLightColor,W3)),ambientLightColor,.6)*.85+vec3(.25,.24,.285);
+  reflectedLight.indirectDiffuse=mix(reflectedLight.indirectDiffuse,sky*base*(1.20+.18*uy)+rim*sky*(base*.35+.02)*(1.-lit*.5),w);
+  reflectedLight.directSpecular*=1.-w;reflectedLight.indirectSpecular*=1.-w;
+ }
+ #endif
+`.replace('PY1', '1.62').replace('PY0', '1.05').replace('PH1', '.95').replace('PH0', '.35');
+  const LOOK = window.CR_PAINT && CR_PAINT.on ? CEL2 : CEL;
   const done = new WeakMap(), base = THREE.Material.prototype.customProgramCacheKey;
   function paint(m, body) {
     if (!m || !m.isMeshStandardMaterial || done.has(m)) return m;
     const prev = m.onBeforeCompile, key = m.customProgramCacheKey;
     m.defines = Object.assign({}, m.defines, { TOON: '' }, body === 'skin' ? { TOON_SKIN: '' } : body ? { TOON_BODY: '' } : null);
-    m.onBeforeCompile = function (s, r) { prev.call(this, s, r); s.fragmentShader = s.fragmentShader.replace(OUT, () => CEL + OUT); };
+    m.onBeforeCompile = function (s, r) { prev.call(this, s, r); s.fragmentShader = s.fragmentShader.replace(OUT, () => LOOK + OUT); };
     m.customProgramCacheKey = function () { return (key === base ? prev.toString() : key.call(this)) + (body === 'skin' ? '|toonS' : body ? '|toonB' : '|toonP'); };
     done.set(m, body ? 2 : 1); m.needsUpdate = true;
     return m;

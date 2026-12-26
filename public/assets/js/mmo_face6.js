@@ -175,6 +175,7 @@ vec3 mouthDraw(vec3 col,vec2 p){
   return col;
 }
 `;
+const PEOPLE=window.CR_PAINT&&CR_PAINT.on?CR_PAINT.people('.90','.54'):'';                          // the painted world (mmo_paint.js)
 // Sunlight in two tones with a soft, warm edge. The shadow map still counts where the surface truly faces the light.
 const CEL=`#include <lights_fragment_end>
       reflectedLight.directSpecular*=0.;reflectedLight.indirectSpecular*=.15;
@@ -185,7 +186,7 @@ const CEL=`#include <lights_fragment_end>
         cd+=directionalLights[i].color*mix(vec3(.10,.05,.06),vec3(.74),k);was+=directionalLights[i].color*max(nl,0.);}
        #pragma unroll_loop_end
        float ew=dot(was,vec3(.33)),lit=mix(1.,clamp(dot(reflectedLight.directDiffuse,vec3(.33))/max(1e-4,dot(was*diffuseColor.rgb,vec3(.33))),0.,1.),ss(.10,.35,ew));
-       reflectedLight.directDiffuse=cd*lit*diffuseColor.rgb;}
+       reflectedLight.directDiffuse=cd*lit*diffuseColor.rgb;}${PEOPLE}
       #endif`;
 // A drawn face is one clean shape: every light meets the whole face at once (vFw, the way it looks) with only a soft turn at
 // the sides, and the shadow map is asked once for the whole head, so hair and nose never leave patches on it. (Rounded: the
@@ -203,7 +204,7 @@ const WHOLE=`#include <lights_fragment_end>
         k=ss(-.50,.40,dot(normalize(vFw),D))*mix(.80,1.,ss(-.60,.70,dot(normal,D)));
         cd+=directionalLights[i].color*mix(vec3(.30,.255,.26),vec3(.74),k)*mix(.55,1.,sh);}
        #pragma unroll_loop_end
-       reflectedLight.directDiffuse=cd*diffuseColor.rgb;}
+       reflectedLight.directDiffuse=cd*diffuseColor.rgb;}${PEOPLE}
       #endif`,
  // the shadow map is read a hand's width out from the middle of the head, toward each light: clear of her own hair
  ONCE=c=>`#ifdef USE_SHADOWMAP

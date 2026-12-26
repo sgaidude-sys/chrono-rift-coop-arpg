@@ -309,6 +309,7 @@ const HAIRCEL=(n,st,k)=>`{vec3 cd=vec3(0.),was=vec3(0.);float nh,kh;
             cd+=directionalLights[i].color*mix(vec3(.36,.30,.38),vec3(.84),kh);was+=directionalLights[i].color*max(nh,0.);}
           #pragma unroll_loop_end
           #endif
+          ${window.CR_PAINT&&CR_PAINT.on?'cd=mix(vec3(dot(cd,vec3(.3,.59,.11))),cd,.25);diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11))),diffuseColor.rgb,.68);':''}
           float ew=dot(was,vec3(.33));hLit=mix(1.,.42+.58*clamp(dot(reflectedLight.directDiffuse,vec3(.33))/max(1e-4,dot(was*diffuseColor.rgb,vec3(.33))),0.,1.),smoothstep(.10,.35,ew));
           reflectedLight.directDiffuse=mix(reflectedLight.directDiffuse,cd*hLit*diffuseColor.rgb,${k});}`;
 function growLocks(o,V,K,out,skin){
@@ -497,8 +498,17 @@ float hBand(float s,float z,float f,float zf,float w){return mix(.5,hNoise(vec2(
           vec2 h=vec2(hfP.x-(${F(o.D.cx)}),hfP.y-.045);float an=atan(h.x,-h.y),n1=hNoise(vec2(an*9.,3.)),n2=hNoise(vec2(an*30.,9.)),
             zb=${F(o.D.ez+.082)}+.008*cos(an)+.010*(n1-.5),wd=.0015+.010*smoothstep(.25,.85,n1*.6+n2*.4),bd=smoothstep(wd,wd*.35,abs(hfP.z-zb)),
             fc=smoothstep(.40,.85,dot(Nn,V))*smoothstep(.30,.55,hNoise(vec2(an*5.+4.,1.)));
-          reflectedLight.indirectDiffuse+=hW*bd*fc*(hfHairC*hfVC*${dark?'1.3':'.42'}+vec3(${dark?'.016,.010,.012':'.06,.06,.07'}))*(.35+.65*hLit);}`:''}
+          reflectedLight.indirectDiffuse+=hW*bd*fc*(hfHairC*hfVC*${dark?'1.3':'.42'}+vec3(${dark?'.016,.010,.012':'.06,.06,.07'}))*(.35+.65*hLit)${window.CR_PAINT&&CR_PAINT.on?'*0.':''};}`:''}
         reflectedLight.directSpecular+=hv*hW;
+        ${window.CR_PAINT&&CR_PAINT.on?`{ // painted world: two bands of shine, crown and lengths, that slide as the camera moves and fray strand by strand
+          vec2 h=vec2(hfP.x-(${F(o.D.cx)}),hfP.y-.045);float an=atan(h.x,-h.y),n1=hNoise(vec2(an*6.,3.)),n2=hNoise(vec2(an*22.,9.)),n3=hNoise(vec2(an*60.,5.)),
+            cu=dot(V,viewMatrix[1].xyz),wd=.013+.016*n1+.013*(n3-.5),z1=${F(o.D.ez+.080)}+.034*cu+.012*(n1-.5)+.016*(n2-.5),z2=${F(o.D.ez-.150)}+.060*cu+.060*(n1-.5)+.040*(n2-.5),
+            b1=smoothstep(wd,wd*.40,abs(hfP.z-z1)),b2=smoothstep(wd*2.1,wd*.5,abs(hfP.z-z2))*.80,fc=smoothstep(.42,.86,dot(Nn,V));
+          vec3 hc=diffuseColor.rgb;
+          reflectedLight.indirectDiffuse+=hW*(b1+b2)*fc*(hc*${dark?'3.4':'.80'}+vec3(${dark?'.110,.082,.084':'.15,.15,.165'}))*(.55+.45*hLit);
+          float ed=smoothstep(.55,.78,1.-abs(dot(Nn,V)));reflectedLight.indirectDiffuse+=hW*ed*(hc*.55+.035)*(.35+.65*hLit);
+          reflectedLight.indirectDiffuse+=hW*hc*vec3(.20,.17,.18)*smoothstep(${F(o.D.ez-.05)},${F(o.D.ez-.42)},hfP.z);
+        }`:''}
       }`);};
     m.customProgramCacheKey=()=>key()+'|v5hair'+cls+(o.edge?'b':'');m.needsUpdate=true;};
   if(!f.bare)[].concat(mesh.material).forEach(f.dress4);
