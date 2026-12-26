@@ -192,9 +192,24 @@
     if (combat) a._combatMix = Object.create(null);
   }
 
+  // Nothing in the first moments of play uses these sheets: they load once the hero can move, so they are
+  // not part of what a new player downloads before playing. Longest wait: 60 s.
+  const LATER = new Set(['ultimates', 'expedition', 'technique', 'elements', 'bosses']);
+  let started = null;
+  function playing() {
+    return started || (started = new Promise(done => {
+      let n = 0, clear = 0;
+      const id = setInterval(() => {
+        const g = window.game;
+        clear = g && g.isInWorld && !g._lv && !g._assetHold && !g._cvPending && !g._epShot && !g.cutsceneActive && !g.isAnyModalOpen ? clear + 1 : 0;
+        if (clear > 2 || ++n > 120) { clearInterval(id); done(); }
+      }, 500);
+    }));
+  }
+
   function requestBank(a, name) {
     const requests = a._soundBanks || (a._soundBanks = Object.create(null));
-    if (!requests[name]) requests[name] = decodeBank(a, name).catch(() => null);
+    if (!requests[name]) requests[name] = (LATER.has(name) ? playing() : Promise.resolve()).then(() => decodeBank(a, name)).catch(() => null);
     return requests[name];
   }
 
