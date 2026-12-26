@@ -187,6 +187,35 @@ const CEL=`#include <lights_fragment_end>
        float ew=dot(was,vec3(.33)),lit=mix(1.,clamp(dot(reflectedLight.directDiffuse,vec3(.33))/max(1e-4,dot(was*diffuseColor.rgb,vec3(.33))),0.,1.),ss(.10,.35,ew));
        reflectedLight.directDiffuse=cd*lit*diffuseColor.rgb;}
       #endif`;
+// A drawn face is one clean shape: every light meets the whole face at once (vFw, the way it looks) with only a soft turn at
+// the sides, and the shadow map is asked once for the whole head, so hair and nose never leave patches on it. (Rounded: the
+// soft filter reads the slope between pixels, and rounding noise on one shared point would look like a slope.)
+// In the shade she keeps her colour, like the rest of her skin. (No comments inside the loops: they stop three.js unrolling them.)
+const WHOLE=`#include <lights_fragment_end>
+      reflectedLight.directSpecular*=0.;reflectedLight.indirectSpecular*=.15;
+      #if NUM_DIR_LIGHTS > 0
+      {vec3 cd=vec3(0.),D;float k,sh;
+       #pragma unroll_loop_start
+       for(int i=0;i<NUM_DIR_LIGHTS;i++){D=directionalLights[i].direction;sh=1.;
+        #if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )
+         if(receiveShadow)sh=getShadow(directionalShadowMap[i],directionalLightShadows[i].shadowMapSize,directionalLightShadows[i].shadowBias,directionalLightShadows[i].shadowRadius,floor(vDirectionalShadowCoord[i]*32768.+.5)/32768.);
+        #endif
+        k=ss(-.50,.40,dot(normalize(vFw),D))*mix(.80,1.,ss(-.60,.70,dot(normal,D)));
+        cd+=directionalLights[i].color*mix(vec3(.30,.255,.26),vec3(.74),k)*mix(.55,1.,sh);}
+       #pragma unroll_loop_end
+       reflectedLight.directDiffuse=cd*diffuseColor.rgb;}
+      #endif`,
+ // the shadow map is read a hand's width out from the middle of the head, toward each light: clear of her own hair
+ ONCE=c=>`#ifdef USE_SHADOWMAP
+      #if NUM_DIR_LIGHT_SHADOWS > 0
+      {vec4 wp=worldPosition+modelMatrix*vec4(${c}-transformed,0.);vec3 dl;
+       #pragma unroll_loop_start
+       for(int i=0;i<NUM_DIR_LIGHT_SHADOWS;i++){dl=normalize(vec3(directionalShadowMatrix[i][0][2],directionalShadowMatrix[i][1][2],directionalShadowMatrix[i][2][2]));vDirectionalShadowCoord[i]=directionalShadowMatrix[i]*(wp-vec4(dl*.36,0.));}
+       #pragma unroll_loop_end
+      }
+      #endif
+      #endif`;
+F4.WHOLE6={light:WHOLE,shadow:ONCE};
 const cl=v=>v<0?0:v>1?1:v;
 F4.CEL6=CEL;
 F4.build6=function(cls,J,U){
@@ -200,17 +229,18 @@ F4.build6=function(cls,J,U){
   const G=new THREE.BufferGeometry(),A=(k,v,s)=>G.setAttribute(k,new THREE.BufferAttribute(v,s));A('position',pos,3);A('fRest',rest,3);A('fSide',fl,1);G.setIndex(ix);G.computeVertexNormals();
   const N=G.attributes.normal.array;let chin=0;while(chin<nv-1&&rest[(chin*nu+mid)*3+2]>N0.bot+.0012)chin++;
   for(let i=0;i<n;i++){const a=Math.floor(i/nu),z=rest[i*3+2];und[i]=a>chin?1:cl((-N[i*3+1]-.62)/.20)*cl((N0.bot+.020-z)/.010);}          // shade under the jaw, easing down the neck
+  for(let it=0;it<16;it++){const u=und.slice();for(let a=1;a<nv-1;a++)for(let c=1;c<nu-1;c++){const i=a*nu+c;und[i]=(u[i]*2+u[i-1]+u[i+1]+u[i-nu]+u[i+nu])/6;}}            // one smooth line under the jaw
   A('fUnd',und,1);
   const lin=c=>new THREE.Color(...c).convertSRGBToLinear(),V4=(...a)=>new THREE.Vector4(...a),val=o=>{const r={};for(const k in o)r[k]={value:o[k]};return r;};
   Object.assign(U,val({fG:new THREE.Vector3(D.ez,N0.mz,N0.bot),fO:D.bot,sE:V4(...S.eye),sT:S.eye[4],sF:V4(...S.iris,...S.lash),sB:V4(...S.brow),sM:V4(S.mouth[0],S.mouth[1],N0.nz,0),sP:new THREE.Vector3(...S.lips),sN:new THREE.Vector2(...S.nose),sL:S.lid,
     sV:{vanguard:.55,arcanist:.7,berserker:.9,ranger:.9}[cls]||.6,sH:new THREE.Vector3(.0405,.006,0),cMid:lin(S.mid),cDark:lin(S.dark),cGlow:lin(S.glow),cLash:lin(S.lashC),cBrow:lin(S.browC),cLip:lin(S.lip)}));
   const m=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.62,metalness:0,transparent:true});m.extensions={derivatives:true};
   m.onBeforeCompile=s=>{Object.assign(s.uniforms,U);
-    s.vertexShader=VERT+s.vertexShader.replace('#include <beginnormal_vertex>',`
+    s.vertexShader='varying vec3 vFw;\n'+VERT+s.vertexShader.replace('#include <shadowmap_vertex>',ONCE(`vec3(${D.cx.toFixed(5)},${(D.ez-.02).toFixed(5)},-.03)`)).replace('#include <beginnormal_vertex>',`
       vec3 fq=fRest,fd=fMove(fq),n0=toB(normal),tx=normalize(cross(n0,vec3(0.,0.,1.))+vec3(1e-6,0.,0.)),tz=cross(tx,n0);
       vec3 e1=fMove(fq+tx*.0005)-fd,e2=fMove(fq+tz*.0005)-fd;vec3 nn=normalize(cross(e1,e2));if(dot(nn,n0)<0.)nn=-nn;
-      vec3 pn=normalize(vec3(fq.x,fq.y-.058,(fq.z-fG.x+.014)*.50));vec3 objectNormal=toG(normalize(mix(nn,pn,.90*(1.-min(1.,fUnd*1.3))*(1.-sst(.040,.075,fq.y)))));`).replace('#include <begin_vertex>','vec3 transformed=position+toG(fd-fq);fP=fRest;fS=fSide;fJ=fUnd;');
-    s.fragmentShader=FRAG+s.fragmentShader.replace('#include <color_fragment>',`
+      vec3 pn=normalize(vec3(fq.x,fq.y-.058,(fq.z-fG.x+.014)*.50));vec3 objectNormal=toG(normalize(mix(nn,pn,.90*(1.-min(1.,fUnd*1.3))*(1.-sst(.040,.075,fq.y)))));`).replace('#include <begin_vertex>','vec3 transformed=position+toG(fd-fq);fP=fRest;fS=fSide;fJ=fUnd;vFw=normalize(normalMatrix*vec3(0.,0.,1.));');
+    s.fragmentShader='varying vec3 vFw;\n'+FRAG+s.fragmentShader.replace('#include <color_fragment>',`
       vec2 fp=vec2(fP.x+fS,fP.z);vec3 sk=cSkin;
       {vec3 V=normalize(vViewPosition),Ng=normalize(vNormal),a1=dFdx(-vViewPosition),b1=dFdy(-vViewPosition),gA1=cross(b1,Ng),gA2=cross(Ng,a1);float dt=dot(a1,gA1);
        if(abs(dt)>1e-16){vec2 o=(dot(V,gA1)*dFdx(fp)+dot(V,gA2)*dFdy(fp))/dt/max(dot(V,Ng),.35)*.0021;float l=length(o);fPar=-o*min(1.,.0030/max(l,1e-6));}}
@@ -230,17 +260,17 @@ F4.build6=function(cls,J,U){
       diffuseColor.a*=hair*mix(1.,ss(fO-.0115,fO-.0025,fP.z),ss(.016,.026,fP.y));              // the new neck melts into the old one
       if(diffuseColor.a<.01)discard;`)
      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=1.;')
-     .replace('#include <lights_fragment_end>',CEL)
+     .replace('#include <lights_fragment_end>',WHOLE)
      .replace('#include <tonemapping_fragment>',`
-      float under=ss(fG.x+.0215,fG.x+.0245,fP.z+.0020*sin(fP.x*330.))*(1.-fWet)*(1.-sH.z),jawU=ss(.40,.60,fJ);
+      float under=ss(fG.x+.0185,fG.x+.0265,fP.z)*(1.-fWet)*(1.-sH.z),jawU=ss(.18,.90,fJ);
       gl_FragColor.rgb*=1.-vec3(.14,.26,.22)*under;                                            // the fringe drops a clean shadow
       gl_FragColor.rgb*=1.-vec3(.22,.38,.34)*jawU;
-      {vec3 Vv=normalize(vViewPosition),Lk=vec3(-.52,.40,.755);float k=mix(ss(-.03,.03,dot(normal,Lk)-.16),1.,fWet);
-       vec3 d3=mix(vec3(.66,.47,.46),vec3(1.),k);
+      {vec3 Vv=normalize(vViewPosition),Lk=vec3(-.52,.40,.755);float k=mix(ss(-.65,.65,dot(normal,Lk)-.16),1.,fWet);
+       vec3 d3=mix(vec3(.80,.66,.65),vec3(1.),k);
        gl_FragColor.rgb+=fFill*(1.-.55*jawU)*(1.-.30*under)*diffuseColor.rgb*d3*vec3(.300,.262,.250);}
       gl_FragColor.rgb+=fSelf*.5+fGlint*(.50+.35*fFill);
       #include <tonemapping_fragment>`);};
-  m.customProgramCacheKey=()=>'heroface6b';
+  m.customProgramCacheKey=()=>'heroface6c';
   const o=new THREE.Mesh(G,m);o.name='HeroFace';o.frustumCulled=false;o.castShadow=false;o.receiveShadow=true;o.D=D;o.cls=cls;o.J=J;o.rest=rest;
   const z0=D.bot,zs=(D.ez+.04-D.bot)/23;o.edge=z=>{const t=Math.max(0,Math.min(22.999,(z-z0)/zs)),i=t|0;return D.ew[i]+(D.ew[i+1]-D.ew[i])*(t-i);};
   // depth of the skin at a point seen from the front, for the locks laid over it

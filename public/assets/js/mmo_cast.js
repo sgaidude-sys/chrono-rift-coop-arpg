@@ -39,25 +39,28 @@
     m.customProgramCacheKey = function () { return key.call(this) + '|' + theirs.call(src); };
     return m;
   }
-  const SUN = 'k=ss(.02,.10,nl);', shaded = (u) => SUN.replace(';', '*(1.-.85*' + u + ');');               // no sun under the jaw
+  const SUN = 'dot(normal,D)));', shaded = (u) => SUN.replace(';', '*(1.-.50*' + u + ');');               // no sun under the jaw
   // skin beside the drawn face is lit by the face's own rule; the neck stands in the shade of the jaw and clears toward the collar
   function skinMat(W, low) {
     const m = new THREE.MeshStandardMaterial({ color: lin(W.skin), roughness: 1, metalness: 0, skinning: true, side: low ? THREE.DoubleSide : THREE.FrontSide }); m.name = 'CastSkin';
     m.onBeforeCompile = (s) => {
       if (window.injectTerrain) window.injectTerrain(s, m);
       const f = (v) => v.toFixed(4), top = W.eye + (W.open ? .0270 : .0400) * W.s,
-        jaw = low ? `(ss(${f(low - .050)},${f(low - .034)},cP.y)*ss(${f(low + .050)},${f(low + .036)},cP.y))` : '0.';
+        jaw = low ? `(ss(${f(low - .120)},${f(low - .030)},cP.y)*ss(${f(low + .050)},${f(low + .036)},cP.y))` : '0.';
       s.vertexShader = 'varying vec3 cP;\n' + (low ? 'attribute vec3 was;\n' : '') + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n cP=${low ? 'was' : 'position'};`);
       if (low) s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
        {float k=smoothstep(${f(low + .02)},${f(low + .05)},was.y)*smoothstep(.0,.03,was.z);                  // what is left of the old brow is rounded like the new one
         objectNormal=normalize(mix(objectNormal,normalize(vec3(was.x,(was.y-${f(W.eye - .014 * W.s)})*.5,was.z-(${f(W.brow - .0882 * W.s)}))),.9*k));}`);
-      s.fragmentShader = 'varying vec3 cP;\nfloat ss(float a,float b,float x){float t=clamp((x-a)/(b-a),0.,1.);return t*t*(3.-2.*t);}\n' + s.fragmentShader.replace('#include <lights_fragment_end>', F4.CEL6.replace(SUN, shaded(jaw)))
+      if (low) s.vertexShader = 'varying vec3 vFw;\n' + s.vertexShader.replace('#include <skinnormal_vertex>', '#include <skinnormal_vertex>\n vFw=normalize(normalMatrix*(skinMatrix*vec4(0.,0.,1.,0.)).xyz);')
+        .replace('#include <shadowmap_vertex>', F4.WHOLE6.shadow(`(bindMatrixInverse*(boneMatX*skinWeight.x+boneMatY*skinWeight.y+boneMatZ*skinWeight.z+boneMatW*skinWeight.w)*bindMatrix*vec4(0.,${f(W.eye - .02)},.03,1.)).xyz`));
+      s.fragmentShader = (low ? 'varying vec3 vFw;\n' : '') + 'varying vec3 cP;\nfloat ss(float a,float b,float x){float t=clamp((x-a)/(b-a),0.,1.);return t*t*(3.-2.*t);}\n' + s.fragmentShader.replace('#include <lights_fragment_end>', low ? F4.WHOLE6.light.replace(SUN, shaded(jaw)) : F4.CEL6)
         .replace('#include <clipping_planes_fragment>', low ? `#include <clipping_planes_fragment>
  if(cP.y>${f(low + .034)}&&cP.y<${f(top)}&&cP.z>(cP.y<${f(low + .078)}?-.040:-.070)&&abs(cP.x)<(cP.z>.02?${f(W.ear)}:.0715))discard;` : '#include <clipping_planes_fragment>')
         .replace('#include <tonemapping_fragment>', `
-      {float jawU=${jaw},k=ss(-.03,.03,dot(normal,vec3(-.52,.40,.755))-.16);
+      {float jawU=${jaw},k=ss(-.65,.65,dot(normal,vec3(-.52,.40,.755))-.16);
+       ${low && !W.open ? `gl_FragColor.rgb*=1.-vec3(.14,.26,.22)*step(${f(top - .010)},cP.y)*step(.0,cP.z);` : ''}                       // the fringe's shade goes on up under the hair
        gl_FragColor.rgb*=1.-vec3(.22,.38,.34)*jawU;
-       gl_FragColor.rgb+=(1.-.55*jawU)*diffuseColor.rgb*mix(vec3(.66,.47,.46),vec3(1.),k)*vec3(.300,.262,.250);}
+       gl_FragColor.rgb+=(1.-.55*jawU)*diffuseColor.rgb*mix(vec3(.80,.66,.65),vec3(1.),k)*vec3(.300,.262,.250);}
       #include <tonemapping_fragment>`); };
     m.customProgramCacheKey = () => 'castskin' + (low || 0);
     return m;
@@ -84,17 +87,16 @@
     let r = .3; try { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.drawImage(map.image, 0, 0, 64, 64); const d = x.getImageData(0, 0, 64, 64).data, L = []; for (let i = 0; i < d.length; i += 4) L.push((d[i] + d[i + 1] + d[i + 2]) / 765); L.sort((a, b) => a - b); r = L[L.length >> 1]; } catch (e) { /* keep the guess */ }
     tones.set(map, r); return r;
   }
-  // years on a face, in a few strokes: cheekbones, the folds beside the mouth, a line under each eye, the frown
+  // years on a face, in a few strokes: the folds beside the mouth, a line under each eye, the frown
   function age(m) {
     const prev = m.onBeforeCompile, key = m.customProgramCacheKey;
-    m.onBeforeCompile = (s) => { prev.call(m, s); s.fragmentShader = s.fragmentShader.replace('sk=eyeDraw(sk,fp,1.,fA.x);', `{
+    m.onBeforeCompile = (s) => { prev.call(m, s); s.fragmentShader = s.fragmentShader.replace('jawU=ss(.18,.90,fJ)', 'jawU=.5*ss(.18,.90,fJ)').replace('sk=eyeDraw(sk,fp,1.,fA.x);', `{
        float my=fG.y,t=clamp((sM.z+.0030-fp.y)/(sM.z+.0030-my-.0010),0.,1.),mad=clamp(-fC.y,0.,1.),
          fold=ss(.0011,.0003,abs(ax-mix(.0098,.0182,pow(t,.8))-.0020*max(fB.x,0.)))*ss(.0,.18,t)*ss(1.,.72,t)*step(my,fp.y),
          bag=ss(.0009,.0002,abs(fp.y-(fG.x-.0128+.10*abs(ax-.0290))))*ss(.0165,.0215,ax)*ss(.0400,.0330,ax),
          knit=ss(.0010,.0002,abs(ax-.0036-.10*(fp.y-fG.x-.009)))*ss(.0050,.0085,fp.y-fG.x)*ss(.0215,.0150,fp.y-fG.x)*(.35+.65*mad),
-         brow=ss(.0008,.0002,abs(fp.y-fG.x-.0275-.0012*cos(ax*150.)))*ss(.024,.014,ax)*(.45+.55*fC.x),
-         bone=ss(-.002,.0050,(ax-.0335)*.62-(fp.y-my-.0135))*ss(.0,.0120,fp.y-my+.0060-(.052-ax)*.35)*ss(.0290,.0400,ax);
-       sk*=1.-vec3(.12,.19,.17)*bone;sk*=1.-vec3(.34,.50,.47)*clamp(fold*.95+bag*.55+knit*.9+brow*.5,0.,1.);}
+         brow=ss(.0008,.0002,abs(fp.y-fG.x-.0275-.0012*cos(ax*150.)))*ss(.024,.014,ax)*(.45+.55*fC.x);
+       sk*=1.-vec3(.34,.50,.47)*clamp(fold*.95+bag*.55+knit*.9+brow*.5,0.,1.);}
       sk=eyeDraw(sk,fp,1.,fA.x);`); };
     m.customProgramCacheKey = () => key.call(m) + '|old';
   }
@@ -130,7 +132,7 @@
     o.matrixAutoUpdate = false;
     o.matrix.copy(sk.boneInverses[i]).multiply(head.bindMatrix).multiply(new THREE.Matrix4().makeTranslation(0, W.eye, W.brow - .0302 * W.s)).multiply(new THREE.Matrix4().makeScale(W.s, W.s, W.s)).multiply(new THREE.Matrix4().makeTranslation(0, -D.ez, 0));
     sk.bones[i].add(o);
-    { const m = o.material, prev = m.onBeforeCompile; m.onBeforeCompile = (s) => { prev.call(m, s); s.fragmentShader = s.fragmentShader.replace(SUN, shaded('ss(.40,.60,fJ)')); }; m.customProgramCacheKey = () => 'castface'; }
+    { const m = o.material, prev = m.onBeforeCompile; m.onBeforeCompile = (s) => { prev.call(m, s); s.fragmentShader = s.fragmentShader.replace(SUN, shaded('ss(.15,.95,fJ)')); }; m.customProgramCacheKey = () => 'castface'; }
     if (W.old) { age(o.material); o.receiveShadow = head.receiveShadow = false; }
     head.castShadow = false; head.geometry = cutHead(head, W, D); yield;
     const gone = { u: null }, first = [].concat(head.material)[0], inks = []; let skin = null; U.cSkin.value.multiply(first.color); carry(o.material, first, gone); o.material.color.setRGB(1, 1, 1);
