@@ -14,7 +14,7 @@
  *    bubbles are not shown. Emotes still work.
  *  • WHO IS HERE: "X joined your world" in the chat with an Invite-to-party card (12 s) and a pulse
  *    on the Party button; "X left your world" when they go. ?joincard=0 = no card or notices.
- *  • VISIBLE: a "Press Enter to chat" bar stays on screen (desktop); another player's message lights it up
+ *  • VISIBLE: an "Enter to chat" bar stays on screen (desktop); another player's message lights it up
  *    and puts a red dot on the phone Chat / Menu button until chat is opened.
  *  • ENTER opens chat on desktop again (the input row could not take focus while hidden).
  *  • WORLD CHAT: a Here / 🌍 World switch next to the input (or "/w message") posts to everyone online,
@@ -81,7 +81,7 @@
   /* Enter couldn't open chat on desktop: the input row was display:none until it had focus, and a hidden
      input can't take focus. Keep it laid out but invisible (mmo_ui.js fades it in on focus / hover). */
   html body:not(.touch-ui) #chat-panel:not(:focus-within):not(:hover) .chat-input-row { display: flex; }
-  /* make chat obvious: the input box stays visible as a "Press Enter to chat" bar (was invisible until hovered) */
+  /* make chat obvious: the input box stays visible as an "Enter to chat" bar (was invisible until hovered) */
   html body:not(.touch-ui) #chat-panel .chat-input-row { opacity: .92; }
   html body:not(.touch-ui) #chat-panel:not(:focus-within) .chat-input-row .mini-btn { display: none; }
   html body:not(.touch-ui) #chat-panel:not(:focus-within) #chat-input { background: rgba(12,15,24,.62) !important; border: 1px solid rgba(232,196,118,.38) !important;
@@ -171,7 +171,7 @@
   // ---------------------------------------------------------------------------------------------
   function chatHint() {
     const inp = document.getElementById('chat-input'); if (!inp) return false;
-    inp.placeholder = (document.body.classList.contains('touch-ui') ? '💬 Chat with players here…' : '💬 Press Enter to chat with players here');
+    inp.placeholder = (document.body.classList.contains('touch-ui') ? '💬 Chat with players here…' : 'Enter to chat');
     inp.addEventListener('focus', () => {
       const p = document.getElementById('chat-panel'); if (p) p.classList.remove('cr-chat-new');
       document.querySelectorAll('#mmo-quick .cr-unread').forEach((el) => el.classList.remove('cr-unread'));
@@ -229,7 +229,7 @@
     const chip = document.getElementById('cr-wchip'), inp = document.getElementById('chat-input'), panel = document.getElementById('chat-panel');
     if (chip) { chip.classList.toggle('on', worldMode); chip.textContent = worldMode ? '🌍 World' : 'Here'; chip.title = worldMode ? 'Talking to everyone online (2 messages every 5 min). Click for players here.' : 'Talking to players in your world. Click to talk to everyone online.'; }
     if (panel) panel.classList.toggle('cr-world-mode', worldMode);
-    if (inp) inp.placeholder = worldMode ? '🌍 Message everyone online (2 per 5 min)' : (document.body.classList.contains('touch-ui') ? '💬 Chat with players here…' : '💬 Press Enter to chat with players here');
+    if (inp) inp.placeholder = worldMode ? (document.body.classList.contains('touch-ui') ? '🌍 Message everyone online (2 per 5 min)' : 'To everyone online') : (document.body.classList.contains('touch-ui') ? '💬 Chat with players here…' : 'Enter to chat');
   }
   function addChip() {
     const row = document.querySelector('#chat-panel .chat-input-row'), inp = document.getElementById('chat-input');
