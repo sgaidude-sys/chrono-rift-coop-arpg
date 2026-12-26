@@ -2561,6 +2561,7 @@
     // Shared by the load-screen shader pass and live warning pool.
     makeTelegraphMaterial() {
       return new THREE.ShaderMaterial({
+          defines: { GROUND_TOP: 1 }, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4,
           uniforms: {
             uProgress: { value: 0 },
             uFlash: { value: 0 },
@@ -2675,9 +2676,9 @@
 
     spawnBossTelegraph(shape, o, duration, color, onDone) {
       if (!this._teleGeo) {
-        const disc = new THREE.PlaneGeometry(2, 2, 18, 18); disc.rotateX(-Math.PI / 2); disc.userData.shared = true;
-        const line = new THREE.PlaneGeometry(1, 1, 6, 20); line.rotateX(-Math.PI / 2); line.translate(0, 0, 0.5); line.userData.shared = true;
-        const ray = new THREE.PlaneGeometry(1, 1, 2, 16); ray.rotateX(-Math.PI / 2); ray.translate(0, 0, 0.5); ray.userData.shared = true;
+        const disc = new THREE.PlaneGeometry(2, 2, 32, 32); disc.rotateX(-Math.PI / 2); disc.userData.shared = true;
+        const line = new THREE.PlaneGeometry(1, 1, 10, 40); line.rotateX(-Math.PI / 2); line.translate(0, 0, 0.5); line.userData.shared = true;
+        const ray = new THREE.PlaneGeometry(1, 1, 2, 44); ray.rotateX(-Math.PI / 2); ray.translate(0, 0, 0.5); ray.userData.shared = true;
         this._teleGeo = { disc, line, ray };
       }
       const shapeIdx = shape === 'donut' ? 1 : shape === 'cone' ? 2 : shape === 'line' ? 3 : shape === 'rays' ? 4 : 0;
@@ -2700,7 +2701,7 @@
       };
 
       const group = new THREE.Group();
-      group.position.set(o.x, o.spores ? .24 : .08, o.z);
+      group.position.set(o.x, o.spores ? .24 : .045, o.z);
       const mats = [];
       if (shape === 'rays') {
         const mat = makeTeleMat();
@@ -2709,7 +2710,7 @@
           const mesh = new THREE.Mesh(this._teleGeo.ray, mat);
           mesh.scale.set(0.65, 1, o.length || 22);
           mesh.rotation.y = a;
-          mesh.renderOrder = 8;
+          mesh.renderOrder = 3;               // over the ground and water, under trails, dust and light
           mesh.frustumCulled = false;
           group.add(mesh);
         });
@@ -2725,7 +2726,7 @@
           mesh.scale.setScalar(o.radius || 4);
           if (shape === 'cone') group.rotation.y = o.yaw || 0;
         }
-        mesh.renderOrder = 8;
+        mesh.renderOrder = 3;               // over the ground and water, under trails, dust and light
         mesh.frustumCulled = false;
         group.add(mesh);
       }

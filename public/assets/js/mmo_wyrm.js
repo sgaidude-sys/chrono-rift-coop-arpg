@@ -25,7 +25,7 @@
     stand: 13.2, near: 11.2, far: 16, walk: 4.6, back: 2.6, turn: .95,
     arena: [19, 9.6],
     body: { z0:-9, z1:5.6, r:4.9 },
-    stuck: 4.2, stuckMax: 9, headTop: 4.6, headRoam: 2.6,
+    stuck: 4.2, stuckMax: 9, thrown: 6.2, thrownMax: 11, throwBonus: .08, headTop: 4.6, headRoam: 2.6,
     order: ['bite','slam','bite','sweep','dive','bite','slam','bite','sweep','bite','dive'],
     cam: { zoom:14.6, pitch:.215, fov:56, yaw:.5 },
     jawClear: .8, gape: .68, ankle: 1.15, sink: .05, stepAt: 1.35, stepTime: .36, stepLift: 1.15
@@ -642,6 +642,26 @@
     g.opSetState('broken');
   }
 
+  const catcher = () => window.CR_IGNAROTH && CR_IGNAROTH.catcher;
+  // the fire is on her and she parried it: he is hers now
+  function seize(g, B, F, u) {
+    const K = catcher(), m = B.m, C = B.dive; if (!K || !C || !K.catchable(g)) return false;
+    C.go = (s) => { C.st = s; C.t = 0; C.a = 0; }; F.struck = true;
+    // down behind her if the sand reaches that far, else turned until it does
+    C.spot = () => {
+      const p = g.player.pos, A = B.arena, y0 = Math.atan2(F.dir.x, F.dir.z), off = (x, z) => Math.hypot((x - A.cx) / (T.arena[0] - 2), (z - A.cz) / (T.arena[1] - 1.5)); let best = null;
+      for (const r of [K.T.beyond, 16.4]) for (let i = 0; i < 25; i++) { const y = y0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * .26, q = { x: p.x + Math.sin(y) * r, z: p.z + Math.cos(y) * r, y }; q.off = off(q.x, q.z); if (q.off <= 1) return q; if (!best || q.off < best.off) best = q; }
+      return best;
+    };
+    C.land = (x, z) => {
+      B.dive = null; F.dmg += m.maxHp * T.gauge * T.throwBonus; F.gauge = clamp(F.dmg / (m.maxHp * T.gauge), 0, 1); m.pos.y = 0; F.a = 0;
+      F.mark = V(x, 0, z); inArena(B.arena, F.mark, .8); F.long = true; F.go('stuck');
+    };
+    stats.catches = (stats.catches || 0) + 1; K.take(g, m, C, u); F.go('caught'); return true;
+  }
+  // he left her hands early (the stand ended, or the scene was skipped)
+  function letGo(B) { const m = B.m, W = m && m._wr; B.dive = null; if (!W || !W.tumble) return; W.tumble = false; m.hover = 0; for (const k of ['pitch', 'roll']) { W.want[k] = W.cur[k] = 0; if (W.cv) W.cv[k] = 0; } }
+
   const STEPS = {
     // ---- arrival: he answers the hero, then the fight is on
     roar(g, B, F, dt, first) {
@@ -701,11 +721,11 @@
       W.hasAim = true; W.aim.set(H.pos.x, 1.0 + y + wig, H.pos.z);
       banner(air ? 'KEEP IT UP THERE' : 'HEAD DOWN', air ? 'Keep attacking to juggle it · it all counts' : 'S + ATTACK launches it · then follow it up', F.gauge, 'gold');
       if (F.slam) { F.slam += dt; if (F.slam > 1.1) F.go('recover'); return; }
-      if ((F.open > T.stuck && !air) || F.t > T.stuckMax) F.go('recover');
+      if ((F.open > (F.long ? T.thrown : T.stuck) && !air) || F.t > (F.long ? T.thrownMax : T.stuckMax)) F.go('recover');
     },
     recover(g, B, F, dt, first) {
       const W = B.m._wr;
-      if (first) { F.head = false; clip(g, B, 'Idle_Loop'); B.m._head.cc = null; sfx(g, 'dragon_growl', .55, 1.1); g.spawnDustBillow?.(B.m._head.pos.x, B.m._head.pos.z, 2, 1.4); }
+      if (first) { F.head = F.long = false; clip(g, B, 'Idle_Loop'); B.m._head.cc = null; sfx(g, 'dragon_growl', .55, 1.1); g.spawnDustBillow?.(B.m._head.pos.x, B.m._head.pos.z, 2, 1.4); }
       const k = sm(F.t / .7), shake = Math.sin(F.t * 21) * (1 - k);
       Object.assign(W.want, { drop: .6, lunge: -.5 * (1 - k), pitch: 0, flare: .22 * (1 - k), neck: .85, roll: shake * .05 }); W.rate = 6.5;
       watchHero(g, B); W.aim.x += shake * .9; W.aim.z += shake * .5;
@@ -788,22 +808,29 @@
           F.a = 0; const d = V(p.pos.x - m.pos.x, 0, p.pos.z - m.pos.z), dl = d.length() || 1; d.divideScalar(dl); F.dir = d.clone(); F.from = V(m.pos.x, 0, m.pos.z);
           const to = V(p.pos.x + d.x * 15, 0, p.pos.z + d.z * 15); inArena(B.arena, to, 2.5); F.to = to; F.len = Math.max(18, dist(to, F.from) + 4);
           F.dir.set(to.x - F.from.x, 0, to.z - F.from.z).normalize(); F.struck = false;
-          g.bfxDiveBurn?.(F.from, F.dir, { warn: 1.25, len: F.len, width: 7, onPass: (u0, u1) => {
+          F.burn = g.bfxDiveBurn?.(F.from, F.dir, { warn: 1.25, len: F.len, width: 7, onPass: (u0, u1) => {
             if (F.struck) return; const x = p.pos.x - F.from.x, z = p.pos.z - F.from.z, along = (x * F.dir.x + z * F.dir.z) / F.len, across = Math.abs(x * F.dir.z - z * F.dir.x);
-            if (along >= u0 - .03 && along <= u1 + .03 && across <= 3.5) { F.struck = true; g.bossHit(m, 2.2, 'Dive Burn'); }
+            if (along >= u0 - .03 && along <= u1 + .03 && across <= 3.5) { if (seize(g, B, F, along)) return; F.struck = true; if (B.dive) B.dive.struck = true; g.bossHit(m, 2.2, 'Dive Burn'); }
           } });
-          g.showBossCast?.(m, 'Dive Burn', 'Get off the red line!', 1.25); clip(g, B, 'Fly');
+          B.dive = F.burn ? { st: 'dive', from: F.from, dir: F.dir, burn: F.burn, struck: false } : null;         // what the parry ring reads
+          g.showBossCast?.(m, 'Dive Burn', 'Parry as the ring closes, or get off the line!', 1.25); clip(g, B, 'Fly');
           if (!B.said.line) { B.said.line = true; F.say('bo_lyra_line', 'The red line! Get out of its path!', 3); }
           ph(1);
         }
       } else if (F.ph === 1) {
         m.hover = 7.5 + Math.sin(F.pt * 4) * .3; g.opFace(m, m.pos.x + F.dir.x, m.pos.z + F.dir.z, dt, 6);
         const back = sm(F.pt / 1.1) * 3; m.pos.x = F.from.x - F.dir.x * back; m.pos.z = F.from.z - F.dir.z * back;
-        if (F.pt > 1.25) { clip(g, B, 'Dive'); sfx(g, 'dragon_roar_flyby', .7, 1); F.s = V(m.pos.x, 0, m.pos.z); ph(2); }
+        if (F.pt > 1.12) {
+          clip(g, B, 'Dive'); sfx(g, 'dragon_roar_flyby', .7, 1); F.s = V(m.pos.x, 0, m.pos.z);
+          // his jaws and the fire reach the hero together, so a parry has something to hit
+          const K = catcher(), al = (p.pos.x - F.from.x) * F.dir.x + (p.pos.z - F.from.z) * F.dir.z, len = dist(F.to, F.s), eta = F.burn && g.bfxDiveEta ? g.bfxDiveEta(F.burn, al / F.len - .03) : .3;
+          F.pow = K ? clamp(Math.log(clamp((al - K.T.reach + 3) / len, .02, .9)) / Math.log(clamp(eta / .98, .1, .9)), 1.4, 3) : 2; ph(2);
+        }
       } else if (F.ph === 2) {
-        const u = clamp(F.pt / .85, 0, 1), e = u * u * (2 - u); m.pos.x = F.s.x + (F.to.x - F.s.x) * e; m.pos.z = F.s.z + (F.to.z - F.s.z) * e;
-        m.hover = 7.5 - 4.4 * Math.sin(u * Math.PI * .5); W.want.roll = Math.sin(u * Math.PI) * .2;
-        if (u >= 1) { clip(g, B, 'Land'); W.want.roll = 0; ph(3); }
+        const u = clamp(F.pt / .98, 0, 1), e = Math.pow(u, F.pow || 2); m.pos.x = F.s.x + (F.to.x - F.s.x) * e; m.pos.z = F.s.z + (F.to.z - F.s.z) * e;
+        m.hover = 7.5 - 4.4 * Math.sin(Math.min(1, u * 1.6) * Math.PI * .5); W.want.roll = Math.sin(u * Math.PI) * .2;
+        { const f = fwdOf(m), near = 1 - sm((u - .55) / .25); W.hasAim = near > .02; W.rate = 14; W.want.neck = near; W.want.pitch = .2 * near; W.want.nod = .1; W.aim.set(m.pos.x + f.x * 12, 1.7 + m.hover * .12, m.pos.z + f.z * 12); }      // head down, along the line
+        if (u >= 1) { clip(g, B, 'Land'); W.want.roll = 0; W.hasAim = false; B.dive = null; ph(3); }
       } else {
         // banks round as he comes down, so he lands already turning to face you
         g.opFace(m, p.pos.x, p.pos.z, dt, 2.2 + F.pt * 2); m.hover = 3.1 * (1 - sm(F.pt / .62));
@@ -811,6 +838,8 @@
         if (F.pt > 1.15) { F.a = 0; F.go('stalk'); }
       }
     },
+    // ---- caught: her weapon stops his jaws, and he goes over her head (mmo_ignaroth.js plays it)
+    caught(g, B, F, dt) { const C = B.dive; C.t += dt; catcher().run(g, B.m, C, dt); if (F.step === 'caught') inArena(B.arena, g.player.pos, .4); },
     // ---- half way: the second roar calls the brood
     rage(g, B, F, dt, first) {
       const W = B.m._wr;
@@ -835,7 +864,11 @@
     if (O) O.wyrmFight = true;
   }
 
+  const guard = { damagePlayer: GP.damagePlayer, staggerMob: GP.staggerMob };
+  const thrown = (g) => { const B = g._op && g._op.boss; return !!(B && B.fight && B.fight.step === 'caught'); };
   Object.assign(GP, {
+    damagePlayer() { if (thrown(this)) return 0; return guard.damagePlayer.apply(this, arguments); },
+    staggerMob(m) { if (m && m._opWyrm && thrown(this)) return false; return guard.staggerMob.apply(this, arguments); },
     // the point a player should be aiming at (tests and auto-aim)
     _bossAimAt(m) { return m && m._head ? m._head.pos : m && m.pos; },
 
@@ -848,8 +881,9 @@
       const F = B.fight, H = m._head;
       F.total += dt; F.t += dt; B.standT = F.total; B.waveT = 99; B.st = Math.min(B.st, 20);
       const touch = F.cap === T.touchCap, slow = window.CR_FPS && CR_FPS.now && CR_FPS.now < 15 && F.total > (touch ? 14 : 24);
-      if (F.gauge >= 1 && (F.step !== 'stuck' || !(H.cc && H.cc.st === 1))) return endStand(this, B);
-      if (F.total > F.cap || slow) { B.saidClimax = true; F.say('bo_lyra_climax', "I can't hold it any longer. Take my light!", 3.5); this.storyStopWyrmBreath?.(); return endStand(this, B); }
+      const held = F.step === 'caught';                                   // nothing cuts in while he is in the air
+      if (!held && F.gauge >= 1 && (F.step !== 'stuck' || !(H.cc && H.cc.st === 1))) return endStand(this, B);
+      if (!held && (F.total > F.cap || slow)) { B.saidClimax = true; F.say('bo_lyra_climax', "I can't hold it any longer. Take my light!", 3.5); this.storyStopWyrmBreath?.(); return endStand(this, B); }
       // the ultimate, offered once the hero has seen how he fights
       const awake = (p._overdriveT || 0) > 0;
       if (!B.ultGiven && F.total > 11 && F.step === 'stuck') { B.ultGiven = true; if (!awake) { p.synergy = 100; F.say('bo_lyra_ult', 'Your power is surging! Unleash your ultimate on it!', 3.5); } }
@@ -862,15 +896,17 @@
       if (F.step === at) act(this, m, F, at, dt, { up: at === 'bite' ? .92 * (F.angry ? .86 : 1) : 1, hit: at === 'bite' ? .92 * (F.angry ? .86 : 1) + .15 : 1.02, lit: F.lit && !F.off, air: H && H.cc && H.cc.st === 1, pass: F.ph === 2, land: F.ph === 3 && F.a });
       if (!B.fight) return;
       B.step = F.step === 'dive' ? ['takeoff','aim','dive','land'][F.ph || 0] : F.step; B.dir = F.dir; B.from = F.from;
-      if (F.step !== 'stuck' && F.step !== 'rage') banner('BREAK IGNAROTH', F.step === 'slam' ? 'Jump the wave' : F.step === 'sweep' ? 'Roll through the fire' : F.step === 'dive' ? 'Get off the red line' : F.step === 'bite' ? 'Dodge, then hit the head' : 'Cut its claws · wait for the bite', F.gauge, 'gold');
+      if (F.step === 'caught') banner('DIVE BROKEN', 'Its head comes down in front of you', F.gauge, 'gold');
+      else if (F.step !== 'stuck' && F.step !== 'rage') banner('BREAK IGNAROTH', F.step === 'slam' ? 'Jump the wave' : F.step === 'sweep' ? 'Roll through the fire' : F.step === 'dive' ? 'Parry as the ring closes · or get off the line' : F.step === 'bite' ? 'Dodge, then hit the head' : 'Cut its claws · wait for the bite', F.gauge, 'gold');
       placeHead(this, B, dt);
-      keepClear(this, B);
+      if (F.step !== 'caught') keepClear(this, B);
     },
 
     opCamera(B, dt) {
       const F = B.state === 'stand' && B.fight;
       if (!F) { if (B.fcam) { B.fcam = 0; } return orig.opCamera.apply(this, arguments); }
-      const p = this.player, m = B.m, C = T.cam, W = m._wr, H = m._head;
+      const p = this.player, m = B.m, C = T.cam, W = m._wr, H = m._head, D = B.dive;
+      if (F.step === 'caught' && D && D.shot && !D.shot.off) { catcher().cam(this, m, D, dt); if (!D.shot.off) return; }
       if (B.cam0 == null) B.cam0 = { zoom: this.cameraZoom, pitch: this.cameraPitch == null ? .6454 : this.cameraPitch, fov: this._baseFov || 44 };
       const flying = (m.hover || 0) > 2, down = F.step === 'stuck', aspect = this.camera?.aspect || 1.78, tight = clamp((1.65 - aspect) * 5, 0, 4);
       B.fcam = Math.min(1, (B.fcam || 0) + dt * .9);
@@ -907,7 +943,7 @@
       if ((B.state === 'climax' && !B.swept) || ((B.state === 'retreat' || B.state === 'done') && B.swept !== 2)) {
         B.swept = B.state === 'climax' ? 1 : 2; for (const q of (this._super && this._super.gouges) || []) q.dur = Math.min(q.dur, q.age + 2.6);
       }
-      if (B.state !== 'stand' && B.fight) { B.fight = null; dropHead(this, m); }
+      if (B.state !== 'stand' && B.fight) { B.fight = null; letGo(B); dropHead(this, m); }
       if (!m || m.dead || !m.glbNode || B.state === 'done') return r;
       // the body layer also carries the scenes around the stand: planted feet, a head that looks where it breathes
       if (B.state === 'broken' || B.state === 'climax' || B.state === 'arrive') {
@@ -930,7 +966,7 @@
 
     opForceFinish() {
       const B = this._op && this._op.boss;
-      if (B) { if (B.m) dropHead(this, B.m); B.fight = null; if (B.arena && !B.arena.gone) { this.scene.remove(B.arena.grp); B.arena = null; } }
+      if (B) { if (B.m) { letGo(B); dropHead(this, B.m); } B.fight = null; if (B.arena && !B.arena.gone) { this.scene.remove(B.arena.grp); B.arena = null; } }
       return orig.opForceFinish.apply(this, arguments);
     },
 
@@ -957,6 +993,7 @@
       const B = live(this);
       if (!B || !mob || (mob !== B.m && mob !== B.m._head) || !B.m._head) return orig.applyDamageToMonster.apply(this, arguments);
       const m = B.m, H = m._head, F = B.fight, a = Array.prototype.slice.call(arguments);
+      if (F && F.step === 'caught') return;                 // nothing else reaches him in the air
       if (mob === m) {                                     // an area hit reaches his body: it counts once, through the head or claw
         if (performance.now() - (F.hitAt || 0) < 40) return;
         a[0] = H;
@@ -1054,7 +1091,8 @@
   window.CR_WYRM.prepare = (g, B) => {
     if (B.arena) return;
     const A = B.arena = makeArena(g, B.ax, B.az, B.land), S = window.CR_SLASHFX && window.CR_SLASHFX.meshes ? window.CR_SLASHFX.meshes(g) : [];
-    warm(g, [A.rocks[0].im, A.ground, ...S]);
+    const ring = window.CR_IGNAROTH && CR_IGNAROTH.catcher && CR_IGNAROTH.catcher.prime(g);
+    warm(g, [A.rocks[0].im, A.ground, ...S, ...(ring ? [ring] : []), ...(window.CR_SIG && CR_SIG.prime ? CR_SIG.prime(g) : []), ...(g._guardShield ? [g._guardShield] : [])]);
   };
   window.CR_WYRM.landed = wyrmLand;
   // the same body and the same rock, for the fight in his crater (mmo_ignaroth.js)

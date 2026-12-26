@@ -45,7 +45,7 @@
   const fwdOf = (m) => ({ x: Math.sin(m.yaw), z: Math.cos(m.yaw) });
   const ground = (g, x, z) => (g.terrainVisualHeight ? g.terrainVisualHeight(x, z) || 0 : 0);
   const say = (g, name, hint, m, dur) => g.showBossCast?.(m, name, hint, dur);
-  const clip = (g, m, n, force) => { m._ig.want = /^(Fly|Glide|Dive|Idle_Loop)$/.test(n) ? n : null; g.playEntityAnim(m, n, force !== false && !(m._ig.want && m.activeAction && m.actions[n] === m.activeAction && m.activeAction.isRunning())); };
+  const clip = (g, m, n, force) => { if (!m._ig) return g.opAnim(m, n); m._ig.want = /^(Fly|Glide|Dive|Idle_Loop)$/.test(n) ? n : null; g.playEntityAnim(m, n, force !== false && !(m._ig.want && m.activeAction && m.actions[n] === m.activeAction && m.activeAction.isRunning())); };
 
   // ================================================================ the crater
   const R = { built: null, tick: 0, mute: 0 };
@@ -204,6 +204,7 @@
   }
   // where he comes down: straight on past her, or turned until there is room for him inside the crater
   function landing(g, m, F) {
+    if (F.spot) return F.spot();                                       // the beach picks its own place (mmo_wyrm.js)
     const p = g.player.pos, c = R.built ? R.built.c : m.homePos, y0 = Math.atan2(F.dir.x, F.dir.z);
     for (let i = 0; i < 13; i++) { const y = y0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * .26, x = p.x + Math.sin(y) * T.beyond, z = p.z + Math.cos(y) * T.beyond; if (Math.hypot(x - c.x, z - c.z) < T.room - 4 || i === 12) return { x, z, y }; }
   }
@@ -371,7 +372,7 @@
         const n = fwdOf(m); burst(g, m.pos.x, m.pos.z, 1.5); burst(g, m.pos.x + n.x * 6, m.pos.z + n.z * 6, 1.3); g.spawnDustBillow?.(m.pos.x + n.x * 4, m.pos.z + n.z * 4, 7, 3.2); g.spawnGroundGouge?.(V(m.pos.x + n.x * 2, 0, m.pos.z + n.z * 2), { radial: true, width: 13, length: 13, color: 0xff6a2a, surface: 1, dur: 4 }); g.worldReact?.(V(m.pos.x, 0, m.pos.z), { r: 16, force: 1, kind: 'blast' }); sfx(g, 'dragon_stomp', 1, .66); sfx(g, 'dragon_growl', .9, 1.2); shake(g, .8); g.cameraKick?.(m.pos, 3); W.joltV.y -= 14; L2(m, W); F.fall = true;
       }
       F.t2 += dt; const f = fwdOf(m), k = sm(F.t2 / .22), hx = m.pos.x + f.x * 12.2, hz = m.pos.z + f.z * 12.2; W.hasAim = true; W.aim.set(hx, 4.4 - 3.4 * k, hz); set(W, 16, { drop: 2.4, ik: 1, neck: 1, lunge: 1.2, pitch: .14, flare: -.85, roll: .12, front: 1, nod: .45 });
-      if (F.t2 > .24) { if (F.fall) { F.fall = false; burst(g, hx, hz, .9); shake(g, .4); } open(g, m, F, { x: hx, z: hz }, T.caught, 'crash'); hurt(g, m, m.maxHp * T.slam); }
+      if (F.t2 > .24) { if (F.fall) { F.fall = false; burst(g, hx, hz, .9); shake(g, .4); } if (F.land) { F.land(hx, hz); return; } open(g, m, F, { x: hx, z: hz }, T.caught, 'crash'); hurt(g, m, m.maxHp * T.slam); }
     },
     // ---- storm: he hangs over the crater and the sky comes down in marked circles
     storm(g, m, F, dt, W) {
@@ -463,6 +464,8 @@
     const K = ['spawnShockwaveRing','vfxShock','vfxRune','vfxFlash','vfxArc','spawnShockPillars','vfxPillar','spawnLightPillar','slowMo','epicFlash'], keep = K.map((k) => [k, Object.prototype.hasOwnProperty.call(g, k), g[k]]); for (const k of K) g[k] = () => {};
     return () => { for (const [k, own, f] of keep) if (own) g[k] = f; else delete g[k]; };
   }
+  // the same catch for the stand on the beach
+  window.CR_IGNAROTH.catcher = { T, catchable, take: catchDive, run: (g, m, F, dt) => S.caught(g, m, F, dt, m._wr), cam: shotCam, prime: (g) => { const had = R.ring, Q = ringOf(g); if (!had) { Q.warm = 0; Q.M.visible = false; } return Q.M; } };
   Object.assign(GP, {
     updateBossAI(m) {
       if (!mine(m) || !solo(this)) { if (m._ig) clear(this, m); return orig.updateBossAI.apply(this, arguments); }
@@ -473,7 +476,7 @@
       const r = orig.updateMMOWorld.apply(this, arguments); if (!this.isInWorld) return r;
       try {
         tickCrater(this, dt); let on = null; for (const m of this.monsters) { if (!m._ig) continue; on = m; if (!m.glbNode) continue; tick(this, m, dt); if (m._ig) frame(this, m, m._ig, dt); }
-        if (on || R.ring && R.ring.M.visible) ringTick(this, on && on._ig, dt);
+        const bay = this._op && this._op.boss && this._op.boss.dive; if (on || bay || R.ring && R.ring.M.visible) ringTick(this, on && on._ig || bay, dt);
         const K = this._igNow; if (K && K !== on && !this.monsters.includes(K)) clear(this, K); this._igNow = on;
       } catch (e) { if (!this._igErr) { this._igErr = true; console.warn('[ignaroth]', e); } }
       return r;

@@ -32,7 +32,8 @@
     uTerrAltOn: { value: 0 },
     // high ground: while the hero fights on a giant's back, everything near them stands h higher (x, z, radius, h).
     // The giant itself opts out with the NO_PERCH define. Driven by mmo_thornback.js
-    uPerch: { value: new THREE.Vector4(0, 0, 10, 0) }
+    uPerch: { value: new THREE.Vector4(0, 0, 10, 0) },
+    uTerrCell: { value: new THREE.Vector2(0, 0) }          // the drawn ground's cell size, and where its corners start
   };
   const TERRAIN_GLSL = `
     uniform sampler2D uTerrMap;
@@ -75,6 +76,20 @@
         return terrBase(xz) + (uPerch.w > 0.0 ? uPerch.w * (1.0 - smoothstep(uPerch.z, uPerch.z + 2.0, distance(xz, uPerch.xy))) : 0.0);
       #endif
     }
+    #ifdef GROUND_TOP
+    // things that lie ON the ground follow the triangles it is really drawn with, not only the smooth height
+    uniform vec2 uTerrCell;
+    float groundTopAt(vec2 xz) {
+      float h = terrainHeightAt(xz);
+      if (uTerrOn < 0.5 || uTerrAltOn > 0.5 || uTerrCell.x <= 0.0) return h;
+      vec2 g = (xz - uTerrCell.y) / uTerrCell.x, i = floor(g), f = g - i;
+      vec2 o = i * uTerrCell.x + uTerrCell.y; float s = uTerrCell.x;
+      float b = terrSample(o + vec2(0.0, s)).r, d = terrSample(o + vec2(s, 0.0)).r;
+      if (f.x + f.y < 1.0) { float a = terrSample(o).r; return max(h, a + f.x * (d - a) + f.y * (b - a)); }
+      float c = terrSample(o + vec2(s)).r;
+      return max(h, c + (1.0 - f.x) * (b - c) + (1.0 - f.y) * (d - c));
+    }
+    #endif
   `;
 
   const SC = THREE.ShaderChunk;
@@ -84,7 +99,11 @@
 #endif
 #ifdef TERRAIN_DISPLACE
 	vec4 terrW = modelMatrix * mvPosition;
+	#ifdef GROUND_TOP
+	terrW.y += groundTopAt( terrW.xz );
+	#else
 	terrW.y += terrainHeightAt( terrW.xz );
+	#endif
 	mvPosition = viewMatrix * terrW;
 #else
 	mvPosition = modelViewMatrix * mvPosition;
@@ -576,6 +595,7 @@ gl_Position = projectionMatrix * mvPosition;`;
       const LOWG = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || new URLSearchParams(location.search).get('fx') === 'low';
       const SIZE = LOWG ? 760 : 1100, SEG = LOWG ? 207 : 300;
       this._groundStep = SIZE / SEG;
+      TU.uTerrCell.value.set(SIZE / SEG, SEG % 2 ? SIZE / SEG / 2 : 0);
       const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
       geo.rotateX(-Math.PI / 2);
       // Keep the original vertices, spacing and triangle diagonals. Pack

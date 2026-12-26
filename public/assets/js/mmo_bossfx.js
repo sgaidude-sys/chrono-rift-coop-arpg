@@ -41,6 +41,7 @@
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
       blending: opts && opts.additive ? THREE.AdditiveBlending : THREE.NormalBlending
     });
+    if (vs === DECAL_V) { m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -4; }
     m.userData.noTerrain = true;                          // these shaders sit on the terrain themselves
     m.customProgramCacheKey = () => 'cr-bossfx-' + key + (LITE ? '-lite' : '');
     return m;
@@ -48,13 +49,14 @@
 
   // ---- ground decals (warning + scorch): unit strip, x -0.5..0.5 across, z 0..1 along ----
   const DECAL_V = `
-    ${TERR}
+    #define GROUND_TOP 1
+    ${window.TERRAIN_GLSL ? TERR : 'float groundTopAt(vec2 p){ return 0.0; }'}
     uniform float uLift;
     varying vec2 vL; varying vec2 vW;
     void main() {
       vL = vec2(position.x, position.z);
       vec4 w = modelMatrix * vec4(position, 1.0);
-      w.y += terrainHeightAt(w.xz) + uLift;               // warnings ride above the grass tips, scorch hugs the ground
+      w.y += groundTopAt(w.xz) + uLift;               // flat on the ground: a warning lies under everybody's feet, never across their legs
       vW = w.xz;
       gl_Position = projectionMatrix * viewMatrix * w;
     }`;
@@ -218,8 +220,8 @@
       gl_FragColor = vec4(c,min(1.,a));
     }`;
 
-  function stripGeo(segs) {                               // flat strip in xz: x -0.5..0.5, z 0..1
-    const g = new THREE.PlaneGeometry(1, 1, 4, segs);
+  function stripGeo(segs, across) {                               // flat strip in xz: x -0.5..0.5, z 0..1
+    const g = new THREE.PlaneGeometry(1, 1, across || 4, segs);
     g.rotateX(-Math.PI / 2); g.translate(0, 0, 0.5);
     return g;
   }
@@ -309,17 +311,17 @@
       if (this._bfx) return;
       const S = this.scene;
       const B = this._bfx = { t: 0, warns: [], scorches: [], fires: [], moves: [], wyrm: null };
-      const line = stripGeo(48), disc = new THREE.PlaneGeometry(1, 1, 24, 24); disc.rotateX(-Math.PI / 2);
+      const line = stripGeo(96, 22), disc = new THREE.PlaneGeometry(1, 1, 32, 32); disc.rotateX(-Math.PI / 2);
       for (let i = 0; i < 4; i++) {
-        const u = { uFill: { value: 0 }, uAlpha: { value: 0 }, uTime: { value: 0 }, uShape: { value: 0 }, uSize: { value: new THREE.Vector2(1, 1) }, uColor: { value: new THREE.Color(0xff2414) }, uLift: { value: 0.55 } };
+        const u = { uFill: { value: 0 }, uAlpha: { value: 0 }, uTime: { value: 0 }, uShape: { value: 0 }, uSize: { value: new THREE.Vector2(1, 1) }, uColor: { value: new THREE.Color(0xff2414) }, uLift: { value: 0.045 } };
         const m = new THREE.Mesh(line, mat(DECAL_V, WARN_F, u, 'warn'));
-        m.frustumCulled = false; m.visible = false; m.renderOrder = 11; S.add(m);
+        m.frustumCulled = false; m.visible = false; m.renderOrder = 3; S.add(m);
         B.warns.push({ m, line, disc, t: 0, dur: 1, hold: 0 });
       }
       for (let i = 0; i < 3; i++) {
         const u = { uFront: { value: 0 }, uAge: { value: 0 }, uAlpha: { value: 0 }, uSize: { value: new THREE.Vector2(1, 1) }, uSeed: { value: 0 }, uLift: { value: 0.42 } };
         const m = new THREE.Mesh(line, mat(DECAL_V, SCORCH_F, u, 'scorch'));
-        m.frustumCulled = false; m.visible = false; m.renderOrder = 10; S.add(m);
+        m.frustumCulled = false; m.visible = false; m.renderOrder = 2.5; S.add(m);
         B.scorches.push({ m, t: 0, life: 7 });
       }
       // Shared by both fire slots. Both sizes use the same shader.
@@ -389,7 +391,7 @@
       const s = B.scorches.find((x) => !x.m.visible) || B.scorches.reduce((a, b) => (a.t > b.t ? a : b));
       s.m.position.set(from.x, 0, from.z); s.m.rotation.set(0, Math.atan2(dir.x, dir.z), 0); s.m.scale.set(width, 1, len);
       const u = s.m.material.uniforms; u.uSize.value.set(width, len); u.uSeed.value = Math.random() * 50; u.uAge.value = 0; u.uAlpha.value = 1;
-      u.uLift.value = this.inCove?.() ? .05 : .42;
+      u.uLift.value = .035;
       u.uFront.value = sweep ? diveFront(age,sweep) : 1;
       s.t = age; s.sweep = sweep; s.cap = 1; s.m.visible = true;
       return s;

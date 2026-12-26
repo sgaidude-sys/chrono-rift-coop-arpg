@@ -413,6 +413,13 @@
     const L = []; for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(G, M()); m.renderOrder = 5; m.frustumCulled = false; m.name = 'SigTear'; game.scene.add(m); L.push({ m, u: m.material.uniforms, on: false }); }
     return (game._sgTears = { L, i: 0, warm: 0 });
   }
+  // for a fight that wants her light ready before its first move (the beach): stand-ins to draw once, off screen
+  window.CR_SIG.prime = (game) => {
+    const had = game._sgTrail, T = trailOf(game), W = tearsOf(game), G = new THREE.PlaneGeometry(2, 2); if (!had) T.mesh.visible = false;
+    G.setAttribute('aBorn', new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1]), 2));
+    for (const q of W.L) if (!q.on) { q.m.visible = false; q.u.uA.value = .2; }
+    return [new THREE.Mesh(G, T.M), W.L[0].m];
+  };
   function tear(game, x, y, z, S) { const T = tearsOf(game), q = T.L[T.i++ % 4]; q.on = true; q.u.uA.value = 0; q.u.uSeed.value = (T.i * 7.31) % 40; q.u.uCol.value.setHex(S.col).multiplyScalar(1.5); q.u.uCore.value.setHex(S.core).multiplyScalar(1.6); q.m.position.set(x, y + 1.12, z); q.m.visible = true; }
   function tearTick(game, dt) {                                          // drawn open for its first frames, deep under the ground: an empty draw does not get it ready
     const T = tearsOf(game); if (T.warm < 12) { T.warm++; for (const q of T.L) if (!q.on) { q.u.uA.value = .2; q.m.position.set(0, -60, 0); q.m.visible = T.warm < 12; } if (!T.L.some((q) => q.on)) return; } for (const q of T.L) if (q.on || q.m.visible) { q.u.uA.value += dt / .42; if (!q.on || q.u.uA.value >= 1) { q.on = false; q.m.visible = false; } }
