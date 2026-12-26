@@ -24,6 +24,13 @@
     'qm/fly_dragon_evolved'
   ]);
   const ASSET = (typeof ASSET_ROOT !== 'undefined') ? ASSET_ROOT : 'assets/';
+  // World map: which side of its pin each place's label tries first (compass letters, best first)
+  const ATLAS_SIDES = {
+    meadows: { region: 's e w n', boss: 's e w' },
+    badlands: { boss: 'n w e' },
+    frostpeak: { boss: 'n e s' },
+    citadel: { region: 's e n w', boss: 'w n s' }
+  };
 
   // Seeded layout, noise and terrain math live in world_core.js (shared with any server)
   const { mulberry32, hash2, vnoise, fbm, smooth, dist2, WorldGen, PROP_SCALE, PROP_COLLIDE } = window.ChronoWorld;
@@ -3239,6 +3246,19 @@
       this._mapTravelMode = !!travelMode;
       this.openModal('mmo-map-modal');
       this.renderWorldMap();
+      // Labels are measured: if a map font is still on its way, lay them out again when it lands.
+      const F = document.fonts, faces = ['700 12px Cinzel', '700 10px "Plus Jakarta Sans"'];
+      if (F && F.check && !faces.every(f => F.check(f))) Promise.all(faces.map(f => F.load(f))).then(() => this._refreshWorldMap(), () => {});
+    },
+
+    // Redraw an open map once on the next frame, however many pictures or resizes asked for it.
+    _refreshWorldMap() {
+      if (this._mapRefresh) return;
+      this._mapRefresh = requestAnimationFrame(() => {
+        this._mapRefresh = 0;
+        const m = document.getElementById('mmo-map-modal');
+        if (m && m.classList.contains('active')) this.renderWorldMap();
+      });
     },
 
     drawSightingRing(ctx, x, y, r, rgba) {
@@ -3253,18 +3273,15 @@
       if (!this._atlasImgs) this._atlasImgs = {};
       if (this._atlasImgs[name]) return this._atlasImgs[name];
       const im = new Image();
-      im.onload = () => {
-        im._ready = true;
-        const m = document.getElementById('mmo-map-modal');
-        if (m && m.classList.contains('active')) this.renderWorldMap();
-      };
+      im.onload = () => { im._ready = true; this._refreshWorldMap(); };
       im.src = ASSET + 'icons/' + name;
       this._atlasImgs[name] = im;
       return im;
     },
 
-    buildAtlasBase(size) {
-      if (this._atlasCanvas && this._atlasSize === size && this._atlasSeed === (this.worldGen && this.worldGen.seed)) {
+    // size: the map's side in drawing units; k: canvas pixels per unit
+    buildAtlasBase(size, k = 1) {
+      if (this._atlasCanvas && this._atlasSize === size && this._atlasK === k && this._atlasSeed === (this.worldGen && this.worldGen.seed)) {
         return this._atlasCanvas;
       }
       const N = this.worldMapRes || 256;
@@ -3324,8 +3341,9 @@
       }
       // 2) Composite upscaled atlas onto size x size canvas with vignette, rhumb lines & border
       const ac = document.createElement('canvas');
-      ac.width = size; ac.height = size;
+      ac.width = ac.height = Math.round(size * k);
       const ctx = ac.getContext('2d');
+      ctx.scale(ac.width / size, ac.height / size);
       ctx.fillStyle = '#090c14';
       ctx.fillRect(0, 0, size, size);
       ctx.imageSmoothingEnabled = true;
@@ -3368,7 +3386,8 @@
         ctx.stroke();
       }
       // 8-point brass compass rose (bottom-right corner)
-      const rx = size - 54, ry = size - 54;
+      const rose = this._atlasRose(size), rx = 0, ry = 0;
+      ctx.save(); ctx.translate(rose.x, rose.y); ctx.scale(rose.f, rose.f);
       ctx.beginPath(); ctx.arc(rx, ry, 28, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(9,12,20,0.72)'; ctx.fill();
       ctx.strokeStyle = 'rgba(212,175,55,0.65)'; ctx.lineWidth = 1.2; ctx.stroke();
@@ -3394,15 +3413,19 @@
       ctx.fillText('N', rx, ry - 34); ctx.fillText('S', rx, ry + 35);
       ctx.fillText('W', rx - 35, ry); ctx.fillText('E', rx + 35, ry);
       ctx.restore();
-      this._atlasCanvas = ac; this._atlasSize = size; this._atlasSeed = this.worldGen && this.worldGen.seed;
+      ctx.restore();
+      this._atlasCanvas = ac; this._atlasSize = size; this._atlasK = k; this._atlasSeed = this.worldGen && this.worldGen.seed;
       return ac;
     },
 
-    _drawAtlasBadge(ctx, x, y, r, imgName, borderCol, bgCol, glowCol) {
+    _atlasRose(size) {
+      const f = Math.min(1, size / 760);
+      return { x: size - 54 * f, y: size - 54 * f, r: 40 * f, f };
+    },
+
+    _drawAtlasBadge(ctx, x, y, r, imgName, borderCol, bgCol) {
       ctx.save();
-      if (glowCol) {
-        ctx.shadowColor = glowCol; ctx.shadowBlur = 12;
-      }
+      ctx.shadowColor = 'rgba(4,5,9,0.8)'; ctx.shadowBlur = 5;
       ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fillStyle = bgCol || '#0e1320'; ctx.fill();
       ctx.shadowBlur = 0;
@@ -3418,40 +3441,120 @@
       ctx.restore();
     },
 
-    _drawAtlasLabel(ctx, x, y, title, sub, titleCol, subCol) {
-      ctx.save();
-      ctx.font = '700 11.5px Cinzel, serif';
-      const w1 = ctx.measureText(title).width;
-      ctx.font = '700 10px "Plus Jakarta Sans", Inter, sans-serif';
-      const w2 = sub ? ctx.measureText(sub).width : 0;
-      const bw = Math.max(w1, w2) + 20;
-      const bh = sub ? 32 : 20;
-      const S = ctx.canvas ? ctx.canvas.width : 760;
-      let py = Math.max(bh / 2 + 18, Math.min(S - bh / 2 - 18, y));
-      const placed = this._placedLabels || [];
-      const overlaps = (cy) => placed.some(b => Math.abs(x - b.x) < (bw + b.w) * 0.5 + 4 && Math.abs(cy - b.y) < (bh + b.h) * 0.5 + 4);
-      if (overlaps(py)) {
-        for (const dy of [34, -34, 68, -68, 102]) {
-          const cand = Math.max(bh / 2 + 18, Math.min(S - bh / 2 - 18, y + dy));
-          if (!overlaps(cand)) { py = cand; break; }
-        }
+    // One size and look per kind of label. Discovered places carry the weight; the unknown stays quiet.
+    _atlasLabelStyle(kind) {
+      return {
+        // t, s: name and detail size. far: how far it may step from its pin. miss: how bad it is to leave it out
+        town:    { t: 12.5, s: 10, plate: 0.9, edge: 0.6, far: 110, miss: 4000 },
+        quest:   { t: 11.5, s: 10, plate: 0.92, edge: 0.75, far: 110, miss: 2000 },
+        region:  { t: 12.5, s: 10, plate: 0.88, edge: 0.52, far: 64, miss: 1200, img: 25 },
+        world:   { t: 11.5, s: 9.5, plate: 0.82, edge: 0.24, far: 36, miss: 400 },
+        boss:    { t: 10.5, s: 9.5, plate: 0.74, edge: 0, far: 26, miss: 320 },
+        unknown: { t: 9.5, s: 9.5, plate: 0.5, edge: 0, far: 48, miss: 600, line: true }
+      }[kind];
+    },
+
+    // Zone id at a map fraction (0..1), looked up once per 1/64 cell and kept for the life of the world.
+    _atlasZoneAt(u, v) {
+      const wg = this.worldGen, i = Math.max(0, Math.min(63, u * 64 | 0)), j = Math.max(0, Math.min(63, v * 64 | 0));
+      if (this._atlasZones?.wg !== wg) this._atlasZones = { wg, ids: [], out: {} };
+      const c = this._atlasZones, at = (n) => ((n + 0.5) / 32 - 1) * W.half;
+      return c.ids[j * 64 + i] || (c.ids[j * 64 + i] = wg.zones[wg.zoneAt(at(i), at(j), c.out).i].id);
+    },
+
+    // Finds a free spot for every label: beside its own pin, clear of all pins and of each other, inside
+    // the frame. Runs when the map is drawn (opened, resized, quest changed), never per frame.
+    _layoutAtlasLabels(ctx, U, f, wants, pins) {
+      const rank = { town: 0, quest: 1, region: 2, unknown: 3, world: 4, boss: 5 };
+      const edge = 17, GAPS = [4, 9, 16, 26, 36, 48, 64, 84, 110];
+      const DIRS = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0], ne: [.55, -1], nw: [-.55, -1], se: [.55, 1], sw: [-.55, 1] };
+      const px = (n, low) => Math.max(low, Math.round(n * f * 2) / 2);
+      const hit = (a, x, y, w, h, m) => Math.abs(a.x - x) < (a.w + w) / 2 + m && Math.abs(a.y - y) < (a.h + h) / 2 + m;
+      // a label over a neighbour's land reads as the neighbour's name
+      const abroad = (l, x, y, w) => {
+        let n = 0;
+        for (const d of [-.4, 0, .4]) if (this._atlasZoneAt((x + w * d) / U, y / U) !== l.zone) n++;
+        return l.kind === 'boss' || l.kind === 'world' ? n * 4 : n > 2 ? 1e3 : n * 32;
+      };
+      const pinBox = pins.map(p => ({ x: p.x, y: p.y, w: p.r * 2, h: p.r * 2 }));
+      wants.sort((a, b) => rank[a.kind] - rank[b.kind]).forEach((l) => {
+        const st = l.st = this._atlasLabelStyle(l.kind);
+        l.tf = `700 ${px(st.t, 9.5)}px ${st.line ? '"Plus Jakarta Sans", Inter, sans-serif' : 'Cinzel, serif'}`;
+        l.sf = `700 ${px(st.s, 9)}px "Plus Jakarta Sans", Inter, sans-serif`;
+        ctx.font = l.tf; const w1 = l.w1 = ctx.measureText(l.title).width, h1 = l.h1 = px(st.t, 9.5) * 1.25;
+        ctx.font = l.sf; const w2 = l.sub ? ctx.measureText(l.sub).width : 0, h2 = l.h2 = l.sub ? px(st.s, 9) * 1.25 : 0;
+        const pad = l.pad = st.line ? 5 : 7 * Math.min(1, f), im = st.img && l.img ? Math.round(st.img * Math.min(1.15, f)) : 0;
+        // whole label first, then without its emblem, then the name alone
+        const shapes = st.line
+          ? [{ w: w1 + w2 + 4 + pad * 2, h: h1 + 4 }]
+          : [{ w: Math.max(w1, w2) + pad * 2 + (im ? im + 4 : 0), h: h1 + h2 + 5, im, two: !!l.sub }];
+        if (im) shapes.push({ w: Math.max(w1, w2) + pad * 2, h: h1 + h2 + 5, im: 0, two: !!l.sub });
+        if (!st.line && l.sub && l.kind !== 'quest') shapes.push({ w: w1 + pad * 2, h: h1 + 5, im: 0, two: false });
+        const order = (l.sides || 'n s e w').split(' ');
+        for (const d in DIRS) if (!order.includes(d)) order.push(d);
+        // every spot that is clear of the pins, best first
+        const spots = l.spots = [];
+        shapes.forEach((q, qi) => order.forEach((d, di) => GAPS.forEach((gap) => {
+          if (gap > st.far) return;
+          const [dx, dy] = DIRS[d];
+          const x = Math.max(edge + q.w / 2, Math.min(U - edge - q.w / 2, l.x + (dy ? dx * q.w : dx * (l.r + gap + q.w / 2))));
+          const y = Math.max(edge + q.h / 2, Math.min(U - edge - q.h / 2, l.y + dy * (l.r + gap + q.h / 2)));
+          if (pinBox.some(p => hit(p, x, y, q.w, q.h, 1))) return;
+          const cost = gap + di * 4 + qi * 16 + (l.zone ? abroad(l, x, y, q.w) : 0);
+          if (cost < 1e3) spots.push(Object.assign({ cost, bx: x, by: y }, q));
+        })));
+        spots.sort((a, b) => a.cost - b.cost);
+      });
+      // Place in order of weight, then let whoever fared worst choose first and try again; keep the best sheet.
+      let order = wants.slice(), best = null;
+      for (let pass = 0; pass < 24; pass++) {
+        const put = [], out = [];
+        let cost = 0, worst = null, wc = 0;
+        order.forEach((l) => {
+          const q = l.spots.find(q => !put.some(o => hit({ x: o.q.bx, y: o.q.by, w: o.q.w, h: o.q.h }, q.bx, q.by, q.w, q.h, 3)));
+          if (q) {
+            const c = q.cost * (6 - rank[l.kind]) / 3;
+            put.push({ l, q }); cost += c;
+            if (c - l.spots[0].cost > wc && l !== order[0]) { wc = c - l.spots[0].cost; worst = l; }
+          } else { out.push(l); cost += l.st.miss; }
+        });
+        if (!best || cost < best.cost) best = { cost, put, out };
+        const first = out.length ? out : worst ? [worst] : null;
+        if (!first) break;
+        order = first.concat(order.filter(l => !first.includes(l)));
       }
-      placed.push({ x, y: py, w: bw, h: bh });
-      const bx = x - bw / 2, by = py - bh / 2;
-      ctx.fillStyle = 'rgba(11,14,23,0.88)';
+      this._mapDropped = best.out.map(l => l.title);   // no room: the pin still says its name in the inspector
+      return best.put.map(({ l, q }) => Object.assign(l, { x: q.bx, y: q.by, w: q.w, h: q.h, im: q.im, two: q.two, spots: null }));
+    },
+
+    _drawAtlasLabel(ctx, l) {
+      const { x, y, w, h, st, im, pad } = l;
+      const bx = x - w / 2, by = y - h / 2;
+      ctx.save();
+      // a label that had to step away stays tied to its pin
+      const nx = Math.max(bx, Math.min(bx + w, l.px)), ny = Math.max(by, Math.min(by + h, l.py));
+      const far = Math.hypot(nx - l.px, ny - l.py);
+      if (far > l.r + 11) {
+        const t = l.r / far;
+        ctx.beginPath(); ctx.moveTo(l.px + (nx - l.px) * t, l.py + (ny - l.py) * t); ctx.lineTo(nx, ny);
+        ctx.strokeStyle = 'rgba(7,9,15,0.75)'; ctx.lineWidth = 3; ctx.stroke();
+        ctx.strokeStyle = 'rgba(226,200,130,0.8)'; ctx.lineWidth = 1; ctx.stroke();
+      }
       ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(bx, by, bw, bh, 5);
-      else ctx.rect(bx, by, bw, bh);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(212,175,55,0.52)'; ctx.lineWidth = 1; ctx.stroke();
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.font = '700 11.5px Cinzel, serif';
-      ctx.fillStyle = titleCol || '#f5df98';
-      ctx.fillText(title, x, sub ? py - 6.5 : py);
-      if (sub) {
-        ctx.font = '700 10px "Plus Jakarta Sans", Inter, sans-serif';
-        ctx.fillStyle = subCol || '#c8cfd8';
-        ctx.fillText(sub, x, py + 8);
+      if (ctx.roundRect) ctx.roundRect(bx, by, w, h, 2); else ctx.rect(bx, by, w, h);
+      ctx.fillStyle = `rgba(11,14,23,${st.plate})`; ctx.fill();
+      if (st.edge) { ctx.strokeStyle = `rgba(212,175,55,${st.edge})`; ctx.lineWidth = 1; ctx.stroke(); }
+      ctx.textBaseline = 'middle';
+      if (st.line) {
+        ctx.textAlign = 'left';
+        ctx.font = l.tf; ctx.fillStyle = l.col; ctx.fillText(l.title, bx + pad, y + 0.5);
+        ctx.font = l.sf; ctx.fillStyle = l.subCol; ctx.fillText(l.sub, bx + pad + l.w1 + 4, y + 0.5);
+      } else {
+        if (im && l.img._ready) ctx.drawImage(l.img, bx + pad - 2, y - im / 2, im, im);
+        const tx = im ? x + (im + 2) / 2 : x;
+        ctx.textAlign = 'center';
+        ctx.font = l.tf; ctx.fillStyle = l.col; ctx.fillText(l.title, tx, l.two ? by + 3 + l.h1 / 2 : y + 0.5);
+        if (l.two) { ctx.font = l.sf; ctx.fillStyle = l.subCol; ctx.fillText(l.sub, tx, by + 2.5 + l.h1 + l.h2 / 2); }
       }
       ctx.restore();
     },
@@ -3462,20 +3565,24 @@
       cv._atlasBound = true;
       const hitAt = (ev) => {
         const rect = cv.getBoundingClientRect();
-        const sx = cv.width / Math.max(1, rect.width);
-        const sy = cv.height / Math.max(1, rect.height);
+        const sx = (this._mapU || cv.width) / Math.max(1, rect.width);
+        const sy = (this._mapU || cv.height) / Math.max(1, rect.height);
         const mx = (ev.clientX - rect.left) * sx;
         const my = (ev.clientY - rect.top) * sy;
         const spots = this._mapHotspots || [];
-        for (let i = spots.length - 1; i >= 0; i--) {
-          const s = spots[i];
-          if (Math.hypot(mx - s.x, my - s.y) <= s.r) return s;
+        // the nearest pin wins; a label answers for its pin
+        let best = null, bd = Infinity;
+        for (const s of spots) {
+          const d = Math.hypot(mx - s.x, my - s.y);
+          if (d <= s.r && d < bd) { best = s; bd = d; }
         }
-        return null;
+        if (best) return best;
+        const l = (this._placedLabels || []).find(b => Math.abs(mx - b.x) <= b.w / 2 && Math.abs(my - b.y) <= b.h / 2);
+        return l ? l.spot : null;
       };
       cv.addEventListener('mousemove', (ev) => {
         const hit = hitAt(ev);
-        cv.style.cursor = hit ? 'pointer' : 'default';
+        cv.style.cursor = hit && ((hit.wpId && this._mapTravelMode) || hit.questId || hit.navTarget) ? 'pointer' : 'default';
         const card = document.getElementById('mmo-map-inspector');
         if (!card) return;
         if (!hit) {
@@ -3500,15 +3607,32 @@
       const cv = document.getElementById('mmo-map-canvas');
       if (!cv) return;
       this._bindAtlasCanvas();
-      const S = cv.width;
+      // Desktop draws at the size it is shown, so text stays the size it was set in. Phones keep their fixed sheet.
+      const phone = document.body.classList.contains('touch-ui');
+      const S = this._mapU = phone ? 760 : (cv.clientWidth || 720);
+      const k = phone ? 1 : Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+      const f = phone ? 1 : Math.max(0.84, Math.min(1.22, S / 740));
+      const small = !phone && S < 560;      // tight window: the pins say what kind of boss it is
+      const cvPx = Math.round(S * k);
+      if (cv.width !== cvPx) cv.width = cv.height = cvPx;
       const ctx = cv.getContext('2d');
+      ctx.setTransform(cvPx / S, 0, 0, cvPx / S, 0, 0);
       ctx.clearRect(0, 0, S, S);
-      ctx.drawImage(this.buildAtlasBase(S), 0, 0, S, S);
+      ctx.drawImage(this.buildAtlasBase(S, k), 0, 0, S, S);
       const wg = this.worldGen;
       const P = (x, z) => this.worldToMap(x, z, S);
       const seen = this.mmoState ? this.mmoState.zonesSeen : new Set();
       this._mapHotspots = [];
-      this._placedLabels = [];
+      const rose = this._atlasRose(S), pins = this._mapPins = [{ x: rose.x, y: rose.y, r: rose.r, title: 'compass' }];
+      const labels = [];
+      const R = (n) => Math.round(n * f * 2) / 2;
+      const addPin = (x, y, r, spot) => {
+        pins.push({ x, y, r, title: spot.title });
+        this._mapHotspots.push(Object.assign(spot, { x, y, r: Math.max(12, r + 3) }));
+        return spot;
+      };
+      const addLabel = (kind, x, y, r, spot, title, sub, col, subCol, sides, img, zone) =>
+        labels.push({ kind, zone, x, y, px: x, py: y, r, spot, title, sub, col, subCol, sides, img });
 
       // Fog-of-war atmospheric mist over uncharted regions
       wg.zones.forEach((z) => {
@@ -3523,65 +3647,81 @@
         }
       });
 
-      // Zone cartouches, bosses, and world bosses
+      // Regions, their waystones, bosses, and world bosses
       wg.zones.forEach((z) => {
         const known = seen.has(z.id) || z.id === 'meadows';
-        const [cx, cz] = P(z.center[0], z.center[1] - 120);
         const lv = this.zoneLvText(z, true);
         const zr = this.zoneLvRange(z);
         const lvCol = this.conColor(Math.round((zr[0] + zr[1]) / 2));
-        this._drawAtlasLabel(ctx, cx, cz, known ? z.name : 'Uncharted Reach', lv, known ? '#f6e1a2' : '#96a0b4', lvCol);
-        this._mapHotspots.push({
-          x: cx, y: cz, r: 44,
+        const at = ATLAS_SIDES[z.id] || {};
+        const stone = (this.waypoints || []).find(w => w.zone === z.id && !w.isTown);
+        const [cx, cz] = stone ? P(stone.x, stone.z) : P(z.center[0], z.center[1]);
+        const spot = {
           kicker: known ? 'DISCOVERED REGION' : 'UNCHARTED FRONTIER',
           title: known ? z.name : 'Unknown Territory',
           sub: `Recommended ${lv}. Explore via roads through mountain passes.`
-        });
+        };
+        if (known) addLabel('region', cx, cz, R(9.5), spot, z.name, lv, '#f6e1a2', lvCol, at.region, this._atlasImg('zone_' + z.id + '.webp'), z.id);
+        else addLabel('unknown', cx, cz, R(7), spot, 'Uncharted', lv, 'rgba(176,184,200,0.78)', 'rgba(226,216,196,0.92)', at.region, null, z.id);
 
         // Zone boss
         const bp = this.bossMapPos ? this.bossMapPos(z, false) : { x: z.bossPos[0], z: z.bossPos[1], r: 0 };
         const [bx, bz] = P(bp.x, bp.z);
         if (bp.r) this.drawSightingRing(ctx, bx, bz, bp.r / (2 * W.half) * S, 'rgba(255,106,106,');
-        this._drawAtlasBadge(ctx, bx, bz, 11, 'ui_skull.webp', '#ff647c', '#240b12', 'rgba(255,70,96,0.55)');
-        if (known) {
-          this._drawAtlasLabel(ctx, bx, bz + 20, M.fieldBoss(z,this.mmoState).name, `Boss Lv ${this.shownLv(z.boss.lv)}${bp.r ? ' · Last seen' : ''}`, '#ffb3bd', '#d49a9a');
-        }
-        this._mapHotspots.push({
-          x: bx, y: bz, r: 16,
+        const boss = M.fieldBoss(z, this.mmoState).name;
+        const bossSpot = addPin(bx, bz, R(11), {
           kicker: 'ZONE BOSS',
-          title: known ? M.fieldBoss(z,this.mmoState).name : 'Unidentified Warden',
+          title: known ? boss : 'Unidentified Warden',
           sub: `Level ${this.shownLv(z.boss.lv)} encounter in ${known ? z.name : 'uncharted wilds'}.`
         });
+        this._drawAtlasBadge(ctx, bx, bz, R(11), 'ui_skull.webp', known ? '#e2616f' : '#8f4a55', '#240b12');
+        if (known) addLabel('boss', bx, bz, R(11), bossSpot, boss, `${small ? '' : 'Boss '}Lv ${this.shownLv(z.boss.lv)}${bp.r ? ' · Last seen' : ''}`, '#ffb3bd', '#d49a9a', at.boss || 's n e w', null, z.id);
 
         if (z.worldBossPos) {
           const wp = this.bossMapPos ? this.bossMapPos(z, true) : { x: z.worldBossPos[0], z: z.worldBossPos[1], r: 0 };
           const [wx, wz] = P(wp.x, wp.z);
           if (wp.r) this.drawSightingRing(ctx, wx, wz, wp.r / (2 * W.half) * S, 'rgba(200,75,255,');
-          ctx.save();
-          ctx.beginPath(); ctx.arc(wx, wz, 20, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(212,175,55,0.16)'; ctx.fill();
-          ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(232,168,255,0.65)'; ctx.stroke();
-          ctx.restore();
-          this._drawAtlasBadge(ctx, wx, wz, 14.5, 'ui_crown.webp', '#e0a8ff', '#1c0f2b', 'rgba(200,75,255,0.65)');
-          this._drawAtlasLabel(ctx, wx, wz + 25, z.worldBoss.name, `WORLD BOSS · Lv ${this.shownLv(z.worldBoss.lv)}`, '#f1cbff', '#d4af37');
-          this._mapHotspots.push({
-            x: wx, y: wz, r: 22,
+          const wSpot = addPin(wx, wz, R(14.5), {
             kicker: 'WORLD BOSS',
             title: z.worldBoss.name,
             sub: `Level ${this.shownLv(z.worldBoss.lv)} sovereign threat — co-op party recommended.`
           });
+          this._drawAtlasBadge(ctx, wx, wz, R(14.5), 'ui_crown.webp', '#c79ae0', '#1c0f2b');
+          addLabel('world', wx, wz, R(14.5), wSpot, z.worldBoss.name, `${small ? '' : 'World Boss · '}Lv ${this.shownLv(z.worldBoss.lv)}`, '#f1cbff', '#d4af37', at.world || 's n e w', null, z.id);
         }
       });
 
       // Ashenvale Bastion (Hub)
       const [tx, tz] = P(0, 0);
-      this._drawAtlasBadge(ctx, tx, tz, 15, 'crest_vanguard.webp', '#D4AF37', '#131722', 'rgba(212,175,55,0.6)');
-      this._drawAtlasLabel(ctx, tx, tz + 23, 'Ashenvale Bastion', 'Sanctuary Hub', '#f8e6a0', '#b8c3d4');
-      this._mapHotspots.push({
-        x: tx, y: tz, r: 20, wpId: 'town',
+      this._drawAtlasBadge(ctx, tx, tz, R(15), 'crest_vanguard.webp', '#D4AF37', '#131722');
+      const townSpot = addPin(tx, tz, R(15), {
+        wpId: 'town',
         kicker: 'SANCTUARY HUB',
         title: 'Ashenvale Bastion',
         sub: this._mapTravelMode ? 'Click on the map to fast-travel here.' : 'Forge, Merchant, Shrine, and the Rift Gate.'
+      });
+      addLabel('town', tx, tz, R(15), townSpot, 'Ashenvale Bastion', 'Sanctuary Hub', '#f8e6a0', '#b8c3d4', 'n w e');
+
+      const canTravel = this._mapTravelMode;
+      (this.waypoints || []).forEach((wp) => {
+        if (wp.isTown) return;
+        const known = this.mmoState && this.mmoState.waypoints.has(wp.id);
+        const [x, z] = P(wp.x, wp.z);
+        const zRef = this.worldGen.zoneById[wp.zone];
+        addPin(x, z, known ? R(9.5) : R(7), {
+          wpId: known ? wp.id : null,
+          kicker: known ? 'WAYSTONE UNLOCKED' : 'SEALED WAYSTONE',
+          title: wp.name,
+          sub: known ? (canTravel ? 'Click to fast-travel to this Waystone.' : `In ${zRef.name}. Open map from a Waystone to travel.`) : `Discover in ${zRef.name} (${this.zoneLvText(zRef, true)}).`
+        });
+        if (known) this._drawAtlasBadge(ctx, x, z, R(9.5), 'ui_portal.webp', '#7fd0e0', '#0b1826');
+        else {
+          const d = R(4.5);
+          ctx.save(); ctx.translate(x, z); ctx.rotate(Math.PI / 4);
+          ctx.fillStyle = '#1b2230'; ctx.strokeStyle = '#606c80'; ctx.lineWidth = 1.5;
+          ctx.fillRect(-d, -d, d * 2, d * 2); ctx.strokeRect(-d, -d, d * 2, d * 2);
+          ctx.restore();
+        }
       });
 
       // Interactive Quest markers & Search-Area Rings on atlas
@@ -3594,33 +3734,44 @@
         }
       });
       qMarkers.forEach((m) => {
-        const [qx, qz] = P(m.x, m.z);
-        const rad = m.isTracked ? 11.5 : 9.5;
+        let [qx, qz] = P(m.x, m.z);
+        const rad = R(m.isTracked ? 11.5 : 9.5), reach = m.isTracked ? rad + 5 : rad + 1;
+        // A quest on top of a landmark steps to its rim, so both can be seen and clicked.
+        const clear = (x, y) => !pins.some(p => Math.hypot(p.x - x, p.y - y) < p.r + reach);
+        if (!clear(qx, qz)) {
+          let step = null, sd = Infinity;
+          pins.forEach((p) => {
+            if (Math.hypot(p.x - qx, p.y - qz) > p.r + reach + 30) return;
+            for (let i = 0; i < 16; i++) {
+              const a = i * Math.PI / 8, d = p.r + reach + 1;
+              const x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d, off = Math.hypot(x - qx, y - qz);
+              if (off < sd && x > reach + 8 && y > reach + 8 && x < S - reach - 8 && y < S - reach - 8 && clear(x, y)) { step = [x, y]; sd = off; }
+            }
+          });
+          if (step) [qx, qz] = step;
+        }
         ctx.save();
         if (m.isTracked) {
-          ctx.beginPath(); ctx.arc(qx, qz, rad + 4.5, 0, Math.PI * 2);
+          ctx.beginPath(); ctx.arc(qx, qz, rad + 4, 0, Math.PI * 2);
           ctx.strokeStyle = 'rgba(255,213,107,0.72)'; ctx.lineWidth = 1.5; ctx.stroke();
         }
         ctx.beginPath(); ctx.arc(qx, qz, rad, 0, Math.PI * 2);
         ctx.fillStyle = '#0b0e17'; ctx.fill();
         ctx.lineWidth = m.isTracked ? 2.2 : 1.7; ctx.strokeStyle = m.color; ctx.stroke();
-        ctx.font = `800 ${m.isTracked ? 13 : 12}px Cinzel, serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.font = `800 ${R(m.isTracked ? 13 : 12)}px Cinzel, serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillStyle = m.color; ctx.fillText(m.glyph || '!', qx, qz + 0.5);
         ctx.restore();
-        if (m.isTracked) {
-          this._drawAtlasLabel(ctx, qx, qz - 22, m.title, m.progress || m.zoneName, '#ffd56b', '#9ef0ff');
-        }
         const navX = m.navX != null ? m.navX : m.x;
         const navZ = m.navZ != null ? m.navZ : m.z;
         const dist = this.player ? Math.round(Math.hypot(navX - this.player.pos.x, navZ - this.player.pos.z)) : 0;
-        this._mapHotspots.push({
-          x: qx, y: qz, r: 17,
+        const spot = addPin(qx, qz, reach, {
           questId: m.id,
           navTarget: { x: navX, z: navZ, label: m.title, action: m.action, questId: m.id },
           kicker: `${m.kicker} · ${dist}m`,
           title: m.title,
           sub: m.sub
         });
+        if (m.isTracked) addLabel('quest', qx, qz, reach, spot, m.title, m.progress || m.zoneName, '#ffd56b', '#b9dfe6', 'n s e w');
       });
       const qList = document.getElementById('mmo-map-quests');
       if (qList) {
@@ -3643,30 +3794,11 @@
           : '<div class="mmo-map-hint">No quests tracked right now.</div>';
       }
 
-      // Waypoints on canvas + sidebar list
+      // Waystone list beside the map
       const list = document.getElementById('mmo-map-waypoints');
-      const canTravel = this._mapTravelMode;
       const html = [];
       (this.waypoints || []).forEach((wp) => {
         const known = wp.isTown || (this.mmoState && this.mmoState.waypoints.has(wp.id));
-        const [x, z] = P(wp.isTown ? 0 : wp.x, wp.isTown ? 0 : wp.z);
-        if (!wp.isTown) {
-          if (known) {
-            this._drawAtlasBadge(ctx, x, z, 9.5, 'ui_portal.webp', '#5ee7ff', '#0b1826', 'rgba(94,231,255,0.55)');
-          } else {
-            ctx.save(); ctx.translate(x, z); ctx.rotate(Math.PI / 4);
-            ctx.fillStyle = '#1b2230'; ctx.strokeStyle = '#606c80'; ctx.lineWidth = 1.5;
-            ctx.fillRect(-5, -5, 10, 10); ctx.strokeRect(-5, -5, 10, 10);
-            ctx.restore();
-          }
-          const zRef = this.worldGen.zoneById[wp.zone];
-          this._mapHotspots.push({
-            x, y: z, r: 14, wpId: known ? wp.id : null,
-            kicker: known ? 'WAYSTONE UNLOCKED' : 'SEALED WAYSTONE',
-            title: wp.name,
-            sub: known ? (canTravel ? 'Click to fast-travel to this Waystone.' : `In ${zRef.name}. Open map from a Waystone to travel.`) : `Discover in ${zRef.name} (${this.zoneLvText(zRef, true)}).`
-          });
-        }
         const zone = this.worldGen.zoneById[wp.zone];
         const ico = known
           ? `<img class="wp-ico" src="${ASSET}icons/ui_portal.webp" alt=""/>`
@@ -3685,6 +3817,9 @@
         ctx.restore();
       });
       const [px, pz] = P(this.player.pos.x, this.player.pos.z);
+      pins.push({ x: px, y: pz, r: 11, title: 'you' });
+      this._placedLabels = this._layoutAtlasLabels(ctx, S, f, labels, pins);
+      this._placedLabels.forEach(l => this._drawAtlasLabel(ctx, l));
       ctx.save();
       ctx.beginPath(); ctx.arc(px, pz, 11, 0, Math.PI * 2);
       ctx.strokeStyle = 'rgba(248,230,160,0.55)'; ctx.lineWidth = 1.4; ctx.stroke();
@@ -3811,6 +3946,34 @@
           #mmo-map-modal .atlas-legend .lg-dot { width:16px; height:16px; border-radius:50%; border:1.4px solid currentColor; background:#0b0e17; display:grid; place-items:center; font:800 10px Cinzel,serif; flex:none; }
           #mmo-map-modal .atlas-legend img { width:16px; height:16px; border-radius:50%; border:1px solid rgba(212,175,55,.5); }
           #mmo-map-modal .atlas-close { margin-top:auto; width:100%; }
+          .touch-ui #mmo-map-modal .atlas-list { display:contents; }
+          /* Desktop: the whole map always fits. It takes the window's height; title, inspector and lists sit
+             beside it, and only the lists scroll. */
+          body:not(.touch-ui) #mmo-map-modal { --side:clamp(236px, 100vw - 100dvh - 10px, 330px); --map:min(100dvh - 58px, 100vw - var(--side) - 76px, 960px); padding:12px; }
+          body:not(.touch-ui) #mmo-map-modal .atlas-shell { display:grid; grid-template:auto minmax(0,1fr) / var(--map) var(--side); gap:10px 16px; width:auto; max-width:none; height:calc(var(--map) + 30px); max-height:none; padding:14px; overflow:hidden; }
+          body:not(.touch-ui) #mmo-map-modal .atlas-left { display:contents; }
+          body:not(.touch-ui) #mmo-map-canvas { grid-area:1 / 1 / 3 / 2; width:var(--map); height:var(--map); max-width:none; box-sizing:border-box; border-radius:2px; box-shadow:0 0 0 1px rgba(4,5,9,.92); }
+          body:not(.touch-ui) #mmo-map-modal .atlas-head { grid-area:1 / 2; flex-direction:column; align-items:stretch; gap:3px; margin:0; padding-bottom:7px; }
+          body:not(.touch-ui) #mmo-map-modal .atlas-title { font-size:15px; letter-spacing:1.2px; gap:8px; white-space:nowrap; }
+          body:not(.touch-ui) #mmo-map-modal .atlas-title img { width:22px; height:22px; border-radius:2px; }
+          body:not(.touch-ui) #mmo-map-modal .atlas-side { grid-area:2 / 2; min-width:0; min-height:0; gap:9px; }
+          body:not(.touch-ui) #mmo-map-inspector { flex:none; box-sizing:border-box; height:94px; min-height:0; overflow:hidden; border-radius:2px; padding:8px 11px; }
+          body:not(.touch-ui) #mmo-map-inspector .mi-title { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+          body:not(.touch-ui) #mmo-map-inspector .mi-sub { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; line-height:1.32; }
+          body:not(.touch-ui) #mmo-map-modal .atlas-list { flex:1 1 0; min-height:0; overflow-y:auto; padding-right:5px; display:flex; flex-direction:column; gap:7px; }
+          body:not(.touch-ui) #mmo-map-modal .atlas-list > * { flex:none; }
+          body:not(.touch-ui) :is(#mmo-map-quests, #mmo-map-waypoints) { max-height:none; overflow:visible; padding:0; gap:5px; }
+          body:not(.touch-ui) :is(.mmo-q-card, .mmo-wp-card) { border-radius:2px; }
+          body:not(.touch-ui) #mmo-map-modal .atlas-legend { flex:none; border-radius:2px; padding:8px 10px; gap:6px 8px; font-size:10.5px; white-space:nowrap; }
+          body:not(.touch-ui) #mmo-map-modal .atlas-close { flex:none; margin-top:0; }
+          @media (max-height:640px) {
+            body:not(.touch-ui) #mmo-map-modal .atlas-key { display:none; }
+            body:not(.touch-ui) #mmo-map-modal .atlas-legend { grid-template-columns:auto auto auto; padding:6px 8px; gap:4px 8px; font-size:10px; }
+            body:not(.touch-ui) #mmo-map-inspector { height:82px; padding:6px 10px; }
+            body:not(.touch-ui) .mmo-q-card { padding:4px 8px; }
+            body:not(.touch-ui) .mmo-wp-card { padding:4px 8px; }
+            body:not(.touch-ui) #mmo-map-modal .atlas-close { padding:6px 12px; font-size:12px; }
+          }
         `;
         document.head.appendChild(ms);
       }
@@ -3832,11 +3995,13 @@
               <div class="mi-title">Hover a landmark</div>
               <div class="mi-sub">Point at quests, waystones, or boss lairs — click a quest pin to track & navigate.</div>
             </div>
-            <div class="atlas-sec-title">Quests</div>
-            <div id="mmo-map-quests"></div>
-            <div class="atlas-sec-title">Waystones</div>
-            <div id="mmo-map-waypoints"></div>
-            <div class="atlas-sec-title">Chart Key</div>
+            <div class="atlas-list">
+              <div class="atlas-sec-title">Quests</div>
+              <div id="mmo-map-quests"></div>
+              <div class="atlas-sec-title">Waystones</div>
+              <div id="mmo-map-waypoints"></div>
+            </div>
+            <div class="atlas-sec-title atlas-key">Chart Key</div>
             <div class="atlas-legend">
               <span class="lg"><img src="${ASSET}icons/crest_vanguard.webp" alt=""/>Bastion</span>
               <span class="lg"><img src="${ASSET}icons/ui_portal.webp" alt=""/>Waystone</span>
@@ -3850,6 +4015,7 @@
         </div>`;
       document.body.appendChild(modal);
       modal.addEventListener('click', (e) => { if (e.target === modal) this.closeModals(true); });
+      window.addEventListener('resize', () => { if (modal.classList.contains('active')) this._refreshWorldMap(); });
     }
   });
 
