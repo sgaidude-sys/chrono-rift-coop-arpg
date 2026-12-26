@@ -523,6 +523,7 @@
       const K = this._climate || (this._climate = { v: 0, zone: null, still: 0, lx: 0, lz: 0, ui: 0 });
       // entering a climate zone: say what it does and what protects
       if (!off && K.zone !== z.id) {
+        this.audio?.prepareSfx?.('market');
         K.zone = z.id;
         const set = SET[C.set], k = ((S.setLog || {})[C.set] || []).length, prot = this.climateProtection(z.id);
         const how = prot >= 1 ? `Your ${set.name} pieces make you immune.` : `${C.name} ${C.hurt}. ${set.name} pieces (from ${setZoneName(this, set)}) protect: 2 halve it, 4 make you immune (you have ${k}). Rest to recover, or buy a tonic.`;
@@ -590,10 +591,11 @@
       const p = this.player, S = this.mmoState, z = this.currentMMOZone ? this.currentMMOZone() : null;
       if (!p || !S || !z || !CLIMATES[z.id]) return;
       const cost = this.climateTonicCost(z);
-      if ((p.gold || 0) < cost) { if (this.showLootToast) this.showLootToast(`Not enough gold for a tonic (${cost}g)`); return; }
+      if ((p.gold || 0) < cost) { this.audio?.playFeedback?.('p6_denied', .23); if (this.showLootToast) this.showLootToast(`Not enough gold for a tonic (${cost}g)`); return; }
       p.gold -= cost;
       S.tonicUntil = Math.max(Date.now(), S.tonicUntil || 0) + TONIC_TIME * 1000;
       if (this._climate) this._climate.ui = 0;
+      this.audio?.playFeedback?.('p6_buy', .30);
       this.saveMMOState();
       if (this.showLootToast) this.showLootToast(`🧪 Climate tonic: immune for ${TONIC_TIME / 60} minutes (−${cost} gold)`);
       if (this.spawnFloatingText) this.spawnFloatingText(p.pos, 'TONIC!', '#ffd56b', 17);

@@ -501,7 +501,7 @@
       E.shot = { at: V(S.oak.x, gy + 3.6, S.oak.z), t: 0, max: 14 };
       caption('THE HOLLOW OAK', 'Four cloaks, one crest', 3.4);
       staticFlash(1600);
-      if (this.audio && this.audio.playSpell) this.audio.playSpell('warp');
+      if (!this.audio?.playFeedback?.('p5_oak', .27)) this.audio?.playSpell?.('warp');
       if (this.storyObjective) this.storyObjective('THE HOLLOW OAK');
       say(this, SG, 'ww_signal_oak', '…Anchor-Three… Anchor-Four… Anchor-Five…', 3.6);
       say(this, LY, 'ww_lyra_oak', "These are my wardens' cloaks. Every one wears your crest. And I don't remember a single name.", 5.6);

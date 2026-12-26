@@ -159,6 +159,11 @@
     const A = g && g.audio;
     const ctx = A && A.ctx;
     if (!ctx || A.muted || ctx.state !== 'running') return;
+    if (A.playPassage) {
+      const right = kind === 'flyby' && g.camera?.matrixWorld?.elements;
+      const side = right ? (PASS.vx * right[0] + PASS.vz * right[8] >= 0 ? .74 : -.74) : undefined;
+      if (A.playPassage(kind, side)) return;
+    }
     const out = A.sfxGain || A.masterGain || ctx.destination;
     const now = ctx.currentTime;
     const noiseBuf = () => {
@@ -2264,6 +2269,7 @@ void main() {
         S.environment = C.env || S.environment;
         S.fog = new THREE.FogExp2(0xcfd3d6, COVE_MOODS.dawn.density);
         document.body.classList.add('cr-in-cove');
+        this.audio?.preparePassage?.();
         window.CR_IN_COVE = true;                                    // no world-edge clamp on movement (index.html crWLim)
         const TU = window.TERRAIN_UNIFORMS;
         if (TU && TU.uTerrAltOn) { TU.uTerrAltMap.value = C.altTex; TU.uTerrAlt.value.copy(C.altRect); TU.uTerrAltN.value.set(C.T.nx, C.T.ny); TU.uTerrAltOn.value = 1; }
@@ -3581,14 +3587,12 @@ void main() {
         setTimeout(() => { if (this._cvS === S && this.inCove()) window.crVfxPreview(vfxShot); }, 700);
       }
       if (this.saveTut) this.saveTut({ state: 'done', step: 5 });
+      // Let Lyra's opening notes accompany the wake-up, after the loading veil.
+      this._coveMusicMode = 'prologue_intro';
+      this.audio?.requestMusic?.('lyra');
       const begin = () => {
         if (this._cvS !== S) return;
         this.cvBeat(1);
-        setTimeout(() => {
-          if (this._cvS !== S || !this.inCove()) return;
-          this._coveMusicMode = 'prologue_intro';
-          if (this.audio && this.audio.requestMusic) this.audio.requestMusic('prologue_intro');
-        }, 1800);
       };
       const call = () => { if (this._cvS === S) lyraV('cove_lyra_wake', "Hey! You there, on the sand! You survived the dragon's storm? Get up, follow my light!", 5); };
       // already lying in the surf (posed behind the loading screen): Lyra's call wakes them, they rise on "get up"
@@ -3926,7 +3930,13 @@ void main() {
         const now = performance.now(), dt = Math.min(0.25, (now - (B.lt || now)) / 1000); B.lt = now;
         B.t0 = B.t0 || now; B.t = (now - B.t0) / 1000;                     // wall-clock seconds in this beat
         let changed = false;
-        const tick = (k) => { if (!B.checks[k]) { B.checks[k] = true; changed = true; if (this.audio && this.audio.playSample) this.audio.playSample('chime', 1.4, 0.3); } };
+        let checkSound = false;
+        const tick = (k) => {
+          if (B.checks[k]) return;
+          B.checks[k] = true; changed = true;
+          if (this.audio?.buffers?.p5_check) checkSound = true;
+          else this.audio?.playSample?.('chime', 1.4, 0.3);
+        };
         // what the hero did this frame
         if (B.n === 4 && (p.cooldowns?.[2] > .05 || p.cooldowns?.[3] > .05 || p.cooldowns?.[4] > .05)) tick('skill');
         if (B.n === 5 && this._cvMv) for (const k of B.want) if (this._cvMv[k]) tick(k);
@@ -3968,11 +3978,13 @@ void main() {
             B.mobs.length = 0;
           }
         }
+        // Several checks can land together. Completion takes priority.
+        if (checkSound && !finished) this.audio.playFeedback?.('p5_check', .23);
         if (changed && !finished) this.cvBannerUpdate(false);
         if (finished) {
           B.done = true;
           if (u.banner) u.banner('PROLOGUE ' + B.n + '/7 · ' + B.title, 'Done!', 1, 'gold pop');
-          if (this.audio && this.audio.playSample) this.audio.playSample('chime', 1.25, 0.45);
+          if (!this.audio?.playFeedback?.('p5_lesson', .31)) this.audio?.playSample?.('chime', 1.25, 0.45);
           if (this._cvMv) this._cvMv = {};
           if (B.n === 3 && u.heroTalk) {
             const cls = (p && (p.classId || p.classType)) || this.selectedClass || 'vanguard';
@@ -4388,7 +4400,7 @@ void main() {
         const P = this.cvGatePosition(p);
         if (this.spawnTownWarpPortal) this.spawnTownWarpPortal(P, Math.atan2(p.pos.x - P.x, p.pos.z - P.z));
         else if (this.spawnVFXFlipbook) this.spawnVFXFlipbook('vortex', P, 4, 2.6, 0x9a6bff);
-        if (this.audio && this.audio.playSpell) this.audio.playSpell('warp');
+        if (!this.audio?.playPassage?.('gate')) this.audio?.playSpell?.('warp');
         if (S && !S.portalTriggered) {
           S.portalPos = P.clone(); S.portalReadyAt = performance.now();
           if (u0.banner) u0.banner('STEP INTO THE LIGHT', 'Walk through Lyra\'s Rift Gate to Ashenvale', 1, 'gold pop');

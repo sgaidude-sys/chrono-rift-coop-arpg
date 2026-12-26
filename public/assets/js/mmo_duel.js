@@ -45,7 +45,8 @@
   const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
   const EASE = { s: sm, hit: (x) => x * x * x, out: (x) => 1 - (1 - x) ** 3, lin: (x) => x };
   const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-  const sfx = (g, n, pos, rate, vol) => g.audio?.playAt?.(n, pos, rate, vol, 60);
+  const sfx = (g, n, pos, rate, vol) =>
+    g.audio?.playBossCue?.(n, rate, vol, pos) || g.audio?.playAt?.(n, pos, rate, vol, 60);
 
   // ================================================================ the attacks
   // Keys: [time, pose, ease]. Pose values: bend (forward), lean (to his right), turn (to his left), nod, hat, hatR,
@@ -285,6 +286,7 @@
 
   // ================================================================ the duel
   function start(g, m) {
+    if (m.modelKey === 'sf/mycelord' || m.modelKey === 'qm/tm_azhazel') g.audio?.prepareSfx?.('duels');
     const D = m._duel = { st: 'wait', mv: null, t: 0, cd: 1, y: 0, phase: 0, last: '', lifts: 0, breaks: 0, stools: [], c: V(m.homePos?.x ?? m.pos.x, 0, m.homePos?.z ?? m.pos.z), pose: null, over: false, was: 0, waves: [], engaged: false, moving: false };
     D.m = m; D.cfg = duelOf(m); g._duelNow = { m, D }; (duelOf(m).warm || warm)(g); D.cur = {}; for (const f of FIELDS) D.cur[f] = 0; D.cur.hl = [...L0, 0]; D.cur.hr = [...R0, 0];
     if (duelOf(m).lair && m.roamCamp?.lair) D.c.set(m.roamCamp.lair[0], 0, m.roamCamp.lair[1]);
@@ -315,7 +317,9 @@
     }
     if (id === 'lash') { const f = V(Math.sin(m.yaw), 0, Math.cos(m.yaw)); rigOf(m)?.tgT.set(m.pos.x + f.x * 8, .3, m.pos.z + f.z * 8); }
     d.begin?.(g, m, D, mv);
-    sfx(g, 'fs_swing_heavy', m.pos, .7, .4);
+    if (m.modelKey === 'sf/mycelord' && id === 'lash' && g.audio?.buffers?.p6_lash_draw)
+      sfx(g, 'p6_lash_draw', m.pos, 1, .42);
+    else sfx(g, 'fs_swing_heavy', m.pos, .7, .4);
   }
   function pick(g, m, d) {
     const D = m._duel, cfg = duelOf(m), ph = D.phase;
@@ -364,13 +368,22 @@
     if (hit) g.bossHit(m, h.mult, label);
     if (h.shape === 'arc') { g.cameraKick?.(m.pos, .7); sfx(g, 'fs_swing_heavy', m.pos, .85, .7); g.vfxSparks?.(rigOf(m)?.tip.clone() || m.pos, 12, { cols: [0xd9e6b4, 0x9d8ac0], speed: [1, 5], life: [.3, .9], grav: -2, drag: 2, width: .05, jitter: .8 }); }
     if (h.shape === 'line') {
-      const R = rigOf(m); sfx(g, 'fs_impact_mid', m.pos, .8, .6);
+      const R = rigOf(m);
+      if (m.modelKey === 'sf/mycelord' && mv.id === 'lash' && g.audio?.buffers?.p6_lash_snap)
+        sfx(g, 'p6_lash_snap', m.pos, 1, .66);
+      else sfx(g, 'fs_impact_mid', m.pos, .8, .6);
       if (D.parried === was) { g.spawnDustBillow?.(R.tgT.x, R.tgT.z, 2, 1); g.spawnDebrisBurst?.(R.tgT.x, R.tgT.z, 7, 2, 0x4c4028, { rim: .3, spread: .4, startY: .1, spreadY: .2, up: 4.5, scale: .45, life: 1 }); }
     }
     if (h.quake || h.land) {
       const a = h.at || 0, c = V(m.pos.x + f.x * a, 0, m.pos.z + f.z * a);
       g.impactGround?.(c, h.r, (duelOf(m)?.tint || 0x9fd68a), 1, 3.2); g.spawnDustBillow?.(c.x, c.z, 5, 2); g.screenShake = Math.max(g.screenShake || 0, .55); g.cameraKick?.(c, 1.8);
-      sfx(g, 'fs_impact_low', c, .72, .9); sfx(g, 'rock_crumble', c, .9, .4);
+      if (m.modelKey === 'sf/mycelord' && mv.id === 'crown' && g.audio?.buffers?.p6_crown) {
+        sfx(g, 'p6_crown', c, 1, .82);
+      } else {
+        sfx(g, 'fs_impact_low', c, .72, .9);
+        if (!(m.modelKey === 'qm/tm_azhazel' && mv.id === 'cleave' && g.audio?.buffers?.p6_azure_scar))
+          sfx(g, 'rock_crumble', c, .9, .4);
+      }
       for (const S of D.stools) if (S.spring && S.up > .5 && dist(S, c) < h.r * .75) burst(g, S, true);
     }
   }

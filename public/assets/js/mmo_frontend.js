@@ -404,6 +404,7 @@
     const go = async () => {
       if (entering) return;
       entering = true;
+      window.CR_ENTRY_SFX?.('signal');
       F.closePanel();
       window.removeEventListener('keydown', onKey, true);
       window.CR_TITLE_DISMISSED = true;

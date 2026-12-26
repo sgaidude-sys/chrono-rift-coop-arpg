@@ -222,9 +222,9 @@
       this.showLootToast(`Moved ${spare.length} spare piece${spare.length === 1 ? '' : 's'} to the sack.`);
       this.sackRefresh();
     },
-    sackRefresh() {
+    sackRefresh(quiet = false) {
       if (this.hideItemTip) this.hideItemTip();
-      if (this.audio && this.audio.playSample) this.audio.playSample('ui_select', 1.1, 0.25);
+      if (!quiet) this.audio?.playSample?.('ui_select', 1.1, .25);
       this.saveMMOState();
       if (active('inventory-modal')) this.renderInventoryModal();
       if (active('cr-sack-modal')) this.renderSack();
@@ -254,20 +254,22 @@
       P.gold += got.gold; P.shards += got.shards;
       S.sack = S.sack.filter((it) => !gone.has(it));
       this._skBack = { S, items: [...gone], got, broke: C ? plan.go.filter((x) => x[1] === 'break').length : 0 };
-      if (this.audio && this.audio.playSalvage) this.audio.playSalvage();
-      this.sackRefresh();
+      const sold = !!(got.gold || got.shards) && !!this.audio?.playFeedback?.('p6_sell', .33);
+      if (!sold) this.audio?.playSalvage?.();
+      this.sackRefresh(sold);
     },
     sackUndo() {
       const B = this._skBack, S = this.mmoState, P = this.player; if (!B || B.S !== S) return;
       const C = this.craftState ? this.craftState() : { mats: {} }, m = B.got.mats;
       if (P.gold < B.got.gold || P.shards < B.got.shards || Object.keys(m).some((k) => (C.mats[k] || 0) < m[k])) {
+        this.audio?.playFeedback?.('p6_denied', .23);
         this._skWarn = 'You have already spent part of what it paid, so it can\'t be bought back yet.'; this.renderSack(); return;
       }
-      if (this.sackItems().length + B.items.length > SIZE) { this._skWarn = 'There isn\'t enough room in the sack to take it all back.'; this.renderSack(); return; }
+      if (this.sackItems().length + B.items.length > SIZE) { this.audio?.playFeedback?.('p6_denied', .23); this._skWarn = 'There isn\'t enough room in the sack to take it all back.'; this.renderSack(); return; }
       P.gold -= B.got.gold; P.shards -= B.got.shards; Object.keys(m).forEach((k) => { C.mats[k] -= m[k]; });
       if (C.salvaged) C.salvaged = Math.max(0, C.salvaged - B.broke);
       S.sack.push(...B.items); this._skBack = null;
-      this.sackRefresh();
+      this.sackRefresh(!!this.audio?.playFeedback?.('p6_buy', .30));
     },
 
     sackUi() {

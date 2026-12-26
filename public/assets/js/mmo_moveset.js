@@ -544,7 +544,10 @@
       const p = a.ent, [GOLD, PALE] = tint(p), at = new THREE.Vector3(p.pos.x, .06, p.pos.z);
       if (this.vfxGroundRing) this.vfxGroundRing(at, .4, 4.2, GOLD, PALE, .42);
       if (!a.local) return;
-      if (this.audio && this.audio.playSample) { this.audio.playSample('chime', .72, .26); this.audio.playSample('chime', 1.08, .2, .08); }
+      if (this.audio?.playSample && !this.audio.playFeedback?.('p5_duel', .22, .76)) {
+        this.audio.playSample('chime', .72, .26);
+        this.audio.playSample('chime', 1.08, .2, .08);
+      }
       const foes = this.monsters.filter((m) => real(m) && !m.isChal && flat(m.pos, p.pos) < 18 && (m.aggroTimer > 0 || flat(m.pos, p.pos) < 9)), n = foes.length || (this._chal ? 1 : 0);
       if (!n) return;
       const now = this.cNow(), S = this._style, fresh = now - (this._msTauntAt || -99) > T.tauntCd;
@@ -640,7 +643,7 @@
       this._guardShieldImpact = Math.max(this._guardShieldImpact || 0, .35 + now * .2);
       if (this.vfxGroundRing) this.vfxGroundRing(new THREE.Vector3(p.pos.x, .06, p.pos.z), .3, .9 + now * .45, now === 3 ? PALE : GOLD, PALE, .3);
       if (this.vfxSparks) this.vfxSparks(new THREE.Vector3(p.pos.x + f.x * .7, 1.15, p.pos.z + f.z * .7), 4 + now * 4, { cols: [GOLD, PALE], speed: [2, 5 + now * 2], life: [.16, .36], grav: 3, width: .028 });
-      if (this.audio && this.audio.playSample) this.audio.playSample('chime', .85 + now * .22, .1 + now * .05);
+      if (!this.audio?.playFeedback?.('p5_charge', .095 + .04 * now, .80 + .13 * now)) this.audio?.playSample?.('chime', .85 + now * .22, .1 + now * .05);
     },
     msRelease(tier) {
       const p = this.player, id = this.msMove('release'), D = ACTS[id]; this.msMark(D.mark || 8);
@@ -840,7 +843,7 @@
           this._msGlint = true; const PALE = tint(p)[1];
           const f = fwdOf(p), at = new THREE.Vector3(p.pos.x + f.x * .55 - f.z * .5, 1.35, p.pos.z + f.z * .55 + f.x * .5);
           if (this.vfxFlash) this.vfxFlash(at, .55, PALE, 0xffffff, .16);
-          if (this.audio && this.audio.playSample) this.audio.playSample('chime', 1.7, .09);
+          if (!this.audio?.playFeedback?.('p5_glint', .095)) this.audio?.playSample?.('chime', 1.7, .09);
         }
         if (this._msDelayAt != null && this._msT - this._msDelayAt > (SHOOTS[p.classId] ? T.shotTo : T.delayTo)) this._msDelayAt = null;
       }
@@ -859,7 +862,7 @@
       const one = fresh.length === 1, txt = one ? `New move: ${fresh[0].name}. ${fresh[0].how}` : `${fresh.length} new moves: ${fresh.map((m) => m.name).join(', ')}. Open Moves to try them.`;
       if (this.addChatMessage) this.addChatMessage('Moves', txt, 'sys-synergy');
       if (this.showLootToast) this.showLootToast(one ? `New move: ${fresh[0].name}` : `${fresh.length} new moves. Open Moves to try them.`);
-      if (this.audio && this.audio.playSample) this.audio.playSample('chime', 1.2, .25);
+      if (!this.audio?.playFeedback?.('p5_drill', .24, .88)) this.audio?.playSample?.('chime', 1.2, .25);
       const b = document.getElementById('cr-moves-go'); if (b) b.classList.add('new');
       if (this.saveMMOState) this.saveMMOState();
     },
@@ -869,7 +872,7 @@
       const R = this._chal; if (!R || !R.c.train || R.phase !== 'run') return;
       if (R.list[R.i].id !== id || R.okT > 0) return;
       R.n++;
-      if (this.audio && this.audio.playSample) this.audio.playSample('chime', 1 + R.n * .16, .2);
+      if (!this.audio?.playFeedback?.('p5_drill', .19, .86 + .105 * R.n, .08)) this.audio?.playSample?.('chime', 1 + R.n * .16, .2);
       if (R.n >= 3) R.okT = 1.5;
       this.msTrainHud(true);
     },

@@ -184,6 +184,7 @@
       el.classList.toggle('on', show);
       if (!show) return;
       const goal = TIERS[s.got], prev = s.got ? TIERS[s.got - 1] : 0, left = goal - s.t;
+      if (left <= 12 && !this.audio?.buffers?.rc_ready) this.audio?.prepareSfx?.('claims');
       const ready = left <= 0;
       el.classList.toggle('ready', ready);
       el.querySelector('.tx').textContent = ready ? 'READY' : fmt(left);
@@ -197,7 +198,7 @@
         if (s.got < 3) { if (this.hudToast) this.hudToast(msg, 5500); else if (this.showLootToast) this.showLootToast(msg); }
       }
       el.querySelector('.bar i').style.width = `${Math.min(100, Math.max(0, (s.t - prev) / (goal - prev) * 100))}%`;
-      if (ready && !this._chestBuzz) { this._chestBuzz = true; if (this.haptic) this.haptic([14, 40, 14]); if (this.audio && this.audio.playLootChime) { try { this.audio.playLootChime(); } catch (e) { /* audio */ } } }
+      if (ready && !this._chestBuzz) { this._chestBuzz = true; if (this.haptic) this.haptic([14, 40, 14]); try { if (!this.audio?.playClaim?.('rc_ready')) this.audio?.playLootChime?.(); } catch (e) { /* audio */ } }
     },
 
     chestClick() {
@@ -208,7 +209,7 @@
         return;
       }
       const tier = s.got; s.got++; saveChest(s); this._chestBuzz = false; this._chestUi = 0;
-      if (this.audio && this.audio.playChestOpen) { try { this.audio.playChestOpen(); } catch (e) { /* audio */ } }
+      try { if (!this.audio?.playClaim?.('rc_claim')) this.audio?.playChestOpen?.(); } catch (e) { /* audio */ }
       mark(tier < 3 ? 1 << tier : 1024);
       const p = this.player, L = p.level || 1;
       let what = '';

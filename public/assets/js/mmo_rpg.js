@@ -327,7 +327,7 @@
       d = Math.max(1, Math.round(d));
       p.hp = Math.max(0, p.hp - d);
       this.triggerEntityHitFlash(p);
-      this.audio.playHit(false, true);
+      if (!this.audio.playInjury?.(d, p.maxHp, p.hp)) this.audio.playHit(false, true);
       this.screenShake = Math.max(this.screenShake, d > p.maxHp * 0.2 ? 0.45 : 0.25);
       this.spawnFloatingText(p.pos, `-${d}`, '#ff3b5c', d > p.maxHp * 0.2 ? 22 : 17);
       if (p.hp <= 0) {
@@ -339,6 +339,7 @@
           const who = this.remotePeers.size > 0 ? 'An ally' : String((this.aiAllies[0] && this.aiAllies[0].name) || 'An ally').replace(/\s*\[.*$/, '');
           this.spawnVFXFlipbook('eldenring', p.pos, 4.5, 0.6, 0x2ee68a);
           this.spawnFloatingText(p.pos, ALLY_FAIR ? `${who.toUpperCase()} REVIVED YOU!` : 'CO-OP ALLY REVIVED YOU!', '#2ee68a', 20);
+          this.audio.playFeedback?.('p5_save', .34);
           this.audio.playVoice(`hero_${p.classId}_revived`, 2);
           this.addChatMessage('Co-Op Revive', ALLY_FAIR
             ? `✨ ${who} channeled Soul Revival to bring ${p.name} back. It needs ${Math.round(REVIVE_CD / 60000)} minutes to recover.`
@@ -360,6 +361,7 @@
       });
       p.hp = p.maxHp;
       p.mp = p.maxMp;
+      this.audio?.playFeedback?.('p5_fall', .39);
       this.warpToZone(best ? best.id : 'town');
       this.showLootToast(`💀 You were slain${killer ? ' by ' + killer : ''}. Revived at ${best ? best.name : 'Ashenvale'}.`);
       this.addChatMessage('Death', `💀 ${p.name} fell${killer ? ' to ' + killer : ''} and revived at ${best ? best.name : 'the Bastion'}.`, 'sys-boss');
@@ -620,7 +622,8 @@
       this.showLootToast(`${it.icon || '🎁'} Looted [${it.name}] — ${R.name} ${SLOT[it.slot].name} (iLvl ${it.ilvl})${up ? ' ▲ UPGRADE' : ''}`);
       if (R.idx >= 3) {
         this.addChatMessage(this.player.name, `🌟 Looted ${R.name.toUpperCase()} [${it.name}]!`, 'sys-loot');
-        this.audio.playSpell('ult');
+        if (this.audio.buffers?.fs_loot_relic) this.audio.playPickup('item', R.idx);
+        else this.audio.playSpell('ult');
       }
       if (document.getElementById('inventory-modal')?.classList.contains('active')) this.renderInventoryModal();
       this.saveMMOState();
@@ -830,7 +833,8 @@
         if (this.pickupItem(it)) rewardTxt += `, [${it.name}]`;
       }
       if (q.kind === 'boss') this.player.shards += 5;
-      this.audio.playSpell('ult');
+      if (this.audio.buffers?.fs_loot_relic) this.audio.playLootChime();
+      else this.audio.playSpell('ult');
       this.spawnVFXFlipbook('eldenring', this.player.pos, 4.2, 0.7, 0xffd56b);
       this.addChatMessage('Quest', `🏅 Turned in ${q.title}: ${rewardTxt}`, 'sys-loot');
       this.saveMMOState();

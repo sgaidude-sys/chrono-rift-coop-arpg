@@ -412,7 +412,7 @@
       if (L) { L.near = false; L.fragDist = undefined; L.el.classList.remove('near'); }
       this.lyraSigRender(true);
       if (this.showLootToast) this.showLootToast(`◆ Signal Fragment ${n}/7`);
-      if (this.audio && this.audio.playSpell) this.audio.playSpell('ult');
+      if (!this.audio?.playFeedback?.('p5_fragment', .33)) this.audio?.playSpell?.('ult');
       const line = n >= 7 ? "...all of me. I can hear you clearly now. Come find me at the Citadel."
         : (n === 1 ? 'That light... it was a piece of me. Find the others?' : `Another piece of me. ${7 - n} more out there.`);
       setTimeout(() => { if (this.storySpeak) this.storySpeak(this.player, line, { who: 'Lyra · over the rift', dur: 4.6 }); }, 900);

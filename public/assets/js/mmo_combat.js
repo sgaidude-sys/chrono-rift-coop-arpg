@@ -322,7 +322,7 @@
       if (ra) ra.setEffectiveTimeScale(ra.getClip().duration / ROLL_DUR);
       if (this.onRollStart) this.onRollStart(origin);
       this.haptic && this.haptic(12);
-      this.audio && this.audio.playSwing && this.audio.playSwing(false);
+      if (!this.audio?.playRoll?.()) this.audio?.playSwing?.(false);
       this.spawnShockwaveRing(new THREE.Vector3(p.pos.x, 0.05, p.pos.z), 1.4, 0xbfe6ff, 0.22);
       const rCol = p.classId === 'ranger' ? 0x2ee68a : p.classId === 'arcanist' ? 0xb266ff : p.classId === 'berserker' ? 0xff3b5c : 0xf3c86b;
       if (this.vfxRibbon) this.vfxRibbon(p, rCol, 0xffffff, { follow: 0.28, fadeDur: 0.25, lo: 0.3, hi: 1.5 });
@@ -686,7 +686,8 @@
       this.spawnShockwaveRing(new THREE.Vector3(p.pos.x, 0.05, p.pos.z), 2.6, 0xff5a3c, 0.3);
       orig.playEntityAnim.call(this, p, 'Hit_Knockback', true);
       if (this.triggerImpact) this.triggerImpact(0.5, 0.06);
-      if (this.audio && this.audio.playSample) this.audio.playSample('sfx_impact', 0.8, 0.6);
+      if (this.audio?.buffers?.p3_guard) this.audio.playSample('p3_guard', 1, .5);
+      else this.audio?.playSample?.('sfx_impact', 0.8, 0.6);
     },
 
     // =========================================================================
@@ -725,7 +726,8 @@
         this.spawnHitSparks(mob.pos, new THREE.Vector3(0, 1, 0), 0xffd56b, 24);
         this.spawnShockwaveRing(top, mob.isBoss ? 6 : 3.2, 0xffd56b, 0.45);
         this.spawnFloatingText(mob.pos, 'STAGGERED!', '#ffd56b', mob.isBoss ? 26 : 19);
-        if (this.audio && this.audio.playAt) this.audio.playAt('sfx_impact', mob.pos, 0.7, 0.6, 60);
+        if (this.audio?.buffers?.p3_stagger) this.audio.playAt('p3_stagger', mob.pos, 1, .43, 60);
+        else this.audio?.playAt?.('sfx_impact', mob.pos, 0.7, 0.6, 60);
         if (this.triggerImpact) this.triggerImpact(mob.isBoss ? 0.45 : 0.25, 0);
       }
       if (broadcast && this.remotePeers && this.remotePeers.size > 0) {

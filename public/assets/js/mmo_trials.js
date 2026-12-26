@@ -183,7 +183,7 @@
         if (this.vfxShock) this.vfxShock(c, RING + 3, 4, 0xb266ff, 0x7fe3ff, { r0: 1, dur: 0.9 });
         if (this.vfxPillar) this.vfxPillar(c, 22, 2.4, 0xb266ff, 0xffffff, 0);
       }
-      if (this.audio && this.audio.playSpell) this.audio.playSpell('ult');
+      if (!this.audio?.playExpedition?.(rf.wave === 1 ? 'xp_gate' : 'xp_descend')) this.audio?.playSpell?.('ult');
     },
 
     riftUpdate(dt) {
@@ -255,7 +255,7 @@
       if (this.epicFlash) this.epicFlash(0.5, 420, '#b266ff');
       if (this.epicCallout) this.epicCallout(`TRIAL CLEARED — TIER ${tier}`, '#d7a6ff');
       if (this.vfxPillar && _v) this.vfxPillar(_v.set(p.pos.x, 0, p.pos.z), 18, 2, 0xb266ff, 0xffffff, 0);
-      if (this.audio && this.audio.playLootChime) this.audio.playLootChime();
+      if (!this.audio?.playExpedition?.('xp_checkpoint')) this.audio?.playLootChime?.();
       if (this.addChatMessage) this.addChatMessage('Trial', `🏆 Tier ${tier} Trial cleared with ${left}s to spare! ${n} items, +${2 * tier} 💠.${firstTime ? ` New best: Tier ${tier}. Tier ${tier + 1} unlocked.` : ''}`, 'sys-loot');
       if (this.fortuneAdd) this.fortuneAdd(16);
       if (this.bountyAdd) this.bountyAdd('rift');

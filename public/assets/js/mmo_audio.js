@@ -11,17 +11,71 @@
   // ---------------------------------------------------------------------------
   // Engine: spatial playback + per-sound limits
   // ---------------------------------------------------------------------------
+  // Music only yields to audible, admitted sources. A shared envelope per
+  // cue family coalesces packs and multi-layer impacts on the audio clock.
+  // [music priority, hold seconds, minimum interval, minimum audible gain]
+  const focus = {
+    hit:       ['hit',      .12, .22, .14],
+    cast:      ['hit',      .18, .72, .15],
+    warning:   ['warning',  .40, .19, .07],
+    glint:     ['warning',  .22, .26, .14],
+    parry:     ['parry',    .34, .16, .16],
+    ultimate:  ['ultimate', .65, .35, .18],
+    coin:      ['loot',     .14, .65, .28],
+    loot:      ['loot',     .24, .35, .19],
+    discovery: ['loot',     .42, .32, .19]
+  };
+  const cueFor = Object.create(null);
+  function register(kind, keys) {
+    for (const key of keys.split(' ')) cueFor[key] = kind;
+  }
+  register('hit', 'p1_hit1 p1_hit2 p1_hit3 p1_heavy p1_crit p1_block1 p1_block2 fs_hit_1 fs_parry_1');
+  register('hit', 'p3_lift p3_spike p3_stagger p5_hurt_a p5_hurt_b p5_crush fs_dragon_stomp fs_dragon_jet');
+  register('hit', 'p6_lash_snap p6_crown p6_azure_break p6_epoch fs_impact_big');
+  register('cast', 'p3_ember p3_cast');
+  register('warning', 'p3_guard p5_pulse p5_save p5_fall p6_lash_draw p6_azure_scar fs_boss_blade fs_boss_portal');
+  register('parry', 'p1_parry1 p1_parry2 fs_parry_0');
+  register('coin', 'fs_gold_0 fs_gold_1 fs_gold_2 fs_gold_pile');
+  register('loot', 'fs_loot_grab fs_loot_grab_alt fs_loot_item fs_loot_relic fs_chest_open fs_potion_drink');
+  register('discovery', 'fs_drop_rare fs_drop_epic fs_drop_legendary fs_drop_mythic fs_drop_chrono fs_level_up');
+
+  function focusSample(a, key, rate, level, delay, spatial, kind) {
+    if (!a.duckCue || (!spatial && a.emitterGain < .99)) return;
+    if (!kind) {
+      // Glints use the same metal hit as blocks and critical-hit tails.
+      // Clock ticks, mount wingbeats and quiet debris stay in the bed.
+      if (spatial && (key === 'fs_parry_1' || key === 'chime')) kind = 'glint';
+      else if (key === 'fs_swing_heavy' && (spatial || (rate < .7 && level >= .5))) kind = 'warning';
+      else if ((key === 'fs_dragon_growl' || key === 'vo_cr_drake_hurt_0') && level >= .25) kind = 'warning';
+      else if (a.bossActive && (key === 'fs_dragon_wings' || key === 'fs_dragon_roar_flyby')) kind = 'warning';
+      else if (key === 'sfx_impact' && rate < 1.9) kind = 'hit';
+      else if ((key === 'fs_impact_low' || key === 'fs_impact_mid') && level >= .45) kind = 'hit';
+      else if (!delay || key !== 'fs_parry_1') kind = cueFor[key];
+    }
+    const spec = focus[kind];
+    if (!spec || level < spec[3] || delay > .15 || window.CR_CG?.muted || window.CR_CG?.adOn ||
+        (typeof document !== 'undefined' && document.hidden)) return;
+    const now = a.ctx.currentTime;
+    const next = a._cueNext || (a._cueNext = Object.create(null));
+    if (now < next[kind]) return;
+    next[kind] = now + spec[2];
+    a.duckCue(spec[0], spec[1] + delay);
+  }
+
   const origPlaySample = AP.playSample;
-  AP.playSample = function (key, rate = 1.0, vol = 0.5, delay = 0) {
+  AP.playSample = function (key, rate = 1.0, vol = 0.5, delay = 0, cue) {
     if (!this.ctx) return false;
+    if (key === 'chime' && this.buffers?.p3_signal) key = 'p3_signal';
     this._lim = this._lim || {};
-    const L = this._lim[key] || (this._lim[key] = { last: 0, active: 0 });
+    const L = this._lim[key] || (this._lim[key] = { last: -Infinity, active: 0 });
     const now = this.ctx.currentTime;
     if (delay === 0 && (L.active >= 5 || now - L.last < 0.03)) return false; // stop identical sounds stacking
     L.last = now;
     L.active++;
     setTimeout(() => { L.active = Math.max(0, L.active - 1); }, 700);
-    return origPlaySample.call(this, key, rate, vol, delay);
+    const played = origPlaySample.call(this, key, rate, vol, delay);
+    if (played) focusSample(this, key, rate, vol, delay, false, cue);
+    return played;
   };
 
   // listener = hero position + camera yaw (set by the game every frame)
@@ -51,12 +105,12 @@
     return g;
   };
 
-  AP.playAt = function (key, pos, rate = 1, vol = 0.5, maxDist = 45, delay = 0) {
+  AP.playAt = function (key, pos, rate = 1, vol = 0.5, maxDist = 45, delay = 0, cue) {
     if (!this.ctx || this.muted || !this.buffers[key]) return false;
     const s = this.spatial(pos, maxDist);
     if (s.gain * vol < 0.01) return false;
     this._lim = this._lim || {};
-    const L = this._lim[key] || (this._lim[key] = { last: 0, active: 0 });
+    const L = this._lim[key] || (this._lim[key] = { last: -Infinity, active: 0 });
     const now = this.ctx.currentTime;
     if (L.active >= 4 || now - L.last < 0.035) return false;
     L.last = now; L.active++;
@@ -66,6 +120,7 @@
     src.playbackRate.value = rate;
     src.connect(this._spatialOut(vol * s.gain, s.pan));
     src.start(now + delay);
+    focusSample(this, key, rate, vol * s.gain, delay, true, cue);
     return true;
   };
 
@@ -111,7 +166,9 @@
     this._clipActive = this._clipActive || 0;
     if (this._clipActive >= 3) return; // never more than 3 creature/grunt voices at once
     this.loadBuffer('vo_' + id, `${this.base}voice/${id}.mp3?${this.voiceVer}`).then((buf) => {
-      if (!buf || this.muted) return;
+      // Several requests can finish decoding in one tick. Recheck the shared
+      // grunt/creature limit before admitting a priority death.
+      if (!buf || this.muted || (this._combatMix && this._clipActive >= 3)) return;
       const src = this.ctx.createBufferSource();
       src.buffer = buf;
       src.playbackRate.value = rate;
@@ -154,6 +211,10 @@
     alien: ['scolitex', 'oculi', 'xeno_stalker', 'void_squidle', 'cyclops', 'frost_glub'],
     drake: ['ember_drake', 'lava_whelp', 'ember_wyrm', 'storm_sovereign', 'leviathan']
   };
+  const attackSounds = {
+    demon: 'p3_ember', drake: 'p3_ember', slime: 'p3_slime', brute: 'p3_maul',
+    beast: 'p3_claw', critter: 'p3_claw', insect: 'p3_claw', undead: 'p3_bones', alien: 'p3_cast'
+  };
   const FAM_OF = {};
   Object.entries(FAMILY).forEach(([f, list]) => list.forEach(t => { FAM_OF[t] = f; }));
   const VARIANTS = { aggro: 2, hurt: 1, death: 1 };
@@ -177,6 +238,42 @@
     barrage: [['arcane_orb', 0.8, 0.4], ['fire_sizzle', 1.0, 0.5]],
     spin: [['fire_whoosh', 1.1, 0.4], ['fire_whoosh', 0.9, 0.45]],
     summon: [['summon', 1.0, 0.5], ['blink', 0.8, 0.4]]
+  };
+
+  // Tie the impact to the actual telegraph resolution, even when the game
+  // clock slows or pauses. A cancelled warning never runs the callback.
+  AP.startBossSound = function (m, key, params) {
+    const stock = ABILITY_SFX[key];
+    if (!stock || !this.ctx || !this.bossCues) return;
+    const cues = this.bossCues(m, key);
+    const pitch = (m.desiredHeight || 4) > 6 ? .85 : 1;
+    const origin = { x:m.pos.x, z:m.pos.z };
+    const quiet = () => this.muted || window.CR_CG?.muted || window.CR_CG?.adOn ||
+      (typeof document !== 'undefined' && document.hidden);
+    const warn = this.buffers[cues[0]?.[0]] ? cues[0] : stock[0];
+    if (warn && !quiet()) this.playAt(warn[0], origin, warn[1] * pitch, warn[2], 80, 0, 'warning');
+    let sounded = false;
+    return point => {
+      if (sounded) return;
+      sounded = true;
+      if (m.dead || quiet()) return;
+      // One volley can have many circles. Pan to the nearest actual landing,
+      // even if the caster is offscreen. Use one source for the whole volley.
+      let pos = point || origin;
+      if (key === 'meteors' && this.listener && params.pts?.length) {
+        let best = Infinity;
+        for (const pt of params.pts) {
+          const d = (pt[0]-this.listener.x)**2 + (pt[1]-this.listener.z)**2;
+          if (d < best) { best = d; pos = { x:pt[0], z:pt[1] }; }
+        }
+      }
+      const impact = cues[1];
+      if (this.buffers[impact[0]]) this.playAt(impact[0], pos, impact[1] * pitch, impact[2], 85, 0, 'hit');
+      else for (let i=1; i<stock.length; i++) {
+        const [id, rate, level] = stock[i];
+        this.playAt(id, pos, rate * pitch, level, 85, (i-1) * .05, 'hit');
+      }
+    };
   };
 
   function pickVariant(fam, kind) {
@@ -220,6 +317,7 @@
       if (!a) return;
       a.listener = { x: this.player.pos.x, z: this.player.pos.z, yaw: this.cameraYaw || 0 };
       if (!a.ctx) return;
+      a.updateEnvironment?.(this);
       this.updateCreatureVoices(dt);
       // the hero reacts when a boss fight starts (once per fight)
       if (a.bossActive && !this._heroSawBoss) { this._heroSawBoss = true; this.heroBark('boss', 0.9); }
@@ -241,7 +339,12 @@
       const fam = FAM_OF[m.typeKey] || 'beast';
       const now = performance.now();
       if (m._voiceAt && now - m._voiceAt < 2500) return;
-      if (this._anyVoiceAt && now - this._anyVoiceAt < 220) return;
+      // handleMonsterDeath resets the victim's cooldown. In the polished mix,
+      // let one kill follow an aggro/hurt immediately, then close the same gate
+      // for the whole pack. No queued calls after the player leaves the fight.
+      const priority = kind === 'death' && this.audio._combatMix && this._lastMobVoiceKind !== 'death';
+      if (this._anyVoiceAt != null && now - this._anyVoiceAt < 220 && !priority) return;
+      this._lastMobVoiceKind = kind;
       m._voiceAt = now; this._anyVoiceAt = now;
       this.audio.playClipAt(pickVariant(fam, kind), m.pos, vol * (m.isElite ? 1.2 : 1), this.mobVoiceRate(m), m.isBoss ? 70 : 38);
     },
@@ -261,7 +364,13 @@
         if (anim !== m._lastAnimSnd) {
           if (anim === 'Sword_Attack' || anim === 'Sword_Heavy_Combo' || anim === 'Spell_Simple_Shoot') {
             const heavy = (m.desiredHeight || 1.5) > 2.2;
-            this.audio.playAt('sfx_swipe', m.pos, heavy ? 0.72 : 1.05 + Math.random() * 0.2, heavy ? 0.42 : 0.3, 35);
+            const family = FAM_OF[m.typeKey];
+            const magic = m.typeKey === 'cryo_imp' || m.typeKey === 'timeworn_magus' || m.typeKey === 'storm_sovereign';
+            const shot = anim === 'Spell_Simple_Shoot' && family !== 'demon' && family !== 'drake';
+            const key = magic || shot ? 'p3_cast' : attackSounds[family];
+            if (key && this.audio.buffers?.[key]) {
+              this.audio.playAt(key, m.pos, heavy ? .92 : 1.05, heavy ? .42 : .30, 35);
+            } else this.audio.playAt('sfx_swipe', m.pos, heavy ? 0.72 : 1.05 + Math.random() * 0.2, heavy ? 0.42 : 0.3, 35);
             if (Math.random() < 0.3 && !m.isBoss) this.mobVoice(m, 'aggro', 0.42);
           }
           m._lastAnimSnd = anim;
@@ -325,14 +434,16 @@
       origRunBoss.call(this, m, key, params);
       const sfx = ABILITY_SFX[key];
       if (!sfx || !this.audio.ctx) return;
-      const ab = key === 'swipe' ? { windup: 0.75 } : M.ABILITIES[key];
-      const wind = (ab ? ab.windup : 1) * (m.enraged ? 0.82 : 1);
-      const big = (m.desiredHeight || 4) > 6 ? 0.85 : 1;
-      if (sfx[0]) this.audio.playAt(sfx[0][0], m.pos, sfx[0][1] * big, sfx[0][2], 80);
-      const pos = m.pos.clone();
-      setTimeout(() => {
-        for (let i = 1; i < sfx.length; i++) this.audio.playAt(sfx[i][0], pos, sfx[i][1] * big, sfx[i][2], 85, i * 0.05);
-      }, wind * 1000);
+      if (!this.audio.bossCues) {
+        const ab = key === 'swipe' ? { windup: 0.75 } : M.ABILITIES[key];
+        const wind = (ab ? ab.windup : 1) * (m.enraged ? 0.82 : 1);
+        const big = (m.desiredHeight || 4) > 6 ? 0.85 : 1;
+        if (sfx[0]) this.audio.playAt(sfx[0][0], m.pos, sfx[0][1] * big, sfx[0][2], 80, 0, 'warning');
+        const pos = m.pos.clone();
+        setTimeout(() => {
+          for (let i = 1; i < sfx.length; i++) this.audio.playAt(sfx[i][0], pos, sfx[i][1] * big, sfx[i][2], 85, i * 0.05, 'hit');
+        }, wind * 1000);
+      }
       if (m.isBoss && key !== 'swipe' && Math.random() < 0.35) this.mobVoice(m, 'aggro', 0.7);
     },
 

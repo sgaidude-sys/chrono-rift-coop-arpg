@@ -288,7 +288,7 @@
       S.payEl.dataset.rank = top;
       S.payEl.classList.add('on');
       S.payT = 2.6;
-      if (this.audio && this.audio.playSample) this.audio.playSample('chime', 1.2, 0.16);
+      if (!this.audio?.playFeedback?.('fs_gold_pile', .16, 1.06)) this.audio?.playSample?.('chime', 1.2, 0.16);
       if (this.saveMMOState) this.saveMMOState();
       return gold;
     },

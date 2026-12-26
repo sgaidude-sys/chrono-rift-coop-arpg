@@ -1155,7 +1155,7 @@
       this._slRelicT = setTimeout(() => ui.relic.classList.remove('on'), 9000);
       this.storyAttachRelicWeaponGlow();
       if (this.vfxPillar && this.player) this.vfxPillar(this.player.pos.clone(), 14, 1.3, 0xffd56b, 0xffffff, 0);
-      if (this.audio && this.audio.playSpell) this.audio.playSpell('ult');
+      if (!this.audio?.playFeedback?.('p5_relic', .30)) this.audio?.playSpell?.('ult');
     },
 
     // ---------------------------------------------------------------------------

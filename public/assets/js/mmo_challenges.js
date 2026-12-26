@@ -267,7 +267,13 @@
         if (a.dataset.a === 'again') this.chalStart(c.id); else if (a.dataset.a === 'board') this.openChallenges();
       });
       document.body.appendChild(card);
-      if (this.audio && this.audio.playSample) { if (md) { this.audio.playSample('chime', 0.9 + md * 0.12, 0.3); this.audio.playSample('chime', 1.35 + md * 0.18, 0.22, 0.14); } else this.audio.playSample('ui_open', 0.9, 0.3); }
+      if (this.audio?.playSample) {
+        if (!md) this.audio.playSample('ui_open', .9, .3);
+        else if (!this.audio.playFeedback?.('p5_medal', .30, .85 + .075 * md)) {
+          this.audio.playSample('chime', .9 + md * .12, .3);
+          this.audio.playSample('chime', 1.35 + md * .18, .22, .14);
+        }
+      }
       this.haptic && this.haptic([20, 40, 20]);
       if (this.saveMMOState) this.saveMMOState();
       this.updateStoryTrackerUI && this.updateStoryTrackerUI();
@@ -343,7 +349,7 @@
         if (!R.num || now !== was) {
           if (!R.num) { R.num = document.createElement('div'); R.num.id = 'cr-chal-n'; document.body.appendChild(R.num); }
           R.num.textContent = now > 0 ? now : 'Go';
-          if (this.audio && this.audio.playSample) this.audio.playSample('chime', now > 0 ? 0.8 : 1.25, 0.16);
+          if (!this.audio?.playFeedback?.(now > 0 ? 'p5_count' : 'p5_duel', now > 0 ? .18 : .23)) this.audio?.playSample?.('chime', now > 0 ? 0.8 : 1.25, 0.16);
         }
         if (R.count <= 0) {
           R.phase = 'run'; R.bowl0 = bowled(); R.goT = 0.6;

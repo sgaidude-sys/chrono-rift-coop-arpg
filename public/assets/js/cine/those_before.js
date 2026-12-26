@@ -12,11 +12,14 @@
     {t:39.2,hero:true,file:'{cls}.mp3',text:'Then I’ll remember for both of us.'},
     {t:50.5,key:'stitch',text:'A fifth cloak… with your name on it. …That’s my stitching.'}
   ];
-  function mix({ctx,files,src,at}){
+  function mix({ctx,files,src,at,dur}){
     const cue=src(files[MUSIC.file],0,.61);
     if(cue){
       const gain=cue.g.gain;
-      for(const [t,g] of [[0,0],[3,.75],[9,.72],[11,.42],[27,.4],[29,.62],[31,.34],[40,.45],[44,.98],[47,.46],[50,.36],[56,.53],[59.9,0]])
+      // Don't let the swell cover the longer Vanguard response or Lyra's
+      // final recognition. Release into the closing chord after each line.
+      const replyEnd=39.2+dur[39.2], lastEnd=50.5+dur[50.5];
+      for(const [t,g] of [[0,0],[3,.75],[9,.72],[11,.42],[27,.4],[29,.62],[31,.34],[39,.45],[replyEnd,.45],[replyEnd+.72,.98],[47,.46],[50,.18],[lastEnd,.18],[lastEnd+1.35,.53],[59.9,0]])
         gain.linearRampToValueAtTime(g,at(t));
     }
     const water=src(noiseBuffer(ctx,7),0,.052,{loop:true,stopAt:46});

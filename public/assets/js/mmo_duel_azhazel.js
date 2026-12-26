@@ -83,7 +83,9 @@
   function strikeSword(g, m, D, n) {
     const s = D.sword; if (!s || s.broke || m.dead) return; stats.swordHits++; s.hp -= n; s.sh = 1; const q = V(s.x, gyOf(g, s.x, s.z) + 1.5, s.z);
     g.vfxSparks?.(q, 20, { cols: FIRE.concat(0xffe6b0), speed: [3, 11], life: [.2, .6], grav: -9, width: .045 }); g.triggerImpact?.(.5, .05); g.cameraKick?.(q, .8); sfx(g, 'fs_impact_mid', q, 1.35, 1); if (s.hp > 0) return;
-    s.broke = true; stats.broken++; if (D.rift) { D.rift.out = true; D.rift.fast = true; } g.impactGround?.(V(s.x, 0, s.z), 4, BLUE, 1, 3); g.vfxSparks?.(q, 60, { cols: FIRE, speed: [4, 16], life: [.4, 1.2], grav: -5, width: .055 }); shake(g, .7); sfx(g, 'ice_freeze', q, .6, 1); sfx(g, 'heavy_impact', q, .8, 1);
+    s.broke = true; stats.broken++; if (D.rift) { D.rift.out = true; D.rift.fast = true; } g.impactGround?.(V(s.x, 0, s.z), 4, BLUE, 1, 3); g.vfxSparks?.(q, 60, { cols: FIRE, speed: [4, 16], life: [.4, 1.2], grav: -5, width: .055 }); shake(g, .7);
+    if (g.audio?.buffers?.p6_azure_break) sfx(g, 'p6_azure_break', q, 1, .78);
+    else { sfx(g, 'ice_freeze', q, .6, 1); sfx(g, 'sfx_impact', q, .8, 1); }
     if (!m._open) smack(g, m, D); D.y = Math.min(D.y, 6);
   }
   function tickAll(g, m, D, dt) {
@@ -111,7 +113,10 @@
         [1.95, { bend: .6, sq: .24, lean: .16, hr: [-.1, 1.4, 1.7], hat: -.36, tg: 1 }], [2.2, { bend: .95, sq: .42, hr: [-.1, 1.05, 1.95], hat: -.42, tg: 1 }], [2.5, { bend: .5, sq: .2, lean: -.18, nod: -.25, hr: [-.1, 1.45, 1.65], hat: -.34, tg: 1 }], [2.8, { bend: .9, sq: .4, hr: [-.1, 1.05, 1.9], hat: -.42, tg: 1 }], [3.0, { bend: -.35, hr: [-.6, 3.3, .8], hat: 1.0, tg: .7 }, 'out'], [3.4, {}]],
       hits: [{ t: 1.21, shape: 'circle', at: 3.8, r: 2.9, mult: 1.35, top: 1.4, quake: 1 }],
       tick(g, m, D, mv, dt, t0) { if (t0 < .72 && D.t >= .72) g.spawnBossTelegraph?.('line', { x: m.pos.x + Math.sin(m.yaw) * 3, z: m.pos.z + Math.cos(m.yaw) * 3, yaw: m.yaw, width: 1.6, length: 13 }, .52, 0xff4a3c, null); },
-      onHit(g, m, D) { stats.scars++; const n = D.phase > 1 ? [-.62, 0, .62] : [0]; (D.scars = D.scars || []).push(rift(g, m.pos.x + Math.sin(m.yaw) * 1.4, m.pos.z + Math.cos(m.yaw) * 1.4, n.map((a) => m.yaw + a), 2, 15, 34, 2.6)); sfx(g, 'fire_whoosh', m.pos, .8, 1); }
+      onHit(g, m, D) { stats.scars++; const n = D.phase > 1 ? [-.62, 0, .62] : [0]; (D.scars = D.scars || []).push(rift(g, m.pos.x + Math.sin(m.yaw) * 1.4, m.pos.z + Math.cos(m.yaw) * 1.4, n.map((a) => m.yaw + a), 2, 15, 34, 2.6));
+        if (g.audio?.buffers?.p6_azure_scar) sfx(g, 'p6_azure_scar', m.pos, 1, .61);
+        else sfx(g, 'fire_whoosh', m.pos, .8, 1);
+      }
     },
     // straight through the hero
     thrust: {
@@ -129,7 +134,7 @@
         const p = g.player, was = mv.c, c = mv.c += dt, to = (st) => { mv.st = st; mv.c = 0; }, look = (x, z, k) => { m.yaw += clamp(wrap(Math.atan2(x - m.pos.x, z - m.pos.z) - m.yaw), -k * dt, k * dt); m.targetYaw = m.yaw; };
         if (mv.st === 'up') {                                              // up, and down again on the point of the sword
           if (c < .34) { put(P, { sq: .42, bend: .4, hr: [-1.0, 2.6, .4], hat: .9, tg: .6 }); look(p.pos.x, p.pos.z, 3); return; }
-          const u = clamp((c - .34) / .92, 0, 1); if (was < .34) { sfx(g, 'dragon_wings', m.pos, .9, .9); g.spawnDustBillow?.(m.pos.x, m.pos.z, 4, 1.8); g.spawnBossTelegraph?.('circle', { x: mv.x1, z: mv.z1, radius: 4.2 }, .92, 0xff4a3c, null); }
+          const u = clamp((c - .34) / .92, 0, 1); if (was < .34) { sfx(g, 'fs_dragon_wings', m.pos, .9, .9); g.spawnDustBillow?.(m.pos.x, m.pos.z, 4, 1.8); g.spawnBossTelegraph?.('circle', { x: mv.x1, z: mv.z1, radius: 4.2 }, .92, 0xff4a3c, null); }
           const e = sm(Math.min(1, u * 1.35)); m.pos.x = mv.x0 + (mv.x1 - mv.x0) * e; m.pos.z = mv.z0 + (mv.z1 - mv.z0) * e; D.y = u < .72 ? 7.5 * Math.sin(u / .72 * 1.5708) : 7.5 * (1 - ((u - .72) / .28) ** 1.6); put(P, u < .72 ? { bend: -.3, nod: .2, hr: [-.35, 4.9, .3], hat: -1.45, tg: 1 } : { bend: .35, sq: .1, hr: [-.3, 3.9, 1.2], hat: -1.5, tg: 1 });
           if (u < .72) look(p.pos.x, p.pos.z, 3); if (u < 1) return;
           D.y = 0; to('stand'); stats.rifts++; const s0 = plant(g, m, D), S = D.sword || { x: m.pos.x, z: m.pos.z }; if (!s0) { endMove(g, m, .4); return; }
@@ -139,7 +144,7 @@
         const s = D.sword; if (!s) { endMove(g, m, .4); return; }
         if (mv.st === 'stand') { put(P, c < .45 ? { bend: 1.0, sq: .44, hr: [-.35, 2.6, 2.1], hl: [.35, 2.7, 2.1] } : { bend: -.35, nod: -.45, sq: .3 * sm((c - .8) * 4), hl: [2.1, 3.6, .3], hr: [-2.1, 3.6, .3] }); if (c > 1.15) to('fly'); return; }
         if (mv.st === 'fly') {                                             // he climbs, finds the hero, and hangs there a moment
-          const last = mv.n >= T.dives[D.phase], tx = last ? s.x - Math.sin(m.yaw) * 2.2 : p.pos.x, tz = last ? s.z - Math.cos(m.yaw) * 2.2 : p.pos.z; if (was === 0 || !mv.fl) { mv.fl = true; mv.tg = false; sfx(g, 'dragon_wings', m.pos, 1, .9); g.spawnDustBillow?.(m.pos.x, m.pos.z, 3, 1.6); }
+          const last = mv.n >= T.dives[D.phase], tx = last ? s.x - Math.sin(m.yaw) * 2.2 : p.pos.x, tz = last ? s.z - Math.cos(m.yaw) * 2.2 : p.pos.z; if (was === 0 || !mv.fl) { mv.fl = true; mv.tg = false; sfx(g, 'fs_dragon_wings', m.pos, 1, .9); g.spawnDustBillow?.(m.pos.x, m.pos.z, 3, 1.6); }
           const up = 1 - Math.exp(-dt * 5.5); D.y += (5.6 - D.y) * up; put(P, HOVER(D.t)); if (!last) look(p.pos.x, p.pos.z, 6);
           if (!mv.tg) { const d = Math.hypot(tx - m.pos.x, tz - m.pos.z) || 1, v = Math.min(d, 13 * dt); if (d > .3) { m.pos.x += (tx - m.pos.x) / d * v; m.pos.z += (tz - m.pos.z) / d * v; } if (c > .55 && (d < 4.5 || c > 1.3)) { mv.tg = true; mv.tc = c; const r = Math.min(1, 14 / Math.max(.1, dist({ x: tx, z: tz }, D.c))); mv.x1 = last ? tx : D.c.x + (tx - D.c.x) * r; mv.z1 = last ? tz : D.c.z + (tz - D.c.z) * r; if (!last) { g.spawnBossTelegraph?.('circle', { x: mv.x1, z: mv.z1, radius: T.diveR }, .8 - .08 * D.phase, 0xff4a3c, null); g.glintAt?.(m, .8, 0x9fd8ff, 1); } } return; }
           if (c - mv.tc > .5 - .08 * D.phase) { mv.x0 = m.pos.x; mv.z0 = m.pos.z; mv.y0 = D.y; mv.last = last; to('dive'); sfx(g, 'fs_swing_heavy', m.pos, .6, 1); } return;

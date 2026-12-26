@@ -826,7 +826,7 @@
       if (this.triggerSkyRiftStrike) this.triggerSkyRiftStrike(0.8);
       staticFlash(2200);
       flash('radial-gradient(circle, rgba(190,140,255,.45), rgba(120,70,220,0) 70%)', 900);
-      if (this.audio && this.audio.playSpell) this.audio.playSpell('warp');
+      if (!this.audio?.playFeedback?.('p5_tear', .28)) this.audio?.playSpell?.('warp');
       if (this.shakeCamera) this.shakeCamera(0.35, 0.5);
       if (E.tear) disposeObj(E.tear);
       const tear = E.tear = makeTear(this.scene, c, cy);

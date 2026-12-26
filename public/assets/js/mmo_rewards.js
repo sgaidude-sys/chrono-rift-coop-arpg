@@ -159,7 +159,7 @@
       const text=seconds/60+' min of adventure · +'+shards+' shard'+(shards>1?'s':'')+' · +'+gold+' gold';
       this.addChatMessage?.('Ashenvale',text,'sys-loot');
       this.showLootToast?.(text);
-      this.audio?.playLootChime?.();
+      if (!this.audio?.playClaim?.('rc_gift')) this.audio?.playLootChime?.();
     },
 
     rwHud() {
@@ -210,7 +210,8 @@
       if (this.vfxPillar) { this.vfxPillar(_v.set(at.x, 0, at.z), 16, 2.2, 0xffd56b, 0xffffff, 0); this.vfxPillar(_v.set(at.x, 0, at.z), 10, 1.0, 0xffffff, 0xffd56b, 0.1); }
       if (this.vfxShock) this.vfxShock(_v.set(at.x, 0, at.z), 9, 3, 0xffd56b, 0xffffff, { r0: 1, dur: 0.7 });
       if (this.vfxSparks) this.vfxSparks(_v.set(at.x, 1.2, at.z), 60, { cols: [0xffd56b, 0xfff1c2, 0xffffff], speed: [5, 14], life: [0.6, 1.2], grav: 9, width: 0.06, upBias: 0.8 });
-      if (this.audio) { this.audio.playLootChime && this.audio.playLootChime(); this.audio.playSpell && this.audio.playSpell('ult'); }
+      if (this.audio?.buffers?.fs_loot_relic) this.audio.playDropChime(4);
+      else if (this.audio) { this.audio.playLootChime && this.audio.playLootChime(); this.audio.playSpell && this.audio.playSpell('ult'); }
       this.spawnFloatingText(at.clone().add(_v.set(0, 3.2, 0)), `FORTUNE FRENZY — 2× XP for ${FRENZY_S}s`, '#ffb35c', 17);
       this.addChatMessage && this.addChatMessage('Fortune', `💰 JACKPOT${n > 1 ? ' ×' + n : ''}! ${items} items + ${gold} gold burst open. Next jackpot pays even more.`, 'sys-loot');
       this.saveMMOState && this.saveMMOState();
@@ -270,7 +271,7 @@
       p.shards = (p.shards || 0) + 1;
       if (this.epicCallout) this.epicCallout('BOUNTY COMPLETE', '#5be39b');
       if (this.vfxPillar) this.vfxPillar(_v.set(p.pos.x, 0, p.pos.z), 8, 1.2, 0x5be39b, 0xffffff, 0);
-      if (this.audio && this.audio.playLootChime) this.audio.playLootChime();
+      if (!this.audio?.playClaim?.('rc_bounty')) this.audio?.playLootChime?.();
       this.addChatMessage && this.addChatMessage('Bounty', `🎯 Bounty complete: ${BOUNTY_KINDS[b.k].text(b)}`, 'sys-loot');
       this.fortuneAdd(12);
     },
@@ -357,7 +358,8 @@
         const now = performance.now();
         if (now - (this._rareAt ?? -1000) > 650) {
           const a = this.audio;
-          if (a?.playSample && !a.muted) {
+          // The preview has already acknowledged this item in pickupItem.
+          if (a?.playSample && !a.muted && !a.buffers?.fs_loot_relic) {
             a.playSample('chime', chr ? 1.25 : myth ? 1.12 : 1, .23);
             a.playSample('chime', chr ? 1.875 : myth ? 1.68 : 1.5, .18, .13);
           }
