@@ -208,7 +208,7 @@
       dd += rim * sun * lit * (base * .50 + .02);
       reflectedLight.directDiffuse = dd;
       vec3 sky = mix(vec3(dot(ambientLightColor, W3)), ambientLightColor, .6) * .85 + vec3(.25, .24, .285);
-      reflectedLight.indirectDiffuse = sky * base * (.92 + .26 * uy) * mix(vec3(.46, .46, .60), vec3(1.), mqInk.z * 2.);
+      reflectedLight.indirectDiffuse = sky * base * (.92 + .26 * uy) * mix(vec3(.46, .46, .60), vec3(1.), mqInk.z * 2.) * mix(vec3(1.), vec3(1.45, 1.55, 1.85), uAnimeNight) + sky * vec3(.018, .022, .040) * uAnimeNight;
       reflectedLight.directSpecular *= .9 * gloss; reflectedLight.indirectSpecular *= .55 * gloss;
       float ink = smoothstep(.80, .90, turnK) * (1. - rim * lit * .5); reflectedLight.directDiffuse *= 1. - .62 * ink; reflectedLight.indirectDiffuse *= 1. - .62 * ink;     // the drawn edge
     }`;

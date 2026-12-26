@@ -148,6 +148,14 @@
     return m;
   }
   const quiet = (o) => { o.name = 'Ink'; o.frustumCulled = false; o.castShadow = o.receiveShadow = false; return o; };
+  // a new body waits a few seconds for its shader (three-r128.js, firstSight); until it has been drawn once, its line and its face wait with it, or she is a black shell
+  const after = (o, body) => { const t = THREE.Layers.prototype.test; o.layers.test = function (l) { return !!(body._lk & 1) && t.call(this, l); }; return o; };
+  // the same for her shadow and whatever she carries: nothing of a person shows before the person
+  function together(root) {
+    const body = bodyOf(root); if (!body) return;
+    if (!body._shade) { let on = body.castShadow; body._shade = true; Object.defineProperty(body, 'castShadow', { configurable: true, enumerable: true, get: () => on && !!(body._lk & 1), set: (v) => { on = v; } }); }
+    root.traverse((o) => { if (o !== body && (o.isMesh || o.isSprite) && !Object.prototype.hasOwnProperty.call(o.layers, 'test')) after(o, body); });
+  }
   const thin = new WeakMap();
   function outline(mesh) {
     let g = thin.get(mesh.geometry);
@@ -156,7 +164,7 @@
     const L = quiet(new THREE.SkinnedMesh(g, ink(m.map, true)));
     L.bind(mesh.skeleton, mesh.bindMatrix); L.bindMatrixInverse.copy(mesh.bindMatrixInverse);
     L.position.copy(mesh.position); L.quaternion.copy(mesh.quaternion); L.scale.copy(mesh.scale);
-    mesh.parent.add(L); return L;
+    mesh.parent.add(L); return after(L, mesh);
   }
   // all parts of a weapon share one outline: one more draw, however many materials it has
   function weaponInk(root) {
@@ -206,7 +214,7 @@
     const K = kits[cls], mesh = K && bodyOf(ent.glbNode), bone = mesh && mesh.skeleton.bones.find((b) => b.name === 'Head'); if (!bone) return;
     for (const m of [].concat(mesh.material)) dressBody(m, K);
     const h = K.head.clone(), look = K.head.onBeforeRender;
-    h.traverse((o) => { if (!o.isMesh) return; o.material = own(o.material); o.frustumCulled = false; });
+    h.traverse((o) => { if (!o.isMesh) return; o.material = own(o.material); o.frustumCulled = false; after(o, mesh); });
     h.onBeforeRender = look; bone.add(h);
     ent._ink = outline(mesh);
   }
@@ -222,11 +230,13 @@
   Object.assign(GP, {
     attachWeaponsToEntity(ent) {
       if (ent) safe(() => { arm(this, ent.weaponId); arm(this, ent.offhandId); });
-      return orig.attach.apply(this, arguments);
+      const r = orig.attach.apply(this, arguments);
+      if (ent && ent.glbNode && /^hero_/.test(ent.modelKey || 'hero_' + (ent.classId || ''))) safe(() => together(ent.glbNode));
+      return r;
     },
     upgradeEntityToGLB(ent, modelKey) {
       const r = orig.up.apply(this, arguments), h = /^hero_(\w+)$/.exec(modelKey || '');
-      if (ent) { ent._ink = null; if (h && ent.glbNode) safe(() => dressUp(ent, h[1])); }
+      if (ent) { ent._ink = null; if (h && ent.glbNode) safe(() => { dressUp(ent, h[1]); together(ent.glbNode); }); }
       return r;
     },
     updateMMOWorld(dt) {
