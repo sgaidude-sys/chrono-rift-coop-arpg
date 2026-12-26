@@ -208,13 +208,14 @@
 
     initMMOWorld() {
       const r = orig.initMMOWorld.apply(this, arguments);
-      try { this.stBuild(); this.stCaps(); } catch (e) { console.warn('[settings]', e); }
+      try { if (!touch()) this.stBuild(); this.stCaps(); } catch (e) { console.warn('[settings]', e); }
       return r;
     },
 
     openSettings(to) {
       const r = orig.openSettings.apply(this, arguments);
       if (!touch()) { this.stBuild(); this.stShow(typeof to === 'string' ? to : tab); }
+      else if (document.getElementById('st-game')) this.stShow('game');       // built on a computer, now used by touch
       return r;
     },
     openComfort() { return touch() ? orig.openComfort.apply(this, arguments) : this.openSettings('comfort'); },
