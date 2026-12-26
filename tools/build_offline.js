@@ -230,6 +230,8 @@ if (require.main === module) (async () => {
   const previews=new Set(['cine.html','cine_pilot.html']);
   // The scene director plays town_day. Keep the retired town recording in source only for this target.
   if (CRAZY) previews.add('assets/audio/music/town.mp3');
+  // Early pictures no script, page or style names any more: the folder limit is 250 MB, counted in millions of bytes.
+  if (CRAZY) for (const n of ['bg_fantasy.jpg','bg_bestiary.jpg','bg_village.jpg','bg_title_ashenvale.webp','tex_cobble.png','tex_redbrick.png','tex_dungeon.png','tex_scifi.png']) previews.add('assets/vfx/' + n);
   fs.cpSync(SRC, OUT, { recursive: true,filter:f=>!previews.has(path.relative(SRC,f).split(path.sep).join('/')) });
   fs.rmSync(path.join(OUT, 'mockups'), { recursive: true, force: true });
   fs.rmSync(path.join(OUT, 'voice_audition.html'), { force:true });
