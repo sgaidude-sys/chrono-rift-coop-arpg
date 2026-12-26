@@ -147,6 +147,9 @@ function firstSight() {
   };
 }
 const swaps = [
+  // The terrain hook (mmo_terrain.js) places every vertex with viewMatrix. r128 fills it in for a depth material only when it is
+  // skinned, so trees, buildings and props fell out of the shadow map and only characters cast shadows.
+  ['n.isShaderMaterial||n.isShadowMaterial||n.skinning)&&y.setValue(pt,"viewMatrix"', 'n.isShaderMaterial||n.isShadowMaterial||n.isMeshDepthMaterial||n.isMeshDistanceMaterial||n.skinning)&&y.setValue(pt,"viewMatrix"'],
   ['else o.uniforms=et.getUniforms(t),t.onBuild(o,f),t.onBeforeCompile(o,f),h=et.acquireProgram(o,l),c.set(l,h),i.uniforms=o.uniforms;', 'else{if(f.linkLater&&!f.linkMake(n))return null;const lkN=et.programs.length;o.uniforms=et.getUniforms(t),t.onBuild(o,f),t.onBeforeCompile(o,f),h=et.acquireProgram(o,l),c.set(l,h),i.uniforms=o.uniforms;if(et.programs.length>lkN){h._lkF=f.linkStats.frame;f.linkStats.made++}}'],
   ['a=r.isMesh&&r.matrixWorld.determinant()<0,o=It(t,e,i,r);', 'a=r.isMesh&&r.matrixWorld.determinant()<0;if(this.linkLater&&!this.linkTextures(r,i))return;const o=It(t,e,i,r);if(null===o)return;r._lk|=i.isMeshDepthMaterial||i.isMeshDistanceMaterial?2:1;'],
   ['!0===u&&(p=Pt(n,e,i));', '!0===u&&(p=Pt(n,e,i));if(null===p){c.__version=-1;return null}if(c._lkStale){c._lkStale=false;c.__version=-1}'],
