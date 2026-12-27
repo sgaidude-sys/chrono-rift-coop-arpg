@@ -1381,6 +1381,18 @@
     berserker: { up: 0.205, fwd: 0.015 },
     arcanist: { up: 0.200, fwd: 0.015 }
   };
+  // the brow crowns sit down on the hair: how high above the head bone, how far
+  // forward, and how wide and deep the band is so it closes round this head (measured on the heroine's own hair)
+  const BROW_SEAT = {
+    vanguard: { up: 0.118, fwd: -0.010, w: 0.77, d: 0.80 },
+    ranger: { up: 0.092, fwd: -0.024, w: 0.76, d: 0.80 },
+    berserker: { up: 0.100, fwd: -0.012, w: 0.72, d: 0.79 },
+    arcanist: { up: 0.098, fwd: -0.014, w: 0.74, d: 0.85 }
+  };
+  const SOVEREIGN_UP = 0.055;                                      // the downloaded crown is placed by its middle, not its band
+  const _hq = new THREE.Quaternion(), _hq2 = new THREE.Quaternion(), _hm = new THREE.Matrix4();
+  // how the cloth leaves the back: where it starts, over what length, how far. The Vanguard's sash hangs behind her waist
+  const CAPE_DRAPE = { vanguard: [0.05, 0.46, 0.25] }, DRAPE = [0.26, 0.40, 0.22];
 
   const SLOT_BONES = [['Head'], ['spine_03', 'clavicle_l', 'clavicle_r'], ['hand_l', 'hand_r'], ['thigh_l', 'thigh_r'], ['foot_l', 'foot_r']];
   const ARMOR_TUNE = [
@@ -1861,7 +1873,7 @@
     },
 
     cosTick(ent, A, F, dt, t) {
-      const vis = !!(ent.meshRoot && ent.meshRoot.visible) && !ent.dead;
+      const vis = !!(ent.meshRoot && ent.meshRoot.visible) && !ent.dead && !(ent.glbNode && ent.glbNode.visible === false);   // gone in mid-blink: what she wears goes with her
       const moving = !!(ent.isMovingNow || ent.isMoving || (ent === this.player && this.keys && (this.keys.w || this.keys.a || this.keys.s || this.keys.d)));
       const hasCape = !!A.cape;
 
@@ -1917,12 +1929,39 @@
           C.root.rotation.set(-0.22, by, 0, 'YXZ');
           if (C.spin && vis) C.spin.rotation.z += dt * (C.styleId === 'cr_malakor' ? 0.28 : 0.22);
           if (C.spin2 && vis) C.spin2.rotation.z -= dt * 0.46;
+        } else if (A.isAnimeHero && !C.custom && this.headTurn(A, _hq)) {
+          const S = BROW_SEAT[ent.classId] || BROW_SEAT.vanguard;
+          C.root.scale.set(S.w * 1.16, 0.95, S.d * 1.12);
+          C.root.position.copy(_v).add(_u.set(0, S.up + SOVEREIGN_UP, S.fwd).applyQuaternion(_hq));
+          C.root.quaternion.copy(_hq);
+        } else if (C.custom && A.isAnimeHero && this.headTurn(A, _hq)) {
+          const S = BROW_SEAT[ent.classId] || BROW_SEAT.vanguard;
+          C.root.scale.set(S.w, (S.w + S.d) * 0.5, S.d);
+          C.root.position.copy(_v).add(_u.set(0, S.up, S.fwd).applyQuaternion(_hq));
+          C.root.quaternion.copy(_hq);
         } else {
           C.root.position.set(_v.x + fx * hOff.fwd, _v.y + hOff.up, _v.z + fz * hOff.fwd);
           C.root.rotation.set(0, by, 0);
         }
         C.root.visible = vis;
       }
+    },
+
+    // which way the head points and leans, measured from how it stands at rest
+    headTurn(A, out) {
+      const H = A.bones.Head;
+      if (A._headRest === undefined || A._headRestOf !== H) {
+        A._headRest = null; A._headRestOf = H;
+        let top = H; while (top.parent && top.parent.isBone) top = top.parent;
+        (top.parent || top).traverse((o) => {
+          if (A._headRest || !o.isSkinnedMesh) return;
+          const i = o.skeleton.bones.indexOf(H);
+          if (i >= 0) { A._headRest = new THREE.Quaternion(); _hm.copy(o.skeleton.boneInverses[i]).decompose(_v2, A._headRest, _u); }
+        });
+      }
+      if (!A._headRest) return false;
+      H.getWorldQuaternion(_hq2); out.copy(_hq2).multiply(A._headRest);
+      return true;
     },
 
     bodyYaw(A, ent) {
@@ -2036,7 +2075,7 @@
           A.cape.position.copy(_v).addScaledVector(_f2, -topPull).addScaledVector(_u, 0.03);
           if (A.capeFit.tilt) A.cape.rotateX(A.capeFit.tilt);
         }
-        A.cape.visible = !!(ent.meshRoot && ent.meshRoot.visible) && !ent.dead;
+        A.cape.visible = !!(ent.meshRoot && ent.meshRoot.visible) && !ent.dead && !(ent.glbNode && ent.glbNode.visible === false);
 
         const moving = !!(ent.isMovingNow || ent.isMoving || (ent === this.player && this.keys && (this.keys.w || this.keys.a || this.keys.s || this.keys.d)));
         // In the saddle the cloth lies over the mount's back. Everywhere it rises and falls on a soft
@@ -2047,15 +2086,15 @@
           A._liftV = ((A._liftV || 0) + (lift - (A._lift || 0)) * 34 * h) / (1 + 6.4 * h);
           A._lift = Math.max(0.04, (A._lift || 0) + A._liftV * h);
         }
-        const pos = A.cape.geometry.attributes.position, base = A.cape.userData.base;
+        const pos = A.cape.geometry.attributes.position, base = A.cape.userData.base, dr = CAPE_DRAPE[ent.classId] || DRAPE;
         for (let i = 0; i < pos.count; i++) {
           const bx = base[i * 3], by = base[i * 3 + 1], d = -by / 0.96;
           const wave = Math.sin(t * (moving ? 9.5 : 2.8) + d * 4.5 + bx * 3.8) * (moving ? 0.06 : 0.028) * d;
           const edgeCurl = Math.cos(t * 4.0 + d * 3.0) * 0.02 * Math.abs(bx) * d;
           let zDrape = 0;
           if (A.isAnimeHero) {
-            const s = Math.max(0, Math.min(1, (d - 0.26) / 0.40));
-            zDrape = (s * s * (3 - 2 * s)) * 0.22;
+            const s = Math.max(0, Math.min(1, (d - dr[0]) / dr[1]));
+            zDrape = (s * s * (3 - 2 * s)) * dr[2];
           }
           pos.setX(i, bx + (-A._turn * 0.07 * d * d));
           pos.setZ(i, -(zDrape + A._lift * d * d * 0.88) + wave + edgeCurl);
