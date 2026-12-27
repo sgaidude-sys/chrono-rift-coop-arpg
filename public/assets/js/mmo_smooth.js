@@ -226,6 +226,23 @@
     if (worn && g.itemTooltipHtml) copy('mmo-item-tip', null, (el) => { el.style.cssText = 'display:block!important;left:40%;top:120px'; el.innerHTML = g.itemTooltipHtml(worn, true); });
     document.body.appendChild(box); setTimeout(() => box.remove(), ms || 900);
   };
+  // The quest list and the fight's tip card. A new hero is spared both until the first episode is over (mmo_calm.js),
+  // so they used to be drawn for the first time in the open, on the way to the Fairy Ring: 120-160 ms each.
+  let warmedStory = false;
+  S.warmStory = function (g, ms) {
+    if (warmedStory || document.body.classList.contains('touch-ui')) return; warmedStory = true;
+    const box = document.createElement('div'); box.id = 'cr-warm-story'; box.setAttribute('aria-hidden', 'true'); box.inert = true;
+    box.style.cssText = 'position:fixed;inset:0;z-index:2147483000;opacity:.008;will-change:opacity;pointer-events:none;overflow:hidden;contain:strict';
+    if (g.updateStoryTrackerUI) g.updateStoryTrackerUI();
+    for (const id of ['story-tracker', 'combat-tip']) {
+      const src = document.getElementById(id); if (!src) continue;
+      const el = src.cloneNode(true); el.classList.add('on');
+      el.style.cssText += ';display:block!important;visibility:visible!important;opacity:1!important;transition:none!important;animation:none!important';
+      el.querySelectorAll('.cr-bounty,.cr-wk,.cr-daily-trk,.cr-set-trk,.cr-weekly').forEach((e) => { e.style.cssText += ';display:block!important'; });
+      box.appendChild(el);
+    }
+    document.body.appendChild(box); setTimeout(() => box.remove(), ms || 700);
+  };
   const orig = GP.renderFrame;
   GP.renderFrame = function () {
     hook(this); if (!warmed) warmPage();
@@ -233,6 +250,7 @@
     if (warmedHud && !warmedPanels && this.isInWorld && document.body.classList.contains('cr-veiled')) { try { S.warmPanels(this); } catch (e) { warmedPanels = true; } }
     // a returning player goes straight to a town or a fight: the same panels, under the same loading screen (the cove calls it itself)
     if (!warmedHud && warmed && this.isInWorld && !window.CR_FIRST_RUN && !this._cvPending && !(this.inCove && this.inCove()) && document.body.classList.contains('cr-veiled')) { try { S.warmHud(1300); } catch (e) { warmedHud = true; } }
+    if (warmedPanels && !warmedStory && this.isInWorld && !this._cvPending && !(this.inCove && this.inCove()) && document.body.classList.contains('cr-veiled')) { try { S.warmStory(this); } catch (e) { warmedStory = true; console.warn('[smooth] story', e); } }
     if (S.stats) { S.stats.frame++; S.stats.spent = 0; S.stats.made = 0; }
     // The sky and the ground never wait: a short stop is better than a black world.
     if (this.skyDome) this.skyDome._lkAt = -1e9;

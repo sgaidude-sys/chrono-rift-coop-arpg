@@ -214,7 +214,7 @@
       const n = q === 'high' ? 14 : 12;
       if (q === 'low' && this.shaftPass.half) this.shaftPass.releaseRays();
       this.shaftPass.half = q !== 'low';
-      this.shaftPass.enabled = q !== 'low';
+      this.shaftPass.enabled = q !== 'low' && !this._thinPost;
       if (this.shaftPass.material.defines.SAMPLES !== n) {
         this.shaftPass.material.defines.SAMPLES = n;
         this.shaftPass.material.needsUpdate = true;

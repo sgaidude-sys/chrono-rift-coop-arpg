@@ -22,14 +22,20 @@
   // ---------------------------------------------------------------------------
   // 1) Maps, drawn once
   // ---------------------------------------------------------------------------
+  // Loop lengths come in as numbers (uL = 3, 4, 22, 1, 2): with constants the driver unrolls every loop and needs 1.6 s for this
+  // one shader, in a single stop while the title screen is up.
   const BAKE = `
-    uniform sampler2D tS; uniform float uMode, uGain; varying vec2 vUv;
+    uniform sampler2D tS; uniform float uMode, uGain; uniform int uL[5]; varying vec2 vUv;
     float h2(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
     float vn(vec2 u, float f, float s) {
       vec2 p = u * f, i = floor(p), a = fract(p); a = a * a * a * (a * (a * 6. - 15.) + 10.);
       return mix(mix(h2(mod(i, f) + s), h2(mod(i + vec2(1., 0.), f) + s), a.x), mix(h2(mod(i + vec2(0., 1.), f) + s), h2(mod(i + 1., f) + s), a.x), a.y);
     }
-    float fb(vec2 u, float f, float s) { return clamp(.5 + 1.25 * (vn(u, f, s) * .56 + vn(u, f * 2., s + 7.) * .27 + vn(u, f * 4., s + 13.) * .17 - .5), 0., 1.); }
+    float fb(vec2 u, float f, float s) {
+      float r = 0.;
+      for (int i = 0; i < uL[0]; i++) { r += vn(u, f, i == 0 ? s : i == 1 ? s + 7. : s + 13.) * (i == 0 ? .56 : i == 1 ? .27 : .17); f *= 2.; }
+      return clamp(.5 + 1.25 * (r - .5), 0., 1.);
+    }
     float lum(vec2 u, float l) { return pow(dot(textureLod(tS, u, l).rgb, vec3(.35, .5, .15)), 2.2); }
     float hgt(vec2 u) {
       float m = max(lum(u, 9.), 1e-3);
@@ -48,31 +54,39 @@
         c = c / max(a, vec3(.004)) / mix(1., max(lo, .3), .72);
         gl_FragColor = vec4(sqrt(clamp(c / 4., 0., 1.)), clamp(hgt(u), 0., 1.));
       } else if (uMode < 1.5) {                                                // slope + hollows
-        const float e = 1. / 512.;
-        vec2 s = vec2(hgt(u + vec2(e, 0.)) - hgt(u - vec2(e, 0.)), hgt(u + vec2(0., e)) - hgt(u - vec2(0., e))) / (2. * e);
+        const float e = 1. / 512.; vec2 s = vec2(0.);
+        for (int i = 0; i < uL[1]; i++) { vec2 q = (i < 2 ? vec2(1., 0.) : vec2(0., 1.)) * (i == 0 || i == 2 ? 1. : -1.); s += q * hgt(u + q * e); }
+        s /= 2. * e;
         float o = clamp(.5 + (lum(u, 2.) - lum(u, 5.)) / max(lum(u, 9.), 1e-3) * 1.1, 0., 1.);
         gl_FragColor = vec4(clamp(s / 96. + .5, 0., 1.), o, 1.);
       } else if (uMode < 2.5) gl_FragColor = vec4(vec3(.5), wind(u));          // wind ripples
       else if (uMode < 3.5) {
-        const float e = 1. / 512.;
-        vec2 s = vec2(wind(u + vec2(e, 0.)) - wind(u - vec2(e, 0.)), wind(u + vec2(0., e)) - wind(u - vec2(0., e))) / (2. * e);
-        gl_FragColor = vec4(clamp(s / 96. + .5, 0., 1.), .35 + .4 * wind(u), 1.);
-      } else if (uMode < 4.5) gl_FragColor = vec4(fb(u, 8., 3.), fb(u, 8., 101.), fb(u, 40., 211.), vn(u, 128., 307.) * .6 + vn(u, 251., 401.) * .4);
+        const float e = 1. / 512.; vec2 s = vec2(0.); float w = 0.;
+        for (int i = 0; i <= uL[1]; i++) {
+          vec2 q = i == uL[1] ? vec2(0.) : (i < 2 ? vec2(1., 0.) : vec2(0., 1.)) * (i == 0 || i == 2 ? 1. : -1.);
+          w = wind(u + q * e); s += q * w;                                     // the last one stands in the middle
+        }
+        s /= 2. * e;
+        gl_FragColor = vec4(clamp(s / 96. + .5, 0., 1.), .35 + .4 * w, 1.);
+      } else if (uMode < 4.5) {
+        vec3 c = vec3(0.); for (int i = 0; i < uL[0]; i++) { float n = fb(u, i < 2 ? 8. : 40., i == 0 ? 3. : i == 1 ? 101. : 211.); if (i == 0) c.r = n; else if (i == 1) c.g = n; else c.b = n; }
+        gl_FragColor = vec4(c, vn(u, 128., 307.) * .6 + vn(u, 251., 401.) * .4);
+      }
       else if (uMode > 5.5) {                                                  // ripples on a lake: slope (rg), height (b)
         vec2 s = vec2(0.); float h = 0.;
-        for (int k = 0; k < 22; k++) {
+        for (int k = 0; k < uL[2]; k++) {
           float a = h2(vec2(float(k), 3.7)) * 6.2832, q = 2. + 15. * pow(h2(vec2(float(k), 9.1)), 1.6); vec2 w = floor(vec2(cos(a), sin(a)) * q + .5); float l = max(length(w), 1.), ph = dot(u, w) * 6.2832 + h2(vec2(float(k), 5.3)) * 6.2832;
           float am = pow(l, -1.15); h += am * sin(ph); s += am * w / l * l * .22 * cos(ph);
         }
         gl_FragColor = vec4(clamp(s * .30 + .5, 0., 1.), clamp(h * .30 + .5, 0., 1.), 1.);
       } else {                                                                 // cells
         const float F = 10.; vec2 p = u * F, i = floor(p), f = p - i; float a = 9., b = 9.; vec2 ra = vec2(0.), ia = vec2(0.);
-        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+        for (int y = -uL[3]; y <= uL[3]; y++) for (int x = -uL[3]; x <= uL[3]; x++) {
           vec2 c = vec2(float(x), float(y)), q = floor(mod(i + c + .5, F)), r = c + .12 + .76 * vec2(h2(q + 3.), h2(q + 29.7)) - f; float d = dot(r, r);
           if (d < a) { a = d; ra = r; ia = q; }
         }
         vec2 g = vec2(0.);
-        for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {          // true distance to the border
+        for (int y = -uL[4]; y <= uL[4]; y++) for (int x = -uL[4]; x <= uL[4]; x++) {          // true distance to the border
           vec2 c = vec2(float(x), float(y)), q = floor(mod(i + c + .5, F)), r = c + .12 + .76 * vec2(h2(q + 3.), h2(q + 29.7)) - f, n = r - ra;
           if (dot(n, n) > 1e-5) { n = normalize(n); float d = dot(.5 * (r + ra), n); if (d < b) { b = d; g = n; } }
         }
@@ -83,7 +97,7 @@
   function maps(game) {
     if (game._gpMaps) return game._gpMaps;
     const r = game.renderer, gl = r.getContext(), aniso = r.extensions.get('EXT_texture_filter_anisotropic');
-    const mat = new THREE.ShaderMaterial({ uniforms: { tS: { value: null }, uMode: { value: 0 }, uGain: { value: 1 } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: BAKE, depthTest: false, depthWrite: false });
+    const mat = new THREE.ShaderMaterial({ uniforms: { tS: { value: null }, uMode: { value: 0 }, uGain: { value: 1 }, uL: { value: [3, 4, 22, 1, 2] } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: BAKE, depthTest: false, depthWrite: false });
     mat.userData.noTerrain = true;
     const scene = new THREE.Scene(), cam = new THREE.Camera(), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat); quad.frustumCulled = false; scene.add(quad);
     const flat = (n) => new THREE.WebGLRenderTarget(n, n, { depthBuffer: false, minFilter: THREE.LinearFilter }), rtA = flat(NA), rtN = flat(NN);

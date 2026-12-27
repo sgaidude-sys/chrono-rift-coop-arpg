@@ -95,7 +95,7 @@
   const tones = new WeakMap();
   function tone(map) {                                             // the middle brightness of the strands
     if (!map || !map.image) return .3; if (tones.has(map)) return tones.get(map);
-    let r = .3; try { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.drawImage(map.image, 0, 0, 64, 64); const d = x.getImageData(0, 0, 64, 64).data, L = []; for (let i = 0; i < d.length; i += 4) L.push((d[i] + d[i + 1] + d[i + 2]) / 765); L.sort((a, b) => a - b); r = L[L.length >> 1]; } catch (e) { /* keep the guess */ }
+    let r = .3; try { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d', { willReadFrequently: true }); /* drawn by the processor: reading it back from the graphics card waited 4 s behind the shaders */ x.drawImage(map.image, 0, 0, 64, 64); const d = x.getImageData(0, 0, 64, 64).data, L = []; for (let i = 0; i < d.length; i += 4) L.push((d[i] + d[i + 1] + d[i + 2]) / 765); L.sort((a, b) => a - b); r = L[L.length >> 1]; } catch (e) { /* keep the guess */ }
     tones.set(map, r); return r;
   }
   // what a life leaves on a face: years (folds, a line under each eye, the frown), stubble, freckles, a scar, war paint, a seer's mark, soot, sleepless nights

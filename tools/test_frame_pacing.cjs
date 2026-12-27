@@ -101,7 +101,7 @@ for (const mode of ['ready','unsupported','cancel','timeout','lost']) {
   let t=0, checked=0, uniforms=0, attributes=0, released=0;
   const schedule=[];
   const game=vm.runInNewContext('({' + between('cvStageTown() {','cvGatePosition(p) {',cove) + '})',{
-    Q:new Set(), THREE, performance:{now:()=>t}, requestAnimationFrame:f=>schedule.push(f),
+    Q:new Set(), THREE, window:{}, performance:{now:()=>t}, requestAnimationFrame:f=>schedule.push(f),
     console:{warn(...args){assert.fail(args.join(' '));}}
   });
   game.scene = new THREE.Scene();
@@ -140,11 +140,12 @@ console.log('PASS shader readiness, fallback, cancellation, timeout, context los
 
 // Several unresolved links should slow the queue without stopping the gate.
 // One geometry shared by multiple materials must only upload once.
-{
+// Fewer cores, fewer links side by side.
+for (const [cores,room] of [[16,3],[4,1]]) {
   let now=0, uploads=0, released=0;
   const frames=[], links=[];
   const game=vm.runInNewContext('({' + between('cvStageTown() {','cvGatePosition(p) {',cove) + '})',{
-    Q:new Set(), THREE, performance:{now:()=>now}, requestAnimationFrame:f=>frames.push(f),
+    Q:new Set(), THREE, window:{navigator:{hardwareConcurrency:cores}}, performance:{now:()=>now}, requestAnimationFrame:f=>frames.push(f),
     console:{warn(...args){assert.fail(args.join(' '));}}
   });
   game.scene = new THREE.Scene();
@@ -172,7 +173,7 @@ console.log('PASS shader readiness, fallback, cancellation, timeout, context los
     assert.equal(game.renderer.toneMapping,7);
   }
   assert.equal(links.length,6);
-  assert.ok(links[3]-links[2]>16);
+  assert.ok(links[room]-links[room-1]>16);
   assert.equal(uploads,1);
   game._cove.stage.release();
   assert.equal(released,6);

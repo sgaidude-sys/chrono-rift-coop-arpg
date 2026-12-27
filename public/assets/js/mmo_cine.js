@@ -657,7 +657,14 @@
     }));
     scene.add(quad);
     return {
-      prelink(held){renderer.prelink(scene,camera,ao?[quad,...ao.materials.map(material=>new THREE.Mesh(quad.geometry,material))]:[quad],held);},
+      parts:ao?[quad,...ao.materials.map(material=>new THREE.Mesh(quad.geometry,material))]:[quad],
+      prelink(held,part){
+        if(part===quad)return renderer.prelink(scene,camera,[part],held);
+        // contact shadows are drawn into linear targets, which is another program than the canvas gets
+        const linear=new THREE.WebGLRenderTarget(1,1,{encoding:THREE.LinearEncoding});
+        try{renderer.setRenderTarget(linear);renderer.prelink(scene,camera,[part],held);}
+        finally{renderer.setRenderTarget(null);linear.dispose();}
+      },
       probe(sample,cam){
         target.setSize(16,16);
         renderer.setRenderTarget(target);
@@ -1066,14 +1073,31 @@
         }
       });
       const gl=renderer.getContext(),ext=gl.getExtension('KHR_parallel_shader_compile');
-      S.lens?.prelink(held);
+      // The driver's front end translates new programs one after another, and the game's own picture
+      // stands in the same line. While the game is still on screen, leave it a few frames after each one.
+      let made=0;
+      const pace=async()=>{
+        if(!opt.job||made===held.size)return;
+        made=held.size;
+        for(let i=0;i<4&&!opt.job.live;i++)await stage(true);
+      };
+      const submit=async list=>{
+        if(!opt.job)return renderer.prelink(shadowScene,camera,list,held);
+        for(const o of list){
+          const to=renderer.getRenderTarget(),was=held.size;
+          renderer.prelink(shadowScene,camera,[o],held);
+          if(was===held.size)continue;
+          renderer.setRenderTarget(null);await pace();renderer.setRenderTarget(to);
+        }
+      };
+      for(const part of S.lens?.parts||[]){S.lens.prelink(held,part);await pace();}
       if(shadows.length){
         // r128 draws into a linear depth target. Prelinking against the
         // sRGB canvas would miss both the skinned and static depth passes.
         const target=new THREE.WebGLRenderTarget(1,1,{encoding:THREE.LinearEncoding});
         try{
           renderer.setRenderTarget(target);
-          renderer.prelink(shadowScene,camera,shadows,held);
+          await submit(shadows);
         }finally{renderer.setRenderTarget(null);target.dispose();}
       }
       depth.dispose();
@@ -1085,10 +1109,12 @@
       for(let i=0;i<batch.length;i++){
         const size=held.size;
         renderer.prelink(shadowScene,camera,[batch[i]],held);
-        if(size!==held.size)firstDraws.push(batch[i]);
+        if(size!==held.size){firstDraws.push(batch[i]);await pace();}
         if(i%5===4)await stage();
       }
-      const deadline=performance.now()+4000;
+      const deadline=performance.now()+(opt.job?9000:4000);
+      // Even asking whether a program is ready waits for everything sent before it.
+      if(opt.job)for(let i=0;i<20&&!opt.job.live;i++)await stage(true);
       const links=renderer.info.programs.filter(p=>p.program&&held.has(p.cacheKey));
       gl.flush();
       // A link is asynchronous. Poll completion before querying uniforms,
@@ -1096,7 +1122,7 @@
       while(ext && links.length && performance.now()<deadline){
         if(gl.isContextLost())throw Error('lost cinematic context');
         const start=performance.now();
-        for(let i=0;i<8&&links.length;i++){
+        for(let i=0;i<(opt.job&&!opt.job.live?1:8)&&links.length;i++){
           const program=links[0];
           if(!gl.getProgramParameter(program.program,ext.COMPLETION_STATUS_KHR))break;
           program.getUniforms();
@@ -1154,6 +1180,8 @@
         finally{if(fence)gl.deleteSync(fence);}
       }
     }
+    // r128 draws shadows before it counts the lights. Without this the first frame asks for a second set of shadow programs.
+    if(!opt.capture)renderer.prelink?.(scene,camera,[],S.programs||new Map());
     if(opt.job)renderer.setSize(innerWidth,innerHeight,false);
     return S;
   }

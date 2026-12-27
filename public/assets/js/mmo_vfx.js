@@ -174,8 +174,9 @@
           }
           console.info('[VFX] low frame rate — bloom & shafts stepped down (keeping color grade)');
         } else if (avg > 1 / 18) {
-          this.fxOn = false;
-          console.info('[VFX] very low frame rate — post-processing disabled');
+          if (this.thinPost) { if (this._thinPost) return; this.thinPost(); }   // keeps the shaders that are already built (mmo_polish.js)
+          else this.fxOn = false;
+          console.info('[VFX] very low frame rate — post-processing reduced');
         }
       }
     },

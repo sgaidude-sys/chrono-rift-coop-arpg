@@ -87,13 +87,20 @@
       return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), u.x),
                  mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x), u.y);
     }
+    // The driver must not see how long these loops are: it unrolls a fixed length at each of the thirty places
+    // the noise is used, and needs four seconds to compile this one shader instead of under two.
+    #if __VERSION__ >= 300
+      #define TURNS(n) (cameraPosition.y > 1e9 ? 0 : n)
+    #else
+      #define TURNS(n) n
+    #endif
     float fbm(vec2 p) {
       float s = 0.0, a = 0.5;
       mat2 r = mat2(0.8, -0.6, 0.6, 0.8);
       #ifdef SKY_LOW
-        for (int i = 0; i < 3; i++) { s += a * vnoise(p); p = r * p * 2.03 + 11.7; a *= 0.5; }
+        for (int i = 0; i < TURNS(3); i++) { s += a * vnoise(p); p = r * p * 2.03 + 11.7; a *= 0.5; }
       #else
-        for (int i = 0; i < 5; i++) { s += a * vnoise(p); p = r * p * 2.03 + 11.7; a *= 0.5; }
+        for (int i = 0; i < TURNS(5); i++) { s += a * vnoise(p); p = r * p * 2.03 + 11.7; a *= 0.5; }
       #endif
       return s;
     }
@@ -101,9 +108,9 @@
       float s = 0.0, a = 0.5;
       mat2 r = mat2(0.8, -0.6, 0.6, 0.8);
       #ifdef SKY_LOW
-        for (int i = 0; i < 2; i++) { s += a * vnoise(p); p = r * p * 2.07 + 7.3; a *= 0.5; }
+        for (int i = 0; i < TURNS(2); i++) { s += a * vnoise(p); p = r * p * 2.07 + 7.3; a *= 0.5; }
       #else
-        for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = r * p * 2.07 + 7.3; a *= 0.5; }
+        for (int i = 0; i < TURNS(4); i++) { s += a * vnoise(p); p = r * p * 2.07 + 7.3; a *= 0.5; }
       #endif
       return s;
     }
@@ -111,7 +118,7 @@
       float s = 0.0, a = 0.5, w = 1.0;
       mat2 r = mat2(0.8, -0.6, 0.6, 0.8);
       #ifdef SKY_LOW
-        for (int i = 0; i < 2; i++) {
+        for (int i = 0; i < TURNS(2); i++) {
           float n = 1.0 - abs(2.0 * vnoise(p) - 1.0);
           n = n * n;
           s += a * n * w;
@@ -120,7 +127,7 @@
           a *= 0.5;
         }
       #else
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < TURNS(4); i++) {
           float n = 1.0 - abs(2.0 * vnoise(p) - 1.0);
           n = n * n;
           s += a * n * w;
@@ -136,7 +143,7 @@
       vec2 prev = a, dir = b - a;
       float L = max(length(dir), 0.001);
       vec2 nrm = vec2(-dir.y, dir.x) / L;
-      for (int i = 1; i <= 6; i++) {
+      for (int i = 1; i <= TURNS(6); i++) {
         float t = float(i) / 6.0;
         float j = (i == 6) ? 0.0 : (h1(seed + float(i) * 7.13) - 0.5) * L * 0.34;
         vec2 q = a + dir * t + nrm * j;
@@ -420,7 +427,7 @@
           // Procedural lightning arcs crackling out of the fissure spines on strike events
           if (uRiftBolt > 0.01) {
             float boltLight = 0.0;
-            for (int k = 0; k < 4; k++) {
+            for (int k = 0; k < TURNS(4); k++) {
               float fk = float(k);
               float a0k = h1(uRiftSeed + fk * 3.17) * 6.2832;
               vec2 st = vec2(cos(a0k) * 1.05, sin(a0k) * 0.22);
@@ -600,34 +607,42 @@
       const rt = new THREE.WebGLRenderTarget(2048, 2048, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
       const mat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, fog: false,
         vertexShader: 'varying vec2 v; void main() { v = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-        fragmentShader: `varying vec2 v;
+        // Every layer of noise goes through one loop whose length only the running program knows. Written out as
+        // twelve calls the driver unrolled all of it and took four seconds to compile, right after Play.
+        uniforms: { uL: { value: [3.1, 0, 3.1, 9, 3.1, 21, 6, 3, 24, 40, 11, 17, 9, 60, 10, 90, 2.2, 130] }, uN: { value: 9 }, uO: { value: 7 } },
+        fragmentShader: `varying vec2 v; uniform vec2 uL[9]; uniform int uN, uO;
         float h3(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
         float n3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
                      mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
-        float fb(vec3 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 7; i++) { s += a * n3(p); p = p.yzx * 2.03 + 7.1; a *= 0.53; } return s; }
         void main() {
           float r2 = dot(v, v);
           vec3 d = vec3(2.0 * v.x, 1.0 - r2, 2.0 * v.y) / (1.0 + r2);
+          float f[9];
+          for (int k = 0; k < uN; k++) {
+            vec3 p = d * uL[k].x + uL[k].y; float s = 0.0, a = 0.5;
+            for (int i = 0; i < uO; i++) { s += a * n3(p); p = p.yzx * 2.03 + 7.1; a *= 0.53; }
+            f[k] = s;
+          }
           vec3 core = normalize(vec3(0.76, 0.40, 0.52)), pole = normalize(cross(core, vec3(-0.30, 1.0, 0.22)));   // the bright heart stands low beside the rift, where the game camera looks
-          vec3 w = d + 0.13 * (vec3(fb(d * 3.1), fb(d * 3.1 + 9.0), fb(d * 3.1 + 21.0)) - 0.5);
+          vec3 w = d + 0.13 * (vec3(f[0], f[1], f[2]) - 0.5);
           float b = dot(w, pole), toCore = 0.5 + 0.5 * dot(d, core);
           float bulge = pow(toCore, 7.0);
           float wide = exp(-pow(abs(b) / mix(0.17, 0.27, bulge), 2.0));
           float tight = exp(-pow(abs(b) / mix(0.060, 0.125, bulge), 2.0));
-          float cloud = fb(d * 6.0 + 3.0), fine = fb(d * 24.0 + 40.0), knots = smoothstep(0.44, 0.72, fb(d * 11.0 + 17.0));
+          float cloud = f[3], fine = f[4], knots = smoothstep(0.44, 0.72, f[5]);
           float glow = wide * (0.05 + 0.30 * cloud * cloud) + tight * (0.10 + 0.72 * smoothstep(0.36, 0.74, cloud) + 0.55 * knots) * (0.40 + 0.95 * bulge);
           glow *= 0.40 + 1.15 * fine;
           // the dark rift: ragged dust along the middle, with fingers reaching out
           float lane = exp(-pow((b + 0.030 * sin(dot(d, core) * 5.0)) / 0.045, 2.0));
-          float dust = smoothstep(0.42, 0.64, fb(d * 9.0 + 60.0) * 0.80 + lane * 0.24 + (fine - 0.5) * 0.30);
+          float dust = smoothstep(0.42, 0.64, f[6] * 0.80 + lane * 0.24 + (fine - 0.5) * 0.30);
           glow *= 1.0 - 0.90 * dust * smoothstep(0.02, 0.5, wide);
           float heat = clamp(bulge * 0.85 + tight * 0.42 - 0.12 + (fine - 0.5) * 0.5, 0.0, 1.0);
           vec3 col = mix(mix(vec3(0.20, 0.32, 0.78), vec3(0.62, 0.55, 0.88), smoothstep(0.0, 0.45, heat)), vec3(1.0, 0.70, 0.44), smoothstep(0.38, 1.0, heat)) * glow * 0.50;
-          float neb = smoothstep(0.60, 0.78, fb(d * 10.0 + 90.0)) * tight;
+          float neb = smoothstep(0.60, 0.78, f[7]) * tight;
           col += vec3(0.62, 0.10, 0.26) * neb * 0.26 * (1.0 - dust * 0.6);
           col += col * smoothstep(0.80, 0.98, h3(floor(d * 900.0))) * 1.4;      // stars too small to tell apart
-          col += vec3(0.03, 0.05, 0.11) * smoothstep(0.35, 0.8, fb(d * 2.2 + 130.0)) * 0.35;
+          col += vec3(0.03, 0.05, 0.11) * smoothstep(0.35, 0.8, f[8]) * 0.35;
           gl_FragColor = vec4(sqrt(clamp(col, 0.0, 1.0)), clamp(glow * 1.3, 0.0, 1.0));
         }` });
       const sc = new THREE.Scene(), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat), before = r.getRenderTarget();

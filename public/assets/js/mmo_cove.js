@@ -1687,13 +1687,19 @@ void main() {
       return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), u.x),
                  mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x), u.y);
     }
+    // Loop lengths the driver cannot see, so it does not unroll them everywhere (see mmo_sky.js).
+    #if __VERSION__ >= 300
+      #define TURNS(n) (cameraPosition.y > 1e9 ? 0 : n)
+    #else
+      #define TURNS(n) n
+    #endif
     float rFbm(vec2 p) {
       float s = 0.0, a = 0.5;
       mat2 r = mat2(0.8, -0.6, 0.6, 0.8);
       #ifdef SKY_LOW
-        for (int i = 0; i < 2; i++) { s += a * vnoise(p); p = r * p * 2.07 + 7.3; a *= 0.5; }
+        for (int i = 0; i < TURNS(2); i++) { s += a * vnoise(p); p = r * p * 2.07 + 7.3; a *= 0.5; }
       #else
-        for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = r * p * 2.07 + 7.3; a *= 0.5; }
+        for (int i = 0; i < TURNS(4); i++) { s += a * vnoise(p); p = r * p * 2.07 + 7.3; a *= 0.5; }
       #endif
       return s;
     }
@@ -1701,12 +1707,12 @@ void main() {
       float s = 0.0, a = 0.5, w = 1.0;
       mat2 r = mat2(0.8, -0.6, 0.6, 0.8);
       #ifdef SKY_LOW
-        for (int i = 0; i < 2; i++) {
+        for (int i = 0; i < TURNS(2); i++) {
           float n = 1.0 - abs(2.0 * vnoise(p) - 1.0); n = n * n;
           s += a * n * w; w = clamp(n * 1.6, 0.25, 1.0); p = r * p * 2.13 + vec2(4.7, 9.1); a *= 0.5;
         }
       #else
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < TURNS(4); i++) {
           float n = 1.0 - abs(2.0 * vnoise(p) - 1.0); n = n * n;
           s += a * n * w; w = clamp(n * 1.6, 0.25, 1.0); p = r * p * 2.13 + vec2(4.7, 9.1); a *= 0.5;
         }
@@ -1722,7 +1728,7 @@ void main() {
       vec2 prev = a, dir = b - a;
       float L = max(length(dir), 0.001);
       vec2 nrm = vec2(-dir.y, dir.x) / L;
-      for (int i = 1; i <= 6; i++) {
+      for (int i = 1; i <= TURNS(6); i++) {
         float t = float(i) / 6.0;
         float j = (i == 6) ? 0.0 : (h1(seed + float(i) * 7.13) - 0.5) * L * 0.34;
         vec2 q = a + dir * t + nrm * j;
@@ -1869,7 +1875,7 @@ void main() {
             float crk = 0.0;
             // a fine wobble so no stretch of a crack is ruler-straight
             vec2 cp = rp + 0.045 * vec2(vnoise(rp * 11.0 + uCrackSeed) - 0.5, vnoise(rp * 11.0 - uCrackSeed + 4.2) - 0.5);
-            for (int k = 0; k < 5; k++) {
+            for (int k = 0; k < TURNS(5); k++) {
               float fk = float(k);
               float a = (fk / 5.0 + (h1(uCrackSeed + fk * 2.71) - 0.5) * 0.12) * 6.2832;
               vec2 dirk = vec2(cos(a), sin(a) * 0.62);
@@ -1896,7 +1902,7 @@ void main() {
 
           if (uRiftBolt > 0.01) {
             float boltLight = 0.0;
-            for (int k = 0; k < 4; k++) {
+            for (int k = 0; k < TURNS(4); k++) {
               float fk = float(k);
               float a0k = h1(uRiftSeed + fk * 3.17) * 6.2832;
               vec2 st = vec2(cos(a0k) * 1.05, sin(a0k) * 0.22);
@@ -2642,6 +2648,22 @@ void main() {
           if (!this.inCove()) return;
           if (r.initTexture && t.image && !t.isRenderTargetTexture && !t.isCubeTexture) r.initTexture(t);
           if (t.image?.width >= 1500 || performance.now() - start >= 4) { await yieldFrame(); start = performance.now(); }
+        }
+        // What compile() below does, a few milliseconds a frame and never waiting for the driver.
+        // Whatever is still missing after the limit is left to compile().
+        if (r.linkSome && r.linkParallel && !this._ultraLow && !Q.has('shaderdebug')) {
+          const jobs = { todo: [], wait: [] }, until = performance.now() + 9000;
+          for (const o of holders) for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m) jobs.todo.push([o, m]);
+          jobs.todo.reverse();
+          for (let left = 1; left && performance.now() < until;) {
+            const tm0 = r.toneMapping;
+            tmp.children.length = lightCount;
+            r.toneMapping = this.composer && this.fxOn ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+            try { left = r.linkSome(tmp, cam, jobs, 5, 3); } finally { r.toneMapping = tm0; }
+            await yieldFrame();
+            if (!this.inCove()) return;
+          }
+          start = performance.now();
         }
         for (let i = 0; i < holders.length;) {
           if (performance.now() - start >= 5) { await yieldFrame(); start = performance.now(); }
@@ -3639,6 +3661,7 @@ void main() {
       const p = this.player, a = p && p.actions && p.actions.LayToIdle, d = p && p.actions && p.actions.Death01;
       if (!a || !p.mixer || p.dead) return false;
       this.cvClearWakeInput();
+      window.CR_SIG?.release?.(p);                                      // she may have been standing at ease behind the loading screen
       p.mixer.stopAllAction();
       const first = d || a;
       cvHold(first, d ? d.getClip().duration - 0.01 : 0.02);
@@ -4197,6 +4220,9 @@ void main() {
       // A number of prop batches start invisible, so C.hidden alone misses them.
       for (const o of Object.values(this.propInst || {})) if (o) roots.push(o);
       let cursor = 0, index = 0, uploads, late = false, uploadAfter = 0, linkWaits = 0;
+      // Every program is two long jobs on the processor. More of them than it has cores to spare and the fight itself
+      // has to wait for its turn, so a small laptop makes them one at a time.
+      const room = Math.max(1, Math.min(3, Math.floor((window.navigator?.hardwareConcurrency || 4) / 5)));
       const collectTown = o => { collect(o); if (!late) queueGeometry(o); };
       const step = () => {
         if (!C.on || C.stage !== stage) return;
@@ -4211,10 +4237,11 @@ void main() {
             // Don't queue several fresh links in front of the flight's next
             // draw. Keep polling while the driver catches up. The late gate
             // pass can always proceed, even on an unreliable KHR driver.
-            if (!late && pending.length >= 3 && linkWaits++ < 24) {
+            if (!late && pending.length >= room && linkWaits++ < 24) {
               requestAnimationFrame(step);
               return;
             }
+            if (pending.length < room) linkWaits = 0;      // a driver that never answers is waited for once, not every time
             if (shadows.length) {
               // r128 draws its shadow pass against an empty scene (no fog).
               lights.fog = null;

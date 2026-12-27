@@ -405,8 +405,8 @@
     // =====================================================================
     setGraphicsQuality(level, silent) {
       const Q = QUALITY[level] || QUALITY.high;
-      if (!silent) this._coveAuto = null;
-      if (!silent && this._ultraLow) { this._ultraLow = false; if (this.sunLight) this.sunLight.castShadow = true; if (this._propNear) { this._propNear = 0; if (this.updatePropStreaming) this.updatePropStreaming(true); } }
+      if (!silent) { this._coveAuto = null; this._raiseNext = false; }
+      if (!silent && this._ultraLow) { this._ultraLow = false; if (this.sunLight) { this.sunLight.castShadow = true; this.sunLight.shadow.autoUpdate = true; } if (this._propNear) { this._propNear = 0; if (this.updatePropStreaming) this.updatePropStreaming(true); } }
       this.gfxQuality = level;
       this._bloomScale = Q.bloom || 0.5;
       if (!silent) {
@@ -419,7 +419,12 @@
       const pr = Math.min(dprCap, (window.devicePixelRatio || 1) * Q.pr);
       r.setPixelRatio(pr);
       r.setSize(window.innerWidth, window.innerHeight);
-      if (!Q.post && this.composer && this.disposeHDRPipeline) {
+      // A drop the game makes by itself keeps drawing through the picture chain, only a bare one (thinPost). Taking the
+      // chain away changes how every material ends its colours, so every shader on screen is built again in the middle
+      // of the fight: on the slow computers this is meant to help, that stopped the game for up to half a minute.
+      const thin = !!(silent && this._autoDrop && this.composer && (!Q.post || this._thinPost));
+      if (this._thinPost && !thin && this.composer && this.disposeHDRPipeline) { this.disposeHDRPipeline(); this._thinPost = false; }
+      if (!Q.post && this.composer && !thin && this.disposeHDRPipeline) {
         this.disposeHDRPipeline();
       } else if (Q.post && !this.composer && this.setupHDRPipeline) {
         this.setupHDRPipeline(true);
@@ -432,7 +437,8 @@
       if (this.composer) {
         if (this.composer.setPixelRatio) this.composer.setPixelRatio(pr);
         this.composer.setSize(window.innerWidth, window.innerHeight);
-        this.fxOn = Q.post !== false;
+        this.fxOn = Q.post !== false || thin;
+        if (thin) this.thinPost();
         if (this.bloomPass) {
           this.bloomPass.enabled = Q.bloom > 0;
           if (Q.bloom > 0) this.bloomPass.setSize(window.innerWidth * 0.5 * Q.bloom, window.innerHeight * 0.5 * Q.bloom);
@@ -452,6 +458,15 @@
       if (this.moteMesh && this.moteCount) this.moteMesh.geometry.setDrawRange(0, Math.round(this.moteCount * Q.motes));
       if (this._gfxBtn) this._gfxBtn.textContent = `✦ Graphics: ${Q.label}`;
       if (!silent && this.showLootToast) this.showLootToast(`✦ Graphics quality: ${Q.label}`);
+    },
+
+    // The picture chain at its cheapest: scene, tone curve, screen. No glow, sun rays, contact shadows or edge smoothing.
+    thinPost() {
+      const c = this.composer, t = c && (c.sceneTarget || c.renderTarget1);
+      if (!c) return;
+      this._thinPost = true;
+      for (const p of [this.bloomPass, this.shaftPass, this.aoPass]) if (p) p.enabled = false;
+      if (t && t.samples) { t.samples = 0; t.dispose(); }                   // made again without extra samples at the next frame
     },
 
     // ---- 7) frame-rate watch & automatic downgrade -------------------------------------------
@@ -507,10 +522,14 @@
       if (!PHONE && P.fps < 18 && this.gfxQuality !== 'low' && !/[?&]fastdrop=0/.test(location.search) && this.autoLowNow()) { P.steps++; P.cool = 2; window.CR_FPS.steps = P.steps; return; }
       if (this.autoLowerQuality()) { P.steps++; P.cool = 3; window.CR_FPS.steps = P.steps; }
     },
+    autoDropTo(level) {
+      this._autoDrop = true;
+      try { this.setGraphicsQuality(level, true); } finally { this._autoDrop = false; }
+    },
     autoRaiseQuality() {
       let manual = null; try { manual = localStorage.getItem('cr_gfx_quality_v2'); } catch (e) { /* storage blocked */ }
       if (QUALITY[manual]) return false;                                    // the player chose a quality: leave it
-      this.setGraphicsQuality('medium', true);
+      this._raiseNext = true;                                               // behind the next loading screen (mmo_loadveil.js): it builds every shader again
       try { localStorage.setItem('cr_gfx_auto_v1', 'medium'); } catch (e) { /* storage blocked */ }
       return true;
     },
@@ -520,7 +539,7 @@
       const i = ORDER.indexOf(this.gfxQuality || 'high');
       if (i > 0) {
         const lv = ORDER[i - 1];
-        this.setGraphicsQuality(lv, true);
+        this.autoDropTo(lv);
         try { localStorage.setItem('cr_gfx_auto_v1', lv); } catch (e) { /* storage blocked */ }
         return true;
       }
@@ -537,7 +556,7 @@
     autoLowNow() {
       let manual = null; try { manual = localStorage.getItem('cr_gfx_quality_v2'); } catch (e) { /* storage blocked */ }
       if (QUALITY[manual]) return false;                                    // the player chose a quality: leave it
-      this.setGraphicsQuality('low', true);
+      this.autoDropTo('low');
       try { localStorage.setItem('cr_gfx_auto_v1', 'low'); } catch (e) { /* storage blocked */ }
       return true;
     },
@@ -545,7 +564,7 @@
     autoUltraNow() {
       let manual = null; try { manual = localStorage.getItem('cr_gfx_quality_v2'); } catch (e) { /* storage blocked */ }
       if (QUALITY[manual]) return false;                                    // the player chose a quality: leave it
-      if (this.gfxQuality !== 'low') this.setGraphicsQuality('low', true);
+      if (this.gfxQuality !== 'low') this.autoDropTo('low');
       this.applyUltraLow(false);
       return true;
     },
@@ -553,7 +572,14 @@
     // ultra-low: for devices that can't hold ~22 fps even on Low
     applyUltraLow(boot) {
       this._ultraLow = true;
-      if (this.sunLight) this.sunLight.castShadow = false;                  // no shadow pass at all
+      const sun = this.sunLight;
+      if (sun && (boot || !sun.castShadow)) sun.castShadow = false;         // no shadow pass at all
+      else if (sun) {
+        // During play the light stays a shadow light, or every lit shader would be built again (29 s frozen on a slow
+        // computer). The shadow picture is no longer drawn, and this matrix puts everything outside it: lit, no lookups.
+        sun.shadow.autoUpdate = false; sun.shadow.needsUpdate = false;
+        sun.shadow.matrix.set(0, 0, 0, -5, 0, 0, 0, -5, 0, 0, 0, 0, 0, 0, 0, 1);
+      }
       if (this.grassMesh && this.grassCount) this.grassMesh.geometry.instanceCount = Math.max(300, Math.round(this.grassCount * (this._grassShare = window.CR_WEAK && CR_WEAK.on ? 0.08 : PHONE ? 0.1 : 0.18)));   // Lite: sparser still
       if (this.moteMesh) this.moteMesh.geometry.setDrawRange(0, 0);
       this._propNear = 2;                                                   // trees and rocks: 2 chunks around the hero instead of 3

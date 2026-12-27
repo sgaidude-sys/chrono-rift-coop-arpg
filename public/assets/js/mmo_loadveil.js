@@ -364,6 +364,10 @@
       // Travel: the same, and the first drawing waits until its shaders are linked in the background.
       const bg = info.bg = !!opts.travel && !info.hunt && this.lvCanLink() && !this._cvPending && !this.inCove?.() && !(window.CR_FIRST_RUN && window.CR_COVE && !this._cvStarted);
       if (info.hunt || bg) this._lvOffscreen = true;
+      if (this._raiseNext) {                                           // a steady computer that started on Low gets Medium (mmo_polish.js)
+        this._raiseNext = false;
+        if (this.gfxQuality === 'low' && !this._ultraLow) { try { this.setGraphicsQuality('medium', true); } catch (e) { console.warn('[veil] graphics', e); } }
+      }
       const linker = bg ? this.lvLinker() : null;
       if (work) { try { work(); } catch (e) { console.warn('[veil] work failed', e); } }
       this._lv = (async () => {
@@ -387,8 +391,22 @@
               // settle, without penalising machines that cannot sustain 25 fps.
               if (bg) this._lvOffscreen = false;
               pPhase(90, 99, 'Bringing in the tide');
-              await frames(1);
-              return smooth(120, 650, opts.ok, queued);
+              const S = this.lvCanLink?.() && window.CR_SMOOTH, st = this.renderer.linkStats;
+              if (!S) { await frames(1); return smooth(120, 650, opts.ok, queued); }
+              // The first pictures of the beach still find a few shaders nobody prepared. Leave those things out
+              // until the driver has them, still covered, instead of stopping the page for 2-3 s.
+              S.veil = true;
+              let waits = -1;
+              try {
+                await frames(1);
+                return await smooth(120, 6000, () => {
+                  const calm = waits === st.waits; waits = st.waits;
+                  return calm && (!opts.ok || opts.ok());
+                }, queued);
+              } finally {
+                S.veil = false;
+                if (this.renderer.shadowMap?.enabled) this.renderer.shadowMap.needsUpdate = true;
+              }
             }
             pPhase(opts.until ? 84 : 60, opts.until ? 90 : 80, 'Compiling shaders');
             if (bg) {
@@ -417,6 +435,13 @@
             if (info.hunt && this._cove?.stage?.finishLinks) {
               try { await this._cove.stage.finishLinks(() => frames(1)); }
               catch (e) { console.warn('[veil] deferred town links',e); }
+            }
+            // The town's shaders, in slices, until the driver has them all. compile() below waits for every one that is
+            // still missing in a single stop: 4-6 s on a computer that has never run the game, longer on a slow one.
+            if (info.hunt && this.lvCanLink?.()) {
+              const L = this.lvLinker();
+              try { info.left = await L.run(opts.linkCap || 30000, queued, () => true, () => true); }
+              catch (e) { console.warn('[veil] town links', e); } finally { L.close(); }
             }
             await settleFrames;
             if (queued()) return 0;

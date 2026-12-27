@@ -234,6 +234,9 @@
     R.bones[0].position.copy(R.hip);
   }
 
+  // for whoever poses her next: let go now, not on the next frame, when it would undo a pose that is only held
+  if (window.CR_SIG) window.CR_SIG.release = (ent) => { give(ent); ent._sig = null; ent._sgRest = ent._sgStill = ent._sgRun = 0; };
+
   const _e = new THREE.Euler(0, 0, 0, 'YXZ'), _q = Q(), _q2 = Q(), _q3 = Q(), _root = Q(), _hip = Q(), _chest = Q(), _head = Q(), _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4();
   const _s = V(0, 0, 0), _t = V(0, 0, 0), _d = V(0, 0, 0), _p = V(0, 0, 0), _k = V(0, 0, 0), _u = V(0, 0, 0), _f = V(0, 0, 0), _h = V(0, 0, 0), _x = V(0, 0, 0), _c = V(0, 0, 0), _y = V(0, 0, 0), _z = V(0, 0, 0), _H = V(0, 0, 0);
   const turn = (q, y, p, r) => q.setFromEuler(_e.set(p, y, r));

@@ -72,14 +72,14 @@
     // one row of heaped clouds: round puffs on a flat base, each lit as a ball. p = colour, a = cover
     vec4 pRow(float az, float e, float N, float size, float base, float t, vec3 L, vec3 lit, vec3 mid, vec3 low) {
       float u = az * N + t, id = floor(u); vec4 acc = vec4(0.0);
-      for (int c = -1; c <= 1; c++) {
+      for (int c = -1; c <= TURNS(1); c++) {
         float k = mod(id + float(c), N), s0 = h1(k * 3.7 + N), s1 = h1(k * 9.1 + N * 2.0);
         if (s0 < 0.24) continue;
         vec2 p = vec2((u - id - float(c) - 0.5 - (s1 - 0.5) * 0.5) * 6.2832 / N, e - base * (0.75 + 0.7 * s1)) / (size * (0.55 + 0.75 * s0));
         if (abs(p.x) > 1.7 || p.y < -0.25 || p.y > 1.35) continue;
         p += (vec2(vnoise(p * 5.0 + k * 7.0), vnoise(p * 5.0 + k * 7.0 + 31.0)) - 0.5) * 0.20 + (vec2(vnoise(p * 13.0 + k), vnoise(p * 13.0 + k + 17.0)) - 0.5) * 0.085;
         float w = 0.0, m = -1.0; vec3 n = vec3(0.0);
-        for (int j = 0; j < 8; j++) {
+        for (int j = 0; j < TURNS(8); j++) {
           float f = float(j), r0 = h1(k * 17.0 + f * 5.3), x = (f < 5.0 ? (f / 4.0 * 2.0 - 1.0) : (f - 6.0) * 0.52) + (r0 - 0.5) * 0.34, g = max(0.0, 1.0 - x * x * 0.62);
           float r = (0.22 + 0.24 * r0) * (0.55 + 0.55 * g); vec2 q = (p - vec2(x * 0.98, (f < 5.0 ? 0.10 : 0.34 + 0.20 * r0) * g + 0.04)) / r; float d = dot(q, q), v = 1.0 - sqrt(d);
           m = max(m, v * r); if (d < 1.0) { float z = sqrt(1.0 - d), o = exp((z * r + q.y * r * 0.4) * 26.0); w += o; n += vec3(q, z) * o; }
