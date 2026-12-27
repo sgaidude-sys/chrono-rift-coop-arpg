@@ -55,6 +55,7 @@
     const m = new THREE.MeshStandardMaterial({ color: lin(W.skin), roughness: 1, metalness: 0, skinning: true, side: low ? THREE.DoubleSide : THREE.FrontSide }); m.name = 'CastSkin';
     m.onBeforeCompile = (s) => {
       if (window.injectTerrain) window.injectTerrain(s, m);
+      s.uniforms.capU = F4.CAP6;
       const f = (v) => v.toFixed(4), top = W.eye + (W.open ? .0270 : .0400) * W.s,
         jaw = low ? `(ss(${f(low - .120)},${f(low - .030)},cP.y)*ss(${f(low + .054)},${f(low + .032)},cP.y)*ss(-.088,-.030,cP.z))` : '0.';
       s.vertexShader = 'varying vec3 cP;\n' + (low ? 'attribute vec3 was;\n' : '') + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n cP=${low ? 'was' : 'position'};`);
@@ -63,7 +64,7 @@
         objectNormal=normalize(mix(objectNormal,normalize(vec3(was.x,(was.y-${f(W.eye - .014 * W.s)})*.5,was.z-(${f(W.brow - .0882 * W.s)}))),.9*k));}`);
       if (low) s.vertexShader = 'varying vec3 vFw;\n' + s.vertexShader.replace('#include <skinnormal_vertex>', '#include <skinnormal_vertex>\n vFw=normalize(normalMatrix*(skinMatrix*vec4(0.,0.,1.,0.)).xyz);')
         .replace('#include <shadowmap_vertex>', F4.WHOLE6.shadow(`(bindMatrixInverse*(boneMatX*skinWeight.x+boneMatY*skinWeight.y+boneMatZ*skinWeight.z+boneMatW*skinWeight.w)*bindMatrix*vec4(0.,${f(W.eye - .02)},.03,1.)).xyz`));
-      s.fragmentShader = (low ? 'varying vec3 vFw;\n' : '') + 'varying vec3 cP;\nfloat ss(float a,float b,float x){float t=clamp((x-a)/(b-a),0.,1.);return t*t*(3.-2.*t);}\n' + s.fragmentShader.replace('#include <lights_fragment_end>', low ? F4.WHOLE6.light.replace(SUN, shaded(jaw)) : F4.CEL6)
+      s.fragmentShader = (low ? 'varying vec3 vFw;\n' : '') + 'varying vec3 cP;uniform vec2 capU;\nfloat ss(float a,float b,float x){float t=clamp((x-a)/(b-a),0.,1.);return t*t*(3.-2.*t);}\n' + s.fragmentShader.replace('#include <lights_fragment_end>', low ? F4.WHOLE6.light.replace(SUN, shaded(jaw)) : F4.CEL6)
         .replace('#include <clipping_planes_fragment>', low ? `#include <clipping_planes_fragment>
  if(cP.y>${f(low + .034)}&&cP.y<${f(top)}&&cP.z>(cP.y<${f(low + .078)}?${f(W.back[0])}:${f(W.back[1])})&&abs(cP.x)<(cP.z>.02?${f(W.ear)}:.0715))discard;` : '#include <clipping_planes_fragment>')
         .replace('#include <tonemapping_fragment>', `

@@ -175,10 +175,11 @@ vec3 mouthDraw(vec3 col,vec2 p){
   return col;
 }
 `;
-// films: the room may go dark, a face stays readable; skin that is already lit is left alone (measured by the light on it, so dark eyes and brows stay dark)
+// films: the room may go dark, a face stays readable; a film with many lights may hold it short of white (capU: where that starts, how far it still rises); skin that is already lit is left alone (measured by the light on it, so dark eyes and brows stay dark)
 const LIFT=`
 #ifdef CR_FILM
- {vec3 lw=vec3(.3,.59,.11);float L=.52*dot(gl_FragColor.rgb,lw)/max(dot(diffuseColor.rgb,lw),.03);gl_FragColor.rgb*=1.+.60*(1.-smoothstep(.10,.44,L));}
+ {vec3 lw=vec3(.3,.59,.11);float L=.52*dot(gl_FragColor.rgb,lw)/max(dot(diffuseColor.rgb,lw),.03);gl_FragColor.rgb*=1.+.60*(1.-smoothstep(.10,.44,L));
+  if(L>capU.x)gl_FragColor.rgb*=(capU.x+capU.y*(1.-exp((capU.x-L)/capU.y)))/L;}
 #endif`;
 const PEOPLE=window.CR_PAINT&&CR_PAINT.on?'\n#ifndef CR_FILM\n'+CR_PAINT.people('.90','.27')+'\n#endif\n':'';                          // the painted world (mmo_paint.js)
 // Sunlight in two tones with a soft, warm edge. The shadow map still counts where the surface truly faces the light.
@@ -221,7 +222,7 @@ const WHOLE=`#include <lights_fragment_end>
       }
       #endif
       #endif`;
-F4.WHOLE6={light:WHOLE,shadow:ONCE};F4.LIFT6=LIFT;
+F4.WHOLE6={light:WHOLE,shadow:ONCE};F4.LIFT6=LIFT;F4.CAP6={value:[9,1]};
 const cl=v=>v<0?0:v>1?1:v;
 F4.CEL6=CEL;
 // the sculpted surface, unpacked once per face however many people wear it
@@ -247,12 +248,12 @@ F4.build6=function(cls,J,U){
   Object.assign(U,val({fG:new THREE.Vector3(D.ez,N0.mz,N0.bot),fO:D.bot,sE:V4(...S.eye),sT:S.eye[4],sF:V4(...S.iris,...S.lash),sB:V4(...S.brow),sM:V4(S.mouth[0],S.mouth[1],N0.nz,0),sP:new THREE.Vector3(...S.lips),sN:new THREE.Vector2(...S.nose),sL:S.lid,
     sV:{vanguard:.55,arcanist:.7,berserker:.9,ranger:.9}[cls]||.6,sH:new THREE.Vector3(.0405,.006,0),cMid:lin(S.mid),cDark:lin(S.dark),cGlow:lin(S.glow),cLash:lin(S.lashC),cBrow:lin(S.browC),cLip:lin(S.lip)}));
   const m=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.62,metalness:0,transparent:true});m.extensions={derivatives:true};
-  m.onBeforeCompile=s=>{Object.assign(s.uniforms,U);
+  m.onBeforeCompile=s=>{Object.assign(s.uniforms,U);s.uniforms.capU=F4.CAP6;
     s.vertexShader='varying vec3 vFw;\n'+VERT+s.vertexShader.replace('#include <shadowmap_vertex>',ONCE(`vec3(${D.cx.toFixed(5)},${(D.ez-.02).toFixed(5)},-.03)`)).replace('#include <beginnormal_vertex>',`
       vec3 fq=fRest,fd=fMove(fq),n0=toB(normal),tx=normalize(cross(n0,vec3(0.,0.,1.))+vec3(1e-6,0.,0.)),tz=cross(tx,n0);
       vec3 e1=fMove(fq+tx*.0005)-fd,e2=fMove(fq+tz*.0005)-fd;vec3 nn=normalize(cross(e1,e2));if(dot(nn,n0)<0.)nn=-nn;
       vec3 pn=normalize(vec3(fq.x,fq.y-.058,(fq.z-fG.x+.014)*.50));vec3 objectNormal=toG(normalize(mix(nn,pn,.90*(1.-min(1.,fUnd*1.3))*(1.-sst(.040,.075,fq.y)))));`).replace('#include <begin_vertex>','vec3 transformed=position+toG(fd-fq);fP=fRest;fS=fSide;fJ=fUnd;vFw=normalize(normalMatrix*vec3(0.,0.,1.));');
-    s.fragmentShader='varying vec3 vFw;\n'+FRAG+s.fragmentShader.replace('#include <color_fragment>',`
+    s.fragmentShader='varying vec3 vFw;uniform vec2 capU;\n'+FRAG+s.fragmentShader.replace('#include <color_fragment>',`
       vec2 fp=vec2(fP.x+fS,fP.z);vec3 sk=cSkin;
       {vec3 V=normalize(vViewPosition),Ng=normalize(vNormal),a1=dFdx(-vViewPosition),b1=dFdy(-vViewPosition),gA1=cross(b1,Ng),gA2=cross(Ng,a1);float dt=dot(a1,gA1);
        if(abs(dt)>1e-16){vec2 o=(dot(V,gA1)*dFdx(fp)+dot(V,gA2)*dFdy(fp))/dt/max(dot(V,Ng),.35)*.0021;float l=length(o);fPar=-o*min(1.,.0030/max(l,1e-6));}}

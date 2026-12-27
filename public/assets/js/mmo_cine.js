@@ -1207,6 +1207,7 @@
   function frame(S,t,dt,noRender){
     S.def.direct(S,t,dt,noRender);
     if (noRender) return;
+    if(window.CR_FACE4?.CAP6)CR_FACE4.CAP6.value=S.def.skinCap||[9,1];
     S.faces?.(t);
     cameraAt(S, t, dt);
     overlayAt(S, t);

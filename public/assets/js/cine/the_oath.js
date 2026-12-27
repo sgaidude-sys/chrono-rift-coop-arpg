@@ -483,7 +483,7 @@
     if(t>.45&&t<3.95)return ['IV   ·   FOUR HUNDRED YEARS EARLIER','The Oath',pulse(.45,1.25,3.05,3.95,t)];
   }
   window.CR_MEMORY_LIST?.splice(1,0,['the_oath','The Oath']);
-  C.register('the_oath',{name:'The Oath',END,BASE,MUSIC:{file:'score_the_oath.mp3'},LINES,build,shots,direct,mix,overlay,look,detail:pilot.detail,
+  C.register('the_oath',{name:'The Oath',skinCap:[.30,.10],END,BASE,MUSIC:{file:'score_the_oath.mp3'},LINES,build,shots,direct,mix,overlay,look,detail:pilot.detail,
     chapter:'ch_badlands',badge:'IV   ·   FOUR HUNDRED YEARS EARLIER',thumbnail:BASE+'the_oath.webp',stone:true,
     environment:['../npcs/npc_scholar'],rewind:t=>s(41,44,t)*.35});
 })();
