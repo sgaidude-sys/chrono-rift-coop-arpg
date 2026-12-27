@@ -1,5 +1,6 @@
 /* Packs the vertex data of every .glb in a build folder (never the sources):
  *   skin weights  float32 x4 -> uint8 x4      normals  float32 x3 -> int16 x3 (+pad)
+ *   spare layers  TEXCOORD_1.., COLOR_1.. that no material asks for: left out (three.js r128 never reads them)
  *   uvs in 0..1   float32 x2 -> uint16 x2     positions, bones, clips, images: untouched
  * Uses KHR_mesh_quantization, which the r128 GLTFLoader reads natively.
  *   const { slimFolder } = require('./glb_slim.js'); slimFolder(dir)
@@ -11,7 +12,14 @@ function slim(buf) {
   const jl = buf.readUInt32LE(12), J = JSON.parse(buf.slice(20, 20 + jl).toString('utf8')), bin = buf.slice(28 + jl, 28 + jl + buf.readUInt32LE(20 + jl));
   const A = J.accessors || [], BV = J.bufferViews || []; if (!J.meshes || (J.buffers || []).length !== 1) return null;
   if (BV.some((b) => b.extensions) || A.some((a) => a.sparse)) return null;
-  const job = new Map(), keep = new Set();
+  const job = new Map(), keep = new Set(), spare = new Set();
+  if (!/"occlusionTexture"|"texCoord":[1-9]/.test(JSON.stringify(J.materials || []))) {
+    const kept = new Set();
+    for (const m of J.meshes) for (const p of m.primitives) if (!p.extensions) for (const [k, i] of Object.entries(p.attributes)) if (/^(TEXCOORD|COLOR)_[1-9]$/.test(k)) { spare.add(i); delete p.attributes[k]; }
+    for (const m of J.meshes) for (const p of m.primitives) { kept.add(p.indices); for (const i of Object.values(p.attributes)) kept.add(i); }
+    for (const i of kept) spare.delete(i);
+    for (const i of spare) { delete A[i].bufferView; delete A[i].byteOffset; }
+  }
   for (const m of J.meshes) for (const p of m.primitives) {
     if (p.extensions) return null;
     for (const [k, i] of Object.entries(p.attributes)) {
@@ -32,14 +40,14 @@ function slim(buf) {
     }
     made.set(i, { D, stride: size, ct: kind === 'w' ? 5121 : kind === 'n' ? 5122 : 5123 });
   }
-  if (!made.size) return null;
+  if (!made.size && !spare.size) return null;
   const used = new Set(); A.forEach((a, i) => { if (!made.has(i) && a.bufferView !== undefined) used.add(a.bufferView); }); (J.images || []).forEach((im) => im.bufferView !== undefined && used.add(im.bufferView));
   const nb = [], out = [], map = new Map(); let off = 0; const push = (data, meta) => { nb.push(Object.assign({}, meta, { buffer: 0, byteOffset: off, byteLength: data.length })); out.push(data); const g = pad4(data.length) - data.length; if (g) out.push(Buffer.alloc(g)); off += pad4(data.length); return nb.length - 1; };
   BV.forEach((b, i) => { if (used.has(i)) map.set(i, push(bin.slice(b.byteOffset || 0, (b.byteOffset || 0) + b.byteLength), Object.assign({}, b.byteStride && { byteStride: b.byteStride }, b.target && { target: b.target }, b.name && { name: b.name }))); });
   A.forEach((a, i) => { const m = made.get(i); if (m) { a.bufferView = push(m.D, { byteStride: m.stride, target: 34962 }); delete a.byteOffset; delete a.min; delete a.max; a.componentType = m.ct; a.normalized = true; } else if (a.bufferView !== undefined) a.bufferView = map.get(a.bufferView); });
   (J.images || []).forEach((im) => { if (im.bufferView !== undefined) im.bufferView = map.get(im.bufferView); });
-  J.asset.extras = Object.assign({}, J.asset.extras, { crSlim: 1 });            // index.html: the loader turns these back into floats
-  J.bufferViews = nb; J.buffers[0].byteLength = off; for (const k of ['extensionsUsed', 'extensionsRequired']) J[k] = [...new Set([...(J[k] || []), 'KHR_mesh_quantization'])];
+  if (made.size) J.asset.extras = Object.assign({}, J.asset.extras, { crSlim: 1 });            // index.html: the loader turns these back into floats
+  J.bufferViews = nb; J.buffers[0].byteLength = off; if (made.size) for (const k of ['extensionsUsed', 'extensionsRequired']) J[k] = [...new Set([...(J[k] || []), 'KHR_mesh_quantization'])];
   let js = Buffer.from(JSON.stringify(J)); js = Buffer.concat([js, Buffer.alloc(pad4(js.length) - js.length, 32)]); const h = Buffer.alloc(20), h2 = Buffer.alloc(8);
   h.writeUInt32LE(0x46546c67, 0); h.writeUInt32LE(2, 4); h.writeUInt32LE(28 + js.length + off, 8); h.writeUInt32LE(js.length, 12); h.writeUInt32LE(0x4e4f534a, 16); h2.writeUInt32LE(off, 0); h2.writeUInt32LE(0x004e4942, 4);
   const R = Buffer.concat([h, js, h2, ...out]); return R.length < buf.length ? R : null;

@@ -894,11 +894,11 @@
     };
     const plate=faces&&D.id!=='the_oath'?Promise.all([window.CR_HEROFACE?.loadPlate(cls),window.CR_FACE4?.load(cls)]).then(r=>r[0]):null;
     return Promise.all([loadGameSky(),D.boss||D.stone?hallMaps():null,
-      model('assets/models/heroes/hero_'+cls+'.glb?v=6'),npc('ranger',faces?.hasLyra(D.id)),
+      model('assets/models/heroes/hero_'+cls+'.glb?v=7'),npc('ranger',faces?.hasLyra(D.id)),
       model('assets/models/animations_arpg.glb'),D.boss?model(D.boss).catch(()=>null):null,
       loadAudioAssets(ctx,cls,D),
       Promise.all((D.environment||[]).map(key=>
-        key==='../npcs/npc_scholar'&&D.id==='the_oath'?npc('scholar',!!faces):model('assets/models/env/'+key+'.glb'+(key.startsWith('../heroes/')?'?v=5':'')))),
+        key==='../npcs/npc_scholar'&&D.id==='the_oath'?npc('scholar',!!faces):model('assets/models/env/'+key+'.glb'+(key.startsWith('../heroes/')?'?v=7':'')))),
       D.bossSword?model(D.bossSword).catch(()=>null):null,plate]);
   }
   async function createFilm(opt) {
