@@ -130,7 +130,7 @@
     // count without resolving a full-size MSAA buffer behind the veil.
     lvTownDraws() {
       const r = this.renderer, scene = this.scene, cam = this.camera;
-      if (this._ultraLow || !r?.properties?.get || !r.getContext?.()?.fenceSync) return [];
+      if (!r?.properties?.get || !r.getContext?.()?.fenceSync) return [];
       const programs = new Map();
       scene.traverseVisible(o => {
         if (!o.material || !o.layers.test(cam.layers)) return;
@@ -229,7 +229,7 @@
     // Can this browser link shaders in the background? If not, lvWarm does it all in one go, as before.
     lvCanLink() {
       const r = this.renderer;
-      return !!(window.CR_SMOOTH && r?.linkSome && r.linkParallel && !this._ultraLow && !/[?&]shaderdebug/.test(location.search));
+      return !!(window.CR_SMOOTH && r?.linkSome && r.linkParallel && !/[?&]shaderdebug/.test(location.search));
     },
 
     // What lvWarm does, in slices of a few milliseconds, never waiting for the driver. In sight first.
@@ -440,6 +440,8 @@
             // still missing in a single stop: 4-6 s on a computer that has never run the game, longer on a slow one.
             if (info.hunt && this.lvCanLink?.()) {
               const L = this.lvLinker();
+              // The meadow's effects and monsters go in the same queue: lvWarm asks for them all at once.
+              try { this.mqWarmField?.(() => {}); this._mqLink?.(); } catch (e) { console.warn('[veil] meadow links', e); }
               try { info.left = await L.run(opts.linkCap || 30000, queued, () => true, () => true); }
               catch (e) { console.warn('[veil] town links', e); } finally { L.close(); }
             }

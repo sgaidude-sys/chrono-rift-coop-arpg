@@ -2651,7 +2651,7 @@ void main() {
         }
         // What compile() below does, a few milliseconds a frame and never waiting for the driver.
         // Whatever is still missing after the limit is left to compile().
-        if (r.linkSome && r.linkParallel && !this._ultraLow && !Q.has('shaderdebug')) {
+        if (r.linkSome && r.linkParallel && !Q.has('shaderdebug')) {
           const jobs = { todo: [], wait: [] }, until = performance.now() + 9000;
           for (const o of holders) for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m) jobs.todo.push([o, m]);
           jobs.todo.reverse();
@@ -4209,6 +4209,7 @@ void main() {
           const program = pending.shift();
           if (!program.program) continue;
           if (gl.getProgramParameter(program.program, parallel.COMPLETION_STATUS_KHR)) {
+            answers = true;
             program.getUniforms();
             program.getAttributes();
             resolved.add(program.program);
@@ -4219,10 +4220,11 @@ void main() {
       const roots = C.hidden.slice();
       // A number of prop batches start invisible, so C.hidden alone misses them.
       for (const o of Object.values(this.propInst || {})) if (o) roots.push(o);
-      let cursor = 0, index = 0, uploads, late = false, uploadAfter = 0, linkWaits = 0;
+      let cursor = 0, index = 0, uploads, late = false, uploadAfter = 0, waitFrom = 0, answers = false, silent = false;
       // Every program is two long jobs on the processor. More of them than it has cores to spare and the fight itself
       // has to wait for its turn, so a small laptop makes them one at a time.
-      const room = Math.max(1, Math.min(3, Math.floor((window.navigator?.hardwareConcurrency || 4) / 5)));
+      const cores = window.navigator?.hardwareConcurrency || 4;
+      const room = Math.max(1, Math.min(3, Math.floor(cores / 5)));
       const collectTown = o => { collect(o); if (!late) queueGeometry(o); };
       const step = () => {
         if (!C.on || C.stage !== stage) return;
@@ -4235,13 +4237,22 @@ void main() {
           if (cursor === roots.length) {
             r.toneMapping = this.composer && this.fxOn ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
             // Don't queue several fresh links in front of the flight's next
-            // draw. Keep polling while the driver catches up. The late gate
-            // pass can always proceed, even on an unreliable KHR driver.
-            if (!late && pending.length >= room && linkWaits++ < 24) {
-              requestAnimationFrame(step);
-              return;
+            // draw. Keep polling while the driver catches up. The gate pass
+            // may run a few more: all at once they kept fourteen threads busy
+            // and stopped the farewell for 300-600 ms. What is left at the
+            // crossing is built behind the loading screen, where it can't be felt.
+            if (pending.length >= room + (late ? Math.floor(cores / 8) : 0)) {
+              // One slow program must not open the flood. After the limit one
+              // more goes in, and the wait starts again. A driver that has
+              // never answered is waited for once, not every time.
+              waitFrom ||= start;
+              if (answers ? start - waitFrom < 2500 : !silent && start - waitFrom < 900) {
+                requestAnimationFrame(step);
+                return;
+              }
+              silent = !answers;
             }
-            if (pending.length < room) linkWaits = 0;      // a driver that never answers is waited for once, not every time
+            waitFrom = 0;
             if (shadows.length) {
               // r128 draws its shadow pass against an empty scene (no fog).
               lights.fog = null;

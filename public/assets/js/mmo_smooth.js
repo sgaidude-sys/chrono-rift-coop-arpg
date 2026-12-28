@@ -241,8 +241,44 @@
       el.querySelectorAll('.cr-bounty,.cr-wk,.cr-daily-trk,.cr-set-trk,.cr-weekly').forEach((e) => { e.style.cssText += ';display:block!important'; });
       box.appendChild(el);
     }
+    try { lateHud(box); } catch (e) { console.warn('[smooth] late hud', e); }
     document.body.appendChild(box); setTimeout(() => box.remove(), ms || 700);
+    setTimeout(() => box.querySelectorAll('.bar i').forEach((i) => { i.style.transform = 'scaleX(.7123)'; }), 180);
   };
+  // What the calm first levels (mmo_calm.js) hold back, and the marks of the first hunt: the move list, the chest, the ring
+  // round a skill key, the goal arrow, the sprint ring, the banner in red. They used to be drawn for the first time in the
+  // open, the whole lot at once as the road to the Fairy Ring opens: 110-245 ms. Their own small motions are left running,
+  // as a part that moves by itself is drawn its own way.
+  function lateHud(box) {
+    const show = (el, css) => { el.style.cssText += ';visibility:visible!important;opacity:1!important;transition:none!important;' + css; box.appendChild(el); return el; };
+    const copy = (id, cls, css, fix) => {
+      const src = document.getElementById(id); if (!src) return;
+      const el = src.cloneNode(true); el.setAttribute('class', cls); if (fix) fix(el); show(el, css);
+    };
+    const make = (cls, html, css) => { const el = document.createElement('div'); el.className = cls; el.innerHTML = html; show(el, css); return el; };
+    ['show', 'show low', 'show empty'].forEach((c, i) => copy('stamina-ring', c, `display:block!important;left:0;top:0;transform:translate(${300.4 + i * 60}px,300.3px)`, (el) => {
+      const f = el.querySelector('.fill'); if (f && i) f.setAttribute('stroke-dasharray', `${(f.getAttribute('stroke-dasharray') || '85').split(/[ ,]+/)[0] * .4} 114`);
+    }));
+    copy('dir-moves', '', 'display:flex!important;left:30%;bottom:140px', (el) => el.querySelectorAll('.mv').forEach((m, i) => { m.className = 'mv' + ['', ' cd', ' fire', ' break-now'][i % 4]; }));
+    ['on', 'on ready'].forEach((c, i) => copy('cr-chest', c, `display:inline-flex!important;left:${40 + i * 160}px;right:auto;top:420px`, (el) => { const b = el.querySelector('.bar i'); if (b) b.style.width = '40%'; }));
+    ['on danger pop', 'on gold done pop'].forEach((c, i) => copy('cr-op-banner', c, `display:block!important;top:${180 + i * 110}px`, (el) => {
+      const t = el.querySelector('.t'), n = el.querySelector('.c'), b = el.querySelector('.bar i');
+      if (t) t.textContent = 'OLD MOSSBELLY'; if (n) n.textContent = 'Follow the living roots'; if (b) b.style.transform = 'scaleX(.37)';
+    }));
+    copy('cr-op-tip', 'on', 'display:block!important', (el) => { el.textContent = 'Hold to attack'; });
+    make('cr-coach on', '<div class="l">PRESS 2</div>', 'display:block!important;left:600.5px;top:500.5px;width:56px;height:56px');
+    // the names over fallen loot, in the layer they really live in: plain and glowing, whole and part pixels
+    const names = document.getElementById('cr-loot-labels');
+    if (names) {
+      const el = names.cloneNode(false); el.style.zIndex = 'auto';
+      [['', '#c8ccd6', 'ring'], ['', '#2ee68a', 'gloves'], ['', '#4b9eff', 'boot'], [' hi', '#b266ff', 'ring'], [' hi', '#ff9a2e', 'gloves']].forEach(([c, lc, ic], i) => {
+        const d = document.createElement('div'); d.className = 'cr-lpill' + c; d.style.cssText = `display:inline-flex;left:${240 + i * 170}px;top:${330 + (i & 1)}px;--lc:${lc}`;
+        d.innerHTML = `<span class="lp-rar">${c ? '★ Epic' : 'Rare'}</span><span class="lp-name">· <span class="cri cri-${ic}"><img src="assets/icons/skill_ranger_4.webp" alt=""></span> Tidebound Ring${i & 1 ? 's' : ''}</span>`; el.appendChild(d);
+      });
+      show(el, 'display:block!important');
+    }
+    if (document.getElementById('cr-calm-css')) make('', '<div class="a"></div><div class="d">24 m</div>', 'display:block!important;left:700.4px;top:300.6px').id = 'cr-goal-arrow';
+  }
   const orig = GP.renderFrame;
   GP.renderFrame = function () {
     hook(this); if (!warmed) warmPage();

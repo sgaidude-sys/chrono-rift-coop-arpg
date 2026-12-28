@@ -446,7 +446,8 @@
       const tmp = new THREE.Scene(), proxies = new THREE.Group();
       tmp.fog = this.scene.fog; tmp.environment = this.scene.environment;
       this.scene.traverseVisible(o => { if (o.isLight) tmp.children.push(o); });
-      const lightCount = tmp.children.length, actors = [];
+      let lightCount = tmp.children.length;
+      const actors = [];
       tmp.add(proxies);
       const origin = V(0,0,0);
       makeTear(proxies, origin, 0);
@@ -565,19 +566,24 @@
         // If the signal is in flight the scene owns it until mqClearFx.
         disposeObj(proxies);
         for (const material of held) material.dispose();
-        this._mqFinishWarm = this._mqWarm = null;
+        this._mqFinishWarm = this._mqLink = this._mqWarm = null;
       };
-      const finish = draws => {
-        this._mqFinishWarm = null;
+      const link = () => {
         // Use the restored town lights and environment for the actual draw.
         const lights = [];
         this.scene.traverseVisible(o => { if (o.isLight) lights.push(o); });
         tmp.children.splice(0, lightCount, ...lights);
+        lightCount = lights.length;
         tmp.fog = this.scene.fog;
         tmp.environment = this.scene.environment;
         this.renderer.compile(tmp, this.camera);
+        return lights.length;
+      };
+      const finish = draws => {
+        this._mqFinishWarm = this._mqLink = null;
+        const lit = link();
         if (!this._ultraLow && actors.length) {
-          if (!draws) this.warmStoryDraw?.(tmp,actors,lights.length);
+          if (!draws) this.warmStoryDraw?.(tmp,actors,lit);
           else {
             // Keep the driver's first-use queue short. The veil polls a
             // fence between groups within its existing upload budget.
@@ -585,7 +591,7 @@
             for (let i=0; i<actors.length; i+=size) {
               const group = actors.slice(i, i+size);
               draws.push(() => {
-                if (this._mqWarm) this.warmStoryDraw?.(tmp,group,lights.length);
+                if (this._mqWarm) this.warmStoryDraw?.(tmp,group,lit);
               });
             }
           }
@@ -593,6 +599,7 @@
       };
       if (stage) {
         this._mqFinishWarm = finish;
+        this._mqLink = link;                           // the loading screen queues these with the town's own shaders
         tmp.traverse(o => { if (o.material) stage(o); });
       } else finish(batches);
     },

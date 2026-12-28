@@ -707,8 +707,9 @@ function townDrawTests(){
   assert.ok(visible.every(o=>seen.includes(o)));
   r.render=()=>{throw Error('interrupted');};
   assert.throws(passes[1],/interrupted/); check();
+  // the lowest setting needs the small first draws most: without them the first full one stopped for 0.8-2.5 s
   game._ultraLow=true;
-  assert.equal(game.lvTownDraws().length,0);
+  assert.equal(game.lvTownDraws().length,3);
   game._ultraLow=false; r.getContext=()=>({});
   assert.equal(game.lvTownDraws().length,0);
 }
