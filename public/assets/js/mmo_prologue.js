@@ -456,7 +456,7 @@
     const portrait = 'assets/icons/portrait_' + cls + '.webp?v=4';
     voiced(game, id, who, portrait, text, secs, maxWait);
   }
-  window.CR_OP_UI = { talk: (...a) => talk(...a), voiced: (...a) => voiced(...a), heroTalk: (...a) => heroTalk(...a),
+  window.CR_OP_UI = { ensure: () => ensureUi(), talk: (...a) => talk(...a), voiced: (...a) => voiced(...a), heroTalk: (...a) => heroTalk(...a),
     caption: (...a) => caption(...a), hideTalk: () => hideTalk(), LYRA, speechLeft: () => speechLeft(), clearSpeech: () => clearSpeech(), dropQueued: () => dropQueued(),
     banner: (...a) => banner(...a), hideBanner: () => hideBanner(), coach: (...a) => coach(...a), hideCoach: (id) => hideCoach(id), hints: (l) => hints(l), clearHint: (k) => clearHint(k), touch: () => isTouch() };
   // a large centred caption ("PROLOGUE · You are Lyra…") that fades in and out

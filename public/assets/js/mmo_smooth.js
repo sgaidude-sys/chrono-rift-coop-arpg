@@ -127,7 +127,7 @@
     const d = document.createElement('div'); d.id = 'cr-warm'; d.setAttribute('aria-hidden', 'true');
     d.style.cssText = 'position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:1;opacity:.02;overflow:hidden;contain:strict';
     d.innerHTML = LOOKS.map((c, i) => `<div style="position:absolute;left:${(i % 6) * 16}vw;top:${Math.floor(i / 6) * 30}vh;width:15vw;height:20vh;font:700 22px serif;color:#fff;${c}">Rift</div><div style="position:absolute;will-change:transform;left:${(i % 6) * 16 + 4}vw;top:${Math.floor(i / 6) * 30 + 8}vh;width:9vw;height:12vh;font:500 15px sans-serif;color:#fff;transform:scale(${1 + i * .07});${c}">Signal</div>`).join('');
-    document.body.appendChild(d); setTimeout(() => d.remove(), 900);
+    document.body.appendChild(d); gone(d, 900);
     try { strokes(); } catch (e) { /* only a warm-up */ }
   }
   // The same for the fight's own panels. The beach shows them one by one: the ultimate lighting up over a
@@ -151,6 +151,8 @@
       // bars that are still empty have never been drawn at all: fill them, and let them move
       el.querySelectorAll('.ui-thin > i, .ui-bar .fill').forEach((f) => { f.style.width = '40%'; f.style.transform = 'none'; });
       const y = el.querySelector('.ui-thin.syn'); if (y) y.classList.add('full');
+      // the Fortune bar when Frenzy starts: it pulses and its label turns orange (170-220 ms in the middle of a fight)
+      const fo = el.querySelector('.ui-thin.fortune'), fv = el.querySelector('.fortl .v'); if (fo) setTimeout(() => { fo.classList.add('hot'); if (fv) fv.innerHTML = '<span class="frz">FRENZY 2× XP 20s</span>'; }, 420);
     });
     copy('boss-hud', (el) => {
       el.classList.add('visible'); el.style.cssText += ';position:absolute;right:20px;top:120px;width:420px';
@@ -193,7 +195,7 @@
       own.forEach((f) => { if (/^boss-hp-/.test(f.id) || f.closest('.mp,.syn,.ui-bar,.bar,.gauge')) f.style.transform = `scaleX(${k})`; else f.style.width = k * 100 + '%'; });
       run.querySelectorAll('i').forEach((i) => { const a = i.dataset.a || (i.dataset.a = i.style.getPropertyValue(i.dataset.k)); i.style.setProperty(i.dataset.k, back ? a : i.dataset.b); });
     };
-    setTimeout(() => slide(false), 120); setTimeout(() => { slide(true); drop.classList.add('out'); }, 640); setTimeout(() => box.remove(), ms || 1300);
+    setTimeout(() => slide(false), 120); setTimeout(() => { slide(true); drop.classList.add('out'); }, 640); gone(box, ms || 1300);
   };
   // The bag, the constellations, the daily cache and the loot sack: each was a stop the first time it opened. Draw them
   // once with this hero's own gear, over the veil and far too faint to see. They are copies: no window counts as open.
@@ -224,10 +226,13 @@
     });
     const worn = Object.values(g.mmoState.equip || {}).find(Boolean);
     if (worn && g.itemTooltipHtml) copy('mmo-item-tip', null, (el) => { el.style.cssText = 'display:block!important;left:40%;top:120px'; el.innerHTML = g.itemTooltipHtml(worn, true); });
-    document.body.appendChild(box); setTimeout(() => box.remove(), ms || 900);
+    document.body.appendChild(box); gone(box, ms || 900);
   };
   // The quest list and the fight's tip card. A new hero is spared both until the first episode is over (mmo_calm.js),
   // so they used to be drawn for the first time in the open, on the way to the Fairy Ring: 120-160 ms each.
+  // Take the copies away only once they have really been painted: on a busy graphics card the page goes without a new frame
+  // for a second and more, and copies removed on the clock alone were never drawn.
+  function gone(box, ms) { setTimeout(() => { let n = 10; const f = () => { if (--n > 0) requestAnimationFrame(f); else box.remove(); }; f(); setTimeout(() => box.remove(), 4000); }, ms); }
   let warmedStory = false;
   S.warmStory = function (g, ms) {
     if (warmedStory || document.body.classList.contains('touch-ui')) return; warmedStory = true;
@@ -242,7 +247,7 @@
       box.appendChild(el);
     }
     try { lateHud(box); } catch (e) { console.warn('[smooth] late hud', e); }
-    document.body.appendChild(box); setTimeout(() => box.remove(), ms || 700);
+    document.body.appendChild(box); gone(box, ms || 700);
     setTimeout(() => box.querySelectorAll('.bar i').forEach((i) => { i.style.transform = 'scaleX(.7123)'; }), 180);
   };
   // What the calm first levels (mmo_calm.js) hold back, and the marks of the first hunt: the move list, the chest, the ring
@@ -267,6 +272,16 @@
     }));
     copy('cr-op-tip', 'on', 'display:block!important', (el) => { el.textContent = 'Hold to attack'; });
     make('cr-coach on', '<div class="l">PRESS 2</div>', 'display:block!important;left:600.5px;top:500.5px;width:56px;height:56px');
+    // the line of dialogue in each speaker's colours, sliding in and at rest, and the Signal's voice breaking up: its box was
+    // drawn for the first time a few seconds after every arrival, 240-300 ms twice over
+    window.CR_OP_UI?.ensure?.();
+    ['sp-sig', 'sp-sig', 'sp-lyra', 'sp-hero', 'sp-foe'].forEach((c, i) => copy('cr-op-talk', c + ' on speaking', `display:flex!important;left:${20 + (i % 2) * 480}px;right:auto;top:${90 + (i >> 1) * 130}px;bottom:auto;--dur:1s`, (el) => {
+      el.querySelector('.pf').innerHTML = '<img src="assets/icons/portrait_lyra.webp" alt="" style="width:100%;height:100%;object-fit:cover;object-position:50% 18%;display:block;border-radius:50%">';
+      el.querySelector('.nm').textContent = 'The Signal'; const t = el.querySelector('.tx'); t.textContent = 'You carried the hour this far.'; t.classList.toggle('typing', !i);
+      if (i === 1) t.style.cssText = 'animation:none!important;opacity:.55;text-shadow:2px 0 rgba(190,120,255,.7),-2px 0 rgba(90,220,255,.5)';
+    }));
+    // the lines that say what fell: plain, glowing for the good ones, and leaving (100-170 ms as a boss dropped its first piece)
+    make('', ['', ' hi', ' hi out', ' out'].map((c, i) => `<div class="lf${c}" style="--lc:${['#2ee68a', '#ff9a2e', '#b266ff', '#4b9eff'][i]}"><b>★ Tidebound Ring</b><small>Epic · equipped</small></div>`).join(''), 'display:flex!important').id = 'loot-feed';
     // the names over fallen loot, in the layer they really live in: plain and glowing, whole and part pixels
     const names = document.getElementById('cr-loot-labels');
     if (names) {
