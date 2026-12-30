@@ -1112,7 +1112,10 @@
         if(size!==held.size){firstDraws.push(batch[i]);await pace();}
         if(i%5===4)await stage();
       }
-      const deadline=performance.now()+(opt.job?9000:4000);
+      // While programs keep finishing, keep waiting. A fixed four seconds was just enough on a fast computer: on others
+      // whatever was left stopped the page for up to two seconds, all at once.
+      let deadline=performance.now()+(opt.job?9000:4000);
+      const limit=performance.now()+13000;
       // Even asking whether a program is ready waits for everything sent before it.
       if(opt.job)for(let i=0;i<20&&!opt.job.live;i++)await stage(true);
       const links=renderer.info.programs.filter(p=>p.program&&held.has(p.cacheKey));
@@ -1121,14 +1124,15 @@
       // and spread the texture/vertex uploads over separate paints.
       while(ext && links.length && performance.now()<deadline){
         if(gl.isContextLost())throw Error('lost cinematic context');
-        const start=performance.now();
-        for(let i=0;i<(opt.job&&!opt.job.live?1:8)&&links.length;i++){
-          const program=links[0];
-          if(!gl.getProgramParameter(program.program,ext.COMPLETION_STATUS_KHR))break;
+        const start=performance.now(), behind=opt.job&&!opt.job.live;     // the game is still on screen
+        for(let i=0,n=0;i<links.length&&n<(behind?1:16);){
+          const program=links[i];
+          if(!gl.getProgramParameter(program.program,ext.COMPLETION_STATUS_KHR)){if(behind)break;i++;continue;}
           program.getUniforms();
           program.getAttributes();
-          links.shift();
-          if(performance.now()-start>2.5)break;
+          links.splice(i,1);n++;
+          deadline=Math.min(limit,Math.max(deadline,performance.now()+3000));
+          if(performance.now()-start>(behind?2.5:14))break;
         }
         await stage(true);
       }
@@ -1343,7 +1347,7 @@
       // Skip and timeout work even while requests are still in flight.
       const cancel=new Promise((_,reject)=>{
         finish=()=>reject(new Error('pilot skipped'));
-        loading=setTimeout(()=>reject(new Error('pilot load timeout')),opt.game?8000:20000);
+        loading=setTimeout(()=>reject(new Error('pilot load timeout')),20000);   // (at 8 s a slow computer never got to see a film)
       });
 
       // A second renderer competing with the live Fairy Ring causes

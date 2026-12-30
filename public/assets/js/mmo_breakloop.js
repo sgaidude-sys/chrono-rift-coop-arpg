@@ -39,7 +39,7 @@
     breakerFxRadius: 3.6, seismicFxRadius: 4.7, faultTime: 1.9,
     rangedCues: true, spellWidth: 1.14, spellOpacity: .95, iceIntensity: .29,
     ink: true, inkOpacity: .74, inkWidth: .68, inkAirTime: .115,
-    links: true, linkWindow: .58, linkGap: .19,
+    links: true, linkWindow: .58, ultWindow: 3, linkGap: .19,
     // Multipliers on identified local combo contacts only. Skills, gear procs,
     // environmental damage and replicated damage keep their own coefficients.
     // Heavy hits already crit in core. Bias the melee payoff toward hit three.
@@ -1128,7 +1128,8 @@
                this._blVault || this.blInFight()) && this.blLinkWait(slot)) {
             if (p.cooldowns[slot] > T.pressBuffer || (slot === 5 && !(p.synergy >= 100))) return;
             this._blQueued = this._blBuffer = null;
-            this._blLink = {p, slot, left:T.linkWindow};
+            // An ultimate is never lost: pressed in the air or in the middle of a combo, it comes out on landing.
+            this._blLink = {p, slot, left:slot === 5 ? T.ultWindow : T.linkWindow};
             return;
           }
         }
@@ -1244,10 +1245,11 @@
       if (this._blAirSkill && (this._blAirSkill !== p || (p.grounded && p.pos.y <= .12))) this._blAirSkill = null;
       if (!q) return;
       if (!T.links || q.p !== p || !this.isSimHost() || (q.left -= dt) <= 0 ||
-          this.blBlocked(true) || (q.slot === 5 && !(p.synergy >= 100))) {
+          (q.slot === 5 ? !(p.synergy >= 100) || p.dead || p.hp <= 0 || this.cutsceneActive || p._mount || p._swim : this.blBlocked(true))) {
         this._blLink = null;
         return;
       }
+      if (q.slot === 5 && this.blBlocked(true)) return;       // a dodge or a flinch: right after it
       if (this.blLinkWait(q.slot)) return;
       this._blLink = null;
       this.useSkill(q.slot);
