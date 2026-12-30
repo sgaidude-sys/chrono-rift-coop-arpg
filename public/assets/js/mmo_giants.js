@@ -64,13 +64,13 @@
   //  motion: (unrigged only) how the vertex shader moves it · rotY: turns it to face +z
   const CLIPS = { Idle_Loop: 'Idle', Jog_Fwd_Loop: 'Walk', Walk_Loop: 'Walk', Sprint_Loop: 'Walk', Sword_Attack: 'Attack', Sword_Heavy_Combo: 'Attack2', Taunt: 'Roar', Hit_Chest: 'Hit', Death01: 'Death' };
   const MODELS = {
-    'giant/ignaroth': { file: 'giants/ignaroth' + (PHONE ? '_lite.glb?v=3' : '.glb?v=4'), rigged: true, wings: true },
+    'giant/ignaroth': { file: 'giants/ignaroth' + (PHONE ? '_lite.glb?v=4' : '.glb?v=5'), rigged: true, wings: true },
     'giant/thornback': { file: 'giants/thornback' + (PHONE ? '_lite.glb' : '.glb?v=3'), rigged: true },
     'giant/hywirl': { file: 'giants/hywirl' + sfx + '.glb?v=2', rigged: true, rotY: Math.PI / 2, tint: [0x8fcfff, 0.35] },      // pale model: a touch of storm blue under the game's light
     'giant/leviathan': { file: 'giants/leviathan' + sfx + '.glb?v=2', rigged: true },
     // the scythe baked into the model (child of the right-hand bone) was held by the end of its shaft and poked out
     // sideways, and his clips are sword clips: it is hidden and he carries a sword in his fist instead (?malsword=0: scythe)
-    'giant/malakor_knight': { file: 'giants/malakor_knight' + sfx + '.glb?v=2', rigged: true, sword: new URLSearchParams(location.search).get('malsword') !== '0' },
+    'giant/malakor_knight': { file: 'giants/malakor_knight' + sfx + '.glb?v=3', rigged: true, sword: new URLSearchParams(location.search).get('malsword') !== '0' },
     // the titan: a blade-armed colossus rooted on its pedestal (rigged in Blender); Malakor becomes it in his last phase
     'giant/malakor_titan': { file: 'giants/malakor_titan' + sfx + '.glb?v=2', rigged: true }
   };

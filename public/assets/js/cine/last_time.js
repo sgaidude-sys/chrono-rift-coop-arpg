@@ -702,7 +702,7 @@
   }
   player.register('last_time',{END,LINES,MUSIC,BASE,detail:chapterRing,build,shots:buildShots,direct:update,mix,overlay,
     bossSword:'assets/models/weapons/Sword_Golden.glb',knightSword,
-    boss:'assets/models/bosses/giants/malakor_knight_lite.glb?v=2',
+    boss:'assets/models/bosses/giants/malakor_knight_lite.glb?v=3',
     chapter:'last_time',name:'The Last Time',badge:'PROLOGUE',thumbnail:'assets/cine/pilot/cover.webp',
     whiteAt:77.8, look, rewind:t=>smooth(60,68,t)-smooth(70,73,t)*.4
   });

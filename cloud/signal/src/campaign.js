@@ -1,5 +1,5 @@
 // Append only. mmo_track.js uses the same bit positions across builds.
-export const campaignColumns = ['journey','frames','slow','impmax','wyrmmax','fungmax','active','cold','film','filmsec','lastbeat','discoveries'];
+export const campaignColumns = ['journey','frames','slow','impmax','wyrmmax','fungmax','active','cold','film','filmsec','lastbeat','discoveries','toplay'];
 // Low six bits of mmo_track.lastbeat. Only compare new, inactive visits.
 // A final recorded location is not proof of why someone left.
 const beats = ['', 'Opening','Hero picker','Loading','Waiting for art','Beach wake',

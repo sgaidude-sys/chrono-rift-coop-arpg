@@ -63,12 +63,16 @@
   // a hidden tab gets no animation frames: never wait on them for long
   const frames = (n) => new Promise((r) => { let k = 0; const to = setTimeout(r, 120 * n + 200); const f = () => { if (++k >= n) { clearTimeout(to); r(); } else requestAnimationFrame(f); }; requestAnimationFrame(f); });
   const smooth = (minMs, capMs, okFn, stopFn) => new Promise((resolve) => {
-    const t0 = performance.now(); let last = t0, good = 0, done = false;
+    const t0 = performance.now(), past = []; let last = t0, good = 0, done = false;
     const end = () => { if (!done) { done = true; resolve(Math.round(performance.now() - t0)); } };
     const tick = () => {
       if (done) return;
       const n = performance.now(), dt = n - last; last = n;
-      good = (dt < 40 && (!okFn || okFn())) ? good + 1 : 0;
+      // A slow computer never draws a frame in 40 ms: waiting for eight of those always ran into the cap (3 s of
+      // nothing on the way into town). There, steady is what counts: no frame much longer than its usual one.
+      past.push(dt); if (past.length > 13) past.shift();
+      const usual = past.length > 8 ? past.slice().sort((a, b) => a - b)[past.length >> 1] : 0;
+      good = ((dt < 40 || (usual && dt < 110 && dt < usual * 1.35)) && (!okFn || okFn())) ? good + 1 : 0;
       if ((n - t0 >= minMs && good >= 8) || n - t0 >= capMs || (stopFn && stopFn())) { end(); return; }
       requestAnimationFrame(tick);
     };
@@ -270,15 +274,15 @@
       };
       return {
         // resolves when every shader is linked and every texture is up (and `ready` says no more is coming), or after `limit`
-        run: async (limit, stop, ready, show) => {
+        run: async (limit, stop, ready, show, ms = 5, fresh = 2) => {
           const t0 = performance.now();
           let left = 1, again = 3;
           collect();
           while (open && performance.now() - t0 < limit && !(stop && stop()) && !r.getContext().isContextLost()) {
             const tone = r.toneMapping, at = performance.now();
             r.toneMapping = (this.composer && this.fxOn) ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
-            try { left = r.linkSome(scene, cam, jobs, 5, 2); } finally { r.toneMapping = tone; }
-            while (pics.length && performance.now() - at < 8) r.initTexture(pics.pop());
+            try { left = r.linkSome(scene, cam, jobs, ms, fresh); } finally { r.toneMapping = tone; }
+            while (pics.length && performance.now() - at < ms + 3) r.initTexture(pics.pop());
             if (show && show()) P.real = 1 - (left + pics.length) / Math.max(1, total + images.size);
             // models and props that arrived meanwhile
             if (!left && !pics.length && (!this._superWarmQ || performance.now() - t0 > 3000) && ready() && (!again-- || !collect())) break;
@@ -368,6 +372,7 @@
         this._raiseNext = false;
         if (this.gfxQuality === 'low' && !this._ultraLow) { try { this.setGraphicsQuality('medium', true); } catch (e) { console.warn('[veil] graphics', e); } }
       }
+      const at = info.at = {}, mark = k => { at[k] = Math.round(performance.now() - info.t0); };   // where the wait went (window.CR_LVEIL.at)
       const linker = bg ? this.lvLinker() : null;
       if (work) { try { work(); } catch (e) { console.warn('[veil] work failed', e); } }
       this._lv = (async () => {
@@ -381,8 +386,8 @@
           const begun = performance.now(), more = () => !!(this._lvExtra && this._lvExtra.length);
           if (linker) linking = linker.run(opts.linkCap || 9000, more, () => modelsIn, () => modelsIn);   // shaders and models load side by side
           if (zone) info.models = await this.lvPreloadZone(zone, opts.preloadCap || 2500);
-          modelsIn = true;
-          if (opts.until) { pPhase(P.cur, 82, 'Loading'); await Promise.race([opts.until(), wait(opts.untilCap || 4000)]); }
+          modelsIn = true; mark('models');
+          if (opts.until) { pPhase(P.cur, 82, 'Loading'); await Promise.race([opts.until(), wait(opts.untilCap || 4000)]); mark('until'); }
           const queued = () => !!(this._lvExtra && this._lvExtra.length);
           const settle = async () => {
             if (queued()) return 0;
@@ -435,6 +440,7 @@
             if (info.hunt && this._cove?.stage?.finishLinks) {
               try { await this._cove.stage.finishLinks(() => frames(1)); }
               catch (e) { console.warn('[veil] deferred town links',e); }
+              mark('finish');
             }
             // The town's shaders, in slices, until the driver has them all. compile() below waits for every one that is
             // still missing in a single stop: 4-6 s on a computer that has never run the game, longer on a slow one.
@@ -442,8 +448,9 @@
               const L = this.lvLinker();
               // The meadow's effects and monsters go in the same queue: lvWarm asks for them all at once.
               try { this.mqWarmField?.(() => {}); this._mqLink?.(); } catch (e) { console.warn('[veil] meadow links', e); }
-              try { info.left = await L.run(opts.linkCap || 30000, queued, () => true, () => true); }
+              try { info.left = await L.run(opts.linkCap || 30000, queued, () => true, () => true, this._ultraLow ? 40 : 22, 6); }   // nothing moves behind this screen but the bar: bigger bites
               catch (e) { console.warn('[veil] town links', e); } finally { L.close(); }
+              mark('links');
             }
             await settleFrames;
             if (queued()) return 0;
@@ -474,7 +481,7 @@
               if (this._lvOffscreen && budget>0) await this.lvDrainUploads(budget);
             } finally { this._lvOffscreen = false; }
             if (queued()) return 0;
-            info.warm2 = this.lvWarm(opts.skipBeach);
+            info.warm2 = this.lvWarm(opts.skipBeach); mark('warm');
             pPhase(P.cur, 99, 'Warming up');
             let used = 0;
             const min = opts.min || 350, cap = opts.cap || 4000;
@@ -507,6 +514,7 @@
               if (queued()) return 0;
               info.townWarm = used = Math.round(performance.now()-start);
             }
+            mark('town');
             // Only count visible full-resolution renders towards stability.
             return used + await smooth(Math.max(0,min-used), Math.max(0,cap-used), opts.ok, queued);
           };

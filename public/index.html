@@ -6,12 +6,13 @@
   <link rel="icon" href="icon-192.png" type="image/png">
   <script>(function () { try { var q = new URLSearchParams(location.search); if (q.get('portal') === '1' || q.get('offline') === '1') window.CR_OFFLINE = true; if (q.get('fresh') === '1') { ['cr_char', 'cr_goto', 'cr_after_lyra'].forEach(function (k) { sessionStorage.removeItem(k); }); ['cr_guest_chars', 'arpg_player_token', 'cr_hud_mode', 'cr_tips_seen'].forEach(function (k) { localStorage.removeItem(k); }); q.delete('fresh'); var qs = q.toString(); history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash); } } catch (e) {} })();</script>
   <!-- start-up timing: window.CR_PERF.marks (ms since page start) and main-thread stalls over 50 ms -->
-  <!-- Lite start for weak devices (a half-and-half test), decided first, before anything downloads or draws.
-       Play data: ~4 in 10 new players ran the opening under 20 fps; slow computers kept ~1 in 4 past 2 minutes.
+  <!-- Lite start for every weak device, decided first, before anything downloads or draws.
+       Play data: most desktop players are on integrated graphics; Lite gave them 28 fps instead of 23, and 45% of them
+       finished the opening instead of 33% (a half-and-half test until 30 Dec 2026).
        weak = software rendering, Intel / basic AMD integrated graphics on a computer, an older phone GPU, or <= 4 cores.
-       Each weak device is put in one half once (localStorage cr_lite_v1): w1 Lite = no anti-aliasing, fewer pixels,
-       no shadows, Low + Ultra Low from the first frame and the short Ignaroth stand; w0 = as before; s = not weak.
-       mmo_track.js reports lt (0 w0, 1 w1, 2 s) and gpu. ?lite=1 / ?lite=0 force a half; ?lite=off = no test. -->
+       Remembered in localStorage cr_lite_v1: w1 Lite = no anti-aliasing, fewer pixels, no shadows, Low + Ultra Low
+       from the first frame and the short Ignaroth stand; s = not weak. (w0, the old other half, becomes w1.)
+       mmo_track.js reports lt (0 w0, 1 w1, 2 s) and gpu. ?lite=1 / ?lite=0 force it on / off; ?lite=off = not decided. -->
   <script>(function () {
   'use strict';
   const q = new URLSearchParams(location.search);
@@ -49,12 +50,9 @@
   else if (q.get('lite') === '0') arm = 'w0';
   else {
     let saved = null; try { saved = localStorage.getItem(KEY); } catch (e) { /* storage blocked */ }
-    if (saved === 'w0' || saved === 'w1' || saved === 's') arm = saved;
+    if (saved === 'w1' || saved === 's') arm = saved;
     else {
-      if (weak()) {
-        let r = Math.random(); try { const a = new Uint8Array(1); crypto.getRandomValues(a); r = a[0] / 256; } catch (e) { /* Math.random */ }
-        arm = r < 0.5 ? 'w1' : 'w0';
-      }
+      if (saved === 'w0' || weak()) arm = 'w1';
       try { localStorage.setItem(KEY, arm); } catch (e) { /* storage blocked: decided again next visit */ }
     }
   }
@@ -113,7 +111,7 @@
     // a brand-new portal player picks a hero on the loading screen: that hero's model downloads the moment they tap
     window.CR_FIRST = first && !!window.CR_OFFLINE;
     var firstCove = window.CR_FIRST && !/[?&]cove=0\b/.test(location.search);
-    window.CR_COVE_PACK_URL = A + 'world/cove.crpk?v=2';
+    window.CR_COVE_PACK_URL = A + 'world/cove.crpk?v=3';
     // kept in memory and handed to the model loader (gltf_dequant.js), so nothing downloads twice
     var P = window.CR_PREFETCH = {};
     function pre(u) { try { var abs = new URL(A + u, location.href).href; if (P[abs]) return;
@@ -130,7 +128,7 @@
       if (!/^(vanguard|ranger|arcanist|berserker)$/.test(cls)) return;
       // Hover/focus may already have handed this model to GLTFLoader.
       // A direct click or number-key pick can still prefetch before boot.
-      if (!window.game?._heroPre?.[cls]) pre('models/heroes/hero_' + cls + '.glb?v=7');
+      if (!window.game?._heroPre?.[cls]) pre('models/heroes/hero_' + cls + '.glb?v=9');
       if (firstCove && !window.CR_COVE_FETCH) {
         window.CR_COVE_FETCH = fetch(window.CR_COVE_PACK_URL, { priority: 'low' })
           .then(function (r) { return r.ok ? r : null; }).catch(function () { return null; });
@@ -1470,7 +1468,7 @@
        preload scanner still starts these downloads straight away (see the splash above) -->
   <script src="assets/js/three-r128.js?v=6"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
-  <script src="assets/js/gltf_dequant.js?v=2"></script>
+  <script src="assets/js/gltf_dequant.js?v=3"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
@@ -1976,7 +1974,7 @@
         id: 'vanguard',
         title: 'Vanguard Knight',
         badge: 'V',
-        model: 'assets/models/heroes/hero_vanguard.glb?v=7',
+        model: 'assets/models/heroes/hero_vanguard.glb?v=9',
         modelScale: 1.00,
         defaultWeapon: 'Sword_Golden',
         defaultOffhand: 'Shield_Celtic_Golden',
@@ -1996,7 +1994,7 @@
         id: 'ranger',
         title: 'Shadow Ranger',
         badge: 'R',
-        model: 'assets/models/heroes/hero_ranger.glb?v=7',
+        model: 'assets/models/heroes/hero_ranger.glb?v=9',
         modelScale: 1.06,
         defaultWeapon: 'Bow_Golden',
         defaultOffhand: 'Dagger_2',
@@ -2016,7 +2014,7 @@
         id: 'arcanist',
         title: 'Astral Arcanist',
         badge: 'A',
-        model: 'assets/models/heroes/hero_arcanist.glb?v=7',
+        model: 'assets/models/heroes/hero_arcanist.glb?v=9',
         modelScale: 1.03,
         defaultWeapon: 'Staff_Arcane',
         defaultOffhand: '',
@@ -2036,7 +2034,7 @@
         id: 'berserker',
         title: 'Berserker Warlord',
         badge: 'B',
-        model: 'assets/models/heroes/hero_berserker.glb?v=7',
+        model: 'assets/models/heroes/hero_berserker.glb?v=9',
         modelScale: 1.07,
         defaultWeapon: 'Axe_Double',
         defaultOffhand: 'Hammer_Double',
@@ -2234,7 +2232,7 @@
         title: 'Ashenvale Master Artisan',
         badge: '⚒️',
         modelKey: 'npc_blacksmith',
-        modelUrl: 'assets/models/npcs/npc_blacksmith.glb',
+        modelUrl: 'assets/models/npcs/npc_blacksmith.glb?v=2',
         x: -7.5,
         z: 8,
         yaw: 1.05,
@@ -2247,7 +2245,7 @@
         title: 'Sanctuary Sun-Priestess',
         badge: '✨',
         modelKey: 'npc_cleric',
-        modelUrl: 'assets/models/npcs/npc_cleric.glb',
+        modelUrl: 'assets/models/npcs/npc_cleric.glb?v=2',
         x: 7.5,
         z: 8,
         yaw: -1.05,
@@ -2260,7 +2258,7 @@
         title: 'Astral Rift Navigator',
         badge: '🌀',
         modelKey: 'npc_ranger',
-        modelUrl: 'assets/models/npcs/npc_ranger.glb',
+        modelUrl: 'assets/models/npcs/npc_ranger.glb?v=2',
         x: 2.4,
         z: 1.5,
         yaw: 0.15,
@@ -2273,7 +2271,7 @@
         title: 'Archivist of Ashenvale',
         badge: '📜',
         modelKey: 'npc_scholar',
-        modelUrl: 'assets/models/npcs/npc_scholar.glb',
+        modelUrl: 'assets/models/npcs/npc_scholar.glb?v=2',
         x: -4.5,
         z: 13.5,
         yaw: 2.45,
@@ -4063,7 +4061,7 @@
         });
 
         ['npc_blacksmith', 'npc_cleric', 'npc_scholar', 'npc_ranger'].forEach((nKey) => {
-          const nUrl = `assets/models/npcs/${nKey}.glb`;
+          const nUrl = `assets/models/npcs/${nKey}.glb?v=2`;
           this.loader.load(
             nUrl,
             (gltf) => {
@@ -11920,7 +11918,7 @@
   <script src="assets/js/mmo_data.js?v=31"></script>
   <script src="assets/js/world_core.js?v=29"></script>
   <script src="assets/js/mmo_architecture.js?v=30"></script>
-  <script src="assets/js/mmo_world.js?v=95"></script>
+  <script src="assets/js/mmo_world.js?v=96"></script>
   <script src="assets/js/mmo_rpg.js?v=53"></script>
   <script src="assets/js/mmo_audio.js?v=23"></script>
   <script src="assets/js/mmo_vfx.js?v=25"></script>
@@ -11979,8 +11977,8 @@
   <script src="assets/js/mmo_foes.js?v=5"></script>
   <script src="assets/js/mmo_legend.js?v=4"></script>
   <script src="assets/js/mmo_rewards.js?v=20"></script>
-  <script src="assets/js/mmo_flair.js?v=26"></script>
-  <script src="assets/js/mmo_heropbr.js?v=4"></script>
+  <script src="assets/js/mmo_flair.js?v=27"></script>
+  <script src="assets/js/mmo_heropbr.js?v=5"></script>
   <script src="assets/js/mmo_gacha.js?v=15"></script>
   <script src="assets/js/mmo_inkcine.js?v=17"></script>
   <script src="assets/js/mmo_account.js?v=35"></script>
@@ -11998,7 +11996,7 @@
   <script src="assets/js/mmo_fame.js?v=21"></script>
   <script src="assets/js/mmo_ascend.js?v=4"></script>
   <script src="assets/js/mmo_bossfx.js?v=22"></script>
-  <script src="assets/js/mmo_giants.js?v=24"></script>
+  <script src="assets/js/mmo_giants.js?v=25"></script>
   <script src="assets/js/mmo_mobfx.js?v=7"></script>
   <script src="assets/js/mmo_bossopen.js?v=62"></script>
   <script src="assets/js/mmo_storylive.js?v=30"></script>
@@ -12016,7 +12014,7 @@
   <script src="assets/js/mmo_return.js?v=4"></script>
   <script src="assets/js/mmo_hook.js?v=4"></script>
   <script src="assets/js/mmo_calm.js?v=2"></script>
-  <script src="assets/js/mmo_track.js?v=17"></script>
+  <script src="assets/js/mmo_track.js?v=18"></script>
   <script src="assets/js/mmo_crazy.js?v=10"></script>
   <script src="assets/js/mmo_chat.js?v=5"></script>
   <script src="assets/js/mmo_wbhunt.js?v=1"></script>
@@ -12025,11 +12023,11 @@
   <script src="assets/js/mmo_hudfit.js?v=3"></script>
   <script src="assets/js/mmo_frameprofile.js?v=1"></script>
   <script src="assets/js/mmo_quiet.js?v=5"></script>
-  <script src="assets/js/mmo_loadveil.js?v=27"></script>
+  <script src="assets/js/mmo_loadveil.js?v=28"></script>
   <script src="assets/js/mmo_stream.js?v=1"></script>
   <script src="assets/js/mmo_riftvfx.js?v=12"></script>
   <script src="assets/js/mmo_cove_ui.js?v=9"></script>
-  <script src="assets/js/mmo_cove.js?v=98"></script>
+  <script src="assets/js/mmo_cove.js?v=99"></script>
   <script src="assets/js/mmo_fungi.js?v=3"></script>
   <script src="assets/js/mmo_meadows.js?v=31"></script>
   <script src="assets/js/mmo_whisperwood.js?v=12"></script>
@@ -12037,17 +12035,18 @@
   <script src="assets/js/mmo_journey.js?v=7"></script>
   <script src="assets/js/mmo_focus.js?v=2"></script>
   <script src="assets/js/mmo_walksurf.js?v=1"></script>
-  <script src="assets/js/mmo_realenv.js?v=11"></script>
+  <script src="assets/js/mmo_realenv.js?v=12"></script>
   <script src="assets/js/mmo_heroface.js?v=2"></script>
   <script src="assets/js/mmo_face4.js?v=14"></script>
   <script src="assets/js/mmo_face6.js?v=9"></script>
-  <script src="assets/js/mmo_toon.js?v=5"></script>
-  <script src="assets/js/mmo_cast.js?v=7"></script>
-  <script src="assets/js/mmo_folk.js?v=1"></script>
+  <script src="assets/js/mmo_swing.js?v=1"></script>
+  <script src="assets/js/mmo_toon.js?v=7"></script>
+  <script src="assets/js/mmo_cast.js?v=8"></script>
+  <script src="assets/js/mmo_folk.js?v=2"></script>
   <script src="assets/js/mmo_neck.js?v=1"></script>
-  <script src="assets/js/cine/faces.js?v=12"></script>
-  <script src="assets/js/mmo_cine.js?v=24"></script>
-  <script src="assets/js/cine/last_time.js?v=11"></script>
+  <script src="assets/js/cine/faces.js?v=13"></script>
+  <script src="assets/js/mmo_cine.js?v=26"></script>
+  <script src="assets/js/cine/last_time.js?v=12"></script>
   <script src="assets/js/cine/those_before.js?v=10"></script>
   <script src="assets/js/cine/cycle.js?v=10"></script>
   <script src="assets/js/cine/lady_seraph.js?v=4"></script>
@@ -12057,7 +12056,7 @@
   <script src="assets/js/cine/into_the_storm.js?v=2"></script>
   <script src="assets/js/cine/architect.js?v=3"></script>
   <script src="assets/js/cine/shatter.js?v=2"></script>
-  <script src="assets/js/cine/anchor.js?v=2"></script>
+  <script src="assets/js/cine/anchor.js?v=3"></script>
   <script src="assets/js/cine/revive.js?v=2"></script>
   <script src="assets/js/mmo_cine_pilot.js?v=7"></script>
   <!-- Combat V2 defaults on in the web bundle. -->

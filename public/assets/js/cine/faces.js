@@ -178,12 +178,13 @@
   }
 
   async function heroine(S,plate,voiceFile,pause){
-    if(!plate||S.def.id==='the_oath')return null;
+    const pic=S.def.id!=='the_oath'&&window.CR_TOON?.filmFace?await CR_TOON.filmFace(S.champ.model,S.cls):null;
+    if(!plate&&!pic||S.def.id==='the_oath')return null;
     const actor=S.champ,film=S.def.id;
-    const face=window.CR_HEROFACE.attach(actor.model,S.cls,{plate,fitSockets:true});
+    const face=pic||window.CR_HEROFACE.attach(actor.model,S.cls,{plate,fitSockets:true});
     if(!face)return null;
     await pause();
-    if(window.CR_FACE4){const it=CR_FACE4.wearSteps(actor.model,face,S.cls,film==='those_before'?.8:1);while(!it.next().done)await pause();}
+    if(window.CR_FACE4&&!pic){const it=CR_FACE4.wearSteps(actor.model,face,S.cls,film==='those_before'?.8:1);while(!it.next().done)await pause();}
     const u=face.uniforms,voice=tracks(S,'hero',voiceFile);
     u.fmFill.value=({berserker:1.4,ranger:1.1,arcanist:1,vanguard:.98}[S.cls]||1)*(film==='those_before'?.8:1);
     return t=>{

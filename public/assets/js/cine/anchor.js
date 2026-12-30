@@ -109,6 +109,7 @@
 
     // Seven fragments come back to one ring.
     const hd=A.headPos(v()),scale=t<FACE?.80:.36,seat=s(LOCK+.45,CROWNED,t),worn=hd.clone().add(v(0,lerp(.32,{vanguard:.165,arcanist:.154,ranger:.154,berserker:.156}[S.cls]||.165,seat),.0));
+    const hair=window.CR_TOON?.picOn?.(S.cls)?[S.cls==='vanguard'?.05:.04,0]:null;if(hair){worn.y+=hair[0]*seat;worn.z+=hair[1]*seat;}   // the picture heroines have fuller hair
     S.crown.visible=A.root.visible;S.crown.scale.setScalar(scale);
     S.crown.position.copy(t<FACE?v(0,DY+1.55,HZ+.30):worn);S.crown.rotation.set(.06,t<LOCK?(t-LOCK)*.35:0,0);
     S.frag.forEach((f,i)=>{

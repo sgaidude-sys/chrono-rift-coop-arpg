@@ -1384,10 +1384,10 @@
   // the brow crowns sit down on the hair: how high above the head bone, how far
   // forward, and how wide and deep the band is so it closes round this head (measured on the heroine's own hair)
   const BROW_SEAT = {
-    vanguard: { up: 0.118, fwd: -0.010, w: 0.77, d: 0.80 },
-    ranger: { up: 0.092, fwd: -0.024, w: 0.76, d: 0.80 },
-    berserker: { up: 0.100, fwd: -0.012, w: 0.72, d: 0.79 },
-    arcanist: { up: 0.098, fwd: -0.014, w: 0.74, d: 0.85 }
+    vanguard: { up: 0.128, fwd: 0.006, w: 0.82, d: 0.78 },
+    ranger: { up: 0.143, fwd: 0.008, w: 0.86, d: 0.71 },
+    berserker: { up: 0.130, fwd: 0.008, w: 0.72, d: 0.85 },
+    arcanist: { up: 0.138, fwd: 0.008, w: 0.89, d: 0.83 }
   };
   const SOVEREIGN_UP = 0.055;                                      // the downloaded crown is placed by its middle, not its band
   const _hq = new THREE.Quaternion(), _hq2 = new THREE.Quaternion(), _hm = new THREE.Matrix4();

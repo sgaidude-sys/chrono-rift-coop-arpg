@@ -45,4 +45,15 @@ for(const day of ['','&day=7d','&day=all&site=cg&build=test']) {
   assert.ok(html.includes('First aerial hit</span><b>1</b>'));
   assert.ok(!html.includes('NaN%'));
 }
+// Basic Launch panel: day 1 return, conversion, loading time, device groups
+sql.exec('DELETE FROM sessions');
+await send('a',{lt:1,play:700,toplay:8000,fps:25}); await send('b',{lt:2,play:20,toplay:14000,fps:58}); await send('c',{dev:'m',play:61,toplay:9000});
+sql.exec("UPDATE sessions SET day='2026-12-30'");
+await send('d',{pid:'player123a',ret:1,play:5}); sql.exec("UPDATE sessions SET day='2026-12-31' WHERE sid='session123d'");
+await send('e',{portal:'web',host:'example.com',play:9000}); await send('f',{play:9000}); sql.exec("UPDATE sessions SET day='2026-12-01' WHERE sid='session123f'");
+const launch=(await (await view('key=local-test')).text()).split('class="launch"')[1].split('</section>')[0];
+assert.ok(launch.includes('<b>4</b>'),'only CrazyGames plays since the launch');
+assert.ok(launch.includes('<b>50%</b>'),'conversion 2 of 4'); assert.ok(launch.includes('<b>9.0 s</b>'),'middle loading time');
+assert.ok(launch.includes('too early (4)')); assert.ok(!/NaN|undefined|Infinity/.test(launch));
+if(process.argv[2]){const {writeFileSync}=await import('node:fs');writeFileSync(process.argv[2],await (await view('key=local-test&day=all')).text());}
 console.log('PASS local D1, out-of-order beacons, legacy, returning and active session filters, dashboard access and daily/weekly/all-time views');

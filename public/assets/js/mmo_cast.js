@@ -206,8 +206,8 @@
     // hair borrowed from another of the four models: the heads are the same two
     const lend = W.hairFrom && opt && opt.lib && opt.lib(W.hairFrom[0]);
     if (lend) {
-      const id = W.hairFrom.join(); let g = swaps.get(id), from = null; lend.traverse((q) => { if (!from && q.isSkinnedMesh && q.name.indexOf(W.hairFrom[1]) === 0) from = q; });
-      if (from) { if (!g) swaps.set(id, g = onHead(head, i, from.geometry, from.bindMatrix)); for (const m of all) if (/^Hair_(?!Beard)/.test(m.name)) { m.userData.lent = 1; put(m, 'visible', false); } const h = ride(head, g, from.material, 'Hair_Lent'); all.push(h); if (hold) { h.visible = false; h.userData.wait = 1; put(h, 'visible', true); } yield; }
+      for (const want of W.hairFrom.slice(1)) { const id = W.hairFrom[0] + want; let g = swaps.get(id), from = null; lend.traverse((q) => { if (!from && q.isSkinnedMesh && q.name.indexOf(want) === 0) from = q; });
+      if (from) { if (!g) swaps.set(id, g = onHead(head, i, from.geometry, from.bindMatrix)); for (const m of all) if (/^Hair_(?!Beard|Lent)/.test(m.name)) { m.userData.lent = 1; put(m, 'visible', false); } const h = ride(head, g, from.material, 'Hair_Lent'); all.push(h); if (hold) { h.visible = false; h.userData.wait = 1; put(h, 'visible', true); } yield; } }
     }
     if (W.extra) for (const [name, make, color] of W.extra) { let g = swaps.get(name + W.base); if (!g) { g = make(W, THREE); swaps.set(name + W.base, g = onHead(head, i, g)); } const m = new THREE.MeshStandardMaterial({ color: lin(color), skinning: true, side: THREE.DoubleSide }); m.name = 'Extra'; if (W.plain) hill(m); const h = ride(head, g, m, name); all.push(h); h.userData.made = 1; if (hold) { h.visible = false; h.userData.wait = 1; put(h, 'visible', true); } }
     for (const m of all) {

@@ -895,17 +895,17 @@
     // actor when a variant is absent (e.g. mixed caches after an update).
     const faces=window.CR_FILM_FACES;
     const npc=(name,animated)=>{
-      const url='assets/models/npcs/npc_'+name;
-      if(!animated)return model(url+'.glb');
-      return model(url+'_faces.glb?v=1').catch(()=>model(url+'.glb'));
+      const url='assets/models/npcs/npc_'+(name==='scholar'?'malakor':name);
+      if(!animated)return model(url+'.glb?v=2');
+      return model(url+'_faces.glb?v=2').catch(()=>model('assets/models/npcs/npc_'+name+'.glb?v=2'));
     };
-    const plate=faces&&D.id!=='the_oath'?Promise.all([window.CR_HEROFACE?.loadPlate(cls),window.CR_FACE4?.load(cls)]).then(r=>r[0]):null;
+    const plate=faces&&D.id!=='the_oath'&&!window.CR_TOON?.picOn?.(cls)?Promise.all([window.CR_HEROFACE?.loadPlate(cls),window.CR_FACE4?.load(cls)]).then(r=>r[0]):null;
     return Promise.all([loadGameSky(),D.boss||D.stone?hallMaps():null,
-      model('assets/models/heroes/hero_'+cls+'.glb?v=7'),npc('ranger',faces?.hasLyra(D.id)),
+      model('assets/models/heroes/hero_'+cls+'.glb?v=9'),npc('ranger',faces?.hasLyra(D.id)),
       model('assets/models/animations_arpg.glb'),D.boss?model(D.boss).catch(()=>null):null,
       loadAudioAssets(ctx,cls,D),
       Promise.all((D.environment||[]).map(key=>
-        key==='../npcs/npc_scholar'&&D.id==='the_oath'?npc('scholar',!!faces):model('assets/models/env/'+key+'.glb'+(key.startsWith('../heroes/')?'?v=7':'')))),
+        key==='../npcs/npc_scholar'&&D.id==='the_oath'?npc('scholar',true):model('assets/models/env/'+key+'.glb'+(key.startsWith('../heroes/')?'?v=9':'')))),
       D.bossSword?model(D.bossSword).catch(()=>null):null,plate]);
   }
   async function createFilm(opt) {
@@ -1021,7 +1021,7 @@
     for(const actor of [champ,lyra])actor.model.traverse(o=>{
       if(!o.isMesh)return;
       for(const m of [].concat(o.material)){
-        if(actor===lyra)m.color.multiply(new THREE.Color(.51,.58,.77));
+        // (Lyra keeps her own green: her new clothes are already painted for these scenes)
         m.onBeforeCompile=s=>{
           s.fragmentShader=s.fragmentShader.replace('#include <tonemapping_fragment>',`
               float edge=pow(1.0-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.0);

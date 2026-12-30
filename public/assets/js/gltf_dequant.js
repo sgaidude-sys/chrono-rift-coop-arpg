@@ -32,13 +32,29 @@
     a.name = attr.name;
     return a;
   }
+  // Packed positions (hs/five/pack.py): 16-bit steps of the mesh's own box, kept in the primitive's extras as
+  // q = [size x, y, z, corner x, y, z]. Turned back into metres here, once, before anything reads them.
+  function boxed(g) {
+    const q = g.userData && g.userData.q, a = g.attributes.position; if (!q || !a || !a.normalized) return null;
+    const e = expand(a), v = e.array; for (let i = 0; i < v.length; i += 3) { v[i] = v[i] * q[0] + q[3]; v[i + 1] = v[i + 1] * q[1] + q[4]; v[i + 2] = v[i + 2] * q[2] + q[5]; }
+    g.setAttribute('position', e); delete g.userData.q; return () => { g.computeBoundingBox(); g.computeBoundingSphere(); };
+  }
+  // Tiling pictures (the beach): UVs past 0..1 are kept as 16-bit steps of their own box, u = [size u, v, corner u, v].
+  function tiled(g) {
+    const u = g.userData && g.userData.u, a = g.attributes.uv; if (!u || !a || !a.normalized) return;
+    const e = expand(a), v = e.array; for (let i = 0; i < v.length; i += 2) { v[i] = v[i] * u[0] + u[2]; v[i + 1] = v[i + 1] * u[1] + u[3]; }
+    g.setAttribute('uv', e); delete g.userData.u;
+  }
   function fix(root) {
     root.traverse((o) => {
       const g = o.geometry; if (!g || !g.attributes) return;
+      const box = boxed(g);
+      tiled(g);
       Object.keys(g.attributes).forEach((k) => {
         const a = g.attributes[k];
         if (a && a.normalized) { const e = expand(a); if (e !== a) g.setAttribute(k, e); }
       });
+      if (box) box();
     });
   }
   const parse = THREE.GLTFLoader.prototype.parse;

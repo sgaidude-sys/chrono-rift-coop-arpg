@@ -20,6 +20,7 @@
   const LOW = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || Q.get('fx') === 'low';
   const BASE = 'assets/textures/real/';
   const VER = '?v=2';
+  const UNPACK = typeof createImageBitmap === 'function' && /Chrome\//.test(navigator.userAgent);   // others may ignore the flip
   const loader = new THREE.TextureLoader();
   const cache = {};
   const queue = [];
@@ -36,13 +37,24 @@
     // Keep the final shader signatures from frame one. Only image transfers
     // wait for the tutorial. These maps never appear on the separate beach.
     const t = new THREE.Texture();
+    const done = (pic, turned) => {
+      if (turned) t.flipY = false;
+      t.image = pic; t.needsUpdate = true;
+      world.remaining--;
+      pump();
+    };
     const fetchImage = (attempt = 0) => {
+      const url = BASE + name + '.jpg' + VER;
+      // A picture handed over as a page image gets unpacked while the game stands still (30-130 ms each on a slow
+      // computer, some twenty on the way into town). From a blob the browser unpacks it on another thread.
+      if (UNPACK && !attempt) {
+        fetch(url).then(r => { if (!r.ok) throw r.status; return r.blob(); })
+          .then(b => createImageBitmap(b, { imageOrientation: 'flipY' }))
+          .then(pic => done(pic, true), () => fetchImage(1));
+        return;
+      }
       const image = new THREE.ImageLoader(loader.manager);
-      image.load(BASE + name + '.jpg' + VER, img => {
-        t.image = img; t.needsUpdate = true;
-        world.remaining--;
-        pump();
-      }, undefined, () => {
+      image.load(url, img => done(img), undefined, () => {
         if (attempt < 2) setTimeout(() => fetchImage(attempt+1), 350*(attempt+1));
         else { world.error = true; pump(); }
       });

@@ -22,7 +22,7 @@
   const GP = ChronoRiftCoOpGame.prototype;
   const Q = new URLSearchParams(location.search);
   window.CR_COVE = Q.get('cove') !== '0';
-  const PACK_URL = window.CR_COVE_PACK_URL || 'assets/world/cove.crpk?v=2';
+  const PACK_URL = window.CR_COVE_PACK_URL || 'assets/world/cove.crpk?v=3';
   const COVE_X = 9000, COVE_Z = 0;                       // game position of the Blender origin
   // One heading for the dragon, the sand wake and the stereo pass.
   const PASS = { vx: 17, vz: 5, ahead: 14, offshore: 1.6, rate: 0.70 };
@@ -4105,6 +4105,7 @@ void main() {
       const priority = url => /npc_|portal|shrine/.test(url) ? 0 : 1;
       requests.sort((a,b) => priority(a[0]) - priority(b[0]));
       let pending = requests.length;
+      const slow = this._ultraLow || (this._perf?.fps || 60) < 42;
       const next = () => {
         const args = requests.shift();
         if (!args) return;
@@ -4117,7 +4118,9 @@ void main() {
         }
         try { this.loader.load(...args); }
         catch (e) { console.warn('[cove] town asset', args[0], e); pending--; }
-        if (requests.length) setTimeout(next, 85);
+        // Unpacking a model stops a weak computer for 30-60 ms. All of them inside a second made the gate stutter, so
+        // there they come one at a time while the player watches, and faster once the loading screen covers them.
+        if (requests.length) setTimeout(next, slow && this._cove?.on ? 240 : 85);
       };
       next();
       return () => !pending && !this._cove?.townQueue?.length;
@@ -4380,8 +4383,13 @@ void main() {
         const M = window.MMO, zone = M?.ZONES.find(z => z.id === 'meadows');
         const keys = new Set([M?.MOB_TYPES.sporecap_brute.model, zone?.boss?.model]);
         for (const mob of zone?.mobs || []) keys.add(M.MOB_TYPES[mob.type]?.model);
+        const slow = this._ultraLow || (this._perf?.fps || 60) < 42;
+        let wait = slow ? 120 : 0;
         for (const key of keys) {
-          if (key && !this.modelCache[key]) this.ensureMobModel?.(key, () => {});
+          if (!key || this.modelCache[key]) continue;
+          if (!slow) { this.ensureMobModel?.(key, () => {}); continue; }
+          setTimeout(() => this.ensureMobModel?.(key, () => {}), wait);  // between the town models, not on top of them
+          wait += 480;
         }
       }
       const stage = this._cove?.stage;

@@ -265,7 +265,7 @@
   function person(root, modelKey) {
     const h = /^hero_(vanguard|berserker|ranger|arcanist)$/.exec(modelKey || '');
     each(root, (m, o) => {
-      if (h && /^Ashenvale_/.test(m.name)) return void heroine(m, h[1]);
+      if (h && /^Ashenvale_/.test(m.name)) return void (window.CR_TOON && CR_TOON.picOn && CR_TOON.picOn(h[1]) || heroine(m, h[1]));   // a picture heroine wears her own artwork
       if (/^npc_/.test(modelKey || '')) folk(m, 1);
     });
   }
@@ -383,6 +383,7 @@
     const cls = S.cls;
     for (const [A, who] of [[S.champ, 'hero_' + cls], [S.lyra, 'npc_film']]) if (A && A.model) {
       let hero = null; each(A.model, (m) => { const h = /^Ashenvale_(\w+)$/.exec(m.name || ''); if (h) hero = 'hero_' + h[1]; });
+      if (hero && window.CR_TOON && CR_TOON.picOn && CR_TOON.picOn(hero.slice(5))) continue;                 // she wears her own artwork
       person(A.model, hero || who);
     }
   }

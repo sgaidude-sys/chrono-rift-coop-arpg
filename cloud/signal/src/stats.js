@@ -1,4 +1,5 @@
 import { exitSummary, campaignSummary, campaignColumns, campaignPanel, campaignStyle } from './campaign.js';
+import { BASIC_START, launchQueries, launchPanel, launchStyle } from './launch.js';
 /* =============================================================================
  * Chrono-Rift play statistics (Cloudflare D1, free plan) + a private dashboard
  *
@@ -7,8 +8,8 @@ import { exitSummary, campaignSummary, campaignColumns, campaignPanel, campaignS
  *               sid = one play session (survives the hero-creation reload), pid = random anonymous
  *               player id kept with the save. One row per session (upsert on sid): no duplicates.
  *  GET  /dash?key=DASH_KEY[&day=YYYY-MM-DD|7d]
- *               online now, today's sessions / unique players / returning, rooms & relay, the new
- *               player funnel with drop-off between stages, playtime milestones, where players quit.
+ *               the Basic Launch goals (launch.js), then online now, how far first-time players get, the campaign,
+ *               days, countries, classes, frame rate and play time. Totals start with the launch, 30 Dec 2026.
  *  No personal data: random ids, device type, country (from Cloudflare's network, never the IP), furthest stage,
  *  seconds played, level, Paragon / Trial progress.
  * ============================================================================= */
@@ -41,8 +42,8 @@ const ADDED = ['ALTER TABLE sessions ADD COLUMN pk INTEGER', 'ALTER TABLE sessio
   'ALTER TABLE sessions ADD COLUMN cc TEXT',
   'ALTER TABLE sessions ADD COLUMN portal TEXT',
   ...campaignColumns.map(k => 'ALTER TABLE sessions ADD COLUMN ' + k + ' INTEGER')];
-// the launch on CrazyGames: the day picker lists every day from here
-const LAUNCH_DAY = '2026-12-01';
+// totals start with the Basic Launch listing; earlier days describe a different opening and only open with the date box
+const LAUNCH_DAY = BASIC_START;
 async function ensureSchema(db) {
   if (schemaReady) return;
   await db.batch(SCHEMA.map((q) => db.prepare(q)));
@@ -112,7 +113,8 @@ export async function dashboard(req, env, lobbyStats) {
   // Range bounds keep D1 parameter counts constant as the game ages.
   const days = week ? [sel === 'all' ? LAUNCH_DAY : sgDay(now-6*86400000),today] : [sel];
   const inDays = week ? 'day BETWEEN ?1 AND ?2' : 'day = ?1';
-  const site = ['cg','web','preview'].includes(u.searchParams.get('site')) ? u.searchParams.get('site') : '';
+  const asked = u.searchParams.get('site');
+  const site = asked === null ? 'cg' : ['cg','web','preview'].includes(asked) ? asked : '';   // CrazyGames first; 'All sites' sends site=
   const build = u.searchParams.get('build') || '';
   const release = /^[a-zA-Z0-9._-]{1,24}$/.test(build) ? build : '';
   const includeLocal = u.searchParams.get('all') === '1';
@@ -125,117 +127,74 @@ export async function dashboard(req, env, lobbyStats) {
   const filter = hostFilter + (release ? ' AND ver = ?BUILD' : '');
 
   const report = (sql,...args) => release ? q(sql.replace('?BUILD','?'+(args.length+1)),...args,release) : q(sql,...args);
-  const [online, totals, funnelRows, playRows, quitRows, lvlRow, fightRows, fpsRows, huntRows, engRows, opRows, obRows, clRows, dayRows, ccRows, campaignRows, exitRows] = await db.batch([
+  const [online, totals, startRows, playRows, lvlRow, fpsRows, engRows, obRows, clRows, dayRows, ccRows, campaignRows, exitRows, ...launch] = await db.batch([
     report(`SELECT COUNT(DISTINCT pid) AS n FROM sessions WHERE last > ?1${filter}`, now - 120000),
     report(`SELECT COUNT(*) AS sessions, COUNT(DISTINCT pid) AS players, SUM(ret) AS ret, SUM(mp) AS mp, SUM(CASE WHEN dev='m' THEN 1 ELSE 0 END) AS mob,
         ROUND(AVG(play)) AS avgplay, ROUND(AVG(CASE WHEN dev='m' THEN play END)) AS avgm, ROUND(AVG(CASE WHEN dev<>'m' THEN play END)) AS avgd,
         ROUND(AVG(CASE WHEN dev='m' AND stage >= 2 THEN play END)) AS avgmw, ROUND(AVG(CASE WHEN dev<>'m' AND stage >= 2 THEN play END)) AS avgdw
         FROM sessions WHERE ${inDays}${filter}`, ...days),
-    report(`SELECT dev, stage, COUNT(*) AS n FROM sessions WHERE ${inDays} AND ret = 0${filter} GROUP BY dev, stage`, ...days),
+    // first visits: from the opened page to the end of the beach (journey bit 8 = the Rift gate opened)
+    report(`SELECT dev, COUNT(*) AS n, SUM(tp IS NOT NULL) AS picked, ROUND(AVG(tp)) AS tp, SUM(stage >= 2) AS world, SUM(journey & 2 > 0) AS imp,
+        SUM(journey & 128 > 0) AS wyrm, SUM(journey & 256 > 0) AS gate, SUM(journey & 512 > 0) AS town
+        FROM sessions WHERE ${inDays} AND ret = 0${filter} GROUP BY dev`, ...days),
     report(`SELECT dev, ${PLAY_MARKS.map(([s], i) => `SUM(CASE WHEN play >= ${s} THEN 1 ELSE 0 END) AS p${i}`).join(', ')}, COUNT(*) AS n
         FROM sessions WHERE ${inDays}${filter} GROUP BY dev`, ...days),
-    report(`SELECT ret, stage, COUNT(*) AS n FROM sessions WHERE ${inDays} AND last < ?${days.length + 1}${filter} GROUP BY ret, stage`, ...days, now - 300000),
     report(`SELECT MAX(lvl) AS maxlvl, ROUND(AVG(CASE WHEN ret=1 THEN lvl END)) AS retlvl FROM sessions WHERE ${inDays}${filter}`, ...days),
-    // Lyra's prologue fight (new players who reached it, sessions with the fight details only)
-    report(`SELECT dev, CASE WHEN stage = 3 AND last < ${now - 300000} THEN 1 ELSE 0 END AS quit, COUNT(*) AS n,
-        SUM(fl & 1 > 0) AS mv, SUM(fl & 2 > 0) AS atk, SUM(fl & 4 > 0) AS tap, SUM(fl & 8 > 0) AS asst, SUM(fl & 16 > 0) AS sk, SUM(fl & 32 > 0) AS po,
-        SUM(pk = 0) AS k0, SUM(pk BETWEEN 1 AND 2) AS k1, SUM(pk >= 3) AS k3
-        FROM sessions WHERE ${inDays} AND ret = 0 AND stage >= 3 AND fl IS NOT NULL${filter} GROUP BY dev, quit`, ...days),
-    // frame rate of new players who reached the prologue fight
+    // frame rate of new players
     report(`SELECT CASE WHEN fps < 10 THEN 0 WHEN fps < 20 THEN 1 WHEN fps < 30 THEN 2 ELSE 3 END AS b, COUNT(*) AS n,
-        SUM(dev = 'm') AS mob, SUM(stage >= 4) AS past, ROUND(AVG(gs)) AS gs, SUM(aq > 0) AS aq
-        FROM sessions WHERE ${inDays} AND ret = 0 AND stage >= 3 AND fps IS NOT NULL${filter} GROUP BY b`, ...days),
-    // first hunt (new players who reached it, sessions with hunt details)
-    report(`SELECT dev, COUNT(*) AS n, SUM(hk >= 6) AS done, SUM(hk < 6 AND last < ${now - 300000}) AS quit,
-        SUM(hk = 0 AND last < ${now - 300000}) AS q0, SUM(hk BETWEEN 1 AND 2 AND last < ${now - 300000}) AS q1, SUM(hk BETWEEN 3 AND 5 AND last < ${now - 300000}) AS q3,
-        ROUND(AVG(CASE WHEN hk >= 6 THEN play END)) AS playdone
-        FROM sessions WHERE ${inDays} AND ret = 0 AND hk IS NOT NULL${filter} GROUP BY dev`, ...days),
-    // first 10 minutes features (all players on the build that records them); t = also played 10+ min
+        SUM(dev = 'm') AS mob, SUM(journey & 256 > 0) AS past, ROUND(AVG(play)) AS play, SUM(aq > 0) AS aq
+        FROM sessions WHERE ${inDays} AND ret = 0 AND fps IS NOT NULL${filter} GROUP BY b`, ...days),
+    // things players try (all players); t = also played 10+ min
     report(`SELECT dev, COUNT(*) AS n, SUM(play >= 600) AS n_t,
-        SUM(en & 1 > 0) AS c1, SUM(en & 1 > 0 AND play >= 600) AS c1_t, SUM(en & 2 > 0) AS c2, SUM(en & 2 > 0 AND play >= 600) AS c2_t,
-        SUM(en & 4 > 0) AS c3, SUM(en & 4 > 0 AND play >= 600) AS c3_t, SUM(en & 8 > 0) AS ah, SUM(en & 8 > 0 AND play >= 600) AS ah_t,
-        SUM(en & 8 = 0 AND stage >= 2) AS noah, SUM(en & 8 = 0 AND stage >= 2 AND play >= 600) AS noah_t,
-        SUM(en & 16 > 0) AS cp, SUM(en & 16 > 0 AND play >= 600) AS cp_t, SUM(en & 32 > 0) AS s3, SUM(en & 32 > 0 AND play >= 600) AS s3_t,
-        SUM(en & 64 > 0) AS s4, SUM(en & 64 > 0 AND play >= 600) AS s4_t, SUM(en & 128 > 0) AS sp, SUM(en & 128 > 0 AND play >= 600) AS sp_t
+        ${[['ah', 8], ['cp', 16], ['sp', 128], ['c1', 1], ['c2', 2], ['c3', 4], ['c4', 1024], ['sg', 256], ['sw', 512]].map(([k, b]) => `SUM(en & ${b} > 0) AS ${k}, SUM(en & ${b} > 0 AND play >= 600) AS ${k}_t`).join(', ')}
         FROM sessions WHERE ${inDays} AND en IS NOT NULL${filter} GROUP BY dev`, ...days),
-    // the new opening (hero picked on the loading screen), new players: how many reached each moment and how fast
-    report(`SELECT dev, COUNT(*) AS n, SUM(tp IS NOT NULL) AS picked, ROUND(AVG(tp)) AS tp, SUM(stage >= 3) AS fight,
-        SUM(tk IS NOT NULL) AS k, ROUND(AVG(tk)) AS tk, SUM(tl IS NOT NULL) AS l, ROUND(AVG(tl)) AS tl,
-        SUM(tv IS NOT NULL) AS v, ROUND(AVG(tv)) AS tv, SUM(stage >= 6) AS hunt, SUM(ta IS NOT NULL) AS a, ROUND(AVG(ta)) AS ta,
-        SUM(stage >= 9) AS done, SUM(play >= 180) AS p3, SUM(play >= 600) AS p10, ROUND(AVG(fps)) AS fps
-        FROM sessions WHERE ${inDays} AND ret = 0 AND op >= 2${filter} GROUP BY dev`, ...days),
     // the Ignaroth opening (new players on the build that records it): furthest beat, quit there, how the stand ended
-    report(`SELECT dev, ob, obe, CASE WHEN last < ${now - 300000} AND stage < 9 THEN 1 ELSE 0 END AS gone, COUNT(*) AS n,
+    report(`SELECT dev, ob, obe, CASE WHEN last < ${now - 300000} THEN 1 ELSE 0 END AS gone, COUNT(*) AS n,
         SUM(play >= 600) AS p10 FROM sessions WHERE ${inDays} AND ret = 0 AND ob IS NOT NULL${filter} GROUP BY dev, ob, obe, gone`, ...days),
     // hero classes (every session that reports one): how each class keeps players
-    report(`SELECT cl, COUNT(*) AS n, SUM(ret = 0) AS fresh, SUM(ret = 0 AND stage >= 9) AS done, SUM(play >= 600) AS p10, ROUND(AVG(lvl)) AS lvl,
+    report(`SELECT cl, COUNT(*) AS n, SUM(ret = 0) AS fresh, SUM(ret = 0 AND journey & 256 > 0) AS done, SUM(play >= 600) AS p10, ROUND(AVG(lvl)) AS lvl,
         SUM(ult > 0) AS u, ROUND(AVG(CASE WHEN ult > 0 THEN ult END), 1) AS ua, SUM(fin > 0) AS f, SUM(ult > 0 AND play >= 600) AS u10,
         SUM(dev = 'm') AS mob FROM sessions WHERE ${inDays} AND cl IS NOT NULL${filter} GROUP BY cl`, ...days),
     // day by day since the launch (always every day, whatever is picked above)
     report(`SELECT day, COUNT(*) AS n, COUNT(DISTINCT pid) AS players, SUM(ret = 0) AS fresh, SUM(ret = 0 AND stage >= 2) AS world,
-        SUM(ret = 0 AND stage >= 9) AS done, SUM(ret) AS ret, SUM(dev = 'm') AS mob,
+        SUM(ret = 0 AND journey & 256 > 0) AS done, SUM(ret) AS ret, SUM(dev = 'm') AS mob,
         ROUND(AVG(CASE WHEN dev = 'm' THEN play END)) AS am, ROUND(AVG(CASE WHEN dev <> 'm' THEN play END)) AS ad,
         SUM(dev = 'm' AND play >= 600) AS m10, SUM(dev <> 'm' AND play >= 600) AS d10, MAX(lvl) AS lvl, SUM(mp) AS mp
         FROM sessions WHERE day >= ?1${filter} GROUP BY day ORDER BY day DESC`, LAUNCH_DAY),
     // where players come from (country, recorded from 12 Dec)
     report(`SELECT COALESCE(cc, '') AS cc, COUNT(*) AS n, COUNT(DISTINCT pid) AS players, SUM(dev = 'm') AS mob, SUM(ret = 0) AS fresh,
-        SUM(ret = 0 AND stage >= 2) AS world, SUM(ret = 0 AND stage >= 9) AS done, SUM(ret) AS ret,
+        SUM(ret = 0 AND stage >= 2) AS world, SUM(ret = 0 AND journey & 256 > 0) AS done, SUM(ret) AS ret,
         ROUND(AVG(CASE WHEN dev = 'm' THEN play END)) AS am, ROUND(AVG(CASE WHEN dev <> 'm' THEN play END)) AS ad,
         SUM(play >= 600) AS p10, ROUND(AVG(fps)) AS fps, MAX(lvl) AS lvl
         FROM sessions WHERE ${inDays}${filter} GROUP BY COALESCE(cc, '') ORDER BY n DESC`, ...days),
     report(`SELECT ${campaignSummary} FROM sessions WHERE ${inDays}${filter}`,...days),
-    report(`SELECT ${exitSummary} FROM sessions WHERE ${inDays}${filter}`,...days)
+    report(`SELECT ${exitSummary} FROM sessions WHERE ${inDays}${filter}`,...days),
+    ...launchQueries(db)
   ]);
   const T = totals.results[0] || {};
-  // funnel: sessions that reached at least stage k, per device (new players only)
-  const reach = { m: Array(STAGES.length).fill(0), d: Array(STAGES.length).fill(0) };
-  funnelRows.results.forEach((r) => { for (let k = 0; k <= r.stage; k++) reach[r.dev === 'm' ? 'm' : 'd'][k] += r.n; });
-  const all = reach.m.map((v, i) => v + reach.d[i]);
-  const funnelHtml = STAGES.map((name, k) => {
-    const cell = (arr) => `<td>${arr[k]}</td><td class="p">${pct(arr[k], arr[0])}</td><td class="drop">${k ? (arr[k - 1] ? (arr[k - 1] - arr[k] ? '−' + pct(arr[k - 1] - arr[k], arr[k - 1]) : '0%') : '–') : ''}</td>`;
-    return `<tr><th>${k}. ${esc(name)}</th>${cell(all)}${cell(reach.m)}${cell(reach.d)}</tr>`;
-  }).join('');
+  const mins = (s) => (s != null ? `${Math.floor(s / 60)}m ${String(Math.round(s % 60)).padStart(2, '0')}s` : '–');
+  const ST = { m: {}, d: {} }; startRows.results.forEach((x) => { ST[x.dev === 'm' ? 'm' : 'd'] = x; });
+  const STEPS = [['n', 'Opened the page'], ['picked', 'Picked a hero'], ['world', 'Woke on the beach'], ['imp', 'Met the first Imp'], ['wyrm', 'Fought Ignaroth'], ['gate', 'Finished the beach'], ['town', 'Reached Ashenvale']];
+  const startHtml = STEPS.map(([k, label], i) => { const v = (d) => ST[d][k] || 0, all = v('m') + v('d'), first = (ST.m.n || 0) + (ST.d.n || 0), pk = i && STEPS[i - 1][0], was = i ? (ST.m[pk] || 0) + (ST.d[pk] || 0) : 0;
+    return `<tr><th>${label}</th><td>${all}</td><td class="p">${pct(all, first)}</td><td class="drop">${was > all ? '−' + (was - all) : ''}</td><td>${v('m')}</td><td class="p">${pct(v('m'), ST.m.n)}</td><td>${v('d')}</td><td class="p">${pct(v('d'), ST.d.n)}</td></tr>`; }).join('');
   const playBy = { m: null, d: null }; playRows.results.forEach((r) => { playBy[r.dev === 'm' ? 'm' : 'd'] = r; });
   const playHtml = PLAY_MARKS.map(([, label], i) => {
     const c = (r) => (r ? `<td>${r['p' + i]}</td><td class="p">${pct(r['p' + i], r.n)}</td>` : '<td>0</td><td class="p">–</td>');
     const sum = { n: (playBy.m ? playBy.m.n : 0) + (playBy.d ? playBy.d.n : 0) }; sum['p' + i] = (playBy.m ? playBy.m['p' + i] : 0) + (playBy.d ? playBy.d['p' + i] : 0);
     return `<tr><th>Played ${label}+</th>${c(sum)}${c(playBy.m)}${c(playBy.d)}</tr>`;
   }).join('');
-  const quitNew = Array(STAGES.length).fill(0); let quitNewN = 0;
-  quitRows.results.forEach((r) => { if (!r.ret) { quitNew[r.stage] += r.n; quitNewN += r.n; } });
-  const quitHtml = STAGES.map((name, k) => `<tr><th>${esc(name)}</th><td>${quitNew[k]}</td><td class="p">${pct(quitNew[k], quitNewN)}</td><td><i style="width:${quitNewN ? Math.round(quitNew[k] / quitNewN * 100) : 0}%"></i></td></tr>`).join('');
-  // prologue fight table: columns = mobile (all / quit there), desktop (all / quit there)
-  const F = {}; fightRows.results.forEach((r) => { F[(r.dev === 'm' ? 'm' : 'd') + r.quit] = r; });
-  const fsum = (dev, key) => ((F[dev + '0'] || {})[key] || 0) + ((F[dev + '1'] || {})[key] || 0);
-  const fcols = [['m', null], ['m', 1], ['d', null], ['d', 1]];
-  const fval = ([dev, quit], key) => (quit ? ((F[dev + '1'] || {})[key] || 0) : fsum(dev, key));
-  const FIGHT = [['n', 'Sessions that reached the fight'], ['mv', 'Moved'], ['atk', 'Attacked (button / key / click)'], ['tap', 'Tapped the world'],
-    ['asst', 'Needed the auto-attack (mobile)'], ['sk', 'Pressed "Skip: choose your hero"'], ['po', 'Played in portrait (phone upright)'],
-    ['k0', 'Killed 0'], ['k1', 'Killed 1–2'], ['k3', 'Killed 3 or more']];
-  const fightHtml = FIGHT.map(([key, label]) => `<tr><th>${label}</th>${fcols.map((c) => { const v = fval(c, key), n = fval(c, 'n'); return key === 'n' ? `<td>${v}</td><td></td>` : `<td>${v}</td><td class="p">${pct(v, n)}</td>`; }).join('')}</tr>`).join('');
   const FPSB = ['Under 10 fps (slow motion)', '10–19 fps', '20–29 fps', '30+ fps'];
   const fpsBy = {}; fpsRows.results.forEach((r) => { fpsBy[r.b] = r; });
   const fpsN = fpsRows.results.reduce((a, r) => a + r.n, 0);
-  const fpsHtml = FPSB.map((label, b) => { const r = fpsBy[b] || { n: 0, mob: 0, past: 0, gs: null, aq: 0 };
-    return `<tr><th>${label}</th><td>${r.n}</td><td class="p">${pct(r.n, fpsN)}</td><td>${r.mob}</td><td>${r.n - r.mob}</td><td class="p">${pct(r.past, r.n)}</td><td>${r.gs != null ? r.gs + '%' : '–'}</td><td>${r.aq}</td></tr>`; }).join('');
-  const H = { m: {}, d: {} }; huntRows.results.forEach((r) => { H[r.dev === 'm' ? 'm' : 'd'] = r; });
-  const HUNT = [['n', 'Reached the first hunt'], ['done', 'Finished it (6 kills)'], ['quit', 'Quit during it'], ['q0', '… with 0 kills'], ['q1', '… with 1–2 kills'], ['q3', '… with 3–5 kills']];
-  const hv = (r, k) => r[k] || 0;
-  const huntHtml = HUNT.map(([k, label]) => `<tr><th>${label}</th>${['m', 'd'].map((dv) => `<td>${hv(H[dv], k)}</td><td class="p">${k === 'n' ? '' : pct(hv(H[dv], k), hv(H[dv], 'n'))}</td>`).join('')}</tr>`).join('');
+  const fpsHtml = FPSB.map((label, b) => { const r = fpsBy[b] || { n: 0, mob: 0, past: 0, play: null, aq: 0 };
+    return `<tr><th>${label}</th><td>${r.n}</td><td class="p">${pct(r.n, fpsN)}</td><td>${r.mob}</td><td>${r.n - r.mob}</td><td class="p">${pct(r.past, r.n)}</td><td>${mins(r.play)}</td><td>${r.aq}</td></tr>`; }).join('');
   const E = { m: {}, d: {} }; engRows.results.forEach((r) => { E[r.dev === 'm' ? 'm' : 'd'] = r; });
-  const ENGR = [['n', 'Sessions (this build)'], ['c1', 'Opened chest 1 (3 min)'], ['c2', 'Opened chest 2 (6 min)'], ['c3', 'Opened chest 3 (10 min)'],
-    ['s3', 'Unlocked skill 3 (new heroes)'], ['s4', 'Unlocked skill 4 (new heroes)'], ['ah', 'Used Auto-Hunt'], ['noah', 'Did not use Auto-Hunt (in the world)'], ['cp', 'Got the companion (~9 min)'], ['sp', 'Found an armor set piece']];
+  const ENGR = [['n', 'All sessions'], ['ah', 'Used Auto-Hunt'], ['cp', 'Brought companions'], ['sp', 'Found an armor set piece'], ['sg', 'Entered the first Rift Surge'], ['sw', 'Won it'],
+    ['c1', 'Opened the 45 s chest'], ['c2', 'Opened the 2.5 min chest'], ['c3', 'Opened the 5 min chest'], ['c4', 'Opened the 10 min chest']];
   const engHtml = ENGR.map(([k, label]) => `<tr><th>${label}</th>${['m', 'd'].map((dv) => { const r = E[dv]; const v = r[k] || 0, t = r[k + '_t'] || 0;
     return `<td>${v}</td><td class="p">${k === 'n' ? '' : pct(v, r.n || 0)}</td><td class="p">${pct(t, v)}</td>`; }).join('')}</tr>`).join('');
-  // the new opening (hero picked on the loading screen): reach and average seconds in the world at each moment
-  const OP = { m: {}, d: {} }; opRows.results.forEach((r) => { OP[r.dev === 'm' ? 'm' : 'd'] = r; });
-  const OPR = [['n', 'New players (new opening)', null], ['picked', 'Picked a hero', 'tp'], ['fight', 'Entered the first fight', null], ['k', 'First kill', 'tk'],
-    ['l', 'First loot equipped', 'tl'], ['v', 'Reached Level 2', 'tv'], ['hunt', 'Started the hunt', null], ['a', 'Slew the Alpha', 'ta'],
-    ['done', 'Finished the opening', null], ['p3', 'Played 3+ min', null], ['p10', 'Played 10+ min', null]];
-  const opHtml = OPR.map(([k, label, t]) => `<tr><th>${label}</th>${['m', 'd'].map((dv) => { const r = OP[dv]; const v = r[k] || 0;
-    return `<td>${v}</td><td class="p">${k === 'n' ? '' : pct(v, r.n || 0)}</td><td class="p">${t && r[t] != null ? r[t] + ' s' : ''}</td>`; }).join('')}</tr>`).join('');
   // Ignaroth opening: reach per beat (a session counts for every beat up to its furthest), quits, endings
-  const OBN = ['Saw the omen (embers fall)', 'Rift tore open', 'Ignaroth arrived', 'Fought it (the stand)', 'Broke its wing', 'Rift sealing', 'It retreated', 'Opening fight done'];
+  const OBN = ['Embers fell', 'The Rift tore open', 'Ignaroth arrived', 'Fought it (the stand)', 'Broke its wing', 'Rift sealing', 'It retreated', 'Opening fight done'];
   const ob = { m: { reach: Array(9).fill(0), quit: Array(9).fill(0), end: [0, 0, 0, 0], n: 0, p10: 0 }, d: { reach: Array(9).fill(0), quit: Array(9).fill(0), end: [0, 0, 0, 0], n: 0, p10: 0 } };
   obRows.results.forEach((r) => { const o = ob[r.dev === 'm' ? 'm' : 'd']; o.n += r.n; o.p10 += r.p10 || 0;
     for (let k = 1; k <= Math.min(8, r.ob || 0); k++) o.reach[k] += r.n; if (r.gone && r.ob < 8) o.quit[r.ob || 0] += r.n; if (r.obe) o.end[r.obe] += r.n; });
@@ -258,8 +217,8 @@ export async function dashboard(req, env, lobbyStats) {
   };
   const tabs = (key, value, options) => options.map(([v,label])=>
     `<a class="${v===value?'on':''}" href="${link({[key]:v})}">${esc(label)}</a>`).join('');
-  const period = sel==='all'?'Since 1 Dec 2026':sel==='7d'?'Last 7 days':dayLabel(sel);
-  const opts = `<div class="tabs">${tabs('day',sel,[[today,'Today'],[sgDay(now-86400000),'Yesterday'],['7d','7 days'],['all','All time']])}
+  const period = sel==='all'?'Since the launch, 30 Dec':sel==='7d'?'Last 7 days':dayLabel(sel);
+  const opts = `<div class="tabs">${tabs('day',sel,[[today,'Today'],[sgDay(now-86400000),'Yesterday'],['7d','7 days'],['all','Since launch']])}
     <form method="get"><input type="hidden" name="key" value="${esc(env.DASH_KEY)}">
     <input type="hidden" name="site" value="${site}"><input type="hidden" name="build" value="${release}">
     ${includeLocal?'<input type="hidden" name="all" value="1">':''}
@@ -267,7 +226,6 @@ export async function dashboard(req, env, lobbyStats) {
     <div class="tabs">${tabs('site',site,[['','All sites'],['cg','CrazyGames'],['preview','Portal preview'],['web','Website']])}</div>`;
   const versions = builds.filter(r=>/^[a-zA-Z0-9._-]{1,24}$/.test(r.ver)).map(r=>[r.ver,r.ver+' · '+r.n]);
   const buildsHtml = `<details${release?' open':''}><summary>Builds · ${release || 'All versions'}</summary><div class="tabs">${tabs('build',release,[['','All builds'],...versions])}</div></details>`;
-  const mins = (s) => (s != null ? `${Math.floor(s / 60)}m ${String(Math.round(s % 60)).padStart(2, '0')}s` : '–');
   // day by day
   const dayHtml = dayRows.results.map((r) => { const mN = r.mob || 0, dN = r.n - mN;
     return `<tr${days.includes(r.day) && !week ? ' class="sel"' : ''}><th>${dayLabel(r.day)}</th><td>${r.n}</td><td>${r.players}</td><td>${r.fresh}</td><td class="p">${pct(r.world || 0, r.fresh || 0)}</td><td class="p">${pct(r.done || 0, r.fresh || 0)}</td><td class="p">${pct(r.ret || 0, r.n)}</td>`
@@ -277,8 +235,7 @@ export async function dashboard(req, env, lobbyStats) {
   const ccKnown = ccRows.results.filter((r) => r.cc), ccKnownN = ccKnown.reduce((a, x) => a + x.n, 0);
   const ccHtml = ccKnown.slice(0, 40).map((r) => `<tr><th>${esc(regionName(r.cc))} <span class="sub">${esc(r.cc)}</span></th><td>${r.n}</td><td class="p">${pct(r.n, ccKnownN)}</td><td>${r.players}</td><td class="p">${pct(r.mob || 0, r.n)}</td>`
     + `<td class="p">${pct(r.world || 0, r.fresh || 0)}</td><td class="p">${pct(r.done || 0, r.fresh || 0)}</td><td class="p">${pct(r.ret || 0, r.n)}</td><td>${mins(r.am)}</td><td>${mins(r.ad)}</td><td class="p">${pct(r.p10 || 0, r.n)}</td><td>${r.fps ?? '–'}</td><td>${r.lvl ?? '–'}</td></tr>`).join('')
-    || '<tr><th colspan="13" style="text-align:left;color:#8f93a3">No country data for these days yet (recorded from 12 Dec).</th></tr>';
-  const ccOld = (ccRows.results.find((r) => !r.cc) || {}).n || 0;
+    || '<tr><th colspan="13" style="text-align:left;color:#8f93a3">No country data for these days yet.</th></tr>';
 
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="refresh" content="60"><title>Chrono-Rift Live</title><style>
@@ -292,9 +249,11 @@ th,td{padding:7px 10px;text-align:right;border-bottom:1px solid #222634;font-siz
 thead th:first-child{text-align:left}td.p{color:#9fd7ff}td.drop{color:#ff9c8a}td i{display:block;height:8px;border-radius:4px;background:#ff9c8a;min-width:2px}
 .note{color:#8f93a3;font-size:12px;margin-top:6px}tr.sel th,tr.sel td{background:#2a2410}.wrap{overflow-x:auto}.wrap th,.wrap td{white-space:nowrap}@media(max-width:640px){th,td{padding:6px 6px;font-size:12px}}
 ${campaignStyle}
+${launchStyle}
 </style></head><body><main>
 <header><div><small>CHRONO-RIFT &nbsp; / &nbsp; ASHENVALE</small><h1>Player journey</h1></div>
 <div class="period">${esc(period)} · Singapore time<br><span class="sub">Refreshes every minute${includeLocal?' · Includes local tests':''}</span></div></header>
+${launchPanel(launch,today,mins,pct)}
 <nav>${opts}</nav>${buildsHtml}
 ${campaignPanel({...campaignRows.results[0],...exitRows.results[0]},T,online.results[0].n,mins,pct)}
 <details><summary>Audience, co-op and server capacity</summary>
@@ -314,41 +273,28 @@ ${campaignPanel({...campaignRows.results[0],...exitRows.results[0]},T,online.res
 <div class="card"><b>${L.relayUsedToday ?? '–'}</b><span>relay passes today / ${L.relayDailyCap ?? '–'}</span></div>
 <div class="card"><b>${(lvlRow.results[0] || {}).maxlvl ?? '–'}</b><span>highest level seen</span></div>
 </div>
-</details><h2>Daily sessions since 1 Dec 2026</h2>
-<div class="wrap"><table><thead><tr><th>Day</th><th>Sessions</th><th>Players</th><th>New</th><th>new: in world</th><th>new: opening done</th><th>returning</th><th>Mobile</th><th>avg time</th><th>10+ min</th><th>Desktop</th><th>avg time</th><th>10+ min</th><th>played together</th><th>top level</th></tr></thead><tbody>${dayHtml}</tbody></table></div>
-<div class="note">Always every day since 5 Dec, whatever is picked above (the picked day is highlighted). "avg time" = average time in the world per session.</div>
+</details><h2>HOW FAR FIRST-TIME PLAYERS GET</h2>
+<div class="wrap"><table><thead><tr><th>Step</th><th>All</th><th>%</th><th>lost here</th><th>Mobile</th><th>%</th><th>Desktop</th><th>%</th></tr></thead><tbody>${startHtml}</tbody></table></div>
+<div class="note">Hero picked after about ${ST.d.tp ?? '–'} s on desktop, ${ST.m.tp ?? '–'} s on mobile. A loss between "Picked a hero" and "Woke on the beach" means the loading was too long.</div>
+<h2>THE IGNAROTH FIGHT (first-time players)</h2>
+<div class="wrap"><table><thead><tr><th>Moment reached</th><th>Mobile</th><th>%</th><th>left here</th><th>Desktop</th><th>%</th><th>left here</th></tr></thead><tbody>${obHtml}</tbody></table></div>
+<h2>DAY BY DAY SINCE THE LAUNCH</h2>
+<div class="wrap"><table><thead><tr><th>Day</th><th>Sessions</th><th>Players</th><th>New</th><th>new: in world</th><th>new: finished the beach</th><th>returning</th><th>Mobile</th><th>avg time</th><th>10+ min</th><th>Desktop</th><th>avg time</th><th>10+ min</th><th>played together</th><th>top level</th></tr></thead><tbody>${dayHtml}</tbody></table></div>
+<div class="note">Every day since 30 Dec, whatever is picked above (the picked day is highlighted). "avg time" = average time in the world per session.</div>
 <h2>WHERE PLAYERS COME FROM (${sel === 'all' ? 'since launch' : sel === '7d' ? 'last 7 days' : dayLabel(sel)})</h2>
-<div class="wrap"><table><thead><tr><th>Country</th><th>Sessions</th><th>share</th><th>Players</th><th>on mobile</th><th>new: in world</th><th>new: opening done</th><th>returning</th><th>avg time mobile</th><th>avg time desktop</th><th>10+ min</th><th>avg fps</th><th>top level</th></tr></thead><tbody>${ccHtml}</tbody></table></div>
-<div class="note">Country comes from Cloudflare's network (only the 2-letter code is kept, never the IP); recorded from 12 Dec, so ${ccOld} earlier session${ccOld === 1 ? '' : 's'} in this range have none and are left out of the shares. Small countries swing a lot: read the big rows.</div>
-<details><summary>Legacy opening funnel and historical comparisons</summary><h2>NEW PLAYER FUNNEL · where do first-time players get to?</h2>
-<div class="wrap"><table><thead><tr><th>Stage reached</th><th>All</th><th>% of opened</th><th>drop</th><th>Mobile</th><th>%</th><th>drop</th><th>Desktop</th><th>%</th><th>drop</th></tr></thead><tbody>${funnelHtml}</tbody></table></div>
-<div class="note">"drop" = share of players lost since the previous stage. Big drops show where to improve first.</div>
-<h2>Earlier hero selection and Ignaroth sequence</h2>
-<div class="wrap"><table><thead><tr><th></th><th>Mobile</th><th>%</th><th>avg time</th><th>Desktop</th><th>%</th><th>avg time</th></tr></thead><tbody>${opHtml}</tbody></table></div>
-<div class="note">Times are seconds in the world when it first happened (the pick: seconds after the page opened). Average fps: mobile ${OP.m.fps || '–'}, desktop ${OP.d.fps || '–'}.</div>
-<h2>IGNAROTH OPENING (new players: how far into the dragon fight they got)</h2>
-<div class="wrap"><table><thead><tr><th>Beat reached</th><th>Mobile</th><th>%</th><th>quit here</th><th>Desktop</th><th>%</th><th>quit here</th></tr></thead><tbody>${obHtml}</tbody></table></div>
-<div class="note">Counts sessions from the build that records it. "Quit here" = the session ended at that beat without finishing the opening. Mobile ${ob.m.n} / desktop ${ob.d.n} sessions; played 10+ min: mobile ${pct(ob.m.p10, ob.m.n)}, desktop ${pct(ob.d.p10, ob.d.n)}.</div>
-</details><h2>HERO CLASSES (sessions that report a class)</h2>
-<div class="wrap"><table><thead><tr><th>Class</th><th>Sessions</th><th>share</th><th>on mobile</th><th>new players: opening done</th><th>played 10+ min</th><th>avg level</th><th>cast R ultimate</th><th>R casts (when used)</th><th>saw a finisher</th><th>R users who stayed 10+ min</th></tr></thead><tbody>${clHtml}</tbody></table></div>
+<div class="wrap"><table><thead><tr><th>Country</th><th>Sessions</th><th>share</th><th>Players</th><th>on mobile</th><th>new: in world</th><th>new: finished the beach</th><th>returning</th><th>avg time mobile</th><th>avg time desktop</th><th>10+ min</th><th>avg fps</th><th>top level</th></tr></thead><tbody>${ccHtml}</tbody></table></div>
+<div class="note">Country comes from Cloudflare's network (only the 2-letter code is kept, never the IP). Small countries swing a lot: read the big rows.</div>
+<h2>HERO CLASSES (sessions that report a class)</h2>
+<div class="wrap"><table><thead><tr><th>Class</th><th>Sessions</th><th>share</th><th>on mobile</th><th>new players: finished the beach</th><th>played 10+ min</th><th>avg level</th><th>cast R ultimate</th><th>R casts (when used)</th><th>saw a finisher</th><th>R users who stayed 10+ min</th></tr></thead><tbody>${clHtml}</tbody></table></div>
 <div class="note">Shows whether one class keeps players better, and whether players find the R ultimate (and its finishers).</div>
-<details><summary>Historical combat, loot and engagement</summary><h2>WHERE NEW PLAYERS QUIT (sessions that ended)</h2>
-<div class="wrap"><table><thead><tr><th>Last stage reached</th><th>Sessions</th><th>%</th><th style="width:40%"></th></tr></thead><tbody>${quitHtml}</tbody></table></div>
-<h2>INSIDE THE FIRST FIGHT (stage 3, new players)</h2>
-<div class="wrap"><table><thead><tr><th></th><th>Mobile</th><th>%</th><th>Mobile, quit there</th><th>%</th><th>Desktop</th><th>%</th><th>Desktop, quit there</th><th>%</th></tr></thead><tbody>${fightHtml}</tbody></table></div>
-<div class="note">Counts only sessions from the build that records the fight. "Quit there" = the session ended during the fight.</div>
-<h2>FIRST HUNT (new players: 6 kills, rare loot at 3)</h2>
-<div class="wrap"><table><thead><tr><th></th><th>Mobile</th><th>%</th><th>Desktop</th><th>%</th></tr></thead><tbody>${huntHtml}</tbody></table></div>
-<div class="note">Counts only sessions from the build that records the hunt. Average play time when finished: mobile ${H.m.playdone ? mins(H.m.playdone) : '–'}, desktop ${H.d.playdone ? mins(H.d.playdone) : '–'}.</div>
-<h2>Session activities and 10-minute retention</h2>
+<h2>WHAT PLAYERS TRY</h2>
 <div class="wrap"><table><thead><tr><th></th><th>Mobile</th><th>%</th><th>stayed 10+ min</th><th>Desktop</th><th>%</th><th>stayed 10+ min</th></tr></thead><tbody>${engHtml}</tbody></table></div>
-<div class="note">All players on the build that records this. "Stayed 10+ min" = share of that row's sessions with 10+ minutes in the world. Compare Auto-Hunt vs no Auto-Hunt.</div>
-</details><h2>FRAME RATE (new players who reached the first fight)</h2>
-<div class="wrap"><table><thead><tr><th>Average fps in the world</th><th>Sessions</th><th>%</th><th>Mobile</th><th>Desktop</th><th>Got past the prologue</th><th>Fight speed</th><th>Graphics auto-lowered</th></tr></thead><tbody>${fpsHtml}</tbody></table></div>
-<div class="note">Below 10 fps the game runs in slow motion. "Fight speed" 100% = full speed. Graphics are lowered automatically when a device can't hold ~22 fps.</div>
+<h2>FRAME RATE (first-time players)</h2>
+<div class="wrap"><table><thead><tr><th>Average fps in the world</th><th>Sessions</th><th>%</th><th>Mobile</th><th>Desktop</th><th>Finished the beach</th><th>avg time</th><th>Graphics auto-lowered</th></tr></thead><tbody>${fpsHtml}</tbody></table></div>
+<div class="note">Below 10 fps the game runs in slow motion. Graphics are lowered automatically when a device can't hold ~22 fps.</div>
 <h2>HOW LONG PLAYERS STAY (time in the world, all players)</h2>
 <div class="wrap"><table><thead><tr><th>Milestone</th><th>All</th><th>%</th><th>Mobile</th><th>%</th><th>Desktop</th><th>%</th></tr></thead><tbody>${playHtml}</tbody></table></div>
-<div class="note">Opening rates exclude returning sessions. Avg level of returning players: ${(lvlRow.results[0] || {}).retlvl ?? '–'}.</div>
+<div class="note">Avg level of returning players: ${(lvlRow.results[0] || {}).retlvl ?? '–'}.</div>
 </main></body></html>`;
   return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', 'Referrer-Policy':'no-referrer' } });
 }

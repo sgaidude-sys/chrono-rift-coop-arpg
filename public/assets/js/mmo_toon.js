@@ -91,6 +91,10 @@
   dd*=mix(1.,.62,me);totalEmissiveRadiance*=.55;
   #endif
   dd*=1.+me*mix(.35,1.,gd)*(.62*smoothstep(.30,.35,up)*smoothstep(.78,.73,up)+.5*smoothstep(-.42,-.50,up));
+  #ifndef TOON_BODY
+  {float gg=up+.10*(Nn.x*.6+Nn.z*.2),dk=smoothstep(-.02,-.12,gg)*smoothstep(-.62,-.50,gg),br=smoothstep(.34,.40,gg)*smoothstep(.80,.74,gg),ed=smoothstep(.90,.94,gg);   // weapons: gold and steel in dark, plain and bright bands
+   dd*=mix(vec3(1.),mix(mix(vec3(1.10,1.12,1.18),vec3(1.22,.98,.58),gd),mix(vec3(.58,.62,.78),vec3(.56,.40,.26),gd),dk),me);dd+=me*(br*.16+ed*.12)*mix(vec3(.86,.94,1.),vec3(1.,.88,.58),gd)*(.35+.65*lit)*cd;}
+  #endif
   dd+=me*mix(.35,1.,gd)*smoothstep(.44,.48,up)*smoothstep(.62,.58,up)*sun*(base*.5+.05)*lit;
   // hair: one wavy band of shine that stays with the camera and breaks up strand by strand
   float g=dot(normalize(Nn-upV*uy+1e-5),normalize(Vv-upV*dot(Vv,upV)+1e-5)),wv=uy-.10-.55*dot(Vv,upV)+(st-.5)*.34;
@@ -119,10 +123,11 @@
     done.set(m, body ? 2 : 1); m.needsUpdate = true;
     return m;
   }
+  const pics = new WeakMap();
   const worn = new WeakMap(), dressBody = (m, K) => { K.f.dress(m); K.f.dress4(m); paint(m, true); worn.set(m, K); };
   // r128 clones drop their hooks; a cloned weapon part keeps its light, and a body copied by the wardrobe (mmo_flair.js) keeps its face, hair and light
   const MP = THREE.MeshStandardMaterial.prototype, copy = MP.copy;
-  MP.copy = function (src) { const r = copy.apply(this, arguments); if (done.get(src) === 1 && !done.has(this)) { delete this.defines.TOON; paint(this); } else if (worn.has(src) && !done.has(this)) dressBody(this, worn.get(src)); return r; };
+  MP.copy = function (src) { const r = copy.apply(this, arguments); if (pics.has(src)) { if (!pics.has(this)) dressPic(this, pics.get(src)); return r; } if (done.get(src) === 1 && !done.has(this)) { delete this.defines.TOON; paint(this); } else if (worn.has(src) && !done.has(this)) dressBody(this, worn.get(src)); return r; };
 
   // ---- ink: the back faces, pushed out along one averaged normal per spot ----
   const thick = { value: 1 };
@@ -195,7 +200,130 @@
   const bodyOf = (root) => { let r = null; root.traverse((o) => { if (!r && o.isSkinnedMesh && /^Ashenvale_/.test([].concat(o.material)[0].name || '')) r = o; }); return r; };
   const nap = () => new Promise((r) => setTimeout(r, 0));
   const late = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(null), ms))]);
+  // ---- the heroines show their own artwork, lit in two soft tones; nothing is painted over it ----
+  const PIC = `
+ #ifdef TOON
+ {
+  const vec3 W3=vec3(.3,.59,.11);
+  #ifdef CR_FILM
+   const float TINT=.62;
+  #else
+   const float TINT=.18;
+  #endif
+  vec3 Vv=normalize(vViewPosition),Nn=normalize(vNormal)*(gl_FrontFacing?1.:-1.),mk=texture2D(picM,vUv).rgb,cd=vec3(0.),was=vec3(0.),lc,back=vec3(0.),upV=viewMatrix[1].xyz;
+  float sk=smoothstep(.4,.7,mk.r),me=smoothstep(.45,.8,mk.b)*(1.-sk),ha=smoothstep(.4,.7,mk.g)*(1.-sk)*(1.-me),cl=(1.-sk)*(1.-me)*(1.-ha),nl,k,first=0.;
+  vec3 base;
+  if(vUv.y>.6667&&vUv.x<.5){                                             // her face: the artwork itself is moved, then lids and an open mouth are drawn on it
+   vec2 q=vec2(vUv.x*2.,vUv.y*3.-2.)*picX.z+picX.xy+picP,o=q;float e=step(picY.z,o.x),cx=mix(picE.x,picE.y,e),hw=mix(picE.z,picE.w,e),u=(o.x-cx)/hw,side=e*2.-1.;
+   // brows
+   float inn=clamp(.5-.5*u*side,0.,1.),bw=exp(-pow((o.y-picS.w)/15.,2.))*smoothstep(1.35,.9,abs(u));q.y+=bw*(9.*hfBrow.x+hfBrow.y*mix(-3.,8.,inn));
+   // eyes: where they look
+   float yT=picY.x+12.*u*u,yB=picY.y-9.*u*u,rr=length(vec2(u/.92,(o.y-(picY.x+picY.y)*.5)/((picY.y-picY.x)*.62)));
+   q-=vec2(fmAim.x*20.,-(fmAim.y-.11)*18.)*smoothstep(1.,.5,rr)*smoothstep(picY.x+1.,picY.x+13.,o.y);
+   // mouth
+   float W=38.*(1.+.16*hfB.z-.38*hfB.w),mx=(o.x-picY.z)/W,m2=min(1.,mx*mx),bend=(9.*hfB.x-8.*hfB.y)*m2,dy=o.y-picY.w+bend,nr=smoothstep(64.,30.,abs(o.x-picY.z))*smoothstep(-34.,-10.,dy)*smoothstep(50.,16.,dy);
+   q.x=mix(q.x,picY.z+(o.x-picY.z)*38./W,nr);q.y+=bend*nr;
+   float ho=26.*hfA.w*(1.+.3*hfB.w-.2*hfB.z),oa=max(0.,1.-pow((o.x-picY.z)/(W*.88),2.)),yu=-.14*ho*oa,yd=.90*ho*pow(oa,.62);
+   if(dy>yd)q.y-=yd*clamp(1.-(dy-yd)/46.,0.,1.);else if(dy<yu)q.y-=yu*clamp(1.+(dy-yu)/24.,0.,1.);
+   base=texture2D(map,vec2((q.x-picX.x)/picX.z*.5,((q.y-picX.y)/picX.z+2.)/3.)).rgb*diffuse;
+   float im=smoothstep(.6,2.2,ho)*smoothstep(yu-.7,yu+.7,dy)*smoothstep(yd+.7,yd-.7,dy)*step(.001,oa);
+   if(im>0.){float g=(dy-yu)/max(1.,yd-yu);vec3 c=mix(vec3(.40,.13,.14),vec3(.80,.40,.38),smoothstep(.52,.72,g+.22*(1.-oa)));c=mix(c,vec3(.97,.94,.92),smoothstep(9.,14.,ho)*smoothstep(.30,.24,g)*smoothstep(.2,.5,oa));base=mix(base,mix(c,vec3(.34,.15,.15),smoothstep(1.9,.9,min(dy-yu,(yd-dy)*1.4))),im);sk=1.;ha=cl=me=0.;}
+   // lids
+   float shut=clamp((mix(hfA.x,hfA.y,e)+.45*hfA.z-.13)/.87,0.,1.),L=mix(yT,yB,shut),in1=smoothstep(1.10,1.0,abs(u))*smoothstep(0.,.10,shut);
+   if(in1>0.&&o.y>yT-14.&&o.y<L+5.){float cv=in1*(1.-smoothstep(L-1.,L,o.y))*smoothstep(yT-13.,yT-8.,o.y),th=mix(8.5,3.2,smoothstep(0.,.8,shut))*(1.-.35*u*u+.25*u*side);
+    sk=max(sk,cv);ha*=1.-cv;cl*=1.-cv;me*=1.-cv;base=mix(base,picS.rgb*mix(.93,1.,smoothstep(L-16.,L-3.,o.y)),cv);base=mix(base,vec3(.27,.12,.14),in1*smoothstep(-th-1.,-th+.6,o.y-L)*smoothstep(2.6,1.4,o.y-L));}
+  }else base=texture2D(map,vUv).rgb*diffuse;
+  me*=smoothstep(.10,.20,base.r-base.b);
+  #ifdef CR_FILM
+   base=pow(base,vec3(mix(2.35,2.3,sk)))*mix(.70,.62,sk);                              // the films' picture has a tone curve, the game's has none
+  #else
+   base=pow(base,vec3(mix(1.30,1.05,sk)));base=mix(vec3(dot(base,W3)),base,1.08)*picK;
+  #endif
+  vec3 sh=sk*vec3(.95,.83,.84)+me*vec3(.72,.60,.60)+ha*vec3(.80,.75,.90)+cl*vec3(.72,.68,.90);
+  #if NUM_DIR_LIGHTS > 0
+  #pragma unroll_loop_start
+  for(int i=0;i<NUM_DIR_LIGHTS;i++){lc=mix(vec3(dot(directionalLights[i].color,W3)),directionalLights[i].color,TINT);nl=dot(Nn,directionalLights[i].direction)+.30*sk+.12*ha;k=smoothstep(-.02,.14,nl);
+    first=max(first,k);cd+=lc*mix(sh*.50,vec3(.56),k);back+=lc*pow(clamp(dot(-Vv,directionalLights[i].direction),0.,1.),2.);was+=directionalLights[i].color*max(dot(normal,directionalLights[i].direction),0.);}
+  #pragma unroll_loop_end
+  #endif
+  float seen=clamp(dot(reflectedLight.directDiffuse,vec3(.33))/max(1e-4,dot(was*diffuseColor.rgb*(1.-metalnessFactor),vec3(.33))),0.,1.);
+  float lit=mix(1.,smoothstep(.30,.55,seen),smoothstep(.10,.30,dot(was,vec3(.33))));
+  vec3 dd=cd*mix(mix(vec3(.82,.80,.92),vec3(.95,.88,.88),sk),vec3(1.),lit)*base;
+  float up=dot(reflect(-Vv,Nn),upV),turnK=1.-clamp(dot(Nn,Vv),0.,1.);
+  {float g=up+.10*(Nn.x*.6+Nn.z*.2),dk=smoothstep(-.02,-.12,g)*smoothstep(-.62,-.50,g),br=smoothstep(.34,.40,g)*smoothstep(.80,.74,g),ln=smoothstep(-.70,-.66,g)*smoothstep(-.56,-.60,g),ed=smoothstep(.90,.94,g);   // gold in dark, warm and bright bands
+   vec3 lm=mix(vec3(1.),mix(vec3(1.10,.96,.62),vec3(.50,.37,.24),dk),me);dd*=lm;dd+=me*(br*.42+ln*.16+ed*.30)*vec3(1.,.90,.62)*(.35+.65*lit)*cd;}
+  totalEmissiveRadiance=emissive+max(totalEmissiveRadiance-emissive,vec3(0.))*.10;
+  float rim=smoothstep(.60,.74,turnK)*(1.-.6*sk)*(vUv.y>.6667&&vUv.x<.5?0.:1.);
+  dd+=rim*(cd*first*lit*.16+back*.5)*(base*.7+.06);
+  vec3 sky=mix(vec3(dot(ambientLightColor,W3)),ambientLightColor,.6)*.85+vec3(.25,.24,.285);
+  reflectedLight.directDiffuse=dd;reflectedLight.indirectDiffuse=sky*base*1.2;reflectedLight.directSpecular=vec3(0.);reflectedLight.indirectSpecular=vec3(0.);
+  #ifdef CR_FILM
+  {float Lm=dot(reflectedLight.directDiffuse+reflectedLight.indirectDiffuse,W3),gm=1.+.45*sk*(1.-smoothstep(.06,.30,Lm));reflectedLight.directDiffuse*=gm;reflectedLight.indirectDiffuse*=gm;}   // skin stays readable in a dark room
+  #endif
+ }
+ #endif
+`;
+  const PICS = { arcanist: 1, vanguard: 1, ranger: 1, berserker: 1 }, picK = { value: .72 }, V4 = THREE.Vector4;
+  const picFace = () => ({ hfA: { value: new V4() }, hfB: { value: new V4() }, hfBrow: { value: new THREE.Vector2() }, fmAim: { value: new THREE.Vector3(0, .11, 0) }, fmFill: { value: 1 } });
+  // K = { mask, info, u }: u is her face; everyone who wears the same K makes the same face
+  function picShade(s, K) {
+    const q = K.info, u = s.uniforms, x = q.box, e = q.eyes, l = q.lines, c = q.skin;
+    u.picM = { value: K.mask }; u.picK = picK; u.picE = { value: new V4(e[0], e[1], e[2], e[3]) }; u.picY = { value: new V4(l[0], l[1], l[2], l[3]) }; u.picS = { value: new V4(c[0], c[1], c[2], q.brow) }; u.picX = { value: new THREE.Vector3(x[0], x[1], x[2]) };
+    for (const k in K.u) if (k !== 'fmFill') u[k] = K.u[k];
+    // a lock of hair hanging before an eye shows the eye that is behind it from where you stand, not the one painted for the front view
+    s.vertexShader = 'attribute float hD;varying vec2 picP;\n' + s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+  picP=vec2(0.);
+  #ifdef USE_SKINNING
+  if(hD>0.){vec3 hv=(((-mvPosition.xyz)*mat3(modelViewMatrix))*mat3(bindMatrixInverse)*mat3(boneMatX))*mat3(bindMatrix);float hl=length(hv);picP=vec2(-hv.x,hv.y)*min(hD/max(hv.z+14.*position.x*hv.x,.12*hl),70./hl);}
+  #endif
+`);
+    s.fragmentShader = 'varying vec2 picP;uniform sampler2D picM;uniform float picK;uniform vec4 picE,picY,picS,hfA,hfB;uniform vec3 picX,fmAim;uniform vec2 hfBrow;\n' + s.fragmentShader.replace(OUT, () => PIC + OUT);
+  }
+  function picMat(K) {
+    const m = new THREE.MeshStandardMaterial({ map: K.map, metalness: 0, roughness: .9, skinning: true, side: THREE.DoubleSide });
+    m.name = K.name; return dressPic(m, K);
+  }
+  function dressPic(m, K) {
+    m.defines = Object.assign({}, m.defines, { TOON: '' }); pics.set(m, K);
+    m.onBeforeCompile = (s) => { ground(s, m); picShade(s, K); };
+    m.customProgramCacheKey = () => 'heroPic'; done.set(m, 2); return m;
+  }
+  const picMasks = {};
+  const picMask = (cls) => picMasks[cls] || (picMasks[cls] = new Promise((r) => new THREE.TextureLoader().load('assets/models/heroes/surf/hero_' + cls + '_pic.webp?v=2', (t) => { t.flipY = false; r(t); }, undefined, () => { delete picMasks[cls]; r(null); })));
+  function picGeometry(g) {
+    if (g.attributes.hN) return;
+    const k = g.attributes._hn ? '_hn' : '_HN', hn = g.attributes[k], n = hn.count, o = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { o[i * 3] = hn.getX(i); o[i * 3 + 1] = hn.getY(i); o[i * 3 + 2] = hn.getZ(i); }
+    if (hn.itemSize > 3) { const d = new Float32Array(n), e = (hn.data || hn).array instanceof Float32Array ? 1 : 1 / 127; for (let i = 0; i < n; i++) d[i] = hn.getW(i) * e * .05 * (1024 / .48); g.setAttribute('hD', new THREE.BufferAttribute(d, 1)); }   // how far she wears it ahead of her face, in points of the artwork
+    g.deleteAttribute(k); g.setAttribute('hN', new THREE.BufferAttribute(o, 3));
+    const ix = g.index.array, keep = []; for (let i = 0; i < ix.length; i += 3) { let q = 0; for (let c = 0; c < 3; c++) { const v = ix[i + c] * 3; if (Math.abs(o[v]) + Math.abs(o[v + 1]) + Math.abs(o[v + 2]) < .2) q++; } if (!q) keep.push(ix[i], ix[i + 1], ix[i + 2]); }
+    g.userData.ink = new THREE.BufferAttribute(new Uint16Array(keep), 1);
+  }
+  // blinking, talking: what she does on her own while you play
+  function picLife(u) {
+    let next = 2, t = 0, on = false, lv = 0;
+    return { uniforms: u, talk(v) { on = !!v; }, update(dt) {
+      t += dt; next -= dt; if (next < -.17) next = 2.2 + Math.random() * 3; lv += ((on ? 1 : 0) - lv) * Math.min(1, dt * 14);
+      const b = CR_TOON.shut != null ? CR_TOON.shut : next < 0 ? Math.sin(Math.min(1, -next / .17) * Math.PI) : 0, w = lv * Math.max(0, .5 + .5 * Math.sin(t * 17)) * (.62 + .38 * Math.sin(t * 6.1 + 1));
+      u.hfA.value.set(b, b, 0, w * .62); u.hfB.value.set(0, 0, lv * Math.max(0, Math.sin(t * 7.3)) * .5, lv * Math.max(0, -Math.sin(t * 7.3)) * .6);
+    } };
+  }
+  async function preparePic(root, cls) {
+    const mesh = bodyOf(root), mask = mesh && await picMask(cls); if (!mask) return;
+    const old = [].concat(mesh.material)[0], u = picFace(); picGeometry(mesh.geometry); old.map.anisotropy = 8;
+    kits[cls] = { pic: { map: old.map, mask, name: old.name, info: old.userData, u }, f: picLife(u), said: 0 };
+  }
+  // films: the actor keeps the film's own hooks on her material and gets the same picture face, acted by cine/faces.js
+  async function filmFace(model, cls) {
+    const mesh = PICS[cls] && bodyOf(model), mask = mesh && await picMask(cls); if (!mask) return null;
+    const m = [].concat(mesh.material)[0], prev = m.onBeforeCompile, key = m.customProgramCacheKey(), K = { map: m.map, mask, name: m.name, info: m.userData, u: picFace() };
+    if (!K.info.eyes) return null;
+    picGeometry(mesh.geometry); m.map.anisotropy = 8; m.defines = Object.assign({}, m.defines, { TOON: '' }); m.metalness = 0; m.roughness = .9; m.side = THREE.DoubleSide;
+    m.onBeforeCompile = function (s, r) { prev.call(this, s, r); picShade(s, K); }; m.customProgramCacheKey = () => key + '|heroPicF';
+    done.set(m, 2); m.needsUpdate = true; return { uniforms: K.u };
+  }
   async function prepare(root, cls) {
+    if (PICS[cls] && !kits[cls]) return preparePic(root, cls);
     if (kits[cls]) return;
     const data = await late(CR_FACE4.load(cls), 9000), mesh = data && bodyOf(root); if (!mesh) return;
     const old = mesh.geometry;
@@ -214,6 +342,7 @@
   // her own copies of the shared materials, hooks and all
   function own(m) { const c = m.clone(), hook = m.onBeforeCompile, key = m.customProgramCacheKey; c.onBeforeCompile = function (s, r) { ground(s, c); hook.call(this, s, r); }; c.customProgramCacheKey = function () { return key.call(this) + '|hill'; }; c.extensions = m.extensions; return c; }
   function dressUp(ent, cls) {
+    if (kits[cls] && kits[cls].pic) { const b = bodyOf(ent.glbNode), q = kits[cls].pic; if (b) { b.material = picMat(q); ent._ink = outline(b); } return; }
     const K = kits[cls], mesh = K && bodyOf(ent.glbNode), bone = mesh && mesh.skeleton.bones.find((b) => b.name === 'Head'); if (!bone) return;
     for (const m of [].concat(mesh.material)) dressBody(m, K);
     const h = K.head.clone(), look = K.head.onBeforeRender;
@@ -269,5 +398,5 @@
   }
   hookFilms(); if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', hookFilms); else setTimeout(hookFilms, 0);
 
-  window.CR_TOON = { prepare, kits, paint, outline, weaponInk, thick, film, hookFilms };
+  window.CR_TOON = { picK, picOn: (c) => !!PICS[c], filmFace, prepare, kits, paint, outline, weaponInk, thick, film, hookFilms };
 })();
