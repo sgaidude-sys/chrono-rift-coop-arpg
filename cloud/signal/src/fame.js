@@ -9,8 +9,11 @@
  *     site  CrazyGames and the website (friends / testing) keep separate boards: a hero only
  *           ever competes with heroes from the same site (by the host each score came from)
  *     top   highest heroes now (level + Paragon)
- *     fast  fastest to Level 50, by play time; entries stay for good
+ *     fast  fastest to Level 50, by play time
  *     week  most levels gained since Monday 00:00 UTC
+ *
+ *  Every board lists only heroes seen since SEASON and (but for "fast", kept for good) within the last 30 days. Nothing is deleted: a hero
+ *  who plays again is back at once, with everything they reached.
  *
  *  Rift Trials (mmo_trials.js), sent with the same POST: tr (best tier ever), trt (seconds left on
  *  that clear), trw + trwk (best tier this week, by the game's own Monday week key):
@@ -69,6 +72,9 @@ const ID = /^[a-z0-9-]{8,40}$/;
 const CLS = ['vanguard', 'ranger', 'arcanist', 'berserker'];
 // the CrazyGames build is served from *.game-files.crazygames.com; everything else is the website
 const SITE_SQL = { cg: " AND host LIKE '%crazygames%'", web: " AND (host IS NULL OR host NOT LIKE '%crazygames%')" };
+// the boards started fresh with the CrazyGames Basic Launch; heroes away for 30 days step off until they play again
+const SEASON = Date.UTC(2026, 11, 30), AWAY = 30 * 86400000;
+const activeSql = (now) => ` AND upd >= ${Math.max(SEASON, Math.floor((now - AWAY) / 60000) * 60000)}`;
 const int = (v, lo, hi) => { v = Math.round(Number(v) || 0); return Math.max(lo, Math.min(hi, v)); };
 
 // Monday 00:00 UTC of this week, as YYYY-MM-DD
@@ -164,10 +170,11 @@ export async function fameGet(req, env, cors, ctx) {
   // which site is asking: the game says so (?site=), older builds are told apart by the page's origin
   const from = String(req.headers.get('Origin') || req.headers.get('Referer') || '');
   const q = u.searchParams.get('site');
-  const site = q === 'cg' || q === 'web' ? q : (/crazygames/i.test(from) ? 'cg' : 'web'), S = SITE_SQL[site];
+  const site = q === 'cg' || q === 'web' ? q : (/crazygames/i.test(from) ? 'cg' : 'web'), S = SITE_SQL[site] + activeSql(Date.now());
+  const FAST = SITE_SQL[site] + ` AND upd >= ${SEASON}`;                                        // ("Heroes stay here for good")
   const db = env.STATS, wk = weekKey(Date.now());
   // the three boards are the same for everyone: cached for 60 s
-  const cache = caches.default, key = new Request(`https://fame.cache/boards4?wk=${wk}&site=${site}`);
+  const cache = caches.default, key = new Request(`https://fame.cache/boards5?wk=${wk}&site=${site}`);
   let boards = null;
   try { const c = await cache.match(key); if (c) boards = await c.json(); } catch (e) { /* no cache */ }
   try {
@@ -175,7 +182,7 @@ export async function fameGet(req, env, cors, ctx) {
     if (!boards) {
       const [top, fast, week, trial, trweek, wtier, chrono, depths, ...byCls] = await db.batch([
         db.prepare('SELECT name, cls, lvl, par FROM fame WHERE hidden = 0' + S + ' ORDER BY pl DESC, play ASC LIMIT 20'),
-        db.prepare('SELECT name, cls, lvl, par, t50 FROM fame WHERE hidden = 0 AND t50 IS NOT NULL' + S + ' ORDER BY t50 ASC LIMIT 20'),
+        db.prepare('SELECT name, cls, lvl, par, t50 FROM fame WHERE hidden = 0 AND t50 IS NOT NULL' + FAST + ' ORDER BY t50 ASC LIMIT 20'),
         db.prepare('SELECT name, cls, lvl, par, (pl - wk0) AS gain FROM fame WHERE hidden = 0 AND wk = ?1 AND pl > wk0' + S + ' ORDER BY gain DESC, play ASC LIMIT 20').bind(wk),
         db.prepare('SELECT name, cls, lvl, par, tr, trt FROM fame WHERE hidden = 0 AND tr > 0' + S + ' ORDER BY tr DESC, trt DESC LIMIT 20'),
         db.prepare('SELECT name, cls, lvl, par, trw FROM fame WHERE hidden = 0 AND trwk = ?1 AND trw > 0' + S + ' ORDER BY trw DESC, upd ASC LIMIT 20').bind(wk),
@@ -201,7 +208,7 @@ export async function fameGet(req, env, cors, ctx) {
           next: nx ? { name: nx.name, gap: nx.pl - row.pl } : null };
         // their place on "fastest to 50" (kept for good)
         if (row.t50) {
-          const f = await db.prepare('SELECT COUNT(*) AS n FROM fame WHERE hidden = 0 AND t50 IS NOT NULL AND t50 < ?1' + S).bind(row.t50).first();
+          const f = await db.prepare('SELECT COUNT(*) AS n FROM fame WHERE hidden = 0 AND t50 IS NOT NULL AND t50 < ?1' + FAST).bind(row.t50).first();
           me.fast = { rank: (f ? f.n : 0) + 1, t50: row.t50 };
         }
         // their place among their own class
