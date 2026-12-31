@@ -214,6 +214,9 @@
     copy('inventory-modal', () => g.renderInventoryModal());
     copy('cr-sack-modal', () => { if (g.sackUi) { g.sackUi(); g.renderSack(); } });
     copy('cr-daily', () => { if (g.dlyRender) g.dlyRender(); });
+    copy('gacha-modal', () => { if (!g.lookOpen) return; const t = g._gcTab; g._gcTab = 'looks'; g.gcRender(true); g._gcTab = t; }, (el) => {
+      const c = el.querySelector('.wl-c'); if (c) { c.classList.add('try'); c.insertAdjacentHTML('afterbegin', '<i>New</i>'); }
+    });
     // every state a star can be in, whatever this hero has learned so far
     copy('talent-modal', () => { if (g.refreshTalentUI) { g.refreshTalentUI(); g.renderTalentStars(); } }, (el) => {
       el.querySelectorAll('.tal-branch').forEach((b, k) => {
