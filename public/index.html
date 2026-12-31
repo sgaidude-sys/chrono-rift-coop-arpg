@@ -4814,7 +4814,8 @@
               bone.remove(bone.children[i]);
             }
           }
-          const template = wId ? this.modelCache['weapon_' + wId] : null;
+          const look = this.weaponLook ? this.weaponLook(entity, wId) : wId;
+          const template = look ? this.modelCache['weapon_' + look] : null;
           if (!template) return;
 
           const spec = WEAPON_ATTACH_SPECS[wId] || {
@@ -4839,6 +4840,7 @@
           const holder = new THREE.Group();
           holder.userData.isAttachedWeapon = true;
           holder.userData.weaponId = wId;
+          holder.userData.look = look;
 
           const wMesh = template.clone();
           wMesh.traverse(c => { c.frustumCulled = false; });
@@ -11987,8 +11989,8 @@
   <script src="assets/js/mmo_foes.js?v=5"></script>
   <script src="assets/js/mmo_legend.js?v=4"></script>
   <script src="assets/js/mmo_rewards.js?v=20"></script>
-  <script src="assets/js/mmo_flair.js?v=27"></script>
-  <script src="assets/js/mmo_heropbr.js?v=5"></script>
+  <script src="assets/js/mmo_flair.js?v=28"></script>
+  <script src="assets/js/mmo_heropbr.js?v=6"></script>
   <script src="assets/js/mmo_gacha.js?v=15"></script>
   <script src="assets/js/mmo_inkcine.js?v=17"></script>
   <script src="assets/js/mmo_account.js?v=36"></script>
@@ -12050,7 +12052,8 @@
   <script src="assets/js/mmo_face4.js?v=14"></script>
   <script src="assets/js/mmo_face6.js?v=9"></script>
   <script src="assets/js/mmo_swing.js?v=1"></script>
-  <script src="assets/js/mmo_toon.js?v=7"></script>
+  <script src="assets/js/mmo_toon.js?v=8"></script>
+  <script src="assets/js/mmo_weaponlooks.js?v=1"></script>
   <script src="assets/js/mmo_cast.js?v=8"></script>
   <script src="assets/js/mmo_folk.js?v=2"></script>
   <script src="assets/js/mmo_neck.js?v=1"></script>

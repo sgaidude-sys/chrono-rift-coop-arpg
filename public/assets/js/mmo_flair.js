@@ -1525,7 +1525,7 @@
             c.userData.flairOwn = true;
           }
           (Array.isArray(c.material) ? c.material : [c.material]).forEach((m) => {
-            if (!m.emissive) return;
+            if (!m.emissive || /^Glow/.test(m.name)) return;             // gems and light cores keep their own light
             if (!m.userData.flBase) m.userData.flBase = { e: m.emissive.getHex(), i: m.emissiveIntensity };
             mats.push(m);
           });
@@ -1543,7 +1543,7 @@
           mats.forEach((m) => {
             if (window.setTemperWeaponMaterial) window.setTemperWeaponMaterial(m, 0);
           });
-          if (r >= R_RARE && gfx().em > 0) {
+          if (r >= R_RARE && gfx().em > 0 && !/@/.test(holder.userData.look || '')) {   // a weapon with its own look needs no tint
             const col = RCOL[RID[r]];
             const emLvl = r >= R_MYTH ? 0.34 : (r >= R_LEG ? 0.26 : (r >= R_EPIC ? 0.20 : 0.12));
             mats.forEach((m) => { m.emissive.setHex(col); m.emissiveIntensity = emLvl * gfx().em; });

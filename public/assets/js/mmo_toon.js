@@ -361,7 +361,7 @@
   const orig = { up: GP.upgradeEntityToGLB, attach: GP.attachWeaponsToEntity, tick: GP.updateMMOWorld };
   Object.assign(GP, {
     attachWeaponsToEntity(ent) {
-      if (ent) safe(() => { arm(this, ent.weaponId); arm(this, ent.offhandId); });
+      if (ent) safe(() => { const k = (id) => this.weaponLook ? this.weaponLook(ent, id) : id; arm(this, k(ent.weaponId)); arm(this, k(ent.offhandId)); });
       const r = orig.attach.apply(this, arguments);
       if (ent && ent.glbNode && /^hero_/.test(ent.modelKey || 'hero_' + (ent.classId || ''))) safe(() => together(ent.glbNode));
       return r;

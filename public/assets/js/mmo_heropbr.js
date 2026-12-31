@@ -284,6 +284,11 @@
     lightred: [[.56, .11, .085], [.0002, 0, .00008, .0001], [.35, .36, .9], [.70, .52, .46]],
     black: [[.030, .028, .036], [.0002, .0004, .0003, 0], [.25, .50, .8], [.24, .23, .25]],
     white: [[.60, .54, .43], [0, .0006, 0, 0], [0, .66, .4], [.72, .68, .58]],
+    whitesteel: [[.74, .77, .83], [.0002, 0, .00004, .0001], [.7, .30, .9], [.95, .96, .98]],
+    bluesteel: [[.17, .26, .46], [.00025, 0, .0001, .0001], [.9, .34, 1], [.70, .78, .90]],
+    greenlacquer: [[.030, .15, .075], [.0002, 0, .0002, .0003], [.3, .36, .8], [.42, .55, .45]],
+    violetlacquer: [[.13, .045, .27], [.0002, 0, .0002, .0003], [.3, .34, .8], [.50, .42, .66]],
+    bluelacquer: [[.040, .095, .36], [.0002, 0, .0002, .0003], [.3, .34, .8], [.45, .52, .70]],
     arcaneobsidianshaft: [[.034, .028, .060], [.0002, 0, .0005, .0004], [.25, .34, .8], [.22, .20, .30]],
     arcanevioletgrip: [[.105, .045, .20], [0, 0, .0008, 0], [0, .66, .6], [.24, .16, .36]]
   };
@@ -297,7 +302,7 @@
 
   // Distance to the hard edges of each triangle (metres), its place along the weapon, all in the model's own rest shape.
   const cut = new WeakSet();
-  function edges(g, S, up) {
+  function edges(g, S, up, clean) {
     if (cut.has(g) || !g.attributes.position || !g.attributes.normal || (g.morphAttributes && g.morphAttributes.position)) return null;
     const P = g.attributes.position, ix = g.index, n = ix ? ix.count : P.count, tri = n / 3 | 0; if (!tri || tri > 20000) return null;
     const o = new THREE.BufferGeometry(); o.name = g.name;
@@ -319,6 +324,7 @@
     const e = new Float32Array(tri * 9).fill(1), gr = new Float32Array(tri * 9).fill(1), pos = new Float32Array(tri * 9), nor = new Float32Array(tri * 9), Nn = o.attributes.normal, get = [(a, i) => a.getX(i), (a, i) => a.getY(i), (a, i) => a.getZ(i)], ax = [(up + 1) % 3, up, (up + 2) % 3];
     for (let t = 0; t < tri; t++) for (let k = 0; k < 3; k++) {
       const a = id[t * 3 + (k + 1) % 3], b = id[t * 3 + (k + 2) % 3], l = E.get(a < b ? a * 65536 + b : b * 65536 + a), hi = len[t * 3 + k] > 1e-7 ? area[t] / len[t * 3 + k] : 0;
+      if (clean) break;                                                                        // new looks have their edges modelled: no painted wear
       let sharp = 0, dirt = l.length === 1 ? 1 : 0;                                             // an open border is where two materials meet
       for (const u of l) if (u !== t) {
         const dot = F[t * 3] * F[u * 3] + F[t * 3 + 1] * F[u * 3 + 1] + F[t * 3 + 2] * F[u * 3 + 2]; if (dot > .9) continue;
@@ -334,21 +340,21 @@
     o.setAttribute('hpE', new THREE.BufferAttribute(e, 3)); o.setAttribute('hpG', new THREE.BufferAttribute(gr, 3)); o.setAttribute('hpQ', new THREE.BufferAttribute(pos, 3)); o.setAttribute('hpR', new THREE.BufferAttribute(nor, 3));
     cut.add(o); return o;
   }
-  function weapon(root, scale) {
+  function weapon(root, scale, clean) {
     const b = new THREE.Box3().setFromObject(root), s = b.getSize(new THREE.Vector3()), up = s.x > s.y && s.x > s.z ? 0 : s.y > s.z ? 1 : 2;
     each(root, (m, o) => {
       if (Array.isArray(o.material) || !PART[String(m.name || '').toLowerCase().replace(/[^a-z]/g, '')]) return;
-      const g = cut.has(o.geometry) ? o.geometry : edges(o.geometry, scale, up); if (!g) return;
+      const g = cut.has(o.geometry) ? o.geometry : edges(o.geometry, scale, up, clean); if (!g) return;
       o.geometry = g; part(m);
     });
   }
-  const ready = new WeakSet();
+  const ready = new WeakSet(), look = (g, ent, id) => g.weaponLook ? g.weaponLook(ent, id) : id;
   function arm(g, id) {                                                     // the shared model, before anyone holds a copy
     const t = id && g.modelCache && g.modelCache['weapon_' + id]; if (!t || ready.has(t)) return;
     ready.add(t);
-    const sp = typeof WEAPON_ATTACH_SPECS !== 'undefined' && WEAPON_ATTACH_SPECS[id];
+    const sp = typeof WEAPON_ATTACH_SPECS !== 'undefined' && WEAPON_ATTACH_SPECS[id.split('@')[0]];
     if (window.makeAnimeMaterial) each(t, (m) => window.makeAnimeMaterial(m, { preserveMetal: true }));
-    weapon(t, (sp && sp.scale) || .2);
+    weapon(t, (sp && sp.scale) || .2, id.includes('@'));
   }
 
   // ---- game hooks ----
@@ -356,7 +362,7 @@
   const safe = (f) => { try { f(); } catch (e) { if (!safe.told) { safe.told = 1; console.warn('[heropbr]', e); } } };
   Object.assign(GP, {
     attachWeaponsToEntity(ent) {
-      if (ent) safe(() => { arm(this, ent.weaponId); arm(this, ent.offhandId); });
+      if (ent) safe(() => { arm(this, look(this, ent, ent.weaponId)); arm(this, look(this, ent, ent.offhandId)); });
       return orig.attach.apply(this, arguments);
     },
     upgradeEntityToGLB(ent, modelKey) {
