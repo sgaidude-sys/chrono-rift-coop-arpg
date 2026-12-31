@@ -126,9 +126,9 @@
   }
   /* Portal build: the lightweight picker is available before the engine initializes. */
   body.cr-picking #cr-boot {
-    background:linear-gradient(#05091255,#040712de),url("vfx/cove-key.webp") center/cover;
+    background:linear-gradient(#05091255,#040712de),url("vfx/cove-key.webp") center/cover,url("vfx/cove-key-s.webp") center/cover;
   }
-  body.cr-picking #cr-boot .t {font-size:0;height:17vh;background:url("vfx/chrono-rift.svg") center/contain no-repeat}
+  body.cr-picking #cr-boot .t {font-size:0;height:17vh;background:var(--cr-logo) center/contain no-repeat}
   body.cr-picking #cr-boot .s {display:none}
   body #cr-pick .cards {width:min(90vw,134vh,1300px);gap:1.5vw}
   body #cr-pick button {padding:0 0 2vh;background:#080e18ef;border-radius:0;border:1px solid color-mix(in srgb,var(--c) 64%,transparent)}
@@ -201,10 +201,10 @@ body #cr-acct .ch button:focus-visible {outline:2px solid #fff1c8;outline-offset
 }
 body.cr-title-on #cr-title.fe {background:linear-gradient(90deg,#050916c7,transparent 60%),linear-gradient(0deg,#05081599,transparent 23%)}
 body.cr-picking #cr-boot {
-  background:linear-gradient(90deg,#030716b8,#0d142465 50%,#16081470),linear-gradient(0deg,#050915ee,transparent 70%),url("vfx/cove-key.webp") center 30%/cover;
+  background:linear-gradient(90deg,#030716b8,#0d142465 50%,#16081470),linear-gradient(0deg,#050915ee,transparent 70%),url("vfx/cove-key.webp") center 30%/cover,url("vfx/cove-key-s.webp") center 30%/cover;
 }
 body #cr-boot .s {display:none}
-body #cr-boot .t,body.cr-picking #cr-boot .t {font-size:0;height:min(17vh,25vw);background:url("vfx/chrono-rift.svg") center/contain no-repeat;filter:drop-shadow(0 2px 6px #000)}
+body #cr-boot .t,body.cr-picking #cr-boot .t {font-size:0;height:min(17vh,25vw);background:var(--cr-logo) center/contain no-repeat;filter:drop-shadow(0 2px 6px #000)}
 body.cr-picking #cr-pick {margin-top:1.6vh}
 body.cr-picking #cr-pick .pt {color:#ffedc5;letter-spacing:.26em;text-shadow:0 1px 6px #000}
 body.cr-picking #cr-pick .pt::before,body.cr-picking #cr-pick .pt::after {content:"";display:inline-block;width:min(10vw,110px);height:1px;margin:0 16px;vertical-align:middle;background:linear-gradient(90deg,transparent,#ffdf90)}
@@ -222,7 +222,7 @@ body.cr-picking #cr-pick .ic {position:relative;display:block;margin:0 auto .5vh
 :is([data-c="arcanist"],[data-class="arcanist"]) {--sheet-x:66.6667%;--deal:44vw;--tilt:.8deg;--delay:.16s}
 :is([data-c="berserker"],[data-class="berserker"]) {--sheet-x:100%;--deal:58vw;--tilt:2.5deg;--delay:.06s}
 body #cr-pick .ic::before,body #hero-modal.hs .hs-por::before {
-  content:"";position:absolute;inset:0;z-index:1;background:url("vfx/hero-lineup.webp") var(--sheet-x) 16%/400% auto no-repeat;
+  content:"";position:absolute;inset:0;z-index:1;background:url("vfx/hero-lineup.webp") var(--sheet-x) 16%/400% auto no-repeat,url("vfx/hero-lineup-s.webp") var(--sheet-x) 16%/400% auto no-repeat;
   transition:transform .46s ease;pointer-events:none;
 }
 body #hero-modal.hs .hs-por::after {z-index:2}

@@ -110,6 +110,8 @@
       : ['models/animations_arpg.glb', slime, rat, chick].concat(scenery);
     // a brand-new portal player picks a hero on the loading screen: that hero's model downloads the moment they tap
     window.CR_FIRST = first && !!window.CR_OFFLINE;
+    // small paintings first (about 80 KB for both); the full ones fade in over them when they arrive (entry.css)
+    (window.CR_FIRST ? ['cove-key-s', 'hero-lineup-s'] : ['cove-key-s']).forEach(function (n) { var l = document.createElement('link'); l.rel = 'preload'; l.as = 'image'; l.fetchPriority = 'high'; l.href = A + 'vfx/' + n + '.webp'; document.head.appendChild(l); });
     var firstCove = window.CR_FIRST && !/[?&]cove=0\b/.test(location.search);
     window.CR_COVE_PACK_URL = A + 'world/cove.crpk?v=3';
     // kept in memory and handed to the model loader (gltf_dequant.js), so nothing downloads twice
@@ -1298,10 +1300,12 @@
     }
   </style>
   <style id="cr-boot-css">
+    /* the logo is in the page itself and small copies of the paintings come first: the hero screen looks finished in a second */
+    :root { --cr-logo: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 626 246%22 role=%22img%22 aria-label=%22Chrono-Rift%22%3E%3Cdefs%3E%3ClinearGradient id=%22ivory%22 x2=%220%22 y2=%221%22%3E%3Cstop stop-color=%22%23fff8db%22/%3E%3Cstop offset=%22.32%22 stop-color=%22%23fffdf4%22/%3E%3Cstop offset=%22.65%22 stop-color=%22%23e4cd9d%22/%3E%3Cstop offset=%221%22 stop-color=%22%23b88749%22/%3E%3C/linearGradient%3E%3ClinearGradient id=%22brass%22 x2=%220%22 y2=%221%22%3E%3Cstop stop-color=%22%23fff5cd%22/%3E%3Cstop offset=%22.48%22 stop-color=%22%23e9c484%22/%3E%3Cstop offset=%22.82%22 stop-color=%22%23bc8549%22/%3E%3Cstop offset=%221%22 stop-color=%22%23f7d695%22/%3E%3C/linearGradient%3E%3Cpath id=%22o%22 fill-rule=%22evenodd%22 d=%22M50 0C80 0 100 21 100 50S79 100 50 100 0 79 0 50 21 0 50 0M47 6C26 6 16 24 16 47 16 74 30 94 53 94 74 94 84 76 84 53 84 26 70 6 47 6%22/%3E%3Cpath id=%22r%22 fill-rule=%22evenodd%22 d=%22M0 2H39C61 2 73 11 73 27 73 41 63 49 51 53L74 82Q84 96 95 98V100Q68 101 60 89L37 56H26V87Q26 96 38 96V98H0V96Q12 96 12 87V13Q12 4 0 4ZM26 8V50H36C52 50 58 40 58 28 58 15 51 8 37 8Z%22/%3E%3C/defs%3E%3Cg transform=%22translate(5 18)%22 fill=%22url(%23ivory)%22%3E%3Cpath d=%22M87 7 88 31H86Q78 6 52 6C27 6 16 25 16 50S30 94 54 94Q79 94 88 69H90L86 93Q71 100 52 100C19 100 0 80 0 50S22 0 53 0Q70 0 87 7Z%22/%3E%3Cpath transform=%22translate(96)%22 d=%22M0 2H38V4Q26 4 26 13V44H73V13Q73 4 61 4V2H99V4Q87 4 87 13V87Q87 96 99 96V98H61V96Q73 96 73 87V51H26V87Q26 96 38 96V98H0V96Q12 96 12 87V13Q12 4 0 4Z%22/%3E%3Cuse href=%22%23r%22 x=%22199%22/%3E%3Cuse href=%22%23o%22 x=%22291%22/%3E%3Cpath transform=%22translate(397)%22 d=%22M0 2H23L90 76V15Q90 4 76 4V2H110V4Q98 4 98 15V102H96L19 17V85Q19 96 33 96V98H0V96Q11 96 11 85V13Q8 5 0 4Z%22/%3E%3Cuse href=%22%23o%22 x=%22514%22/%3E%3Cg transform=%22translate(341 50)%22 fill=%22none%22 stroke=%22%23f6d69b%22%3E%3Ccircle r=%2230%22 stroke-width=%22.9%22 stroke-dasharray=%2236 11.125%22 transform=%22rotate(11)%22/%3E%3Cpath d=%22M-24-24l9 9M24-24l-9 9M-24 24l9-9m39 9-9-9M-40 0h20m40 0h20%22/%3E%3Cpath stroke=%22none%22 fill=%22%23efce89%22 d=%22M17-67 4-9l10-1-32 76L-5 7l-10 2Z%22/%3E%3C/g%3E%3C/g%3E%3Cg transform=%22translate(121 137)%22 fill=%22url(%23brass)%22%3E%3Cuse href=%22%23r%22/%3E%3Cpath d=%22M119 2H157V4Q145 4 145 13V87Q145 96 157 96V98H119V96Q131 96 131 87V13Q131 4 119 4Z%22/%3E%3Cpath d=%22M189 2H259L260 22H258Q256 8 244 8H215V46H238Q248 46 248 36H250V63H248Q248 52 238 52H215V87Q215 96 230 96V98H189V96Q201 96 201 87V13Q201 4 189 4Z%22/%3E%3Cpath d=%22M292 2H382L383 23H381Q379 9 366 9H344V87Q344 96 358 96V98H316V96Q330 96 330 87V9H308Q295 9 293 23H291Z%22/%3E%3C/g%3E%3Cpath fill=%22%23dcba7d%22 d=%22M0 184 91 182 97 184 91 186ZM626 184 535 182 529 184 535 186Z%22/%3E%3C/svg%3E"); }
     /* boot splash: nothing else shows until the title / login screen takes over */
     body:not(.cr-booted):not(.cr-title-on) > :not(#cr-boot):not(script):not(style):not(link) { visibility: hidden !important; }
     #cr-boot { position: fixed; inset: 0; z-index: 2147483000; display: grid; place-items: center;
-      background: linear-gradient(180deg, rgba(6,8,15,0.58) 0%, rgba(6,8,15,0.72) 100%), url('assets/vfx/cove-key.webp') center 42% / cover no-repeat, #070a13;
+      background: linear-gradient(180deg, rgba(6,8,15,0.58) 0%, rgba(6,8,15,0.72) 100%), url('assets/vfx/cove-key.webp') center 42% / cover no-repeat, url('assets/vfx/cove-key-s.webp') center 42% / cover no-repeat, #070a13;
       transition: opacity .6s ease, visibility 0s linear .6s; font-family: 'Cinzel', Georgia, serif; color: #F5F2EB; }
     body.cr-booted #cr-boot, body.cr-title-on #cr-boot { opacity: 0; visibility: hidden; pointer-events: none; }
     #cr-boot .w { text-align: center; }
@@ -1340,6 +1344,10 @@
     #cr-pick.nudge:not(.done) button:hover { animation: none; }
     @keyframes crPickNudge { 0%, 70%, 100% { transform: none; border-color: rgba(154,164,184,.24); } 35% { transform: translateY(-4px); border-color: var(--c); box-shadow: 0 10px 26px rgba(0,0,0,.6), 0 0 16px color-mix(in srgb, var(--c) 30%, transparent); } }
     #cr-boot-msg.nudge { color: #ffd56b; font-weight: 700; }
+    body.cr-picking #cr-boot-msg { font-size: 14px; letter-spacing: .06em; color: #ffe9b8; text-shadow: 0 1px 5px #000; }
+    /* the hero the countdown will start with (mmo_account.js) */
+    #cr-pick button.auto { border-color: var(--c); box-shadow: 0 0 0 2px var(--c), 0 0 24px color-mix(in srgb, var(--c) 45%, transparent) !important; }
+    #cr-pick .cd { position: absolute; z-index: 4; top: 10px; right: 10px; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: #080c16e6; border: 2px solid var(--c); color: #fff; font: 800 16px 'Plus Jakarta Sans', 'Inter', sans-serif; }
     @media (prefers-reduced-motion: reduce) { #cr-pick.nudge:not(.done) button { animation: none; border-color: var(--c); } }
     #cr-pick button { position: relative; }
     #cr-pick.done button.on { opacity: 1; border-color: var(--c); background: rgba(255,255,255,.1); transform: scale(1.04); }
@@ -1357,7 +1365,7 @@
       body.cr-picking #cr-boot .m { margin-top: 8px; }
     }
   </style>
-  <link rel="stylesheet" href="assets/entry.css?v=7">
+  <link rel="stylesheet" href="assets/entry.css?v=8">
 </head>
 <body>
   <div id="cr-boot"><div class="w"><div class="t">CHRONO-RIFT</div><div class="s">CHRONICLES OF ASHENVALE</div>
@@ -1421,6 +1429,8 @@
       window.CR_PICKING = true; B.classList.add('cr-picking');
       if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) root.classList.add('coarse');
       window.crMark && crMark('pick_shown');
+      // a hero can be chosen at once, so say that instead of "Loading"
+      document.getElementById('cr-boot-msg').textContent = root.classList.contains('coarse') ? 'Tap a hero to start' : 'Click a hero to start (or press 1\u20134)';
       var pick = function (cls) {
         if (!window.CR_PICKING || window.CR_PICK_CLS) return;
         window.CR_PICK_CLS = cls; window.CR_PICK_MS = Math.round(performance.now());
@@ -11981,7 +11991,7 @@
   <script src="assets/js/mmo_heropbr.js?v=5"></script>
   <script src="assets/js/mmo_gacha.js?v=15"></script>
   <script src="assets/js/mmo_inkcine.js?v=17"></script>
-  <script src="assets/js/mmo_account.js?v=35"></script>
+  <script src="assets/js/mmo_account.js?v=36"></script>
   <script src="assets/js/mmo_heroselect.js?v=20"></script>
   <script src="assets/js/mmo_frontend.js?v=14"></script>
   <script src="assets/js/mmo_offline.js?v=4"></script>
@@ -12014,7 +12024,7 @@
   <script src="assets/js/mmo_return.js?v=4"></script>
   <script src="assets/js/mmo_hook.js?v=4"></script>
   <script src="assets/js/mmo_calm.js?v=2"></script>
-  <script src="assets/js/mmo_track.js?v=18"></script>
+  <script src="assets/js/mmo_track.js?v=19"></script>
   <script src="assets/js/mmo_crazy.js?v=10"></script>
   <script src="assets/js/mmo_chat.js?v=5"></script>
   <script src="assets/js/mmo_wbhunt.js?v=1"></script>

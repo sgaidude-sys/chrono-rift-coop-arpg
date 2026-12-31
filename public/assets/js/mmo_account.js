@@ -241,7 +241,7 @@
         // fetch the opening's monster and dragon models while the player chooses (mmo_bossopen.js)
         try { if (this.crPreloadOpening) this.crPreloadOpening(); } catch (e) { /* they load in the fight instead */ }
         const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-        if (msg) msg.textContent = window.CR_PICK_CLS ? 'Entering Ashenvale…' : (coarse ? 'Ready! Tap a hero to start' : 'Ready! Click a hero to start (or press 1–4)');
+        if (msg) msg.textContent = window.CR_PICK_CLS ? 'Entering Ashenvale…' : (coarse ? 'Tap a hero to start' : 'Click a hero to start (or press 1–4)');
         // nobody has picked after a few seconds (desktop players often sat here and left): make the cards call for a click
         setTimeout(() => {
           if (window.CR_PICK_CLS) return;
@@ -258,6 +258,32 @@
           card.addEventListener('mouseenter', preview, { once: true });
           card.addEventListener('focus', preview, { once: true });
         });
+        // Still no pick once the game is ready: count down and start as the hero pointed at (or the Vanguard), so nobody
+        // sits here and leaves. Looking around the cards holds the clock, a hidden tab stops it. ?autopick=0 = off
+        if (!window.CR_PICK_CLS && pk && !/[?&]autopick=0/.test(location.search)) {
+          const NAMES = { vanguard: 'Vanguard', ranger: 'Ranger', arcanist: 'Arcanist', berserker: 'Berserker' };
+          let left = 8, target = 'vanguard';
+          const badge = document.createElement('span'); badge.className = 'cd';
+          const mark = () => {
+            const b = pk.querySelector(`[data-c="${target}"]`);
+            pk.querySelectorAll('[data-c]').forEach((x) => x.classList.toggle('auto', x === b));
+            if (badge.parentNode !== b) b.appendChild(badge);
+            badge.textContent = left;
+            if (msg) msg.textContent = `Starting as ${NAMES[target]} in ${left}… or ${coarse ? 'tap' : 'click'} any hero`;
+            if (left <= 4 && !window.CR_BASIC) this.preloadHeroPick?.(target);
+          };
+          const look = (e) => { if (window.CR_PICK_CLS) return; target = e.currentTarget.dataset.c; left = Math.max(left, 5); mark(); };
+          pk.querySelectorAll('[data-c]').forEach((b) => { b.addEventListener('mousemove', look); b.addEventListener('focus', look); });
+          const stop = () => { clearInterval(t); badge.remove(); pk.querySelectorAll('.auto').forEach((x) => x.classList.remove('auto')); };
+          const t = setInterval(() => {
+            if (window.CR_PICK_CLS || !window.CR_PICKING) return stop();      // chosen, or a saved hero came back
+            if (document.hidden) return;
+            if (--left > 0) return mark();
+            stop(); window.CR_PICK_AUTO = 1; window.crMark?.('pick_auto');
+            pk.querySelector(`[data-c="${target}"]`).click();
+          }, 1000);
+          mark();
+        }
         window.CR_PICKED.then((cls) => {
           if (this.applyHeroPick) this.applyHeroPick(cls);
           this._lockedClass = c.cls;
