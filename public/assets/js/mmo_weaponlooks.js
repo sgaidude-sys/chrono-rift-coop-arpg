@@ -9,7 +9,8 @@
  *
  *  THE WARDROBE: every look a hero has ever carried stays hers (mmoState.looks.own, one bit per tier) and can be worn over
  *  any weapon of the same type (looks.wear). Only the model changes. It lives in the Rift Cache window as its own tab,
- *  beside the wings and crowns, and opens from the bag. Friends see it too: fl.l = [main hand, off hand].
+ *  beside the wings and crowns, and opens from the bag. Friends see it too: fl.l = [main hand, off hand, armor].
+ *  Her chest armor has looks as well (mmo_armorlooks.js): they are kept as 'Armor_<class>' beside the weapon types.
  * ============================================================================= */
 (function () {
   'use strict';
@@ -17,6 +18,7 @@
   if (typeof ChronoRiftCoOpGame === 'undefined' || !window.MMO || q.get('looks') === '0') return;
   const GP = ChronoRiftCoOpGame.prototype, V = 1;
   const HAVE = {}; for (const id of ['Sword_Golden', 'Claymore', 'Hammer_Double', 'Axe_Double', 'Spear', 'Dagger_2', 'Staff_Arcane', 'Bow_Golden', 'Bow_Evil', 'Shield_Celtic_Golden', 'Shield_Heater_2']) HAVE[id] = 1;
+  const ARMOR = {}; for (const c of ['vanguard', 'berserker', 'ranger', 'arcanist']) { ARMOR['Armor_' + c] = 1; }          // her chest armor, one set of looks per heroine
   const TIER = [1, 1, 2, 3, 4, 5, 5];                     // by rarity: common, uncommon, rare, epic, legendary, mythic, chrono
   const QA = Math.max(0, Math.min(5, parseInt(q.get('qaLook'), 10) || 0));
   const asked = {}, glow = [];
@@ -29,8 +31,9 @@
       const v = g._lookPrev; if (v && v.id === id) return v.t;                       // tried on in the wardrobe
       const S = g.mmoState && g.mmoState.looks, t = S && S.wear && S.wear[id]; if (t && has(S, id, t)) return t;
     } else {
-      const l = ent._flairNet && ent._flairNet.l, t = Array.isArray(l) ? l[id === ent.weaponId ? 0 : 1] : 0; if (t >= 1 && t <= 5) return t | 0;
+      const l = ent._flairNet && ent._flairNet.l, t = Array.isArray(l) ? l[ARMOR[id] ? 2 : id === ent.weaponId ? 0 : 1] : 0; if (t >= 1 && t <= 5) return t | 0;
     }
+    if (ARMOR[id]) return (F && F.a && TIER[F.a[1]]) || 1;                          // head, chest, hands, legs, feet
     if (F) return TIER[id === F.wm ? F.w : F.o] || 1;
     return g.aiAllies && g.aiAllies.includes(ent) ? 3 : 0;   // hired companions carry good steel; monsters keep their own
   };
@@ -74,6 +77,7 @@
     if (this._looksT <= 0) {
       this._looksT = .5; this.lookScan();
       const see = (e) => {
+        if (this.armorSee) this.armorSee(e);
         if (!e || !e.meshRoot || !(e.weaponId || e.offhandId) || !(e.handRightBone || e.handLeftBone)) return;
         for (const b of [e.handRightBone, e.handLeftBone]) if (b) for (const h of b.children) if (h.userData.isAttachedWeapon && this.weaponLook(e, h.userData.weaponId) !== h.userData.look) { this.attachWeaponsToEntity(e); return; }
       };
@@ -84,6 +88,8 @@
 
   // ---- the wardrobe ---------------------------------------------------------------------------------------------
   const M = window.MMO, NAME = { Sword_Golden: 'Sword', Claymore: 'Greatsword', Hammer_Double: 'Hammer', Axe_Double: 'Axe', Spear: 'Spear', Dagger_2: 'Dagger', Staff_Arcane: 'Staff', Bow_Golden: 'Bow', Bow_Evil: 'Dark bow', Shield_Celtic_Golden: 'Kite shield', Shield_Heater_2: 'Knight shield' };
+  for (const id in ARMOR) NAME[id] = 'Armor';
+  const mine = (g) => { const id = 'Armor_' + (g.player && g.player.classId); return ARMOR[id] && window.CR_ARMORLOOK ? id : ''; };
   const RID = ['', 'common', 'rare', 'epic', 'legendary', 'mythic'], RNAME = {}, RCOL = {}, RIDX = {};
   (M.RARITIES || []).forEach((r, i) => { RNAME[r.id] = r.name; RCOL[r.id] = r.color; RIDX[r.id] = i; });
   const typesFor = (cls) => [...new Set(M.WEAPON_BASES.filter((b) => HAVE[b.model] && b.cls.includes(cls)).map((b) => b.model))];
@@ -128,14 +134,15 @@
     // whatever she carries is hers to wear from now on, even after it is sold
     lookScan() {
       const S = this.mmoState; if (!S || !S.equip || !this.isInWorld) return;
-      const L = this.lookState(), first = !L.on, found = []; L.on = 1;      // what she carried before today is not news
+      const L = this.lookState(), found = [], first = !L.on, firstA = !L.ar, AR = mine(this); L.on = 1; if (AR) L.ar = 1;      // what she carried before today is not news
       const see = (it) => {
-        if (!it || !HAVE[it.model]) return;
-        const t = TIER[RIDX[it.rarity]] || 1; if (has(L, it.model, t)) return;
-        L.own[it.model] = (L.own[it.model] || 0) | (1 << t);
-        if (!first && (!it.clsList || it.clsList.includes(this.player.classId))) { L.fresh.push(it.model + '@' + t); found.push(RNAME[RID[t]] + ' ' + NAME[it.model].toLowerCase()); }
+        if (!it) return;
+        const hers = !it.clsList || it.clsList.includes(this.player.classId), id = HAVE[it.model] ? it.model : it.slot === 'chest' && hers ? AR : ''; if (!id) return;
+        const t = TIER[RIDX[it.rarity]] || 1; if (has(L, id, t)) return;
+        L.own[id] = (L.own[id] || 0) | (1 << t);
+        if (!(id === AR ? firstA : first) && hers) { L.fresh.push(id + '@' + t); found.push(RNAME[RID[t]] + ' ' + NAME[id].toLowerCase()); }
       };
-      see(S.equip.weapon); see(S.equip.offhand); (S.bag || []).forEach(see); (S.sack || []).forEach(see);
+      see(S.equip.weapon); see(S.equip.offhand); see(S.equip.chest); (S.bag || []).forEach(see); (S.sack || []).forEach(see);
       if (!found.length) return;
       if (this.showLootToast && !this._cvS && !this.holdEpisodeNotices?.()) this.showLootToast(`New look for your wardrobe: ${found[0]}${found.length > 1 ? ` and ${found.length - 1} more` : ''}`);
       this.saveMMOState(); if (inTab(this)) this.gcRender();
@@ -143,7 +150,7 @@
     lookOpen() { this._gcTab = 'looks'; this.openGacha(); },
     // a look she has is worn at once, one she has not is only tried on; the worn one again = back to the weapon's own
     lookPick(id, t) {
-      const L = this.lookState(); if (!L || !HAVE[id]) return;
+      const L = this.lookState(); if (!L || !(HAVE[id] || ARMOR[id])) return;
       const v = this._lookPrev; this._lookPrev = null;
       if (!t) delete L.wear[id];
       else if (!has(L, id, t)) { if (!(v && v.id === id && v.t === t)) this._lookPrev = { id, t }; }
@@ -190,18 +197,18 @@
       const E = this.mmoState.equip, held = [E.weapon, E.offhand].filter((it) => it && HAVE[it.model]), v = this._lookPrev;
       m.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === 'looks'));
       m.classList.add('gc-wardrobe'); if (m.classList.contains('active')) { this._lookSeen = true; this.lookCam(true); }
-      const types = typesFor(this.player.classId).sort((a, b) => held.some((i) => i.model === b) - held.some((i) => i.model === a));
+      const AR = mine(this), types = typesFor(this.player.classId).sort((a, b) => held.some((i) => i.model === b) - held.some((i) => i.model === a)); if (AR) types.unshift(AR);
       const row = (id) => {
-        const it = held.find((i) => i.model === id), own = it ? TIER[RIDX[it.rarity]] || 1 : 0, w = L.wear[id] && has(L, id, L.wear[id]) ? L.wear[id] : 0, n = [1, 2, 3, 4, 5].filter((t) => has(L, id, t)).length;
-        return `<div class="wl-h"><span>${NAME[id]}<small>${it ? 'In your hand' : 'Not in your hand'} · ${n} of 5 found</small></span><button type="button" class="wl-auto${w ? '' : ' on'}" aria-pressed="${!w}" onclick="window.game.lookPick('${id}',0)">Match weapon</button></div>
+        const ar = id === AR, it = ar ? E.chest || { rarity: 'common' } : held.find((i) => i.model === id), own = it ? TIER[RIDX[it.rarity]] || 1 : 0, w = L.wear[id] && has(L, id, L.wear[id]) ? L.wear[id] : 0, n = [1, 2, 3, 4, 5].filter((t) => has(L, id, t)).length;
+        return `<div class="wl-h"><span>${NAME[id]}<small>${ar ? (E.chest ? 'On her now' : 'No chest armor on') : it ? 'In your hand' : 'Not in your hand'} · ${n} of 5 found</small></span><button type="button" class="wl-auto${w ? '' : ' on'}" aria-pressed="${!w}" onclick="window.game.lookPick('${id}',0)">${ar ? 'Match armor' : 'Match weapon'}</button></div>
         <div class="wl-row">${[1, 2, 3, 4, 5].map((t) => {
           const r = RID[t], got = has(L, id, t), on = w ? w === t : own === t, tr = !!v && v.id === id && v.t === t;
           const say = tr ? 'Trying on' : !got ? (it ? 'Try on' : 'Not found') : on && !(v && v.id === id) ? 'Worn' : 'Wear';
-          return `<button type="button" class="wl-c${got ? '' : ' no'}${say === 'Worn' ? ' on' : ''}${tr ? ' try' : ''}" style="--rc:${RCOL[r]}" ${!got && !it ? 'aria-disabled="true"' : `onclick="window.game.lookPick('${id}',${t})"`} title="${got ? '' : `Carry any ${RNAME[r]} ${NAME[id].toLowerCase()} once to keep this look`}">${L.fresh.includes(id + '@' + t) ? '<i>New</i>' : ''}<img ${bare ? 'data-src' : 'src'}="assets/icons/looks/${id}_${t}.webp?v=1" alt="" decoding="async"/>${RNAME[r]}<small>${say}</small></button>`;
+          return `<button type="button" class="wl-c${got ? '' : ' no'}${say === 'Worn' ? ' on' : ''}${tr ? ' try' : ''}" style="--rc:${RCOL[r]}" ${!got && !it ? 'aria-disabled="true"' : `onclick="window.game.lookPick('${id}',${t})"`} title="${got ? '' : `Carry any ${RNAME[r]} ${ar ? 'chest armor' : NAME[id].toLowerCase()} once to keep this look`}">${L.fresh.includes(id + '@' + t) ? '<i>New</i>' : ''}<img ${bare ? 'data-src' : 'src'}="assets/icons/looks/${id}_${t}.webp?v=1" alt="" decoding="async"/>${RNAME[r]}<small>${say}</small></button>`;
         }).join('')}</div>`;
       };
       const back = this.keepFocus ? this.keepFocus(m.querySelector('.gc-body')) : null, top = m.querySelector('.wl-list')?.scrollTop || 0;
-      m.querySelector('.gc-body').innerHTML = `<p class="wl-now">${v ? `Trying on the <b>${RNAME[RID[v.t]]} ${NAME[v.id].toLowerCase()}</b>. Carry one once and the look is yours to keep.` : 'Wear any look you have found over any weapon of the same type. <b>Damage and bonuses stay those of your weapon.</b>'}</p><div class="wl-list">${types.map(row).join('')}</div>`;
+      m.querySelector('.gc-body').innerHTML = `<p class="wl-now">${v ? `Trying on the <b>${RNAME[RID[v.t]]} ${NAME[v.id].toLowerCase()}</b>. ${v.id === AR ? 'Carry a chest armor of that rarity' : 'Carry one'} once and the look is yours to keep.` : 'Wear any look you have found, over whatever you have on. <b>Damage, armor and bonuses stay those of your gear.</b>'}</p><div class="wl-list">${types.map(row).join('')}</div>`;
       const list = m.querySelector('.wl-list'); if (list) list.scrollTop = top;
       if (back) back();
     },
@@ -210,7 +217,7 @@
       const r = orig.initMMOWorld ? orig.initMMOWorld.apply(this, arguments) : undefined;
       if (!document.getElementById('cr-looks-css')) { const s = document.createElement('style'); s.id = 'cr-looks-css'; s.textContent = CSS; document.head.appendChild(s); }
       const tabs = document.querySelector('#gacha-modal .gc-tabs');
-      if (tabs && !tabs.querySelector('[data-tab="looks"]')) { const b = document.createElement('button'); b.dataset.tab = 'looks'; b.textContent = 'Weapon looks'; tabs.insertBefore(b, tabs.querySelector('[data-tab="odds"]')); }
+      if (tabs && !tabs.querySelector('[data-tab="looks"]')) { const b = document.createElement('button'); b.dataset.tab = 'looks'; b.textContent = 'Gear looks'; tabs.insertBefore(b, tabs.querySelector('[data-tab="odds"]')); }
       return r;
     },
     renderInventoryModal() {
@@ -218,17 +225,17 @@
       const h = document.getElementById('inv-equipped-slots')?.previousElementSibling, L = this.lookState(); if (!h || !L) return r;
       let b = h.querySelector('button');
       if (!b) { h.classList.add('wl-head'); b = document.createElement('button'); b.type = 'button'; b.className = 'mini-btn'; b.onclick = () => this.lookOpen(); h.appendChild(b); }
-      const n = L.fresh.length; b.innerHTML = `Weapon looks${n ? `<b>${n} new</b>` : ''}`;
+      const n = L.fresh.length; b.innerHTML = `Gear looks${n ? `<b>${n} new</b>` : ''}`;
       return r;
     },
     buildPlayerStatePayload() {
       const p = orig.buildPlayerStatePayload.apply(this, arguments), S = this.mmoState && this.mmoState.looks;
       if (p && p.fl && S && S.wear) {
-        const P = this.player, one = (id) => (S.wear[id] && HAVE[id] && has(S, id, S.wear[id]) ? S.wear[id] : 0), l = [one(P.weaponId), one(P.offhandId)];
-        if (l[0] || l[1]) p.fl.l = l;
+        const P = this.player, one = (id) => (S.wear[id] && HAVE[id] && has(S, id, S.wear[id]) ? S.wear[id] : 0), l = [one(P.weaponId), one(P.offhandId)], a = 'Armor_' + P.classId, t = ARMOR[a] && S.wear[a] && has(S, a, S.wear[a]) ? S.wear[a] : 0;
+        if (t) l.push(t); if (l[0] || l[1] || t) p.fl.l = l;
       }
       return p;
     }
   });
-  window.CR_WLOOK = { HAVE, TIER, NAME };
+  window.CR_WLOOK = { HAVE, TIER, NAME, ARMOR, tierOf };
 })();

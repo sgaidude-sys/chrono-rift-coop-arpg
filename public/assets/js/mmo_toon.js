@@ -135,11 +135,11 @@
   const ground = (s, m) => { if (window.injectTerrain) window.injectTerrain(s, m); };
   function ink(map, skin) {
     const m = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.BackSide, skinning: !!skin });
-    m.name = 'Ink';
+    m.name = 'Ink'; m._back = { value: 0 };   // _back: how far behind the cloth the line sits (pale cloth, mmo_armorlooks.js)
     m.onBeforeCompile = (s) => {
       ground(s, m);
-      s.uniforms.oW = thick; if (map) s.uniforms.oMap = { value: map };
-      s.vertexShader = 'attribute vec3 hN;uniform float oW;varying vec2 oUv;\n' + (map ? '#define OMAP\n' : '') + s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      s.uniforms.oW = thick; s.uniforms.oB = m._back; if (map) s.uniforms.oMap = { value: map };
+      s.vertexShader = 'attribute vec3 hN;uniform float oW,oB;varying vec2 oUv;\n' + (map ? '#define OMAP\n' : '') + s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
    vec3 oN=hN;
    #ifdef USE_SKINNING
    #ifdef OMAP
@@ -148,7 +148,7 @@
    oN=(bindMatrixInverse*(skinWeight.x*boneMatX+skinWeight.y*boneMatY+skinWeight.z*boneMatZ+skinWeight.w*boneMatW)*bindMatrix*vec4(oN,0.)).xyz;
    #endif
    oN=normalize(normalMatrix*oN);
-   mvPosition.xyz+=oN*clamp(-mvPosition.z*.00095,.0005,.0050)*oW;gl_Position=projectionMatrix*mvPosition;`);
+   mvPosition.xyz+=oN*clamp(-mvPosition.z*.00095,.0005,.0050)*oW;gl_Position=projectionMatrix*mvPosition;if(oB>0.){vec4 oQ=projectionMatrix*vec4(mvPosition.xy,mvPosition.z-oB,1.);gl_Position.z=oQ.z/oQ.w*gl_Position.w;}`);
       s.fragmentShader = (map ? 'uniform sampler2D oMap;varying vec2 oUv;\n' : '') + s.fragmentShader.replace('#include <color_fragment>',
         map ? 'vec3 c=texture2D(oMap,oUv).rgb;diffuseColor.rgb=c*c*vec3(.16,.10,.13)+vec3(.010,.006,.010);' : 'diffuseColor.rgb=vec3(.022,.014,.020);');
     };
@@ -212,7 +212,7 @@
   #endif
   vec3 Vv=normalize(vViewPosition),Nn=normalize(vNormal)*(gl_FrontFacing?1.:-1.),mk=texture2D(picM,vUv).rgb,cd=vec3(0.),was=vec3(0.),lc,back=vec3(0.),upV=viewMatrix[1].xyz;
   float sk=smoothstep(.4,.7,mk.r),me=smoothstep(.45,.8,mk.b)*(1.-sk),ha=smoothstep(.4,.7,mk.g)*(1.-sk)*(1.-me),cl=(1.-sk)*(1.-me)*(1.-ha),nl,k,first=0.;
-  vec3 base;
+  vec3 base,arGl=vec3(0.);
   if(vUv.y>.6667&&vUv.x<.5){                                             // her face: the artwork itself is moved, then lids and an open mouth are drawn on it
    vec2 q=vec2(vUv.x*2.,vUv.y*3.-2.)*picX.z+picX.xy+picP,o=q;float e=step(picY.z,o.x),cx=mix(picE.x,picE.y,e),hw=mix(picE.z,picE.w,e),u=(o.x-cx)/hw,side=e*2.-1.;
    // brows
@@ -234,6 +234,19 @@
     sk=max(sk,cv);ha*=1.-cv;cl*=1.-cv;me*=1.-cv;base=mix(base,picS.rgb*mix(.93,1.,smoothstep(L-16.,L-3.,o.y)),cv);base=mix(base,vec3(.27,.12,.14),in1*smoothstep(-th-1.,-th+.6,o.y-L)*smoothstep(2.6,1.4,o.y-L));}
   }else base=texture2D(map,vUv).rgb*diffuse;
   me*=smoothstep(.10,.20,base.r-base.b);
+  // armour looks (mmo_armorlooks.js): blue cloth, white cloth, metal and trim each take a dye; skin, hair and the face never do
+  float arN=0.;
+  if(arG.w>0.){
+   vec3 q=smoothstep(.25,.75,texture2D(arM,vUv).rgb),k=1.-q;float L=dot(base,W3),T=q.r*k.g*k.b+q.r*q.g*q.b,A=q.r*q.b*k.g,B=q.r*q.g*k.b,G=q.g*k.r*k.b,I=q.b*k.r*k.g;
+   vec3 o=base*max(0.,1.-A-B-G-T-I);
+   o+=A*(L<arL.w?arC.rgb*L/arL.w:mix(arC.rgb,vec3(1.),min(1.,(L-arL.w)*arC.w)));
+   o+=B*arW.rgb*min(1.45,L/arW.w);
+   o+=G*(L<arG.w?arG.rgb*L/arG.w:mix(arG.rgb,vec3(1.),min(1.,(L-arG.w)*.9)));
+   o+=T*arT.rgb*min(1.25,L/.62);
+   o+=I*arL.rgb*(.35+1.1*L);
+   base=o;arGl=arT.rgb*T*arT.w;me=max(me,(G+T)*.8);
+   arN=arG.w*(1.-smoothstep(.02,.14,arG.r-arG.b));
+  }
   #ifdef CR_FILM
    base=pow(base,vec3(mix(2.35,2.3,sk)))*mix(.70,.62,sk);                              // the films' picture has a tone curve, the game's has none
   #else
@@ -251,12 +264,12 @@
   vec3 dd=cd*mix(mix(vec3(.82,.80,.92),vec3(.95,.88,.88),sk),vec3(1.),lit)*base;
   float up=dot(reflect(-Vv,Nn),upV),turnK=1.-clamp(dot(Nn,Vv),0.,1.);
   {float g=up+.10*(Nn.x*.6+Nn.z*.2),dk=smoothstep(-.02,-.12,g)*smoothstep(-.62,-.50,g),br=smoothstep(.34,.40,g)*smoothstep(.80,.74,g),ln=smoothstep(-.70,-.66,g)*smoothstep(-.56,-.60,g),ed=smoothstep(.90,.94,g);   // gold in dark, warm and bright bands
-   vec3 lm=mix(vec3(1.),mix(vec3(1.10,.96,.62),vec3(.50,.37,.24),dk),me);dd*=lm;dd+=me*(br*.42+ln*.16+ed*.30)*vec3(1.,.90,.62)*(.35+.65*lit)*cd;}
+   vec3 lm=mix(vec3(1.),mix(mix(vec3(1.10,.96,.62),vec3(1.02,1.02,1.05),arN),mix(vec3(.50,.37,.24),vec3(.44,.46,.56),arN),dk),me);dd*=lm;dd+=me*(br*.42+ln*.16+ed*.30)*mix(vec3(1.,.90,.62),vec3(.90,.95,1.),arN)*(.35+.65*lit)*cd;}
   totalEmissiveRadiance=emissive+max(totalEmissiveRadiance-emissive,vec3(0.))*.10;
   float rim=smoothstep(.60,.74,turnK)*(1.-.6*sk)*(vUv.y>.6667&&vUv.x<.5?0.:1.);
   dd+=rim*(cd*first*lit*.16+back*.5)*(base*.7+.06);
   vec3 sky=mix(vec3(dot(ambientLightColor,W3)),ambientLightColor,.6)*.85+vec3(.25,.24,.285);
-  reflectedLight.directDiffuse=dd;reflectedLight.indirectDiffuse=sky*base*1.2;reflectedLight.directSpecular=vec3(0.);reflectedLight.indirectSpecular=vec3(0.);
+  reflectedLight.directDiffuse=dd;reflectedLight.indirectDiffuse=sky*base*1.2+arGl;reflectedLight.directSpecular=vec3(0.);reflectedLight.indirectSpecular=vec3(0.);
   #ifdef CR_FILM
   {float Lm=dot(reflectedLight.directDiffuse+reflectedLight.indirectDiffuse,W3),gm=1.+.45*sk*(1.-smoothstep(.06,.30,Lm));reflectedLight.directDiffuse*=gm;reflectedLight.indirectDiffuse*=gm;}   // skin stays readable in a dark room
   #endif
@@ -266,7 +279,10 @@
   const PICS = { arcanist: 1, vanguard: 1, ranger: 1, berserker: 1 }, picK = { value: .72 }, V4 = THREE.Vector4;
   const picFace = () => ({ hfA: { value: new V4() }, hfB: { value: new V4() }, hfBrow: { value: new THREE.Vector2() }, fmAim: { value: new THREE.Vector3(0, .11, 0) }, fmFill: { value: 1 } });
   // K = { mask, info, u }: u is her face; everyone who wears the same K makes the same face
-  function picShade(s, K) {
+const noDye = new THREE.DataTexture(new Uint8Array(4), 1, 1, THREE.RGBAFormat); noDye.needsUpdate = true;
+  const plain = () => { const o = { arM: { value: noDye } }; for (const k of ['arC', 'arW', 'arG', 'arT', 'arL']) o[k] = { value: new V4() }; return o; };   // no dye
+  function picShade(s, K, dye) {
+    Object.assign(s.uniforms, dye || plain());
     const q = K.info, u = s.uniforms, x = q.box, e = q.eyes, l = q.lines, c = q.skin;
     u.picM = { value: K.mask }; u.picK = picK; u.picE = { value: new V4(e[0], e[1], e[2], e[3]) }; u.picY = { value: new V4(l[0], l[1], l[2], l[3]) }; u.picS = { value: new V4(c[0], c[1], c[2], q.brow) }; u.picX = { value: new THREE.Vector3(x[0], x[1], x[2]) };
     for (const k in K.u) if (k !== 'fmFill') u[k] = K.u[k];
@@ -277,7 +293,7 @@
   if(hD>0.){vec3 hv=(((-mvPosition.xyz)*mat3(modelViewMatrix))*mat3(bindMatrixInverse)*mat3(boneMatX))*mat3(bindMatrix);float hl=length(hv);picP=vec2(-hv.x,hv.y)*min(hD/max(hv.z+14.*position.x*hv.x,.12*hl),70./hl);}
   #endif
 `);
-    s.fragmentShader = 'varying vec2 picP;uniform sampler2D picM;uniform float picK;uniform vec4 picE,picY,picS,hfA,hfB;uniform vec3 picX,fmAim;uniform vec2 hfBrow;\n' + s.fragmentShader.replace(OUT, () => PIC + OUT);
+    s.fragmentShader = 'varying vec2 picP;uniform sampler2D picM;uniform float picK;uniform vec4 picE,picY,picS,hfA,hfB;uniform vec3 picX,fmAim;uniform vec2 hfBrow;uniform vec4 arC,arW,arG,arT,arL;uniform sampler2D arM;\n' + s.fragmentShader.replace(OUT, () => PIC + OUT);
   }
   function picMat(K) {
     const m = new THREE.MeshStandardMaterial({ map: K.map, metalness: 0, roughness: .9, skinning: true, side: THREE.DoubleSide });
@@ -285,7 +301,7 @@
   }
   function dressPic(m, K) {
     m.defines = Object.assign({}, m.defines, { TOON: '' }); pics.set(m, K);
-    m.onBeforeCompile = (s) => { ground(s, m); picShade(s, K); };
+    m._dye = m._dye || plain(); m.onBeforeCompile = (s) => { ground(s, m); picShade(s, K, m._dye); };
     m.customProgramCacheKey = () => 'heroPic'; done.set(m, 2); return m;
   }
   const picMasks = {};
@@ -398,5 +414,5 @@
   }
   hookFilms(); if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', hookFilms); else setTimeout(hookFilms, 0);
 
-  window.CR_TOON = { picK, picOn: (c) => !!PICS[c], filmFace, prepare, kits, paint, outline, weaponInk, thick, film, hookFilms };
+  window.CR_TOON = { bodyOf, ground, ink, quiet, after, picK, picOn: (c) => !!PICS[c], filmFace, prepare, kits, paint, outline, weaponInk, thick, film, hookFilms };
 })();
