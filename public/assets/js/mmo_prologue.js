@@ -553,7 +553,7 @@
     const b = document.getElementById('cr-op-banner');
     const cove = document.body.dataset.coveShot;
     const head = b.querySelector('.t'), detail = b.querySelector('.c');
-    const name = cove ? title.replace(/^PROLOGUE \d+\/7 · /, '') : title;
+    const name = cove ? title.replace(/^PROLOGUE \d+\/\d+ · /, '') : title;
     if (head.textContent !== name) head.textContent = name;
     if (detail.textContent !== (count || '')) detail.textContent = count || '';
     const bar = b.querySelector('.bar i');

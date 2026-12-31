@@ -10,8 +10,9 @@
  *  its own name, no climate or region banners.
  *
  *  The story (every new hero, except the Lyra cold open):
- *   1. The hero wakes on the sand beside a wrecked ship; Lyra's voice calls from up the beach.
- *   2. A gold marker: walk to her signal (first move).
+ *   1. The hero wakes on the sand beside a wrecked ship as Ignaroth dives over it and rakes the beach with fire;
+ *      Lyra's voice calls from up the beach.
+ *   2. An imp climbs out of the fire (first fight), then the lessons lead along the sand to her light.
  *   3. The opening fight of mmo_prologue.js / mmo_bossopen.js runs here, facing the sea: ember spawn,
  *      then Ignaroth out of a rift over the water, wing break, retreat.
  *   4. Lyra opens a portal: a loading screen, then the Rift Gate in Ashenvale, and the hunt carries on.
@@ -35,8 +36,14 @@
   // own along the sand (a marker to walk to, the rowboat to run to, then each fight a little further on), and
   // Lyra's light at the end of it, where Ignaroth comes. ~85 m, all of it on open sand between surf and cliffs
   const WAKE = b2g(-60, 11), MEET = b2g(24, 6);
-  const STATION = { 1: b2g(-46, 10), 2: b2g(-26, 11), 3: b2g(-17, 9), 4: b2g(-5, 10), 5: b2g(4, 10), 6: b2g(13, 7) };
+  // (1 is only the way the hero faces; the first imp climbs out of the dragon's fire a few steps from where they lay)
+  const STATION = { 1: b2g(-46, 10), 3: b2g(-49, 10.4), 2: b2g(-29, 11), 4: b2g(-16, 10), 5: b2g(-4, 10), 6: b2g(9, 8) };
+  // The lessons in the order they are met. Danger first: half the new players left while the opening was still
+  // a walk along an empty beach. The numbers are the lessons' names for the coach, the music and the statistics.
+  const LESSONS = [3, 2, 4, 5, 6, 7], lessonNo = (n) => LESSONS.indexOf(n) + 1;
+  window.CR_COVE_LESSON = (n) => '0' + lessonNo(+n) + ' / 0' + LESSONS.length;
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const _dvP = V(0, 0, 0), _dvV = V(0, 0, 0);
   const UI = () => window.CR_OP_UI || { talk() {}, voiced() {}, heroTalk() {}, caption() {}, hideTalk() {}, LYRA: ['Lyra', 'assets/icons/portrait_lyra.webp'] };
   const footing = 'FIND YOUR FOOTING';
   const walkHint = () => [...'WASD'].map(k => '<kbd>' + (window.CR_KEYS ? CR_KEYS.k(k) : k) + '</kbd>').join('') + ' Move · <kbd>RMB</kbd> drag to look';
@@ -3036,6 +3043,125 @@ void main() {
       this._cvFlyby = { x: p.pos.x, z: p.pos.z, t: 0, dur: 7.2 };
       this.cvFlybyTick(0);
     },
+    // One flight, never two. He dives out of the sun over the wreck and low across the sleeper, his fire raking the
+    // sand ahead; banks out over the bay and circles there in plain sight through the first fight; breaks out of the
+    // circle straight at the runner (cvDivePass), then swings round over the sea and is gone into the haze.
+    cvSpawnDive(sea) {
+      const C = this._cove, p = this.player;
+      if (!C || !C.on || !p || !p.pos) return;
+      this.cvSpawnFlyby();
+      const F = this._cvFlyby; if (!F) return;
+      const len = Math.hypot(STATION[1][0] - p.pos.x, STATION[1][1] - p.pos.z) || 1;
+      const ex = (STATION[1][0] - p.pos.x) / len, ez = (STATION[1][1] - p.pos.z) / len;      // along the beach
+      const at = (s, e, h) => [p.pos.x + sea.x * s + ex * e, h, p.pos.z + sea.z * s + ez * e];
+      F.dive = { ex, ez, fired: false,
+        keys: [[0, at(165, 0, 14)], [1.4, at(42, 0, 5)], [2.15, at(6, 3, 7.4)], [2.8, at(-3, 30, 9.5)], [3.7, at(6, 62, 11)], [5.2, at(16, 110, 11)]] };
+      const side = Math.sign(ex * sea.z - ez * sea.x) || 1;                 // which side of the beach the sea is on
+      F.dive.nx = -ez * side; F.dive.nz = ex * side;
+      F.dive.cx = p.pos.x + ex * 92 + F.dive.nx * 34; F.dive.cz = p.pos.z + ez * 92 + F.dive.nz * 34;
+      F.dive.spin = () => -side * .75;                                      // in from the beach, round over open water
+      F.dur = 1e9;
+      this.audio?.playDragonSfx?.('dragon_roar_flyby', 0.62, 0.94);
+      setTimeout(() => { if (this._cvFlyby === F) this.audio?.playDragonSfx?.('dragon_wings', 0.55, 0.98); }, 700);
+      this.cvFlybyTick(0);
+    },
+    // out of the circle and over the hero; false if he is not up there
+    cvDivePass() {
+      const D = this._cvFlyby && this._cvFlyby.dive;
+      if (!D) return false;
+      D.leg = 'pass'; D.legT = 0; D.near = 1e9; this._cvFlyby.rush = this._cvFlyby.gust = false;
+      return true;
+    },
+    // after the dive he steers himself: position and heading always carry on from where they were
+    cvDiveSteer(F, dt) {
+      const C = this._cove, D = F.dive, p = this.player.pos, pos = _dvP, vel = _dvV, sd = C.sun;
+      if (!D.pos) { D.leg = D.leg || 'circle'; D.legT = 0; D.pos = pos.clone(); D.head = Math.atan2(vel.x, vel.z); D.speed = Math.hypot(vel.x, vel.z); D.vy = vel.y; }
+      D.legT += dt;
+      let tx, tz, th, speed = 25, rate = 1.25;
+      if (D.leg === 'circle') {
+        const a = Math.atan2(D.pos.x - D.cx, D.pos.z - D.cz), h = a + D.spin();
+        tx = D.cx + Math.sin(h) * 27; tz = D.cz + Math.cos(h) * 27; th = 10.5 + Math.sin(D.legT * .7) * 1.2;
+      } else if (D.leg === 'pass') {
+        // beside the sun, so that his shadow is what crosses the hero
+        const k = 15 / Math.max(.2, sd.y), ax = p.x + D.ex * 5 + sd.x * k * .7, az = p.z + D.ez * 5 + sd.z * k * .7;
+        const far = Math.hypot(D.pos.x - ax, D.pos.z - az);
+        tx = ax; tz = az; th = far > 30 ? 9.5 : 8; speed = 38; rate = far < 22 ? .5 : 2.6;
+        D.near = Math.min(D.near, far);
+        if (!F.rush && far < 32) { F.rush = true; window.CR_PRO_SFX(this, 'flyby'); }
+        if (!F.gust && far < 9) { F.gust = true; sandGust(C.atmos, p.x + D.ex * 4, p.z + D.ez * 4, false); this.screenShake = Math.max(this.screenShake || 0, .22); }
+        if ((D.near < 34 && far > D.near + 20) || D.legT > 9) {        // one pass: over them and away, he does not turn back
+          D.leg = 'leave'; D.legT = 0; }
+      } else {
+        tx = p.x + D.ex * 300 + D.nx * 150; tz = p.z + D.ez * 300 + D.nz * 150; th = 12 + D.legT * 3.2; speed = 34; rate = 1.35;
+        if (Math.hypot(D.pos.x - p.x, D.pos.z - p.z) > 235 || D.legT > 14) { this.cvEndFlyby(); return false; }
+      }
+      const want = Math.atan2(tx - D.pos.x, tz - D.pos.z), off = Math.atan2(Math.sin(want - D.head), Math.cos(want - D.head));
+      const turn = THREE.MathUtils.clamp(off * 2.6, -rate, rate); D.turn = (D.turn || 0) + (turn - (D.turn || 0)) * Math.min(1, dt * 3.2);
+      D.head += D.turn * dt; D.speed += (speed - D.speed) * Math.min(1, dt * 1.1);
+      D.vy += (THREE.MathUtils.clamp((th - D.pos.y) * 1.1, -9, 9) - D.vy) * Math.min(1, dt * 2.6);
+      vel.set(Math.sin(D.head) * D.speed, D.vy, Math.cos(D.head) * D.speed);
+      D.pos.addScaledVector(vel, dt); pos.copy(D.pos);
+      return true;
+    },
+    cvDiveTick(F, dt) {
+      const C = this._cove, D = F.dive, K = D.keys;
+      if (this._cvS && this._cvS.step === 'fight') { this.cvEndFlyby(); return; }      // the real Ignaroth is coming
+      if (!C.flight) {                                                        // his model landed late: he joins his own shadow
+        this.cvPrepareFlyby();
+        if (C.flight) { C.flight.wyrm.visible = true; C.flight.action?.reset().setEffectiveTimeScale(PASS.rate).play(); }
+      }
+      const flight = C.flight;
+      const pos = _dvP, vel = _dvV;
+      const at = (T) => {
+        let i = 0; while (i < K.length - 2 && T > K[i + 1][0]) i++;
+        const a = K[i], b = K[i + 1], z = K[i - 1] || a, y = K[i + 2] || b, h = b[0] - a[0], u = Math.min(1, (T - a[0]) / h), u2 = u * u, u3 = u2 * u;
+        for (let j = 0; j < 3; j++) {
+          const m0 = (b[1][j] - z[1][j]) / Math.max(.01, b[0] - z[0]), m1 = (y[1][j] - a[1][j]) / Math.max(.01, y[0] - a[0]);
+          pos.setComponent(j, (2 * u3 - 3 * u2 + 1) * a[1][j] + (u3 - 2 * u2 + u) * h * m0 + (3 * u2 - 2 * u3) * b[1][j] + (u3 - u2) * h * m1);
+          vel.setComponent(j, ((6 * u2 - 6 * u) * a[1][j] + (3 * u2 - 4 * u + 1) * h * m0 + (6 * u - 6 * u2) * b[1][j] + (3 * u2 - 2 * u) * h * m1) / h);
+        }
+      };
+      if (D.pos || F.t > 3.05) { if (!D.pos) at(3.05); if (!this.cvDiveSteer(F, dt)) return; }
+      else at(F.t);
+      const yaw = Math.atan2(vel.x, vel.z), flat = Math.hypot(vel.x, vel.z);
+      let turn = D.yaw === undefined || dt <= 0 ? 0 : Math.atan2(Math.sin(yaw - D.yaw), Math.cos(yaw - D.yaw)) / dt; D.yaw = yaw;
+      D.bank = (D.bank || 0) + (THREE.MathUtils.clamp(-turn * .42, -.85, .85) - (D.bank || 0)) * Math.min(1, dt * 7);
+      if (flight) {
+        // out of the picture he costs nothing: neither drawn nor animated until he is back in view
+        const m = this.camera.matrixWorld.elements, dx = pos.x - m[12], dy = pos.y - m[13], dz = pos.z - m[14];
+        const seen = -(dx * m[8] + dy * m[9] + dz * m[10]) > -14;
+        flight.wyrm.visible = seen;
+        if (D.leg === 'leave' && !seen && Math.hypot(dx, dz) > 45) { this.cvEndFlyby(); return; }
+        if (seen) flight.mixer.update(dt);
+        flight.wyrm.position.copy(pos);
+        flight.wyrm.rotation.set(-Math.atan2(vel.y, flat) * .8, yaw, D.bank, 'YXZ');
+      }
+      if (!D.leg && !F.rush && F.t >= 1.45) { F.rush = true; window.CR_PRO_SFX(this, 'flyby'); }
+      if (!D.leg && !F.gust && F.t >= 1.95) {
+        F.gust = true;
+        const p = this.player.pos;
+        sandGust(C.atmos, p.x + D.ex * 3, p.z + D.ez * 3, false);
+        this.screenShake = Math.max(this.screenShake || 0, 0.3);
+      }
+      if (!D.fired && F.t >= 2.1) {                                       // its fire rakes the sand the first imp will climb out of
+        D.fired = true;
+        const p = this.player.pos, dir = V(D.ex, 0, D.ez), from = V(p.x + D.ex * 7.5, 0, p.z + D.ez * 7.5);
+        const fire = this.bfxFire?.(from, dir, 24, 4.6, 3.4, 0.6);
+        if (fire) fire.linger = 2.4;
+        this.bfxScorch?.(from, dir, 24, 4.6, 0.6);
+        this.vfxLight?.(V(p.x + D.ex * 12, 1.5, p.z + D.ez * 12), 16, 0xff7a2a, 1.6, .9, 1.6);
+        this.worldReact?.(from, { r: 4.2, force: .7 });
+      }
+      const sd = C.sun, k = (pos.y + 7) / Math.max(0.2, sd.y), U = C.wing.material.uniforms;
+      const near = Math.hypot(pos.x - this.player.pos.x, pos.z - this.player.pos.z);
+      const alpha = THREE.MathUtils.smoothstep(F.t, 0.5, 1.4) * (1 - THREE.MathUtils.smoothstep(near, 48, 85));
+      C.wing.visible = !!U.uAtlas.value.image && alpha > 0.005;
+      U.uA.value = 0.6 * alpha; U.uSoft.value = .03;
+      U.uC.value.set(pos.x - k * sd.x, 0, pos.z - k * sd.z);
+      U.uYaw.value = yaw;
+      U.uSize.value = 12.5 * THREE.MathUtils.clamp(this.camera.aspect / 1.45, 0.68, 1);
+      U.uPhase.value = flight && flight.action ? flight.action.time / flight.action.getClip().duration : F.t * PASS.rate * 24 / 22;
+    },
     cvEndFlyby() {
       const C = this._cove;
       if (!C) return;
@@ -3049,6 +3175,7 @@ void main() {
       if (!F || !C || !C.on) return;
       F.t += dt;
       if (F.t >= F.dur) { this.cvEndFlyby(); return; }
+      if (F.dive) { this.cvDiveTick(F, dt); return; }
       const t = F.t - 1.35, climb = Math.max(0, t - 0.65);
       if (!F.rush && t >= -0.44) {
         F.rush = true;
@@ -3614,15 +3741,26 @@ void main() {
       this.audio?.requestMusic?.('lyra');
       const begin = () => {
         if (this._cvS !== S) return;
-        this.cvBeat(1);
+        this.cvBeat(LESSONS[0]);
       };
       const call = () => { if (this._cvS === S) lyraV('cove_lyra_wake', "Hey! You there, on the sand! You survived the dragon's storm? Get up, follow my light!", 5); };
       // already lying in the surf (posed behind the loading screen): Lyra's call wakes them, they rise on "get up"
       if (p._cvWake || this.cvLieDown()) {
-        const W = p._cvWake, A = this.audio;
+        const W = p._cvWake;
         if (window.CR_PRO_LETTERBOX) window.CR_PRO_LETTERBOX(true);
-        const len = (A && A.voiceDuration && A.voiceDuration('cove_lyra_wake')) || 5;
-        W.t0 = performance.now(); W.then = begin; W.riseAt = 0.45 + Math.max(2.5, len - 2.2);
+        W.t0 = performance.now(); W.then = begin; W.riseAt = 3.15;           // up as the dragon has passed; Lyra is still calling
+        const yaw = this.cameraYaw - 0.13;                                    // from the sun's side of the wreck
+        // He may still be on his way to a slow computer: wait a second for him at most. Without him the shadow,
+        // the roar and the fire still come.
+        const dive = () => {
+          if (p._cvWake !== W || this._cvS !== S || W.up) return;
+          const late = (performance.now() - W.t0) / 1000 - 0.5;
+          this.cvPrepareFlyby();
+          if (!this._cove.flight && late < 1) { setTimeout(dive, 100); return; }
+          if (!W.stir) W.riseAt += Math.max(0, late);
+          this.cvSpawnDive({ x: -Math.sin(yaw), z: -Math.cos(yaw) });
+        };
+        setTimeout(dive, 500);
         setTimeout(call, 450);
         // A single reveal, with the chapter and spoken line readable from the start.
         const reveal = document.body.dataset.coveShot
@@ -3760,13 +3898,13 @@ void main() {
     cvBeat(n) {
       const S = this._cvS; if (!S) return;
       const u = UI(), touch = u.touch ? u.touch() : false, p = this.player;
-      this._cvKit = n >= 3;                                               // from the first real enemy: launchers, juggles, the whole kit
+      this._cvKit = true;                                                 // an enemy from the first lesson: launchers, juggles, the whole kit
       const B = S.beat = { n, t: 0, mobs: [], done: false, prog: 0, last: p.pos.clone(), checks: {} };
       // Practice moves are optional. Surviving the lesson also counts, including
       // when a monster is unreachable. Never award kills or drops for a timeout.
       if (n === 6) S.deferLoot = true;
       if (n >= 3 && n <= 6) B.practiceLeft = n === 6 ? 14 : 25;
-      if (n > 1 && u.dropQueued) u.dropQueued();                         // a line still waiting from the last beat is old news now
+      if (n !== LESSONS[0] && u.dropQueued) u.dropQueued();                         // a line still waiting from the last beat is old news now
       S.step = 'tut';
       frameCove(String(n));
       const kb = (k) => '<kbd>' + k + '</kbd>';
@@ -3797,8 +3935,9 @@ void main() {
         B.sub = touch ? 'Drag the joystick to walk to the glowing marker' : 'Walk to the glowing marker';
         H([{ k: 'b', html: walkHint() }]);
       } else if (n === 2) {
+        this.cvSetSkyRift(0.8, 0.6);
         B.want = ['sprint']; B.sub = touch ? 'Push the joystick all the way to run to the rowboat' : 'Run to the wrecked rowboat';
-        this.cvSpawnFlyby();
+        if (!this.cvDivePass()) this.cvSpawnFlyby();                      // the same dragon, out of his circle and back at them
         if (this.audio && this.audio.playDragonSfx) {
           this.audio.playDragonSfx('dragon_roar_flyby', 0.52, 0.96);
           setTimeout(() => { if (this.inCove() && this.audio && this.audio.playDragonSfx) this.audio.playDragonSfx('dragon_wings', 0.55, 0.98); }, 180);
@@ -3810,8 +3949,9 @@ void main() {
         this.cvSetSkyRift(0.65, 0.6);
         spawn('inferno_imp', 'Ember Imp', 1.0, 0.4, 0);
         if (B.mobs[0]) B.mobs[0].ranged = false;                          // the first one simply comes at you
-        lyraV('cove_lyra_imp', "A rift crack! Ignaroth's ember imps are pouring through! Strike it before it burns you!", 4.5);
-        H([{ k: 'b', html: kb('Click') + ' / ' + kb('1') + ' Attack · aim with the mouse' }]);
+// she is still calling them to their feet: warn of the imp after that, and only if it is still standing
+        afterTalk(() => { if (S.beat === B && !B.done && B.mobs[0] && !B.mobs[0].dead) { B.warnEnd = performance.now() + 6400; lyraV('cove_lyra_imp', "A rift crack! Ignaroth's ember imps are pouring through! Strike it before it burns you!", 4.5); } }, 0, 4000);
+        H([{ k: 'b', html: kb('Click') + ' Attack · aim with the mouse · ' + [...'WASD'].map(k => '<kbd>' + (window.CR_KEYS ? CR_KEYS.k(k) : k) + '</kbd>').join('') + ' Move' }]);
       } else if (n === 4) {
         spawn('lava_whelp', 'Ember Whelp', 1.4, 0.45, -2.5);
         spawn('lava_whelp', 'Ember Whelp', 1.4, 0.45, 2.5);
@@ -3938,7 +4078,7 @@ void main() {
         if (B.want) line += '   ' + B.want.map((w) => (B.checks[w] ? '✓ ' : '○ ') + names[w]).join('  ');
         frac = B.goalPt ? B.prog : 0;
       }
-      u.banner('PROLOGUE ' + B.n + '/7 · ' + B.title, line, frac, pop ? 'pop' : '');
+      u.banner('PROLOGUE ' + lessonNo(B.n) + '/' + LESSONS.length + ' · ' + B.title, line, frac, pop ? 'pop' : '');
     },
 
     cvStory() {
@@ -4006,9 +4146,10 @@ void main() {
         if (changed && !finished) this.cvBannerUpdate(false);
         if (finished) {
           B.done = true;
-          if (u.banner) u.banner('PROLOGUE ' + B.n + '/7 · ' + B.title, 'Done!', 1, 'gold pop');
+          if (u.banner) u.banner('PROLOGUE ' + lessonNo(B.n) + '/' + LESSONS.length + ' · ' + B.title, 'Done!', 1, 'gold pop');
           if (!this.audio?.playFeedback?.('p5_lesson', .31)) this.audio?.playSample?.('chime', 1.25, 0.45);
           if (this._cvMv) this._cvMv = {};
+          if (B.n === 3 && B.warnEnd > performance.now()) { u.clearSpeech?.(); this.audio?.stopVoice?.(3); }   // the imp is dead: no more warning about it
           if (B.n === 3 && u.heroTalk) {
             const cls = (p && (p.classId || p.classType)) || this.selectedClass || 'vanguard';
             u.heroTalk(this, 'cove_hero_' + cls + '_0', HERO_REPLIES_0[cls] || HERO_REPLIES_0.vanguard, 3.8);
@@ -4030,7 +4171,8 @@ void main() {
           }
           setTimeout(() => {                                             // the next beat straight away: its foes may arrive mid-line (her next line waits its turn)
             if (this._cvS !== S || S.beat !== B || !this.inCove()) return;
-            if (B.n < 7) { this.cvBeat(B.n + 1); return; }
+            const next = LESSONS[lessonNo(B.n)];
+            if (next) { this.cvBeat(next); return; }
             S.step = 'walk'; S.beat = null;
             if (S.mark) S.mark.visible = true;
             frameCove('walk');

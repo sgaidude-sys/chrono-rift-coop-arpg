@@ -50,7 +50,9 @@
   ${D}.cv-quiet:not(.cv-wide) #cv-matte {opacity:.87}
   #cv-title {position:fixed;left:7vw;top:43%;transform:translateY(-50%);pointer-events:none;color:var(--cv-text);
     z-index:41;text-shadow:var(--cv-shadow);display:none}
-  ${D}[data-cove-shot="wake"] #cv-title, ${D}[data-cove-shot="arrive"] #cv-title {display:block;animation:cvTitle 1.35s .28s both}
+  ${D}[data-cove-shot="wake"] #cv-title, ${D}[data-cove-shot="arrive"] #cv-title {display:block;animation:cvTitle 1.1s .2s both}
+  ${D}[data-cove-shot="wake"] #cv-title {animation:cvTitle .9s .15s both,cvTitleOut .55s 3s forwards}
+  @keyframes cvTitleOut {to{opacity:0}}
   #cv-title .pre {display:flex;align-items:center;gap:1em;color:var(--cv-gold);
     font:600 clamp(11px,1vw,16px) Inter,Arial,sans-serif;text-transform:uppercase;letter-spacing:.38em}
   #cv-title svg {width:3em;filter:drop-shadow(0 0 9px #f0af5c70)}
@@ -99,8 +101,8 @@
   /* Retain the skill artwork through the landing. Its inputs stay disabled. */
   ${D}.cv-quiet #hud-bottom {opacity:.004!important;will-change:opacity}
   ${D}.cv-quiet #hud-bottom * {pointer-events:none!important}
-  ${D}:is([data-cove-shot="wake"],[data-cove-shot="1"],[data-cove-shot="2"]) #hud-bottom {opacity:.006!important;will-change:opacity}
-  ${D}:is([data-cove-shot="wake"],[data-cove-shot="1"],[data-cove-shot="2"]) #hud-bottom * {pointer-events:none!important}
+  ${D}:is([data-cove-shot="wake"],[data-cove-shot="1"]) #hud-bottom {opacity:.006!important;will-change:opacity}
+  ${D}:is([data-cove-shot="wake"],[data-cove-shot="1"]) #hud-bottom * {pointer-events:none!important}
   ${D} #hud-bottom, ${D} #skill-bar, ${D} #skill-bar .skill-slot {backdrop-filter:none!important}
   /* Prepare the vignette and cursor with the first HUD paint. The desktop
      cue is attached to the real slot so movement never needs DOM bounds. */
@@ -225,10 +227,10 @@
     banner.inert = wide || stage === 'prepare';
     const quick = document.getElementById('ui-quick');
     if (quick) quick.inert = banner.inert;
-    const quiet = wide || ['1','2','walk','portal'].includes(stage);
+    const quiet = wide || ['1','walk','portal'].includes(stage);
     body.classList.toggle('cv-quiet', quiet);
     if (bar) bar.inert = quiet || stage === 'prepare';
-    document.querySelector('#cv-chapter span').textContent = /^[1-7]$/.test(stage) ? '0' + stage + ' / 07' : '';
+    document.querySelector('#cv-chapter span').textContent = /^[2-7]$/.test(stage) ? window.CR_COVE_LESSON?.(stage) || '' : '';
     if (stage === 'wake' || stage === 'arrive') {
       title.innerHTML = stage === 'wake'
         ? '<div class="pre">' + sigil + 'Prologue</div><div class="name">Shipwreck<span>Cove</span></div><div class="tag">The sea gave you back. It kept your name.</div>'
