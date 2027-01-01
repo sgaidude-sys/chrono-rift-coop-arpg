@@ -103,7 +103,7 @@
     var slime = 'models/monsters/qm/tm_moss_slime' + (lite ? '_lite.glb?v=2' : '.glb?v=3');
     var chick = 'models/monsters/qm/tm_cluckbeast' + (lite ? '_lite.glb?v=2' : '.glb?v=3');
     var scenery = !lite && !/[?&]real=0\b/.test(location.search)
-      ? ['models/env/real_maple.glb?v=8', 'models/env/real_pine.glb?v=3', 'models/env/real_rocks.glb?v=2', 'models/env/bush.glb?v=2']
+      ? ['models/env/real_maple.glb?v=8', 'models/env/real_pine.glb?v=3', 'models/env/painted_rocks.glb?v=1', 'models/env/bush.glb?v=2']
       : ['models/env/oak.glb', 'models/env/pines.glb', 'models/env/rocks.glb', 'models/env/bush.glb?v=2'];
     var list = mob
       ? ['models/animations_arpg.glb', slime, rat, chick]
@@ -3678,9 +3678,9 @@
       }
 
       initPortalVortexAndAtmosphere() {
-        // 1. Animated GLSL Swirling Cosmic Vortex Disc + Engraved GLSL Rune Rings inside prop_astral_portal.glb
+        // 1. Animated GLSL Swirling Cosmic Vortex Disc + Engraved GLSL Rune Rings inside prop_rift_gate.glb
         this.portalVortexGroup = new THREE.Group();
-        this.portalVortexGroup.position.set(0, 2.2, 0);
+        this.portalVortexGroup.position.set(0, 2.55, 0); this.portalVortexGroup.scale.setScalar(1.3);   // fills the ring of the Rift Gate (prop_rift_gate.glb)
 
         this.portalVortexUniforms = { uTime: { value: 0 } };
         const vortexMat = new THREE.ShaderMaterial({
@@ -4238,7 +4238,7 @@
 
         const placements = this._bastionBuilt ? [
           // Custom Centerpieces & Interactive Station Dressing (aligned to Modular Ashenvale Bastion)
-          { file: 'prop_astral_portal.glb', x: 0, z: 0, scale: 1.18, yaw: 0 },
+          { file: 'prop_rift_gate.glb', x: 0, z: 0, scale: 1, yaw: 0 },
           { file: 'prop_revive_shrine.glb', x: 9.0, z: 7.4, scale: 1.15, yaw: -0.4 },
           { file: 'prop_anvil.glb', x: -9.1, z: 7.6, scale: 1.45, yaw: 0.5 },
           { file: 'prop_cauldron.glb', x: 10.4, z: 6.0, scale: 1.4, yaw: -0.4 },
@@ -4253,7 +4253,7 @@
           { file: 'prop_barrel.glb', x: -9.4, z: -4.8, scale: 1.18, yaw: -0.4 }
         ] : [
           // Legacy fallback if mmo_architecture.js is disabled
-          { file: 'prop_astral_portal.glb', x: 0, z: 0, scale: 1.18, yaw: 0 },
+          { file: 'prop_rift_gate.glb', x: 0, z: 0, scale: 1, yaw: 0 },
           { file: 'prop_revive_shrine.glb', x: 9.0, z: 7.4, scale: 1.15, yaw: -0.4 },
           { file: 'bg_medieval_tower.glb', x: -11.5, z: -2.5, scale: 1.25, yaw: 0.25 },
           { file: 'bg_medieval_tower.glb', x: 11.5, z: -2.5, scale: 1.25, yaw: -0.25 },
@@ -4278,7 +4278,7 @@
           'prop_house_corner.glb': 0.7,
           'prop_barrel.glb': 0.55,
           'prop_crate.glb': 0.6,
-          'prop_astral_portal.glb': 1.05,
+          'prop_rift_gate.glb': 1.05,
           'prop_revive_shrine.glb': 1.0,
           'prop_anvil.glb': 0.95,
           'prop_weaponstand.glb': 0.9,
@@ -4360,6 +4360,10 @@
                 if (c.isMesh) {
                   c.castShadow = false;
                   c.receiveShadow = false;
+                  if (file === 'prop_rift_gate.glb') {                         // painted in the shader, no pictures; it stands in the sun like the walls
+                    if (window.CR_STONE && c.material.name === 'GateStone') CR_STONE.gate(c.material);
+                    c.castShadow = c.receiveShadow = !(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+                  }
                 }
               });
               loadedPropCache[file] = gltf.scene;
@@ -4381,7 +4385,7 @@
               obj.rotation.y = p.yaw;
               obj.userData.propFile = p.file;
               const obsR = obstacleRadiusByFile[p.file];
-              if (obsR && this.contactShadowMat) {
+              if (obsR && this.contactShadowMat && p.file !== 'prop_rift_gate.glb') {
                 const ao = new THREE.Mesh(this.contactShadowGeo, this.contactShadowMat);
                 const aoSize = (obsR * 2.5) / p.scale;
                 ao.scale.set(aoSize, 1, aoSize);
@@ -11929,7 +11933,7 @@
   <script src="assets/js/mmo_icons.js?v=6"></script>
   <script src="assets/js/mmo_data.js?v=31"></script>
   <script src="assets/js/world_core.js?v=29"></script>
-  <script src="assets/js/mmo_architecture.js?v=30"></script>
+  <script src="assets/js/mmo_architecture.js?v=31"></script>
   <script src="assets/js/mmo_world.js?v=96"></script>
   <script src="assets/js/mmo_rpg.js?v=54"></script>
   <script src="assets/js/mmo_audio.js?v=23"></script>
@@ -11946,6 +11950,7 @@
   <script src="assets/js/mmo_combatfx.js?v=22"></script>
   <script src="assets/js/mmo_grounding.js?v=13"></script>
   <script src="assets/js/mmo_pbr.js?v=2"></script>
+  <script src="assets/js/mmo_stone.js?v=1"></script>
   <script src="assets/js/mmo_spruce.js?v=1"></script>
   <script src="assets/js/mmo_softshadow.js?v=1"></script>
   <script src="assets/js/mmo_ibl.js?v=1"></script>
@@ -11966,7 +11971,7 @@
   <script src="assets/js/mmo_epic.js?v=14"></script>
   <script src="assets/js/mmo_travel.js?v=20"></script>
   <script src="assets/js/mmo_party.js?v=8"></script>
-  <script src="assets/js/mmo_envmodels.js?v=37"></script>
+  <script src="assets/js/mmo_envmodels.js?v=38"></script>
   <script src="assets/js/mmo_bossmodels.js?v=6"></script>
   <script src="assets/js/mmo_sfx.js?v=17"></script>
   <script src="assets/js/mmo_roles.js?v=2"></script>
@@ -12046,7 +12051,7 @@
   <script src="assets/js/mmo_moonwell.js?v=2"></script>
   <script src="assets/js/mmo_journey.js?v=7"></script>
   <script src="assets/js/mmo_focus.js?v=3"></script>
-  <script src="assets/js/mmo_walksurf.js?v=1"></script>
+  <script src="assets/js/mmo_walksurf.js?v=2"></script>
   <script src="assets/js/mmo_realenv.js?v=12"></script>
   <script src="assets/js/mmo_heroface.js?v=2"></script>
   <script src="assets/js/mmo_face4.js?v=14"></script>
@@ -12103,7 +12108,7 @@
   <script src="assets/js/mmo_bossgate.js?v=1"></script>
   <script src="assets/js/mmo_bossrush.js?v=1"></script>
   <script src="assets/js/mmo_clarity.js?v=1"></script>
-  <script src="assets/js/mmo_worldvfx.js?v=1"></script>
+  <script src="assets/js/mmo_worldvfx.js?v=2"></script>
   <script src="assets/js/mmo_react.js?v=1"></script>
   <script src="assets/js/mmo_prints.js?v=1"></script>
   <script src="assets/js/mmo_blurmoment.js?v=1"></script>

@@ -71,6 +71,7 @@
           (this.aiAllies || []).forEach(lift);
           if (this.remotePeers && this.remotePeers.forEach) this.remotePeers.forEach(lift);
           (this._wander || []).forEach(lift);
+          (this.townNPCs || []).forEach(lift);                          // Lyra stands on the gate's steps, not in them
         } catch (e) { /* a walker mid-dispose */ }
       }
       try {

@@ -37,8 +37,8 @@
   if (REAL) {
     Object.assign(SET.oak, { file: 'real_maple.glb?v=8', nodes: null, simplify: 0, tint: 0.18, sizeMul: 1.18, sway: 0.0028, glow: 0.12 });
     Object.assign(SET.pine, { file: 'real_pine.glb?v=3', nodes: null, tint: 0.15, sizeMul: 1.15, sway: 0.0026, glow: 0.1 });
-    Object.assign(SET.rock, { file: 'real_rocks.glb?v=2', nodes: ['R_rock07', 'R_rock08', 'R_rock09', 'R_rock10'], tint: 0.2, real: true, sink: 0.22 });
-    Object.assign(SET.boulder, { file: 'real_rocks.glb?v=2', nodes: ['R_rock11', 'R_rock12', 'R_rock13'], tint: 0.2, real: true, sink: 0.25 });
+    Object.assign(SET.rock, { file: 'painted_rocks.glb?v=1', nodes: ['S_rock1', 'S_rock2', 'S_rock3', 'S_rock4'], tint: 1, paint: true, sink: 0.28 });   // chiselled in Blender, coloured in the shader (mmo_stone.js): no pictures
+    Object.assign(SET.boulder, { file: 'painted_rocks.glb?v=1', nodes: ['S_boulder1', 'S_boulder2', 'S_boulder3'], tint: 1, paint: true, sink: 0.25 });
     // photo-scanned celandine / dandelion clumps (Poly Haven CC0) replace the glowing toy flowers, and real fly agaric +
     // brown scanned mushrooms replace the toon caps; both stay instanced env props so vortex ultimates pull the flowers
     // and cleaves still slice the mushrooms like every other prop
@@ -283,7 +283,7 @@
     // light passing through real leaves: lift the shadowed / backlit side so trees never go black against the sun
     if (cfg.glow && mat.map) { mat.emissive = new THREE.Color(cfg.glow, cfg.glow, cfg.glow); mat.emissiveMap = mat.map; }
     const tintMix = { value: cfg.tint }, sway = { value: cfg.sway };
-    const tree = cfg === SET.oak || cfg === SET.pine, PB = !!(window.CR_PBR && window.CR_PBR.on), PAINT = PB && !!(window.CR_PAINT && window.CR_PAINT.on), petals = PAINT && cfg === SET.flower;
+    const tree = cfg === SET.oak || cfg === SET.pine, PB = !!(window.CR_PBR && window.CR_PBR.on), PAINT = PB && !!(window.CR_PAINT && window.CR_PAINT.on), petals = PAINT && cfg === SET.flower, stone = !!(cfg.paint && window.CR_STONE);
     if (PB && cfg.glow && mat.map) mat.emissive.setScalar(cfg.glow * 0.3);          // the sky light does this work now
     mat.onBeforeCompile = (shader) => {
       if (window.injectTerrain) window.injectTerrain(shader, mat);
@@ -310,6 +310,16 @@
               vLeafLight *= mix(vec3(1.0), mix(vec3(0.92, 0.98, 0.96), vec3(1.42, 1.12, 0.80), kin), vGrove);
             #endif${PB ? `
             vTreeP = vec4(position, ${hasCard ? 'step(dot(cardN, cardN), 0.25)' : '0.0'}); vTreeN = normal;` : ''}` : ''}`);
+        if (stone) {
+          shader.uniforms.uStoneT = CR_STONE.tile();
+          // every region's own stone colour; moss only where that colour is a grey-green one (not sand, ice, lava or void rock)
+          shader.vertexShader = 'varying vec3 vStP; varying vec3 vStN; varying float vStUp; varying float vStMoss;\n' + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+            vStP = position; vStN = normal; vStUp = normal.y; vStMoss = 0.;
+            #ifdef USE_INSTANCING_COLOR
+              vStMoss = step(.004, instanceColor.g - instanceColor.r) * (1. - smoothstep(.075, .10, instanceColor.b - instanceColor.r));
+            #endif`);
+          shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'varying float vStMoss;' + CR_STONE.GLSL + '\nvoid main() {').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = stRelief(normal, stB);');
+        }
         if (PB && tree) { shader.vertexShader = 'varying vec4 vTreeP; varying vec3 vTreeN;\n' + shader.vertexShader; shader.uniforms.uBarkT = { value: CR_PBR.tile('grain') }; if (PAINT) shader.uniforms.uLeafHour = CR_PAINT.leaf; }
         shader.fragmentShader = (PB && tree ? 'varying vec4 vTreeP; varying vec3 vTreeN; uniform sampler2D uBarkT;\n' + (PAINT ? 'uniform vec3 uLeafHour;\n' : '') : '') + (petals ? 'varying vec3 vPetal;\n' : '') + 'varying vec3 vLeafLight; varying float vGrove; varying vec4 vSnowy; varying float vSnowN;\n' +
           shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
@@ -332,7 +342,7 @@
             // every drift blooms in its own colour, over clean painted leaves
             float peL = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), pet = smoothstep(0.30, 0.46, diffuseColor.r) * smoothstep(0.02, 0.14, diffuseColor.r - diffuseColor.g);
             diffuseColor.rgb = mix(mix(vec3(0.045, 0.135, 0.055), vec3(0.26, 0.42, 0.12), smoothstep(0.02, 0.26, peL)), vPetal * mix(0.55, 1.12, smoothstep(0.22, 0.62, peL)), pet);` : ''}
-            ${cfg.real ? 'diffuseColor.rgb = pow(diffuseColor.rgb, vec3(0.72)) * 1.55;   // light thrown back by the ground: scanned rocks never go black\n            ' : ''}diffuseColor.rgb *= vLeafLight;${tree ? '' : `
+            ${stone ? 'vec3 stB = stBrush(vStP, normalize(vStN)); diffuseColor.rgb = stPaint(diffuseColor.rgb * 1.12, stB, .9, vStMoss > .01 ? vColor.a * vStMoss : -1.);\n            ' : ''}${cfg.real ? 'diffuseColor.rgb = pow(diffuseColor.rgb, vec3(0.72)) * 1.55;   // light thrown back by the ground: scanned rocks never go black\n            ' : ''}diffuseColor.rgb *= vLeafLight;${tree ? '' : `
             if (vSnowy.w > .01) { float sl = dot(diffuseColor.rgb, vec3(.3, .59, .11)); vec3 sq = vSnowy.xyz * 3.; float sb = sin(sq.x * 2.1 + sin(sq.z * 1.7)) * sin(sq.z * 2.3 + sin(sq.x * 1.3)) * .16 + (sl - .2) * .5; diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(sl) * vec3(.86, .95, 1.08), vec3(.80, .86, .94), smoothstep(.42, .62, vSnowN + sb)), vSnowy.w); }`}`).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + (tree ? `
             #if NUM_DIR_LIGHTS > 0
             {

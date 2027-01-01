@@ -15,7 +15,8 @@ Desktop "real" overhaul set (BlenderKit, reduced and atlased in Blender; phones 
 real_maple.glb — "European Maple Acer Campreste" by Digi Motion Studio by Viet Luan Tran (BlenderKit, Royalty Free licence)
   (rebuilt: trunk and main limbs kept, the 28,910 leaves replaced by leaf-cluster cards rendered from the model itself)
 real_pine.glb — "Pine" by Alexander Novgorodtsev (BlenderKit, Royalty Free licence)
-real_rocks.glb — "Rock Moss Set 02" by Poly Haven (CC0)
+real_rocks.glb — "Rock Moss Set 02" by Poly Haven (CC0) (film only)
+painted_rocks.glb, props/prop_rift_gate.glb — made for Chrono-Rift in Blender
 real_flowers.glb — "Celandine 01" and "Dandelion 01" by Poly Haven (CC0), grouped into clumps
 real_mushrooms.glb — "Mushroom II (Amanita muscaria)" by Joachim Bornemann (CC0) and "Mushroom" by PBRPX (CC0)
 textures/real/*.jpg — Poly Haven CC0 materials via BlenderKit: Cobblestone Floor 06, Cobblestone 03, Castle Wall Slates,

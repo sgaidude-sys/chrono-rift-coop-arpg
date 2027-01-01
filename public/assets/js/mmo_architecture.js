@@ -2192,13 +2192,10 @@
       yield 'walls';
       // ---- B. Stepped Astral Portal Dais (0, 0) ----
       const daisSegs = low ? 8 : 12;
-      B.cyl('stoneDark', 4.35, 4.65, 0.20, daisSegs, 0, 0.10, 0, Math.PI / 8, 0, 0, 0.36);
-      B.cyl('stone', 3.45, 3.65, 0.28, daisSegs, 0, 0.16, 0, Math.PI / 8, 0, 0, 0.36);
-      B.cyl('gold', 3.55, 3.55, 0.04, daisSegs, 0, 0.31, 0, Math.PI / 8, 0, 0, 0.5, null, false);
-      [[-3.6, -2.1], [3.6, -2.1], [-3.9, 1.6], [3.9, 1.6]].forEach(([bx, bz]) => {
-        B.box('stoneDark', 0.62, 1.18, 0.62, bx, 0.59, bz, 0, 0, 0, 0.45);
-        B.box('crystalGlow', 0.28, 0.32, 0.28, bx, 1.32, bz, Math.PI * 0.25, 0, 0, 0.5, null, false);
-      });
+      // only the bed under the flagstones: the steps, gate and crystal stands are one model (prop_rift_gate.glb)
+      B.cyl('stoneDark', 4.30, 4.42, 0.16, daisSegs, 0, 0.09, 0, Math.PI / 8, 0, 0, 0.36);
+      B.cyl('stoneDark', 3.42, 3.46, 0.14, daisSegs, 0, 0.20, 0, Math.PI / 8, 0, 0, 0.36);
+      obs.push({ x: -2.25, z: 0, r: 0.72 }, { x: 2.25, z: 0, r: 0.72 });       // the gate's two piers
 
       // ---- C. West Blacksmith Quarter & East Cleric Sanctuary ----
       addMedievalLodge(B, obs, -17.0, 7.6, Math.PI * 0.5, { w: 6.2, d: 7.4, roofMat: 'slate', forge: true, chimney: true, low });

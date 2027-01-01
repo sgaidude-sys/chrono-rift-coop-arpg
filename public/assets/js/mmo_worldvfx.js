@@ -470,7 +470,7 @@
     put(X, Y, Z, (x - X) / l * 1.05 + nz * py * .35, (y - Y) / l * 1.05, (z - Z) / l * 1.05 - nx * py * .35, l * .86, rnd(.012, .028), .008, 0, 0, 0, .7, .06, 0, 0, .9, 1, 0, c[0], c[1], c[2]);
   }
   function riftLife(g, dt) {
-    const P = g.player.pos, V = g.portalVortexGroup; if (V && V.visible && (V.position.x - P.x) ** 2 + (V.position.z - P.z) ** 2 < 1600) drawIn(V.position.x, V.position.y, V.position.z, 1.3, Math.sin(V.rotation.y), Math.cos(V.rotation.y), dt, [.32, .55, 1.1], 8);
+    const P = g.player.pos, V = g.portalVortexGroup; if (V && V.visible && (V.position.x - P.x) ** 2 + (V.position.z - P.z) ** 2 < 1600) drawIn(V.position.x, V.position.y, V.position.z, 1.7, Math.sin(V.rotation.y), Math.cos(V.rotation.y), dt, [.32, .55, 1.1], 8);
     const D = g._dpCh, u = D && D.userData; if (u && u.exitPortal) {
       if (!u.wv) { u.wv = 1; const old = u.exitPortal.material; u.exitPortal.material = portalMat({ a: 0x4a2a78, b: 0xffb060, g: 0xffe0a0 }); u.wvU = u.exitPortal.material.uniforms; u.exitPad.material.color.multiplyScalar(.6); old.dispose(); }
       u.wvU.uTime.value = S.t; const E = u.exitPortal.position, x = D.position.x + E.x, z = D.position.z + E.z; if (D.visible && (x - P.x) ** 2 + (z - P.z) ** 2 < 900) drawIn(x, E.y, z, 1.9, 0, 1, dt, [1.1, .62, .22], 7);
