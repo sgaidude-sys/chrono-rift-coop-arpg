@@ -9,7 +9,11 @@
 export const BASIC_START = '2026-12-30';                    // first CrazyGames players on the approved listing
 const MIN_DAYS = 7, MAX_DAYS = 21, PLAYS = 500, DAY = 86400000;
 const CG = "day >= ?1 AND COALESCE(portal,CASE WHEN host LIKE '%crazygames%' THEN 'cg' END) = 'cg'";
-const KIND = "CASE WHEN dev = 'm' THEN 'm' WHEN lt IN (0,1) THEN 'w' ELSE 'd' END";
+// a touchscreen laptop also answers "touch first": a PC graphics chip counts as desktop (the saved row keeps what was sent)
+const PC_CHIP = "COALESCE(gpu LIKE '%intel%' OR gpu LIKE '%nvidia%' OR gpu LIKE '%geforce%' OR gpu LIKE '%radeon%', 0)";
+export const MOB = `(dev = 'm' AND NOT ${PC_CHIP})`;
+export const DEV = `CASE WHEN ${MOB} THEN 'm' ELSE 'd' END`;
+const KIND = `CASE WHEN ${MOB} THEN 'm' WHEN lt IN (0,1) THEN 'w' ELSE 'd' END`;
 
 export function launchQueries(db) {
   return [

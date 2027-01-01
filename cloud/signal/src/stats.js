@@ -1,5 +1,5 @@
 import { exitSummary, campaignSummary, campaignColumns, campaignPanel, campaignStyle } from './campaign.js';
-import { BASIC_START, launchQueries, launchPanel, launchStyle } from './launch.js';
+import { BASIC_START, launchQueries, launchPanel, launchStyle, MOB, DEV } from './launch.js';
 /* =============================================================================
  * Chrono-Rift play statistics (Cloudflare D1, free plan) + a private dashboard
  *
@@ -129,42 +129,42 @@ export async function dashboard(req, env, lobbyStats) {
   const report = (sql,...args) => release ? q(sql.replace('?BUILD','?'+(args.length+1)),...args,release) : q(sql,...args);
   const [online, totals, startRows, playRows, lvlRow, fpsRows, engRows, obRows, clRows, dayRows, ccRows, campaignRows, exitRows, ...launch] = await db.batch([
     report(`SELECT COUNT(DISTINCT pid) AS n FROM sessions WHERE last > ?1${filter}`, now - 120000),
-    report(`SELECT COUNT(*) AS sessions, COUNT(DISTINCT pid) AS players, SUM(ret) AS ret, SUM(mp) AS mp, SUM(CASE WHEN dev='m' THEN 1 ELSE 0 END) AS mob,
-        ROUND(AVG(play)) AS avgplay, ROUND(AVG(CASE WHEN dev='m' THEN play END)) AS avgm, ROUND(AVG(CASE WHEN dev<>'m' THEN play END)) AS avgd,
-        ROUND(AVG(CASE WHEN dev='m' AND stage >= 2 THEN play END)) AS avgmw, ROUND(AVG(CASE WHEN dev<>'m' AND stage >= 2 THEN play END)) AS avgdw
+    report(`SELECT COUNT(*) AS sessions, COUNT(DISTINCT pid) AS players, SUM(ret) AS ret, SUM(mp) AS mp, SUM(CASE WHEN ${MOB} THEN 1 ELSE 0 END) AS mob,
+        ROUND(AVG(play)) AS avgplay, ROUND(AVG(CASE WHEN ${MOB} THEN play END)) AS avgm, ROUND(AVG(CASE WHEN NOT ${MOB} THEN play END)) AS avgd,
+        ROUND(AVG(CASE WHEN ${MOB} AND stage >= 2 THEN play END)) AS avgmw, ROUND(AVG(CASE WHEN NOT ${MOB} AND stage >= 2 THEN play END)) AS avgdw
         FROM sessions WHERE ${inDays}${filter}`, ...days),
     // first visits: from the opened page to the end of the beach (journey bit 8 = the Rift gate opened)
-    report(`SELECT dev, COUNT(*) AS n, SUM(tp IS NOT NULL) AS picked, ROUND(AVG(tp)) AS tp, SUM(stage >= 2) AS world, SUM(journey & 2 > 0) AS imp,
+    report(`SELECT ${DEV} AS dev, COUNT(*) AS n, SUM(tp IS NOT NULL) AS picked, ROUND(AVG(tp)) AS tp, SUM(stage >= 2) AS world, SUM(journey & 2 > 0) AS imp,
         SUM(journey & 128 > 0) AS wyrm, SUM(journey & 256 > 0) AS gate, SUM(journey & 512 > 0) AS town
-        FROM sessions WHERE ${inDays} AND ret = 0${filter} GROUP BY dev`, ...days),
-    report(`SELECT dev, ${PLAY_MARKS.map(([s], i) => `SUM(CASE WHEN play >= ${s} THEN 1 ELSE 0 END) AS p${i}`).join(', ')}, COUNT(*) AS n
-        FROM sessions WHERE ${inDays}${filter} GROUP BY dev`, ...days),
+        FROM sessions WHERE ${inDays} AND ret = 0${filter} GROUP BY 1`, ...days),
+    report(`SELECT ${DEV} AS dev, ${PLAY_MARKS.map(([s], i) => `SUM(CASE WHEN play >= ${s} THEN 1 ELSE 0 END) AS p${i}`).join(', ')}, COUNT(*) AS n
+        FROM sessions WHERE ${inDays}${filter} GROUP BY 1`, ...days),
     report(`SELECT MAX(lvl) AS maxlvl, ROUND(AVG(CASE WHEN ret=1 THEN lvl END)) AS retlvl FROM sessions WHERE ${inDays}${filter}`, ...days),
     // frame rate of new players
     report(`SELECT CASE WHEN fps < 10 THEN 0 WHEN fps < 20 THEN 1 WHEN fps < 30 THEN 2 ELSE 3 END AS b, COUNT(*) AS n,
-        SUM(dev = 'm') AS mob, SUM(journey & 256 > 0) AS past, ROUND(AVG(play)) AS play, SUM(aq > 0) AS aq
+        SUM(${MOB}) AS mob, SUM(journey & 256 > 0) AS past, ROUND(AVG(play)) AS play, SUM(aq > 0) AS aq
         FROM sessions WHERE ${inDays} AND ret = 0 AND fps IS NOT NULL${filter} GROUP BY b`, ...days),
     // things players try (all players); t = also played 10+ min
-    report(`SELECT dev, COUNT(*) AS n, SUM(play >= 600) AS n_t,
+    report(`SELECT ${DEV} AS dev, COUNT(*) AS n, SUM(play >= 600) AS n_t,
         ${[['ah', 8], ['cp', 16], ['sp', 128], ['c1', 1], ['c2', 2], ['c3', 4], ['c4', 1024], ['sg', 256], ['sw', 512]].map(([k, b]) => `SUM(en & ${b} > 0) AS ${k}, SUM(en & ${b} > 0 AND play >= 600) AS ${k}_t`).join(', ')}
-        FROM sessions WHERE ${inDays} AND en IS NOT NULL${filter} GROUP BY dev`, ...days),
+        FROM sessions WHERE ${inDays} AND en IS NOT NULL${filter} GROUP BY 1`, ...days),
     // the Ignaroth opening (new players on the build that records it): furthest beat, quit there, how the stand ended
-    report(`SELECT dev, ob, obe, CASE WHEN last < ${now - 300000} THEN 1 ELSE 0 END AS gone, COUNT(*) AS n,
-        SUM(play >= 600) AS p10 FROM sessions WHERE ${inDays} AND ret = 0 AND ob IS NOT NULL${filter} GROUP BY dev, ob, obe, gone`, ...days),
+    report(`SELECT ${DEV} AS dev, ob, obe, CASE WHEN last < ${now - 300000} THEN 1 ELSE 0 END AS gone, COUNT(*) AS n,
+        SUM(play >= 600) AS p10 FROM sessions WHERE ${inDays} AND ret = 0 AND ob IS NOT NULL${filter} GROUP BY 1, ob, obe, gone`, ...days),
     // hero classes (every session that reports one): how each class keeps players
     report(`SELECT cl, COUNT(*) AS n, SUM(ret = 0) AS fresh, SUM(ret = 0 AND journey & 256 > 0) AS done, SUM(play >= 600) AS p10, ROUND(AVG(lvl)) AS lvl,
         SUM(ult > 0) AS u, ROUND(AVG(CASE WHEN ult > 0 THEN ult END), 1) AS ua, SUM(fin > 0) AS f, SUM(ult > 0 AND play >= 600) AS u10,
-        SUM(dev = 'm') AS mob FROM sessions WHERE ${inDays} AND cl IS NOT NULL${filter} GROUP BY cl`, ...days),
+        SUM(${MOB}) AS mob FROM sessions WHERE ${inDays} AND cl IS NOT NULL${filter} GROUP BY cl`, ...days),
     // day by day since the launch (always every day, whatever is picked above)
     report(`SELECT day, COUNT(*) AS n, COUNT(DISTINCT pid) AS players, SUM(ret = 0) AS fresh, SUM(ret = 0 AND stage >= 2) AS world,
-        SUM(ret = 0 AND journey & 256 > 0) AS done, SUM(ret) AS ret, SUM(dev = 'm') AS mob,
-        ROUND(AVG(CASE WHEN dev = 'm' THEN play END)) AS am, ROUND(AVG(CASE WHEN dev <> 'm' THEN play END)) AS ad,
-        SUM(dev = 'm' AND play >= 600) AS m10, SUM(dev <> 'm' AND play >= 600) AS d10, MAX(lvl) AS lvl, SUM(mp) AS mp
+        SUM(ret = 0 AND journey & 256 > 0) AS done, SUM(ret) AS ret, SUM(${MOB}) AS mob,
+        ROUND(AVG(CASE WHEN ${MOB} THEN play END)) AS am, ROUND(AVG(CASE WHEN NOT ${MOB} THEN play END)) AS ad,
+        SUM(${MOB} AND play >= 600) AS m10, SUM(NOT ${MOB} AND play >= 600) AS d10, MAX(lvl) AS lvl, SUM(mp) AS mp
         FROM sessions WHERE day >= ?1${filter} GROUP BY day ORDER BY day DESC`, LAUNCH_DAY),
     // where players come from (country, recorded from 12 Dec)
-    report(`SELECT COALESCE(cc, '') AS cc, COUNT(*) AS n, COUNT(DISTINCT pid) AS players, SUM(dev = 'm') AS mob, SUM(ret = 0) AS fresh,
+    report(`SELECT COALESCE(cc, '') AS cc, COUNT(*) AS n, COUNT(DISTINCT pid) AS players, SUM(${MOB}) AS mob, SUM(ret = 0) AS fresh,
         SUM(ret = 0 AND stage >= 2) AS world, SUM(ret = 0 AND journey & 256 > 0) AS done, SUM(ret) AS ret,
-        ROUND(AVG(CASE WHEN dev = 'm' THEN play END)) AS am, ROUND(AVG(CASE WHEN dev <> 'm' THEN play END)) AS ad,
+        ROUND(AVG(CASE WHEN ${MOB} THEN play END)) AS am, ROUND(AVG(CASE WHEN NOT ${MOB} THEN play END)) AS ad,
         SUM(play >= 600) AS p10, ROUND(AVG(fps)) AS fps, MAX(lvl) AS lvl
         FROM sessions WHERE ${inDays}${filter} GROUP BY COALESCE(cc, '') ORDER BY n DESC`, ...days),
     report(`SELECT ${campaignSummary} FROM sessions WHERE ${inDays}${filter}`,...days),
