@@ -1824,10 +1824,20 @@
         this.startFirstMission();
       }
       // returning mid-opening (closed the tab during the intro or the hunt)
-      if (!this._opResumed && this.isInWorld && !this.cutsceneActive) {
+      // closed the page after the dragon, on the way into town: Episode I is still waiting at the gate
+      const atGate = !this._opResumed && this.isInWorld && this.mqArrive && (q => !!q && q.v2 && !q.mq && (q.stage === 2 || q.stage === 3))(this.openingState());
+      if (!this._opResumed && this.isInWorld && !this.cutsceneActive && !(atGate && (this._op || this._lv || !document.body.classList.contains('cr-booted')))) {
         this._opResumed = true;
         const st = this.openingState();
-        if (st && st.stage === 2 && this.storyState && this.storyState.seen.has('ch1')) this.startFirstMission();
+        if (atGate) {
+          const p = this.player;
+          p.pos.set(0, 0, 6.5); p.vy = 0; p.yaw = Math.PI;
+          this.mqFaceRoad?.();
+          if (this.aiAllies) this.aiAllies.forEach(a => a.pos.copy(p.pos).add(a.offset));
+          if (this.updatePropStreaming) this.updatePropStreaming(true);
+          this.opHuntHere();
+        }
+        else if (st && st.stage === 2 && this.storyState && this.storyState.seen.has('ch1')) this.startFirstMission();
         else if (st && st.stage === 2) { this._opAfterIntro = true; orig.triggerStoryChapter.call(this, 'ch1'); }
         else if (st && st.stage === 3) { this.placeMissionBeacon(); this.updateMissionBanner(true); }
         // stage 4 = finished the hunt (earlier versions ended the opening there: low-level heroes get the Alpha)

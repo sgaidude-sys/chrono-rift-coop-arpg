@@ -413,7 +413,7 @@
                 if (this.renderer.shadowMap?.enabled) this.renderer.shadowMap.needsUpdate = true;
               }
             }
-            pPhase(opts.until ? 84 : 60, opts.until ? 90 : 80, 'Compiling shaders');
+            pPhase(opts.until ? 84 : 60, opts.until ? 90 : 80, 'Preparing the world');
             if (bg) {
               const S = window.CR_SMOOTH, st = this.renderer.linkStats;
               this._lvOffscreen = true;

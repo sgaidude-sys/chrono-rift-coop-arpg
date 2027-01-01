@@ -624,6 +624,8 @@
         if (B.waveT <= 0 && O.mobs.filter((x) => !x.dead).length < 2 && this.prologueWave) { B.waveT = 7; O.wave = (O.wave || 2) + 1; this.prologueWave([['meadow_slime', 1], ['field_rat', 1]], 1.0); }
       }
       if (B.state === 'omen') {
+        // Ten calm seconds of story: the town behind the gate starts to get ready here, in small bites (mmo_cove.js)
+        if (B.cleared && B.st > .5) this.cvStageTown?.();
         // Give the player a clean 3.8s beat with Mockup 1 gateway defense before the sky tears wide
         if ((B.st > 2.4 || ((O.kills >= 3 || B.cleared) && B.st > 1.4)) && (talkLeft() < 0.6 || B.st > 18)) this.opSetState('tear');   // the sky tears as the Signal falls silent
         return;
@@ -823,6 +825,7 @@
           B.sealDone = true;
           // Start bounded town shader/texture batches once combat has ended.
           this.cvStageTown?.();
+          if (this._cove?.on && this.cvStreamTown) this._cove.townEarly = this.cvStreamTown();   // and its models come in while the wyrm flees
           this.opClearTether(B);
           if (this.cvSetMood) this.cvSetMood('sunrise');
           if (this.cvSetSkyRift) this.cvSetSkyRift(2.55, 1.25);

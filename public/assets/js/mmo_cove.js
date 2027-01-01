@@ -4271,7 +4271,7 @@ void main() {
     // reflects uniforms immediately, waiting for each link to finish in turn.
     cvStageTown() {
       const C = this._cove, r = this.renderer;
-      if (!C?.on || !r?.prelink || C.stage || this._ultraLow || Q.has('shaderdebug')) return;
+      if (!C?.on || !r?.prelink || C.stage || (this._ultraLow && document.body.classList.contains('touch-ui')) || Q.has('shaderdebug')) return;
       const lights = new THREE.Scene(), held = new Map(), seen = new Map();
       const depth = new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking});
       lights.environment = C.saved.env;
@@ -4373,6 +4373,8 @@ void main() {
       const collectTown = o => { collect(o); if (!late) queueGeometry(o); };
       const step = () => {
         if (!C.on || C.stage !== stage) return;
+        // The quiet story before the dragon pays for most of the town. The fight itself pays for none of it.
+        if (/^(stand|broken|climax)$/.test(this._op?.boss?.state)) { setTimeout(() => requestAnimationFrame(step), 200); return; }
         const start = performance.now();
         const old = r.toneMapping;
         try {
@@ -4517,7 +4519,8 @@ void main() {
     },
     cvPortalHome() {
       frameCove('portal');
-      const townReady = this.cvStreamTown();
+      const early = this._cove?.townEarly, rest = this.cvStreamTown();
+      const townReady = () => (!early || early()) && rest();
       this.cvStageTown();
       // Fetch the First Hunt rigs with the episode models during Lyra's line.
       // lvPreloadZone still catches outstanding downloads after the crossing.
@@ -4574,7 +4577,7 @@ void main() {
         // Eight frames under 40 ms is unattainable on slower devices.
         // After warming, bound the remaining settle period to three seconds.
         const deadline = performance.now() + 2600;
-        if (this.loadVeil) this.loadVeil('Ashenvale', 'Through Lyra\'s rift', go, {
+        if (this.loadVeil) this.loadVeil('Ashenvale', 'Next · Episode I: The First Signal', go, {
           cap: 3000, min: 600, skipBeach: true, zone: 'meadows',
           until: () => this.prepareHuntPack?.(), untilCap: 1200,
           ok: () => townReady() || performance.now() > deadline,
