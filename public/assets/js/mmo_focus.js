@@ -100,7 +100,7 @@
     const touch = document.body.classList.contains('touch-ui');
     const el = document.createElement('div'); el.id = 'cr-drop';
     el.style.setProperty('--rc', R.color);
-    el.innerHTML = `<div class="ic"><div class="halo"></div><img src="assets/icons/${icon}.webp" alt=""></div>
+    el.innerHTML = `<div class="ic"><div class="halo"></div><img src="assets/icons/${icon}.webp${icon.startsWith('looks/') ? '?v=1' : ''}" alt=""></div>
       <div><div class="k">${esc(String(R.name).toUpperCase())} DROP</div><div class="n">${esc(it.name)}</div>
       <div class="m">${esc(slot)}${it.ilvl ? ' · Item Level ' + it.ilvl : ''}${pw ? ' · <b>✦ ' + esc(pw.name) + '</b>' : ''}</div>
       <div class="h">${touch ? 'In your bag' : 'In your bag · press I'}</div></div>`;

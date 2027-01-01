@@ -995,7 +995,7 @@
         const it = ctx.item, R = RAR[it.rarity] || {};
         const up = /UPGRADE/.test(msg);
         const icon = this.itemIconFile?.(it);
-        const art = icon ? `<img src="assets/icons/${icon}.webp" width="32" height="32" alt="">` : '';
+        const art = icon ? `<img src="assets/icons/${icon}.webp${icon.startsWith('looks/') ? '?v=1' : ''}" width="32" height="32" alt="">` : '';
         this.feedEntry(`${art}<b>${String(it.name).replace(/[<>&]/g, '')}</b>${up ? ' <b style="color:#5be39b">▲</b>' : ''}<small>${R.name || ''} · iLvl ${it.ilvl}${ctx.gold ? ` · +${ctx.gold} gold` : ''}</small>`, ctx.color, R.idx >= 3);
         return;
       }

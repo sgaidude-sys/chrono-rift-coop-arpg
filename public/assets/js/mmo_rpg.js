@@ -60,10 +60,12 @@
   };
   const itemIconFile = (it) => {
     if (!it) return 'gear_sword';
+    const W = window.CR_WLOOK;                             // the weapon as she holds it, in the look of its rarity (mmo_weaponlooks.js)
+    if (W && W.HAVE[it.model]) return 'looks/' + it.model + '_' + (W.TIER[(RAR[it.rarity] || {}).idx] || 1);
     if (it.base && BASE_ICON_FILE[it.base]) return BASE_ICON_FILE[it.base];
     return SLOT_ICON_FILE[it.slot] || 'gear_chest_loot';
   };
-  const iconSrc = (file) => ICON_BASE + file + (file === 'gear_legs' ? '.webp?v=2' : '.webp');
+  const iconSrc = (file) => ICON_BASE + file + (file === 'gear_legs' ? '.webp?v=2' : file.startsWith('looks/') ? '.webp?v=1' : '.webp');
   // backpack category tabs
   const INV_CATS = [
     { id: 'all', name: 'All', icon: '🎒', test: () => true },

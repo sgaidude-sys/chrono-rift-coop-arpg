@@ -103,7 +103,7 @@
     else if (r.kind === 'gold') f = 'ui_coin';
     else if (r.kind === 'charm') f = 'ui_sigil';
     if (!f) return r.icon;
-    return `<img class="gc-card-img" src="${ICON_BASE}${f}.webp" alt="" decoding="async"/>`;
+    return `<img class="gc-card-img" src="${ICON_BASE}${f}.webp${f.startsWith('looks/') ? '?v=1' : ''}" alt="" decoding="async"/>`;
   };
 
   const css = `
