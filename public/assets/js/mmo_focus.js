@@ -2,9 +2,8 @@
  * Chrono-Rift — play it yourself, with fewer pop-ups (desktop first)   ?focus=0 = off
  *
  *  The game is aimed at desktop players who want to fight themselves:
- *   • AUTO-HUNT is not offered: the "Let your hero fight" card (mmo_hook.js) is gone, the button does
- *     not pulse for attention, and on desktop the button is hidden. Phones keep their button; desktop
- *     players who know the 6 key can still use it.
+ *   • AUTO-HUNT is not offered during the story: the "Let your hero fight" card (mmo_hook.js) is gone. Phones keep
+ *     their button. On desktop it opens after Episode I (mmo_engage.js) as a small tag beside the mounts.
  *   • The big centred reward cards (skill unlocked, play-time chest, companion, set piece, level reward,
  *     Paragon) become a small notice at the right edge under the minimap: no CONTINUE button, no
  *     click needed, it never covers the fight, and it fades by itself.
@@ -21,8 +20,17 @@
   const GP = ChronoRiftCoOpGame.prototype;
 
   const CSS = `
-  body:not(.touch-ui) #cr-ah-btn { display: none !important; }
-  #cr-ah-btn.hint { animation: none !important; }
+  body:not(.touch-ui) #cr-ah-btn { position: static; pointer-events: auto; flex-direction: row; gap: 5px;
+    width: auto; height: 24px; box-sizing: border-box; padding: 0 8px; border-radius: 2px; white-space: nowrap; font-size: 9.5px; color: #e9e3d4;
+    background: rgba(11,14,22,.88); border: 1px solid rgba(212,175,85,.38); box-shadow: 0 1px 4px rgba(0,0,0,.45); animation: none; }
+  body:not(.touch-ui) #cr-ah-btn:hover { border-color: #d4af55; }
+  body:not(.touch-ui) #cr-ah-btn .ic { font-size: 13px; }
+  body:not(.touch-ui) #cr-ah-btn .ic .cri { width: 15px; height: 15px; }
+  body:not(.touch-ui) #cr-ah-btn .k { font: 700 9.5px 'Plus Jakarta Sans', Inter, sans-serif; color: #f0dca4; opacity: 1; }
+  body:not(.touch-ui) #cr-ah-btn.on { color: #b9ffd9; border-color: #2ee68a; background: rgba(10,40,26,.94); }
+  body:not(.touch-ui) #cr-ah-btn.hold { color: #ffe7a3; border-color: #ffd56b; background: rgba(40,31,10,.94); }
+  body.touch-ui #cr-ah-btn.hint { animation: none !important; }
+  body:not(.touch-ui) #cr-ah-btn.hint { border-color: #ffd56b; }
   #cr-ahoffer { display: none !important; }
   body:not(.touch-ui) #cr-pulse { left: 16px !important; right: auto !important; top: auto !important; bottom: 236px !important;
     transform: none !important; font-size: 11.5px !important; max-width: 340px !important; text-align: left !important; }

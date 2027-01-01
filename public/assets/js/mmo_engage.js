@@ -9,6 +9,8 @@
  *    player in localStorage `cr_chest_v1` (cr_* keys follow the CrazyGames account).
  *  • AUTO-HUNT (phones: the AUTO button; desktop: the button or 6, off until turned on): one button and the hero walks to the next objective, fights whatever is
  *    near and drinks a potion when low. The joystick takes over at any time; skills stay manual.
+ *    On desktop it is for the grind only: it opens when Episode I is over (one small notice), never walks to a story
+ *    mission or a boss, and hands the hero back to the player when one of them starts (ahHold, ahTarget).
  *  • NEW SKILLS DURING THE OPENING: a brand-new hero starts with the basic attack and one skill.
  *    Skill 3 unlocks when the first hunt is done, skill 4 when the Alpha falls, each with a card.
  *    Heroes made before this (or past the opening) are never locked.
@@ -74,6 +76,7 @@
   #cr-ah-btn .ic .cri { width: 22px; height: 22px; }
   #cr-ah-btn.on { border-color: #2ee68a; color: #b9ffd9; background: rgba(10,40,26,.86); box-shadow: 0 0 18px rgba(46,230,138,.55); animation: crAhSpin 2.4s linear infinite; }
   #cr-ah-btn.hint { animation: crChestPulse 1s ease-in-out infinite; border-color: #ffd56b; }
+  #cr-ah-btn.hold { border-color: #ffd56b; color: #ffe7a3; background: rgba(40,31,10,.86); box-shadow: 0 0 14px rgba(255,213,107,.4); animation: none; }
   @keyframes crAhSpin { 50% { box-shadow: 0 0 28px rgba(46,230,138,.85); } }
   body.cr-ah-ok #cr-ah-btn { display: flex; }
   #cr-ah-btn .k { font: 700 8px/1 'JetBrains Mono', monospace; opacity: .7; }
@@ -240,19 +243,82 @@
     autoHuntAvailable() {
       if (!this.isInWorld || !this.player || lyraGuest() || this._op) return false;
       const st = this.mmoState && this.mmoState.opening;
-      return !(st && st.stage > 0 && st.stage < 3);                        // from the first hunt on
+      if (st && st.stage > 0 && st.stage < 3) return false;                 // from the first hunt on
+      if (this.touchUI) return true;
+      if (this.inCove?.() || this._chal || this._dp?.rush) return false;      // a challenge and the Boss Rush are played by hand
+      if (!st || !st.stage) return (this.player.level || 1) >= 2;           // heroes from before the opening
+      return st.mq ? st.mq.s === 'done' : st.stage >= 7;                    // desktop: Episode I is played by hand
+    },
+
+    // desktop: why the hero is the player's to drive right now ('' = hunt on)
+    ahHold() {
+      this._ahBosses = [];
+      if (this.touchUI || this._dp) return '';
+      const mq = this._mq, E = this._ww, p = this.player.pos;
+      const near = (q, r) => !!q && Math.hypot(q.x - p.x, q.z - p.z) < r;
+      if (this._lv || this._cineView || this._epShot || mq?.shot || mq?.finale || E?.shot) return 'scene';
+      let boss = false;
+      for (const m of this.monsters) {
+        if (m.dead || m.isDepth || !(m.isBoss || m.isWorldBoss) || (m.meshRoot && !m.meshRoot.visible)) continue;
+        this._ahBosses.push(m.pos);
+        if (near(m.pos, 16) || (m.aggroTimer > 0 && near(m.pos, 45))) boss = true;
+      }
+      if (this.mqWatchPending?.() && near(mq?.road?.target, 40)) return 'story';
+      const ww = this.wwState?.();
+      if (ww && this.currentZone === 'whisperwood' && (ww.s !== 'meet' || near(this.wwSites?.()?.syl, 40))) return 'story';
+      return boss ? 'boss' : '';
+    },
+
+    // desktop: the next side quest, patrol or quest giver. Story missions and boss hunts wait for the player.
+    ahTarget() {
+      if (this.touchUI) return this.getMobileObjectiveTarget ? this.getMobileObjectiveTarget() : null;
+      if (!this.questDefs || !this.questStatus || !this.getQuestObjective) return null;
+      const L = this.player.level || 1, ww = this.mmoState?.ww;
+      const forest = L <= 16 && !(ww && (ww.s === 'done' || ww.s === 'skip'));   // Episode II starts on the way in
+      const open = q => !(forest && (q.zone === 'whisperwood' || (q.kind === 'travel' && q.target === 'whisperwood')));
+      const ok = q => q.kind !== 'boss' && open(q), is = (q, s) => this.questStatus(q) === s;
+      const pin = this._trackedQuestId && this.questById?.[this._trackedQuestId];
+      const q = (pin && ok(pin) && (is(pin, 'active') || is(pin, 'ready')) && pin)
+        || this.questDefs.find(x => open(x) && is(x, 'ready')) || this.questDefs.find(x => ok(x) && is(x, 'active'));
+      let o = q ? this.getQuestObjective(q) : null;
+      const g = this._guideQuest;
+      if (!o && g?.startsWith('story:patrol:') && !(forest && g.includes(':whisperwood:'))) o = this.getQuestObjective(g);
+      if (!o) {
+        const z = this.currentMMOZone ? this.currentMMOZone() : null;
+        const free = x => open(x) && L >= x.minLevel && is(x, 'available');
+        const a = (z && this.questDefs.find(x => x.zone === z.id && free(x))) || this.questDefs.find(free);
+        o = a ? this.getQuestObjective(a) : null;
+      }
+      return o && isFinite(o.x) && isFinite(o.z) ? { x: o.x, z: o.z, label: (o.action === 'npc' && o.giver) || o.title, action: o.action, questId: o.id } : null;
+    },
+
+    // desktop: said once, in a quiet moment after Episode I
+    ahAnnounce(b) {
+      if (this.touchUI || this._ahTold) return;
+      const t = performance.now(); if (t < (this._ahTellAt || 0)) return;
+      this._ahTellAt = t + 1500;
+      let told = '1'; try { told = localStorage.getItem('cr_ah_told') || localStorage.getItem('cr_ah_used'); } catch (e) { /* blocked */ }
+      if (told) { this._ahTold = true; return; }
+      const mq = this.mmoState?.opening?.mq, since = Date.now() - (mq?.doneAt || 0);
+      if (since < 15000 || (since < 180000 && this.mqWatchPending?.())) return;
+      if (this.cutsceneActive || this.isAnyModalOpen || this.ahHold()) return;
+      this._ahTold = true;
+      try { localStorage.setItem('cr_ah_told', '1'); } catch (e) { /* blocked */ }
+      if (b) b.classList.add('hint');
+      card(this, `<div class="k">AUTO-HUNT UNLOCKED</div><div class="big">⚔️</div><div class="h">Press 6</div>
+        <div class="s">Your hero clears camps and side quests on their own. Story missions and bosses stay yours to fight.</div>`, 9000, 3);
     },
 
     toggleAutoHunt(force) {
       const on = typeof force === 'boolean' ? force : !(this._ah && this._ah.on);
       if (on && !this.autoHuntAvailable()) return;
       if (!this._ah) this._ah = { on: false, pause: 0, seekT: 0, aimT: 0, potT: 0, npcSaid: '' };
-      this._ah.on = on; this._ah.pause = 0; this._ah.seekT = 0;
+      this._ah.on = on; this._ah.pause = 0; this._ah.seekT = 0; this._ah.hold = ''; this._ah.holdT = 0;
       const b = document.getElementById('cr-ah-btn');
-      if (b) { b.classList.toggle('on', on); b.classList.remove('hint'); b.querySelector('.t').textContent = on ? 'AUTO ON' : 'AUTO'; }
+      if (b) { b.classList.toggle('on', on); b.classList.remove('hint', 'hold'); b.querySelector('.t').textContent = on ? 'AUTO ON' : 'AUTO'; }
       if (on) {
         mark(8); try { localStorage.setItem('cr_ah_used', '1'); } catch (e) { /* blocked */ }
-        if (this.hudToast) this.hudToast(this.touchUI ? 'Auto-Hunt ON · use skills yourself, move to take over' : 'Auto-Hunt ON · use skills yourself, WASD to take over · 6 to stop', 2400);
+        if (this.hudToast) this.hudToast(this.touchUI ? 'Auto-Hunt ON · use skills yourself, move to take over' : 'Auto-Hunt ON · WASD to take over · 6 to stop', 2400);
         if (this.audio) this.audio.init && this.audio.init();
       } else {
         this.ahRelease(true);
@@ -329,7 +395,8 @@
       if (!avail) { if (H && H.on) this.toggleAutoHunt(false); return; }
       // first time it's offered (from the first hunt), the button pulses until it's tried once
       const b = document.getElementById('cr-ah-btn');
-      if (b && !(H && H.on) && !this._ahHinted) {
+      this.ahAnnounce(b);
+      if (b && !(H && H.on) && !this._ahHinted && this.touchUI) {
         this._ahHinted = true;
         let used = null; try { used = localStorage.getItem('cr_ah_used'); } catch (e) { used = '1'; }
         if (!used) b.classList.add('hint');
@@ -342,15 +409,29 @@
       if (steering) { H.pause = 1.5; this.ahRelease(false); if (this._autoRun && this.stopAutoRun) this.stopAutoRun(); return; }
       if (H.pause > 0) { H.pause -= dt; return; }
       const now = performance.now();
+      if ((H.holdT = (H.holdT || 0) - dt) <= 0) {
+        H.holdT = H.hold ? 0.8 : 0.25;
+        const why = this.ahHold();
+        if (why !== (H.hold || '')) {
+          H.hold = why;
+          if (b) { b.classList.toggle('hold', !!why); b.querySelector('.t').textContent = why ? 'PAUSED' : 'AUTO ON'; }
+          if (why) { this.ahRelease(true); if (this._autoRun && this.stopAutoRun) this.stopAutoRun(); H.roam = null; }
+          if (why && why !== 'scene' && this.hudToast && now - (H.saidAt || -1e9) > 20000) {
+            H.saidAt = now; this.hudToast(why === 'boss' ? 'Auto-Hunt paused · this boss is yours' : 'Auto-Hunt paused · the story is yours', 2800);
+          }
+        }
+      }
+      if (H.hold) return;
       if (p.hp < p.maxHp * 0.35 && (p.potions || 0) > 0 && now - H.potT > 5000 && this.usePotion) { H.potT = now; try { this.usePotion(); } catch (e) { /* no potion */ } }
 
       // nearest monster close by
+      const keepOff = m => !this.touchUI && !m.isDepth && (m.isBoss || m.isWorldBoss || !!this._ahBosses?.some(q => Math.hypot(q.x - m.pos.x, q.z - m.pos.z) < 26));
       let best = null, bd = 18 * 18;
       for (let i = 0; i < this.monsters.length; i++) {
         const m = this.monsters[i];
         if (m.dead || (m.meshRoot && !m.meshRoot.visible) || (m._ahSkip && m._ahSkip > now)) continue;
         const d = (m.pos.x - p.pos.x) ** 2 + (m.pos.z - p.pos.z) ** 2;
-        if (d < bd) { bd = d; best = m; }
+        if (d < bd && !keepOff(m)) { bd = d; best = m; }
       }
       if (best) {
         if (this._autoRun && this.stopAutoRun) this.stopAutoRun();
@@ -378,7 +459,7 @@
         return;
       }
       H.seekT = 1.2; H.roam = null;
-      let tgt = null; try { tgt = this.getMobileObjectiveTarget ? this.getMobileObjectiveTarget() : null; } catch (e) { tgt = null; }
+      let tgt = null; try { tgt = this.ahTarget(); } catch (e) { tgt = null; }
       // the objective just proved unreachable: hunt nearby packs for a while instead of retrying it
       if (tgt && this._autoRunFailAt && now - this._autoRunFailAt < 20000) tgt = null;
       // a giver it already visited with nothing left to do there: don't walk back for a while
@@ -401,7 +482,7 @@
         const m = this.monsters[i];
         if (m.dead || m.isBoss || (m._ahSkip && m._ahSkip > now)) continue;
         const d = (m.pos.x - p.pos.x) ** 2 + (m.pos.z - p.pos.z) ** 2;
-        if (d < fd) { fd = d; far = m; }
+        if (d < fd && !keepOff(m)) { fd = d; far = m; }
       }
       if (far) H.roam = { x: far.pos.x, z: far.pos.z, m: far };
       else if (this.touchVec && !this._autoRun) this.touchVec.set(0, 0);
@@ -563,6 +644,7 @@
       ensureUi(this);
       try {
         this.updateChest(dt);
+        if (this._ah && this._ah.on && !this.autoHuntAvailable()) this.toggleAutoHunt(false);
         this.updateAutoHunt(dt);
         this._lockUiT = (this._lockUiT || 0) - dt;
         if (this._lockUiT <= 0) { this._lockUiT = 0.5; this.updateSkillLocks(); }

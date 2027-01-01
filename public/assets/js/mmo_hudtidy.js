@@ -248,6 +248,8 @@
     const t = $('travel-bar'), bar = $('skill-bar'); if (!t || !bar) return;
     const home = document.body.classList.contains('touch-ui') ? document.body : bar;
     if (t.parentNode !== home) home.appendChild(t);
+    const ah = $('cr-ah-btn'), to = home === bar ? t : home;                             // Auto-Hunt sits beside them
+    if (ah && ah.parentNode !== to) to.prepend(ah);
   }
 
   let ro, mo;

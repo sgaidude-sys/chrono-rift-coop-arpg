@@ -822,9 +822,9 @@
           this.stopAutoRun();
           return;
         }
-        const next = (qid && this.getQuestObjective)
-          ? (this.getQuestObjective(qid) || this.getMobileObjectiveTarget())
-          : this.getMobileObjectiveTarget();
+        // desktop Auto-Hunt picks its own next target: never a story mission or a boss (mmo_engage.js)
+        const pick = () => (!this.touchUI && this._ah?.on && this.ahTarget ? this.ahTarget() : this.getMobileObjectiveTarget());
+        const next = (qid && this.getQuestObjective && this.getQuestObjective(qid)) || pick();
         if (!next) { this.stopAutoRun(); return; }
         ar.target = { x: next.x, z: next.z, label: next.label || next.title, action: next.action, questId: qid || next.questId || next.id };
       }
