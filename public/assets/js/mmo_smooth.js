@@ -138,7 +138,7 @@
   S.warmHud = function (ms) {
     if (warmedHud || document.body.classList.contains('touch-ui')) return; warmedHud = true;
     const box = document.createElement('div'); box.id = 'cr-warm-hud'; box.setAttribute('aria-hidden', 'true'); box.inert = true;
-    box.style.cssText = 'position:fixed;inset:0;z-index:1;opacity:.012;will-change:opacity;pointer-events:none;overflow:hidden;contain:strict';
+    box.style.cssText = 'position:fixed;inset:0;z-index:2147483000;opacity:.006;will-change:opacity;pointer-events:none;overflow:hidden;contain:strict';
     const copy = (id, fix) => {
       const src = document.getElementById(id); if (!src) return null;
       const el = src.cloneNode(true); el.style.cssText += ';display:flex!important;visibility:visible!important;opacity:1!important;transition:none!important';
@@ -156,6 +156,14 @@
     });
     copy('boss-hud', (el) => {
       el.classList.add('visible'); el.style.cssText += ';position:absolute;right:20px;top:120px;width:420px';
+      // An empty name and flat health count do not exercise the live
+      // two-weight row. Keep the sample in the viewport at Cove width.
+      el.style.setProperty('width', 'min(420px, 50vw)', 'important');
+      const name = el.querySelector('#boss-name-label'), count = el.querySelector('#boss-hp-label');
+      if (name) name.textContent = 'Ignaroth';
+      if (count) count.innerHTML = '<b>84%</b> · 3780 / 4500';
+      const row = el.querySelector('.boss-name-row');
+      if (row) row.style.willChange = 'transform';
       const cast = el.querySelector('#boss-cast'); if (cast) cast.style.cssText += ';display:block!important;opacity:1!important';
       const hp = el.querySelector('#boss-hp-fill'); if (hp) { hp.style.width = '80%'; hp.style.transform = 'scaleX(.8)'; }
       const tr = el.querySelector('.boss-hp-track');
@@ -252,6 +260,16 @@
       const src = document.getElementById(id); if (!src) continue;
       const el = src.cloneNode(true); el.classList.add('on');
       el.style.cssText += ';display:block!important;visibility:visible!important;opacity:1!important;transition:none!important;animation:none!important';
+      // A new hero's tracker can be empty here. Paint the scrolling,
+      // full version too, as when the opening quest hands control back.
+      if (id === 'story-tracker') {
+        el.style.cssText += ';position:absolute;left:12px;top:24px;width:296px;max-height:208px!important;overflow-y:scroll!important';
+        const body = el.querySelector('#story-tracker-body');
+        if (body) {
+          body.style.setProperty('display', 'block', 'important');
+          body.insertAdjacentHTML('afterbegin', '<div class="story-obj-line">Reach the Fairy Ring</div><div class="cr-bounty"><div class="h">Bounties</div><div class="b"><span>Ember Slimes</span><span>6 / 6</span></div><button class="cr-rift-btn">Rift Surge</button></div><div class="cr-daily-trk"><div class="ready">Claim reward</div></div><div class="cr-weekly"><div class="h">Weekly</div><b>Meadow Watch</b></div><div style="height:110px"></div>');
+        }
+      }
       el.querySelectorAll('.cr-bounty,.cr-wk,.cr-daily-trk,.cr-set-trk,.cr-weekly').forEach((e) => { e.style.cssText += ';display:block!important'; });
       box.appendChild(el);
     }
