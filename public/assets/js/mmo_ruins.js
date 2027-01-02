@@ -23,7 +23,20 @@
   // piece(g, 'ice0', colour, n): one sculpted piece for a fight to use as it likes (placed at its own height)
   function piece(g, k, col, n = 1) { if (!S.P || !S.P[k]) return new THREE.Object3D(); const M = material(g, k), im = new THREE.InstancedMesh(S.P[k], PM[k] || (PM[k] = free(M)), n), C = new THREE.Color(col), I = new THREE.Matrix4(); for (let i = 0; i < n; i++) { im.setMatrixAt(i, I); im.setColorAt(i, C); } im.frustumCulled = false; im.castShadow = im.receiveShadow = true; return im; }
   const PM = {}, free = (M) => { const m = M.clone(); m.onBeforeCompile = M.onBeforeCompile; m.defines = Object.assign({}, M.defines); m.userData = { noTerrain: true }; m.customProgramCacheKey = () => M.customProgramCacheKey() + 'f'; return m; };
-  window.CR_RUINS = { owns: (z) => !!(z && OWN[z.id]), state: S, piece };
+  // Both stone programs otherwise arrive mid-way through the first town draw.
+  // Link the *instanced, coloured* permutations without loading either GLB.
+  function stage(g, queue) {
+    if (S.failed || S.swapped) return;
+    for (const key of ['column0', 'ice0']) {
+      const mat = material(g, key);
+      if (!mat) continue;
+      const mesh = new THREE.InstancedMesh(new THREE.BufferGeometry(), mat, 1);
+      mesh.setColorAt(0, new THREE.Color(0xffffff));
+      mesh.receiveShadow = true;
+      queue.push(mesh); // prelink only, never added to the world or drawn
+    }
+  }
+  window.CR_RUINS = { owns: (z) => !!(z && OWN[z.id]), state: S, piece, stage };
 
   const NOISE = `
     float rh(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }

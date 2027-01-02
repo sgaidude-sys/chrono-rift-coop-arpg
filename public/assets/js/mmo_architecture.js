@@ -1398,44 +1398,200 @@
     B.box(matKey, w + 0.24, h1, z1b - z0b, s1x, top1 - h1 * 0.5, s1z, faceYaw, 0, 0, 0.36, tint);
   }
 
+  // Two open shells per stake, shared by the whole stockade. The buried bases
+  // and both faces where the carved tip meets the log never reach the GPU.
+  function palisadeKit(B, low, th, bayLength, rng) {
+    const count = low ? 7 : 11, n = low ? 5 : 7;
+    const radius = bayLength / (count * 1.92);
+    const body = new T.CylinderGeometry(radius*.94,radius*1.04,1,n,1,true).toNonIndexed();
+    const point = new T.ConeGeometry(radius*.94,1,n,1,true).toNonIndexed();
+    const pos = body.attributes.position, tip = point.attributes.position;
+    const [r,g,b] = th.wallTint || [1,1,1];
+
+    return (x0,z0,dx,dz,angle,standard) => {
+      for (let k = 0; k < count; k++) {
+        const f = (k+.5)/count, x = x0+dx*f, z = z0+dz*f;
+        const rise = Math.abs(k - (count-1)/2);
+        const h = 2.57 + (rise===0 ? .49 : rise===1 ? .18 : 0) + (rng()-.5)*.27;
+        const v = .75 + rng()*.42;
+        const cut = .32 + .14*v;
+        // Each log keeps its bark, with a lighter, freshly split heartwood tip.
+        for (let j=0; j<pos.count; j++) pos.setY(j, pos.getY(j)>0 ? h*.5 : -h*.5);
+        for (let j=0; j<tip.count; j++) {
+          if (tip.getY(j)>0) tip.setXYZ(j,(v-.95)*radius,cut*.5,0);
+          else tip.setY(j,-cut*.5);
+        }
+        point.computeVertexNormals();
+        B.pushGeo('timber',body,x,h*.5,z,angle,0,0,[r*v,g*v*.96,b*v*.93],true,null,1);
+        B.pushGeo('timber',point,x,h+cut*.5,z,angle,0,0,[r*v*2.04,g*v*1.72,b*v*1.43],false,null,1);
+      }
+
+      const K = skylineKit(B,x0+dx*.5,z0+dz*.5,angle);
+      K.box('stoneDark',bayLength+.15,.56,1.15,0,.28,0,{uv:.42,t:th.baseTint,ao:1});
+      // Brace the rails against a raking kingpost. The old lone strut leant
+      // away from the wall, leaving its upper end unsupported.
+      const rail = low ? .448 : .314;
+      for (const h of [1.04,2.21]) {
+        K.box('timber',bayLength+.12,.21,2*rail,0,h,0,{t:[.72,.62,.56]});
+        const w = rail+.28-.09*(h-1);
+        K.box('iron',.36,.17,.35,0,h,w);
+        if (!low) K.box('gold',.103,.103,.06,0,h,w+.177,{rz:Math.PI/4});
+      }
+      K.beam('timber',[0,.34,rail+.35],[0,2.70,rail+.12],.30,.29,0);
+      for (const side of [-1,1]) {
+        K.beam('timber',[0,1.05,rail+.066],[2.47*side,2.21,rail+.066],.17,.18,0,[1.11,.98,.84]);
+      }
+      K.box('timber',bayLength+.20,.18,1.25,0,1.52,-1.08,{t:[.96,.92,.86]});
+      K.box('timber',.23,1.48,.23,0,.74,-1.46,{ao:1});
+      if (!low) for (const side of [-1,1]) {
+        K.beam('timber',[0,.48,-1.46],[side*1.42,1.46,-1.46],.15,.15,0);
+      }
+      if (standard) {
+        // The star over the wall echoes the command tent. Face it inward
+        // above the footboard so the two gate banners still own the approach.
+        K.box('timber',1.14,.093,.21,0,2.83,-rail);
+        const [sx,sz] = K.at(0,-rail-.096);
+        B.panel('banner',.86,1.12,.046,sx,2.24,sz,angle,0,0,th.bannerTint);
+      }
+    };
+  }
+
   function addOutpostPavilion(B, obstacles, x, z, yaw, game, glowTex, theme) {
     const th = theme || {};
     const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
     const toWorld = (lx, lz) => [x + lx * cosY + lz * sinY, z - lx * sinY + lz * cosY];
     const cMat = th.tentMat || 'canvasNavy';
-    const cTint = (th.tentTint || [1,1,1]).map(c => c * .56);
+    const dye = th.tentTint || [1,1,1];
     const lMat = th.lanternMat || 'windowGlow';
+    const trim = th.trimMat || 'timber';
+    const K = skylineKit(B, x, z, yaw);
+    const low = isLowTier(game);
 
-    B.box(th.trimMat || 'timber', 4.5, 0.16, 4.9, x, 0.08, z, yaw, 0, 0, 0.45);
-    B.box(cMat, 4.1, 1.35, 4.4, x, 0.76, z, yaw, 0, 0, 0.32, cTint);
-    B.gableRoof(cMat, cMat, 4.2, 2.05, 4.5, 0.32, x, 1.42, z, yaw, 0.32, cTint, cTint);
-    if (th.snowCap) B.gableRoof('snow', null, 4.35, 1.9, 4.65, 0.26, x, 1.60, z, yaw, 0.4);
-    B.box(th.trimMat || 'timber', 0.18, 0.18, 5.4, x, 3.50, z, yaw, 0, 0, 0.45, null, false);
-    const [ex, ez] = toWorld(0, 2.28);
-    B.box('iron', 1.42, 1.95, 0.12, ex, 1.05, ez, yaw, 0, 0, 0.5, [0.5, 0.42, 0.35], false);
-    // Paired weather flaps and brass clasps frame the recessed entrance.
-    // All pieces are batched with the existing canvas, trim and fittings.
+    // A single sheet per cut of cloth. Bake the folds, open-air shade and
+    // brighter ridges into the existing material buckets during streaming.
+    function cloth(mat, cols, rows, tint, fold) {
+      const g = new T.PlaneGeometry(1, 1, cols, rows);
+      const {position, uv} = g.attributes;
+      const gain = [];
+      for (let i = 0; i < position.count; i++) {
+        const u = (i % (cols + 1)) / cols, v = Math.floor(i / (cols + 1)) / rows;
+        const [a, b, c, s, t, light] = fold(u, v);
+        position.setXYZ(i, a, b, c);
+        uv.setXY(i, s, t);
+        gain.push(light);
+      }
+      g.computeVertexNormals();
+      const colors = B._bucket(mat).c;
+      let start = colors.length;
+      B.pushGeo(mat, g, x, 0, z, yaw, 0, 0, tint);
+      // GeoBatcher unrolls the grid into triangles in index order.
+      for (const idx of g.index.array) {
+        const f = gain[idx];
+        colors[start++] *= f; colors[start++] *= f; colors[start++] *= f;
+      }
+      g.dispose();
+    }
+
+    // Raised ends and a slack ridge. Each stitched width dips between two
+    // points of tension, with the dyed fabric's gold selvage along the hem.
+    const spans = low ? 3 : 5, bays = low ? 6 : 12;
+    const ridge = v => 3.98 - 1.28 * v * (1-v);
+    const roofY = (u,v) => (1-u)*ridge(v) + 1.84*u - .94*u*(1-u);
+    const ripple = v => Math.sin(3*Math.PI*v)**2;
+    const roofZ = (u,v) => -2.4 + (4.87 + .28*(1-u)) * v;
+    const sail = th.snowCap ? [1,1,1] : [dye[0]*.93, dye[1]*1.37, dye[2]*1.56];
     for (const side of [-1,1]) {
-      const [fx,fz] = toWorld(.68*side,2.39);
-      B.box(cMat,.34,1.98,.1,fx,1.1,fz,yaw,0,.12*side,.36,cTint,false);
-      B.box('gold',.38,.075,.14,fx,1.04,fz,yaw,0,0,.45,null,false);
+      cloth(th.snowCap ? 'snow' : cMat, bays, spans+1, sail, (s,t) => {
+        // Wind both panels upward, including single-sided snow.
+        const v = side === 1 ? 1-s : s;
+        const u = Math.min(1, t*(spans+1)/spans);
+        const dip = ripple(v);
+        const hem = t === 1;
+        const y = roofY(u,v) - .09*dip*u - (hem ? .17 + .16*dip : 0);
+        return [side*(2.42*u - (hem ? .055 : 0)), y, roofZ(u,v),
+                v*2 + 1/6, hem ? .008 : .99 - .84*u, (hem ? .78 : 1.13) - .22*dip];
+      });
+
+      // Canvas walls stop behind the desk. The old solid box enclosed its ledger.
+      cloth(cMat, bays*2/3, 2, dye, (s,t) => {
+        const crease = Math.cos(6*Math.PI*s);
+        const v = s*2/3;
+        return [side*(2.42 - t*(.28-.044*crease)), 1.84 - 1.72*t - .09*ripple(v)*(1-t),
+                roofZ(1,v) + s*t*(.54+.41*Math.sin(Math.PI*t)), 2*s, .97*(1-t), .54 + .20*t + .11*crease];
+      });
+      // Gather the two halves of the doorway into broad ties at waist height.
+      cloth(cMat, spans*2, 4, sail, (s,t) => {
+        const pinch = Math.sin(t*Math.PI);
+        const crease = Math.cos(s*4*Math.PI);
+        const a = (2.42-.28*t)*s + (1-s)*(.90*t + .89*pinch);
+        const v = 2/3;
+        const height = roofY(s,v) - .09*ripple(v)*s;
+        return [side*a, .13*t + (1-t)*height, (1-t)*roofZ(s,v) + t*(1.30 + .50*pinch + .09*crease),
+                s*.67, .98*(1-t), .85 + .21*crease - .13*pinch];
+      });
+      const tie = [side*1.81,1.33,1.44];
+      K.beam('gold', [side*1.34,1.91,1.48], tie, .091,.10,0);
+      K.beam('gold', tie, [side*2.28,.985,1.39], .091,.10,0);
+      K.box('gold',.16,.16,.10,side*1.81,1.33,1.47,{rz:.785});
       for (const end of [-1,1]) {
-        const [px,pz] = toWorld(side*2,end*2.17);
-        B.cyl(th.trimMat || 'timber',.055,.077,1.62,7,px,.81,pz,0,0,0,.48);
-        B.cyl('iron',.089,.089,.14,7,px,1.43,pz,0,0,0,.48);
+        K.cyl(trim,.055,.077,1.86,6,side*2.16,.93,end*2.18,{ao:1});
+        K.cyl('iron',.091,.091,.14,6,side*2.16,1.54,end*2.18);
       }
     }
-    const [lx, lz] = toWorld(1.12, 2.48);
-    B.box(th.trimMat || 'timber', 0.16, 2.1, 0.16, lx, 1.05, lz, yaw, 0, 0, 0.45);
-    B.panel(lMat, 0.32, 0.42, 0.32, lx, 1.92, lz, yaw, 0, 0);
-    if (game && game.addFlameGlowSprite && glowTex) {
-      game.addFlameGlowSprite(lx, 1.92, lz, 1.45, glowTex, x * 0.1);
+    // Shade the recess behind the open drapes. The road and quest target stay clear.
+    for (const v of [0,.5]) {
+      cloth(cMat, spans*2, 1, dye, (s,t) => {
+        const u = Math.abs(2*s-1);
+        return [(2*s-1)*(2.42-.28*t), t ? .13 : roofY(u,v)-.09*ripple(v)*u,
+                roofZ(u,v), s*1.5, .98*(1-t), v ? .59 : .62];
+      });
     }
+    K.box('timber',4.46,.16,3.86,0,.08,-.5,{ao:1});
+    // A quartermaster's alcove behind the ledger. All of it stays within
+    // the existing footprint and uses the fort's merged material batches.
+    K.box(trim,2.5,.08,.08,0,2.12,.30);
+    const [bx,bz] = toWorld(-.12,.36);
+    B.panel('banner',.97,1.21,.035,bx,1.52,bz,yaw,0,0,th.bannerTint);
+    K.box('timber',1.96,.08,.52,-.07,.79,.68);
+    for (const side of [-1,1]) {
+      K.box(trim,.12,.60,.4,side*.78-.07,.46,.68);
+      K.cyl('gold',.044,.044,.16,5,side*1.23,2.12,.30,{rz:Math.PI*.5});
+    }
+    K.box('plaster',.85,.018,.36,-.16,.844,.70,{ry:.11,t:[1.02,.86,.61]});
+    K.cyl('plaster',.048,.048,.59,6,.24,.88,.64,{rz:Math.PI*.5,ry:-.08,t:[1,.88,.71]});
+    K.cyl('iron',.12,.16,.06,6,-.78,.86,.72);
+    K.cyl('windowGlow',.081,.087,.24,6,-.78,1,.72);
+    K.cyl('iron',.025,.14,.12,6,-.78,1.17,.72);
+    K.box('banner',1.36,.018,.49,0,.174,1.18,{t:th.bannerTint});
+    // A shallow scalloped valance follows the front seam of the flysheet.
+    cloth(cMat,spans*2,1,sail,(s,t) => {
+      const a = 2*s-1, u = Math.abs(a);
+      return [2.42*a, roofY(u,1) - t*(.16+.08*Math.cos(a*Math.PI)**2),
+              roofZ(u,1), s*1.5, .168*(1-t), .92];
+    });
+    // Suspended Ashenvale guidon, with a tapered skirt under the star.
+    K.box(trim,.92,.08,.10,0,3.43,2.77);
+    K.cyl(trim,.055,.068,.76,6,0,3.77,2.75);
+    K.cyl('gold',.022,.109,.26,6,0,4.19,2.75);
+    cloth('banner',4,3,th.bannerTint,(s,t) => {
+      const h = Math.abs(2*s-1);
+      return [.82*(s-.5), 3.43 - t*(1.14-.29*h), 2.81 + t*(.08-.09*h),
+              s, 1-t, 1.22-.38*h];
+    });
+    // Hang a hooded lantern opposite the open ledger, on a real corner brace.
+    K.box(trim,1.11,.091,.11,-1.79,1.84,2.18);
+    K.beam(trim,[-2.16,1.23,2.18],[-1.65,1.84,2.18],.076,.075,0);
+    K.box('iron',.044,.19,.044,-1.37,1.73,2.18);
+    K.box('iron',.34,.062,.34,-1.37,1.24,2.18);
+    const [lx,lz] = toWorld(-1.37,2.18);
+    B.cone('iron',.295,.16,4,lx,1.68,lz,yaw+Math.PI*.25);
+    B.panel(lMat,.30,.35,.30,lx,1.44,lz,yaw);
+    game.addFlameGlowSprite?.(lx,1.39,lz,.52,glowTex,x*.1);
     // Lived-in command tent apron micro-props (within existing obstacle footprint)
     const [crx, crz] = toWorld(-1.38, 2.34);
     B.box('timber', 0.68, 0.58, 0.62, crx, 0.29, crz, yaw + 0.14, 0, 0, 0.5, [0.95, 0.86, 0.76]);
     B.box('iron', 0.71, 0.07, 0.65, crx, 0.48, crz, yaw + 0.14, 0, 0, 0.5, null, false);
-    const [brx, brz] = toWorld(-1.95, 1.92);
+    const [brx, brz] = toWorld(-1.96, 1.80);
     B.cyl('timber', 0.26, 0.23, 0.64, 7, brx, 0.32, brz, 0, 0, 0, 0.48);
     B.cyl('iron', 0.27, 0.27, 0.05, 7, brx, 0.48, brz, 0, 0, 0, 0.5, null, false);
     // Compact right-apron field dispatch table with scroll & glowing biome vial
@@ -1458,7 +1614,7 @@
     B.cyl('iron',.084,.102,.06,8,lampX,.82,lampZ,0,0,0,.5,null,false);
     B.cyl('windowGlow',.063,.072,.17,8,lampX,.93,lampZ,0,0,0,.5,null,false);
     B.cone('iron',.115,.104,8,lampX,1.065,lampZ,0,.5);
-    game.addFlameGlowSprite?.(lampX,.93,lampZ,.62,glowTex,0);
+    game.addFlameGlowSprite?.(lampX,.91,lampZ,.26,glowTex,0);
     const [vlx, vlz] = toWorld(1.82, 2.04);
     B.cyl(th.fireMat || 'crystalGlow', 0.05, 0.085, 0.24, 6, vlx, 0.90, vlz, 0, 0, 0, 0.5, null, false);
     if (obstacles) obstacles.push({ x, z, r: 2.55 });
@@ -2759,7 +2915,8 @@
       }
 
       // 4) Continuous Biome-Matched Perimeter Wall on all closed bays!
-      const logSegs = low ? 5 : 7;
+      const lance = th.wallKind === 'gothic' ? new T.OctahedronGeometry(1,0).scale(.09,.27,.145) : null;
+      const stockade = th.wallKind === 'palisade' ? palisadeKit(B,low,th,2*R*Math.sin(dA*.5),rng) : null;
       for (let i = 0; i < BAYS; i++) {
         if (i % 3 === 0) yield;
         if (bayOpen[i]) continue;
@@ -2772,25 +2929,8 @@
         const midA = (a0 + a1) * 0.5, inX = -Math.cos(midA), inZ = -Math.sin(midA);
 
         if (th.wallKind === 'palisade') {
-          // Meadows & Whisperwood: Sharpened Timber Log Palisade + Mossy Embankment + Interior Walkway
-          B.box('stoneDark', 1.15, 0.56, segLen + 0.15, mx, 0.28, mz, segAng, 0, 0, 0.42, th.baseTint);
-          const logsPerBay = low ? 7 : 11;
-          for (let k = 0; k < logsPerBay; k++) {
-            const f = (k + 0.5) / logsPerBay;
-            const lx = x0 + dx * f, lz = z0 + dz * f;
-            const lh = 2.68 + (rng() - 0.5) * 0.34;
-            const v = 0.88 + rng() * 0.22;
-            const wt = th.wallTint || [1, 1, 1];
-            const lr = segLen / (logsPerBay * 1.92);
-            B.cyl('timber', lr * 0.94, lr * 1.04, lh, logSegs, lx, lh * 0.5, lz, 0, 0, 0, 0.45, [v * wt[0], v * 0.96 * wt[1], v * 0.92 * wt[2]]);
-            B.cone('timber', lr * 0.94, 0.44, logSegs, lx, lh + 0.22, lz, 0, 0.5, [v * 1.08 * wt[0], v * 1.02 * wt[1], v * 0.94 * wt[2]]);
-          }
-          B.box('timber', 0.62, 0.20, segLen + 0.12, mx, 1.05, mz, segAng, 0, 0, 0.48, [0.85, 0.80, 0.75], false);
-          B.box('timber', 0.62, 0.20, segLen + 0.12, mx, 2.25, mz, segAng, 0, 0, 0.48, [0.85, 0.80, 0.75], false);
-          B.box('timber', 0.18, 2.25, 0.18, mx - inX * 0.88, 0.95, mz - inZ * 0.88, Math.atan2(-inX, -inZ), 0.52, 0, 0.48);
-          const wkX = mx + inX * 1.08, wkZ = mz + inZ * 1.08;
-          B.box('timber', 1.25, 0.18, segLen + 0.2, wkX, 1.52, wkZ, segAng, 0, 0, 0.45, [0.96, 0.92, 0.86], false);
-          B.box('timber', 0.22, 1.48, 0.22, wkX + inX * 0.38, 0.74, wkZ + inZ * 0.38, segAng, 0, 0, 0.48);
+          stockade(x0,z0,dx,dz,Math.atan2(-inX,-inZ),
+                   i%4===0 || bayOpen[(i+1)%BAYS] || bayOpen[(i+BAYS-1)%BAYS]);
         } else if (th.wallKind === 'gothic') {
           // Catacombs: Dark-Slate Masonry Base Wall + Wrought-Iron Spear Fence + Pier Posts
           B.box('stoneDark', 1.28, 1.55, segLen + 0.15, mx, 0.775, mz, segAng, 0, 0, 0.36, th.wallTint);
@@ -2798,13 +2938,17 @@
           B.box('stoneDark', 1.35, 3.25, 1.35, x0, 1.625, z0, segAng, 0, 0, 0.36, th.wallTint);
           B.cone('stoneDark', 0.75, 0.72, 4, x0, 3.60, z0, segAng + Math.PI * 0.25, 0.4, th.baseTint);
           B.box('iron', 0.14, 0.12, segLen, mx, 2.95, mz, segAng, 0, 0, 0.5, null, false);
-          const bars = low ? 5 : 8;
+          // Between piers, step the wrought lances into a pointed arch. A
+          // single gilt leaf and its clasp mark the centre of each bay.
+          const bars = low ? 5 : 7;
           for (let k = 0; k < bars; k++) {
-            const f = (k + 0.5) / bars;
-            const bx = x0 + dx * f, bz = z0 + dz * f;
-            B.box('iron', 0.10, 1.65, 0.10, bx, 2.45, bz, segAng, 0, 0, 0.5, null, false);
-            B.cone('iron', 0.11, 0.36, 4, bx, 3.42, bz, segAng, 0.5);
+            const t = k / (bars-1), f = .18 + .64*t;
+            const bx = x0 + dx*f, bz = z0 + dz*f;
+            const h = 1.45 + .40 * (1 - Math.abs(2*t - 1))**2;
+            B.box('iron',.097,h,.097,bx,1.70+h*.5,bz,segAng,0,0,.5,null,false);
+            B.pushGeo(t===.5 ? 'gold' : 'iron',lance,bx,1.84+h,bz,segAng,0,0,[.86,.90,1.15],false);
           }
+          if (!low) B.box('gold',.19,.22,.22,mx,2.95,mz,segAng,Math.PI/4,0,.5,null,false);
         } else if (th.wallKind === 'sandstone') {
           // Badlands: Thick Battered Terracotta Sandstone Rampart + Spiked Barricade Merlons
           B.box('stoneDark', 1.68, 0.72, segLen + 0.16, mx, 0.36, mz, segAng, 0, 0, 0.35, th.baseTint);
@@ -2931,7 +3075,7 @@
       }
 
       yield;
-      // B) Striped Command Tent / War Pavilion
+      // B) Command pavilion and field ledger
       const tentSlot = pickCampSlot(10.2, 12.6, 2.8, 6.2, lodgeSlot ? lodgeSlot.a + 0.62 : 0.4);
       if (tentSlot) {
         const dispatch = addOutpostPavilion(B, obs, tentSlot.x, tentSlot.z, Math.atan2(cx - tentSlot.x, cz - tentSlot.z), this, flameTex, th);

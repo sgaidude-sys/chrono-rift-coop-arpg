@@ -101,5 +101,5 @@ const R = REF[cls]; u.arM.value = M; hex(u.arC.value, D[0], D[5]); hex(u.arW.val
     try { const c = cls || this.player.classId, t = DYE[c] ? CR_WLOOK.tierOf(this, this.player, 'Armor_' + c) : 1; if (t > 1) { pack(c, t); map(c); } } catch (e) { /* she is dressed once she stands in the world */ }
     return r;
   };
-  window.CR_ARMORLOOK = { DYE, dye, wear, pack };
+  window.CR_ARMORLOOK = { DYE, dye, wear, pack, plate };
 })();

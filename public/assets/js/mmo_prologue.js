@@ -275,8 +275,10 @@
   @keyframes crSigFlick { 0%, 100% { opacity: 1; } 47% { opacity: .55; text-shadow: 2px 0 rgba(190,120,255,.7), -2px 0 rgba(90,220,255,.5); } 49% { opacity: 1; text-shadow: none; } }
   #cr-op-talk.on { animation: crTalkIn2 .42s cubic-bezier(.2,.9,.25,1.15); }
   #cr-op-talk.on.off { animation: crTalkOut .34s ease forwards; }
-  @keyframes crTalkIn2 { from { opacity: 0; transform: translateX(-22px) scale(.96); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
-  @keyframes crTalkOut { to { opacity: 0; transform: translateY(8px) scale(.98); filter: blur(2px); } }
+  /* Keep the portrait and live typewriter on the compositor. Animated
+     blur here stalls the GPU twice when the ledger releases the camera. */
+  @keyframes crTalkIn2 { from { opacity: 0; transform: translateX(-22px) scale(.96); } to { opacity: 1; transform: none; } }
+  @keyframes crTalkOut { to { opacity: 0; transform: translateY(8px) scale(.98); } }
   #cr-op-talk .pf { position: relative; width: 52px; height: 52px; border: 2px solid var(--ac); overflow: visible;
     background: radial-gradient(circle at 40% 35%, #2b3248, #0e121e); box-shadow: 0 0 0 3px rgba(4,5,9,.75), 0 0 18px var(--acg); }
   #cr-op-talk .pf img { border-radius: 50%; }

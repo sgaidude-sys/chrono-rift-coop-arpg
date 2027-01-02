@@ -53,8 +53,10 @@
   const css = `
   #ui-vitals .ui-thin.fortune { position: relative; height: 5px; margin-top: 3px; background: rgba(255,213,107,.12); border-radius: 3px; overflow: hidden; }
   #ui-vitals .ui-thin.fortune > i { display: block; height: 100%; width: 0; background: linear-gradient(90deg,#b8862b,#ffd56b,#fff1c2); box-shadow: 0 0 8px rgba(255,213,107,.7); transition: width .25s; }
-  #ui-vitals .ui-thin.fortune.hot > i { animation: crFortPulse .6s ease-in-out infinite alternate; }
-  @keyframes crFortPulse { from { filter: brightness(1); } to { filter: brightness(1.6); } }
+  /* Keep the gold pulse at 80% without a new filtered layer in combat. */
+  #ui-vitals .ui-thin.fortune.hot > i::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg,#ffda43,#ffffab,#fff); animation: crFortPulse .6s ease-in-out infinite alternate; }
+  @keyframes crFortPulse { from { opacity: 0; } to { opacity: 1; } }
+  @media (prefers-reduced-motion:reduce) { #ui-vitals .ui-thin.fortune.hot > i::before { animation:none; opacity:.55; } }
   #ui-vitals .fortl { display: flex; justify-content: space-between; font: 700 8.5px 'Plus Jakarta Sans', Inter, sans-serif; letter-spacing: 1.5px; color: #d9b45a; margin-top: 1px; }
   #ui-vitals .fortl .frz { color: #ff9a2e; }
   .cr-bounty { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(243,200,107,.18); font: 500 11.5px/1.35 'Plus Jakarta Sans', Inter, sans-serif; }

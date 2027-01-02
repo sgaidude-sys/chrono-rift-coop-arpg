@@ -2500,6 +2500,12 @@ void main() {
         const plain = new THREE.MeshStandardMaterial({side:THREE.DoubleSide});
         window.makeAnimeMaterial?.(plain);
         warmMaterial(plain, new THREE.Mesh(this._projCoreGeo, plain));
+        // The dropped weapon's untextured parts lose the anime surface
+        // pass when cloned. Link that front-sided painted variant too.
+        if (window.CR_TOON?.paint) {
+          const metal = window.CR_TOON.paint(new THREE.MeshStandardMaterial());
+          warmMaterial(metal, new THREE.Mesh(this._projCoreGeo, metal));
+        }
         for (const key of ['npc_ranger', 'weapon_Bow_Golden', 'weapon_Dagger_2']) {
           this.modelCache?.[key]?.traverse(o => {
             if (!o.isMesh) return;
@@ -4411,6 +4417,23 @@ void main() {
           if (performance.now() - start > 1) break;
         }
       };
+      // Reserve the two costly stone programs and the guards' untextured
+      // rig variants in the existing one-at-a-time town queue. With late GLBs
+      // these otherwise miss the scan and block the first covered draw.
+      if (parallel) {
+        window.CR_RUINS?.stage?.(this, objects);
+        let rig;
+        this.player?.glbNode?.traverse(o => { if (!rig && o.isSkinnedMesh) rig = o; });
+        if (rig && window.CR_TOON?.paint) {
+          for (const outfit of [false, true]) {
+            const proxy = Object.create(rig);
+            const mat = new THREE.MeshStandardMaterial({side:THREE.DoubleSide, skinning:true});
+            if (outfit) window.CR_HEROPBR?.dress?.(mat, 'cloth');
+            proxy.material = window.CR_TOON.paint(mat);
+            objects.push(proxy);
+          }
+        }
+      }
       const roots = C.hidden.slice();
       // A number of prop batches start invisible, so C.hidden alone misses them.
       for (const o of Object.values(this.propInst || {})) if (o) roots.push(o);

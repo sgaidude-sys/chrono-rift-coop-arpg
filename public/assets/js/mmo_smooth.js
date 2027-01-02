@@ -168,7 +168,13 @@
     });
     copy('cr-op-banner', (el) => { el.className = 'on gold pop'; el.style.display = 'block'; const t = el.querySelector('.t'); if (t) t.textContent = 'TAKE MY LIGHT'; const b = el.querySelector('.bar i'); if (b) b.style.transform = 'scaleX(.4)'; });
     copy('style-rank', (el) => el.classList.add('on'));
-    copy('cr-story-super', (el) => { el.classList.add('on'); el.style.top = '30%'; el.style.bottom = 'auto'; });      // pulses, so it must be seen moving
+    // The super prompt is display:block in the fight. The generic flex
+    // clone lays out its text and its moving key hint differently.
+    copy('cr-story-super', (el) => {
+      el.classList.add('on');
+      el.style.setProperty('display', 'block', 'important');
+      el.style.top = '30%'; el.style.bottom = 'auto';
+    });
     const more = document.createElement('div'); more.style.cssText = 'position:absolute;left:4%;top:40%;width:30%;font:700 13px Inter,sans-serif;color:#f6ead0';
     more.innerHTML = '<div style="padding:9px 14px;border-radius:9px;text-shadow:0 1px 4px #000;background:linear-gradient(rgba(46,35,16,.96),rgba(16,12,6,.98));box-shadow:0 0 23px rgba(255,209,110,.46),inset 0 0 0 2px rgba(9,11,17,.88)">Unleash</div>'
       + '<div style="margin:8px;padding:4px 9px;border-radius:6px;background:#0b101be0;border:1px solid #4b9eff;box-shadow:0 3px 10px rgba(0,0,0,.78),0 0 12px -2px #4b9eff;text-shadow:0 1px 2px #000">Relic</div>'
@@ -271,17 +277,28 @@
     ['show', 'show low', 'show empty'].forEach((c, i) => copy('stamina-ring', c, `display:block!important;left:0;top:0;transform:translate(${300.4 + i * 60}px,300.3px)`, (el) => {
       const f = el.querySelector('.fill'); if (f && i) f.setAttribute('stroke-dasharray', `${(f.getAttribute('stroke-dasharray') || '85').split(/[ ,]+/)[0] * .4} 114`);
     }));
+    copy('dir-moves', '', 'display:flex!important;left:25%;bottom:185px', el => {
+      el.querySelectorAll('.mv').forEach(m => { m.className = 'mv'; });
+    });
     copy('dir-moves', '', 'display:flex!important;left:30%;bottom:140px', (el) => el.querySelectorAll('.mv').forEach((m, i) => { m.className = 'mv' + ['', ' cd', ' fire', ' break-now'][i % 4]; }));
     ['on', 'on ready'].forEach((c, i) => copy('cr-chest', c, `display:inline-flex!important;left:${40 + i * 160}px;right:auto;top:420px`, (el) => { const b = el.querySelector('.bar i'); if (b) b.style.width = '40%'; }));
+    // A saved hero can warp here without ever showing a beach banner.
+    // Create the real HUD first, then animate only the inert copies.
+    window.CR_OP_UI?.ensure?.();
     ['on danger pop', 'on gold done pop'].forEach((c, i) => copy('cr-op-banner', c, `display:block!important;top:${180 + i * 110}px`, (el) => {
       const t = el.querySelector('.t'), n = el.querySelector('.c'), b = el.querySelector('.bar i');
-      if (t) t.textContent = 'OLD MOSSBELLY'; if (n) n.textContent = 'Follow the living roots'; if (b) b.style.transform = 'scaleX(.37)';
+      if (t) t.textContent = i ? 'EPISODE II COMPLETE' : 'OLD MOSSBELLY';
+      if (n) n.textContent = i ? 'The Fifth Entry · +450 XP' : 'Follow the living roots';
+      if (b) b.style.transform = i ? 'scaleX(1)' : 'scaleX(.37)';
     }));
     copy('cr-op-tip', 'on', 'display:block!important', (el) => { el.textContent = 'Hold to attack'; });
     make('cr-coach on', '<div class="l">PRESS 2</div>', 'display:block!important;left:600.5px;top:500.5px;width:56px;height:56px');
     // the line of dialogue in each speaker's colours, sliding in and at rest, and the Signal's voice breaking up: its box was
     // drawn for the first time a few seconds after every arrival, 240-300 ms twice over
-    window.CR_OP_UI?.ensure?.();
+    copy('cr-op-talk', 'sp-lyra on speaking ep-caption', 'display:flex!important', el => {
+      el.querySelector('.nm').textContent = 'Lyra';
+      el.querySelector('.tx').textContent = 'Four names crossed out. Yours is the fifth.';
+    });
     ['sp-sig', 'sp-sig', 'sp-lyra', 'sp-hero', 'sp-foe'].forEach((c, i) => copy('cr-op-talk', c + ' on speaking', `display:flex!important;left:${20 + (i % 2) * 480}px;right:auto;top:${90 + (i >> 1) * 130}px;bottom:auto;--dur:1s`, (el) => {
       el.querySelector('.pf').innerHTML = '<img src="assets/icons/portrait_lyra.webp" alt="" style="width:100%;height:100%;object-fit:cover;object-position:50% 18%;display:block;border-radius:50%">';
       el.querySelector('.nm').textContent = 'The Signal'; const t = el.querySelector('.tx'); t.textContent = 'You carried the hour this far.'; t.classList.toggle('typing', !i);

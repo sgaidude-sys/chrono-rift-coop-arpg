@@ -58,7 +58,12 @@
   #cr-chest .sm { font: 700 9px/1 'Plus Jakarta Sans', Inter, sans-serif; color: #cbbf9f; letter-spacing: .08em; text-transform: uppercase; }
   #cr-chest .bar { height: 3px; border-radius: 2px; background: rgba(255,255,255,.14); overflow: hidden; }
   #cr-chest .bar i { display: block; height: 100%; background: linear-gradient(90deg,#ffd56b,#ffb02e); width: 0; }
-  #cr-chest.ready { border-color: rgba(201,164,82,.8); background: linear-gradient(180deg, rgba(48,36,12,.95), rgba(18,14,6,.97)); animation: crChestPulse 1s ease-in-out infinite; }
+  #cr-chest.ready { border-color: rgba(201,164,82,.8); background: linear-gradient(180deg, rgba(48,36,12,.95), rgba(18,14,6,.97)); box-shadow: 0 0 0 1px rgba(4,5,9,.85), 0 0 10px rgba(255,213,107,.35); animation: crChestScale 1s ease-in-out infinite; }
+  /* The ready chest returns with the full HUD at the Fairy Ring. Paint the
+     glow once, then composite it instead of rerasterizing a blur every frame. */
+  #cr-chest.ready::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: 0 0 22px rgba(255,213,107,.69); animation: crChestGlow 1s ease-in-out infinite; }
+  @keyframes crChestScale { 50% { transform: scale(1.05); } }
+  @keyframes crChestGlow { 0%,100% { opacity: 0; } 50% { opacity: 1; } }
   #cr-chest.ready .sm { color: #ffe7a3; }
   #cr-chest.epic:not(.ready) { border-left-color: #f3d98a; }
   #cr-chest.epic .sm { color: #f3d98a; }

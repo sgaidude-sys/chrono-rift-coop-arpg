@@ -258,7 +258,10 @@
       const t0 = performance.now(); if (!S) S = this._lively = init(this);
       const s = this.sunLight, h = this.hemiLight, day = 1 - (this.nightFactor || 0); U.uT.value += Math.min(dt, .1);
       U.uSun.value.copy(s.position).sub(s.target.position).normalize(); U.uKey.value.copy(s.color).multiplyScalar(s.intensity * .32); U.uAmb.value.copy(h.color).multiplyScalar(h.intensity * .34); U.uFog.value.copy(this.scene.fog.color); U.uRho.value = this.scene.fog.density || 0;
-      U.uBeam.value.copy(s.color).multiplyScalar(L.shine * (day > .5 ? 1 : .45));
+      // Ease the shafts in with the existing forest blend. The taller crowns
+      // raise the point of origin, while moonlit paths retain their old glow.
+      const wood = this.groundUniforms?.uField?.value.y || 0;
+      U.uBeam.value.copy(s.color).multiplyScalar(L.shine * (day > .5 ? 1 : .45) * (1 + .44 * wood * day));
       if (S.q !== t || Math.hypot(P.pos.x - S.x, P.pos.z - S.z) > 4) { S.q = t; S.x = P.pos.x; S.z = P.pos.z; place(this, S, t); }
       flies(this, S, dt, day); birds(this, S, dt, t); shoal(this, S, dt, t);
       L.stats.ms += (performance.now() - t0 - L.stats.ms) * .05;

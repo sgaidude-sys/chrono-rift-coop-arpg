@@ -11,6 +11,7 @@
     <path d="M22 44a16 16 0 0 1 6-25M46 24a16 16 0 0 1-6 25" opacity=".7"/>
   </svg>`;
   const D = 'body:is(.cr-in-cove,[data-cove-shot="prepare"])[data-cove-shot]:not(.touch-ui)';
+  const fightHud = D + ':is([data-cove-shot="omen"],[data-cove-shot="tear"],[data-cove-shot="arrive"],[data-cove-shot="stand"],[data-cove-shot="broken"],[data-cove-shot="climax"])';
   const css = `
   ${D} { --cv-gold:#f5d595; --cv-text:#fff8e8; --cv-edge:clamp(24px,3.5vw,80px);
     --cv-shadow:0 1px 3px #02060b,0 2px 14px #02060bc9; --cv-gap:clamp(18px,4.8vh,72px); }
@@ -18,6 +19,12 @@
   ${D} #chat-panel:not(:focus-within) * {pointer-events:none!important}
   ${D} :is(#minimap-wrap,#ui-avatar,#ui-ident,#mmo-xpbar,#touch-joystick,#touch-moves,#ui-status,.zone-pill,#travel-bar,
     #ui-quick .sep,#ui-quick button:not([data-a="audio"],[data-a="gear"],:last-child),#skill-bar .skill-slot.cr-locked:not(.cr-ultcall)) {display:none!important}
+  /* Repainting the name, changing HP and fading a toast together can
+     rasterize the whole HUD at the roar and again at the first Hammer.
+     Keep the three small layers only for the desktop beach sequence. */
+  ${fightHud} #hud-toast {will-change:opacity;transform:translate3d(-50%,0,0)}
+  ${fightHud} #boss-hud .boss-hp-track {will-change:transform;isolation:isolate}
+  ${fightHud} #boss-hud .boss-name-row {will-change:transform}
   /* Loot toasts use the right third at exactly the combo meter's height.
      Give the meter its own lane below the objective during beach combat. */
   ${D} #style-rank {left:var(--cv-edge);right:auto;top:51%;text-align:left}

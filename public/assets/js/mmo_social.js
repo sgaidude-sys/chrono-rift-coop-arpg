@@ -599,12 +599,18 @@
         slot.el.style.display = 'inline-flex';
         slot.el.style.left = Math.round(rec.sx) + 'px';
         slot.el.style.top = Math.round(rec.sy) + 'px';
-        slot.el.style.setProperty('--lc', colHex);
-        slot.el.className = 'cr-lpill' + (o.rarIdx >= 4 ? ' hi' : '');
+        // The icon pass replaces the text glyph with a picture. Rewriting
+        // textContent on every camera move made it recreate the same icon
+        // and repaint the loot label every frame. Cache the source text.
+        const cls = 'cr-lpill' + (o.rarIdx >= 4 ? ' hi' : '');
         const star = o.rarIdx >= 5 ? '◆ ' : (o.rarIdx === 4 ? '★ ' : '');
-        slot.rarEl.textContent = star + (o.trophy ? 'TROPHY' : (R.name || 'GEAR'));
+        const rarity = star + (o.trophy ? 'TROPHY' : (R.name || 'GEAR'));
         const icon = (o.item && o.item.icon) ? (o.item.icon + ' ') : '';
-        slot.nameEl.textContent = '· ' + icon + (o.item ? o.item.name : (o.trophy ? o.trophy.name : 'Loot'));
+        const name = '· ' + icon + (o.item ? o.item.name : (o.trophy ? o.trophy.name : 'Loot'));
+        if (slot.color !== colHex) slot.el.style.setProperty('--lc', slot.color = colHex);
+        if (slot.el.className !== cls) slot.el.className = cls;
+        if (slot.rarity !== rarity) slot.rarEl.textContent = slot.rarity = rarity;
+        if (slot.label !== name) slot.nameEl.textContent = slot.label = name;
       }
     },
 

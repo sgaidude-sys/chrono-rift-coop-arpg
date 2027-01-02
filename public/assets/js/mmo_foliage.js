@@ -666,6 +666,10 @@
       { vec3 pr = mix(vec3(.085, .225, .100), vec3(.125, .255, .085), turf), pt = mix(vec3(.235, .455, .165), vec3(.560, .560, .200), turf * .70 + oat * .30);
         vec3 pg = mix(pr, pt, smoothstep(.0, .95, aH)) * uAlbedoScale * 1.02; grassAlbedo = mix(grassAlbedo, mix(pg, pg * vec3(.70, .96, 1.04), uField.y), .78 * max(uField.x, uField.y));
         float ag = dot(altAlbedo, vec3(.3, .59, .11)); altAlbedo = mix(vec3(ag), altAlbedo, 1.30) * mix(1.25, 1.05, aH); }` : ''}
+      // Reuse the tuft field for pools of cooler moss and sun-tipped ferns.
+      // Leaves overhead cut the moving light in the existing shadow pass.
+      float gap = smoothstep(.40, .69, n2 * .69 + turf * .31);
+      grassAlbedo *= mix(vec3(1.), mix(vec3(.58,.76,.95), vec3(1.24,1.09,.82), gap), uField.y);
       vec3 albedo = mix(grassAlbedo, altAlbedo, altBiome);
       if (aPart > 0.5) {
         float fc = gh(w * 9.1);

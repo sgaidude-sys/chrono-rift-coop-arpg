@@ -215,6 +215,7 @@
   const _p = new THREE.Vector3();
   const _s = new THREE.Vector3();
   const _up = new THREE.Vector3(0, 1, 0);
+  const _fork = new THREE.Quaternion(), _alongZ = new THREE.Vector3(0, 0, 1);
   const _c = new THREE.Color();
 
   Object.assign(GP, {
@@ -282,6 +283,14 @@
         if (p.t === 'flower') _c.setHex(T.flowers[Math.floor(p.c * T.flowers.length)]);
         else _c.setHex(tint).multiplyScalar(0.86 + p.c * 0.28);
         add(pk, _m, _c);
+        // Coppiced maples fork from one root. Put the smaller stem in the same
+        // LOD stream as its parent so both vanish on cleave and regrow together.
+        if (zid === 'whisperwood' && pk === 'env_oak0' && p.c > .23 && p.c < .45 && p.s > 1.55 && this.propInst[pk].treeBatches) {
+          _q.setFromAxisAngle(_up, p.r + 1.9).multiply(_fork.setFromAxisAngle(_alongZ, .30 + .35 * p.c));
+          _s.setScalar(p.s * .72);
+          _m.compose(_p, _q, _s);
+          add(pk, _m, _c.multiplyScalar(.82));
+        }
         const ao = AO_PROPS[pk] || AO_PROPS[p.t];
         if (ao && this.propAO) {
           const r = ao[0] * p.s;
