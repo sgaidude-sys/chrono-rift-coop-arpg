@@ -123,7 +123,7 @@
     },
 
     dlyOpen() {
-      if (calmOn()) return;                       // not marked shown: mmo_daily.js opens it after level 5
+      if (calmOn() && !(this.dlyGift && this.dlyGift())) return;   // not marked shown: mmo_daily.js opens it after level 5; what Lyra promised yesterday does not wait
       return orig.dlyOpen ? orig.dlyOpen.apply(this, arguments) : undefined;
     },
 

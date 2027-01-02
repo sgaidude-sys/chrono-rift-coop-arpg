@@ -147,6 +147,13 @@
       if (this.showLootToast && !this._cvS && !this.holdEpisodeNotices?.()) this.showLootToast(`New look for your wardrobe: ${found[0]}${found.length > 1 ? ` and ${found.length - 1} more` : ''}`);
       this.saveMMOState(); if (inTab(this)) this.gcRender();
     },
+    lookHas(id, t) { const L = this.lookState(); return !!L && has(L, id, t); },
+    // a look handed to her (mmo_daily.js): hers for good, and worn at once over what is in her hand
+    lookGive(id, t) {
+      const L = this.lookState(); if (!L || !(HAVE[id] || ARMOR[id])) return;
+      if (!has(L, id, t)) { L.own[id] = (L.own[id] || 0) | (1 << t); L.fresh.push(id + '@' + t); }
+      L.wear[id] = t; this._looksT = 0; this.saveMMOState(); this.broadcastPlayerState?.(true);
+    },
     lookOpen() { this._gcTab = 'looks'; this.openGacha(); },
     // a look she has is worn at once, one she has not is only tried on; the worn one again = back to the weapon's own
     lookPick(id, t) {
@@ -237,5 +244,5 @@
       return p;
     }
   });
-  window.CR_WLOOK = { HAVE, TIER, NAME, ARMOR, tierOf };
+  window.CR_WLOOK = { HAVE, TIER, NAME, ARMOR, tierOf, img: (id, t) => `assets/icons/looks/${id}_${t}.webp?v=1` };
 })();

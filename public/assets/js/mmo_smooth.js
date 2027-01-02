@@ -249,6 +249,10 @@
       el.querySelectorAll('.cr-bounty,.cr-wk,.cr-daily-trk,.cr-set-trk,.cr-weekly').forEach((e) => { e.style.cssText += ';display:block!important'; });
       box.appendChild(el);
     }
+    try {
+      const k = g.dlyLook && g.dlyLook();
+      if (k) { const el = g.dlyPromiseUi(k, '+120 gold · +3 potions'); el.classList.add('on'); el.style.cssText += ';transition:none!important'; box.appendChild(el); }
+    } catch (e) { console.warn('[smooth] gift', e); }
     try { lateHud(box); } catch (e) { console.warn('[smooth] late hud', e); }
     document.body.appendChild(box); gone(box, ms || 700);
     setTimeout(() => box.querySelectorAll('.bar i').forEach((i) => { i.style.transform = 'scaleX(.7123)'; }), 180);

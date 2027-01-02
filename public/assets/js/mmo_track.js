@@ -66,7 +66,7 @@
   // Fixed codes only, never coordinates, user-entered text or key contents.
   // Low six bits identify the latest beat. The sequence makes the existing
   // MAX upsert resistant to a heartbeat arriving after a newer exit beacon.
-  const discoveries={coach:1,combo:2,patrol:4,gift1:8,gift2:16,gift3:32};
+  const discoveries={coach:1,combo:2,patrol:4,gift1:8,gift2:16,gift3:32,promise:64,gift:128,rift:256};
   window.CR_RETENTION=key=>{run.discoveries|=discoveries[key]||0;};
   const zones=['whisperwood','catacombs','badlands','frostpeak','breach','infernal','citadel'];
   function locationCode(g) {

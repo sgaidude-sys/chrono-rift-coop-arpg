@@ -360,6 +360,7 @@
         if (card) card.classList.remove('on');
         if (st !== this.mmoState || !st.ww || st.ww.s !== 'meet' || this.currentZone !== ZONE) return;
         if (this.storyObjective) this.storyObjective('WHISPERWOOD · MEET RANGER SYLWEN');
+        E.titleAt = performance.now();
         caption('WHISPERWOOD', 'Those Before You', 4, 'Whisperwood Forest');
         this.wwMeetBanner(true);
       };
@@ -923,6 +924,7 @@
       return orig.storyCliffhanger ? orig.storyCliffhanger.apply(this, arguments) : undefined;
     },
     showZoneBanner() {
+      if (performance.now() < (this._riftIn || 0)) return undefined;      // through the rift: the chapter's own title names the forest, and comes at once
       if (this._ww && this._ww.shot) return undefined;
       this._wwZoneT = performance.now();
       return orig.showZoneBanner ? orig.showZoneBanner.apply(this, arguments) : undefined;
@@ -1016,7 +1018,7 @@
       if (here && s === 'oak' && d(S.oak) < 105) this.wwBuildOak();
       if (here && s === 'grim' && d(S.vault) < 95) this.wwPrepareVault();
       if (s === 'meet') {
-        if (here && d(S.syl) < 12) this.wwMeet();
+        if (here && d(S.syl) < 12 && performance.now() - (E.titleAt || -1e9) > 2600) this.wwMeet();      // after the chapter's title
         else if (tick && here) this.wwMeetBanner(false);
       } else if (s === 'hounds' || s === 'webs') {
         if (tick) {

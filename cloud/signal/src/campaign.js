@@ -7,7 +7,7 @@ const beats = ['', 'Opening','Hero picker','Loading','Waiting for art','Beach wa
   'Ignaroth','Portal','Town loading','Bastion','First Hunt','Windmill','Old Mossbelly',
   'Fairy Ring','Fungaron','Road to Meadow Watch','Ambush','Ledger','Whisperwood','Catacombs',
   'Badlands','Frostpeak','Breach','Infernal','Citadel','Ending','Rift Depths','Cinematic','Patrol'];
-const tests=['Air combo hint','First aerial hit','Finished patrol','5 min gift','15 min gift','30 min gift'];
+const tests=['Air combo hint','First aerial hit','Finished patrol','5 min gift','15 min gift','30 min gift',"Saw tomorrow's gift","Opened the day 2 gift",'Took the rift to Whisperwood'];
 const inactive="ret=0 AND lastbeat>0 AND last < (unixepoch()-120)*1000";
 const milestones = [
   'Entered the world','First Ember Imp','Imp pack','Broodmother','Potion prompt','Drank the potion','Potion timed out',
@@ -22,7 +22,7 @@ export const exitSummary = [
   `SUM(CASE WHEN ${inactive} THEN 1 ELSE 0 END) AS stopped`,
   ...beats.map((_,i)=>`SUM(CASE WHEN ${inactive} AND (lastbeat & 63)=${i} THEN 1 ELSE 0 END) AS stop${i}`),
   'SUM(ret=0 AND lastbeat>0) AS instrumented',
-  ...tests.map((_,i)=>`SUM(ret=0 AND lastbeat>0 AND (discoveries & ${1<<i})!=0) AS tried${i}`),
+  ...tests.map((_,i)=>`SUM(${i===7 ? '' : 'ret=0 AND '}lastbeat>0 AND (discoveries & ${1<<i})!=0) AS tried${i}`),
 ].join(', ');
 export const campaignSummary = [
   'COUNT(journey) AS tracked','COUNT(CASE WHEN ret=0 THEN journey END) AS fresh',

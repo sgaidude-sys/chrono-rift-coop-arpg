@@ -1206,7 +1206,7 @@
         this.mqEndShot();
         // The HUD layers return over 105 ms. Separate the caption, reward
         // banner and portal notification from that composite and each other.
-        present(65, () => caption('EPISODE I COMPLETE', 'The First Signal', 4.4));
+        present(65, () => caption('EPISODE I COMPLETE', 'The First Signal', 4.4, 'But it is still calling'));
         present(210, () => banner('EPISODE I COMPLETE', gain ? `Epic weapon equipped · Power +${gain} ▲` : 'Epic loot claimed!', 1, 'gold done pop'));
         present(360, () => window.CR_HAPPY?.());
         present(4800, () => this.mqRoadAhead());
@@ -1389,9 +1389,77 @@
         setTimeout(() => {
           if (this._mq!==E || this.currentZone!=='meadows') return;
           UI().hideBanner?.();
-          this.storyObjective?.(this.mmoState.ww?.s==='skip' ? 'EXPLORE THE MEADOWS' : 'SYLWEN WAITS IN WHISPERWOOD · WHEN READY');
+          this.storyObjective?.(this.mmoState.ww?.s==='skip' ? 'EXPLORE THE MEADOWS' : 'SYLWEN WAITS IN WHISPERWOOD');
+          this.mqNextSoon(E);
         }, 9000);
       }, 4700, 12000);
+    },
+    // ---- the next chapter, at once -------------------------------------------------------------
+    // Four of the six players who finished Meadow Watch on CrazyGames never saw the next chapter: it begins 800 m away, and
+    // all they were told was 'when ready'. Lyra now opens a rift there as soon as her last line is over.
+    mqNextPending() {
+      const mq = this.mmoState?.opening?.mq, ww = this.mmoState?.ww;
+      return mq?.s === 'done' && mq.watch === 'done' && (!ww || ww.s === 'meet') && (this.player?.level || 1) <= 16 && !!this.wwMaybeStart &&
+        this.currentZone !== 'whisperwood' && !!this.waypoints?.some((w) => w.id === 'wp_whisperwood');
+    },
+    mqNextSoon(E) {
+      const ask = () => {
+        if (this._mq !== E || !this.mqNextPending() || this.player.dead) return;
+        const busy = this.isAnyModalOpen || this.cutsceneActive || this._lv || talkLeft() > .3 || performance.now() - (this._lastCombatTime || -1e9) < 4000 ||
+          document.querySelector('.cr-eng-card, #cr-daily.on, #cr-wb-card, #cr-lvl-card, #cr-bye, #cr-unlock.on, #cr-away.on, #cr-ahoffer.on');
+        if (busy || !this.mqNextOffer()) setTimeout(ask, 700);
+      };
+      ask();
+    },
+    mqNextOffer() {
+      if (!this.mqNextPending() || document.getElementById('cr-wb-card')) return false;
+      if (!document.getElementById('cr-next-css')) {
+        const s = document.createElement('style'); s.id = 'cr-next-css';
+        s.textContent = `.cr-pop-card.cr-next { width: min(90vw, 430px); padding: 0 0 18px; overflow: hidden; }
+          .cr-next .pic { height: 118px; margin-top: 14px; background: radial-gradient(circle at 50% 50%, rgba(140,160,255,.2), transparent 62%), url(assets/icons/zone_whisperwood.webp) 50% 50% / 116px no-repeat; }
+          .cr-next .nx { margin-top: 6px; text-align: center; font: 600 12.5px 'Plus Jakarta Sans', Inter, sans-serif; color: #dcd6c8; text-shadow: 0 1px 4px #000; }
+          .cr-next .cr-pop-hd { position: relative; font-size: 21px; letter-spacing: .08em; text-transform: none; margin-top: 3px; text-shadow: 0 2px 8px #000; }
+          .cr-next p { margin: 11px 26px 12px; text-align: center; font: 500 14px/1.5 'Plus Jakarta Sans', Inter, sans-serif; color: #ece7da; }
+          .cr-next .rw { margin: 0 0 15px; text-align: center; font: 500 12.5px 'Plus Jakarta Sans', Inter, sans-serif; color: #a9dfc4; }
+          @media (max-height: 560px) { .cr-pop-card.cr-next { top: 6%; } .cr-next .pic { height: 78px; background-size: auto, 76px; margin-top: 8px; } }`;
+        document.head.appendChild(s);
+      }
+      const c = document.createElement('div'); c.id = 'cr-wb-card'; c.className = 'cr-pop-card cr-next';
+      const first = !this.mmoState.opening.mq.rift;
+      c.innerHTML = `<div class="pic"></div><div class="nx">Next chapter</div><div class="cr-pop-hd">Those Before You</div>
+        <p>Four champions wore your crest into Whisperwood. None came back. Sylwen was the last to see them.</p>
+        ${first ? '<div class="rw">For setting out now: 3 potions and double XP for a while</div>' : ''}
+        <div class="cr-pop-acts"><button type="button" data-a="go" class="cr-pop-btn">Step through the rift</button><button type="button" data-a="stay" class="cr-pop-btn sec">Stay here</button></div>`;
+      ['pointerdown', 'touchstart'].forEach((ev) => c.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }));
+      c.addEventListener('click', (e) => { e.stopPropagation(); const a = e.target.closest('[data-a]'); if (!a) return; c.remove(); if (a.dataset.a === 'go') this.mqNextGo(); });
+      document.body.appendChild(c);
+      this.audio?.playUI?.('open');
+      setTimeout(() => { if (c.isConnected) c.remove(); }, 40000);
+      return true;
+    },
+    mqNextGo() {
+      if (!this.mqNextPending() || this._lv || this.player.dead) return;
+      const S = this.mmoState, mq = S.opening.mq, p = this.player;
+      if (!mq.rift) {
+        mq.rift = 1;
+        p.potions = (p.potions || 0) + 3;
+        const need = M.xpToNext ? M.xpToNext(p.level || 1) : 0;
+        S.rested = Math.min(need * 1.5, (S.rested || 0) + need * .5);       // kill XP counts double until this is used up (mmo_paragon.js)
+        window.CR_RETENTION?.('rift');
+      }
+      this.stopAutoRun?.();
+      UI().hideBanner?.();
+      this.saveMMOState?.();
+      this._riftIn = performance.now() + 9000;
+      this.warpToZone('wp_whisperwood');
+      // step out at the outpost's gate, with Sylwen ahead, and not on top of her: her first words covered the chapter's title
+      const syl = this.wwSites?.()?.syl, a = Math.PI * 1.25;
+      if (syl) {
+        p.pos.set(syl.x + Math.sin(a) * 17, 0, syl.z + Math.cos(a) * 17);
+        p.yaw = a + Math.PI; this.cameraYaw = a; this.cameraPitch = .36;
+        this.aiAllies?.forEach((h) => h.offset && h.pos.copy(p.pos).add(h.offset));
+      }
+      if (S.ww?.s === 'meet') setTimeout(() => { if (this.currentZone === 'whisperwood') this.wwMeetBanner?.(true); }, 2500);
     },
     mqRoadAhead(resume) {
       const E=this._mq;
@@ -1460,12 +1528,15 @@
     welcomeBack() {
       const st = this.mqState();
       if (st && (st.mq.s !== 'done' || this.mqWatchPending())) return undefined;
+      if (this.mqNextOffer()) return undefined;
       return orig.welcomeBack ? orig.welcomeBack.apply(this, arguments) : undefined;
     },
     // Progress persists while the transient trail is rebuilt on travel/reload.
     dlyEligible() {
       const st = this.mqState();
-      if (this._lv || this._mq?.finale || this.mqWatchPending()) return false;
+      if (this._lv || this._mq?.finale || this._mq?.shot) return false;
+      if (this.dlyGift?.()) return orig.dlyEligible ? orig.dlyEligible.apply(this, arguments) : false;      // promised yesterday: not held back by the episode
+      if (this.mqWatchPending()) return false;
       if (st && (st.mq.s !== 'done' || Date.now() - (st.mq.watchDoneAt || st.mq.doneAt || 0) < 60000)) return false;
       return orig.dlyEligible ? orig.dlyEligible.apply(this, arguments) : false;
     },
