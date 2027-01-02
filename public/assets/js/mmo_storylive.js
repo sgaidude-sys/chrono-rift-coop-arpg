@@ -71,8 +71,13 @@
   body.cr-in-cove:not(.touch-ui):has(#cr-story-super.on) #cr-op-talk.on {bottom:max(152px,16vh)}
   #cr-story-super b { display: inline-block; margin-right: 10px; padding: 2px 8px; border: 1px solid rgba(255,224,150,.75);
     background: rgba(255,214,120,.15); color: #ffe7a3; font: 700 12px 'JetBrains Mono', monospace; }
-  @keyframes stSuperPulse { 0%,100% { box-shadow: 0 0 20px rgba(255,204,102,.38), inset 0 0 0 2px rgba(9,11,17,.88); }
-    50% { box-shadow: 0 0 38px rgba(255,218,128,.78), inset 0 0 0 2px rgba(9,11,17,.88); transform: translateX(-50%) scale(1.03); } }
+  /* Raster both glows once. Scale the plate and fade the halo without
+     repainting a different blur radius on every frame of the climax. */
+  #cr-story-super.on { box-shadow: 0 0 20px rgba(255,204,102,.38), inset 0 0 0 2px rgba(9,11,17,.88) }
+  #cr-story-super.on::after { content:""; position:absolute; inset:0; pointer-events:none;
+    box-shadow:0 0 38px rgba(255,218,128,.58); animation:stSuperGlow 1.1s ease-in-out infinite }
+  @keyframes stSuperGlow { 0%,100% { opacity:0 } 50% { opacity:1 } }
+  @keyframes stSuperPulse { 50% { transform: translateX(-50%) scale(1.03); } }
 
   #cr-story-relic { position: fixed; left: calc(18px + env(safe-area-inset-left)); bottom: calc(146px + env(safe-area-inset-bottom));
     z-index: 48; display: none; align-items: center; gap: 12px; padding: 10px 14px; pointer-events: none;

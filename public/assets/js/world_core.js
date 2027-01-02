@@ -360,21 +360,28 @@
         // nothing but rocks stands in the lakes (cacti, crystals, ruins, bones, pylons...)
         if (!ROCKY[t] && this.terrainHeight(x, z) < W.waterLevel + 0.35) continue;
         const pr = rng() * 6.28, pc = rng();
+        // A high maple canopy with gaps for the old pines. Only the visual form
+        // changes: keep the original footprint, camp clearings and random stream.
+        const wood = pz.id === 'whisperwood' && (t === 'oak' || t === 'pine');
         if (!inLandmarkClear(x, z)) {
-          ch.props.push({ t, x, z, r: pr, s, c: pc, zone: zr.i });
+          const kind = wood && t === 'pine' && pc < .38 ? 'oak' : t;
+          const size = wood ? s * (1.46 + .63 * (pr / 6.28)) : s;
+          ch.props.push({ t: kind, x, z, r: pr, s: size, c: pc, zone: zr.i });
           const or = PROP_COLLIDE[t];
           if (or) ch.obstacles.push({ x, z, r: or * s });
         }
         if (isTree && t !== 'snowpine' && t !== 'deadtree') {
           // undergrowth bushes: separate seeded stream so every other prop keeps its place
           const brng = mulberry32(((Math.round(x * 16) * 73856093) ^ (Math.round(z * 16) * 19349663)) >>> 0);
-          if (brng() < 0.55) {
+          if (brng() < (wood ? .83 : .55)) {
             const nb = 1 + Math.floor(brng() * 2);
             for (let k = 0; k < nb; k++) {
               const ang = brng() * 6.283, rad = 2.2 + brng() * 2.4 * s;
               const bx = x + Math.cos(ang) * rad, bz = z + Math.sin(ang) * rad;
               if (this.roadDist(bx, bz) < 7 || this.terrainHeight(bx, bz) < W.waterLevel + 0.3 || inLandmarkClear(bx, bz)) continue;
-              ch.props.push({ t: 'bush', x: bx, z: bz, r: brng() * 6.28, s: 0.7 + brng() * 0.6, c: brng(), zone: zr.i });
+              // A taller heart and a low skirt, leaving the verges open.
+              const spread = wood ? (k ? .87 : 1.15 + .42 * pc) : 1;
+              ch.props.push({ t: 'bush', x: bx, z: bz, r: brng() * 6.28, s: (.7 + brng() * .6) * spread, c: brng(), zone: zr.i });
             }
           }
         }

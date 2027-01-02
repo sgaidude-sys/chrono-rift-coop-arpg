@@ -498,6 +498,27 @@
         proxy.children = [];
         actors.push(proxy);
       };
+      // Link the existing tier-two armor program before the first rank-up.
+      // Compile only: no model fetch, attachment, draw or disposal of the
+      // shared material. The proxy borrows the skeleton for the skinning key.
+      if (window.CR_ARMORLOOK?.plate && window.CR_TOON && this.player?.glbNode) {
+        const body = window.CR_TOON.bodyOf(this.player.glbNode);
+        if (body?.isSkinnedMesh) {
+          const proxy = Object.create(body);
+          proxy.children = [];
+          proxy.parent = tmp;
+          proxy.material = window.CR_ARMORLOOK.plate();
+          tmp.children.push(proxy);
+        }
+      }
+      // The first chopped plant near the ring can have four colour channels
+      // and no albedo. The textured RGBA and RGB variants use different keys.
+      if (this.makeSliceMat) {
+        const tile = new THREE.PlaneGeometry(1, 1);
+        tile.setAttribute('color', new THREE.BufferAttribute(new Float32Array(16).fill(1), 4));
+        const mat = this.makeSliceMat({vertexColors:true}, 1, 0xff4e22, 0x5a3b2a, null).mat;
+        proxies.add(new THREE.Mesh(tile, mat));
+      }
       // Use the shared pod geometry and shader without spawning a projectile.
       // The world owns these resources beyond the field warm-up lifetime.
       if (this.makeSporePod && !this._ultraLow && this.gfxQuality !== 'low') {

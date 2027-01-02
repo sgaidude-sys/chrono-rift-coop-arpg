@@ -287,7 +287,7 @@
           + ' font: 800 13px/1 Cinzel, Georgia, serif; letter-spacing: .08em; color: #2a1600; background: linear-gradient(#ffe9a8, #ffb84a); padding: 7px 11px; border-radius: 8px;'
           + ' box-shadow: 0 4px 16px rgba(0,0,0,.45); animation: crUltBob .9s ease-in-out infinite; }'
           + ' #cr-ultcall-tag:after { content: ""; position: absolute; left: 50%; top: 100%; margin-left: -7px; border: 7px solid transparent; border-top-color: #ffb84a; }'
-          + ' @keyframes crUltBob { 0%,100% { margin-bottom: 0; } 50% { margin-bottom: 6px; } }'
+          + ' @keyframes crUltBob { 0%,100% { transform: translateX(-50%); } 50% { transform: translate(-50%,-6px); } }'
           + ' body.touch-ui #cr-ultcall-tag { font-size: 15px; padding: 8px 12px; }';
         document.head.appendChild(st);
       }
