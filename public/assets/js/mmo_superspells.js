@@ -1092,7 +1092,6 @@
   }
 
   // Radial white-gold or violet impact flash overlay on heavy ultimate detonations
-  const vanguardFlash = 'radial-gradient(circle at 50% 48%, rgba(255,252,224,0.82) 0%, rgba(255,190,60,0.38) 46%, rgba(255,140,20,0) 84%)';
   function ensureImpactFlashOverlay(tintCss) {
     let el = document.getElementById('super-impact-flash');
     if (!el) {
@@ -1146,9 +1145,6 @@
     // Expose the same cached overlay to the opt-in combat loading pass.
     // No cast, camera, audio, cooldown or damage state is touched.
     prepareSuperOverlay(cls) {
-      // The first Hammer impact uses two independently fading layers.
-      // Prime both with the live gradients before Ignaroth is vulnerable.
-      if (cls === 'vanguard') return [ensureImpactFlashOverlay(vanguardFlash), ensureCataclysmGlowOverlay()];
       if (cls === 'berserker') return ensureScreenSlashOverlay('hue-rotate(-32deg) saturate(1.45)');
       if (cls === 'arcanist') return ensureSpacetimeWarpOverlay();
       if (cls === 'ranger') return ensureWindLinesOverlay();
@@ -2697,7 +2693,7 @@
                 this.triggerImpact && this.triggerImpact(1.0, 0.085);
                 this.triggerSuperQuake(1.65, 1.25, { freq: 52, roll: 0.055, verticalBias: 1.65 });
                 this._superFovPunch = 9.5;
-                const fl = ensureImpactFlashOverlay(vanguardFlash);
+                const fl = ensureImpactFlashOverlay('radial-gradient(circle at 50% 48%, rgba(255,252,224,0.82) 0%, rgba(255,190,60,0.38) 46%, rgba(255,140,20,0) 84%)');
                 fl.style.opacity = '0.2';
                 S.slashTimers.push({ age: 0, dur: 0.24, el: fl, noScale: true });
                 const glowOv = ensureCataclysmGlowOverlay();

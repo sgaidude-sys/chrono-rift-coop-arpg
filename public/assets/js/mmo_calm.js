@@ -30,9 +30,6 @@
   body.cr-calm #dir-moves, body.cr-calm #touch-moves, body.cr-calm #combat-tip, body.cr-calm #tut-pill, body.cr-calm #tut-hint,
   body.cr-calm #cr-lyra-intro, body.cr-calm .cr-wk, body.cr-calm .cr-daily-trk, body.cr-calm .cr-set-trk, body.cr-calm .cr-weekly,
   body.cr-calm .cr-inc { display: none !important; }
-  /* Give the scrollable tracker and move strip independent layers when
-     the tutorial releases the HUD. This also applies to the town warm-up. */
-  body.cr-ingame:not(.touch-ui):not(.cr-in-cove) :is(#story-tracker, #dir-moves) { will-change: opacity; }
   /* the first hunt / Alpha / report beats: the banner and the arrow are the goal; Elric's quests come after */
   body.cr-calm.cr-calm-op #story-tracker { display: none !important; }
   #cr-goal-arrow { position: fixed; left: 0; top: 0; z-index: 14; pointer-events: none; display: none; transform: translate(-50%, -50%); }

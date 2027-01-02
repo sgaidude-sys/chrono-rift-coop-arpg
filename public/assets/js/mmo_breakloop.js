@@ -3043,11 +3043,8 @@
        !document.body?.classList?.contains('cr-noflash') && document.querySelector?.('#cr-lveil.on')){
       const fx=this.prepareSuperOverlay?.(this.player?.classId);
       if(fx){
-        const layers = Array.isArray(fx) ? fx : [fx];
-        for (const layer of layers) layer.classList.add('bl-prime-super');
-        requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
-          for (const layer of layers) layer.classList.remove('bl-prime-super');
-        })));
+        fx.classList.add('bl-prime-super');
+        requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>fx.classList.remove('bl-prime-super'))));
       }
     }
     if(this.player?.classId==='vanguard'&&T.phalanxStandard)addRoot(standardAsset(this));
