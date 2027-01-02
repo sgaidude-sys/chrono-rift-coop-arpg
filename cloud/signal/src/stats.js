@@ -1,4 +1,4 @@
-import { exitSummary, campaignSummary, campaignColumns, campaignPanel, campaignStyle } from './campaign.js';
+import { beats, exitSummary, campaignSummary, campaignColumns, campaignPanel, campaignStyle } from './campaign.js';
 import { BASIC_START, launchQueries, launchPanel, launchStyle, MOB, DEV } from './launch.js';
 /* =============================================================================
  * Chrono-Rift play statistics (Cloudflare D1, free plan) + a private dashboard
@@ -127,7 +127,7 @@ export async function dashboard(req, env, lobbyStats) {
   const filter = hostFilter + (release ? ' AND ver = ?BUILD' : '');
 
   const report = (sql,...args) => release ? q(sql.replace('?BUILD','?'+(args.length+1)),...args,release) : q(sql,...args);
-  const [online, totals, startRows, playRows, lvlRow, fpsRows, engRows, obRows, clRows, dayRows, ccRows, campaignRows, exitRows, ...launch] = await db.batch([
+  const [online, totals, startRows, playRows, lvlRow, fpsRows, engRows, obRows, clRows, dayRows, ccRows, campaignRows, exitRows, liveRows, ...launch] = await db.batch([
     report(`SELECT COUNT(DISTINCT pid) AS n FROM sessions WHERE last > ?1${filter}`, now - 120000),
     report(`SELECT COUNT(*) AS sessions, COUNT(DISTINCT pid) AS players, SUM(ret) AS ret, SUM(mp) AS mp, SUM(CASE WHEN ${MOB} THEN 1 ELSE 0 END) AS mob,
         ROUND(AVG(play)) AS avgplay, ROUND(AVG(CASE WHEN ${MOB} THEN play END)) AS avgm, ROUND(AVG(CASE WHEN NOT ${MOB} THEN play END)) AS avgd,
@@ -169,6 +169,9 @@ export async function dashboard(req, env, lobbyStats) {
         FROM sessions WHERE ${inDays}${filter} GROUP BY COALESCE(cc, '') ORDER BY n DESC`, ...days),
     report(`SELECT ${campaignSummary} FROM sessions WHERE ${inDays}${filter}`,...days),
     report(`SELECT ${exitSummary} FROM sessions WHERE ${inDays}${filter}`,...days),
+    // who is here: every site, whatever day is picked. A player counts once, by their newest visit.
+    q(`SELECT COALESCE(cc, '') AS cc, ${source} AS src, ${DEV} AS dev, cl, lvl, play, ret, COALESCE(lastbeat, 0) & 63 AS beat, MAX(last) AS last
+        FROM sessions WHERE last > ?1${includeLocal ? '' : " AND host NOT LIKE 'localhost%' AND host NOT LIKE '127.%'"} GROUP BY pid ORDER BY last DESC LIMIT 40`, now - 900000),
     ...launchQueries(db)
   ]);
   const T = totals.results[0] || {};
@@ -237,6 +240,18 @@ export async function dashboard(req, env, lobbyStats) {
     + `<td class="p">${pct(r.world || 0, r.fresh || 0)}</td><td class="p">${pct(r.done || 0, r.fresh || 0)}</td><td class="p">${pct(r.ret || 0, r.n)}</td><td>${mins(r.am)}</td><td>${mins(r.ad)}</td><td class="p">${pct(r.p10 || 0, r.n)}</td><td>${r.fps ?? '–'}</td><td>${r.lvl ?? '–'}</td></tr>`).join('')
     || '<tr><th colspan="13" style="text-align:left;color:#8f93a3">No country data for these days yet.</th></tr>';
 
+  // online now: the game reports about every 45 s while its tab is on screen, so 2 minutes of silence = gone
+  const SITE = { cg: 'CrazyGames', web: 'Website', preview: 'Portal preview' };
+  const liveRow = (x, gone) => { const s = Math.max(0, Math.round((now - x.last) / 1000));
+    return `<tr${gone ? ' class="gone"' : ''}><th>${x.cc ? `${esc(regionName(x.cc))} <span class="sub">${esc(x.cc)}</span>` : 'Unknown'}</th><td>${CLN[x.cl] || '–'}</td><td>${x.lvl || '–'}</td><td>${esc(beats[x.beat] || '–')}</td><td>${mins(x.play || 0)}</td>`
+      + `<td>${x.ret ? 'Returning' : 'New'}</td><td>${x.dev === 'm' ? 'Mobile' : 'Desktop'}</td><td>${esc(SITE[x.src] || x.src)}</td><td>${s < 60 ? s + ' s ago' : Math.round(s / 60) + ' min ago'}</td></tr>`; };
+  const here = liveRows.results.filter((x) => now - x.last < 120000), left = liveRows.results.filter((x) => now - x.last >= 120000);
+  const LH = '<thead><tr><th>Country</th><th>Hero</th><th>Level</th><th>Where in the game</th><th>Time played</th><th>Player</th><th>Device</th><th>Site</th><th>Last seen</th></tr></thead>';
+  const liveHtml = `<h2 class="live"><i></i>ONLINE NOW · ${here.length}</h2>`
+    + (here.length ? `<div class="wrap"><table>${LH}<tbody>${here.map((x) => liveRow(x)).join('')}</tbody></table></div>` : '<div class="note">Nobody is playing right now.</div>')
+    + (left.length ? `<details class="left"><summary>Left in the last 15 minutes · ${left.length}</summary><div class="wrap"><table>${LH}<tbody>${left.map((x) => liveRow(x, 1)).join('')}</tbody></table></div></details>` : '')
+    + '<div class="note">All sites, whatever day is picked below. Someone who switches to another tab drops off after 2 minutes.</div>';
+
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="refresh" content="60"><title>Chrono-Rift Live</title><style>
 :root{color-scheme:dark}body{margin:0;background:#0f1117;color:#e8e6e1;font:14px/1.45 system-ui,Segoe UI,Roboto,sans-serif}
@@ -250,9 +265,11 @@ thead th:first-child{text-align:left}td.p{color:#9fd7ff}td.drop{color:#ff9c8a}td
 .note{color:#8f93a3;font-size:12px;margin-top:6px}tr.sel th,tr.sel td{background:#2a2410}.wrap{overflow-x:auto}.wrap th,.wrap td{white-space:nowrap}@media(max-width:640px){th,td{padding:6px 6px;font-size:12px}}
 ${campaignStyle}
 ${launchStyle}
+h2.live{color:#5be39b}h2.live i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#5be39b;margin-right:8px}tr.gone th,tr.gone td{color:#8f93a3}details.left{margin-top:8px}
 </style></head><body><main>
 <header><div><small>CHRONO-RIFT &nbsp; / &nbsp; ASHENVALE</small><h1>Player journey</h1></div>
 <div class="period">${esc(period)} · Singapore time<br><span class="sub">Refreshes every minute${includeLocal?' · Includes local tests':''}</span></div></header>
+${liveHtml}
 ${launchPanel(launch,today,mins,pct)}
 <nav>${opts}</nav>${buildsHtml}
 ${campaignPanel({...campaignRows.results[0],...exitRows.results[0]},T,online.results[0].n,mins,pct)}

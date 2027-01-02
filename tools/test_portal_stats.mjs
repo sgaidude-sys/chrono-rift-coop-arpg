@@ -57,3 +57,12 @@ assert.ok(launch.includes('<b>50%</b>'),'conversion 2 of 4'); assert.ok(launch.i
 assert.ok(launch.includes('too early (4)')); assert.ok(!/NaN|undefined|Infinity/.test(launch));
 if(process.argv[2]){const {writeFileSync}=await import('node:fs');writeFileSync(process.argv[2],await (await view('key=local-test&day=all')).text());}
 console.log('PASS local D1, out-of-order beacons, legacy, returning and active session filters, dashboard access and daily/weekly/all-time views');
+
+// Online now: one row per player from their newest visit, gone after two minutes, local tests hidden.
+await send(8,{cc:'XX',lvl:7,play:300,lastbeat:5*64+18,cl:'r'});
+await send(9,{host:'localhost:1',lvl:3});
+sql.exec("UPDATE sessions SET last=last-300000 WHERE sid IN ('session123b','session123c'); UPDATE sessions SET cc='MY' WHERE sid='session1238'");
+const live=(await (await view('key=local-test&day=2026-12-31')).text()).split('ONLINE NOW')[1].split('<nav>')[0];
+assert.match(live,/Malaysia[\s\S]*Ranger[\s\S]*5m 00s/);
+assert.match(live,/Left in the last 15 minutes/);
+console.log('PASS online now list');

@@ -2,7 +2,7 @@
 export const campaignColumns = ['journey','frames','slow','impmax','wyrmmax','fungmax','active','cold','film','filmsec','lastbeat','discoveries','toplay'];
 // Low six bits of mmo_track.lastbeat. Only compare new, inactive visits.
 // A final recorded location is not proof of why someone left.
-const beats = ['', 'Opening','Hero picker','Loading','Waiting for art','Beach wake',
+export const beats = ['', 'Opening','Hero picker','Loading','Waiting for art','Beach wake',
   'First steps','Sprint','First Imp','Whelps','Imp pack','Broodmother','Potion','Signal',
   'Ignaroth','Portal','Town loading','Bastion','First Hunt','Windmill','Old Mossbelly',
   'Fairy Ring','Fungaron','Road to Meadow Watch','Ambush','Ledger','Whisperwood','Catacombs',
