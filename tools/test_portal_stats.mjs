@@ -66,3 +66,11 @@ const live=(await (await view('key=local-test&day=2026-12-31')).text()).split('O
 assert.match(live,/Malaysia[\s\S]*Ranger[\s\S]*5m 00s/);
 assert.match(live,/Left in the last 15 minutes/);
 console.log('PASS online now list');
+
+// Play time the CrazyGames way: hero-screen idling counts up to 30 min, a hidden gap in a played visit does not
+{ const {CGPLAY}=await import('../cloud/signal/src/launch.js'); sql.exec('DELETE FROM sessions');
+  const secs=async(n,page,u)=>{await send(n,u); sql.exec(`UPDATE sessions SET t0=last-${page*1000} WHERE sid='session123${n}'`);
+    return sql.prepare(`SELECT ${CGPLAY} AS s FROM sessions WHERE sid='session123${n}'`).get().s;};
+  assert.equal(await secs('g',1496,{}),1496); assert.equal(await secs('h',4320,{}),1800);
+  assert.equal(await secs('i',5000,{play:407,tp:10,toplay:38000}),445); assert.equal(await secs('j',417,{play:407,tp:10,toplay:38000}),417);
+  assert.equal(await secs('k',100,{play:90}),90); assert.equal(await secs('l',9000,{play:600,tp:5000}),2400); console.log('PASS play time counted like CrazyGames'); }
