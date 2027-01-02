@@ -374,6 +374,7 @@
     const prog = (f, l) => { if (game && game.lvProgress) game.lvProgress(f, l); };
     const early = window.CR_COVE_FETCH;
     window.CR_COVE_FETCH = null;
+    window.CR_COVE_ASKED = true;                          // a pick from now on does not fetch it again (index.html)
     return (early ? early.then(r => r || fetch(url)) : fetch(url)).then((r) => {
       if (!r.ok) throw new Error('cove pack ' + r.status);
       const total = +r.headers.get('content-length') || 0;

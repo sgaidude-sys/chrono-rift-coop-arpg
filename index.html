@@ -131,7 +131,7 @@
       // Hover/focus may already have handed this model to GLTFLoader.
       // A direct click or number-key pick can still prefetch before boot.
       if (!window.game?._heroPre?.[cls]) pre('models/heroes/hero_' + cls + '.glb?v=9');
-      if (firstCove && !window.CR_COVE_FETCH) {
+      if (firstCove && !window.CR_COVE_FETCH && !window.CR_COVE_ASKED) {
         window.CR_COVE_FETCH = fetch(window.CR_COVE_PACK_URL, { priority: 'low' })
           .then(function (r) { return r.ok ? r : null; }).catch(function () { return null; });
       }
