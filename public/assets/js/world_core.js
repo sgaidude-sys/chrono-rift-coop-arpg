@@ -368,7 +368,7 @@
           const size = wood ? s * (1.46 + .63 * (pr / 6.28)) : s;
           ch.props.push({ t: kind, x, z, r: pr, s: size, c: pc, zone: zr.i });
           const or = PROP_COLLIDE[t];
-          if (or) ch.obstacles.push({ x, z, r: or * s });
+          if (or) ch.obstacles.push({ x, z, r: wood && kind === 'oak' ? PROP_COLLIDE.oak * size : or * s });   // as wide as the trunk you see
         }
         if (isTree && t !== 'snowpine' && t !== 'deadtree') {
           // undergrowth bushes: separate seeded stream so every other prop keeps its place

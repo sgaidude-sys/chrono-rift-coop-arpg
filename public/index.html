@@ -68,7 +68,7 @@
     var GROUND_KEY = 'ground-v3', A = 'assets/';
     function db() { return new Promise(function (res, rej) { var r = indexedDB.open('cr-cache', 1); r.onupgradeneeded = function () { r.result.createObjectStore('kv'); }; r.onsuccess = function () { res(r.result); }; r.onerror = function () { rej(r.error); }; }); }
     function get(d) { return new Promise(function (res) { try { var q = d.transaction('kv', 'readonly').objectStore('kv').get(GROUND_KEY); q.onsuccess = function () { res(q.result || null); }; q.onerror = function () { res(null); }; } catch (e) { res(null); } }); }
-    function band(j0, j1) { return new Promise(function (res, rej) { var w = new Worker(A + 'js/ground_worker.js?v=6'); w.onmessage = function (e) { w.terminate(); if (e.data && e.data.error) rej(e.data.error); else res(e.data); }; w.onerror = function (e) { w.terminate(); rej(e); }; w.postMessage({ j0: j0, j1: j1 }); }); }
+    function band(j0, j1) { return new Promise(function (res, rej) { var w = new Worker(A + 'js/ground_worker.js?v=7'); w.onmessage = function (e) { w.terminate(); if (e.data && e.data.error) rej(e.data.error); else res(e.data); }; w.onerror = function (e) { w.terminate(); rej(e); }; w.postMessage({ j0: j0, j1: j1 }); }); }
     // N must match ChronoWorld.groundRes() (1152 for the current world); one band per core, up to 4
     function bake() { var N = 1152, k = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)), parts = [];
       for (var i = 0; i < k; i++) parts.push(band(Math.floor(N * i / k), Math.floor(N * (i + 1) / k)));
@@ -11935,12 +11935,12 @@
   </script>
   <script src="assets/js/mmo_icons.js?v=6"></script>
   <script src="assets/js/mmo_data.js?v=31"></script>
-  <script src="assets/js/world_core.js?v=30"></script>
+  <script src="assets/js/world_core.js?v=31"></script>
   <script src="assets/js/mmo_architecture.js?v=32"></script>
   <script src="assets/js/mmo_world.js?v=96"></script>
   <script src="assets/js/mmo_rpg.js?v=54"></script>
   <script src="assets/js/mmo_audio.js?v=23"></script>
-  <script src="assets/js/mmo_vfx.js?v=25"></script>
+  <script src="assets/js/mmo_vfx.js?v=26"></script>
   <script src="assets/js/mmo_mobile.js?v=34"></script>
   <script src="assets/js/mmo_sky.js?v=46"></script>
   <script src="assets/js/mmo_terrain.js?v=48"></script>
@@ -11951,7 +11951,7 @@
   <script src="assets/js/mmo_water.js?v=14"></script>
   <script src="assets/js/mmo_music.js?v=5"></script>
   <script src="assets/js/mmo_combatfx.js?v=22"></script>
-  <script src="assets/js/mmo_grounding.js?v=14"></script>
+  <script src="assets/js/mmo_grounding.js?v=15"></script>
   <script src="assets/js/mmo_pbr.js?v=2"></script>
   <script src="assets/js/mmo_stone.js?v=1"></script>
   <script src="assets/js/mmo_spruce.js?v=1"></script>

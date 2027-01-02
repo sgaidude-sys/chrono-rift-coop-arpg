@@ -523,31 +523,42 @@
         if (prev) prev(shader, r);
         shader.uniforms.uOccA = U.uOccA;
         shader.uniforms.uOccB = U.uOccB;
+        shader.uniforms.uOccTall = { value: mat.userData.occTall ? 1 : 0 };
         shader.vertexShader = shader.vertexShader
-          .replace('#include <common>', '#include <common>\nvarying vec3 vOccW;')
+          .replace('#include <common>', '#include <common>\nvarying vec4 vOccW;\nuniform vec3 uOccA;')
           .replace('#include <project_vertex>', `#include <project_vertex>
             vec4 occW = vec4(transformed, 1.0);
             #ifdef USE_INSTANCING
               occW = instanceMatrix * occW;
             #endif
-            vOccW = (modelMatrix * occW).xyz;`);
+            occW = modelMatrix * occW;
+            // where it is really drawn, on its own ground: on a slope the flat position cut the opening metres away from
+            // the view line, and a tree taller than the camera hid the hero. w = height above the ground it stands on.
+            #ifdef TERRAIN_DISPLACE
+              vOccW = vec4(terrW.xyz, occW.y);
+            #else
+              vOccW = vec4(occW.xyz, occW.y - uOccA.y + 1.2);
+            #endif`);
         shader.fragmentShader = shader.fragmentShader
-          .replace('#include <common>', '#include <common>\nvarying vec3 vOccW; uniform vec3 uOccA; uniform vec3 uOccB;')
+          .replace('#include <common>', '#include <common>\nvarying vec4 vOccW; uniform vec3 uOccA; uniform vec3 uOccB; uniform float uOccTall;')
           .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
             {
               vec3 ab = uOccB - uOccA;
-              float t = clamp(dot(vOccW - uOccA, ab) / max(dot(ab, ab), 0.0001), 0.0, 1.0);
-              float d = length(vOccW - (uOccA + ab * t));
+              float t = clamp(dot(vOccW.xyz - uOccA, ab) / max(dot(ab, ab), 0.0001), 0.0, 1.0);
+              float d = length(vOccW.xyz - (uOccA + ab * t));
               // a cone from the hero to the lens, not a tube: the opening stays the same size on screen, so a tree
               // beside the camera keeps its crown. Its edge thins out through a fine fixed grain instead of a checker.
               // It also fades in over the first metre before the hero and the first half metre above the knee: ending on a
               // flat plane sliced walls and posts that crossed it into triangles and blades.
               float ahead = t * length(ab);
-              if (ahead > 0.05 && vOccW.y > 0.8) {
-                float open = smoothstep(0.05, 1.0, ahead) * smoothstep(0.8, 1.4, vOccW.y);
+              if ((ahead > 0.05 || uOccTall > 0.5) && vOccW.w > 0.8) {
+                float open = smoothstep(0.05, 1.0, ahead) * smoothstep(0.8, 1.4, vOccW.w);
                 float r = mix(2.5, 0.55, t);
                 float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-                float keep = smoothstep(r * 0.72, r * 1.3, d) * smoothstep(0.9, 2.4, length(vOccW - uOccB));
+                float keep = smoothstep(r * 0.72, r * 1.3, d) * smoothstep(0.9, 2.4, length(vOccW.xyz - uOccB));
+                // Whisperwood's trees reach above the lens: a crown the camera stands in gives way, so foes show too
+                // (only under the usual high view: a low, close camera keeps the roof of leaves over the hero)
+                keep = min(keep, mix(1.0, smoothstep(6.5, 13.0, length(vOccW.xyz - uOccB)), uOccTall * smoothstep(4.0, 6.5, vOccW.w) * smoothstep(5.0, 8.5, ab.y)));
                 keep = 1.0 - (1.0 - keep) * open;
                 if (keep < 0.996 && grain >= keep) discard;
               }
@@ -572,12 +583,11 @@
 
     updateOccluders() {
       if (!this._occU) this._occU = { uOccA: { value: new THREE.Vector3() }, uOccB: { value: new THREE.Vector3() } };
-      this._occU.uOccA.value.set(this.player.pos.x, this.player.pos.y + 1.2, this.player.pos.z);
+      this._occU.uOccA.value.set(this.player.pos.x, this.player.pos.y + 1.2 + (this._camTerrY || 0), this.player.pos.z);
       this._occU.uOccB.value.copy(this.camera.position);
-      this._occU.uOccB.value.y -= (this._camTerrY || 0); // compare in flat logical space (terrain lift is applied on the GPU)
       if (!this._occInit && this.propInst) {
         this._occInit = true;
-        Object.values(this.propInst).forEach(inst => this.patchOccluderMaterial(inst.material));
+        Object.entries(this.propInst).forEach(([k, inst]) => { if (/oak|pine/.test(k) && inst.material?.userData) inst.material.userData.occTall = true; this.patchOccluderMaterial(inst.material); });
       }
       this.patchNewWorldProps();
     },

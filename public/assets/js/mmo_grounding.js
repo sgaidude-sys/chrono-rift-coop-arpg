@@ -301,6 +301,7 @@
           add('_ao', _m, _c);
         }
         if (p.t === 'ridge' || p.t === 'mesa') tall = Math.max(tall, 40 * p.s);
+        else if (p.s > 2 && (p.t === 'oak' || p.t === 'pine')) tall = Math.max(tall, 7 * p.s);
       }
       // vertical extent from the terrain under the chunk
       const cs = W.chunk;
