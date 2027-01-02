@@ -224,7 +224,10 @@
       let tries = 0;
       const go = () => {
         tries++;
-        if ((!this.player.glbNode && tries < 40) || !this.selectClassCard) { setTimeout(go, 150); return; }
+        // A hero fetched before the pick is in the cache but on nobody yet: selectClassCard puts it on. Waiting for it
+        // to turn up on the player ran the whole 6 s out.
+        const here = this.player.glbNode || this.modelCache?.['hero_' + c.cls];
+        if ((!here && tries < 40) || !this.selectClassCard) { setTimeout(go, 150); return; }
         try { this.selectClassCard(c.cls, true); } catch (e) { /* keep going */ }
         this.player.name = c.name;
         if (ni) ni.value = c.name;
@@ -237,7 +240,7 @@
         // The bundle is here. All four classes use the same beach, so share
         // the low-priority fetch with the click instead of waiting for it.
         if (!window.CR_PICK_CLS && !window.matchMedia?.('(pointer: coarse)').matches)
-          this.cvPrefetchPack?.();
+          (/[?&]early=0\b/.test(location.search) ? this.cvPrefetchPack?.() : this.cvEarly?.());
         // fetch the opening's monster and dragon models while the player chooses (mmo_bossopen.js)
         try { if (this.crPreloadOpening) this.crPreloadOpening(); } catch (e) { /* they load in the fight instead */ }
         const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
@@ -251,11 +254,16 @@
         // Hover and keyboard focus are only hints. Portal cards already
         // have portraits, so avoid transferring three unselected rigs.
         const pk = document.getElementById('cr-pick');
+        // There, only a hero the mouse rests on (or the countdown's own) is fetched ahead, two at most.
+        const ahead = new Set();
+        const fetchHero = c => { if (!window.CR_PICK_CLS && (ahead.has(c) || ahead.size < 2)) { ahead.add(c); this.preloadHeroPick?.(c); } };
         const preview = e => {
-          if (!window.CR_BASIC && !window.CR_PICK_CLS) this.preloadHeroPick?.(e.currentTarget.dataset.c);
+          const b = e.currentTarget, c = b.dataset.c;
+          if (!window.CR_BASIC) { if (!window.CR_PICK_CLS) this.preloadHeroPick?.(c); return; }
+          setTimeout(() => { if (b.matches(':hover') || document.activeElement === b) fetchHero(c); }, 350);
         };
         pk?.querySelectorAll('[data-c]').forEach(card => {
-          card.addEventListener('mouseenter', preview, { once: true });
+          card.addEventListener('mouseenter', preview, { once: !window.CR_BASIC });
           card.addEventListener('focus', preview, { once: true });
         });
         // Still no pick once the game is ready: count down and start as the hero pointed at (or the Vanguard), so nobody
@@ -270,7 +278,7 @@
             if (badge.parentNode !== b) b.appendChild(badge);
             badge.textContent = left;
             if (msg) msg.textContent = `Starting as ${NAMES[target]} in ${left}… or ${coarse ? 'tap' : 'click'} any hero`;
-            if (left <= 4 && !window.CR_BASIC) this.preloadHeroPick?.(target);
+            if (left <= 5) window.CR_BASIC ? fetchHero(target) : this.preloadHeroPick?.(target);
           };
           const look = (e) => { if (window.CR_PICK_CLS) return; target = e.currentTarget.dataset.c; left = Math.max(left, 5); mark(); };
           pk.querySelectorAll('[data-c]').forEach((b) => { b.addEventListener('mousemove', look); b.addEventListener('focus', look); });

@@ -2367,12 +2367,39 @@ void main() {
       }
     },
 
-    async coveWarmDynamic() {
+    // The beach is the same for all four heroes: build it, link its shaders and load its textures while the player
+    // still chooses one. Nothing is entered or drawn. A quick pick joins the same build, and coveWarmDynamic finds
+    // the work done. What depends on the hero is left to it. ?early=0 turns this off.
+    async cvEarly() {
+      if (!window.CR_COVE || this._cvEarly || this._cvStarted || (navigator.connection && navigator.connection.saveData)) return;
+      const held = this._cvEarly = new Map();
+      await new Promise(r => setTimeout(r, 300));                        // the cards answer the mouse first
+      const open = () => this._cvEarly === held && !this._cvWarmedDyn && !!(window.CR_PICKING || window.CR_PICK_CLS);
+      if (!open()) { this._cvEarly = null; this.cvPrefetchPack(); return; }
+      const C = await this.coveBuild();
+      if (C && !C.on && open() && this.renderer?.prelink && !Q.has('shaderdebug')) {
+        await this.lvDrainUploads?.(2000);                              // the sky's reflections are still being drawn: let them finish
+        if (open() && !C.on) await this.coveWarmDynamic({ held, open });
+        window.crMark && crMark('beach_early');
+      }
+      while (window.CR_PICKING && !window.CR_PICK_CLS) await new Promise(r => setTimeout(r, 400));
+      if (window.CR_PICK_CLS || this._cvEarly !== held) return;
+      // A saved hero came back instead of a new one: give the spells back to the town, and put the beach away.
+      const once = this._cvOnce; this._cvOnce = null;
+      if (once?.spells && !this._superWarmQ) this._superWarmQ = once.spells;
+      this._riftPrewarmed = this._slWarmed = false;
+      if (C && !C.on) this.scene.remove(C.G);
+      this.cvEarlyDone();
+    },
+    cvEarlyDone() { const held = this._cvEarly; this._cvEarly = null; if (held) for (const drop of held.values()) drop(); },
+
+    async coveWarmDynamic(early) {
       const r = this.renderer, sc = this.scene, cam = this.camera;
       if (this._cvWarmedDyn || !r || !sc || !cam || !r.compile) return;
-      this._cvWarmedDyn = true;
+      if (!early) this._cvWarmedDyn = true;
       const combatMaterials = [];
-      const rigs = this._cvRigs = new Map();
+      const rigs = early ? null : this._cvRigs = new Map();
+      const live = early ? early.open : () => this.inCove() && rigs === this._cvRigs;
       const yieldFrame = () => new Promise(resolve => {
         const timer = setTimeout(resolve, 120);
         requestAnimationFrame(() => { clearTimeout(timer); resolve(); });
@@ -2380,9 +2407,12 @@ void main() {
       try {
         if (this.lvProgress) this.lvProgress(0.92, 'Lighting the shore');
         await yieldFrame();
+        if (!live()) return;
         // Warm the beach and party without spawning a simulated fight.
         const tmp = new THREE.Scene(), holders = [], seen = new Set(), textures = new Set();
-        tmp.fog = sc.fog; tmp.environment = sc.environment;
+        // behind the hero cards: the fog and reflections coveEnter will set
+        tmp.fog = early ? new THREE.FogExp2(0xcfd3d6, COVE_MOODS.dawn.density) : sc.fog;
+        tmp.environment = (early && this._cove.env) || sc.environment;
         this.cvPrepareFlyby();
         textures.add(this._cove.wing.material.uniforms.uAtlas.value);
         for (const tex of this._cove.shoreMaps) if (tex) textures.add(tex);
@@ -2402,28 +2432,39 @@ void main() {
         });
         // Link the spell, rift and story programs alongside the beach. The
         // normal compile pass below still binds uniforms and owns materials.
-        this.riftVfxPrewarm?.(addRoot);
-        this.storyPrewarm?.(addRoot);
+        // These three collect only once. What the early pass collected is kept for the real one.
+        const once = this._cvOnce || (this._cvOnce = { roots: [], spells: null });
+        for (const root of once.roots) addRoot(root);
+        const collect = root => { if (early) once.roots.push(root); addRoot(root); };
+        this.riftVfxPrewarm?.(collect);
+        this.storyPrewarm?.(collect);
         this.superPrewarm?.();
-        const spells = this._superWarmQ;
+        let spells = this._superWarmQ;
+        if (once.spells && once.spells !== spells) {
+          if (spells) once.spells.all.push(...spells.all.slice(spells.i));
+          spells = once.spells;
+        }
+        // kept out of the per-frame queue until the beach is up
+        if (early) { once.spells = spells; this._superWarmQ = null; } else { this._superWarmQ = spells; this._cvOnce = null; }
         if (spells) for (let j = spells.i; j < spells.all.length; j++) addRoot(spells.all[j]);
         await yieldFrame();
+        if (!live()) return;
         this.cvWaypointGroup();
         addRoot(this._cove.G);
         if (this._bfx) {
           for (const list of [this._bfx.warns, this._bfx.scorches, this._bfx.fires]) addRoot(list[0]?.m);
         }
-        addRoot(this.player.meshRoot);
+        if (!early) addRoot(this.player.meshRoot);
         // Lyra is the NPC rig, not the playable ranger. Her integrity pass
         // clones the skinned materials, which drops their custom shader hooks.
         addRoot(this.modelCache?.npc_ranger);
-        if (this._super) {
+        if (this._super && !early) {
           for (const tex of [this._super.magicTex, this._super.runeTex]) if (tex) textures.add(tex);
           const prefix = 'ult_' + this.player.classId + '_';
           for (const [name, model] of Object.entries(this._super.ultMeshes || {}))
             if (name.toLowerCase().startsWith(prefix)) addRoot(model);
         }
-        for (const a of this.aiAllies || []) addRoot(a.meshRoot || a.mesh);
+        if (!early) for (const a of this.aiAllies || []) addRoot(a.meshRoot || a.mesh);
         // Compile the live material combinations in the beach lighting. These
         // proxies never enter the scene, spawn AI, roll loot or play audio.
         const firstDraw = [];
@@ -2437,7 +2478,7 @@ void main() {
           return proxy;
         };
         // Perfect dodge and dash clones use two distinct ghost programs.
-        if (this.createGhostShaderMat && this.player.glbNode) {
+        if (!early && this.createGhostShaderMat && this.player.glbNode) {
           const ghost = new Map();
           this.player.glbNode.traverse(o => {
             if (!o.isMesh || ghost.has(!!o.isSkinnedMesh)) return;
@@ -2500,7 +2541,8 @@ void main() {
         firstDraw.push(...holders.slice(allyStart));
         addRoot(this.modelCache.weapon_Arrow);
         addRoot(this.modelCache.weapon_Dagger_2);
-        if (this.player.classId === 'arcanist') {
+        if (early) { /* the chosen hero's own effects come after the pick */ }
+        else if (this.player.classId === 'arcanist') {
           addRoot(new THREE.Mesh(this._projCrescentGeo, shot.crescentMat));
           for (const mesh of this.makeAnimaVortex().g.children) {
             warmMaterial(mesh.material, mesh);
@@ -2518,11 +2560,11 @@ void main() {
         const dust = decal(DUST_F, { uR:{value:.15}, uCol:{value:new THREE.Color(0xcdb38a)} }, 1);
         warmMaterial(dust.material, dust);
         dust.geometry.dispose();
-        if (this.player.classId === 'vanguard') {
+        if (!early && this.player.classId === 'vanguard') {
           const finisher = new THREE.MeshStandardMaterial({side:THREE.DoubleSide, fog:false});
           warmMaterial(finisher, new THREE.Mesh(this._projCoreGeo, finisher));
         }
-        const dome = this.storyEnsureDome?.();
+        const dome = early ? null : this.storyEnsureDome?.();
         if (dome?.material) firstDraw.push(warmMaterial(dome.material.clone(),dome));
         // Compile both sides of the first arena warning with beach lighting.
         if (this.makeTelegraphMaterial) warmMaterial(this.makeTelegraphMaterial());
@@ -2531,7 +2573,7 @@ void main() {
         if (this.makeFlipbookMaterial)
           warmMaterial(this.makeFlipbookMaterial(null, { frames: [0], cols: 1, rows: 1 }, 0xffffff, true));
         let fieldVariants;
-        if (this.blWarmCombat) {
+        if (!early && this.blWarmCombat) {
           const first = holders.length;
           fieldVariants = this.blWarmCombat(addRoot, combatMaterials);
           firstDraw.push(...holders.slice(first));
@@ -2581,13 +2623,14 @@ void main() {
         const lightCount = tmp.children.length;
         let links;
         if (r.prelink && !Q.has('shaderdebug')) {
-          const held = new Map(), ready = new Set(), old = r.toneMapping;
+          const held = early ? early.held : new Map(), ready = new Set(), old = r.toneMapping;
           try {
             r.toneMapping = this.composer && this.fxOn ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
             // Preview spell stand-ins have no instanceColor until a real
             // particle spawns. Submit the live coloured variants as well.
             const batches = [];
-            sc.traverseVisible(o => { if (o.isInstancedMesh && o.instanceColor) batches.push(o); });
+            // (behind the hero cards what is visible is still the town: its scenery would hold the page for a second)
+            if (!early) sc.traverseVisible(o => { if (o.isInstancedMesh && o.instanceColor) batches.push(o); });
             r.prelink(tmp,cam,batches,held);
             if (fieldVariants && tmp.environment) {
               tmp.environment = null;
@@ -2599,32 +2642,35 @@ void main() {
             let count = this._ultraLow ? held.size : 0;
             for (let i=0; i<holders.length;) {
               const cold = !this._ultraLow && count < 48;
-              const end = Math.min(holders.length, i + (this._ultraLow ? 8 : 3));
+              // Behind the hero cards: a few at a time and wait for each, so the mouse never waits for the driver,
+              // and a hero just chosen is read in and dressed without waiting for it either.
+              const calm = early && !this.isInWorld;
+              const end = Math.min(holders.length, i + (calm ? 2 : this._ultraLow ? 8 : 3));
               r.prelink(tmp,cam,holders.slice(i,end),held);
               i = end;
-              if (held.size-count >= (this._ultraLow ? 16 : cold ? 5 : 6)) {
+              if (held.size-count >= (calm ? 3 : this._ultraLow ? 16 : cold ? 5 : 6)) {
                 r.toneMapping = old;
                 // Keep the final link barrier. Shorter intermediate waits
                 // balance the extra cold batches without removing variants.
-                await this.cvAwaitLinks(held, yieldFrame, () => this.inCove() && rigs === this._cvRigs,
-                  this._ultraLow ? 480 : cold ? 90 : 110, this._ultraLow ? 0 : 2, ready);
-                if (!this.inCove() || rigs !== this._cvRigs) return;
+                await this.cvAwaitLinks(held, yieldFrame, live,
+                  calm ? 2500 : this._ultraLow ? 480 : cold ? 90 : 110, calm || this._ultraLow ? 0 : 2, ready);
+                if (!live()) return;
                 r.toneMapping = this.composer && this.fxOn ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
                 count = held.size;
               }
             }
-            for (const _ of this.cvPrelinkPasses(held)) {
+            if (!early) for (const _ of this.cvPrelinkPasses(held)) {
               r.toneMapping = old;
               await this.cvAwaitLinks(held, yieldFrame, () => this.inCove() && rigs === this._cvRigs,
                 110, 1, ready);
               if (!this.inCove() || rigs !== this._cvRigs) return;
               r.toneMapping = this.composer && this.fxOn ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
             }
-            this.cvPinPrograms();
-            links = this.cvAwaitLinks(held, yieldFrame, () => this.inCove() && rigs === this._cvRigs, 3500, 0, ready);
+            if (!early) this.cvPinPrograms();
+            links = this.cvAwaitLinks(held, yieldFrame, live, 3500, 0, ready);
           } finally {
             r.toneMapping = old;
-            for (const release of held.values()) release();
+            if (!early) for (const release of held.values()) release();
           }
         }
         // Bind the encounter rigs before their first camera cut. Never wait
@@ -2633,7 +2679,7 @@ void main() {
         const wyrm = M?.ZONES?.find(z => z.worldBoss?.type === 'ember_wyrm')?.worldBoss;
         for (const [key,count] of [[M?.MOB_TYPES?.inferno_imp?.model,3],
             [M?.MOB_TYPES?.lava_whelp?.model,3],[wyrm?.model,1]]) {
-          if (!key || !this.modelCache[key] || !this.prepareCoveRig) continue;
+          if (early || !key || !this.modelCache[key] || !this.prepareCoveRig) continue;
           const pool = [];
           rigs.set(key, pool);
           for (let i = 0; i < count; i++) {
@@ -2652,10 +2698,11 @@ void main() {
         if (links) await links;
         start = performance.now();
         for (const t of textures) {
-          if (!this.inCove()) return;
+          if (!live()) return;
           if (r.initTexture && t.image && !t.isRenderTargetTexture && !t.isCubeTexture) r.initTexture(t);
           if (t.image?.width >= 1500 || performance.now() - start >= 4) { await yieldFrame(); start = performance.now(); }
         }
+        if (early) return;
         // What compile() below does, a few milliseconds a frame and never waiting for the driver.
         // Whatever is still missing after the limit is left to compile().
         if (r.linkSome && r.linkParallel && !Q.has('shaderdebug')) {
@@ -2711,6 +2758,7 @@ void main() {
         if (spells && this._superWarmQ === spells) this._superWarmQ = null;
       } catch (e) { console.warn('[cove] deferred shader preparation', e); }
       finally {
+        if (!early) this.cvEarlyDone();
         for (const m of combatMaterials) if (!this._blWarmMaterials?.has(m)) m.dispose();
         if (this._blWarmDisposables) {
           for (const resource of this._blWarmDisposables) resource.dispose();
@@ -4601,6 +4649,12 @@ void main() {
     },
   });
   const WAKE_B = g2b(WAKE[0], WAKE[1]);
+
+  // A brand-new hero is choosing and the game's code is in: the line is idle while the world is built, so the beach
+  // comes down now. It is read to the end here (a fetch nobody reads stops after its first megabyte).
+  if (window.CR_PICKING && window.CR_COVE && !/[?&]early=0\b/.test(location.search) &&
+      !(navigator.connection && navigator.connection.saveData) && !window.matchMedia?.('(pointer: coarse)').matches)
+    loadPack().catch(() => { /* asked for again on the way in */ });
 
   // a hero who reloads mid-cove: the opening state says where they are; the fight restarts in town
   // (the cove itself is not saved as a position)

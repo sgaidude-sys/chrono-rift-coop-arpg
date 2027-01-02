@@ -1472,6 +1472,9 @@
         document.getElementById('game-canvas').getContext('webgl2', gameContextOptions())?.flush();
         window.crMark?.('context_requested');
       } catch (_) { /* Three will retry with its standard WebGL fallback. */ }
+      // The browser's sound starts up on the first use. With the graphics driver busy that held the click on a hero
+      // for up to 2.5 s, so it is started (and let go) now, while the page is quiet.
+      setTimeout(function () { try { var w = new (window.AudioContext || window.webkitAudioContext)(); w.close().catch(function () {}); } catch (_) { /* starts with the click instead */ } }, 50);
     }
   </script>
   <!-- Three.js, GLTFLoader & Supabase JS: after the hero picker so it paints first; the browser's
@@ -11998,14 +12001,14 @@
   <script src="assets/js/mmo_heropbr.js?v=6"></script>
   <script src="assets/js/mmo_gacha.js?v=16"></script>
   <script src="assets/js/mmo_inkcine.js?v=17"></script>
-  <script src="assets/js/mmo_account.js?v=36"></script>
+  <script src="assets/js/mmo_account.js?v=37"></script>
   <script src="assets/js/mmo_heroselect.js?v=20"></script>
   <script src="assets/js/mmo_frontend.js?v=14"></script>
   <script src="assets/js/mmo_offline.js?v=4"></script>
   <script src="assets/js/mmo_daily.js?v=11"></script>
   <script src="assets/js/mmo_prologue.js?v=89"></script>
   <script src="assets/js/mmo_friends.js?v=17"></script>
-  <script src="assets/js/mmo_engage.js?v=22"></script>
+  <script src="assets/js/mmo_engage.js?v=23"></script>
   <script src="assets/js/mmo_sets.js?v=18"></script>
   <script src="assets/js/mmo_paragon.js?v=9"></script>
   <script src="assets/js/mmo_wander.js?v=4"></script>
@@ -12044,7 +12047,7 @@
   <script src="assets/js/mmo_stream.js?v=1"></script>
   <script src="assets/js/mmo_riftvfx.js?v=12"></script>
   <script src="assets/js/mmo_cove_ui.js?v=10"></script>
-  <script src="assets/js/mmo_cove.js?v=101"></script>
+  <script src="assets/js/mmo_cove.js?v=102"></script>
   <script src="assets/js/mmo_fungi.js?v=3"></script>
   <script src="assets/js/mmo_meadows.js?v=31"></script>
   <script src="assets/js/mmo_whisperwood.js?v=12"></script>

@@ -247,7 +247,8 @@
       if (this.touchUI) return true;
       if (this.inCove?.() || this._chal || this._dp?.rush) return false;      // a challenge and the Boss Rush are played by hand
       if (!st || !st.stage) return (this.player.level || 1) >= 2;           // heroes from before the opening
-      return st.mq ? st.mq.s === 'done' : st.stage >= 7;                    // desktop: Episode I is played by hand
+      // desktop: Episode I is played by hand. A hero past level 5 who stopped in the old opening never gets it (mmo_prologue.js)
+      return st.mq ? st.mq.s === 'done' : st.stage >= 7 || (st.stage === 4 && (this.player.level || 1) > 5);
     },
 
     // desktop: why the hero is the player's to drive right now ('' = hunt on)
